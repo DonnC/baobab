@@ -251,7 +251,7 @@ When implementing Baobab features, the agent must:
 
 ## Skill Set
 
-Use the skills in [`v1/skills/README.md`](./skills/README.md) as the default operating toolbox for Baobab work.
+Use the project-scoped Codex skills in [`.codex/skills`](../../.codex/skills) as the default operating toolbox for Baobab work.
 
 Each skill file defines:
 

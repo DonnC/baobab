@@ -6,6 +6,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import com.baobab.core.hooks.HookManager;
 import com.baobab.core.naming.InMemorySequenceValueStore;
 import com.baobab.core.naming.NamingService;
 import com.baobab.core.persistence.BaobabDB;
@@ -15,7 +16,6 @@ import com.baobab.core.security.TenantExecution;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -39,11 +39,12 @@ class BaseResourceServiceTest {
     void shouldPrepareCreateUsingTenantNamingAndMetadataAwareInsertPlanning() {
         BResourceRegistry registry = new InMemoryBResourceRegistry();
         registry.register(taskDefinition());
-        BaseResourceService service = new TestResourceService(
+        BaseResourceService service = new BaseResourceService(
                 registry,
                 new BaobabListQueryPlanner(),
-                new BaobabDB(new ObjectMapper(), new BaobabListQueryPlanner()),
+                baobabDB(),
                 new NamingService(new InMemorySequenceValueStore(), FIXED_CLOCK),
+                new HookManager(),
                 FIXED_CLOCK
         );
         TenantContext.setCurrent(new TenantExecution("tenant-a", "user-1", Set.of("System Manager"), false));
@@ -65,11 +66,12 @@ class BaseResourceServiceTest {
     void shouldRejectCreateWhenARequiredFieldIsMissing() {
         BResourceRegistry registry = new InMemoryBResourceRegistry();
         registry.register(taskDefinition());
-        BaseResourceService service = new TestResourceService(
+        BaseResourceService service = new BaseResourceService(
                 registry,
                 new BaobabListQueryPlanner(),
-                new BaobabDB(new ObjectMapper(), new BaobabListQueryPlanner()),
+                baobabDB(),
                 new NamingService(new InMemorySequenceValueStore(), FIXED_CLOCK),
+                new HookManager(),
                 FIXED_CLOCK
         );
         TenantContext.setCurrent(new TenantExecution("tenant-a", "user-1", Set.of("System Manager"), false));
@@ -80,6 +82,29 @@ class BaseResourceServiceTest {
         )))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("subject");
+    }
+
+    @Test
+    void shouldApplyTaskDefaultsDuringCreatePreparation() {
+        BResourceRegistry registry = new InMemoryBResourceRegistry();
+        registry.register(taskDefinition());
+        BaseResourceService service = new BaseResourceService(
+                registry,
+                new BaobabListQueryPlanner(),
+                baobabDB(),
+                new NamingService(new InMemorySequenceValueStore(), FIXED_CLOCK),
+                new HookManager(),
+                FIXED_CLOCK
+        );
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "user-1", Set.of("System Manager"), false));
+
+        ResourceCreatePlan plan = service.prepareCreate("Task", "demo@example.com", Map.of(
+                "subject", "Review onboarding flow"
+        ));
+
+        assertThat(plan.resource().getAdditionalData())
+                .containsEntry("status", "Open")
+                .containsEntry("priority", "Medium");
     }
 
     private static BResourceDefinition taskDefinition() {
@@ -99,16 +124,7 @@ class BaseResourceServiceTest {
         );
     }
 
-    private static final class TestResourceService extends BaseResourceService {
-
-        private TestResourceService(
-                BResourceRegistry resourceRegistry,
-                BaobabListQueryPlanner listQueryPlanner,
-                BaobabDB baobabDB,
-                NamingService namingService,
-                Clock clock
-        ) {
-            super(resourceRegistry, listQueryPlanner, baobabDB, namingService, clock);
-        }
+    private BaobabDB baobabDB() {
+        return new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner());
     }
 }
