@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: baobab-server
+  main:
+    banner-mode: "off"
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+baobab:
+  bootstrap:
+    metadata-pattern: "classpath*:/baobab/metadata/*.bresource.json"
+

@@ -1,0 +1,67 @@
+package com.baobab.core.metadata;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+public record BResourceDefinition(
+        @JsonProperty("resource_name") String resourceName,
+        @JsonProperty("resource_label") String resourceLabel,
+        @JsonProperty("module") String module,
+        @JsonProperty("table_name") String tableName,
+        @JsonProperty("tenant_scoped") boolean tenantScoped,
+        @JsonProperty("autoname") String autoname,
+        @JsonProperty("fields") List<BFieldDefinition> fields
+) {
+    public BResourceDefinition {
+        resourceName = requireText(resourceName, "resource_name");
+        resourceLabel = requireText(resourceLabel, "resource_label");
+        module = requireText(module, "module");
+        tableName = requireText(tableName, "table_name");
+        Objects.requireNonNull(autoname, "autoname must not be null");
+        fields = List.copyOf(Objects.requireNonNull(fields, "fields must not be null"));
+
+        Map<String, Long> duplicates = fields.stream()
+                .collect(Collectors.groupingBy(BFieldDefinition::fieldname, Collectors.counting()));
+        duplicates.forEach((name, count) -> {
+            if (count > 1) {
+                throw new IllegalArgumentException("Duplicate fieldname detected: " + name);
+            }
+        });
+    }
+
+    public List<BFieldDefinition> physicalFields() {
+        return fields.stream()
+                .filter(field -> field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM)
+                .toList();
+    }
+
+    public List<BFieldDefinition> jsonbFields() {
+        return fields.stream()
+                .filter(field -> field.storage() == FieldStorage.JSONB)
+                .toList();
+    }
+
+    public BFieldDefinition getRequiredField(String fieldname) {
+        return fields.stream()
+                .filter(field -> field.fieldname().equals(fieldname))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown field: " + fieldname));
+    }
+
+    public Map<String, BFieldDefinition> fieldMap() {
+        return fields.stream().collect(Collectors.toMap(BFieldDefinition::fieldname, Function.identity()));
+    }
+
+    private static String requireText(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(fieldName + " must not be blank");
+        }
+        return value;
+    }
+}
+

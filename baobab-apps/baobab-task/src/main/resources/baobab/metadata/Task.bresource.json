@@ -1,0 +1,71 @@
+{
+  "resource_name": "Task",
+  "resource_label": "Task",
+  "module": "task",
+  "table_name": "tabTask",
+  "tenant_scoped": true,
+  "autoname": "TSK-.YYYY.-.#####",
+  "fields": [
+    {
+      "field_id": "task-subject",
+      "fieldname": "subject",
+      "label": "Subject",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "task-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "task-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "task-priority",
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "task-due-date",
+      "fieldname": "due_date",
+      "label": "Due Date",
+      "fieldtype": "date",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "task-assigned-to",
+      "fieldname": "assigned_to",
+      "label": "Assigned To",
+      "fieldtype": "link",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}
+

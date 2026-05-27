@@ -1,0 +1,5 @@
+interface:
+  display_name: "Baobab Persistence"
+  short_description: "Implement BaobabDB and tenant-safe persistence correctly"
+  default_prompt: "Use Baobab Persistence and Tenancy when working on BaobabDB, SQL planning, JSONB behavior, and tenant enforcement for this repository."
+

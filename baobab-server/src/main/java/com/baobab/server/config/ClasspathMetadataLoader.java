@@ -1,0 +1,36 @@
+package com.baobab.server.config;
+
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+
+import java.io.IOException;
+
+@Configuration
+public class ClasspathMetadataLoader {
+
+    @Bean
+    public ApplicationRunner metadataBootstrapper(BResourceRegistry registry, ObjectMapper objectMapper) {
+        return ignored -> {
+            Resource[] resources = new PathMatchingResourcePatternResolver()
+                    .getResources("classpath*:/baobab/metadata/*.bresource.json");
+            for (Resource resource : resources) {
+                registry.register(readDefinition(resource, objectMapper));
+            }
+        };
+    }
+
+    private BResourceDefinition readDefinition(Resource resource, ObjectMapper objectMapper) {
+        try {
+            return objectMapper.readValue(resource.getInputStream(), BResourceDefinition.class);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to load metadata from " + resource.getDescription(), exception);
+        }
+    }
+}
+

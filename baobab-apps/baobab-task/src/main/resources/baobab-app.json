@@ -1,0 +1,15 @@
+{
+  "app_id": "task",
+  "app_name": "baobab-task",
+  "app_label": "Task",
+  "package_name": "com.baobab.task",
+  "artifact_id": "baobab-task",
+  "version": "0.1.0",
+  "manifest_version": "1",
+  "dependencies": ["baobab-core"],
+  "installed": true,
+  "enabled": true,
+  "author": "Baobab Team",
+  "description": "Task proof-of-concept app used to validate the Baobab kernel."
+}
+

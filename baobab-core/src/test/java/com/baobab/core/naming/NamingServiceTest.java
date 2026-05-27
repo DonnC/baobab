@@ -1,0 +1,85 @@
+package com.baobab.core.naming;
+
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FieldStorage;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class NamingServiceTest {
+
+    private static final BResourceDefinition TASK_DEFINITION = new BResourceDefinition(
+            "Task",
+            "Task",
+            "task",
+            "tabTask",
+            true,
+            "TSK-.YYYY.-.#####",
+            List.of(
+                    new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true)
+            )
+    );
+
+    @Test
+    void shouldGenerateIncrementingNamesForSameTenantAndPeriod() {
+        NamingService namingService = new NamingService(
+                new InMemorySequenceValueStore(),
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+
+        String first = namingService.nextName(TASK_DEFINITION, "tenant-a");
+        String second = namingService.nextName(TASK_DEFINITION, "tenant-a");
+
+        assertThat(first).isEqualTo("TSK-2026-00001");
+        assertThat(second).isEqualTo("TSK-2026-00002");
+    }
+
+    @Test
+    void shouldIsolateNamingSequencesPerTenant() {
+        NamingService namingService = new NamingService(
+                new InMemorySequenceValueStore(),
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+
+        String tenantA = namingService.nextName(TASK_DEFINITION, "tenant-a");
+        String tenantB = namingService.nextName(TASK_DEFINITION, "tenant-b");
+
+        assertThat(tenantA).isEqualTo("TSK-2026-00001");
+        assertThat(tenantB).isEqualTo("TSK-2026-00001");
+    }
+
+    @Test
+    void shouldResetSequenceWhenResolvedPrefixChanges() {
+        InMemorySequenceValueStore store = new InMemorySequenceValueStore();
+        NamingService may = new NamingService(
+                store,
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+        NamingService june = new NamingService(
+                store,
+                Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC)
+        );
+        BResourceDefinition loanDefinition = new BResourceDefinition(
+                "Loan",
+                "Loan",
+                "loans",
+                "tabLoan",
+                true,
+                "LOAN-.YYYYMM.-.####",
+                List.of(new BFieldDefinition("loan-amount", "amount", "Amount", BFieldType.CURRENCY, FieldStorage.PHYSICAL, true, true, true))
+        );
+
+        String mayName = may.nextName(loanDefinition, "tenant-a");
+        String juneName = june.nextName(loanDefinition, "tenant-a");
+
+        assertThat(mayName).isEqualTo("LOAN-202605-0001");
+        assertThat(juneName).isEqualTo("LOAN-202606-0001");
+    }
+}
