@@ -20,8 +20,8 @@ public class HookManager {
         handlers.computeIfAbsent(key(documentType, event), ignored -> new ArrayList<>()).add(handler);
     }
 
-    public void registerSystemHook(String eventName, DocumentHook handler) {
-        systemHandlers.computeIfAbsent(eventName, ignored -> new ArrayList<>()).add(handler);
+    public void registerSystemHook(HookEvent event, DocumentHook handler) {
+        systemHandlers.computeIfAbsent(toCamelCase(event), ignored -> new ArrayList<>()).add(handler);
     }
 
     public void register(String documentType, HookEvent event, Consumer<Object> handler) {

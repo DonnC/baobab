@@ -141,21 +141,7 @@ Baobab should likely scaffold a service class extending `BaseService<T>` so ever
 
 Scaffolding a service is more useful than forcing teams to start from scratch every time.
 
-## 9. Controller Generation
-
-This is one place where I would refine the earlier idea more strongly.
-
-If Baobab already has a solid generic `BaobabResourceController`, then resource-specific controllers should not be assumed as mandatory output for every resource.
-
-Recommended direction:
-
-- generic CRUD API comes from the framework controller,
-- resource-specific controllers are optional extension points only when needed,
-- therefore controller generation should be optional or even deferred.
-
-This keeps the framework simpler and avoids unnecessary code churn.
-
-## 10. Migration Artifact Generation
+## 9. Migration Artifact Generation
 
 The generator should also participate in schema alignment by producing migration artifacts when metadata changes affect physical storage.
 
@@ -167,7 +153,7 @@ Examples:
 
 This ties generation directly into the migration model.
 
-## 11. Determinism
+## 10. Determinism
 
 The generator should be deterministic.
 
@@ -181,7 +167,7 @@ should produce the same output.
 
 This is important for trust, debugging, and source control sanity.
 
-## 12. Template Engine
+## 11. Template Engine
 
 FreeMarker is still a strong choice for Baobab generation.
 
@@ -194,7 +180,7 @@ Why it fits:
 
 That is preferable to overly opaque codegen approaches.
 
-## 13. The Generation Lifecycle
+## 12. The Generation Lifecycle
 
 A clean conceptual flow looks like this:
 

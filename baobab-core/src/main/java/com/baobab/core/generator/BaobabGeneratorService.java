@@ -75,7 +75,38 @@ public class BaobabGeneratorService {
                 .collect(Collectors.toList());
         model.put("fields", fields);
 
+        // [Feature] Safe-Retire: Detect columns in DB not in Metadata
+        List<String> retiredFields = detectRetiredFields(definition);
+        model.put("retiredFields", retiredFields);
+
         return model;
+    }
+
+    private List<String> detectRetiredFields(BResourceDefinition definition) {
+        try {
+            // Use Baobab.db() singleton to inspect physical schema
+            String sql = "SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = 'public'";
+            List<Map<String, Object>> columns = com.baobab.core.Baobab.db().sql(null, sql,
+                    List.of(definition.tableName()), com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
+
+            List<String> currentFieldNames = definition.fields().stream()
+                    .map(com.baobab.core.metadata.BFieldDefinition::fieldname)
+                    .collect(Collectors.toList());
+
+            // System columns to ignore
+            List<String> systemColumns = List.of("id", "name", "tenant_id", "owner", "created_at", "modified_at",
+                    "created_by", "modified_by", "docstatus", "version", "additional_data");
+
+            return columns.stream()
+                    .map(row -> (String) row.get("column_name"))
+                    .filter(col -> !currentFieldNames.contains(col))
+                    .filter(col -> !systemColumns.contains(col))
+                    .filter(col -> !col.startsWith("retired_")) // Don't retire already retired columns
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("Failed to detect retired fields for {}: {}", definition.resourceName(), e.getMessage());
+            return List.of();
+        }
     }
 
     private FieldModel mapField(BFieldDefinition field) {

@@ -155,9 +155,9 @@ public void notifyUser(String userId, String message) {
 
 ---
 
-## Milestone 19: The React "Desk" UI Engine (Custom JS & UI Events)
+## Milestone 19: The Angular "Desk" UI Engine (Custom JS & UI Events)
 
-How does the Desk UI handle `baobab.ui.form.on('Vehicle', ...)`?
+This is where Vant Flow comes into play: `C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\vant-flow`
 
 ### 1. The JS Injector
 

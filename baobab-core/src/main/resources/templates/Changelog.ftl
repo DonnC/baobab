@@ -50,5 +50,9 @@
             <column name="${field.dbColumnName}" type="${field.sqlType}"/>
         </addColumn>
         </#list>
+        
+        <#list retiredFields as retired>
+        <renameColumn tableName="${tableName}" oldColumnName="${retired}" newColumnName="retired_${retired}_${timestamp}"/>
+        </#list>
     </changeSet>
 </databaseChangeLog>

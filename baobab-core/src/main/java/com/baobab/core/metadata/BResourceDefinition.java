@@ -15,8 +15,8 @@ public record BResourceDefinition(
         @JsonProperty("table_name") String tableName,
         @JsonProperty("tenant_scoped") boolean tenantScoped,
         @JsonProperty("autoname") String autoname,
-        @JsonProperty("fields") List<BFieldDefinition> fields
-) {
+        @JsonProperty("track_changes") boolean trackChanges,
+        @JsonProperty("fields") List<BFieldDefinition> fields) {
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
         resourceLabel = requireText(resourceLabel, "resource_label");
@@ -64,4 +64,3 @@ public record BResourceDefinition(
         return value;
     }
 }
-

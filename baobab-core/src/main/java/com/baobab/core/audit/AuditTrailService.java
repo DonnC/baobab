@@ -2,33 +2,57 @@ package com.baobab.core.audit;
 
 import com.baobab.core.document.Document;
 import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
 @Component
+@Slf4j
 public class AuditTrailService {
 
-    public AuditTrailService(HookManager hookManager) {
-        // Register global hooks using camelCase naming
-        hookManager.registerSystemHook("beforeInsert", this::beforeInsert);
-        hookManager.registerSystemHook("beforeUpdate", this::beforeUpdate);
+    private final BResourceRegistry resourceRegistry;
+
+    public AuditTrailService(HookManager hookManager, BResourceRegistry resourceRegistry) {
+        this.resourceRegistry = resourceRegistry;
+        // Register global hooks
+        hookManager.registerSystemHook(HookEvent.BEFORE_SAVE, this::injectSystemMetadata);
+        hookManager.registerSystemHook(HookEvent.AFTER_SAVE, this::trackChangesIfEnabled);
     }
 
-    private void beforeInsert(Document doc, HookContext ctx) {
+    private void injectSystemMetadata(Document doc, HookContext ctx) {
         Instant now = Instant.now();
-        doc.setCreatedAt(now);
-        doc.setCreatedBy(ctx.userId());
-        doc.setOwner(ctx.userId());
+        String actor = ctx.userId();
+
+        if (doc.getCreatedAt() == null) {
+            doc.setCreatedAt(now);
+            doc.setCreatedBy(actor);
+            doc.setOwner(actor);
+            doc.setVersion(0L);
+        }
+
         doc.setModifiedAt(now);
-        doc.setModifiedBy(ctx.userId());
-        doc.setVersion(1L);
+        doc.setModifiedBy(actor);
     }
 
-    private void beforeUpdate(Document doc, HookContext ctx) {
-        doc.setModifiedAt(Instant.now());
-        doc.setModifiedBy(ctx.userId());
-        doc.setVersion((doc.getVersion() == null ? 0L : doc.getVersion()) + 1);
+    private void trackChangesIfEnabled(Document doc, HookContext ctx) {
+        String documentType = (String) ctx.metadata().get("documentType");
+        if (documentType == null)
+            return;
+
+        try {
+            BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+            if (definition.trackChanges()) {
+                log.info("Auditing changes for {}/{}", documentType, doc.getName());
+                // In a mature implementation, this would diff the document and store in
+                // AuditLog table
+            }
+        } catch (Exception e) {
+            log.warn("Failed to audit document {}: {}", doc.getName(), e.getMessage());
+        }
     }
 }
