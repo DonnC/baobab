@@ -1,6 +1,7 @@
 package com.baobab.core.persistence;
 
-import com.baobab.core.domain.BaseBResource;
+import com.baobab.core.document.BaseDocument;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.metadata.*;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -73,7 +74,7 @@ class BaobabDBIntegrationTest {
     @Test
     void shouldPersistAndHydrateHybridSalesInvoiceDocument() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
-        BaseBResource resource = new BaseBResource();
+        BaseDocument resource = new GenericDocument();
         resource.setId(UUID.fromString("11111111-1111-1111-1111-111111111111"));
         resource.setName("SINV-2026-00001");
         resource.setTenantId("tenant-alpha");
@@ -88,8 +89,8 @@ class BaobabDBIntegrationTest {
                 "total_amount", 1500.00,
                 "remarks", "Urgent delivery"));
 
-        BaseBResource saved = baobabDB.save(salesInvoiceDefinition, resource);
-        Optional<BaseBResource> loaded = baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00001");
+        BaseDocument saved = baobabDB.save(salesInvoiceDefinition, resource);
+        Optional<BaseDocument> loaded = baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00001");
 
         assertThat(saved.getName()).isEqualTo("SINV-2026-00001");
         assertThat(loaded).isPresent();

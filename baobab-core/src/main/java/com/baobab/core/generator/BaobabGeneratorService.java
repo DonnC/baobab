@@ -109,7 +109,7 @@ public class BaobabGeneratorService {
                 break;
             case TEXT:
                 javaType = "String";
-                sqlType = "text";
+                sqlType = "TEXT";
                 break;
             case BOOLEAN:
                 javaType = "Boolean";

@@ -1,14 +1,16 @@
 package com.baobab.server.api;
 
-import com.baobab.core.domain.BaseBResource;
+import com.baobab.core.document.BaseDocument;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.BaseDocumentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,7 +27,7 @@ import java.util.function.Supplier;
  * Generic zero-boilerplate document API for metadata-defined Baobab documents.
  */
 @RestController
-@RequestMapping({"/api/document", "/api/resource"})
+@RequestMapping({ "/api/document", "/api/resource" })
 public class BaobabDocumentController {
 
     private final BaseDocumentService baseDocumentService;
@@ -38,8 +40,7 @@ public class BaobabDocumentController {
     public List<Map<String, Object>> list(
             @PathVariable String documentType,
             @RequestParam Map<String, String> requestParams,
-            @RequestHeader("X-Baobab-Tenant") String tenantId
-    ) {
+            @RequestHeader(name = "X-Baobab-Tenant", defaultValue = "default") String tenantId) {
         return withTenant(tenantId, "system", () -> {
             int limit = parseIntOrDefault(requestParams.get("limit"), 20);
             int offset = parseIntOrDefault(requestParams.get("offset"), 0);
@@ -56,20 +57,58 @@ public class BaobabDocumentController {
     public Map<String, Object> get(
             @PathVariable String documentType,
             @PathVariable String name,
-            @RequestHeader("X-Baobab-Tenant") String tenantId
-    ) {
-        return withTenant(tenantId, "system", () -> toResponseBody(baseDocumentService.getDocument(documentType, name)));
+            @RequestHeader(name = "X-Baobab-Tenant", defaultValue = "default") String tenantId) {
+        return withTenant(tenantId, "system",
+                () -> toResponseBody(baseDocumentService.getDocument(documentType, name)));
     }
 
     @PostMapping("/{documentType}")
     public ResponseEntity<Map<String, Object>> create(
             @PathVariable String documentType,
             @RequestBody Map<String, Object> requestBody,
-            @RequestHeader("X-Baobab-Tenant") String tenantId,
-            @RequestHeader(name = "X-Baobab-Actor", defaultValue = "system") String actor
-    ) {
-        BaseBResource saved = withTenant(tenantId, actor, () -> baseDocumentService.create(documentType, actor, requestBody));
+            @RequestHeader(name = "X-Baobab-Tenant", defaultValue = "default") String tenantId,
+            @RequestHeader(name = "X-Baobab-Actor", defaultValue = "system") String actor) {
+        BaseDocument saved = withTenant(tenantId, actor,
+                () -> baseDocumentService.create(documentType, actor, requestBody));
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponseBody(saved));
+    }
+
+    @PutMapping("/{documentType}/{name}")
+    public Map<String, Object> update(
+            @PathVariable String documentType,
+            @PathVariable String name,
+            @RequestBody Map<String, Object> requestBody,
+            @RequestHeader(name = "X-Baobab-Tenant", defaultValue = "default") String tenantId,
+            @RequestHeader(name = "X-Baobab-Actor", defaultValue = "system") String actor) {
+        return withTenant(tenantId, actor,
+                () -> toResponseBody(baseDocumentService.update(documentType, name, requestBody)));
+    }
+
+    @DeleteMapping("/{documentType}/{name}")
+    public ResponseEntity<Void> delete(
+            @PathVariable String documentType,
+            @PathVariable String name,
+            @RequestHeader(name = "X-Baobab-Tenant", defaultValue = "default") String tenantId,
+            @RequestHeader(name = "X-Baobab-Actor", defaultValue = "system") String actor) {
+        withTenant(tenantId, actor, () -> {
+            baseDocumentService.delete(documentType, name);
+            return null;
+        });
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{documentType}/{name}/method/{method}")
+    public Map<String, Object> callMethod(
+            @PathVariable String documentType,
+            @PathVariable String name,
+            @PathVariable String method,
+            @RequestBody(required = false) Map<String, Object> args,
+            @RequestHeader(name = "X-Baobab-Tenant", defaultValue = "default") String tenantId,
+            @RequestHeader(name = "X-Baobab-Actor", defaultValue = "system") String actor) {
+        return withTenant(tenantId, actor, () -> {
+            BaseDocument document = baseDocumentService.getDocument(documentType, name);
+            return baseDocumentService.callMethod(documentType, document, method, args != null ? args : Map.of());
+        });
     }
 
     private <T> T withTenant(String tenantId, String actor, Supplier<T> action) {
@@ -81,7 +120,7 @@ public class BaobabDocumentController {
         }
     }
 
-    private Map<String, Object> toResponseBody(BaseBResource document) {
+    private Map<String, Object> toResponseBody(BaseDocument document) {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("id", document.getId());
         response.put("name", document.getName());

@@ -1,6 +1,6 @@
 package com.baobab.core.repository;
 
-import com.baobab.core.domain.BaseBResource;
+import com.baobab.core.document.BaseDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
@@ -18,25 +18,25 @@ import java.util.Optional;
  * then delegates execution to {@link BaobabDB}.
  */
 @RequiredArgsConstructor
-public class MetadataDrivenDocumentRepository implements DocumentRepository<BaseBResource> {
+public class MetadataDrivenDocumentRepository implements DocumentRepository<BaseDocument> {
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabDB baobabDB;
 
     @Override
-    public BaseBResource save(String documentType, BaseBResource document) {
+    public BaseDocument save(String documentType, BaseDocument document) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         return baobabDB.save(definition, document);
     }
 
     @Override
-    public Optional<BaseBResource> findByName(String documentType, String name) {
+    public Optional<BaseDocument> findByName(String documentType, String name) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         return baobabDB.getDocument(definition, name);
     }
 
     @Override
-    public List<BaseBResource> findAll(String documentType, Map<String, String> filters, int limit, int offset) {
+    public List<BaseDocument> findAll(String documentType, Map<String, String> filters, int limit, int offset) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         return baobabDB.getList(definition, toCriteria(definition, filters), limit, offset);
     }

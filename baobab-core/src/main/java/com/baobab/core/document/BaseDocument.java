@@ -112,6 +112,14 @@ public abstract class BaseDocument implements Document {
         return LocalDate.parse(value.toString());
     }
 
+    public void syncDataFromTypedFields() {
+        // To be overridden by generated subclasses
+    }
+
+    public void syncTypedFieldsFromData() {
+        // To be overridden by generated subclasses
+    }
+
     protected void putIfNotNull(String key, Object value) {
         if (value != null) {
             additionalData.put(key, value);

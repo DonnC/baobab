@@ -2,8 +2,8 @@ package com.baobab.core.service;
 
 import com.baobab.core.controller.BaobabDocumentController;
 import com.baobab.core.controller.ControllerRegistry;
-import com.baobab.core.document.Document;
-import com.baobab.core.domain.BaseBResource;
+import com.baobab.core.document.BaseDocument;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
@@ -44,28 +44,28 @@ public class BaseDocumentService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public List<BaseBResource> getList(String documentType, Map<String, String> requestFilters, int limit, int offset) {
+    public List<BaseDocument> getList(String documentType, Map<String, String> requestFilters, int limit, int offset) {
         BResourceDefinition definition = documentDefinitionRegistry.getRequired(documentType);
         return baobabDB.getList(definition, toFilterCriteria(definition, requestFilters), limit, offset);
     }
 
     @Transactional(readOnly = true)
-    public BaseBResource getDocument(String documentType, String name) {
+    public BaseDocument getDocument(String documentType, String name) {
         BResourceDefinition definition = documentDefinitionRegistry.getRequired(documentType);
         return baobabDB.getDocument(definition, name)
                 .orElseThrow(() -> new NoSuchElementException("Document not found: " + documentType + "/" + name));
     }
 
     @Transactional
-    public BaseBResource create(String documentType, String owner, Map<String, Object> values) {
+    public BaseDocument create(String documentType, String owner, Map<String, Object> values) {
         DocumentCreatePlan plan = prepareCreate(documentType, owner, values);
-        BaseBResource document = (BaseBResource) plan.document();
+        BaseDocument document = (BaseDocument) plan.document();
 
         HookContext hookContext = HookContext.fromTenantContext(Map.of(
                 "documentType", documentType,
                 "operation", "create"));
 
-        BaobabDocumentController<BaseBResource> controller = controllerRegistry.getController(documentType);
+        BaobabDocumentController<BaseDocument> controller = controllerRegistry.getController(documentType);
 
         // Lifecycle: beforeValidate
         hookManager.execute(documentType, HookEvent.BEFORE_VALIDATE, document, hookContext);
@@ -81,7 +81,7 @@ public class BaseDocumentService {
         }
 
         // Persistence
-        BaseBResource saved = baobabDB.save(documentDefinitionRegistry.getRequired(documentType), document);
+        BaseDocument saved = baobabDB.save(documentDefinitionRegistry.getRequired(documentType), document);
 
         // Lifecycle: afterSave
         hookManager.execute(documentType, HookEvent.AFTER_SAVE, saved, hookContext);
@@ -90,6 +90,62 @@ public class BaseDocumentService {
         }
 
         return saved;
+    }
+
+    @Transactional
+    public BaseDocument update(String documentType, String name, Map<String, Object> values) {
+        BaseDocument document = getDocument(documentType, name);
+        document.getData().putAll(values);
+        document.setModifiedAt(Instant.now(clock));
+        document.setVersion(document.getVersion() + 1);
+
+        HookContext hookContext = HookContext.fromTenantContext(Map.of(
+                "documentType", documentType,
+                "operation", "update"));
+
+        BaobabDocumentController<BaseDocument> controller = controllerRegistry.getController(documentType);
+
+        // Lifecycle: beforeValidate
+        hookManager.execute(documentType, HookEvent.BEFORE_VALIDATE, document, hookContext);
+        if (controller != null) {
+            controller.validate(document);
+        }
+
+        // Lifecycle: beforeSave
+        hookManager.execute(documentType, HookEvent.BEFORE_SAVE, document, hookContext);
+        if (controller != null) {
+            controller.beforeSave(document);
+        }
+
+        // Persistence
+        BaseDocument saved = baobabDB.save(documentDefinitionRegistry.getRequired(documentType), document);
+
+        // Lifecycle: afterSave
+        hookManager.execute(documentType, HookEvent.AFTER_SAVE, saved, hookContext);
+        if (controller != null) {
+            controller.afterSave(saved);
+        }
+
+        return saved;
+    }
+
+    @Transactional
+    public void delete(String documentType, String name) {
+        BaseDocument document = getDocument(documentType, name);
+
+        HookContext hookContext = HookContext.fromTenantContext(Map.of(
+                "documentType", documentType,
+                "operation", "delete"));
+
+        BaobabDocumentController<BaseDocument> controller = controllerRegistry.getController(documentType);
+
+        // Lifecycle: beforeDelete
+        // TODO: Add BEFORE_DELETE to HookEvent if not present
+        if (controller != null) {
+            // controller.onDelete(document); // Placeholder
+        }
+
+        baobabDB.delete(documentDefinitionRegistry.getRequired(documentType), name);
     }
 
     public ListQueryPlan planList(String documentType, Map<String, String> requestFilters, int limit, int offset) {
@@ -103,7 +159,7 @@ public class BaseDocumentService {
         Map<String, Object> effectiveValues = applyMetadataDefaults(definition, values);
         validateRequiredFields(definition, effectiveValues);
 
-        BaseBResource document = new BaseBResource();
+        BaseDocument document = new GenericDocument();
         Instant now = Instant.now(clock);
         document.setId(UUID.randomUUID());
         document.setName(namingService.nextName(definition, TenantContext.requireTenantId()));
@@ -135,6 +191,35 @@ public class BaseDocumentService {
             }
         }
         return effectiveValues;
+    }
+
+    @Transactional
+    public Map<String, Object> callMethod(String documentType, BaseDocument document, String methodName,
+            Map<String, Object> args) {
+        BaobabDocumentController<BaseDocument> controller = controllerRegistry.getController(documentType);
+
+        if (controller == null) {
+            throw new IllegalArgumentException("No controller found for resource type: " + documentType);
+        }
+
+        try {
+            java.lang.reflect.Method method = controller.getClass().getMethod(methodName, BaseDocument.class,
+                    Map.class);
+            if (!method.isAnnotationPresent(com.baobab.core.controller.BaobabMethod.class)) {
+                throw new SecurityException("Method not whitelisted for remote execution: " + methodName);
+            }
+            Object result = method.invoke(controller, document, args);
+            if (result instanceof Map<?, ?> map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> typedMap = (Map<String, Object>) map;
+                return typedMap;
+            }
+            return Map.of("message", "Method executed successfully");
+        } catch (NoSuchMethodException e) {
+            throw new IllegalArgumentException("Method not found: " + methodName);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to execute method: " + methodName, e);
+        }
     }
 
     private void validateRequiredFields(BResourceDefinition definition, Map<String, Object> values) {
