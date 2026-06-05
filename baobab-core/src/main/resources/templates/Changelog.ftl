@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.4.xsd">
+
+    <changeSet id="${timestamp}-${name}-init" author="baobab-engine" failOnError="true">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="${tableName}"/></not>
+        </preConditions>
+        <createTable tableName="${tableName}">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="varchar(140)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(140)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="varchar(140)"/>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="varchar(140)"/>
+            <column name="modified_by" type="varchar(140)"/>
+            <column name="docstatus" type="integer">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="integer">
+                <constraints nullable="false"/>
+            </column>
+            <column name="additional_data" type="jsonb">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex indexName="idx_${name?lower_case}_tenant_name" tableName="${tableName}" unique="true">
+            <column name="tenant_id"/>
+            <column name="name"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="${timestamp}-${name}-columns" author="baobab-engine" failOnError="true">
+        <#list fields as field>
+        <addColumn tableName="${tableName}">
+            <column name="${field.dbColumnName}" type="${field.sqlType}"/>
+        </addColumn>
+        </#list>
+    </changeSet>
+</databaseChangeLog>

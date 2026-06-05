@@ -23,7 +23,7 @@ class NamingServiceTest {
             true,
             "TSK-.YYYY.-.#####",
             List.of(
-                    new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true)
+                    new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)
             )
     );
 
@@ -73,7 +73,7 @@ class NamingServiceTest {
                 "tabLoan",
                 true,
                 "LOAN-.YYYYMM.-.####",
-                List.of(new BFieldDefinition("loan-amount", "amount", "Amount", BFieldType.CURRENCY, FieldStorage.PHYSICAL, true, true, true))
+                List.of(new BFieldDefinition("loan-amount", "amount", "Amount", BFieldType.CURRENCY, FieldStorage.PHYSICAL, true, null, true, true))
         );
 
         String mayName = may.nextName(loanDefinition, "tenant-a");

@@ -11,6 +11,7 @@ public record BFieldDefinition(
         @JsonProperty("fieldtype") BFieldType fieldtype,
         @JsonProperty("storage") FieldStorage storage,
         @JsonProperty("required") boolean required,
+        @JsonProperty("default_value") Object defaultValue,
         @JsonProperty("indexed") boolean indexed,
         @JsonProperty("in_list_view") boolean inListView
 ) {
@@ -29,4 +30,3 @@ public record BFieldDefinition(
         return value;
     }
 }
-

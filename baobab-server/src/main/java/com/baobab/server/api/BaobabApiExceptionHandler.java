@@ -1,5 +1,6 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -14,6 +15,15 @@ import java.util.NoSuchElementException;
  */
 @RestControllerAdvice
 public class BaobabApiExceptionHandler {
+
+    @ExceptionHandler(BaobabValidationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Map<String, Object> handleValidation(BaobabValidationException exception) {
+        return Map.of(
+                "error", "validation_error",
+                "message", exception.getMessage()
+        );
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)

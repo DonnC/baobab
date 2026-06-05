@@ -33,6 +33,7 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
+      "default_value": "Open",
       "indexed": true,
       "in_list_view": true
     },
@@ -43,6 +44,7 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
+      "default_value": "Medium",
       "indexed": true,
       "in_list_view": true
     },
@@ -68,4 +70,3 @@
     }
   ]
 }
-

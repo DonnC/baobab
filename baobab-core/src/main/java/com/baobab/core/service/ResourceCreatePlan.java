@@ -4,11 +4,12 @@ import com.baobab.core.domain.BaseBResource;
 import com.baobab.core.persistence.PreparedInsertStatement;
 
 /**
- * Bundles the logical document prepared during create lifecycle planning with
- * the insert statement derived from that document.
- *
- * @param resource fully prepared logical resource
- * @param insertStatement insert statement that can be executed by the persistence layer
+ * Deprecated compatibility wrapper for the earlier resource-centric create plan name.
  */
+@Deprecated(forRemoval = false)
 public record ResourceCreatePlan(BaseBResource resource, PreparedInsertStatement insertStatement) {
+
+    public static ResourceCreatePlan from(DocumentCreatePlan plan) {
+        return new ResourceCreatePlan((BaseBResource) plan.document(), plan.insertStatement());
+    }
 }

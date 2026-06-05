@@ -3,7 +3,7 @@ package com.baobab.server.api;
 import com.baobab.core.domain.BaseBResource;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.baobab.core.service.BaseResourceService;
+import com.baobab.core.service.BaseDocumentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,26 +22,21 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Generic zero-boilerplate resource API for metadata-defined Baobab documents.
- *
- * <p>This controller is intentionally narrow for v1: it proves that a resource
- * defined in metadata can be created, fetched, and listed through one standard
- * endpoint family while tenant context is established at the request boundary
- * instead of being trusted from payload data.</p>
+ * Generic zero-boilerplate document API for metadata-defined Baobab documents.
  */
 @RestController
-@RequestMapping("/api/resource")
-public class BaobabResourceController {
+@RequestMapping({"/api/document", "/api/resource"})
+public class BaobabDocumentController {
 
-    private final BaseResourceService baseResourceService;
+    private final BaseDocumentService baseDocumentService;
 
-    public BaobabResourceController(BaseResourceService baseResourceService) {
-        this.baseResourceService = baseResourceService;
+    public BaobabDocumentController(BaseDocumentService baseDocumentService) {
+        this.baseDocumentService = baseDocumentService;
     }
 
-    @GetMapping("/{doctype}")
+    @GetMapping("/{documentType}")
     public List<Map<String, Object>> list(
-            @PathVariable String doctype,
+            @PathVariable String documentType,
             @RequestParam Map<String, String> requestParams,
             @RequestHeader("X-Baobab-Tenant") String tenantId
     ) {
@@ -51,29 +46,29 @@ public class BaobabResourceController {
             Map<String, String> filters = new LinkedHashMap<>(requestParams);
             filters.remove("limit");
             filters.remove("offset");
-            return baseResourceService.getList(doctype, filters, limit, offset).stream()
+            return baseDocumentService.getList(documentType, filters, limit, offset).stream()
                     .map(this::toResponseBody)
                     .toList();
         });
     }
 
-    @GetMapping("/{doctype}/{name}")
+    @GetMapping("/{documentType}/{name}")
     public Map<String, Object> get(
-            @PathVariable String doctype,
+            @PathVariable String documentType,
             @PathVariable String name,
             @RequestHeader("X-Baobab-Tenant") String tenantId
     ) {
-        return withTenant(tenantId, "system", () -> toResponseBody(baseResourceService.getDoc(doctype, name)));
+        return withTenant(tenantId, "system", () -> toResponseBody(baseDocumentService.getDocument(documentType, name)));
     }
 
-    @PostMapping("/{doctype}")
+    @PostMapping("/{documentType}")
     public ResponseEntity<Map<String, Object>> create(
-            @PathVariable String doctype,
+            @PathVariable String documentType,
             @RequestBody Map<String, Object> requestBody,
             @RequestHeader("X-Baobab-Tenant") String tenantId,
             @RequestHeader(name = "X-Baobab-Actor", defaultValue = "system") String actor
     ) {
-        BaseBResource saved = withTenant(tenantId, actor, () -> baseResourceService.create(doctype, actor, requestBody));
+        BaseBResource saved = withTenant(tenantId, actor, () -> baseDocumentService.create(documentType, actor, requestBody));
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponseBody(saved));
     }
 
@@ -86,16 +81,16 @@ public class BaobabResourceController {
         }
     }
 
-    private Map<String, Object> toResponseBody(BaseBResource resource) {
+    private Map<String, Object> toResponseBody(BaseBResource document) {
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("id", resource.getId());
-        response.put("name", resource.getName());
-        response.put("tenantId", resource.getTenantId());
-        response.put("owner", resource.getOwner());
-        response.put("createdAt", resource.getCreatedAt());
-        response.put("modifiedAt", resource.getModifiedAt());
-        response.put("docstatus", resource.getDocstatus());
-        response.putAll(resource.getAdditionalData());
+        response.put("id", document.getId());
+        response.put("name", document.getName());
+        response.put("tenantId", document.getTenantId());
+        response.put("owner", document.getOwner());
+        response.put("createdAt", document.getCreatedAt());
+        response.put("modifiedAt", document.getModifiedAt());
+        response.put("docstatus", document.getDocstatus());
+        response.putAll(document.getAdditionalData());
         return response;
     }
 

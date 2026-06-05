@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/core/doctype")
+@RequestMapping({"/api/core/document", "/api/core/doctype"})
 public class BaobabMetadataController {
 
     private final BResourceRegistry resourceRegistry;
@@ -18,11 +18,10 @@ public class BaobabMetadataController {
         this.resourceRegistry = resourceRegistry;
     }
 
-    @GetMapping("/{doctype}/schema")
-    public ResponseEntity<BResourceDefinition> getSchema(@PathVariable String doctype) {
-        return resourceRegistry.find(doctype)
+    @GetMapping("/{documentType}/schema")
+    public ResponseEntity<BResourceDefinition> getSchema(@PathVariable String documentType) {
+        return resourceRegistry.find(documentType)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }
-

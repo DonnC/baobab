@@ -115,12 +115,13 @@ public class BaobabDB {
         Objects.requireNonNull(resource, "resource must not be null");
 
         enforceTenantConsistency(definition, resource);
+        resource.syncDataFromTypedFields();
         if (exists(definition, resource.getName())) {
             executeUpdate(definition, resource);
         } else {
             executeInsert(definition, resource);
         }
-        return getDoc(definition, resource.getName())
+        return getDocument(definition, resource.getName())
                 .orElseThrow(() -> new IllegalStateException("Document disappeared immediately after save"));
     }
 
@@ -131,7 +132,7 @@ public class BaobabDB {
      * @param name business document name
      * @return optional logical document
      */
-    public Optional<BaseBResource> getDoc(BResourceDefinition definition, String name) {
+    public Optional<BaseBResource> getDocument(BResourceDefinition definition, String name) {
         requireJdbcTemplate();
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(name, "name must not be null");
@@ -149,6 +150,15 @@ public class BaobabDB {
                 parameters.toArray()
         );
         return results.stream().findFirst();
+    }
+
+    /**
+     * Deprecated compatibility alias for the older resource-centric method
+     * name.
+     */
+    @Deprecated(forRemoval = false)
+    public Optional<BaseBResource> getDoc(BResourceDefinition definition, String name) {
+        return getDocument(definition, name);
     }
 
     /**
@@ -206,7 +216,7 @@ public class BaobabDB {
      * @return optional field value
      */
     public Optional<Object> getValue(BResourceDefinition definition, String name, String fieldname) {
-        return getDoc(definition, name).map(resource -> extractFieldValue(resource, fieldname));
+        return getDocument(definition, name).map(resource -> extractFieldValue(resource, fieldname));
     }
 
     /**
@@ -343,7 +353,7 @@ public class BaobabDB {
 
     private BFieldDefinition resolveField(BResourceDefinition definition, String fieldname) {
         if ("name".equals(fieldname)) {
-            return new BFieldDefinition("system-name", "name", "Name", com.baobab.core.metadata.BFieldType.DATA, FieldStorage.SYSTEM, true, true, true);
+            return new BFieldDefinition("system-name", "name", "Name", com.baobab.core.metadata.BFieldType.DATA, FieldStorage.SYSTEM, true, null, true, true);
         }
         return definition.getRequiredField(fieldname);
     }
@@ -366,6 +376,7 @@ public class BaobabDB {
         }
         additionalData.putAll(readAdditionalData(resultSet.getObject("additional_data")));
         resource.setAdditionalData(additionalData);
+        resource.syncTypedFieldsFromData();
         return resource;
     }
 

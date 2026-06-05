@@ -73,6 +73,43 @@ Baobab v1 must prove that all core framework persistence goes through `BaobabDB`
 
 This is a non-negotiable architectural rule, especially in a banking or microfinance environment.
 
+```java
+// A
+@MappedSuperclass
+@Data
+public abstract class BaseBResource {
+    @Id
+    private UUID id;
+    
+    @Column(name = "name", unique = true)
+    private String name;
+
+    @Column(name = "tenant_id", nullable = false)
+    private UUID tenantId;
+
+    @PrePersist
+    public void onPrePersist() {
+        if (this.tenantId == null) {
+            this.tenantId = TenantContext.getTenantId();
+        }
+    }
+}
+
+
+// B. Automated Filtering (Hibernate Filter)
+//We use a Hibernate Filter to automatically append tenant_id to every query. This is "set and forget."
+
+// Inside baobab-core
+@Entity
+@Table(name = "baobab_documents")
+@FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "tenantId", type = UUID.class))
+@Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
+public class BResourceEntity extends BaseBResource {
+    @JdbcTypeCode(SqlTypes.JSON)
+    private Map<String, Object> data;
+}
+```
+
 ### 5. Naming Strategy
 
 Baobab v1 must generate business-friendly document names consistently and safely under concurrency assumptions.

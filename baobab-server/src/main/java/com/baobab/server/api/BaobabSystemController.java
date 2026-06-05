@@ -36,6 +36,7 @@ public class BaobabSystemController {
                 "phase", "bootstrap",
                 "mode", "backend-first-v1",
                 "loaded_apps", appRegistry.listAll().stream().map(app -> app.appId()).sorted().toList(),
+                "loaded_documents", resourceRegistry.listAll().stream().map(resource -> resource.resourceName()).sorted().toList(),
                 "loaded_doctypes", resourceRegistry.listAll().stream().map(resource -> resource.resourceName()).sorted().toList()
         );
     }

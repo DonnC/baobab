@@ -18,8 +18,8 @@ class BResourceDefinitionTest {
                 true,
                 "TSK-.YYYY.-.#####",
                 List.of(
-                        new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true),
-                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, false, false)
+                        new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, null, false, false)
                 )
         );
 
@@ -27,4 +27,3 @@ class BResourceDefinitionTest {
         assertThat(definition.jsonbFields()).extracting(BFieldDefinition::fieldname).containsExactly("description");
     }
 }
-

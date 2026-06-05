@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = BaobabServerApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class BaobabResourceControllerTest {
+class BaobabDocumentControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -51,8 +51,8 @@ class BaobabResourceControllerTest {
     }
 
     @Test
-    void shouldCreateAndRetrieveTaskThroughGenericResourceApi() throws Exception {
-        String responseBody = mockMvc.perform(post("/api/resource/Task")
+    void shouldCreateAndRetrieveTaskThroughGenericDocumentApi() throws Exception {
+        String responseBody = mockMvc.perform(post("/api/document/Task")
                         .header("X-Baobab-Tenant", "tenant-alpha")
                         .header("X-Baobab-Actor", "alice")
                         .contentType("application/json")
@@ -74,7 +74,7 @@ class BaobabResourceControllerTest {
 
         String name = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
 
-        mockMvc.perform(get("/api/resource/Task/{name}", name)
+        mockMvc.perform(get("/api/document/Task/{name}", name)
                         .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(name))
@@ -83,19 +83,35 @@ class BaobabResourceControllerTest {
     }
 
     @Test
-    void shouldListOnlyTenantOwnedDocumentsThroughGenericResourceApi() throws Exception {
+    void shouldListOnlyTenantOwnedDocumentsThroughGenericDocumentApi() throws Exception {
         createTask("tenant-alpha", "Alpha 1");
         createTask("tenant-beta", "Beta 1");
 
-        mockMvc.perform(get("/api/resource/Task")
+        mockMvc.perform(get("/api/document/Task")
                         .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].subject").value("Alpha 1"));
     }
 
-    private void createTask(String tenantId, String subject) throws Exception {
+    @Test
+    void shouldKeepLegacyResourceAliasWorkingDuringRename() throws Exception {
         mockMvc.perform(post("/api/resource/Task")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "subject": "Compatibility smoke test"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("Open"))
+                .andExpect(jsonPath("$.priority").value("Medium"));
+    }
+
+    private void createTask(String tenantId, String subject) throws Exception {
+        mockMvc.perform(post("/api/document/Task")
                         .header("X-Baobab-Tenant", tenantId)
                         .header("X-Baobab-Actor", "seed")
                         .contentType("application/json")

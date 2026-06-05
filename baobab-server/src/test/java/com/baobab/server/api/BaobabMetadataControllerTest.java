@@ -20,11 +20,18 @@ class BaobabMetadataControllerTest {
 
     @Test
     void shouldServeTaskSchemaFromClasspathMetadata() throws Exception {
-        mockMvc.perform(get("/api/core/doctype/Task/schema"))
+        mockMvc.perform(get("/api/core/document/Task/schema"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resource_name").value("Task"))
                 .andExpect(jsonPath("$.table_name").value("tabTask"))
                 .andExpect(jsonPath("$.tenant_scoped").value(true));
+    }
+
+    @Test
+    void shouldKeepLegacyDoctypeSchemaAliasWorkingDuringRename() throws Exception {
+        mockMvc.perform(get("/api/core/doctype/Task/schema"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resource_name").value("Task"));
     }
 
     @Test

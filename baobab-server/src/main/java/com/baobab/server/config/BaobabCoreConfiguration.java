@@ -1,5 +1,8 @@
 package com.baobab.server.config;
 
+import com.baobab.core.controller.ControllerRegistry;
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
@@ -10,6 +13,7 @@ import com.baobab.core.naming.NamingService;
 import com.baobab.core.naming.SequenceValueStore;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.service.BaseDocumentService;
 import com.baobab.core.service.BaseResourceService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -46,6 +50,11 @@ public class BaobabCoreConfiguration {
     @Bean
     public HookManager hookManager() {
         return new HookManager();
+    }
+
+    @Bean
+    public ControllerRegistry controllerRegistry() {
+        return new ControllerRegistry();
     }
 
     @Bean
@@ -87,8 +96,7 @@ public class BaobabCoreConfiguration {
     public BaobabDB baobabDB(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            BaobabListQueryPlanner baobabListQueryPlanner
-    ) {
+            BaobabListQueryPlanner baobabListQueryPlanner) {
         return new BaobabDB(jdbcTemplate, objectMapper, baobabListQueryPlanner);
     }
 
@@ -96,9 +104,21 @@ public class BaobabCoreConfiguration {
     @ConditionalOnMissingBean(BaobabDB.class)
     public BaobabDB planningBaobabDB(
             ObjectMapper objectMapper,
-            BaobabListQueryPlanner baobabListQueryPlanner
-    ) {
+            BaobabListQueryPlanner baobabListQueryPlanner) {
         return new BaobabDB(objectMapper, baobabListQueryPlanner);
+    }
+
+    @Bean
+    public BaseDocumentService baseDocumentService(
+            BResourceRegistry resourceRegistry,
+            BaobabListQueryPlanner listQueryPlanner,
+            BaobabDB baobabDB,
+            NamingService namingService,
+            HookManager hookManager,
+            ControllerRegistry controllerRegistry,
+            Clock clock) {
+        return new BaseDocumentService(resourceRegistry, listQueryPlanner, baobabDB, namingService, hookManager,
+                controllerRegistry, clock);
     }
 
     @Bean
@@ -108,8 +128,34 @@ public class BaobabCoreConfiguration {
             BaobabDB baobabDB,
             NamingService namingService,
             HookManager hookManager,
-            Clock clock
-    ) {
-        return new BaseResourceService(resourceRegistry, listQueryPlanner, baobabDB, namingService, hookManager, clock);
+            ControllerRegistry controllerRegistry,
+            Clock clock) {
+        return new BaseResourceService(resourceRegistry, listQueryPlanner, baobabDB, namingService, hookManager,
+                controllerRegistry, clock);
+    }
+
+    @Bean
+    public freemarker.template.Configuration freemarkerConfig() {
+        freemarker.template.Configuration cfg = new freemarker.template.Configuration(
+                freemarker.template.Configuration.VERSION_2_3_32);
+        cfg.setClassForTemplateLoading(this.getClass(), "/templates");
+        cfg.setDefaultEncoding("UTF-8");
+        cfg.setTemplateExceptionHandler(freemarker.template.TemplateExceptionHandler.RETHROW_HANDLER);
+        cfg.setLogTemplateExceptions(false);
+        cfg.setWrapUncheckedExceptions(true);
+        cfg.setFallbackOnNullLoopVariable(false);
+        return cfg;
+    }
+
+    @Bean
+    public BaobabMigrationService baobabMigrationService(DataSource dataSource) {
+        return new BaobabMigrationService(dataSource);
+    }
+
+    @Bean
+    public BaobabGeneratorService baobabGeneratorService(
+            freemarker.template.Configuration freemarkerConfig,
+            BaobabMigrationService migrationService) {
+        return new BaobabGeneratorService(freemarkerConfig, migrationService);
     }
 }

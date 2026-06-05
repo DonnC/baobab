@@ -1,9 +1,7 @@
 package com.baobab.core.persistence;
 
 import com.baobab.core.domain.BaseBResource;
-import com.baobab.core.metadata.BResourceDefinition;
-import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import com.baobab.core.metadata.*;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,7 +30,7 @@ class BaobabDBIntegrationTest {
 
     private JdbcTemplate jdbcTemplate;
     private BaobabDB baobabDB;
-    private BResourceDefinition taskDefinition;
+    private BResourceDefinition salesInvoiceDefinition;
 
     @BeforeEach
     void setUp() {
@@ -44,12 +42,12 @@ class BaobabDBIntegrationTest {
 
         jdbcTemplate = new JdbcTemplate(dataSource);
         baobabDB = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner());
-        taskDefinition = TestTaskDefinitionFactory.taskDefinition();
-        resourceRegistry.register(taskDefinition);
+        salesInvoiceDefinition = createSalesInvoiceDefinition();
+        resourceRegistry.register(salesInvoiceDefinition);
 
-        jdbcTemplate.execute("DROP TABLE IF EXISTS tabTask");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS tabSalesInvoice");
         jdbcTemplate.execute("""
-                CREATE TABLE tabTask (
+                CREATE TABLE tabSalesInvoice (
                     id UUID PRIMARY KEY,
                     name VARCHAR(140) NOT NULL,
                     tenant_id VARCHAR(140) NOT NULL,
@@ -57,14 +55,14 @@ class BaobabDBIntegrationTest {
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                     modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
                     docstatus INTEGER NOT NULL,
-                    subject VARCHAR(255) NOT NULL,
+                    customer VARCHAR(255) NOT NULL,
                     status VARCHAR(64) NOT NULL,
-                    priority VARCHAR(64) NOT NULL,
-                    due_date DATE NULL,
+                    currency VARCHAR(10) NOT NULL,
+                    total_amount DECIMAL(18,2) NULL,
                     additional_data CLOB NOT NULL DEFAULT '{}'
                 )
                 """);
-        jdbcTemplate.execute("CREATE UNIQUE INDEX idx_task_tenant_name ON tabTask (tenant_id, name)");
+        jdbcTemplate.execute("CREATE UNIQUE INDEX idx_sinv_tenant_name ON tabSalesInvoice (tenant_id, name)");
     }
 
     @AfterEach
@@ -73,67 +71,65 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
-    void shouldPersistAndHydrateHybridTaskDocument() {
+    void shouldPersistAndHydrateHybridSalesInvoiceDocument() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
         BaseBResource resource = new BaseBResource();
         resource.setId(UUID.fromString("11111111-1111-1111-1111-111111111111"));
-        resource.setName("TSK-2026-00001");
+        resource.setName("SINV-2026-00001");
         resource.setTenantId("tenant-alpha");
         resource.setOwner("alice");
         resource.setCreatedAt(Instant.parse("2026-05-27T10:15:30Z"));
         resource.setModifiedAt(Instant.parse("2026-05-27T10:15:30Z"));
         resource.setDocstatus(0);
         resource.setAdditionalData(Map.of(
-                "subject", "Prepare board pack",
-                "status", "Open",
-                "priority", "High",
-                "description", "Include lending metrics",
-                "assigned_to", "manager@example.com"
-        ));
+                "customer", "Acme Corp",
+                "status", "Draft",
+                "currency", "USD",
+                "total_amount", 1500.00,
+                "remarks", "Urgent delivery"));
 
-        BaseBResource saved = baobabDB.save(taskDefinition, resource);
-        Optional<BaseBResource> loaded = baobabDB.getDoc(taskDefinition, "TSK-2026-00001");
+        BaseBResource saved = baobabDB.save(salesInvoiceDefinition, resource);
+        Optional<BaseBResource> loaded = baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00001");
 
-        assertThat(saved.getName()).isEqualTo("TSK-2026-00001");
+        assertThat(saved.getName()).isEqualTo("SINV-2026-00001");
         assertThat(loaded).isPresent();
         assertThat(loaded.orElseThrow().getAdditionalData())
-                .containsEntry("subject", "Prepare board pack")
-                .containsEntry("status", "Open")
-                .containsEntry("priority", "High")
-                .containsEntry("description", "Include lending metrics")
-                .containsEntry("assigned_to", "manager@example.com");
+                .containsEntry("customer", "Acme Corp")
+                .containsEntry("status", "Draft")
+                .containsEntry("currency", "USD")
+                .containsEntry("total_amount", 1500.0)
+                .containsEntry("remarks", "Urgent delivery");
     }
 
     @Test
     void shouldApplyTenantScopingAcrossDocumentHelpers() {
-        seedTask("tenant-alpha", "TSK-2026-00001", "Alpha task", "Open");
-        seedTask("tenant-beta", "TSK-2026-00002", "Beta task", "Open");
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
 
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
 
-        assertThat(baobabDB.getDoc(taskDefinition, "TSK-2026-00001")).isPresent();
-        assertThat(baobabDB.getDoc(taskDefinition, "TSK-2026-00002")).isEmpty();
-        assertThat(baobabDB.exists(taskDefinition, "TSK-2026-00001")).isTrue();
-        assertThat(baobabDB.exists(taskDefinition, "TSK-2026-00002")).isFalse();
-        assertThat(baobabDB.count(taskDefinition, List.of())).isEqualTo(1);
-        assertThat(baobabDB.getList(taskDefinition, List.of(), 20, 0)).hasSize(1);
+        assertThat(baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00001")).isPresent();
+        assertThat(baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00002")).isEmpty();
+        assertThat(baobabDB.exists(salesInvoiceDefinition, "SINV-2026-00001")).isTrue();
+        assertThat(baobabDB.exists(salesInvoiceDefinition, "SINV-2026-00002")).isFalse();
+        assertThat(baobabDB.count(salesInvoiceDefinition, List.of())).isEqualTo(1);
+        assertThat(baobabDB.getList(salesInvoiceDefinition, List.of(), 20, 0)).hasSize(1);
     }
 
     @Test
     void shouldOfferTenantScopedRawSqlForAdvancedQueries() {
-        seedTask("tenant-alpha", "TSK-2026-00001", "Alpha task", "Open");
-        seedTask("tenant-beta", "TSK-2026-00002", "Beta task", "Open");
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
 
         List<Map<String, Object>> rows = baobabDB.sql(
-                taskDefinition,
-                "SELECT name, tenant_id, subject FROM tabTask ORDER BY name",
+                salesInvoiceDefinition,
+                "SELECT name, tenant_id, customer FROM tabSalesInvoice ORDER BY name",
                 List.of(),
-                RawSqlMode.TENANT_SCOPED
-        );
+                RawSqlMode.TENANT_SCOPED);
 
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)).containsEntry("name", "TSK-2026-00001");
+        assertThat(rows.get(0)).containsEntry("name", "SINV-2026-00001");
     }
 
     @Test
@@ -141,19 +137,18 @@ class BaobabDBIntegrationTest {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
 
         assertThatThrownBy(() -> baobabDB.sql(
-                taskDefinition,
-                "SELECT name FROM tabTask",
+                salesInvoiceDefinition,
+                "SELECT name FROM tabSalesInvoice",
                 List.of(),
-                RawSqlMode.TENANT_SCOPED
-        )).isInstanceOf(IllegalArgumentException.class)
+                RawSqlMode.TENANT_SCOPED)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("tenant_id");
     }
 
-    private void seedTask(String tenantId, String name, String subject, String status) {
+    private void seedSalesInvoice(String tenantId, String name, String customer, String status) {
         jdbcTemplate.update("""
-                INSERT INTO tabTask (
+                INSERT INTO tabSalesInvoice (
                     id, name, tenant_id, owner, created_at, modified_at, docstatus,
-                    subject, status, priority, due_date, additional_data
+                    customer, status, currency, total_amount, additional_data
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
@@ -163,11 +158,29 @@ class BaobabDBIntegrationTest {
                 Instant.parse("2026-05-27T10:15:30Z"),
                 Instant.parse("2026-05-27T10:15:30Z"),
                 0,
-                subject,
+                customer,
                 status,
-                "Medium",
-                null,
-                "{\"description\":\"seeded\"}"
-        );
+                "USD",
+                0.0,
+                "{\"remarks\":\"seeded\"}");
+    }
+
+    private static BResourceDefinition createSalesInvoiceDefinition() {
+        return new BResourceDefinition(
+                "SalesInvoice",
+                "Sales Invoice",
+                "sales_invoice",
+                "tabSalesInvoice",
+                true,
+                "SINV-.YYYY.-.#####",
+                List.of(
+                        new BFieldDefinition("sinv-customer", "customer", "Customer", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("sinv-status", "status", "Status", BFieldType.SELECT,
+                                FieldStorage.PHYSICAL, true, "Draft", true, true),
+                        new BFieldDefinition("sinv-currency", "currency", "Currency", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, "USD", true, true),
+                        new BFieldDefinition("sinv-total", "total_amount", "Total Amount", BFieldType.CURRENCY,
+                                FieldStorage.PHYSICAL, false, "0.0", false, false)));
     }
 }

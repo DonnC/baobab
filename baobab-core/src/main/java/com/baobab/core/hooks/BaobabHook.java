@@ -8,7 +8,14 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface BaobabHook {
-    String doctype();
+    String documentType() default "";
+
+    /**
+     * Deprecated alias kept temporarily while document-native terminology is
+     * phased through older samples and internal notes.
+     */
+    @Deprecated(forRemoval = false)
+    String doctype() default "";
+
     HookEvent event();
 }
-

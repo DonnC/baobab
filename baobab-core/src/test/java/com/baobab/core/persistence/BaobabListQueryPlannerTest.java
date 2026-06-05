@@ -24,9 +24,9 @@ class BaobabListQueryPlannerTest {
                 true,
                 "TSK-.YYYY.-.#####",
                 List.of(
-                        new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true),
-                        new BFieldDefinition("task-status", "status", "Status", BFieldType.SELECT, FieldStorage.PHYSICAL, true, true, true),
-                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, false, false)
+                        new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("task-status", "status", "Status", BFieldType.SELECT, FieldStorage.PHYSICAL, true, "Open", true, true),
+                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, null, false, false)
                 )
         );
 
@@ -59,11 +59,11 @@ class BaobabListQueryPlannerTest {
                 true,
                 "TSK-.YYYY.-.#####",
                 List.of(
-                        new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true),
-                        new BFieldDefinition("task-status", "status", "Status", BFieldType.SELECT, FieldStorage.PHYSICAL, true, true, true),
-                        new BFieldDefinition("task-priority", "priority", "Priority", BFieldType.SELECT, FieldStorage.PHYSICAL, true, true, true),
-                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, false, false),
-                        new BFieldDefinition("task-assigned-to", "assigned_to", "Assigned To", BFieldType.LINK, FieldStorage.JSONB, false, false, false)
+                        new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("task-status", "status", "Status", BFieldType.SELECT, FieldStorage.PHYSICAL, true, "Open", true, true),
+                        new BFieldDefinition("task-priority", "priority", "Priority", BFieldType.SELECT, FieldStorage.PHYSICAL, true, "Medium", true, true),
+                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, null, false, false),
+                        new BFieldDefinition("task-assigned-to", "assigned_to", "Assigned To", BFieldType.LINK, FieldStorage.JSONB, false, null, false, false)
                 )
         );
 
