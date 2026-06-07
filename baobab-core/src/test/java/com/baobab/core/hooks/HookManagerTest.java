@@ -1,5 +1,6 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -8,9 +9,11 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class HookManagerTest {
 
@@ -20,25 +23,104 @@ class HookManagerTest {
     }
 
     @Test
-    void shouldExecuteDocumentHookWithContext() {
+    void shouldExecuteSyncHookWithRichContext() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         HookManager hookManager = new HookManager();
-        GenericDocument document = new GenericDocument();
+        SampleDocument current = new SampleDocument();
+        current.setTitle("Updated");
+        current.getData().put("notes", "new notes");
+
+        SampleDocument previous = new SampleDocument();
+        previous.setTitle("Draft");
+        previous.getData().put("notes", "old notes");
+
         AtomicReference<String> seenUser = new AtomicReference<>();
         AtomicReference<String> seenTenant = new AtomicReference<>();
+        AtomicBoolean titleChanged = new AtomicBoolean();
+        AtomicBoolean notesChanged = new AtomicBoolean();
 
         hookManager.register("Task", HookEvent.BEFORE_SAVE, (doc, context) -> {
             seenUser.set(context.userId());
             seenTenant.set(context.tenantId());
-            // Use getData() map directly — the canonical way to set dynamic fields
-            doc.getData().put("validated", true);
+            titleChanged.set(context.hasChanged("title"));
+            notesChanged.set(context.hasChanged("notes"));
+            context.sharedState().put("validated", true);
+            doc.getData().put("hookTouched", true);
         });
 
-        hookManager.execute("Task", HookEvent.BEFORE_SAVE, document,
-                HookContext.fromTenantContext(Map.of("requestId", "req-1")));
+        HookContext context = HookContext.fromTenantContext(
+                current,
+                previous,
+                HookEvent.BEFORE_SAVE,
+                Map.of("documentType", "Task"));
+
+        hookManager.execute("Task", HookEvent.BEFORE_SAVE, current, context);
 
         assertThat(seenUser.get()).isEqualTo("alice");
         assertThat(seenTenant.get()).isEqualTo("tenant-a");
-        assertThat(document.getData()).containsEntry("validated", true);
+        assertThat(titleChanged.get()).isTrue();
+        assertThat(notesChanged.get()).isTrue();
+        assertThat(context.sharedState()).containsEntry("validated", true);
+        assertThat(current.getData()).containsEntry("hookTouched", true);
+    }
+
+    @Test
+    void shouldHaltOnSyncHookFailure() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+        HookManager hookManager = new HookManager();
+        GenericDocument document = new GenericDocument();
+
+        hookManager.register("Task", HookEvent.BEFORE_SAVE, (doc, context) -> {
+            throw new IllegalStateException("validation failed");
+        });
+
+        assertThatThrownBy(() -> hookManager.fire("Task", HookEvent.BEFORE_SAVE, document, null))
+                .isInstanceOf(HookExecutionException.class)
+                .hasMessageContaining("Task")
+                .hasRootCauseMessage("validation failed");
+    }
+
+    @Test
+    void shouldRunAsyncHooksWithoutBlockingLifecycleOnFailure() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+        AsyncHookDispatcher dispatcher = new AsyncHookDispatcher(Runnable::run);
+        HookManager hookManager = new HookManager(dispatcher);
+        GenericDocument document = new GenericDocument();
+        AtomicBoolean syncSeen = new AtomicBoolean();
+        AtomicBoolean asyncSeen = new AtomicBoolean();
+
+        hookManager.register("Task", HookEvent.AFTER_SAVE, (doc, context) -> syncSeen.set(true));
+        hookManager.registerAsync("Task", HookEvent.AFTER_SAVE, (doc, context) -> {
+            asyncSeen.set(true);
+            assertThat(TenantContext.requireCurrent().tenantId()).isEqualTo("tenant-a");
+            throw new IllegalStateException("notification channel unavailable");
+        });
+
+        hookManager.fire("Task", HookEvent.AFTER_SAVE, document, null);
+
+        assertThat(syncSeen.get()).isTrue();
+        assertThat(asyncSeen.get()).isTrue();
+    }
+
+    @Test
+    void shouldRejectAsyncHooksForBeforeEvents() {
+        HookManager hookManager = new HookManager();
+
+        assertThatThrownBy(() -> hookManager.registerAsync("Task", HookEvent.BEFORE_SAVE, (doc, context) -> {
+        }))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("AFTER_*");
+    }
+
+    private static final class SampleDocument extends BaobabDocument {
+        private String title;
+
+        public String getTitle() {
+            return title;
+        }
+
+        public void setTitle(String title) {
+            this.title = title;
+        }
     }
 }

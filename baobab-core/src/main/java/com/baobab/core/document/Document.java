@@ -61,9 +61,4 @@ public interface Document {
         getData().put(key, value);
     }
 
-    default void syncTypedFieldsFromData() {
-    }
-
-    default void syncDataFromTypedFields() {
-    }
 }

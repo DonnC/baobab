@@ -4,6 +4,7 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.metadata.InMemoryBResourceRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -97,5 +98,82 @@ class BaobabListQueryPlannerTest {
                 .contains("description")
                 .contains("assigned_to")
                 .doesNotContain("subject");
+    }
+
+    @Test
+    void shouldBuildExistsQueryForLinkDotNotationFilters() {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        registry.register(new BResourceDefinition(
+                "Merchant",
+                "Merchant",
+                "crm",
+                "tabMerchant",
+                true,
+                "MER-.#####",
+                List.of(
+                        new BFieldDefinition("merchant-status", "status", "Status", BFieldType.SELECT,
+                                FieldStorage.PHYSICAL, true, null, true, true))));
+        BResourceDefinition vendorDefinition = new BResourceDefinition(
+                "Vendor",
+                "Vendor",
+                "crm",
+                "tabVendor",
+                true,
+                "VND-.#####",
+                List.of(
+                        new BFieldDefinition("vendor-merchant", "merchant", "Merchant", BFieldType.LINK,
+                                FieldStorage.PHYSICAL, false, null, true, true, "Merchant")));
+
+        ListQueryPlan plan = new BaobabListQueryPlanner(registry).planListQuery(
+                vendorDefinition,
+                List.of(new FilterCriterion("merchant.status", SqlFilterOperator.EQ, "Active")),
+                10,
+                0,
+                "tenant-a");
+
+        assertThat(plan.sql())
+                .contains("EXISTS (SELECT 1 FROM tabMerchant rel")
+                .contains("rel.name = tabVendor.merchant")
+                .contains("rel.status = ?");
+        assertThat(plan.parameters()).containsExactly("tenant-a", "tenant-a", "Active", 10, 0);
+    }
+
+    @Test
+    void shouldBuildExistsQueryForChildTableDotNotationFilters() {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        registry.register(new BResourceDefinition(
+                "SalesInvoiceItem",
+                "Sales Invoice Item",
+                "sales",
+                "tabSalesInvoiceItem",
+                true,
+                "SII-.#####",
+                List.of(
+                        new BFieldDefinition("item-code", "item_code", "Item Code", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true))));
+        BResourceDefinition invoiceDefinition = new BResourceDefinition(
+                "SalesInvoice",
+                "Sales Invoice",
+                "sales",
+                "tabSalesInvoice",
+                true,
+                "SINV-.#####",
+                List.of(
+                        new BFieldDefinition("invoice-items", "items", "Items", BFieldType.TABLE,
+                                FieldStorage.JSONB, false, null, false, false, "SalesInvoiceItem")));
+
+        ListQueryPlan plan = new BaobabListQueryPlanner(registry).planListQuery(
+                invoiceDefinition,
+                List.of(new FilterCriterion("items.item_code", SqlFilterOperator.EQ, "ITEM-001")),
+                10,
+                0,
+                "tenant-a");
+
+        assertThat(plan.sql())
+                .contains("EXISTS (SELECT 1 FROM tabSalesInvoiceItem child")
+                .contains("child.parent = tabSalesInvoice.name")
+                .contains("child.parentfield = ?")
+                .contains("child.item_code = ?");
+        assertThat(plan.parameters()).containsExactly("tenant-a", "items", "tenant-a", "ITEM-001", 10, 0);
     }
 }

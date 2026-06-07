@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "baobab-cli"
+version = "0.1.0"
+description = "Python CLI for operating a Baobab workspace and local engine."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [
+  { name = "Baobab Team" }
+]
+dependencies = [
+  "typer>=0.16,<1.0",
+  "rich>=14.0,<15.0",
+]
+
+[project.scripts]
+baobab = "baobab_cli.main:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/baobab_cli"]

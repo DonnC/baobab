@@ -1,26 +1,55 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
-import org.springframework.scheduling.annotation.Async;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.concurrent.Executor;
 
 @Component
+@Slf4j
 public class AsyncHookDispatcher {
 
-    /**
-     * Executes AFTER_ events in a non-blocking thread so the main request returns
-     * instantly.
-     */
-    @Async("baobabTaskExecutor")
-    public void dispatch(List<DocumentHook> systemHandlers, List<DocumentHook> specificHandlers,
-            BaobabDocument document, HookContext context) {
-        if (systemHandlers != null) {
-            systemHandlers.forEach(handler -> handler.run(document, context));
+    private final Executor executor;
+
+    public AsyncHookDispatcher(@Qualifier("baobabTaskExecutor") Executor executor) {
+        this.executor = executor;
+    }
+
+    public void dispatch(List<HookRegistration> registrations, BaobabDocument document, HookContext context) {
+        if (registrations == null || registrations.isEmpty()) {
+            return;
         }
-        if (specificHandlers != null) {
-            specificHandlers.forEach(handler -> handler.run(document, context));
+
+        for (HookRegistration registration : registrations) {
+            executor.execute(() -> runRegistration(registration, document, context));
+        }
+    }
+
+    private void runRegistration(HookRegistration registration, BaobabDocument document, HookContext context) {
+        TenantExecution execution = new TenantExecution(
+                context.tenantId(),
+                context.userId(),
+                context.roles(),
+                context.systemMode());
+
+        try {
+            TenantContext.setCurrent(execution);
+            registration.handler().run(document, context);
+        } catch (Exception exception) {
+            log.warn(
+                    "Async hook [{}] failed for {}/{}: {}",
+                    registration.description(),
+                    registration.resource(),
+                    registration.event(),
+                    exception.getMessage(),
+                    exception);
+        } finally {
+            TenantContext.clear();
         }
     }
 }

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -98,7 +99,7 @@ class BaobabDBIntegrationTest {
                 .containsEntry("customer", "Acme Corp")
                 .containsEntry("status", "Draft")
                 .containsEntry("currency", "USD")
-                .containsEntry("total_amount", 1500.0)
+                .containsEntry("total_amount", new BigDecimal("1500.00"))
                 .containsEntry("remarks", "Urgent delivery");
     }
 
@@ -131,6 +132,67 @@ class BaobabDBIntegrationTest {
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0)).containsEntry("name", "SINV-2026-00001");
+    }
+
+    @Test
+    void shouldExposeDbShapedRawRowForSuperUsers() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
+
+        Optional<Map<String, Object>> rawRow = baobabDB.getRawRow(
+                salesInvoiceDefinition,
+                "SINV-2026-00001",
+                RawSqlMode.TENANT_SCOPED);
+
+        assertThat(rawRow).isPresent();
+        assertThat(rawRow.orElseThrow())
+                .containsEntry("name", "SINV-2026-00001")
+                .containsEntry("customer", "Acme Corp")
+                .containsEntry("status", "Draft")
+                .containsEntry("currency", "USD")
+                .containsKey("additional_data")
+                .doesNotContainKey("remarks");
+        assertThat(rawRow.orElseThrow().get("additional_data"))
+                .isEqualTo(Map.of("remarks", "seeded"));
+    }
+
+    @Test
+    void shouldScopeRawRowByTenantUnlessPrivilegedModeIsUsed() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
+
+        Optional<Map<String, Object>> tenantScoped = baobabDB.getRawRow(
+                salesInvoiceDefinition,
+                "SINV-2026-00002",
+                RawSqlMode.TENANT_SCOPED);
+        Optional<Map<String, Object>> privileged = baobabDB.getRawRow(
+                salesInvoiceDefinition,
+                "SINV-2026-00002",
+                RawSqlMode.PRIVILEGED);
+
+        assertThat(tenantScoped).isEmpty();
+        assertThat(privileged).isPresent();
+        assertThat(privileged.orElseThrow()).containsEntry("tenant_id", "tenant-beta");
+    }
+
+    @Test
+    void shouldExposeRawListWithoutMergingAdditionalDataIntoTopLevel() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
+
+        List<Map<String, Object>> rows = baobabDB.getRawList(
+                salesInvoiceDefinition,
+                List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Draft")),
+                20,
+                0,
+                RawSqlMode.TENANT_SCOPED);
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("status", "Draft")
+                .containsKey("additional_data")
+                .doesNotContainKey("remarks");
     }
 
     @Test

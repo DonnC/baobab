@@ -3,6 +3,7 @@ package com.baobab.server.config;
 import com.baobab.core.controller.ControllerRegistry;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.generator.BaobabMigrationService;
+import com.baobab.core.hooks.AsyncHookDispatcher;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
@@ -17,6 +18,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -49,8 +51,8 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public HookManager hookManager() {
-        return new HookManager();
+    public HookManager hookManager(ObjectProvider<AsyncHookDispatcher> asyncHookDispatcher) {
+        return new HookManager(asyncHookDispatcher.getIfAvailable());
     }
 
     @Bean

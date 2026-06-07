@@ -21,7 +21,7 @@ public class AuditTrailService {
         this.resourceRegistry = resourceRegistry;
         // Register global hooks
         hookManager.registerSystemHook(HookEvent.BEFORE_SAVE, this::injectSystemMetadata);
-        hookManager.registerSystemHook(HookEvent.AFTER_SAVE, this::trackChangesIfEnabled);
+        hookManager.registerSystemAsyncHook(HookEvent.AFTER_SAVE, this::trackChangesIfEnabled);
     }
 
     private void injectSystemMetadata(Document doc, HookContext ctx) {

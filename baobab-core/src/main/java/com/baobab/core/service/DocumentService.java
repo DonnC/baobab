@@ -106,19 +106,21 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @SuppressWarnings("unchecked")
     public T save(T doc) {
         String docType = docClass.getSimpleName();
+        T oldDoc = loadExistingDocumentForHooks(docType, doc);
+        HookContext lifecycleContext = buildHookContext(docType, doc, oldDoc);
 
         beforeValidate(doc);
-        fireHook(docType, HookEvent.BEFORE_VALIDATE, doc);
+        fireHook(docType, HookEvent.BEFORE_VALIDATE, doc, lifecycleContext);
 
         validate(doc);
 
         beforeSave(doc);
-        fireHook(docType, HookEvent.BEFORE_SAVE, doc);
+        fireHook(docType, HookEvent.BEFORE_SAVE, doc, lifecycleContext);
 
         T saved = (T) baobabDB.save(resourceRegistry.getRequired(docType), doc);
 
         afterSave(saved);
-        fireHook(docType, HookEvent.AFTER_SAVE, saved);
+        fireHook(docType, HookEvent.AFTER_SAVE, saved, lifecycleContext);
 
         return saved;
     }
@@ -131,18 +133,29 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Transactional
     public void delete(T doc) {
         String docType = docClass.getSimpleName();
+        T oldDoc = loadExistingDocumentForHooks(docType, doc);
+        HookContext lifecycleContext = buildHookContext(docType, doc, oldDoc);
         beforeDelete(doc);
-        fireHook(docType, HookEvent.BEFORE_DELETE, doc);
+        fireHook(docType, HookEvent.BEFORE_DELETE, doc, lifecycleContext);
 
         baobabDB.delete(resourceRegistry.getRequired(docType), doc.getName());
 
         afterDelete(doc);
-        fireHook(docType, HookEvent.AFTER_DELETE, doc);
+        fireHook(docType, HookEvent.AFTER_DELETE, doc, lifecycleContext);
     }
 
     @Transactional(readOnly = true)
     @SuppressWarnings("unchecked")
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {
+        if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
+            return baobabDB.getList(docClass, filters, limit, offset);
+        }
+        if (serviceRegistry != null) {
+            var service = serviceRegistry.getServiceByName(documentType);
+            if (service.isPresent() && service.get().getDocClass() != BaobabDocument.class) {
+                return (List<T>) service.get().getList(documentType, filters, limit, offset);
+            }
+        }
         BResourceDefinition def = resourceRegistry.getRequired(documentType);
         return (List<T>) baobabDB.getList(def, filters, limit, offset);
     }
@@ -150,6 +163,15 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Transactional(readOnly = true)
     @SuppressWarnings("unchecked")
     public Optional<T> getDocument(String documentType, String name) {
+        if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
+            return Optional.ofNullable(baobabDB.get(docClass, name));
+        }
+        if (serviceRegistry != null) {
+            var service = serviceRegistry.getServiceByName(documentType);
+            if (service.isPresent() && service.get().getDocClass() != BaobabDocument.class) {
+                return (Optional<T>) service.get().getDocument(documentType, name);
+            }
+        }
         BResourceDefinition def = resourceRegistry.getRequired(documentType);
         return (Optional<T>) baobabDB.getDocument(def, name);
     }
@@ -186,9 +208,24 @@ public abstract class DocumentService<T extends BaobabDocument> {
     // Internal helpers
     // ─────────────────────────────────────────────────────────────────────────
 
-    private void fireHook(String docType, HookEvent event, T doc) {
+    private void fireHook(String docType, HookEvent event, T doc, HookContext lifecycleContext) {
         if (hookManager != null) {
-            hookManager.fire(docType, event, doc, null);
+            hookManager.fire(docType, event, doc, lifecycleContext);
         }
+    }
+
+    private HookContext buildHookContext(String docType, T doc, T oldDoc) {
+        return HookContext.fromTenantContext(
+                doc,
+                oldDoc,
+                HookEvent.BEFORE_VALIDATE,
+                Map.of("documentType", docType));
+    }
+
+    private T loadExistingDocumentForHooks(String docType, T doc) {
+        if (doc.getName() == null || doc.getName().isBlank()) {
+            return null;
+        }
+        return getDocument(docType, doc.getName()).orElse(null);
     }
 }

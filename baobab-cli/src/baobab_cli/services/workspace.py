@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Workspace:
+    root: Path
+    apps_dir: Path
+    core_dir: Path
+    server_dir: Path
+    maven_wrapper: Path
+    state_dir: Path
+
+
+def resolve_workspace() -> Workspace:
+    root = Path(__file__).resolve().parents[4]
+    apps_dir = root / "baobab-apps"
+    core_dir = root / "baobab-core"
+    server_dir = root / "baobab-server"
+    maven_wrapper = root / "mvnw.cmd"
+    state_dir = root / ".baobab" / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+
+    if not apps_dir.exists() or not core_dir.exists() or not server_dir.exists():
+        raise RuntimeError(f"{root} does not look like a Baobab workspace")
+
+    return Workspace(
+        root=root,
+        apps_dir=apps_dir,
+        core_dir=core_dir,
+        server_dir=server_dir,
+        maven_wrapper=maven_wrapper,
+        state_dir=state_dir,
+    )

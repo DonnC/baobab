@@ -3,6 +3,7 @@ package com.baobab.core.generator;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.FieldStorage;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import lombok.Builder;
@@ -144,8 +145,14 @@ public class BaobabGeneratorService {
         model.put("name", definition.resourceName());
         model.put("tableName", definition.tableName());
         model.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        model.put("documentBaseImport",
+                definition.tenantScoped() ? "com.baobab.core.document.OrgDocument"
+                        : "com.baobab.core.document.BaobabDocument");
+        model.put("documentBaseClass", definition.tenantScoped() ? "OrgDocument" : "BaobabDocument");
 
         List<Map<String, Object>> existingColumns = getExistingDbColumns(definition.tableName());
+
+        model.put("fields", definition.fields().stream().map(this::mapField).toList());
 
         List<FieldModel> newFields = detectNewFields(definition, existingColumns);
         model.put("newFields", newFields);
@@ -200,13 +207,50 @@ public class BaobabGeneratorService {
 
         return FieldModel.builder()
                 .fieldName(field.fieldname())
+                .propertyName(toCamelCase(field.fieldname()))
+                .accessorName(toAccessorName(field.fieldname()))
                 .dbColumnName(field.fieldname()) // For now keep same
                 .javaType(javaType)
                 .sqlType(sqlType)
                 .fieldType(type.name())
                 .storage(field.storage() != null ? field.storage().name() : "JSONB")
+                .dynamicAccessor(type != BFieldType.TABLE && type != BFieldType.LINK
+                        && field.storage() == FieldStorage.JSONB)
+                .referencedDocType(field.options())
                 .options(field.options())
                 .build();
+    }
+
+    private String toCamelCase(String value) {
+        StringBuilder builder = new StringBuilder();
+        boolean capitalizeNext = false;
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (current == '_') {
+                capitalizeNext = true;
+                continue;
+            }
+            if (builder.isEmpty()) {
+                builder.append(Character.toLowerCase(current));
+                capitalizeNext = false;
+                continue;
+            }
+            if (capitalizeNext) {
+                builder.append(Character.toUpperCase(current));
+                capitalizeNext = false;
+            } else {
+                builder.append(current);
+            }
+        }
+        return builder.toString();
+    }
+
+    private String toAccessorName(String value) {
+        String camel = toCamelCase(value);
+        if (camel.isEmpty()) {
+            return camel;
+        }
+        return Character.toUpperCase(camel.charAt(0)) + camel.substring(1);
     }
 
     private void generateFile(Map<String, Object> model, String templateName, Path targetPath) throws Exception {
@@ -240,11 +284,15 @@ public class BaobabGeneratorService {
     @Builder
     public static class FieldModel {
         private String fieldName;
+        private String propertyName;
+        private String accessorName;
         private String dbColumnName;
         private String javaType;
         private String sqlType;
         private String storage;
         private String fieldType;
+        private boolean dynamicAccessor;
+        private String referencedDocType;
         private String options;
     }
 }

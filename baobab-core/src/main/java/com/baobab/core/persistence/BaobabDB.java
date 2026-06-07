@@ -11,6 +11,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
 import org.postgresql.util.PGobject;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -48,9 +50,14 @@ public class BaobabDB {
     public PreparedInsertStatement prepareInsert(BResourceDefinition definition, BaobabDocument resource) {
         List<String> columns = new ArrayList<>(List.of(
                 "id", "name", "tenant_id", "owner", "created_at", "modified_at", "docstatus"));
-        List<Object> parameters = new ArrayList<>(List.of(
-                resource.getId(), resource.getName(), resource.getTenantId(), resource.getOwner(),
-                resource.getCreatedAt(), resource.getModifiedAt(), resource.getDocstatus()));
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(resource.getId());
+        parameters.add(resource.getName());
+        parameters.add(resource.getTenantId());
+        parameters.add(resource.getOwner());
+        parameters.add(resource.getCreatedAt());
+        parameters.add(resource.getModifiedAt());
+        parameters.add(resource.getDocstatus());
 
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
@@ -65,7 +72,7 @@ public class BaobabDB {
         for (BFieldDefinition field : definition.fields()) {
             if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
                 columns.add(field.fieldname());
-                parameters.add(resource.getAdditionalData().get(field.fieldname()));
+                parameters.add(readFieldValue(resource, field));
                 jsonbPayload.remove(field.fieldname());
             }
         }
@@ -84,7 +91,6 @@ public class BaobabDB {
         Objects.requireNonNull(resource, "resource must not be null");
 
         enforceTenantConsistency(definition, resource);
-        resource.syncDataFromTypedFields();
         if (exists(definition, resource.getName())) {
             executeUpdate(definition, resource);
         } else {
@@ -115,7 +121,7 @@ public class BaobabDB {
             return null;
         T doc = results.get(0);
 
-        hydrateFetches(doc, definition, type.getPackageName(), fetches);
+        hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, true));
         return doc;
     }
 
@@ -134,7 +140,25 @@ public class BaobabDB {
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
 
         for (T doc : results) {
-            hydrateFetches(doc, definition, type.getPackageName(), fetches);
+            hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, false));
+        }
+        return results;
+    }
+
+    public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, Fetch... fetches) {
+        return getList(type, filters, 1000, 0, fetches);
+    }
+
+    public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, int limit,
+            int offset, Fetch... fetches) {
+        requireJdbcTemplate();
+        String resourceName = type.getSimpleName();
+        BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
+        ListQueryPlan plan = planList(definition, filters, limit, offset, currentTenantId(definition));
+        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper);
+        List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
+        for (T doc : results) {
+            hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, false));
         }
         return results;
     }
@@ -153,19 +177,20 @@ public class BaobabDB {
                     continue;
                 BResourceDefinition childDef = com.baobab.core.Baobab.meta().getRequired(childResourceType);
                 String childSql = "SELECT * FROM " + childDef.tableName()
-                        + " WHERE parent = ? AND parenttype = ? ORDER BY idx ASC";
+                        + " WHERE parent = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
                 try {
                     Class<BaobabDocument> childClass = (Class<BaobabDocument>) Class
                             .forName(pkg + "." + childResourceType);
                     BaobabRowMapper<BaobabDocument> childMapper = new BaobabRowMapper<>(childClass, objectMapper);
                     List<BaobabDocument> children = jdbcTemplate.query(childSql, childMapper, doc.getName(),
-                            definition.resourceName());
+                            definition.resourceName(), fieldDef.fieldname());
 
                     org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
-                    if (wrapper.isWritableProperty(fetch.field())) {
-                        wrapper.setPropertyValue(fetch.field(), children);
+                    String propertyName = toCamelCase(fetch.field());
+                    if (wrapper.isWritableProperty(propertyName)) {
+                        wrapper.setPropertyValue(propertyName, children);
                     } else {
                         doc.getAdditionalData().put(fetch.field(), children);
                     }
@@ -177,8 +202,9 @@ public class BaobabDB {
                 if (linkId == null) {
                     org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
-                    if (wrapper.isReadableProperty(fetch.field())) {
-                        Object val = wrapper.getPropertyValue(fetch.field());
+                    String propertyName = toCamelCase(fetch.field());
+                    if (wrapper.isReadableProperty(propertyName)) {
+                        Object val = wrapper.getPropertyValue(propertyName);
                         if (val != null)
                             linkId = val.toString();
                     }
@@ -193,7 +219,7 @@ public class BaobabDB {
 
                         org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                                 .forBeanPropertyAccess(doc);
-                        String docProp = fetch.field() + "Doc";
+                        String docProp = toCamelCase(fetch.field()) + "Doc";
                         if (wrapper.isWritableProperty(docProp)) {
                             wrapper.setPropertyValue(docProp, linkedDoc);
                         } else {
@@ -220,6 +246,65 @@ public class BaobabDB {
                 (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition),
                 parameters.toArray());
         return results.stream().findFirst();
+    }
+
+    public Optional<Map<String, Object>> getRawRow(BResourceDefinition definition, String name, RawSqlMode mode) {
+        requireJdbcTemplate();
+        Objects.requireNonNull(definition, "definition must not be null");
+        Objects.requireNonNull(name, "name must not be null");
+        Objects.requireNonNull(mode, "mode must not be null");
+
+        StringBuilder sql = new StringBuilder("SELECT * FROM ")
+                .append(definition.tableName())
+                .append(" WHERE name = ?");
+        List<Object> parameters = new ArrayList<>(List.of(name));
+        appendRawModePredicate(definition, sql, parameters, mode);
+
+        List<Map<String, Object>> results = jdbcTemplate.query(
+                sql.toString(),
+                (resultSet, rowNum) -> mapRawRow(resultSet),
+                parameters.toArray());
+        return results.stream().findFirst();
+    }
+
+    public List<Map<String, Object>> getRawList(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            int limit,
+            int offset,
+            RawSqlMode mode) {
+        requireJdbcTemplate();
+        Objects.requireNonNull(definition, "definition must not be null");
+        Objects.requireNonNull(filters, "filters must not be null");
+        Objects.requireNonNull(mode, "mode must not be null");
+
+        String tenantId = mode == RawSqlMode.TENANT_SCOPED ? currentTenantId(definition) : null;
+        ListQueryPlan plan = planList(definition, filters, limit, offset, tenantId);
+        return jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> mapRawRow(resultSet), plan.parameters().toArray());
+    }
+
+    public List<Map<String, Object>> getMapList(BResourceDefinition definition, List<FilterCriterion> filters, int limit,
+            int offset) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = planList(definition, filters, limit, offset, currentTenantId(definition));
+        return jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> mapProjectionRow(resultSet, definition),
+                plan.parameters().toArray());
+    }
+
+    public <V> V getValue(BResourceDefinition definition, String name, String fieldname, Class<V> valueType) {
+        requireJdbcTemplate();
+        BFieldDefinition field = resolveField(definition, fieldname);
+        StringBuilder sql = new StringBuilder("SELECT ");
+        if (field.storage() == FieldStorage.JSONB) {
+            sql.append("additional_data ->> '").append(field.fieldname()).append("'");
+        } else {
+            sql.append(field.fieldname());
+        }
+        sql.append(" FROM ").append(definition.tableName()).append(" WHERE name = ?");
+        List<Object> parameters = new ArrayList<>(List.of(name));
+        appendTenantPredicate(definition, sql, parameters);
+        Object value = jdbcTemplate.queryForObject(sql.toString(), Object.class, parameters.toArray());
+        return convertValue(value, valueType);
     }
 
     public List<? extends BaobabDocument> getList(BResourceDefinition definition, List<FilterCriterion> filters,
@@ -284,7 +369,7 @@ public class BaobabDB {
         for (BFieldDefinition field : definition.fields()) {
             if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
                 assignments.add(field.fieldname() + " = ?");
-                parameters.add(resource.getAdditionalData().get(field.fieldname()));
+                parameters.add(readFieldValue(resource, field));
                 jsonbPayload.remove(field.fieldname());
             }
         }
@@ -317,15 +402,17 @@ public class BaobabDB {
                 org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                         .forBeanPropertyAccess(resource);
                 List<BaobabDocument> incomingChildren = null;
-                if (wrapper.isReadableProperty(field.fieldname())) {
-                    incomingChildren = (List<BaobabDocument>) wrapper.getPropertyValue(field.fieldname());
+                String propertyName = toCamelCase(field.fieldname());
+                if (wrapper.isReadableProperty(propertyName)) {
+                    incomingChildren = (List<BaobabDocument>) wrapper.getPropertyValue(propertyName);
                 } else {
                     incomingChildren = (List<BaobabDocument>) resource.getAdditionalData().get(field.fieldname());
                 }
                 if (incomingChildren != null) {
-                    String idSql = "SELECT name FROM " + childDef.tableName() + " WHERE parent = ? AND parenttype = ?";
+                    String idSql = "SELECT name FROM " + childDef.tableName()
+                            + " WHERE parent = ? AND parenttype = ? AND parentfield = ?";
                     List<String> existingNames = jdbcTemplate.queryForList(idSql, String.class, resource.getName(),
-                            definition.resourceName());
+                            definition.resourceName(), field.fieldname());
 
                     List<BaobabDocument> toInsert = new ArrayList<>();
                     List<BaobabDocument> toUpdate = new ArrayList<>();
@@ -337,11 +424,16 @@ public class BaobabDB {
                         child.getAdditionalData().put("parenttype", definition.resourceName());
                         child.getAdditionalData().put("parentfield", field.fieldname());
                         child.getAdditionalData().put("idx", i + 1); // 1-based UI ordering
+                        child.setOwner(child.getOwner() != null ? child.getOwner() : resource.getOwner());
+                        child.setDocstatus(child.getDocstatus() != null ? child.getDocstatus() : 0);
+                        child.setModifiedAt(resource.getModifiedAt());
+                        if (child.getCreatedAt() == null) {
+                            child.setCreatedAt(resource.getCreatedAt());
+                        }
 
                         // Set tenantId safely, usually managed upstream but essential here
                         if (child.getTenantId() == null)
                             child.setTenantId(resource.getTenantId());
-
                         if (child.getName() == null && child.getId() == null) {
                             // We need ID handling! The DocumentService handles this normally.
                             // We will cheat slightly and assign UUID and default Name if missing.
@@ -369,6 +461,48 @@ public class BaobabDB {
         String placeholders = String.join(", ", java.util.Collections.nCopies(names.size(), "?"));
         jdbcTemplate.update("DELETE FROM " + def.tableName() + " WHERE name IN (" + placeholders + ")",
                 names.toArray());
+    }
+
+    private Fetch[] mergeDefaultFetches(BResourceDefinition definition, Fetch[] fetches, boolean includeTablesByDefault) {
+        List<Fetch> merged = new ArrayList<>();
+        if (includeTablesByDefault) {
+            for (BFieldDefinition field : definition.fields()) {
+                if (field.fieldtype() == BFieldType.TABLE) {
+                    merged.add(Fetch.table(field.fieldname()));
+                }
+            }
+        }
+        if (fetches != null) {
+            for (Fetch fetch : fetches) {
+                boolean alreadyPresent = merged.stream()
+                        .anyMatch(existing -> existing.field().equals(fetch.field()) && existing.isTable() == fetch.isTable());
+                if (!alreadyPresent) {
+                    merged.add(fetch);
+                }
+            }
+        }
+        return merged.toArray(Fetch[]::new);
+    }
+
+    private String toCamelCase(String value) {
+        StringBuilder builder = new StringBuilder();
+        boolean capitalizeNext = false;
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (current == '_') {
+                capitalizeNext = true;
+                continue;
+            }
+            if (builder.isEmpty()) {
+                builder.append(Character.toLowerCase(current));
+            } else if (capitalizeNext) {
+                builder.append(Character.toUpperCase(current));
+                capitalizeNext = false;
+            } else {
+                builder.append(current);
+            }
+        }
+        return builder.toString();
     }
 
     private void executeBatchUpdate(BResourceDefinition def, List<BaobabDocument> docs) {
@@ -401,14 +535,65 @@ public class BaobabDB {
         }
         additionalData.putAll(readAdditionalData(resultSet.getObject("additional_data")));
         resource.setData(additionalData);
-        resource.syncTypedFieldsFromData();
         return resource;
+    }
+
+    private Map<String, Object> mapProjectionRow(ResultSet resultSet, BResourceDefinition definition) throws SQLException {
+        Map<String, Object> projection = new LinkedHashMap<>();
+        projection.put("id", readUuid(resultSet.getObject("id")));
+        projection.put("name", resultSet.getString("name"));
+        projection.put("tenant_id", resultSet.getString("tenant_id"));
+        projection.put("owner", resultSet.getString("owner"));
+        projection.put("created_at", readInstant(resultSet.getObject("created_at")));
+        projection.put("modified_at", readInstant(resultSet.getObject("modified_at")));
+        projection.put("docstatus", resultSet.getObject("docstatus"));
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+                projection.put(field.fieldname(), resultSet.getObject(field.fieldname()));
+            }
+        }
+        projection.putAll(readAdditionalData(resultSet.getObject("additional_data")));
+        return projection;
+    }
+
+    private Map<String, Object> mapRawRow(ResultSet resultSet) throws SQLException {
+        Map<String, Object> row = new LinkedHashMap<>();
+        var metaData = resultSet.getMetaData();
+        int columnCount = metaData.getColumnCount();
+        for (int i = 1; i <= columnCount; i++) {
+            String columnName = metaData.getColumnName(i).toLowerCase();
+            Object value = resultSet.getObject(i);
+            if ("id".equals(columnName)) {
+                row.put(columnName, readUuid(value));
+                continue;
+            }
+            if ("created_at".equals(columnName) || "modified_at".equals(columnName)) {
+                row.put(columnName, readInstant(value));
+                continue;
+            }
+            if ("additional_data".equals(columnName)) {
+                row.put(columnName, readAdditionalData(value));
+                continue;
+            }
+            row.put(columnName, value);
+        }
+        return row;
     }
 
     private void appendTenantPredicate(BResourceDefinition definition, StringBuilder sql, List<Object> parameters) {
         if (definition.tenantScoped()) {
             sql.append(" AND tenant_id = ?");
             parameters.add(TenantContext.requireTenantId());
+        }
+    }
+
+    private void appendRawModePredicate(
+            BResourceDefinition definition,
+            StringBuilder sql,
+            List<Object> parameters,
+            RawSqlMode mode) {
+        if (mode == RawSqlMode.TENANT_SCOPED) {
+            appendTenantPredicate(definition, sql, parameters);
         }
     }
 
@@ -479,6 +664,15 @@ public class BaobabDB {
         return String.join(", ", Collections.nCopies(count, "?"));
     }
 
+    private Object readFieldValue(BaobabDocument resource, BFieldDefinition field) {
+        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(resource);
+        String propertyName = toCamelCase(field.fieldname());
+        if (wrapper.isReadableProperty(propertyName)) {
+            return wrapper.getPropertyValue(propertyName);
+        }
+        return resource.getData().get(field.fieldname());
+    }
+
     private void requireJdbcTemplate() {
         if (jdbcTemplate == null)
             throw new IllegalStateException("Missing JDBC support");
@@ -523,6 +717,32 @@ public class BaobabDB {
                     FieldStorage.SYSTEM, true, null, true, true, null);
         }
         return definition.getRequiredField(fieldname);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <V> V convertValue(Object value, Class<V> valueType) {
+        if (value == null) {
+            return null;
+        }
+        if (valueType.isInstance(value)) {
+            return (V) value;
+        }
+        if (valueType == String.class) {
+            return (V) value.toString();
+        }
+        if (valueType == Integer.class) {
+            return (V) Integer.valueOf(value.toString());
+        }
+        if (valueType == Long.class) {
+            return (V) Long.valueOf(value.toString());
+        }
+        if (valueType == Double.class) {
+            return (V) Double.valueOf(value.toString());
+        }
+        if (valueType == Boolean.class) {
+            return (V) Boolean.valueOf(value.toString());
+        }
+        return objectMapper.convertValue(value, valueType);
     }
 
     private QueryParts buildFilterQuery(BResourceDefinition definition, List<FilterCriterion> filters,

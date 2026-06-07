@@ -32,4 +32,10 @@ public @interface BaobabHook {
      * The lifecycle event to listen for.
      */
     HookEvent event();
+
+    /**
+     * Whether this hook should run inline and block the lifecycle or be dispatched
+     * as a fire-and-forget side effect.
+     */
+    HookExecutionMode mode() default HookExecutionMode.SYNC;
 }

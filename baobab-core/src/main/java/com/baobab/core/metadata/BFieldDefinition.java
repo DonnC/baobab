@@ -23,6 +23,19 @@ public record BFieldDefinition(
         Objects.requireNonNull(storage, "storage must not be null");
     }
 
+    public BFieldDefinition(
+            String fieldId,
+            String fieldname,
+            String label,
+            BFieldType fieldtype,
+            FieldStorage storage,
+            boolean required,
+            Object defaultValue,
+            boolean indexed,
+            boolean inListView) {
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, null);
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " must not be blank");

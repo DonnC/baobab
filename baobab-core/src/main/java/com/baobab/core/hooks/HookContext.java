@@ -1,41 +1,194 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import lombok.Builder;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Execution metadata passed to document hooks.
- *
- * <p>The context keeps hook signatures explicit and testable without forcing
- * document code to reach blindly into thread-local runtime state for every
- * piece of information.</p>
+ * Execution metadata and lifecycle state passed to document hooks.
  */
-@Builder
-public record HookContext(
-        String tenantId,
-        String userId,
-        String requestId,
-        boolean systemMode,
-        Map<String, Object> metadata
-) {
+public final class HookContext {
 
-    public HookContext {
-        metadata = metadata == null ? Map.of() : Map.copyOf(new LinkedHashMap<>(metadata));
-        requestId = requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : requestId;
+    private final String tenantId;
+    private final String userId;
+    private final Set<String> roles;
+    private final String requestId;
+    private final boolean systemMode;
+    private final BaobabDocument document;
+    private final BaobabDocument oldDocument;
+    private final HookEvent event;
+    private final Map<String, Object> metadata;
+    private final Map<String, Object> sharedState;
+
+    private HookContext(
+            String tenantId,
+            String userId,
+            Set<String> roles,
+            String requestId,
+            boolean systemMode,
+            BaobabDocument document,
+            BaobabDocument oldDocument,
+            HookEvent event,
+            Map<String, Object> metadata,
+            Map<String, Object> sharedState) {
+        this.tenantId = tenantId;
+        this.userId = userId;
+        this.roles = roles == null ? Set.of() : Set.copyOf(roles);
+        this.requestId = requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : requestId;
+        this.systemMode = systemMode;
+        this.document = document;
+        this.oldDocument = oldDocument;
+        this.event = event;
+        this.metadata = metadata == null ? Map.of() : Map.copyOf(new LinkedHashMap<>(metadata));
+        this.sharedState = sharedState == null ? new ConcurrentHashMap<>() : sharedState;
+    }
+
+    public static HookContext fromTenantContext(
+            BaobabDocument document,
+            BaobabDocument oldDocument,
+            HookEvent event,
+            Map<String, Object> metadata) {
+        TenantExecution execution = TenantContext.requireCurrent();
+        return new HookContext(
+                execution.tenantId(),
+                execution.userId(),
+                execution.roles(),
+                null,
+                execution.systemMode(),
+                document,
+                oldDocument,
+                event,
+                metadata,
+                new ConcurrentHashMap<>());
     }
 
     public static HookContext fromTenantContext(Map<String, Object> metadata) {
-        TenantExecution execution = TenantContext.requireCurrent();
-        return HookContext.builder()
-                .tenantId(execution.tenantId())
-                .userId(execution.userId())
-                .systemMode(execution.systemMode())
-                .metadata(metadata)
-                .build();
+        return fromTenantContext(null, null, null, metadata);
+    }
+
+    public HookContext forEvent(HookEvent event) {
+        return new HookContext(
+                tenantId,
+                userId,
+                roles,
+                requestId,
+                systemMode,
+                document,
+                oldDocument,
+                event,
+                metadata,
+                sharedState);
+    }
+
+    public String tenantId() {
+        return tenantId;
+    }
+
+    public String userId() {
+        return userId;
+    }
+
+    public String requestId() {
+        return requestId;
+    }
+
+    public Set<String> roles() {
+        return roles;
+    }
+
+    public boolean systemMode() {
+        return systemMode;
+    }
+
+    public HookEvent event() {
+        return event;
+    }
+
+    public BaobabDocument document() {
+        return document;
+    }
+
+    public BaobabDocument oldDocument() {
+        return oldDocument;
+    }
+
+    public Map<String, Object> metadata() {
+        return metadata;
+    }
+
+    public Map<String, Object> sharedState() {
+        return sharedState;
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T extends BaobabDocument> T doc(Class<T> type) {
+        if (document == null) {
+            return null;
+        }
+        return type.cast(document);
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T extends BaobabDocument> T oldDoc(Class<T> type) {
+        if (oldDocument == null) {
+            return null;
+        }
+        return type.cast(oldDocument);
+    }
+
+    public boolean hasChanged(String fieldName) {
+        if (oldDocument == null) {
+            return true;
+        }
+        Object oldValue = readFieldValue(oldDocument, fieldName);
+        Object newValue = readFieldValue(document, fieldName);
+        return !Objects.equals(oldValue, newValue);
+    }
+
+    private Object readFieldValue(BaobabDocument source, String fieldName) {
+        if (source == null || fieldName == null || fieldName.isBlank()) {
+            return null;
+        }
+
+        BeanWrapper wrapper = new BeanWrapperImpl(source);
+        if (wrapper.isReadableProperty(fieldName)) {
+            return wrapper.getPropertyValue(fieldName);
+        }
+
+        String camelCase = toCamelCase(fieldName);
+        if (!camelCase.equals(fieldName) && wrapper.isReadableProperty(camelCase)) {
+            return wrapper.getPropertyValue(camelCase);
+        }
+
+        if (source.getData().containsKey(fieldName)) {
+            return source.getData().get(fieldName);
+        }
+
+        return source.getData().get(camelCase);
+    }
+
+    private String toCamelCase(String fieldName) {
+        StringBuilder builder = new StringBuilder();
+        boolean upperNext = false;
+        for (char character : fieldName.toCharArray()) {
+            if (character == '_' || character == '-' || character == ' ') {
+                upperNext = true;
+            } else if (upperNext) {
+                builder.append(Character.toUpperCase(character));
+                upperNext = false;
+            } else {
+                builder.append(character);
+            }
+        }
+        return builder.toString();
     }
 }

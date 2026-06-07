@@ -6,11 +6,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.jdbc.core.RowMapper;
+import org.postgresql.util.PGobject;
 
+import java.sql.Clob;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
 
@@ -65,17 +68,7 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
                 }
             }
 
-            String jsonbData = rs.getString("additional_data");
-            if (jsonbData != null) {
-                Map<String, Object> dynamicMap = objectMapper.readValue(jsonbData, new TypeReference<>() {
-                });
-                // Merge JSONB into the existing data map (don't lose physical-column values
-                // already set)
-                instance.getData().putAll(dynamicMap);
-            }
-
-            // Invoke hook to finalize sync if implemented
-            instance.syncTypedFieldsFromData();
+            instance.setData(readAdditionalData(rs.getObject("additional_data")));
 
             return instance;
 
@@ -117,5 +110,27 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
         if (value instanceof java.sql.Timestamp ts)
             return ts.toInstant();
         return value == null ? null : Instant.parse(value.toString());
+    }
+
+    private Map<String, Object> readAdditionalData(Object value) throws SQLException {
+        if (value == null) {
+            return Collections.emptyMap();
+        }
+        String json;
+        if (value instanceof PGobject pgobject) {
+            json = pgobject.getValue();
+        } else if (value instanceof Clob clob) {
+            json = clob.getSubString(1, (int) clob.length());
+        } else {
+            json = value.toString();
+        }
+
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {
+            });
+        } catch (Exception exception) {
+            throw new SQLException("Failed to deserialize additional_data for " + targetClass.getSimpleName(),
+                    exception);
+        }
     }
 }

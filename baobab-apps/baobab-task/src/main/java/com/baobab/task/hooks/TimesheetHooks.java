@@ -1,0 +1,51 @@
+package com.baobab.task.hooks;
+
+import com.baobab.core.hooks.BaobabHook;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.task.document.Project;
+import com.baobab.task.document.Timesheet;
+import com.baobab.task.service.ProjectService;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+
+@Component
+public class TimesheetHooks {
+
+    private final ProjectService projectService;
+
+    public TimesheetHooks(ProjectService projectService) {
+        this.projectService = projectService;
+    }
+
+    @BaobabHook(resource = "Timesheet", event = HookEvent.BEFORE_SAVE)
+    public void validateLoggedDateAgainstProjectWindow(Timesheet timesheet, HookContext context) {
+        String projectId = timesheet.getProject();
+        LocalDate logDate = timesheet.getLogDate();
+
+        if (projectId == null || projectId.isBlank() || logDate == null) {
+            return;
+        }
+
+        Project project = projectService.getDocument("Project", projectId).orElse(null);
+        if (project == null) {
+            return;
+        }
+
+        LocalDate startDate = project.getStartDate();
+        LocalDate endDate = project.getEndDate();
+
+        if (startDate != null && logDate.isBefore(startDate)) {
+            throw new IllegalStateException(
+                    "Validation Error: Timesheet date cannot be before Project start date (" + startDate + ")");
+        }
+
+        if (endDate != null && logDate.isAfter(endDate)) {
+            throw new IllegalStateException(
+                    "Validation Error: Timesheet date cannot be after Project end date (" + endDate + ")");
+        }
+
+        context.sharedState().put("timesheet.projectChecked", project.getName());
+    }
+}

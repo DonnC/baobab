@@ -94,12 +94,4 @@ public abstract class BaobabDocument implements Document {
         DocumentService<D> svc = ensureServiceAttached();
         svc.delete((D) this);
     }
-
-    public void syncDataFromTypedFields() {
-        // To be overridden by generated subclasses
-    }
-
-    public void syncTypedFieldsFromData() {
-        // To be overridden by generated subclasses
-    }
 }

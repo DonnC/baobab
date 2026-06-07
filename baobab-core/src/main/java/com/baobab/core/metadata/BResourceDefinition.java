@@ -34,6 +34,17 @@ public record BResourceDefinition(
         });
     }
 
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, false, fields);
+    }
+
     public List<BFieldDefinition> physicalFields() {
         return fields.stream()
                 .filter(field -> field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM)
