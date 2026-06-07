@@ -3,6 +3,7 @@ package com.baobab.core.job;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,8 +36,14 @@ public class JobWorker {
     public void executeQueuedJobs() {
         try {
             // Find one Queued job
-            List<GenericDocument> queued = jobService.getList("BackgroundJob",
-                    List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Queued")), 1, 0);
+            List<GenericDocument> queued = jobService.getList(
+                    BaobabConstants.Resources.BACKGROUND_JOB,
+                    List.of(new FilterCriterion(
+                            BaobabConstants.JobFields.STATUS,
+                            SqlFilterOperator.EQ,
+                            BaobabConstants.JOB_STATUS_QUEUED)),
+                    1,
+                    0);
 
             if (queued.isEmpty()) {
                 return;
@@ -45,13 +52,13 @@ public class JobWorker {
             GenericDocument job = queued.get(0);
 
             // Mark as Running
-            job.getData().put("status", "Running");
+            job.getData().put(BaobabConstants.JobFields.STATUS, BaobabConstants.JOB_STATUS_RUNNING);
             jobService.save(job);
 
             try {
-                String beanName = (String) job.getData().get("job_class");
-                String methodName = (String) job.getData().get("method_name");
-                String argsJson = (String) job.getData().get("arguments_json");
+                String beanName = (String) job.getData().get(BaobabConstants.JobFields.JOB_CLASS);
+                String methodName = (String) job.getData().get(BaobabConstants.JobFields.METHOD_NAME);
+                String argsJson = (String) job.getData().get(BaobabConstants.JobFields.ARGUMENTS_JSON);
 
                 Object bean = context.getBean(beanName);
                 Method method = findMethod(bean, methodName);
@@ -64,12 +71,12 @@ public class JobWorker {
                     method.invoke(bean);
                 }
 
-                job.getData().put("status", "Completed");
-                job.getData().put("progress", 100);
+                job.getData().put(BaobabConstants.JobFields.STATUS, BaobabConstants.JOB_STATUS_COMPLETED);
+                job.getData().put(BaobabConstants.JobFields.PROGRESS, 100);
             } catch (Exception e) {
                 log.error("Background Job Failed: {}", job.getName(), e);
-                job.getData().put("status", "Failed");
-                job.getData().put("error_log", extractStackTrace(e));
+                job.getData().put(BaobabConstants.JobFields.STATUS, BaobabConstants.JOB_STATUS_FAILED);
+                job.getData().put(BaobabConstants.JobFields.ERROR_LOG, extractStackTrace(e));
             } finally {
                 jobService.save(job);
             }

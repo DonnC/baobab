@@ -10,6 +10,7 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.registry.DocumentServiceRegistry;
+import com.baobab.core.utils.BaobabConstants;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -219,7 +220,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 doc,
                 oldDoc,
                 HookEvent.BEFORE_VALIDATE,
-                Map.of("documentType", docType));
+                Map.of(BaobabConstants.Metadata.DOCUMENT_TYPE, docType));
     }
 
     private T loadExistingDocumentForHooks(String docType, T doc) {

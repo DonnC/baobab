@@ -31,4 +31,91 @@ public final class BaobabConstants {
 
     // Common
     public static final String DEFAULT_TENANT = "default";
+
+    public static final class Resources {
+        public static final String COMMENT = "Comment";
+        public static final String FILE = "File";
+        public static final String VERSION = "Version";
+        public static final String WORKFLOW_ACTION = "WorkflowAction";
+        public static final String BACKGROUND_JOB = "BackgroundJob";
+
+        private Resources() {
+        }
+    }
+
+    public static final class Metadata {
+        public static final String DOCUMENT_TYPE = "documentType";
+        public static final String EVENT = "event";
+
+        private Metadata() {
+        }
+    }
+
+    public static final class RelationFields {
+        public static final String PARENT = "parent";
+        public static final String PARENTTYPE = "parenttype";
+        public static final String PARENTFIELD = "parentfield";
+        public static final String IDX = "idx";
+
+        private RelationFields() {
+        }
+    }
+
+    public static final class CommentFields {
+        public static final String TYPE = "comment_type";
+        public static final String REFERENCE_DOCTYPE = "reference_doctype";
+        public static final String REFERENCE_NAME = "reference_name";
+        public static final String AUTHOR = "comment_by";
+        public static final String CONTENT = "content";
+
+        private CommentFields() {
+        }
+    }
+
+    public static final class FileFields {
+        public static final String FILE_NAME = "file_name";
+        public static final String FILE_URL = "file_url";
+        public static final String IS_PRIVATE = "is_private";
+        public static final String ATTACHED_TO_DOCTYPE = "attached_to_doctype";
+        public static final String ATTACHED_TO_NAME = "attached_to_name";
+
+        private FileFields() {
+        }
+    }
+
+    public static final class WorkflowActionFields {
+        public static final String REFERENCE_DOCTYPE = "reference_doctype";
+        public static final String REFERENCE_NAME = "reference_name";
+        public static final String CURRENT_STATE = "current_state";
+        public static final String NEXT_STATE = "next_state";
+        public static final String ACTION = "action";
+        public static final String COMPLETED_BY = "completed_by";
+
+        private WorkflowActionFields() {
+        }
+    }
+
+    public static final class VersionFields {
+        public static final String REFERENCE_DOCTYPE = "ref_doctype";
+        public static final String REFERENCE_NAME = "ref_name";
+        public static final String CHANGED_BY = "changed_by";
+        public static final String CHANGES = "changes";
+        public static final String DIFF_OLD = "old";
+        public static final String DIFF_NEW = "new";
+
+        private VersionFields() {
+        }
+    }
+
+    public static final class JobFields {
+        public static final String STATUS = "status";
+        public static final String JOB_CLASS = "job_class";
+        public static final String METHOD_NAME = "method_name";
+        public static final String ARGUMENTS_JSON = "arguments_json";
+        public static final String PROGRESS = "progress";
+        public static final String ERROR_LOG = "error_log";
+
+        private JobFields() {
+        }
+    }
 }

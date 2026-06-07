@@ -2,6 +2,7 @@ package com.baobab.core.document;
 
 import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -68,10 +69,14 @@ public abstract class BaobabDocument implements Document {
         GenericDocument comment = new GenericDocument();
         comment.setId(UUID.randomUUID());
         comment.setName(UUID.randomUUID().toString());
-        comment.getData().put("comment_type", commentType);
-        comment.getData().put("comment_by", author);
-        comment.getData().put("content", content);
-        queueRelatedDocument("Comment", comment, "reference_doctype", "reference_name");
+        comment.getData().put(BaobabConstants.CommentFields.TYPE, commentType);
+        comment.getData().put(BaobabConstants.CommentFields.AUTHOR, author);
+        comment.getData().put(BaobabConstants.CommentFields.CONTENT, content);
+        queueRelatedDocument(
+                BaobabConstants.Resources.COMMENT,
+                comment,
+                BaobabConstants.CommentFields.REFERENCE_DOCTYPE,
+                BaobabConstants.CommentFields.REFERENCE_NAME);
         return (D) this;
     }
 
@@ -80,10 +85,14 @@ public abstract class BaobabDocument implements Document {
         GenericDocument file = new GenericDocument();
         file.setId(UUID.randomUUID());
         file.setName(UUID.randomUUID().toString());
-        file.getData().put("file_name", fileName);
-        file.getData().put("file_url", fileUrl);
-        file.getData().put("is_private", isPrivate);
-        queueRelatedDocument("File", file, "attached_to_doctype", "attached_to_name");
+        file.getData().put(BaobabConstants.FileFields.FILE_NAME, fileName);
+        file.getData().put(BaobabConstants.FileFields.FILE_URL, fileUrl);
+        file.getData().put(BaobabConstants.FileFields.IS_PRIVATE, isPrivate);
+        queueRelatedDocument(
+                BaobabConstants.Resources.FILE,
+                file,
+                BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE,
+                BaobabConstants.FileFields.ATTACHED_TO_NAME);
         return (D) this;
     }
 
@@ -96,11 +105,15 @@ public abstract class BaobabDocument implements Document {
         GenericDocument workflowAction = new GenericDocument();
         workflowAction.setId(UUID.randomUUID());
         workflowAction.setName(UUID.randomUUID().toString());
-        workflowAction.getData().put("action", action);
-        workflowAction.getData().put("current_state", currentState);
-        workflowAction.getData().put("next_state", nextState);
-        workflowAction.getData().put("completed_by", completedBy);
-        queueRelatedDocument("WorkflowAction", workflowAction, "reference_doctype", "reference_name");
+        workflowAction.getData().put(BaobabConstants.WorkflowActionFields.ACTION, action);
+        workflowAction.getData().put(BaobabConstants.WorkflowActionFields.CURRENT_STATE, currentState);
+        workflowAction.getData().put(BaobabConstants.WorkflowActionFields.NEXT_STATE, nextState);
+        workflowAction.getData().put(BaobabConstants.WorkflowActionFields.COMPLETED_BY, completedBy);
+        queueRelatedDocument(
+                BaobabConstants.Resources.WORKFLOW_ACTION,
+                workflowAction,
+                BaobabConstants.WorkflowActionFields.REFERENCE_DOCTYPE,
+                BaobabConstants.WorkflowActionFields.REFERENCE_NAME);
         return (D) this;
     }
 

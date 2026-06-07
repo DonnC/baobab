@@ -9,6 +9,7 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -78,7 +79,11 @@ public class BaobabDB {
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
         // System relation fields
-        String[] sysFields = { "parent", "parenttype", "parentfield", "idx" };
+        String[] sysFields = {
+                BaobabConstants.RelationFields.PARENT,
+                BaobabConstants.RelationFields.PARENTTYPE,
+                BaobabConstants.RelationFields.PARENTFIELD,
+                BaobabConstants.RelationFields.IDX };
         for (String sf : sysFields) {
             if (jsonbPayload.containsKey(sf)) {
                 columns.add(sf);
@@ -375,7 +380,11 @@ public class BaobabDB {
 
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
-        String[] sysFields = { "parent", "parenttype", "parentfield", "idx" };
+        String[] sysFields = {
+                BaobabConstants.RelationFields.PARENT,
+                BaobabConstants.RelationFields.PARENTTYPE,
+                BaobabConstants.RelationFields.PARENTFIELD,
+                BaobabConstants.RelationFields.IDX };
         for (String sf : sysFields) {
             if (jsonbPayload.containsKey(sf)) {
                 assignments.add(sf + " = ?");
@@ -437,10 +446,10 @@ public class BaobabDB {
 
                     for (int i = 0; i < incomingChildren.size(); i++) {
                         BaobabDocument child = incomingChildren.get(i);
-                        child.getAdditionalData().put("parent", resource.getName());
-                        child.getAdditionalData().put("parenttype", definition.resourceName());
-                        child.getAdditionalData().put("parentfield", field.fieldname());
-                        child.getAdditionalData().put("idx", i + 1); // 1-based UI ordering
+                        child.getAdditionalData().put(BaobabConstants.RelationFields.PARENT, resource.getName());
+                        child.getAdditionalData().put(BaobabConstants.RelationFields.PARENTTYPE, definition.resourceName());
+                        child.getAdditionalData().put(BaobabConstants.RelationFields.PARENTFIELD, field.fieldname());
+                        child.getAdditionalData().put(BaobabConstants.RelationFields.IDX, i + 1); // 1-based UI ordering
                         child.setOwner(child.getOwner() != null ? child.getOwner() : resource.getOwner());
                         child.setDocstatus(child.getDocstatus() != null ? child.getDocstatus() : 0);
                         child.setModifiedAt(resource.getModifiedAt());

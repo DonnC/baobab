@@ -1,6 +1,7 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -118,7 +119,9 @@ public class HookManager {
                 document,
                 null,
                 event,
-                Map.of("documentType", documentType, "event", event.name()));
+                Map.of(
+                        BaobabConstants.Metadata.DOCUMENT_TYPE, documentType,
+                        BaobabConstants.Metadata.EVENT, event.name()));
     }
 
     private List<HookRegistration> registrationsFor(String documentType, HookEvent event) {

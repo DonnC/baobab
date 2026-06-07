@@ -11,6 +11,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
@@ -52,8 +53,8 @@ public class AuditTrailService {
     }
 
     private void captureVersionIfEnabled(Document doc, HookContext ctx) {
-        String documentType = (String) ctx.metadata().get("documentType");
-        if (documentType == null || "Version".equals(documentType) || ctx.oldDocument() == null) {
+        String documentType = (String) ctx.metadata().get(BaobabConstants.Metadata.DOCUMENT_TYPE);
+        if (documentType == null || BaobabConstants.Resources.VERSION.equals(documentType) || ctx.oldDocument() == null) {
             return;
         }
 
@@ -68,7 +69,7 @@ public class AuditTrailService {
                 return;
             }
 
-            BResourceDefinition versionDefinition = resourceRegistry.getRequired("Version");
+            BResourceDefinition versionDefinition = resourceRegistry.getRequired(BaobabConstants.Resources.VERSION);
             GenericDocument versionDocument = new GenericDocument();
             versionDocument.setId(UUID.randomUUID());
             versionDocument.setName(UUID.randomUUID().toString());
@@ -79,10 +80,10 @@ public class AuditTrailService {
             versionDocument.setCreatedAt(doc.getModifiedAt() != null ? doc.getModifiedAt() : Instant.now());
             versionDocument.setModifiedAt(doc.getModifiedAt() != null ? doc.getModifiedAt() : Instant.now());
             versionDocument.setDocstatus(0);
-            versionDocument.getData().put("ref_doctype", documentType);
-            versionDocument.getData().put("ref_name", doc.getName());
-            versionDocument.getData().put("changed_by", ctx.userId());
-            versionDocument.getData().put("changes", changes);
+            versionDocument.getData().put(BaobabConstants.VersionFields.REFERENCE_DOCTYPE, documentType);
+            versionDocument.getData().put(BaobabConstants.VersionFields.REFERENCE_NAME, doc.getName());
+            versionDocument.getData().put(BaobabConstants.VersionFields.CHANGED_BY, ctx.userId());
+            versionDocument.getData().put(BaobabConstants.VersionFields.CHANGES, changes);
 
             baobabDB.save(versionDefinition, versionDocument);
         } catch (Exception exception) {
@@ -100,7 +101,9 @@ public class AuditTrailService {
             Object oldValue = readFieldValue(oldDocument, field);
             Object newValue = readFieldValue(newDocument, field);
             if (!Objects.equals(oldValue, newValue)) {
-                changes.put(field.fieldname(), Map.of("old", oldValue, "new", newValue));
+                changes.put(field.fieldname(), Map.of(
+                        BaobabConstants.VersionFields.DIFF_OLD, oldValue,
+                        BaobabConstants.VersionFields.DIFF_NEW, newValue));
             }
         }
 
