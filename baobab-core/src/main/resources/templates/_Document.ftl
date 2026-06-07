@@ -17,8 +17,32 @@ import java.util.Map;
 @ToString(callSuper = true)
 public abstract class _${className} extends BaseDocument {
 
-<#list fields as field>
+<#list newFields as field>
+    <#if field.fieldType == 'TABLE'>
+    private java.util.List<${field.options!"BaseDocument"}> ${field.fieldName} = new java.util.ArrayList<>();
+    <#elseif field.fieldType == 'LINK'>
+    private String ${field.fieldName};
+    private ${field.options!"BaseDocument"} ${field.fieldName}Doc;
+    <#elseif field.storage == 'PHYSICAL' || field.storage == 'SYSTEM'>
     private ${field.javaType} ${field.fieldName};
+    <#else>
+    public ${field.javaType} get${field.fieldName?cap_first}() {
+        Object val = this.getAdditionalData().get("${field.fieldName}");
+        if (val == null) return null;
+        <#if field.javaType == 'java.math.BigDecimal'>
+        if (val instanceof Integer) return new java.math.BigDecimal((Integer) val);
+        if (val instanceof Double) return new java.math.BigDecimal((Double) val);
+        if (val instanceof String) return new java.math.BigDecimal((String) val);
+        <#elseif field.javaType == 'Integer'>
+        if (val instanceof String) return Integer.parseInt((String)val);
+        </#if>
+        return (${field.javaType}) val;
+    }
+
+    public void set${field.fieldName?cap_first}(${field.javaType} ${field.fieldName}) {
+        this.getAdditionalData().put("${field.fieldName}", ${field.fieldName});
+    }
+    </#if>
 </#list>
 
 }

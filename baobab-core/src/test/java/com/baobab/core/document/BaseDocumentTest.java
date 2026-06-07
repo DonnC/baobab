@@ -4,19 +4,18 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class BaseDocumentTest {
+class BaobabDocumentTest {
 
     @Test
     void shouldExposeDataMapThroughDocumentContract() {
-        TestDocument document = new TestDocument();
+        // GenericDocument is the concrete, publicly-instantiable BaobabDocument for
+        // dynamic use
+        GenericDocument document = new GenericDocument();
 
-        document.setValue("status", "Draft");
-        document.setValue("priority", "High");
+        document.getData().put("status", "Draft");
+        document.getData().put("priority", "High");
 
-        assertThat(document.getValue("status")).isEqualTo("Draft");
+        assertThat(document.getData()).containsEntry("status", "Draft");
         assertThat(document.getData()).containsEntry("priority", "High");
-    }
-
-    private static final class TestDocument extends BaseDocument {
     }
 }

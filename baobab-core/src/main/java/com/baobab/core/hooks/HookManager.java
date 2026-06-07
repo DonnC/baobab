@@ -1,6 +1,6 @@
 package com.baobab.core.hooks;
 
-import com.baobab.core.document.Document;
+import com.baobab.core.document.BaobabDocument;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,13 +28,36 @@ public class HookManager {
         register(documentType, event, (document, context) -> handler.accept(document));
     }
 
-    public void execute(String documentType, HookEvent event, Document document, HookContext context) {
-        // Run system hooks first
-        String eventName = toCamelCase(event);
-        systemHandlers.getOrDefault(eventName, List.of()).forEach(handler -> handler.run(document, context));
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AsyncHookDispatcher asyncDispatcher;
 
-        // Run specific hooks
-        handlers.getOrDefault(key(documentType, event), List.of()).forEach(handler -> handler.run(document, context));
+    public void execute(String documentType, HookEvent event, BaobabDocument document, HookContext context) {
+        String eventName = toCamelCase(event);
+        List<DocumentHook> system = systemHandlers.get(eventName);
+        List<DocumentHook> specific = handlers.get(key(documentType, event));
+
+        if (event == HookEvent.AFTER_SAVE || event == HookEvent.AFTER_DELETE) {
+            if (asyncDispatcher != null) {
+                asyncDispatcher.dispatch(system, specific, document, context);
+            } else {
+                if (system != null)
+                    system.forEach(handler -> handler.run(document, context));
+                if (specific != null)
+                    specific.forEach(handler -> handler.run(document, context));
+            }
+        } else {
+            if (system != null)
+                system.forEach(handler -> handler.run(document, context));
+            if (specific != null)
+                specific.forEach(handler -> handler.run(document, context));
+        }
+    }
+
+    public void fire(String documentType, HookEvent event, BaobabDocument document, HookContext context) {
+        if (context == null) {
+            context = HookContext.fromTenantContext(Map.of("resource", documentType, "event", event.name()));
+        }
+        execute(documentType, event, document, context);
     }
 
     private String key(String documentType, HookEvent event) {

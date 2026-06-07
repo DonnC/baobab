@@ -13,8 +13,8 @@ public record BFieldDefinition(
         @JsonProperty("required") boolean required,
         @JsonProperty("default_value") Object defaultValue,
         @JsonProperty("indexed") boolean indexed,
-        @JsonProperty("in_list_view") boolean inListView
-) {
+        @JsonProperty("in_list_view") boolean inListView,
+        @JsonProperty("options") String options) {
     public BFieldDefinition {
         fieldId = requireText(fieldId, "field_id");
         fieldname = requireText(fieldname, "fieldname");

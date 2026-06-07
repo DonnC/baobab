@@ -44,5 +44,7 @@ public class BaobabLocal {
         private String orgId;
         private String timezone;
         private String language;
+        @lombok.Builder.Default
+        private java.util.List<String> roles = new java.util.ArrayList<>();
     }
 }

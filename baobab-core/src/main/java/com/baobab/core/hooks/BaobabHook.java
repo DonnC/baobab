@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
  * &#64;Component
  * public class MyHooks {
  *     @BaobabHook(resource = "SalesInvoice", event = HookEvent.BEFORE_SAVE)
- *     public void calculateTotals(BaseDocument doc, HookContext ctx) { ... }
+ *     public void calculateTotals(BaobabDocument doc, HookContext ctx) { ... }
  * }
  * </pre>
  * </p>

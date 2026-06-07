@@ -11,6 +11,7 @@ public enum BFieldType {
     DATE,
     DATETIME,
     LINK,
+    TABLE,
     CURRENCY,
     BOOLEAN;
 
@@ -24,4 +25,3 @@ public enum BFieldType {
         return name().toLowerCase();
     }
 }
-

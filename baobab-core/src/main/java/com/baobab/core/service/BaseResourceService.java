@@ -1,29 +1,21 @@
 package com.baobab.core.service;
 
-import com.baobab.core.controller.ControllerRegistry;
-import com.baobab.core.hooks.HookManager;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.core.naming.NamingService;
 import com.baobab.core.persistence.BaobabDB;
-import com.baobab.core.persistence.BaobabListQueryPlanner;
-
-import java.time.Clock;
 
 /**
- * Deprecated compatibility shim for the earlier resource-centric service name.
+ * Compatibility shim for any code that still refers to the old
+ * BaseResourceService name.
+ * This class is intentionally minimal — all logic lives in DocumentService<T>.
+ *
+ * @deprecated Use {@link DocumentService} directly or a concrete subclass. This
+ *             will be removed in a future version.
  */
-@Deprecated(forRemoval = false)
-public class BaseResourceService extends BaseDocumentService {
+@Deprecated(forRemoval = true)
+public class BaseResourceService extends DocumentService<BaobabDocument> {
 
-    public BaseResourceService(
-            BResourceRegistry documentDefinitionRegistry,
-            BaobabListQueryPlanner listQueryPlanner,
-            BaobabDB baobabDB,
-            NamingService namingService,
-            HookManager hookManager,
-            ControllerRegistry controllerRegistry,
-            Clock clock) {
-        super(documentDefinitionRegistry, listQueryPlanner, baobabDB, namingService, hookManager, controllerRegistry,
-                clock);
+    public BaseResourceService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
+        super(baobabDB, resourceRegistry, BaobabDocument.class);
     }
 }

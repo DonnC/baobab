@@ -1,9 +1,12 @@
 package com.baobab.core;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
-import com.baobab.core.service.BaseDocumentService;
+import com.baobab.core.registry.DocumentServiceProvider;
+import com.baobab.core.registry.DocumentServiceRegistry;
+import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
@@ -17,6 +20,9 @@ import java.util.Optional;
 /**
  * Superpowered singleton access point for the Baobab framework,
  * styled after the 'frappe' object for ultimate developer productivity.
+ *
+ * Usage: Baobab.db().sql(...) | Baobab.get("Task", "TASK-001") |
+ * Baobab.user().getUserId()
  */
 @Component
 public class Baobab implements ApplicationContextAware {
@@ -30,23 +36,34 @@ public class Baobab implements ApplicationContextAware {
 
     /**
      * Access the superpowered database gateway.
-     * Usage: Baobab.db().sql("SELECT * FROM ...", List.of(), mode)
+     * Optional raw SQL with RawSqlMode.PRIVILEGED or TENANT_SCOPED.
      */
     public static BaobabDB db() {
         return getInstance(BaobabDB.class);
     }
 
     /**
-     * Access the default document lifecycle service.
+     * Access the generic document lifecycle service.
+     * For type-safe access, use the document's service directly via
+     * DocumentServiceProvider.
      */
-    public static BaseDocumentService service() {
-        return getInstance(BaseDocumentService.class);
+    public static <T extends BaobabDocument> DocumentService<T> service(Class<T> docClass) {
+        return DocumentServiceProvider.registry()
+                .getService(docClass)
+                .orElseThrow(() -> new IllegalStateException("No service registered for: " + docClass.getSimpleName()));
+    }
+
+    /**
+     * Access the document service registry directly for dynamic dispatch.
+     */
+    public static DocumentServiceRegistry registry() {
+        return getInstance(DocumentServiceRegistry.class);
     }
 
     /**
      * Access the global metadata registry.
      */
-    public static BResourceRegistry registry() {
+    public static BResourceRegistry meta() {
         return getInstance(BResourceRegistry.class);
     }
 
@@ -72,17 +89,22 @@ public class Baobab implements ApplicationContextAware {
     }
 
     /**
-     * Shortcut for raw SQL execution (internal superpower).
+     * Shortcut for raw SQL execution (internal superpower, PRIVILEGED mode - bypass
+     * tenant scope).
+     * Use with extreme caution.
      */
     public static List<Map<String, Object>> sql(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
     }
 
     /**
-     * Shortcut for finding a document by name.
+     * Shortcut for finding a document by doctype and name.
+     * Returns Optional.empty() if document not found.
      */
-    public static Optional<com.baobab.core.document.BaseDocument> get(String doctype, String name) {
-        return Optional.ofNullable(service().getDocument(doctype, name));
+    public static Optional<BaobabDocument> get(String doctype, String name) {
+        return DocumentServiceProvider.registry()
+                .getServiceByName(doctype)
+                .flatMap(svc -> svc.getDocument(doctype, name));
     }
 
     private static <T> T getInstance(Class<T> beanClass) {

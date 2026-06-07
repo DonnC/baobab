@@ -24,13 +24,12 @@ class TaskDocumentTest {
                 .containsEntry("assigned_to", "manager@example.com");
 
         Task loaded = new Task();
-        loaded.setAdditionalData(Map.<String, Object>of(
+        loaded.setData(Map.<String, Object>of(
                 "subject", "Loaded task",
                 "status", "Draft",
                 "priority", "Medium",
                 "due_date", "2026-05-29",
-                "assigned_to", "ops@example.com"
-        ));
+                "assigned_to", "ops@example.com"));
         loaded.syncTypedFieldsFromData();
 
         assertThat(loaded.getSubject()).isEqualTo("Loaded task");

@@ -42,17 +42,22 @@
             <column name="tenant_id"/>
             <column name="name"/>
         </createIndex>
+        <sql dbms="postgresql">
+            CREATE INDEX IF NOT EXISTS idx_${name?lower_case}_add_data ON ${tableName} USING GIN (additional_data);
+        </sql>
     </changeSet>
 
+    <#if (newFields?size > 0) || (retiredFields?size > 0)>
     <changeSet id="${timestamp}-${name}-columns" author="baobab-engine" failOnError="true">
-        <#list fields as field>
+        <#list newFields as field>
         <addColumn tableName="${tableName}">
             <column name="${field.dbColumnName}" type="${field.sqlType}"/>
         </addColumn>
         </#list>
         
         <#list retiredFields as retired>
-        <renameColumn tableName="${tableName}" oldColumnName="${retired}" newColumnName="retired_${retired}_${timestamp}"/>
+        <renameColumn tableName="${tableName}" oldColumnName="${retired}" newColumnName="__del_${timestamp}_${retired}"/>
         </#list>
     </changeSet>
+    </#if>
 </databaseChangeLog>

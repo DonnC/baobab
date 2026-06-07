@@ -12,9 +12,11 @@ import java.util.Map;
 /**
  * Framework-owned generated private Task document model.
  *
- * <p>This class represents what Baobab's generator would own for the Task
+ * <p>
+ * This class represents what Baobab's generator would own for the Task
  * document: typed field declarations plus the synchronization logic that keeps
- * those fields aligned with the hybrid dynamic data map used by persistence.</p>
+ * those fields aligned with the hybrid dynamic data map used by persistence.
+ * </p>
  */
 @Getter
 @Setter
@@ -30,32 +32,32 @@ public class _Task extends OrgDocument {
     private String assignedTo;
 
     @Override
-    public Map<String, Object> getData() {
-        return super.getData();
-    }
-
-    @Override
-    public void setAdditionalData(Map<String, Object> values) {
-        super.setAdditionalData(values);
-    }
-
-    @Override
     public void syncTypedFieldsFromData() {
-        subject = stringValue("subject");
-        description = stringValue("description");
-        status = stringValue("status");
-        priority = stringValue("priority");
-        dueDate = localDateValue("due_date");
-        assignedTo = stringValue("assigned_to");
+        Map<String, Object> data = getData();
+        subject = data.get("subject") != null ? data.get("subject").toString() : null;
+        description = data.get("description") != null ? data.get("description").toString() : null;
+        status = data.get("status") != null ? data.get("status").toString() : null;
+        priority = data.get("priority") != null ? data.get("priority").toString() : null;
+        Object rawDate = data.get("due_date");
+        dueDate = rawDate instanceof LocalDate ld ? ld
+                : (rawDate != null ? LocalDate.parse(rawDate.toString()) : null);
+        assignedTo = data.get("assigned_to") != null ? data.get("assigned_to").toString() : null;
     }
 
     @Override
     public void syncDataFromTypedFields() {
-        putIfNotNull("subject", subject);
-        putIfNotNull("description", description);
-        putIfNotNull("status", status);
-        putIfNotNull("priority", priority);
-        putIfNotNull("due_date", dueDate);
-        putIfNotNull("assigned_to", assignedTo);
+        Map<String, Object> data = getData();
+        if (subject != null)
+            data.put("subject", subject);
+        if (description != null)
+            data.put("description", description);
+        if (status != null)
+            data.put("status", status);
+        if (priority != null)
+            data.put("priority", priority);
+        if (dueDate != null)
+            data.put("due_date", dueDate);
+        if (assignedTo != null)
+            data.put("assigned_to", assignedTo);
     }
 }

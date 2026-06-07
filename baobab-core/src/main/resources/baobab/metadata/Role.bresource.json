@@ -1,0 +1,30 @@
+{
+    "resource_name": "Role",
+    "resource_label": "Role",
+    "module": "core",
+    "table_name": "tabRole",
+    "tenant_scoped": true,
+    "autoname": "field:role_name",
+    "fields": [
+        {
+            "field_id": "role-name",
+            "fieldname": "role_name",
+            "label": "Role Name",
+            "fieldtype": "data",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "role-description",
+            "fieldname": "description",
+            "label": "Description",
+            "fieldtype": "text",
+            "storage": "jsonb",
+            "required": false,
+            "indexed": false,
+            "in_list_view": false
+        }
+    ]
+}

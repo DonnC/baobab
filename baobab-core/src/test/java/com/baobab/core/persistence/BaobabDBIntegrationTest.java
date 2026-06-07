@@ -1,6 +1,6 @@
 package com.baobab.core.persistence;
 
-import com.baobab.core.document.BaseDocument;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.metadata.*;
 import com.baobab.core.security.TenantContext;
@@ -74,7 +74,7 @@ class BaobabDBIntegrationTest {
     @Test
     void shouldPersistAndHydrateHybridSalesInvoiceDocument() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
-        BaseDocument resource = new GenericDocument();
+        GenericDocument resource = new GenericDocument();
         resource.setId(UUID.fromString("11111111-1111-1111-1111-111111111111"));
         resource.setName("SINV-2026-00001");
         resource.setTenantId("tenant-alpha");
@@ -82,19 +82,19 @@ class BaobabDBIntegrationTest {
         resource.setCreatedAt(Instant.parse("2026-05-27T10:15:30Z"));
         resource.setModifiedAt(Instant.parse("2026-05-27T10:15:30Z"));
         resource.setDocstatus(0);
-        resource.setAdditionalData(Map.of(
+        resource.setData(Map.of(
                 "customer", "Acme Corp",
                 "status", "Draft",
                 "currency", "USD",
                 "total_amount", 1500.00,
                 "remarks", "Urgent delivery"));
 
-        BaseDocument saved = baobabDB.save(salesInvoiceDefinition, resource);
-        Optional<BaseDocument> loaded = baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00001");
+        BaobabDocument saved = baobabDB.save(salesInvoiceDefinition, resource);
+        Optional<BaobabDocument> loaded = baobabDB.getDocument(salesInvoiceDefinition, "SINV-2026-00001");
 
         assertThat(saved.getName()).isEqualTo("SINV-2026-00001");
         assertThat(loaded).isPresent();
-        assertThat(loaded.orElseThrow().getAdditionalData())
+        assertThat(loaded.orElseThrow().getData())
                 .containsEntry("customer", "Acme Corp")
                 .containsEntry("status", "Draft")
                 .containsEntry("currency", "USD")

@@ -13,8 +13,9 @@ import com.baobab.core.naming.NamingService;
 import com.baobab.core.naming.SequenceValueStore;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
-import com.baobab.core.service.BaseDocumentService;
-import com.baobab.core.service.BaseResourceService;
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.service.GenericDocumentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -109,29 +110,10 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaseDocumentService baseDocumentService(
-            BResourceRegistry resourceRegistry,
-            BaobabListQueryPlanner listQueryPlanner,
+    public DocumentService<BaobabDocument> documentService(
             BaobabDB baobabDB,
-            NamingService namingService,
-            HookManager hookManager,
-            ControllerRegistry controllerRegistry,
-            Clock clock) {
-        return new BaseDocumentService(resourceRegistry, listQueryPlanner, baobabDB, namingService, hookManager,
-                controllerRegistry, clock);
-    }
-
-    @Bean
-    public BaseResourceService baseResourceService(
-            BResourceRegistry resourceRegistry,
-            BaobabListQueryPlanner listQueryPlanner,
-            BaobabDB baobabDB,
-            NamingService namingService,
-            HookManager hookManager,
-            ControllerRegistry controllerRegistry,
-            Clock clock) {
-        return new BaseResourceService(resourceRegistry, listQueryPlanner, baobabDB, namingService, hookManager,
-                controllerRegistry, clock);
+            BResourceRegistry resourceRegistry) {
+        return new GenericDocumentService(baobabDB, resourceRegistry);
     }
 
     @Bean

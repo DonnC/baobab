@@ -7,5 +7,5 @@ import lombok.NoArgsConstructor;
  * or when a specific class has not been generated yet.
  */
 @NoArgsConstructor
-public class GenericDocument extends BaseDocument {
+public class GenericDocument extends BaobabDocument {
 }

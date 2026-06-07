@@ -51,15 +51,90 @@ public class BaobabGeneratorService {
             generateFile(model, "Document.ftl", publicPath);
         }
 
-        // 3. Generate Liquibase Changelog
+        // 3. Generate _Service.java (Private)
+        generateFile(model, "_Service.ftl",
+                Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
+                        "_" + definition.resourceName() + "Service.java"));
+
+        // 4. Generate Service.java (Public - if missing)
+        Path publicServicePath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
+                definition.resourceName() + "Service.java");
+        if (!Files.exists(publicServicePath)) {
+            generateFile(model, "Service.ftl", publicServicePath);
+        }
+
+        // 5. Generate Liquibase Changelog
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
         Path changelogPath = Paths.get(moduleRoot, "src/main/resources/db/changelog/updates", changelogFileName);
 
         generateFile(model, "Changelog.ftl", changelogPath);
 
-        // 4. Trigger Live Migration
+        // 6. Trigger Live Migration
         migrationService.executeMigration(changelogPath.toString());
+    }
+
+    public void createModule(String moduleName, String basePackage) throws Exception {
+        String moduleRoot = findModulePath(moduleName);
+        Files.createDirectories(Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "model"));
+        Files.createDirectories(Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service"));
+        Files.createDirectories(Paths.get(moduleRoot, "src/main/resources/db/changelog/updates"));
+        Files.createDirectories(Paths.get(moduleRoot, "src/main/resources/metadata"));
+
+        // Create an empty module descriptor
+        String moduleMetadata = "{\n  \"name\": \"" + moduleName + "\",\n  \"base_package\": \"" + basePackage
+                + "\"\n}";
+        Files.writeString(Paths.get(moduleRoot, "src/main/resources/baobab-module.json"), moduleMetadata);
+
+        log.info("Initialized module structure for {} at {}", moduleName, moduleRoot);
+    }
+
+    private List<FieldModel> detectNewFields(BResourceDefinition definition,
+            List<Map<String, Object>> existingColumns) {
+        if (existingColumns == null || existingColumns.isEmpty()) {
+            return definition.fields().stream().map(this::mapField).collect(Collectors.toList());
+        }
+        List<String> currentColumnNames = existingColumns.stream()
+                .map(row -> (String) row.get("column_name"))
+                .collect(Collectors.toList());
+
+        return definition.fields().stream()
+                .filter(f -> !currentColumnNames.contains(f.fieldname().toLowerCase()))
+                .map(this::mapField)
+                .collect(Collectors.toList());
+    }
+
+    private List<String> detectRetiredFields(BResourceDefinition definition,
+            List<Map<String, Object>> existingColumns) {
+        if (existingColumns == null || existingColumns.isEmpty())
+            return List.of();
+
+        List<String> currentFieldNames = definition.fields().stream()
+                .map(com.baobab.core.metadata.BFieldDefinition::fieldname)
+                .map(String::toLowerCase)
+                .collect(Collectors.toList());
+
+        // System columns to ignore
+        List<String> systemColumns = List.of("id", "name", "tenant_id", "owner", "created_at", "modified_at",
+                "created_by", "modified_by", "docstatus", "version", "additional_data");
+
+        return existingColumns.stream()
+                .map(row -> (String) row.get("column_name"))
+                .filter(col -> !currentFieldNames.contains(col))
+                .filter(col -> !systemColumns.contains(col))
+                .filter(col -> !col.startsWith("__del_")) // Ignore already retired columns
+                .collect(Collectors.toList());
+    }
+
+    private List<Map<String, Object>> getExistingDbColumns(String tableName) {
+        try {
+            String sql = "SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = 'public'";
+            return com.baobab.core.Baobab.db().sql(null, sql, List.of(tableName),
+                    com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
+        } catch (Exception e) {
+            log.warn("Failed to read schema columns for {}: {}", tableName, e.getMessage());
+            return List.of();
+        }
     }
 
     private Map<String, Object> prepareModel(BResourceDefinition definition, String basePackage) {
@@ -70,43 +145,15 @@ public class BaobabGeneratorService {
         model.put("tableName", definition.tableName());
         model.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
 
-        List<FieldModel> fields = definition.fields().stream()
-                .map(this::mapField)
-                .collect(Collectors.toList());
-        model.put("fields", fields);
+        List<Map<String, Object>> existingColumns = getExistingDbColumns(definition.tableName());
 
-        // [Feature] Safe-Retire: Detect columns in DB not in Metadata
-        List<String> retiredFields = detectRetiredFields(definition);
+        List<FieldModel> newFields = detectNewFields(definition, existingColumns);
+        model.put("newFields", newFields);
+
+        List<String> retiredFields = detectRetiredFields(definition, existingColumns);
         model.put("retiredFields", retiredFields);
 
         return model;
-    }
-
-    private List<String> detectRetiredFields(BResourceDefinition definition) {
-        try {
-            // Use Baobab.db() singleton to inspect physical schema
-            String sql = "SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = 'public'";
-            List<Map<String, Object>> columns = com.baobab.core.Baobab.db().sql(null, sql,
-                    List.of(definition.tableName()), com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
-
-            List<String> currentFieldNames = definition.fields().stream()
-                    .map(com.baobab.core.metadata.BFieldDefinition::fieldname)
-                    .collect(Collectors.toList());
-
-            // System columns to ignore
-            List<String> systemColumns = List.of("id", "name", "tenant_id", "owner", "created_at", "modified_at",
-                    "created_by", "modified_by", "docstatus", "version", "additional_data");
-
-            return columns.stream()
-                    .map(row -> (String) row.get("column_name"))
-                    .filter(col -> !currentFieldNames.contains(col))
-                    .filter(col -> !systemColumns.contains(col))
-                    .filter(col -> !col.startsWith("retired_")) // Don't retire already retired columns
-                    .collect(Collectors.toList());
-        } catch (Exception e) {
-            log.warn("Failed to detect retired fields for {}: {}", definition.resourceName(), e.getMessage());
-            return List.of();
-        }
     }
 
     private FieldModel mapField(BFieldDefinition field) {
@@ -156,6 +203,9 @@ public class BaobabGeneratorService {
                 .dbColumnName(field.fieldname()) // For now keep same
                 .javaType(javaType)
                 .sqlType(sqlType)
+                .fieldType(type.name())
+                .storage(field.storage() != null ? field.storage().name() : "JSONB")
+                .options(field.options())
                 .build();
     }
 
@@ -193,5 +243,8 @@ public class BaobabGeneratorService {
         private String dbColumnName;
         private String javaType;
         private String sqlType;
+        private String storage;
+        private String fieldType;
+        private String options;
     }
 }

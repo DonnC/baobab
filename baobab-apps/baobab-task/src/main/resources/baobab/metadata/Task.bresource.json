@@ -65,8 +65,17 @@
       "fieldtype": "link",
       "storage": "jsonb",
       "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "indexed": false
+    },
+    {
+      "field_id": "task-project",
+      "fieldname": "project",
+      "label": "Project",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
     }
   ]
 }

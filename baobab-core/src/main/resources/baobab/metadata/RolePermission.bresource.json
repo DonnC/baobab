@@ -1,0 +1,74 @@
+{
+    "resource_name": "Role Permission",
+    "resource_label": "Role Permission",
+    "module": "core",
+    "table_name": "tabRolePermission",
+    "tenant_scoped": true,
+    "autoname": "autoincrement",
+    "fields": [
+        {
+            "field_id": "role-permission-role",
+            "fieldname": "role",
+            "label": "Role",
+            "fieldtype": "link",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "role-permission-doctype",
+            "fieldname": "document_type",
+            "label": "Document Type",
+            "fieldtype": "data",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "role-permission-read",
+            "fieldname": "has_read",
+            "label": "Read",
+            "fieldtype": "check",
+            "storage": "physical",
+            "required": false,
+            "default_value": "0",
+            "indexed": false,
+            "in_list_view": true
+        },
+        {
+            "field_id": "role-permission-write",
+            "fieldname": "has_write",
+            "label": "Write",
+            "fieldtype": "check",
+            "storage": "physical",
+            "required": false,
+            "default_value": "0",
+            "indexed": false,
+            "in_list_view": true
+        },
+        {
+            "field_id": "role-permission-create",
+            "fieldname": "has_create",
+            "label": "Create",
+            "fieldtype": "check",
+            "storage": "physical",
+            "required": false,
+            "default_value": "0",
+            "indexed": false,
+            "in_list_view": true
+        },
+        {
+            "field_id": "role-permission-delete",
+            "fieldname": "has_delete",
+            "label": "Delete",
+            "fieldtype": "check",
+            "storage": "physical",
+            "required": false,
+            "default_value": "0",
+            "indexed": false,
+            "in_list_view": true
+        }
+    ]
+}
