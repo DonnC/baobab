@@ -1,27 +1,39 @@
 package com.baobab.core.audit;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Document;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.BaobabDB;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 @Component
 @Slf4j
 public class AuditTrailService {
 
     private final BResourceRegistry resourceRegistry;
+    private final BaobabDB baobabDB;
 
-    public AuditTrailService(HookManager hookManager, BResourceRegistry resourceRegistry) {
+    public AuditTrailService(HookManager hookManager, BResourceRegistry resourceRegistry, BaobabDB baobabDB) {
         this.resourceRegistry = resourceRegistry;
-        // Register global hooks
+        this.baobabDB = baobabDB;
         hookManager.registerSystemHook(HookEvent.BEFORE_SAVE, this::injectSystemMetadata);
-        hookManager.registerSystemAsyncHook(HookEvent.AFTER_SAVE, this::trackChangesIfEnabled);
+        hookManager.registerSystemHook(HookEvent.AFTER_SAVE, this::captureVersionIfEnabled);
     }
 
     private void injectSystemMetadata(Document doc, HookContext ctx) {
@@ -39,20 +51,93 @@ public class AuditTrailService {
         doc.setModifiedBy(actor);
     }
 
-    private void trackChangesIfEnabled(Document doc, HookContext ctx) {
+    private void captureVersionIfEnabled(Document doc, HookContext ctx) {
         String documentType = (String) ctx.metadata().get("documentType");
-        if (documentType == null)
+        if (documentType == null || "Version".equals(documentType) || ctx.oldDocument() == null) {
             return;
+        }
 
         try {
             BResourceDefinition definition = resourceRegistry.getRequired(documentType);
-            if (definition.trackChanges()) {
-                log.info("Auditing changes for {}/{}", documentType, doc.getName());
-                // In a mature implementation, this would diff the document and store in
-                // AuditLog table
+            if (!definition.trackChanges()) {
+                return;
             }
-        } catch (Exception e) {
-            log.warn("Failed to audit document {}: {}", doc.getName(), e.getMessage());
+
+            Map<String, Object> changes = calculateDiff(definition, ctx.oldDocument(), (BaobabDocument) doc);
+            if (changes.isEmpty()) {
+                return;
+            }
+
+            BResourceDefinition versionDefinition = resourceRegistry.getRequired("Version");
+            GenericDocument versionDocument = new GenericDocument();
+            versionDocument.setId(UUID.randomUUID());
+            versionDocument.setName(UUID.randomUUID().toString());
+            versionDocument.setTenantId(doc.getTenantId());
+            versionDocument.setOwner(ctx.userId());
+            versionDocument.setCreatedBy(ctx.userId());
+            versionDocument.setModifiedBy(ctx.userId());
+            versionDocument.setCreatedAt(doc.getModifiedAt() != null ? doc.getModifiedAt() : Instant.now());
+            versionDocument.setModifiedAt(doc.getModifiedAt() != null ? doc.getModifiedAt() : Instant.now());
+            versionDocument.setDocstatus(0);
+            versionDocument.getData().put("ref_doctype", documentType);
+            versionDocument.getData().put("ref_name", doc.getName());
+            versionDocument.getData().put("changed_by", ctx.userId());
+            versionDocument.getData().put("changes", changes);
+
+            baobabDB.save(versionDefinition, versionDocument);
+        } catch (Exception exception) {
+            log.warn("Failed to audit document {}: {}", doc.getName(), exception.getMessage());
         }
+    }
+
+    private Map<String, Object> calculateDiff(
+            BResourceDefinition definition,
+            BaobabDocument oldDocument,
+            BaobabDocument newDocument) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+
+        for (BFieldDefinition field : definition.fields()) {
+            Object oldValue = readFieldValue(oldDocument, field);
+            Object newValue = readFieldValue(newDocument, field);
+            if (!Objects.equals(oldValue, newValue)) {
+                changes.put(field.fieldname(), Map.of("old", oldValue, "new", newValue));
+            }
+        }
+
+        return changes;
+    }
+
+    private Object readFieldValue(BaobabDocument document, BFieldDefinition field) {
+        if (field.storage() == FieldStorage.JSONB) {
+            return document.getData().get(field.fieldname());
+        }
+
+        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
+        String propertyName = toCamelCase(field.fieldname());
+        if (wrapper.isReadableProperty(propertyName)) {
+            return wrapper.getPropertyValue(propertyName);
+        }
+        return document.getData().get(field.fieldname());
+    }
+
+    private String toCamelCase(String value) {
+        StringBuilder builder = new StringBuilder();
+        boolean capitalizeNext = false;
+        for (int index = 0; index < value.length(); index++) {
+            char current = value.charAt(index);
+            if (current == '_') {
+                capitalizeNext = true;
+                continue;
+            }
+            if (builder.isEmpty()) {
+                builder.append(Character.toLowerCase(current));
+            } else if (capitalizeNext) {
+                builder.append(Character.toUpperCase(current));
+                capitalizeNext = false;
+            } else {
+                builder.append(current);
+            }
+        }
+        return builder.toString();
     }
 }

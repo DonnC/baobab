@@ -1,0 +1,60 @@
+{
+  "resource_name": "File",
+  "resource_label": "File",
+  "module": "core",
+  "table_name": "tabFile",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "fields": [
+    {
+      "field_id": "file-name",
+      "fieldname": "file_name",
+      "label": "File Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "file-url",
+      "fieldname": "file_url",
+      "label": "File Url",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "file-private",
+      "fieldname": "is_private",
+      "label": "Is Private",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "file-attached-to-doctype",
+      "fieldname": "attached_to_doctype",
+      "label": "Attached To DocType",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "file-attached-to-name",
+      "fieldname": "attached_to_name",
+      "label": "Attached To Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    }
+  ]
+}

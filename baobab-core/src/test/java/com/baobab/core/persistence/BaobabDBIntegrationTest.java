@@ -207,6 +207,156 @@ class BaobabDBIntegrationTest {
                 .hasMessageContaining("tenant_id");
     }
 
+    @Test
+    void shouldFlushPendingRelatedDocumentsInSameSaveFlow() {
+        BResourceDefinition commentDefinition = new BResourceDefinition(
+                "Comment",
+                "Comment",
+                "core",
+                "tabComment",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("comment-type", "comment_type", "Comment Type", BFieldType.SELECT,
+                                FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("comment-ref-doctype", "reference_doctype", "Reference DocType",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("comment-ref-name", "reference_name", "Reference Name",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("comment-author", "comment_by", "Comment By", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("comment-content", "content", "Content", BFieldType.TEXT,
+                                FieldStorage.JSONB, true, null, false, false)));
+        BResourceDefinition fileDefinition = new BResourceDefinition(
+                "File",
+                "File",
+                "core",
+                "tabFile",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("file-name", "file_name", "File Name", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("file-url", "file_url", "File Url", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, false, false),
+                        new BFieldDefinition("file-private", "is_private", "Is Private", BFieldType.BOOLEAN,
+                                FieldStorage.PHYSICAL, true, null, false, false),
+                        new BFieldDefinition("file-attached-to-doctype", "attached_to_doctype", "Attached To DocType",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("file-attached-to-name", "attached_to_name", "Attached To Name",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)));
+        BResourceDefinition workflowDefinition = new BResourceDefinition(
+                "WorkflowAction",
+                "Workflow Action",
+                "core",
+                "tabWorkflowAction",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("workflow-ref-doctype", "reference_doctype", "Reference DocType",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("workflow-ref-name", "reference_name", "Reference Name",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("workflow-current-state", "current_state", "Current State",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, false, false),
+                        new BFieldDefinition("workflow-next-state", "next_state", "Next State", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, false, false),
+                        new BFieldDefinition("workflow-action", "action", "Action", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, false, false),
+                        new BFieldDefinition("workflow-completed-by", "completed_by", "Completed By", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, false, false)));
+
+        resourceRegistry.register(commentDefinition);
+        resourceRegistry.register(fileDefinition);
+        resourceRegistry.register(workflowDefinition);
+        baobabDB = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(), resourceRegistry);
+
+        jdbcTemplate.execute("DROP TABLE IF EXISTS tabComment");
+        jdbcTemplate.execute("""
+                CREATE TABLE tabComment (
+                    id UUID PRIMARY KEY,
+                    name VARCHAR(140) NOT NULL,
+                    tenant_id VARCHAR(140) NOT NULL,
+                    owner VARCHAR(140),
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    docstatus INTEGER NOT NULL,
+                    comment_type VARCHAR(64) NOT NULL,
+                    reference_doctype VARCHAR(140) NOT NULL,
+                    reference_name VARCHAR(140) NOT NULL,
+                    comment_by VARCHAR(140) NOT NULL,
+                    additional_data CLOB NOT NULL DEFAULT '{}'
+                )
+                """);
+        jdbcTemplate.execute("DROP TABLE IF EXISTS tabFile");
+        jdbcTemplate.execute("""
+                CREATE TABLE tabFile (
+                    id UUID PRIMARY KEY,
+                    name VARCHAR(140) NOT NULL,
+                    tenant_id VARCHAR(140) NOT NULL,
+                    owner VARCHAR(140),
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    docstatus INTEGER NOT NULL,
+                    file_name VARCHAR(255) NOT NULL,
+                    file_url VARCHAR(255) NOT NULL,
+                    is_private BOOLEAN NOT NULL,
+                    attached_to_doctype VARCHAR(140) NOT NULL,
+                    attached_to_name VARCHAR(140) NOT NULL,
+                    additional_data CLOB NOT NULL DEFAULT '{}'
+                )
+                """);
+        jdbcTemplate.execute("DROP TABLE IF EXISTS tabWorkflowAction");
+        jdbcTemplate.execute("""
+                CREATE TABLE tabWorkflowAction (
+                    id UUID PRIMARY KEY,
+                    name VARCHAR(140) NOT NULL,
+                    tenant_id VARCHAR(140) NOT NULL,
+                    owner VARCHAR(140),
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    docstatus INTEGER NOT NULL,
+                    reference_doctype VARCHAR(140) NOT NULL,
+                    reference_name VARCHAR(140) NOT NULL,
+                    current_state VARCHAR(140) NOT NULL,
+                    next_state VARCHAR(140) NOT NULL,
+                    action VARCHAR(140) NOT NULL,
+                    completed_by VARCHAR(140) NOT NULL,
+                    additional_data CLOB NOT NULL DEFAULT '{}'
+                )
+                """);
+
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
+        GenericDocument invoice = new GenericDocument();
+        invoice.setId(UUID.fromString("22222222-2222-2222-2222-222222222222"));
+        invoice.setName("SINV-2026-00009");
+        invoice.setTenantId("tenant-alpha");
+        invoice.setOwner("alice");
+        invoice.setCreatedAt(Instant.parse("2026-05-27T10:15:30Z"));
+        invoice.setModifiedAt(Instant.parse("2026-05-27T10:15:30Z"));
+        invoice.setDocstatus(0);
+        invoice.setData(Map.of(
+                "customer", "Acme Corp",
+                "status", "Draft",
+                "currency", "USD",
+                "total_amount", 1500.00));
+        invoice.addComment("Comment", "Reviewed by finance", "alice")
+                .attachFile("invoice.pdf", "s3://files/invoice.pdf", true)
+                .recordWorkflowAction("Approve", "Draft", "Approved", "alice");
+
+        baobabDB.save(salesInvoiceDefinition, invoice);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabComment", Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabFile", Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabWorkflowAction", Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT reference_name FROM tabComment", String.class))
+                .isEqualTo("SINV-2026-00009");
+        assertThat(jdbcTemplate.queryForObject("SELECT attached_to_name FROM tabFile", String.class))
+                .isEqualTo("SINV-2026-00009");
+        assertThat(jdbcTemplate.queryForObject("SELECT reference_doctype FROM tabWorkflowAction", String.class))
+                .isEqualTo("SalesInvoice");
+    }
+
     private void seedSalesInvoice(String tenantId, String name, String customer, String status) {
         jdbcTemplate.update("""
                 INSERT INTO tabSalesInvoice (

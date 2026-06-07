@@ -9,7 +9,9 @@ import lombok.Setter;
 import lombok.ToString;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -35,6 +37,7 @@ public abstract class BaobabDocument implements Document {
     private Integer docstatus = 0;
 
     private final Map<String, Object> additionalData = new LinkedHashMap<>();
+    private final List<PendingRelatedDocument> pendingRelatedDocuments = new ArrayList<>();
 
     @JsonIgnore
     protected transient DocumentService<? extends BaobabDocument> service;
@@ -50,6 +53,67 @@ public abstract class BaobabDocument implements Document {
         if (values != null) {
             additionalData.putAll(values);
         }
+    }
+
+    public List<PendingRelatedDocument> getPendingRelatedDocuments() {
+        return List.copyOf(pendingRelatedDocuments);
+    }
+
+    public void clearPendingRelatedDocuments() {
+        pendingRelatedDocuments.clear();
+    }
+
+    @SuppressWarnings("unchecked")
+    public <D extends BaobabDocument> D addComment(String commentType, String content, String author) {
+        GenericDocument comment = new GenericDocument();
+        comment.setId(UUID.randomUUID());
+        comment.setName(UUID.randomUUID().toString());
+        comment.getData().put("comment_type", commentType);
+        comment.getData().put("comment_by", author);
+        comment.getData().put("content", content);
+        queueRelatedDocument("Comment", comment, "reference_doctype", "reference_name");
+        return (D) this;
+    }
+
+    @SuppressWarnings("unchecked")
+    public <D extends BaobabDocument> D attachFile(String fileName, String fileUrl, boolean isPrivate) {
+        GenericDocument file = new GenericDocument();
+        file.setId(UUID.randomUUID());
+        file.setName(UUID.randomUUID().toString());
+        file.getData().put("file_name", fileName);
+        file.getData().put("file_url", fileUrl);
+        file.getData().put("is_private", isPrivate);
+        queueRelatedDocument("File", file, "attached_to_doctype", "attached_to_name");
+        return (D) this;
+    }
+
+    @SuppressWarnings("unchecked")
+    public <D extends BaobabDocument> D recordWorkflowAction(
+            String action,
+            String currentState,
+            String nextState,
+            String completedBy) {
+        GenericDocument workflowAction = new GenericDocument();
+        workflowAction.setId(UUID.randomUUID());
+        workflowAction.setName(UUID.randomUUID().toString());
+        workflowAction.getData().put("action", action);
+        workflowAction.getData().put("current_state", currentState);
+        workflowAction.getData().put("next_state", nextState);
+        workflowAction.getData().put("completed_by", completedBy);
+        queueRelatedDocument("WorkflowAction", workflowAction, "reference_doctype", "reference_name");
+        return (D) this;
+    }
+
+    public void queueRelatedDocument(
+            String resourceName,
+            BaobabDocument relatedDocument,
+            String parentDoctypeField,
+            String parentNameField) {
+        pendingRelatedDocuments.add(new PendingRelatedDocument(
+                resourceName,
+                relatedDocument,
+                parentDoctypeField,
+                parentNameField));
     }
 
     // Ergonomic Instance Helpers

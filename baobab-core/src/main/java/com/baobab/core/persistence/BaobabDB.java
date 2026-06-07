@@ -2,15 +2,16 @@ package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.document.PendingRelatedDocument;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.security.TenantContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.postgresql.util.PGobject;
@@ -34,7 +35,6 @@ import java.util.regex.Pattern;
 /**
  * Superpowered persistence gateway for Baobab's metadata-driven document model.
  */
-@RequiredArgsConstructor
 public class BaobabDB {
 
     private static final Pattern READ_ONLY_SQL = Pattern.compile("(?is)^\\s*(select|with)\\b");
@@ -42,9 +42,25 @@ public class BaobabDB {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final BaobabListQueryPlanner listQueryPlanner;
+    private final BResourceRegistry resourceRegistry;
 
     public BaobabDB(ObjectMapper objectMapper, BaobabListQueryPlanner listQueryPlanner) {
-        this(null, objectMapper, listQueryPlanner);
+        this(null, objectMapper, listQueryPlanner, null);
+    }
+
+    public BaobabDB(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, BaobabListQueryPlanner listQueryPlanner) {
+        this(jdbcTemplate, objectMapper, listQueryPlanner, null);
+    }
+
+    public BaobabDB(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            BaobabListQueryPlanner listQueryPlanner,
+            BResourceRegistry resourceRegistry) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = objectMapper;
+        this.listQueryPlanner = listQueryPlanner;
+        this.resourceRegistry = resourceRegistry;
     }
 
     public PreparedInsertStatement prepareInsert(BResourceDefinition definition, BaobabDocument resource) {
@@ -98,6 +114,7 @@ public class BaobabDB {
         }
 
         executeDeltaEngine(definition, resource);
+        flushPendingRelatedDocuments(definition, resource);
 
         return getDocument(definition, resource.getName())
                 .orElseThrow(() -> new IllegalStateException("Document disappeared immediately after save"));
@@ -175,7 +192,7 @@ public class BaobabDB {
                 String childResourceType = fieldDef.options();
                 if (childResourceType == null)
                     continue;
-                BResourceDefinition childDef = com.baobab.core.Baobab.meta().getRequired(childResourceType);
+                BResourceDefinition childDef = metadata().getRequired(childResourceType);
                 String childSql = "SELECT * FROM " + childDef.tableName()
                         + " WHERE parent = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
@@ -397,7 +414,7 @@ public class BaobabDB {
                 String childResourceType = field.options();
                 if (childResourceType == null)
                     continue;
-                BResourceDefinition childDef = com.baobab.core.Baobab.meta().getRequired(childResourceType);
+                BResourceDefinition childDef = metadata().getRequired(childResourceType);
 
                 org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                         .forBeanPropertyAccess(resource);
@@ -765,5 +782,39 @@ public class BaobabDB {
             parameters.add(filter.value());
         }
         return new QueryParts(where.toString(), Collections.unmodifiableList(new ArrayList<>(parameters)));
+    }
+
+    private void flushPendingRelatedDocuments(BResourceDefinition definition, BaobabDocument parent) {
+        if (parent.getPendingRelatedDocuments().isEmpty()) {
+            return;
+        }
+
+        List<PendingRelatedDocument> pending = parent.getPendingRelatedDocuments();
+        parent.clearPendingRelatedDocuments();
+
+        for (PendingRelatedDocument related : pending) {
+            BaobabDocument child = related.document();
+            BResourceDefinition childDefinition = metadata().getRequired(related.resourceName());
+
+            child.setTenantId(parent.getTenantId());
+            child.setOwner(child.getOwner() != null ? child.getOwner() : parent.getOwner());
+            child.setCreatedBy(child.getCreatedBy() != null ? child.getCreatedBy() : parent.getModifiedBy());
+            child.setModifiedBy(child.getModifiedBy() != null ? child.getModifiedBy() : parent.getModifiedBy());
+            child.setCreatedAt(child.getCreatedAt() != null ? child.getCreatedAt() : parent.getModifiedAt());
+            child.setModifiedAt(child.getModifiedAt() != null ? child.getModifiedAt() : parent.getModifiedAt());
+            child.setDocstatus(child.getDocstatus() != null ? child.getDocstatus() : 0);
+
+            child.getData().put(related.parentDoctypeField(), definition.resourceName());
+            child.getData().put(related.parentNameField(), parent.getName());
+
+            save(childDefinition, child);
+        }
+    }
+
+    private BResourceRegistry metadata() {
+        if (resourceRegistry != null) {
+            return resourceRegistry;
+        }
+        return com.baobab.core.Baobab.meta();
     }
 }

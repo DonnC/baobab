@@ -1,0 +1,152 @@
+package com.baobab.core.audit;
+
+import com.baobab.core.document.GenericDocument;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.hooks.HookManager;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class AuditTrailServiceTest {
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
+    @Test
+    void shouldPersistVersionDocumentForTrackedChanges() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        HookManager hookManager = new HookManager();
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        BResourceDefinition invoiceDefinition = new BResourceDefinition(
+                "SalesInvoice",
+                "Sales Invoice",
+                "core",
+                "tabSalesInvoice",
+                true,
+                "SINV-.#####",
+                true,
+                List.of(
+                        new BFieldDefinition("customer", "customer", "Customer", BFieldType.DATA, FieldStorage.PHYSICAL,
+                                true, null, true, true),
+                        new BFieldDefinition("remarks", "remarks", "Remarks", BFieldType.TEXT, FieldStorage.JSONB,
+                                false, null, false, false)));
+        BResourceDefinition versionDefinition = new BResourceDefinition(
+                "Version",
+                "Version",
+                "core",
+                "tabVersion",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("version-ref-doctype", "ref_doctype", "Reference DocType",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("version-ref-name", "ref_name", "Reference Name",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("version-changed-by", "changed_by", "Changed By",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("version-changes", "changes", "Changes",
+                                BFieldType.TEXT, FieldStorage.JSONB, true, null, false, false)));
+
+        when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
+        when(registry.getRequired("Version")).thenReturn(versionDefinition);
+
+        new AuditTrailService(hookManager, registry, baobabDB);
+
+        GenericDocument oldDoc = new GenericDocument();
+        oldDoc.setName("SINV-0001");
+        oldDoc.setTenantId("tenant-a");
+        oldDoc.getData().put("customer", "Acme");
+        oldDoc.getData().put("remarks", "old");
+
+        GenericDocument newDoc = new GenericDocument();
+        newDoc.setName("SINV-0001");
+        newDoc.setTenantId("tenant-a");
+        newDoc.getData().put("customer", "Globex");
+        newDoc.getData().put("remarks", "new");
+
+        HookContext context = HookContext.fromTenantContext(
+                newDoc,
+                oldDoc,
+                HookEvent.AFTER_SAVE,
+                Map.of("documentType", "SalesInvoice"));
+
+        hookManager.fire("SalesInvoice", HookEvent.AFTER_SAVE, newDoc, context);
+
+        ArgumentCaptor<GenericDocument> captor = ArgumentCaptor.forClass(GenericDocument.class);
+        verify(baobabDB).save(eq(versionDefinition), captor.capture());
+        GenericDocument versionDocument = captor.getValue();
+
+        assertThat(versionDocument.getId()).isNotNull();
+        assertThat(versionDocument.getName()).isNotBlank();
+        assertThat(versionDocument.getTenantId()).isEqualTo("tenant-a");
+        assertThat(versionDocument.getData())
+                .containsEntry("ref_doctype", "SalesInvoice")
+                .containsEntry("ref_name", "SINV-0001")
+                .containsEntry("changed_by", "alice");
+        assertThat(versionDocument.getData().get("changes"))
+                .isEqualTo(Map.of(
+                        "customer", Map.of("old", "Acme", "new", "Globex"),
+                        "remarks", Map.of("old", "old", "new", "new")));
+    }
+
+    @Test
+    void shouldSkipAuditWhenTrackingDisabledOrNoOldDocument() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        HookManager hookManager = new HookManager();
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        BResourceDefinition invoiceDefinition = new BResourceDefinition(
+                "SalesInvoice",
+                "Sales Invoice",
+                "core",
+                "tabSalesInvoice",
+                true,
+                "SINV-.#####",
+                false,
+                List.of());
+
+        when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
+
+        new AuditTrailService(hookManager, registry, baobabDB);
+
+        GenericDocument newDoc = new GenericDocument();
+        newDoc.setName("SINV-0001");
+        newDoc.setTenantId("tenant-a");
+
+        HookContext context = HookContext.fromTenantContext(
+                newDoc,
+                null,
+                HookEvent.AFTER_SAVE,
+                Map.of("documentType", "SalesInvoice"));
+
+        hookManager.fire("SalesInvoice", HookEvent.AFTER_SAVE, newDoc, context);
+
+        verify(baobabDB, never()).save(eq(invoiceDefinition), org.mockito.ArgumentMatchers.any());
+    }
+}

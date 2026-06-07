@@ -1,0 +1,60 @@
+{
+  "resource_name": "Comment",
+  "resource_label": "Comment",
+  "module": "core",
+  "table_name": "tabComment",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "fields": [
+    {
+      "field_id": "comment-type",
+      "fieldname": "comment_type",
+      "label": "Comment Type",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "comment-reference-doctype",
+      "fieldname": "reference_doctype",
+      "label": "Reference DocType",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "comment-reference-name",
+      "fieldname": "reference_name",
+      "label": "Reference Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "comment-by",
+      "fieldname": "comment_by",
+      "label": "Comment By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "comment-content",
+      "fieldname": "content",
+      "label": "Content",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}
