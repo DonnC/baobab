@@ -8,12 +8,14 @@ public enum BFieldType {
     TEXT,
     SELECT,
     INT,
+    FLOAT,
     DATE,
     DATETIME,
     LINK,
     TABLE,
     CURRENCY,
-    BOOLEAN;
+    BOOLEAN,
+    CHECK;
 
     @JsonCreator
     public static BFieldType fromValue(String value) {

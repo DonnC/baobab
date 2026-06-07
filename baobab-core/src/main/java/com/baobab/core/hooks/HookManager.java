@@ -1,6 +1,7 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 
@@ -20,13 +21,19 @@ public class HookManager {
     private final Map<String, List<HookRegistration>> handlers = new ConcurrentHashMap<>();
     private final Map<HookEvent, List<HookRegistration>> systemHandlers = new ConcurrentHashMap<>();
     private final AsyncHookDispatcher asyncDispatcher;
+    private final BaobabMetrics metrics;
 
     public HookManager() {
-        this(null);
+        this(null, null);
     }
 
     public HookManager(AsyncHookDispatcher asyncDispatcher) {
+        this(asyncDispatcher, null);
+    }
+
+    public HookManager(AsyncHookDispatcher asyncDispatcher, BaobabMetrics metrics) {
         this.asyncDispatcher = asyncDispatcher;
+        this.metrics = metrics;
     }
 
     public void register(String documentType, HookEvent event, DocumentHook handler) {
@@ -86,6 +93,18 @@ public class HookManager {
         execute(documentType, event, document, context);
     }
 
+    public boolean hasSyncHooks(String documentType, HookEvent... events) {
+        for (HookEvent event : events) {
+            if (systemHandlers.getOrDefault(event, List.of()).stream().anyMatch(this::isSync)) {
+                return true;
+            }
+            if (handlers.getOrDefault(key(documentType, event), List.of()).stream().anyMatch(this::isSync)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void register(
             String documentType,
             HookEvent event,
@@ -138,9 +157,12 @@ public class HookManager {
     }
 
     private void invokeSyncRegistration(HookRegistration registration, BaobabDocument document, HookContext context) {
+        long startedAt = System.nanoTime();
         try {
             registration.handler().run(document, context);
+            recordHookMetric(registration, startedAt);
         } catch (Exception exception) {
+            recordHookFailure(registration);
             throw new HookExecutionException(
                     "Failed to execute hook [" + registration.description() + "] for "
                             + registration.resource() + "/" + registration.event(),
@@ -159,5 +181,34 @@ public class HookManager {
         }) {
             throw new IllegalArgumentException("Async hooks are only supported for AFTER_* lifecycle events");
         }
+    }
+
+    private boolean isSync(HookRegistration registration) {
+        return registration.executionMode() == HookExecutionMode.SYNC;
+    }
+
+    private void recordHookMetric(HookRegistration registration, long startedAt) {
+        if (metrics == null) {
+            return;
+        }
+        metrics.recordTimer(
+                BaobabConstants.Metrics.HOOK_EXECUTION,
+                java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                Map.of(
+                        "resource", registration.resource(),
+                        "event", registration.event().name(),
+                        "mode", registration.executionMode().name()));
+    }
+
+    private void recordHookFailure(HookRegistration registration) {
+        if (metrics == null) {
+            return;
+        }
+        metrics.incrementCounter(
+                BaobabConstants.Metrics.HOOK_FAILURE,
+                Map.of(
+                        "resource", registration.resource(),
+                        "event", registration.event().name(),
+                        "mode", registration.executionMode().name()));
     }
 }

@@ -1,0 +1,63 @@
+package com.baobab.core.persistence;
+
+import com.baobab.core.document.GenericDocument;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FieldStorage;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class BaobabDBSaveOptimizationTest {
+
+    @Test
+    void shouldReturnSameDocumentWithoutReloadingAfterSave() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.update(any(String.class), any(Object[].class))).thenReturn(1);
+
+        BaobabDB baobabDB = new BaobabDB(jdbcTemplate, new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner());
+        BResourceDefinition definition = new BResourceDefinition(
+                "Task",
+                "Task",
+                "task",
+                "tabTask",
+                false,
+                "TASK-.#####",
+                false,
+                List.of(new BFieldDefinition(
+                        "task-title",
+                        "title",
+                        "Title",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+
+        GenericDocument document = new GenericDocument();
+        document.setId(UUID.randomUUID());
+        document.setName("TASK-00001");
+        document.setCreatedAt(Instant.parse("2026-06-07T10:00:00Z"));
+        document.setModifiedAt(Instant.parse("2026-06-07T10:00:00Z"));
+        document.setDocstatus(0);
+        document.getData().put("title", "Fast path");
+
+        GenericDocument saved = (GenericDocument) baobabDB.save(definition, document);
+
+        assertThat(saved).isSameAs(document);
+        verify(jdbcTemplate, never()).query(any(String.class), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class));
+    }
+}

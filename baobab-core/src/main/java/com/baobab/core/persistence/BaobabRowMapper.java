@@ -1,6 +1,8 @@
 package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.metrics.BaobabMetrics;
+import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
@@ -21,14 +23,21 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
 
     private final Class<T> targetClass;
     private final ObjectMapper objectMapper;
+    private final BaobabMetrics metrics;
 
     public BaobabRowMapper(Class<T> targetClass, ObjectMapper objectMapper) {
+        this(targetClass, objectMapper, null);
+    }
+
+    public BaobabRowMapper(Class<T> targetClass, ObjectMapper objectMapper, BaobabMetrics metrics) {
         this.targetClass = targetClass;
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
     }
 
     @Override
     public T mapRow(ResultSet rs, int rowNum) throws SQLException {
+        long startedAt = System.nanoTime();
         try {
             T instance = targetClass.getDeclaredConstructor().newInstance();
 
@@ -69,6 +78,12 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             }
 
             instance.setData(readAdditionalData(rs.getObject("additional_data")));
+            if (metrics != null) {
+                metrics.recordTimer(
+                        BaobabConstants.Metrics.ROW_MORPH,
+                        java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                        java.util.Map.of("documentClass", targetClass.getSimpleName()));
+            }
 
             return instance;
 

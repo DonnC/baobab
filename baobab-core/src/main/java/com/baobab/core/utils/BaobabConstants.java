@@ -51,6 +51,30 @@ public final class BaobabConstants {
         }
     }
 
+    public static final class CacheRegions {
+        public static final String DOCUMENTS = "documents";
+
+        private CacheRegions() {
+        }
+    }
+
+    public static final class Metrics {
+        public static final String DOCUMENT_SAVE = "baobab.document.save";
+        public static final String DOCUMENT_DELETE = "baobab.document.delete";
+        public static final String DOCUMENT_GET = "baobab.document.get";
+        public static final String DOCUMENT_LIST = "baobab.document.list";
+        public static final String DB_SAVE = "baobab.db.save";
+        public static final String DB_GET = "baobab.db.get";
+        public static final String DB_LIST = "baobab.db.list";
+        public static final String ROW_MORPH = "baobab.db.morph";
+        public static final String HOOK_EXECUTION = "baobab.hook.execution";
+        public static final String HOOK_FAILURE = "baobab.hook.failure";
+        public static final String AUDIT_SAVE = "baobab.audit.save";
+
+        private Metrics() {
+        }
+    }
+
     public static final class RelationFields {
         public static final String PARENT = "parent";
         public static final String PARENTTYPE = "parenttype";

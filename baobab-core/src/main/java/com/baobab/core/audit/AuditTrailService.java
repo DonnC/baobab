@@ -10,7 +10,9 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.SaveOptions;
 import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanWrapper;
@@ -29,10 +31,16 @@ public class AuditTrailService {
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabDB baobabDB;
+    private final BaobabMetrics metrics;
 
-    public AuditTrailService(HookManager hookManager, BResourceRegistry resourceRegistry, BaobabDB baobabDB) {
+    public AuditTrailService(
+            HookManager hookManager,
+            BResourceRegistry resourceRegistry,
+            BaobabDB baobabDB,
+            BaobabMetrics metrics) {
         this.resourceRegistry = resourceRegistry;
         this.baobabDB = baobabDB;
+        this.metrics = metrics;
         hookManager.registerSystemHook(HookEvent.BEFORE_SAVE, this::injectSystemMetadata);
         hookManager.registerSystemHook(HookEvent.AFTER_SAVE, this::captureVersionIfEnabled);
     }
@@ -53,6 +61,7 @@ public class AuditTrailService {
     }
 
     private void captureVersionIfEnabled(Document doc, HookContext ctx) {
+        long startedAt = System.nanoTime();
         String documentType = (String) ctx.metadata().get(BaobabConstants.Metadata.DOCUMENT_TYPE);
         if (documentType == null || BaobabConstants.Resources.VERSION.equals(documentType) || ctx.oldDocument() == null) {
             return;
@@ -85,7 +94,13 @@ public class AuditTrailService {
             versionDocument.getData().put(BaobabConstants.VersionFields.CHANGED_BY, ctx.userId());
             versionDocument.getData().put(BaobabConstants.VersionFields.CHANGES, changes);
 
-            baobabDB.save(versionDefinition, versionDocument);
+            baobabDB.save(versionDefinition, versionDocument, SaveOptions.appendOnlyInsert());
+            if (metrics != null) {
+                metrics.recordTimer(
+                        BaobabConstants.Metrics.AUDIT_SAVE,
+                        java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                        Map.of("documentType", documentType));
+            }
         } catch (Exception exception) {
             log.warn("Failed to audit document {}: {}", doc.getName(), exception.getMessage());
         }

@@ -1,12 +1,16 @@
 package com.baobab.server.config;
 
 import com.baobab.core.controller.ControllerRegistry;
+import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.InMemoryBaobabCacheManager;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.hooks.AsyncHookDispatcher;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import com.baobab.core.metrics.BaobabMetrics;
+import com.baobab.core.metrics.InMemoryBaobabMetrics;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.module.InMemoryBaobabAppRegistry;
 import com.baobab.core.naming.InMemorySequenceValueStore;
@@ -14,6 +18,9 @@ import com.baobab.core.naming.NamingService;
 import com.baobab.core.naming.SequenceValueStore;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.DocumentPersistenceAdapter;
+import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
+import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
@@ -30,6 +37,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import javax.sql.DataSource;
 import java.time.Clock;
+import java.util.List;
 
 @Configuration
 @EnableConfigurationProperties(BaobabDataSourceProperties.class)
@@ -52,7 +60,17 @@ public class BaobabCoreConfiguration {
 
     @Bean
     public HookManager hookManager(ObjectProvider<AsyncHookDispatcher> asyncHookDispatcher) {
-        return new HookManager(asyncHookDispatcher.getIfAvailable());
+        return new HookManager(asyncHookDispatcher.getIfAvailable(), baobabMetrics());
+    }
+
+    @Bean
+    public BaobabCacheManager baobabCacheManager() {
+        return new InMemoryBaobabCacheManager();
+    }
+
+    @Bean
+    public BaobabMetrics baobabMetrics() {
+        return new InMemoryBaobabMetrics();
     }
 
     @Bean
@@ -99,16 +117,30 @@ public class BaobabCoreConfiguration {
     public BaobabDB baobabDB(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            BaobabListQueryPlanner baobabListQueryPlanner) {
-        return new BaobabDB(jdbcTemplate, objectMapper, baobabListQueryPlanner);
+            BaobabListQueryPlanner baobabListQueryPlanner,
+            BResourceRegistry resourceRegistry,
+            BaobabMetrics baobabMetrics) {
+        return new BaobabDB(jdbcTemplate, objectMapper, baobabListQueryPlanner, resourceRegistry, baobabMetrics);
     }
 
     @Bean
     @ConditionalOnMissingBean(BaobabDB.class)
     public BaobabDB planningBaobabDB(
             ObjectMapper objectMapper,
-            BaobabListQueryPlanner baobabListQueryPlanner) {
-        return new BaobabDB(objectMapper, baobabListQueryPlanner);
+            BaobabListQueryPlanner baobabListQueryPlanner,
+            BaobabMetrics baobabMetrics) {
+        return new BaobabDB(objectMapper, baobabListQueryPlanner, baobabMetrics);
+    }
+
+    @Bean
+    public DocumentPersistenceAdapter frameworkJdbcPersistenceAdapter(BaobabDB baobabDB) {
+        return new FrameworkJdbcPersistenceAdapter(baobabDB);
+    }
+
+    @Bean
+    public DocumentPersistenceAdapterRegistry documentPersistenceAdapterRegistry(
+            ObjectProvider<List<DocumentPersistenceAdapter>> adapters) {
+        return new DocumentPersistenceAdapterRegistry(adapters.getIfAvailable(List::of));
     }
 
     @Bean

@@ -8,6 +8,8 @@ import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.metrics.BaobabMetrics;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -72,6 +74,14 @@ public class Baobab implements ApplicationContextAware {
      */
     public static HookManager hooks() {
         return getInstance(HookManager.class);
+    }
+
+    public static BaobabCacheManager cache() {
+        return getInstance(BaobabCacheManager.class);
+    }
+
+    public static BaobabMetrics metrics() {
+        return getInstance(BaobabMetrics.class);
     }
 
     /**

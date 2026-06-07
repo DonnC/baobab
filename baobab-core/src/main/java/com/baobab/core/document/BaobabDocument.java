@@ -129,6 +129,11 @@ public abstract class BaobabDocument implements Document {
                 parentNameField));
     }
 
+    @JsonIgnore
+    public String persistenceAdapterKey() {
+        return null;
+    }
+
     // Ergonomic Instance Helpers
 
     @SuppressWarnings("unchecked")

@@ -10,6 +10,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.SaveOptions;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.junit.jupiter.api.AfterEach;
@@ -75,7 +76,7 @@ class AuditTrailServiceTest {
         when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
         when(registry.getRequired("Version")).thenReturn(versionDefinition);
 
-        new AuditTrailService(hookManager, registry, baobabDB);
+        new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
 
         GenericDocument oldDoc = new GenericDocument();
         oldDoc.setName("SINV-0001");
@@ -98,7 +99,7 @@ class AuditTrailServiceTest {
         hookManager.fire("SalesInvoice", HookEvent.AFTER_SAVE, newDoc, context);
 
         ArgumentCaptor<GenericDocument> captor = ArgumentCaptor.forClass(GenericDocument.class);
-        verify(baobabDB).save(eq(versionDefinition), captor.capture());
+        verify(baobabDB).save(eq(versionDefinition), captor.capture(), eq(SaveOptions.appendOnlyInsert()));
         GenericDocument versionDocument = captor.getValue();
 
         assertThat(versionDocument.getId()).isNotNull();
@@ -133,7 +134,7 @@ class AuditTrailServiceTest {
 
         when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
 
-        new AuditTrailService(hookManager, registry, baobabDB);
+        new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
 
         GenericDocument newDoc = new GenericDocument();
         newDoc.setName("SINV-0001");

@@ -39,7 +39,7 @@ public class BaobabSecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll() // Placeholder for login endpoint
                         .anyRequest().authenticated())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATE_POLICY))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(new FastApiAuthFilter(), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

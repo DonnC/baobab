@@ -8,6 +8,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -32,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.time.Duration;
 
 /**
  * Superpowered persistence gateway for Baobab's metadata-driven document model.
@@ -44,13 +46,18 @@ public class BaobabDB {
     private final ObjectMapper objectMapper;
     private final BaobabListQueryPlanner listQueryPlanner;
     private final BResourceRegistry resourceRegistry;
+    private final BaobabMetrics metrics;
 
     public BaobabDB(ObjectMapper objectMapper, BaobabListQueryPlanner listQueryPlanner) {
-        this(null, objectMapper, listQueryPlanner, null);
+        this(null, objectMapper, listQueryPlanner, null, null);
+    }
+
+    public BaobabDB(ObjectMapper objectMapper, BaobabListQueryPlanner listQueryPlanner, BaobabMetrics metrics) {
+        this(null, objectMapper, listQueryPlanner, null, metrics);
     }
 
     public BaobabDB(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, BaobabListQueryPlanner listQueryPlanner) {
-        this(jdbcTemplate, objectMapper, listQueryPlanner, null);
+        this(jdbcTemplate, objectMapper, listQueryPlanner, null, null);
     }
 
     public BaobabDB(
@@ -58,10 +65,20 @@ public class BaobabDB {
             ObjectMapper objectMapper,
             BaobabListQueryPlanner listQueryPlanner,
             BResourceRegistry resourceRegistry) {
+        this(jdbcTemplate, objectMapper, listQueryPlanner, resourceRegistry, null);
+    }
+
+    public BaobabDB(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            BaobabListQueryPlanner listQueryPlanner,
+            BResourceRegistry resourceRegistry,
+            BaobabMetrics metrics) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.listQueryPlanner = listQueryPlanner;
         this.resourceRegistry = resourceRegistry;
+        this.metrics = metrics;
     }
 
     public PreparedInsertStatement prepareInsert(BResourceDefinition definition, BaobabDocument resource) {
@@ -107,22 +124,36 @@ public class BaobabDB {
     }
 
     public BaobabDocument save(BResourceDefinition definition, BaobabDocument resource) {
+        return save(definition, resource, SaveOptions.defaultSave());
+    }
+
+    public BaobabDocument save(BResourceDefinition definition, BaobabDocument resource, SaveOptions saveOptions) {
         requireJdbcTemplate();
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(resource, "resource must not be null");
+        Objects.requireNonNull(saveOptions, "saveOptions must not be null");
+        long startedAt = System.nanoTime();
+        int statementCount = 0;
 
         enforceTenantConsistency(definition, resource);
-        if (exists(definition, resource.getName())) {
-            executeUpdate(definition, resource);
+        if (saveOptions.appendOnly()) {
+            statementCount += executeInsert(definition, resource);
         } else {
-            executeInsert(definition, resource);
+            int updated = executeUpdate(definition, resource);
+            statementCount += updated > 0 ? 1 : 0;
+            if (updated == 0) {
+                statementCount += executeInsert(definition, resource);
+            }
         }
 
-        executeDeltaEngine(definition, resource);
-        flushPendingRelatedDocuments(definition, resource);
-
-        return getDocument(definition, resource.getName())
-                .orElseThrow(() -> new IllegalStateException("Document disappeared immediately after save"));
+        if (saveOptions.runDeltaEngine()) {
+            statementCount += executeDeltaEngine(definition, resource);
+        }
+        if (saveOptions.flushRelatedDocuments()) {
+            statementCount += flushPendingRelatedDocuments(definition, resource);
+        }
+        recordDbSaveMetric(startedAt, statementCount, definition.resourceName());
+        return resource;
     }
 
     public <T extends BaobabDocument> T get(Class<T> type, String id, Fetch... fetches) {
@@ -136,7 +167,8 @@ public class BaobabDB {
         List<Object> parameters = new ArrayList<>(List.of(id));
         appendTenantPredicate(definition, sql, parameters);
 
-        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper);
+        long startedAt = System.nanoTime();
+        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(sql.toString(), mapper, parameters.toArray());
 
         if (results.isEmpty())
@@ -144,6 +176,7 @@ public class BaobabDB {
         T doc = results.get(0);
 
         hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, true));
+        recordTimer(BaobabConstants.Metrics.DB_GET, startedAt, Map.of("resource", definition.resourceName()));
         return doc;
     }
 
@@ -158,12 +191,14 @@ public class BaobabDB {
         }
 
         ListQueryPlan plan = planList(definition, queryFilters, 1000, 0, currentTenantId(definition));
-        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper);
+        long startedAt = System.nanoTime();
+        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
 
         for (T doc : results) {
             hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, false));
         }
+        recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
         return results;
     }
 
@@ -177,11 +212,13 @@ public class BaobabDB {
         String resourceName = type.getSimpleName();
         BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
         ListQueryPlan plan = planList(definition, filters, limit, offset, currentTenantId(definition));
-        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper);
+        long startedAt = System.nanoTime();
+        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
         for (T doc : results) {
             hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, false));
         }
+        recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
         return results;
     }
 
@@ -204,7 +241,7 @@ public class BaobabDB {
                 try {
                     Class<BaobabDocument> childClass = (Class<BaobabDocument>) Class
                             .forName(pkg + "." + childResourceType);
-                    BaobabRowMapper<BaobabDocument> childMapper = new BaobabRowMapper<>(childClass, objectMapper);
+                    BaobabRowMapper<BaobabDocument> childMapper = new BaobabRowMapper<>(childClass, objectMapper, metrics);
                     List<BaobabDocument> children = jdbcTemplate.query(childSql, childMapper, doc.getName(),
                             definition.resourceName(), fieldDef.fieldname());
 
@@ -367,16 +404,20 @@ public class BaobabDB {
         return listQueryPlanner.planListQuery(definition, filters, limit, offset, tenantId);
     }
 
-    private void executeInsert(BResourceDefinition definition, BaobabDocument resource) {
+    private int executeInsert(BResourceDefinition definition, BaobabDocument resource) {
         PreparedInsertStatement statement = prepareInsert(definition, resource);
-        jdbcTemplate.update(statement.sql(), statement.parameters().toArray());
+        return jdbcTemplate.update(statement.sql(), statement.parameters().toArray());
     }
 
-    private void executeUpdate(BResourceDefinition definition, BaobabDocument resource) {
-        List<String> assignments = new ArrayList<>(List.of(
-                "owner = ?", "modified_at = ?", "docstatus = ?"));
-        List<Object> parameters = new ArrayList<>(List.of(
-                resource.getOwner(), resource.getModifiedAt(), resource.getDocstatus()));
+    private int executeUpdate(BResourceDefinition definition, BaobabDocument resource) {
+        List<String> assignments = new ArrayList<>();
+        assignments.add("owner = ?");
+        assignments.add("modified_at = ?");
+        assignments.add("docstatus = ?");
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(resource.getOwner());
+        parameters.add(resource.getModifiedAt());
+        parameters.add(resource.getDocstatus());
 
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
@@ -413,11 +454,12 @@ public class BaobabDB {
             sql.append(" AND tenant_id = ?");
             parameters.add(TenantContext.requireTenantId());
         }
-        jdbcTemplate.update(sql.toString(), parameters.toArray());
+        return jdbcTemplate.update(sql.toString(), parameters.toArray());
     }
 
     @SuppressWarnings("unchecked")
-    private void executeDeltaEngine(BResourceDefinition definition, BaobabDocument resource) {
+    private int executeDeltaEngine(BResourceDefinition definition, BaobabDocument resource) {
+        int statementCount = 0;
         for (BFieldDefinition field : definition.fields()) {
             if (field.fieldtype() == BFieldType.TABLE) {
                 String childResourceType = field.options();
@@ -443,6 +485,7 @@ public class BaobabDB {
                     List<BaobabDocument> toInsert = new ArrayList<>();
                     List<BaobabDocument> toUpdate = new ArrayList<>();
                     List<String> toDelete = new ArrayList<>(existingNames);
+                    statementCount++;
 
                     for (int i = 0; i < incomingChildren.size(); i++) {
                         BaobabDocument child = incomingChildren.get(i);
@@ -473,20 +516,22 @@ public class BaobabDB {
                     }
 
                     if (!toDelete.isEmpty())
-                        executeBatchDelete(childDef, toDelete);
+                        statementCount += executeBatchDelete(childDef, toDelete);
                     if (!toUpdate.isEmpty())
-                        executeBatchUpdate(childDef, toUpdate);
+                        statementCount += executeBatchUpdate(childDef, toUpdate);
                     if (!toInsert.isEmpty())
-                        executeBatchInsert(childDef, toInsert);
+                        statementCount += executeBatchInsert(childDef, toInsert);
                 }
             }
         }
+        return statementCount;
     }
 
-    private void executeBatchDelete(BResourceDefinition def, List<String> names) {
+    private int executeBatchDelete(BResourceDefinition def, List<String> names) {
         String placeholders = String.join(", ", java.util.Collections.nCopies(names.size(), "?"));
         jdbcTemplate.update("DELETE FROM " + def.tableName() + " WHERE name IN (" + placeholders + ")",
                 names.toArray());
+        return 1;
     }
 
     private Fetch[] mergeDefaultFetches(BResourceDefinition definition, Fetch[] fetches, boolean includeTablesByDefault) {
@@ -531,16 +576,57 @@ public class BaobabDB {
         return builder.toString();
     }
 
-    private void executeBatchUpdate(BResourceDefinition def, List<BaobabDocument> docs) {
-        for (BaobabDocument doc : docs) {
-            executeUpdate(def, doc);
+    private int executeBatchUpdate(BResourceDefinition def, List<BaobabDocument> docs) {
+        if (docs.isEmpty()) {
+            return 0;
         }
+        List<String> assignments = new ArrayList<>();
+        assignments.add("owner = ?");
+        assignments.add("modified_at = ?");
+        assignments.add("docstatus = ?");
+        for (BFieldDefinition field : def.fields()) {
+            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+                assignments.add(field.fieldname() + " = ?");
+            }
+        }
+        assignments.add("additional_data = ?");
+        String sql = "UPDATE " + def.tableName() + " SET " + String.join(", ", assignments)
+                + " WHERE name = ?" + (def.tenantScoped() ? " AND tenant_id = ?" : "");
+
+        jdbcTemplate.batchUpdate(sql, docs, docs.size(), (preparedStatement, doc) -> {
+            int index = 1;
+            preparedStatement.setObject(index++, doc.getOwner());
+            preparedStatement.setObject(index++, doc.getModifiedAt());
+            preparedStatement.setObject(index++, doc.getDocstatus());
+
+            Map<String, Object> jsonbPayload = new LinkedHashMap<>(doc.getAdditionalData());
+            for (BFieldDefinition field : def.fields()) {
+                if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+                    preparedStatement.setObject(index++, readFieldValue(doc, field));
+                    jsonbPayload.remove(field.fieldname());
+                }
+            }
+            preparedStatement.setObject(index++, writeJson(jsonbPayload));
+            preparedStatement.setObject(index++, doc.getName());
+            if (def.tenantScoped()) {
+                preparedStatement.setObject(index, TenantContext.requireTenantId());
+            }
+        });
+        return 1;
     }
 
-    private void executeBatchInsert(BResourceDefinition def, List<BaobabDocument> docs) {
-        for (BaobabDocument doc : docs) {
-            executeInsert(def, doc);
+    private int executeBatchInsert(BResourceDefinition def, List<BaobabDocument> docs) {
+        if (docs.isEmpty()) {
+            return 0;
         }
+        PreparedInsertStatement template = prepareInsert(def, docs.get(0));
+        jdbcTemplate.batchUpdate(template.sql(), docs, docs.size(), (preparedStatement, doc) -> {
+            PreparedInsertStatement statement = prepareInsert(def, doc);
+            for (int index = 0; index < statement.parameters().size(); index++) {
+                preparedStatement.setObject(index + 1, statement.parameters().get(index));
+            }
+        });
+        return 1;
     }
 
     private BaobabDocument mapRow(ResultSet resultSet, int rowNum, BResourceDefinition definition) throws SQLException {
@@ -793,13 +879,14 @@ public class BaobabDB {
         return new QueryParts(where.toString(), Collections.unmodifiableList(new ArrayList<>(parameters)));
     }
 
-    private void flushPendingRelatedDocuments(BResourceDefinition definition, BaobabDocument parent) {
+    private int flushPendingRelatedDocuments(BResourceDefinition definition, BaobabDocument parent) {
         if (parent.getPendingRelatedDocuments().isEmpty()) {
-            return;
+            return 0;
         }
 
         List<PendingRelatedDocument> pending = parent.getPendingRelatedDocuments();
         parent.clearPendingRelatedDocuments();
+        int statementCount = 0;
 
         for (PendingRelatedDocument related : pending) {
             BaobabDocument child = related.document();
@@ -816,8 +903,10 @@ public class BaobabDB {
             child.getData().put(related.parentDoctypeField(), definition.resourceName());
             child.getData().put(related.parentNameField(), parent.getName());
 
-            save(childDefinition, child);
+            save(childDefinition, child, SaveOptions.appendOnlyInsert());
+            statementCount++;
         }
+        return statementCount;
     }
 
     private BResourceRegistry metadata() {
@@ -825,5 +914,24 @@ public class BaobabDB {
             return resourceRegistry;
         }
         return com.baobab.core.Baobab.meta();
+    }
+
+    private void recordDbSaveMetric(long startedAt, int statementCount, String resourceName) {
+        if (metrics == null) {
+            return;
+        }
+        metrics.recordTimer(
+                BaobabConstants.Metrics.DB_SAVE,
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                Map.of(
+                        "resource", resourceName,
+                        "statements", Integer.toString(statementCount)));
+    }
+
+    private void recordTimer(String metricName, long startedAt, Map<String, String> tags) {
+        if (metrics == null) {
+            return;
+        }
+        metrics.recordTimer(metricName, Duration.ofNanos(System.nanoTime() - startedAt).toMillis(), tags);
     }
 }
