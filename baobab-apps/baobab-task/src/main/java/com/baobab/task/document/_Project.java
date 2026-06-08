@@ -1,6 +1,6 @@
 package com.baobab.task.document;
 
-import com.baobab.core.document.OrgDocument;
+import com.baobab.core.document.BaobabDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -12,7 +12,7 @@ import java.time.LocalDate;
 @Setter
 @ToString(callSuper = true)
 @NoArgsConstructor
-public abstract class _Project extends OrgDocument {
+public abstract class _Project extends BaobabDocument {
     private String projectName;
     private String status;
     private LocalDate startDate;
