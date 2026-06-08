@@ -1,5 +1,6 @@
 package com.baobab.task.hooks;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
@@ -37,13 +38,13 @@ public class TimesheetHooks {
         LocalDate endDate = project.getEndDate();
 
         if (startDate != null && logDate.isBefore(startDate)) {
-            throw new IllegalStateException(
-                    "Validation Error: Timesheet date cannot be before Project start date (" + startDate + ")");
+            throw new BaobabValidationException(
+                    "Timesheet date cannot be before Project start date (" + startDate + ")");
         }
 
         if (endDate != null && logDate.isAfter(endDate)) {
-            throw new IllegalStateException(
-                    "Validation Error: Timesheet date cannot be after Project end date (" + endDate + ")");
+            throw new BaobabValidationException(
+                    "Timesheet date cannot be after Project end date (" + endDate + ")");
         }
 
         context.sharedState().put("timesheet.projectChecked", project.getName());

@@ -7,6 +7,8 @@ import lombok.Setter;
 import lombok.ToString;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Framework-owned generated private Task document model.
@@ -27,6 +29,8 @@ public class _Task extends BaobabDocument {
     private String priority;
     private LocalDate dueDate;
     private String project;
+    private Project projectDoc;
+    private List<SubTaskItem> subTaskItems = new ArrayList<>();
 
     public String getDescription() {
         Object value = getData().get("description");
@@ -52,5 +56,18 @@ public class _Task extends BaobabDocument {
             return;
         }
         getData().put("assigned_to", assignedTo);
+    }
+
+    public String getCompletionArtifactUrl() {
+        Object value = getData().get("completion_artifact_url");
+        return value == null ? null : value.toString();
+    }
+
+    public void setCompletionArtifactUrl(String completionArtifactUrl) {
+        if (completionArtifactUrl == null) {
+            getData().remove("completion_artifact_url");
+            return;
+        }
+        getData().put("completion_artifact_url", completionArtifactUrl);
     }
 }

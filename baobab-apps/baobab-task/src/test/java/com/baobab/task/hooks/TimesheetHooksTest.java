@@ -1,5 +1,6 @@
 package com.baobab.task.hooks;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.security.TenantContext;
@@ -51,7 +52,7 @@ class TimesheetHooksTest {
         timesheet.setLogDate(LocalDate.of(2026, 4, 15));
 
         HookContext context = HookContext.fromTenantContext(timesheet, null, HookEvent.BEFORE_SAVE, Map.of());
-        Exception ex = assertThrows(IllegalStateException.class,
+        Exception ex = assertThrows(BaobabValidationException.class,
                 () -> hooks.validateLoggedDateAgainstProjectWindow(timesheet, context));
         assertThat(ex.getMessage()).contains("Timesheet date cannot be before Project start date");
     }
@@ -70,7 +71,7 @@ class TimesheetHooksTest {
         timesheet.setLogDate(LocalDate.of(2026, 6, 1));
 
         HookContext context = HookContext.fromTenantContext(timesheet, null, HookEvent.BEFORE_SAVE, Map.of());
-        Exception ex = assertThrows(IllegalStateException.class,
+        Exception ex = assertThrows(BaobabValidationException.class,
                 () -> hooks.validateLoggedDateAgainstProjectWindow(timesheet, context));
         assertThat(ex.getMessage()).contains("Timesheet date cannot be after Project end date");
     }

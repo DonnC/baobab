@@ -31,6 +31,8 @@ public final class BaobabConstants {
 
     // Common
     public static final String DEFAULT_TENANT = "default";
+    public static final String HEADER_TENANT = "X-Baobab-Tenant";
+    public static final String HEADER_ACTOR = "X-Baobab-Actor";
 
     public static final class Resources {
         public static final String COMMENT = "Comment";
@@ -72,6 +74,15 @@ public final class BaobabConstants {
         public static final String AUDIT_SAVE = "baobab.audit.save";
 
         private Metrics() {
+        }
+    }
+
+    public static final class RealtimeDestinations {
+        public static final String USER_NOTIFICATIONS = "/queue/notifications";
+        public static final String DOCUMENT_EVENTS = "/topic/documents";
+        public static final String TENANT_ACTIVITY_PREFIX = "/topic/tenant/";
+
+        private RealtimeDestinations() {
         }
     }
 

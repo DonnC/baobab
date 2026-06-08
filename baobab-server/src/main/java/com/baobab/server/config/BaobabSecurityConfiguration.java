@@ -11,11 +11,15 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
@@ -37,7 +41,7 @@ public class BaobabSecurityConfiguration {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll() // Placeholder for login endpoint
+                        .requestMatchers("/api/auth/**", "/baobab-ws/**").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(new FastApiAuthFilter(), UsernamePasswordAuthenticationFilter.class);
@@ -57,26 +61,32 @@ public class BaobabSecurityConfiguration {
             // TODO: In Milestone B, this will call the FastAPI service to verify the token.
             // For now, we populate a dummy context so the app remains functional.
 
+            String requestedTenant = request.getHeader("X-Baobab-Tenant");
+            String requestedActor = request.getHeader("X-Baobab-Actor");
             String authHeader = request.getHeader("Authorization");
-            if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                // Mocking successful authentication from FastAPI (ID, Name, Email, Branch,
-                // Manager)
-                BaobabLocal.setContext(BaobabLocal.Context.builder()
-                        .userId(1001L)
-                        .userName("Developer John")
-                        .userEmail("john@baobab.io")
-                        .branch("Head Office")
-                        .manager("Senior Architect")
-                        .tenantId("dev-tenant")
-                        .orgId("org-123")
-                        .roles(java.util.List.of("System Manager"))
-                        .build());
-            }
+
+            List<String> roles = List.of("System Manager");
+            BaobabLocal.setContext(BaobabLocal.Context.builder()
+                    .userId(1001L)
+                    .userName(requestedActor != null ? requestedActor : "Developer John")
+                    .userEmail((requestedActor != null ? requestedActor : "john") + "@baobab.io")
+                    .branch("Head Office")
+                    .manager("Senior Architect")
+                    .tenantId(requestedTenant != null ? requestedTenant : "dev-tenant")
+                    .orgId("org-123")
+                    .roles(roles)
+                    .build());
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                            requestedActor != null ? requestedActor : "developer",
+                            authHeader,
+                            roles.stream().map(SimpleGrantedAuthority::new).toList()));
 
             try {
                 filterChain.doFilter(request, response);
             } finally {
                 BaobabLocal.clear();
+                SecurityContextHolder.clearContext();
             }
         }
     }

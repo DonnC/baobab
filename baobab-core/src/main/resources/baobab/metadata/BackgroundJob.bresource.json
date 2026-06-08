@@ -1,0 +1,72 @@
+{
+  "resource_name": "BackgroundJob",
+  "resource_label": "Background Job",
+  "module": "core",
+  "table_name": "tabBackgroundJob",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "fields": [
+    {
+      "field_id": "job-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "jsonb",
+      "required": true,
+      "default_value": "Queued",
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "job-class",
+      "fieldname": "job_class",
+      "label": "Job Class",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "job-method-name",
+      "fieldname": "method_name",
+      "label": "Method Name",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "job-arguments-json",
+      "fieldname": "arguments_json",
+      "label": "Arguments JSON",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "job-progress",
+      "fieldname": "progress",
+      "label": "Progress",
+      "fieldtype": "int",
+      "storage": "jsonb",
+      "required": false,
+      "default_value": 0,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "job-error-log",
+      "fieldname": "error_log",
+      "label": "Error Log",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

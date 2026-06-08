@@ -7,4 +7,13 @@ package com.baobab.task.document;
  * safely regenerated later without overwriting handwritten behavior.</p>
  */
 public class Task extends _Task {
+
+    public SubTaskItem addSubTask(String title, String assignedTo) {
+        SubTaskItem subTaskItem = new SubTaskItem();
+        subTaskItem.setTitle(title);
+        subTaskItem.setAssignedTo(assignedTo);
+        subTaskItem.setStatus("Todo");
+        getSubTaskItems().add(subTaskItem);
+        return subTaskItem;
+    }
 }

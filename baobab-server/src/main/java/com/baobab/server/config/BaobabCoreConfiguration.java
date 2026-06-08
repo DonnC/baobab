@@ -22,6 +22,9 @@ import com.baobab.core.persistence.BaobabListQueryPlanner;
 import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
 import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
+import com.baobab.core.realtime.NoOpRealtimePublisher;
+import com.baobab.core.realtime.RealtimePublisher;
+import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
@@ -35,6 +38,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import javax.sql.DataSource;
 import java.time.Clock;
@@ -96,6 +100,20 @@ public class BaobabCoreConfiguration {
     @Bean
     public NamingService namingService(SequenceValueStore sequenceValueStore, Clock clock) {
         return new NamingService(sequenceValueStore, clock);
+    }
+
+    @Bean
+    public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
+        SimpMessagingTemplate messagingTemplate = messagingTemplateProvider.getIfAvailable();
+        if (messagingTemplate == null) {
+            return new NoOpRealtimePublisher();
+        }
+        return new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
+    }
+
+    @Bean
+    public RealtimeService realtimeService(RealtimePublisher realtimePublisher) {
+        return new RealtimeService(realtimePublisher);
     }
 
     @Bean

@@ -56,6 +56,17 @@
             "required": false,
             "indexed": true,
             "in_list_view": true
+        },
+        {
+            "field_id": "project-task",
+            "fieldname": "task",
+            "label": "Primary Task",
+            "fieldtype": "link",
+            "storage": "physical",
+            "required": false,
+            "indexed": true,
+            "in_list_view": true,
+            "options": "Task"
         }
     ]
 }

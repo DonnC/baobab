@@ -3,10 +3,12 @@ package com.baobab.server.api;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.persistence.FilterCriterion;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,7 +38,10 @@ public class BaobabDocumentController {
             @RequestParam(defaultValue = "0") int offset) {
         return withTenant(documentType, "read", () -> {
             List<FilterCriterion> filterCriteria = parseFilters(filters);
-            return ResponseEntity.ok(documentService.getList(documentType, filterCriteria, limit, offset));
+            List<?> documents = documentService.getList(documentType, filterCriteria, limit, offset);
+            return ResponseEntity.ok(documents.stream()
+                    .map(document -> documentService.toDocumentMap(documentType, (BaobabDocument) document))
+                    .toList());
         });
     }
 
@@ -45,7 +50,7 @@ public class BaobabDocumentController {
     public ResponseEntity<?> getDocument(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "read", () -> {
             return documentService.getDocument(documentType, name)
-                    .map(ResponseEntity::ok)
+                    .map(document -> ResponseEntity.ok(documentService.toDocumentMap(documentType, document)))
                     .orElse(ResponseEntity.notFound().build());
         });
     }
@@ -56,8 +61,9 @@ public class BaobabDocumentController {
         return withTenant(documentType, "create", () -> {
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
-            doc.setData(data);
-            return ResponseEntity.status(HttpStatus.CREATED).body(documentService.insert(documentType, doc));
+            documentService.hydrateDocument(documentType, doc, data);
+            BaobabDocument saved = documentService.insert(documentType, doc);
+            return ResponseEntity.status(HttpStatus.CREATED).body(documentService.toDocumentMap(documentType, saved));
         });
     }
 
@@ -68,8 +74,9 @@ public class BaobabDocumentController {
         return withTenant(documentType, "write", () -> {
             BaobabDocument doc = documentService.getDocument(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
-            doc.setData(data);
-            return ResponseEntity.ok(documentService.save(doc));
+            documentService.hydrateDocument(documentType, doc, data);
+            BaobabDocument saved = documentService.save(doc);
+            return ResponseEntity.ok(documentService.toDocumentMap(documentType, saved));
         });
     }
 
@@ -99,15 +106,27 @@ public class BaobabDocumentController {
     }
 
     private <T> T withTenant(String documentType, String action, Supplier<T> operation) {
-        // Simple mock for now - in reality this should use the SecurityService to
-        // verify access
-        // and set the current tenant based on request headers or user context.
-        TenantContext.setCurrent(new TenantExecution("default", "system", Set.of(), false));
+        HttpServletRequest request = currentRequest();
+        String tenantId = request != null ? request.getHeader(BaobabConstants.HEADER_TENANT) : null;
+        String actor = request != null ? request.getHeader(BaobabConstants.HEADER_ACTOR) : null;
+        TenantContext.setCurrent(new TenantExecution(
+                tenantId != null && !tenantId.isBlank() ? tenantId : BaobabConstants.DEFAULT_TENANT,
+                actor != null && !actor.isBlank() ? actor : "system",
+                Set.of(),
+                false));
         try {
             return operation.get();
         } finally {
             TenantContext.clear();
         }
+    }
+
+    private HttpServletRequest currentRequest() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servletAttributes) {
+            return servletAttributes.getRequest();
+        }
+        return null;
     }
 
     private List<FilterCriterion> parseFilters(String filtersJson) {

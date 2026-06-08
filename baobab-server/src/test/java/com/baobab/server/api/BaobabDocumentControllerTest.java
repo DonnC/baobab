@@ -30,6 +30,7 @@ class BaobabDocumentControllerTest {
 
     @BeforeEach
     void setUp() {
+        jdbcTemplate.execute("DROP TABLE IF EXISTS tabSubTaskItem");
         jdbcTemplate.execute("DROP TABLE IF EXISTS tabTask");
         jdbcTemplate.execute("""
                 CREATE TABLE tabTask (
@@ -44,10 +45,30 @@ class BaobabDocumentControllerTest {
                     status VARCHAR(64) NOT NULL,
                     priority VARCHAR(64) NOT NULL,
                     due_date DATE NULL,
+                    project VARCHAR(140) NULL,
                     additional_data CLOB NOT NULL DEFAULT '{}'
                 )
                 """);
         jdbcTemplate.execute("CREATE UNIQUE INDEX idx_task_tenant_name ON tabTask (tenant_id, name)");
+        jdbcTemplate.execute("""
+                CREATE TABLE tabSubTaskItem (
+                    id UUID PRIMARY KEY,
+                    name VARCHAR(140) NOT NULL,
+                    tenant_id VARCHAR(140) NOT NULL,
+                    owner VARCHAR(140),
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    docstatus INTEGER NOT NULL,
+                    parent VARCHAR(140) NOT NULL,
+                    parenttype VARCHAR(140) NOT NULL,
+                    parentfield VARCHAR(140) NOT NULL,
+                    idx INTEGER NULL,
+                    title VARCHAR(255) NOT NULL,
+                    status VARCHAR(64) NOT NULL,
+                    due_date DATE NULL,
+                    additional_data CLOB NOT NULL DEFAULT '{}'
+                )
+                """);
     }
 
     @Test

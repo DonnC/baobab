@@ -17,13 +17,18 @@ class TaskDocumentTest {
         task.setDueDate(LocalDate.of(2026, 5, 28));
         task.setAssignedTo("manager@example.com");
         task.setDescription("Validate month-end inputs");
+        task.setCompletionArtifactUrl("s3://banking/tasks/evidence.txt");
+        task.addSubTask("Review branch pack", "analyst@example.com");
 
         assertThat(task.getData())
                 .containsEntry("description", "Validate month-end inputs")
-                .containsEntry("assigned_to", "manager@example.com");
+                .containsEntry("assigned_to", "manager@example.com")
+                .containsEntry("completion_artifact_url", "s3://banking/tasks/evidence.txt");
         assertThat(task.getData()).doesNotContainKey("subject");
         assertThat(task.getSubject()).isEqualTo("Prepare collections report");
         assertThat(task.getDueDate()).isEqualTo(LocalDate.of(2026, 5, 28));
         assertThat(task.getAssignedTo()).isEqualTo("manager@example.com");
+        assertThat(task.getSubTaskItems()).hasSize(1);
+        assertThat(task.getSubTaskItems().get(0).getTitle()).isEqualTo("Review branch pack");
     }
 }

@@ -1,6 +1,8 @@
 package com.baobab.core.job;
 
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.utils.BaobabConstants;
@@ -82,6 +84,19 @@ public class JobWorker {
             }
 
         } catch (Exception e) {
+            if (e instanceof BaobabNotFoundException
+                    && e.getMessage() != null
+                    && (e.getMessage().contains(BaobabConstants.Resources.BACKGROUND_JOB)
+                            || e.getMessage().contains(GenericDocument.class.getSimpleName()))) {
+                log.debug("BackgroundJob metadata is not loaded yet; skipping this poll cycle.");
+                return;
+            }
+            if (e instanceof BaobabConfigurationException
+                    && e.getMessage() != null
+                    && e.getMessage().contains("Missing JDBC support")) {
+                log.debug("Background job polling skipped because JDBC persistence is not configured in this context.");
+                return;
+            }
             log.error("Job worker loop failed", e);
         }
     }

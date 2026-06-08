@@ -43,6 +43,8 @@ public class BaobabGeneratorServiceTest {
                                 FieldStorage.JSONB, false, null, false, false),
                         new BFieldDefinition("merchant", "merchant", "Merchant", BFieldType.LINK,
                                 FieldStorage.PHYSICAL, false, null, false, false, "Merchant"),
+                        new BFieldDefinition("service_items", "service_items", "Service Items", BFieldType.TABLE,
+                                FieldStorage.JSONB, false, null, false, false, "ServiceItem"),
                         new BFieldDefinition("fuel_type", "fuel_type", "Fuel Type", BFieldType.SELECT,
                                 FieldStorage.PHYSICAL, false, "Petrol", false, true)));
 
@@ -70,6 +72,7 @@ public class BaobabGeneratorServiceTest {
                 .contains("private String licensePlate;")
                 .contains("private String merchant;")
                 .contains("private Merchant merchantDoc;")
+                .contains("private List<ServiceItem> serviceItems = new ArrayList<>();")
                 .contains("getServiceNotes()")
                 .doesNotContain("syncDataFromTypedFields")
                 .doesNotContain("syncTypedFieldsFromData");

@@ -13,12 +13,17 @@ class ProjectTimesheetDocumentTest {
         p.setStatus("Active");
         p.setStartDate(LocalDate.of(2026, 1, 1));
         p.setDescription("Core modernization");
+        Task task = new Task();
+        task.setName("TSK-2026-00001");
+        p.assignPrimaryTask(task);
 
         assertThat(p.getData())
                 .containsEntry("description", "Core modernization")
-                .doesNotContainKeys("project_name", "status", "start_date");
+                .doesNotContainKeys("project_name", "status", "start_date", "task");
         assertThat(p.getProjectName()).isEqualTo("ERP Upgrade");
         assertThat(p.getStartDate()).isEqualTo(LocalDate.of(2026, 1, 1));
+        assertThat(p.getTask()).isEqualTo("TSK-2026-00001");
+        assertThat(p.getTaskDoc()).isSameAs(task);
     }
 
     @Test

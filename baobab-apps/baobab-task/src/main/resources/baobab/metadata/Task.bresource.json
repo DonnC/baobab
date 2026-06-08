@@ -65,7 +65,8 @@
       "fieldtype": "link",
       "storage": "jsonb",
       "required": false,
-      "indexed": false
+      "indexed": false,
+      "options": "User"
     },
     {
       "field_id": "task-project",
@@ -75,7 +76,29 @@
       "storage": "physical",
       "required": false,
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "options": "Project"
+    },
+    {
+      "field_id": "task-completion-artifact-url",
+      "fieldname": "completion_artifact_url",
+      "label": "Completion Artifact URL",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "task-sub-task-items",
+      "fieldname": "sub_task_items",
+      "label": "Sub Task Items",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "SubTaskItem"
     }
   ]
 }

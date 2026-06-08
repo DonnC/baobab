@@ -17,6 +17,8 @@ public abstract class _Project extends BaobabDocument {
     private String status;
     private LocalDate startDate;
     private LocalDate endDate;
+    private String task;
+    private Task taskDoc;
 
     public String getDescription() {
         Object value = getData().get("description");

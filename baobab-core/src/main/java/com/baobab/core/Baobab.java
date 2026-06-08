@@ -10,6 +10,7 @@ import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.metrics.BaobabMetrics;
+import com.baobab.core.realtime.RealtimeService;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -82,6 +83,10 @@ public class Baobab implements ApplicationContextAware {
 
     public static BaobabMetrics metrics() {
         return getInstance(BaobabMetrics.class);
+    }
+
+    public static RealtimeService realtime() {
+        return getInstance(RealtimeService.class);
     }
 
     /**

@@ -4,6 +4,7 @@ import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.CacheScope;
 import com.baobab.core.cache.InMemoryBaobabCacheManager;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -15,6 +16,7 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -189,9 +191,79 @@ class DocumentServiceOptimizationTest {
         assertThat(loaded.orElseThrow().getName()).isEqualTo("TASK-00009");
     }
 
+    @Test
+    void shouldDelegateGenericSaveToTypedServiceAndApplyMetadataDefaults() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        BResourceDefinition definition = new BResourceDefinition(
+                "Task",
+                "Task",
+                "task",
+                "tabTask",
+                true,
+                "TASK-{#####}",
+                false,
+                List.of(
+                        new BFieldDefinition("task-subject", "subject", "Subject",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("task-status", "status", "Status",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, "Open", true, true),
+                        new BFieldDefinition("task-priority", "priority", "Priority",
+                                BFieldType.DATA, FieldStorage.PHYSICAL, true, "Medium", true, true),
+                        new BFieldDefinition("task-assigned-to", "assigned_to", "Assigned To",
+                                BFieldType.DATA, FieldStorage.JSONB, false, null, false, false)));
+
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        DocumentServiceRegistry serviceRegistry = new DocumentServiceRegistry();
+        GenericDocumentService genericService = new GenericDocumentService(baobabDB, registry);
+        DelegatingTaskService typedTaskService = new DelegatingTaskService(baobabDB, registry);
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+
+        genericService.hookManager = new HookManager();
+        genericService.serviceRegistry = serviceRegistry;
+        genericService.objectMapper = mapper;
+        genericService.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
+
+        typedTaskService.hookManager = new HookManager();
+        typedTaskService.serviceRegistry = serviceRegistry;
+        typedTaskService.objectMapper = mapper;
+        typedTaskService.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
+
+        serviceRegistry.registerService(BaobabDocument.class, genericService);
+        serviceRegistry.registerService(Task.class, typedTaskService);
+
+        when(registry.getRequired("Task")).thenReturn(definition);
+
+        GenericDocument incoming = new GenericDocument();
+        incoming.setResourceType("Task");
+        incoming.getData().put("subject", "Prepare collections report");
+        incoming.getData().put("assigned_to", "manager@example.com");
+
+        when(baobabDB.save(org.mockito.ArgumentMatchers.eq(definition), org.mockito.ArgumentMatchers.any(BaobabDocument.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+        BaobabDocument saved = genericService.insert("Task", incoming);
+
+        assertThat(saved).isInstanceOf(Task.class);
+        Task task = (Task) saved;
+        assertThat(task.getTitle()).isEqualTo("Prepare collections report");
+        assertThat(task.getStatus()).isEqualTo("Open");
+        assertThat(task.getPriority()).isEqualTo("Medium");
+        assertThat(task.getAssignedTo()).isEqualTo("manager@example.com");
+        assertThat(task.getTenantId()).isEqualTo("tenant-a");
+    }
+
     private static class TaskService extends DocumentService<Task> {
 
         private TaskService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
+            super(baobabDB, resourceRegistry, Task.class);
+        }
+    }
+
+    private static final class DelegatingTaskService extends DocumentService<Task> {
+
+        private DelegatingTaskService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
             super(baobabDB, resourceRegistry, Task.class);
         }
     }
@@ -205,6 +277,41 @@ class DocumentServiceOptimizationTest {
 
         public void setTitle(String title) {
             this.title = title;
+        }
+        private String status;
+        private String priority;
+
+        public void setSubject(String subject) {
+            this.title = subject;
+        }
+
+        public String getStatus() {
+            return status;
+        }
+
+        public void setStatus(String status) {
+            this.status = status;
+        }
+
+        public String getPriority() {
+            return priority;
+        }
+
+        public void setPriority(String priority) {
+            this.priority = priority;
+        }
+
+        public String getAssignedTo() {
+            Object value = getData().get("assigned_to");
+            return value == null ? null : value.toString();
+        }
+
+        public void setAssignedTo(String assignedTo) {
+            if (assignedTo == null) {
+                getData().remove("assigned_to");
+                return;
+            }
+            getData().put("assigned_to", assignedTo);
         }
     }
 
