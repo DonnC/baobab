@@ -34,7 +34,7 @@ class BaobabDBSaveOptimizationTest {
                 "task",
                 "tabTask",
                 false,
-                "TASK-.#####",
+                "TASK-{#####}",
                 false,
                 List.of(new BFieldDefinition(
                         "task-title",

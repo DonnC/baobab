@@ -5,6 +5,8 @@ record HookRegistration(
         HookEvent event,
         HookExecutionMode executionMode,
         DocumentHook handler,
-        String description
+        String description,
+        int order,
+        long registrationSequence
 ) {
 }

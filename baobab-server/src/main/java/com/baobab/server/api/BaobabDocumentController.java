@@ -2,6 +2,7 @@ package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
@@ -54,6 +55,7 @@ public class BaobabDocumentController {
     public ResponseEntity<?> insert(@PathVariable String documentType, @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "create", () -> {
             GenericDocument doc = new GenericDocument();
+            doc.setResourceType(documentType);
             doc.setData(data);
             return ResponseEntity.status(HttpStatus.CREATED).body(documentService.insert(documentType, doc));
         });
@@ -65,7 +67,7 @@ public class BaobabDocumentController {
             @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "write", () -> {
             BaobabDocument doc = documentService.getDocument(documentType, name)
-                    .orElseThrow(() -> new RuntimeException("Document not found: " + name));
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             doc.setData(data);
             return ResponseEntity.ok(documentService.save(doc));
         });
@@ -76,7 +78,7 @@ public class BaobabDocumentController {
     public ResponseEntity<Void> delete(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "delete", () -> {
             BaobabDocument doc = documentService.getDocument(documentType, name)
-                    .orElseThrow(() -> new RuntimeException("Document not found: " + name));
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             documentService.delete(doc);
             return ResponseEntity.noContent().build();
         });
@@ -90,7 +92,7 @@ public class BaobabDocumentController {
             @RequestBody(required = false) Map<String, Object> args) {
         return withTenant(documentType, "write", () -> {
             BaobabDocument doc = documentService.getDocument(documentType, name)
-                    .orElseThrow(() -> new RuntimeException("Document not found: " + name));
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });

@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
@@ -42,6 +43,9 @@ public abstract class BaobabDocument implements Document {
 
     @JsonIgnore
     protected transient DocumentService<? extends BaobabDocument> service;
+
+    @JsonIgnore
+    private transient String resourceType;
 
     @Override
     public Map<String, Object> getData() {
@@ -155,7 +159,7 @@ public abstract class BaobabDocument implements Document {
             return (DocumentService<D>) this.service;
         }
 
-        throw new IllegalStateException("No DocumentService registered for " + this.getClass().getSimpleName());
+        throw new BaobabConfigurationException("No DocumentService registered for " + this.getClass().getSimpleName());
     }
 
     @SuppressWarnings("unchecked")

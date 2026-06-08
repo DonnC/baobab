@@ -19,7 +19,7 @@ public final class TestTaskDefinitionFactory {
                 "task",
                 "tabTask",
                 true,
-                "TSK-.YYYY.-.#####",
+                "TSK-{YYYY}-{#####}",
                 List.of(
                         new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA,
                                 FieldStorage.PHYSICAL, true, null, true, true),

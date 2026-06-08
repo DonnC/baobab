@@ -41,7 +41,7 @@ class DocumentServiceHookLifecycleTest {
                 "task",
                 "tabTask",
                 true,
-                "TASK-.#####",
+                "TASK-{#####}",
                 List.of(
                         new BFieldDefinition("task-title", "title", "Title",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),

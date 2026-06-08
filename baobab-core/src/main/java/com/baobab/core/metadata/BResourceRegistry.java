@@ -1,5 +1,7 @@
 package com.baobab.core.metadata;
 
+import com.baobab.core.exception.BaobabNotFoundException;
+
 import java.util.Collection;
 import java.util.Optional;
 
@@ -13,7 +15,6 @@ public interface BResourceRegistry {
 
     default BResourceDefinition getRequired(String resourceName) {
         return find(resourceName)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown resource: " + resourceName));
+                .orElseThrow(() -> new BaobabNotFoundException("Resource", resourceName));
     }
 }
-

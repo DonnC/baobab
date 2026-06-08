@@ -14,6 +14,7 @@ import com.baobab.core.metrics.InMemoryBaobabMetrics;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.module.InMemoryBaobabAppRegistry;
 import com.baobab.core.naming.InMemorySequenceValueStore;
+import com.baobab.core.naming.JdbcSequenceValueStore;
 import com.baobab.core.naming.NamingService;
 import com.baobab.core.naming.SequenceValueStore;
 import com.baobab.core.persistence.BaobabDB;
@@ -79,7 +80,11 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public SequenceValueStore sequenceValueStore() {
+    public SequenceValueStore sequenceValueStore(ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
+        JdbcTemplate jdbcTemplate = jdbcTemplateProvider.getIfAvailable();
+        if (jdbcTemplate != null) {
+            return new JdbcSequenceValueStore(jdbcTemplate);
+        }
         return new InMemorySequenceValueStore();
     }
 

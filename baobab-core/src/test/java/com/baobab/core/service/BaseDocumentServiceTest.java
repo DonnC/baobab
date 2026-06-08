@@ -104,7 +104,7 @@ class GenericDocumentServiceTest {
                                 "sales_invoice",
                                 "tabSalesInvoice",
                                 true,
-                                "SINV-.YYYY.-.#####",
+                                "SINV-{YYYY}-{#####}",
                                 List.of(
                                                 new BFieldDefinition("sinv-customer", "customer", "Customer",
                                                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null,

@@ -1,45 +1,60 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
 
-import java.util.Map;
-import java.util.NoSuchElementException;
+import java.time.Instant;
 
-/**
- * Keeps early generic API failures predictable for both humans and automated
- * clients while the broader Baobab error contract is still evolving.
- */
 @RestControllerAdvice
 public class BaobabApiExceptionHandler {
 
-    @ExceptionHandler(BaobabValidationException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Map<String, Object> handleValidation(BaobabValidationException exception) {
-        return Map.of(
-                "error", "validation_error",
-                "message", exception.getMessage()
-        );
+    @ExceptionHandler(BaobabException.class)
+    public ResponseEntity<BaobabErrorResponse> handleBaobabException(BaobabException exception, WebRequest request) {
+        return buildResponse(
+                HttpStatus.valueOf(exception.getStatusCode()),
+                exception.getStatusReason(),
+                exception.getMessage(),
+                request,
+                exception.getErrorCode());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Map<String, Object> handleBadRequest(IllegalArgumentException exception) {
-        return Map.of(
-                "error", "bad_request",
-                "message", exception.getMessage()
-        );
+    public ResponseEntity<BaobabErrorResponse> handleBadRequest(IllegalArgumentException exception, WebRequest request) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                exception.getMessage(),
+                request,
+                new BaobabValidationException(exception.getMessage()).getErrorCode());
     }
 
-    @ExceptionHandler(NoSuchElementException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)
-    public Map<String, Object> handleNotFound(NoSuchElementException exception) {
-        return Map.of(
-                "error", "not_found",
-                "message", exception.getMessage()
-        );
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<BaobabErrorResponse> handleUnexpected(Exception exception, WebRequest request) {
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
+                "An unexpected server error occurred. Please check logs.",
+                request,
+                "ERR-SYS-999");
+    }
+
+    private ResponseEntity<BaobabErrorResponse> buildResponse(
+            HttpStatus status,
+            String reason,
+            String message,
+            WebRequest request,
+            String code) {
+        return ResponseEntity.status(status).body(new BaobabErrorResponse(
+                Instant.now().toString(),
+                status.value(),
+                reason,
+                message,
+                request.getDescription(false).replace("uri=", ""),
+                code));
     }
 }

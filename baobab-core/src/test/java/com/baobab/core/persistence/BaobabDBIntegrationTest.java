@@ -2,6 +2,7 @@ package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.*;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -203,7 +204,7 @@ class BaobabDBIntegrationTest {
                 salesInvoiceDefinition,
                 "SELECT name FROM tabSalesInvoice",
                 List.of(),
-                RawSqlMode.TENANT_SCOPED)).isInstanceOf(IllegalArgumentException.class)
+                RawSqlMode.TENANT_SCOPED)).isInstanceOf(BaobabValidationException.class)
                 .hasMessageContaining("tenant_id");
     }
 
@@ -385,7 +386,7 @@ class BaobabDBIntegrationTest {
                 "sales_invoice",
                 "tabSalesInvoice",
                 true,
-                "SINV-.YYYY.-.#####",
+                "SINV-{YYYY}-{#####}",
                 List.of(
                         new BFieldDefinition("sinv-customer", "customer", "Customer", BFieldType.DATA,
                                 FieldStorage.PHYSICAL, true, null, true, true),

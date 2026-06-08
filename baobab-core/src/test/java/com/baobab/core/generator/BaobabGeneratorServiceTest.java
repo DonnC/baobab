@@ -35,7 +35,7 @@ public class BaobabGeneratorServiceTest {
                 "fleet",
                 "tabVehicle",
                 true,
-                "VHL-.#####",
+                "VHL-{#####}",
                 List.of(
                         new BFieldDefinition("license_plate", "license_plate", "License Plate", BFieldType.DATA,
                                 FieldStorage.PHYSICAL, true, null, true, true),

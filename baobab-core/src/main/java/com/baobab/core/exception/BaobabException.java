@@ -3,13 +3,19 @@ package com.baobab.core.exception;
 /**
  * Base unchecked exception for framework-level Baobab failures.
  */
-public class BaobabException extends RuntimeException {
+public abstract class BaobabException extends RuntimeException {
 
-    public BaobabException(String message) {
+    protected BaobabException(String message) {
         super(message);
     }
 
-    public BaobabException(String message, Throwable cause) {
+    protected BaobabException(String message, Throwable cause) {
         super(message, cause);
     }
+
+    public abstract int getStatusCode();
+
+    public abstract String getStatusReason();
+
+    public abstract String getErrorCode();
 }

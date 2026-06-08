@@ -1,6 +1,8 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabHookInvocationException;
+import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.core.MethodIntrospector;
@@ -35,9 +37,9 @@ public class BaobabHookProcessor implements BeanPostProcessor {
             DocumentHook hook = (document, context) -> invokeHookMethod(bean, method, document, context);
 
             if (annotation.mode() == HookExecutionMode.ASYNC) {
-                hookManager.registerAsync(annotation.resource(), annotation.event(), hook);
+                hookManager.registerAsync(annotation.resource(), annotation.event(), annotation.order(), hook);
             } else {
-                hookManager.register(annotation.resource(), annotation.event(), hook);
+                hookManager.register(annotation.resource(), annotation.event(), annotation.order(), hook);
             }
         }
 
@@ -51,7 +53,7 @@ public class BaobabHookProcessor implements BeanPostProcessor {
             Object[] arguments = resolveArguments(method, (BaobabDocument) document, context);
             method.invoke(bean, arguments);
         } catch (Exception exception) {
-            throw new RuntimeException("Failed to execute Baobab hook: " + method.getName(), exception);
+            throw new BaobabHookInvocationException("Failed to execute Baobab hook: " + method.getName(), exception);
         }
     }
 
@@ -66,10 +68,10 @@ public class BaobabHookProcessor implements BeanPostProcessor {
             } else if (parameterType.isInstance(document)) {
                 arguments[i] = document;
             } else if (BaobabDocument.class.isAssignableFrom(parameterType)) {
-                throw new IllegalArgumentException(
+                throw new BaobabValidationException(
                         "Hook method parameter type does not match document instance: " + parameterType.getName());
             } else {
-                throw new IllegalArgumentException(
+                throw new BaobabValidationException(
                         "Unsupported hook method parameter type: " + parameterType.getName());
             }
         }

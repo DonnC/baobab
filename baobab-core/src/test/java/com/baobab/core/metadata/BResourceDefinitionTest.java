@@ -16,7 +16,7 @@ class BResourceDefinitionTest {
                 "task",
                 "tabTask",
                 true,
-                "TSK-.YYYY.-.#####",
+                "TSK-{YYYY}-{#####}",
                 List.of(
                         new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT, FieldStorage.JSONB, false, null, false, false)

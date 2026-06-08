@@ -40,6 +40,7 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
         long startedAt = System.nanoTime();
         try {
             T instance = targetClass.getDeclaredConstructor().newInstance();
+            instance.setResourceType(targetClass.getSimpleName());
 
             instance.setId(readUuid(rs.getObject("id")));
             instance.setTenantId(rs.getString("tenant_id"));

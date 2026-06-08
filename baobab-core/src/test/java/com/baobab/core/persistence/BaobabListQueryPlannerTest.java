@@ -23,7 +23,7 @@ class BaobabListQueryPlannerTest {
                 "task",
                 "tabTask",
                 true,
-                "TSK-.YYYY.-.#####",
+                "TSK-{YYYY}-{#####}",
                 List.of(
                         new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("task-status", "status", "Status", BFieldType.SELECT, FieldStorage.PHYSICAL, true, "Open", true, true),
@@ -58,7 +58,7 @@ class BaobabListQueryPlannerTest {
                 "task",
                 "tabTask",
                 true,
-                "TSK-.YYYY.-.#####",
+                "TSK-{YYYY}-{#####}",
                 List.of(
                         new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("task-status", "status", "Status", BFieldType.SELECT, FieldStorage.PHYSICAL, true, "Open", true, true),
@@ -109,7 +109,7 @@ class BaobabListQueryPlannerTest {
                 "crm",
                 "tabMerchant",
                 true,
-                "MER-.#####",
+                "MER-{#####}",
                 List.of(
                         new BFieldDefinition("merchant-status", "status", "Status", BFieldType.SELECT,
                                 FieldStorage.PHYSICAL, true, null, true, true))));
@@ -119,7 +119,7 @@ class BaobabListQueryPlannerTest {
                 "crm",
                 "tabVendor",
                 true,
-                "VND-.#####",
+                "VND-{#####}",
                 List.of(
                         new BFieldDefinition("vendor-merchant", "merchant", "Merchant", BFieldType.LINK,
                                 FieldStorage.PHYSICAL, false, null, true, true, "Merchant")));
@@ -147,7 +147,7 @@ class BaobabListQueryPlannerTest {
                 "sales",
                 "tabSalesInvoiceItem",
                 true,
-                "SII-.#####",
+                "SII-{#####}",
                 List.of(
                         new BFieldDefinition("item-code", "item_code", "Item Code", BFieldType.DATA,
                                 FieldStorage.PHYSICAL, true, null, true, true))));
@@ -157,7 +157,7 @@ class BaobabListQueryPlannerTest {
                 "sales",
                 "tabSalesInvoice",
                 true,
-                "SINV-.#####",
+                "SINV-{#####}",
                 List.of(
                         new BFieldDefinition("invoice-items", "items", "Items", BFieldType.TABLE,
                                 FieldStorage.JSONB, false, null, false, false, "SalesInvoiceItem")));

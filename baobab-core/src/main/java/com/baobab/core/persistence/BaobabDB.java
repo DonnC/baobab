@@ -3,6 +3,9 @@ package com.baobab.core.persistence;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.document.PendingRelatedDocument;
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabPersistenceException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BFieldType;
@@ -180,6 +183,29 @@ public class BaobabDB {
         return doc;
     }
 
+    public <T extends BaobabDocument> T getById(Class<T> type, UUID id, Fetch... fetches) {
+        requireJdbcTemplate();
+        String resourceName = type.getSimpleName();
+        BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
+
+        StringBuilder sql = new StringBuilder("SELECT * FROM ")
+                .append(definition.tableName())
+                .append(" WHERE id = ?");
+        List<Object> parameters = new ArrayList<>(List.of(id));
+        appendTenantPredicate(definition, sql, parameters);
+
+        long startedAt = System.nanoTime();
+        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
+        List<T> results = jdbcTemplate.query(sql.toString(), mapper, parameters.toArray());
+        if (results.isEmpty()) {
+            return null;
+        }
+        T doc = results.get(0);
+        hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, true));
+        recordTimer(BaobabConstants.Metrics.DB_GET, startedAt, Map.of("resource", definition.resourceName()));
+        return doc;
+    }
+
     public <T extends BaobabDocument> List<T> getList(Class<T> type, Map<String, Object> filters, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
@@ -254,7 +280,7 @@ public class BaobabDB {
                         doc.getAdditionalData().put(fetch.field(), children);
                     }
                 } catch (Exception e) {
-                    throw new IllegalStateException("Failed to hydrate table field " + fetch.field(), e);
+                    throw new BaobabPersistenceException("Failed to hydrate table field " + fetch.field(), e);
                 }
             } else {
                 String linkId = (String) doc.getAdditionalData().get(fetch.field());
@@ -285,7 +311,7 @@ public class BaobabDB {
                             doc.getAdditionalData().put(docProp, linkedDoc);
                         }
                     } catch (Exception e) {
-                        throw new IllegalStateException("Failed to hydrate link field " + fetch.field(), e);
+                        throw new BaobabPersistenceException("Failed to hydrate link field " + fetch.field(), e);
                     }
                 }
             }
@@ -298,6 +324,21 @@ public class BaobabDB {
                 .append(definition.tableName())
                 .append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(name));
+        appendTenantPredicate(definition, sql, parameters);
+
+        List<BaobabDocument> results = jdbcTemplate.query(
+                sql.toString(),
+                (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition),
+                parameters.toArray());
+        return results.stream().findFirst();
+    }
+
+    public Optional<BaobabDocument> getDocumentById(BResourceDefinition definition, UUID id) {
+        requireJdbcTemplate();
+        StringBuilder sql = new StringBuilder("SELECT * FROM ")
+                .append(definition.tableName())
+                .append(" WHERE id = ?");
+        List<Object> parameters = new ArrayList<>(List.of(id));
         appendTenantPredicate(definition, sql, parameters);
 
         List<BaobabDocument> results = jdbcTemplate.query(
@@ -631,6 +672,7 @@ public class BaobabDB {
 
     private BaobabDocument mapRow(ResultSet resultSet, int rowNum, BResourceDefinition definition) throws SQLException {
         GenericDocument resource = new GenericDocument();
+        resource.setResourceType(definition.resourceName());
         resource.setId(readUuid(resultSet.getObject("id")));
         resource.setName(resultSet.getString("name"));
         resource.setTenantId(resultSet.getString("tenant_id"));
@@ -718,7 +760,7 @@ public class BaobabDB {
             return;
         }
         if (!tenantId.equals(resource.getTenantId())) {
-            throw new IllegalArgumentException("Resource tenantId does not match the active tenant context");
+            throw new BaobabValidationException("Resource tenantId does not match the active tenant context");
         }
     }
 
@@ -752,7 +794,7 @@ public class BaobabDB {
             try {
                 json = clob.getSubString(1, (int) clob.length());
             } catch (SQLException e) {
-                throw new IllegalStateException(e);
+                throw new BaobabPersistenceException("Failed to read additional_data CLOB", e);
             }
         } else
             json = value.toString();
@@ -760,7 +802,7 @@ public class BaobabDB {
             return objectMapper.readValue(json, new TypeReference<>() {
             });
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
+            throw new BaobabPersistenceException("Failed to deserialize additional_data", e);
         }
     }
 
@@ -768,7 +810,7 @@ public class BaobabDB {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
+            throw new BaobabPersistenceException("Failed to serialize additional_data", e);
         }
     }
 
@@ -787,7 +829,7 @@ public class BaobabDB {
 
     private void requireJdbcTemplate() {
         if (jdbcTemplate == null)
-            throw new IllegalStateException("Missing JDBC support");
+            throw new BaobabConfigurationException("Missing JDBC support");
     }
 
     public List<Map<String, Object>> sql(
@@ -802,7 +844,7 @@ public class BaobabDB {
         Objects.requireNonNull(mode, "mode must not be null");
 
         if (!READ_ONLY_SQL.matcher(sql).find()) {
-            throw new IllegalArgumentException("BaobabDB.sql only allows read-only SELECT or WITH statements");
+            throw new BaobabValidationException("BaobabDB.sql only allows read-only SELECT or WITH statements");
         }
 
         List<Object> effectiveParameters = new ArrayList<>(parameters);
@@ -810,7 +852,7 @@ public class BaobabDB {
 
         if (definition.tenantScoped() && mode == RawSqlMode.TENANT_SCOPED) {
             if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
-                throw new IllegalArgumentException(
+                throw new BaobabValidationException(
                         "Tenant-scoped raw SQL must project tenant_id so it can be wrapped safely");
             }
             effectiveSql = "SELECT * FROM (" + sql + ") AS baobab_raw WHERE tenant_id = ?";

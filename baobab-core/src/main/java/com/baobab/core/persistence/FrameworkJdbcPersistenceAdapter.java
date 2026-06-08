@@ -5,6 +5,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public class FrameworkJdbcPersistenceAdapter implements DocumentPersistenceAdapter {
 
@@ -32,6 +33,14 @@ public class FrameworkJdbcPersistenceAdapter implements DocumentPersistenceAdapt
             return baobabDB.getDocument(definition, name).map(documentClass::cast);
         }
         return Optional.ofNullable(baobabDB.get(documentClass, name));
+    }
+
+    @Override
+    public <T extends BaobabDocument> Optional<T> findById(BResourceDefinition definition, Class<T> documentClass, UUID id) {
+        if (documentClass == BaobabDocument.class) {
+            return baobabDB.getDocumentById(definition, id).map(documentClass::cast);
+        }
+        return Optional.ofNullable(baobabDB.getById(documentClass, id));
     }
 
     @Override

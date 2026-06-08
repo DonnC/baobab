@@ -2,6 +2,7 @@ package com.baobab.core.job;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,7 +37,7 @@ public class JobManager {
         try {
             data.put("arguments_json", args != null ? objectMapper.writeValueAsString(args) : null);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to serialize job arguments", e);
+            throw new BaobabPersistenceException("Failed to serialize job arguments", e);
         }
 
         jobService.save(job);

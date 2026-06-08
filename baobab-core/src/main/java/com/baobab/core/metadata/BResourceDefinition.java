@@ -1,5 +1,6 @@
 package com.baobab.core.metadata;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
@@ -22,14 +23,14 @@ public record BResourceDefinition(
         resourceLabel = requireText(resourceLabel, "resource_label");
         module = requireText(module, "module");
         tableName = requireText(tableName, "table_name");
-        Objects.requireNonNull(autoname, "autoname must not be null");
+        autoname = autoname == null ? null : autoname.trim();
         fields = List.copyOf(Objects.requireNonNull(fields, "fields must not be null"));
 
         Map<String, Long> duplicates = fields.stream()
                 .collect(Collectors.groupingBy(BFieldDefinition::fieldname, Collectors.counting()));
         duplicates.forEach((name, count) -> {
             if (count > 1) {
-                throw new IllegalArgumentException("Duplicate fieldname detected: " + name);
+                throw new BaobabConfigurationException("Duplicate fieldname detected: " + name);
             }
         });
     }
@@ -61,7 +62,7 @@ public record BResourceDefinition(
         return fields.stream()
                 .filter(field -> field.fieldname().equals(fieldname))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unknown field: " + fieldname));
+                .orElseThrow(() -> new BaobabConfigurationException("Unknown field: " + fieldname));
     }
 
     public Map<String, BFieldDefinition> fieldMap() {
@@ -70,7 +71,7 @@ public record BResourceDefinition(
 
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
+            throw new BaobabConfigurationException(fieldName + " must not be blank");
         }
         return value;
     }

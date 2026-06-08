@@ -4,7 +4,7 @@
   "module": "task",
   "table_name": "tabTask",
   "tenant_scoped": true,
-  "autoname": "TSK-.YYYY.-.#####",
+  "autoname": "TSK-{YYYY}-{#####}",
   "fields": [
     {
       "field_id": "task-subject",

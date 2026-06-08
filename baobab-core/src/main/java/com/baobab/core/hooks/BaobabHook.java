@@ -38,4 +38,9 @@ public @interface BaobabHook {
      * as a fire-and-forget side effect.
      */
     HookExecutionMode mode() default HookExecutionMode.SYNC;
+
+    /**
+     * Lower values execute first. Ties preserve registration order.
+     */
+    int order() default 100;
 }

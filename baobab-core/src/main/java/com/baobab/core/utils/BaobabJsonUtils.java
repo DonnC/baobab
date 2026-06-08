@@ -1,5 +1,6 @@
 package com.baobab.core.utils;
 
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,7 +27,7 @@ public class BaobabJsonUtils {
             return mapper.writeValueAsString(obj);
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize object to JSON", e);
-            throw new RuntimeException("JSON Serialization error", e);
+            throw new BaobabPersistenceException("JSON serialization error", e);
         }
     }
 
@@ -38,7 +39,7 @@ public class BaobabJsonUtils {
             });
         } catch (Exception e) {
             log.error("Failed to parse JSON string to Map", e);
-            throw new RuntimeException("JSON Deserialization error", e);
+            throw new BaobabPersistenceException("JSON deserialization error", e);
         }
     }
 
@@ -49,7 +50,7 @@ public class BaobabJsonUtils {
             return mapper.readValue(json, clazz);
         } catch (Exception e) {
             log.error("Failed to parse JSON string to class {}", clazz.getSimpleName(), e);
-            throw new RuntimeException("JSON Deserialization error", e);
+            throw new BaobabPersistenceException("JSON deserialization error", e);
         }
     }
 }

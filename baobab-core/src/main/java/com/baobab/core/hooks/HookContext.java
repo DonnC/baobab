@@ -57,7 +57,8 @@ public final class HookContext {
             BaobabDocument oldDocument,
             HookEvent event,
             Map<String, Object> metadata) {
-        TenantExecution execution = TenantContext.requireCurrent();
+        TenantExecution execution = TenantContext.current()
+                .orElseGet(() -> new TenantExecution(null, null, Set.of(), true));
         return new HookContext(
                 execution.tenantId(),
                 execution.userId(),

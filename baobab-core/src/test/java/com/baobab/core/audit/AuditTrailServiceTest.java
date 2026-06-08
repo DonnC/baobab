@@ -49,7 +49,7 @@ class AuditTrailServiceTest {
                 "core",
                 "tabSalesInvoice",
                 true,
-                "SINV-.#####",
+                "SINV-{#####}",
                 true,
                 List.of(
                         new BFieldDefinition("customer", "customer", "Customer", BFieldType.DATA, FieldStorage.PHYSICAL,
@@ -128,7 +128,7 @@ class AuditTrailServiceTest {
                 "core",
                 "tabSalesInvoice",
                 true,
-                "SINV-.#####",
+                "SINV-{#####}",
                 false,
                 List.of());
 

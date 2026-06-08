@@ -2,6 +2,7 @@ package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.junit.jupiter.api.AfterEach;
@@ -9,6 +10,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -108,8 +111,23 @@ class HookManagerTest {
 
         assertThatThrownBy(() -> hookManager.registerAsync("Task", HookEvent.BEFORE_SAVE, (doc, context) -> {
         }))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BaobabValidationException.class)
                 .hasMessageContaining("AFTER_*");
+    }
+
+    @Test
+    void shouldRunHooksInOrderThenRegistrationSequence() {
+        HookManager hookManager = new HookManager();
+        GenericDocument document = new GenericDocument();
+        List<String> seen = new ArrayList<>();
+
+        hookManager.register("Task", HookEvent.BEFORE_SAVE, 20, (doc, context) -> seen.add("third"));
+        hookManager.register("Task", HookEvent.BEFORE_SAVE, 5, (doc, context) -> seen.add("first"));
+        hookManager.register("Task", HookEvent.BEFORE_SAVE, 5, (doc, context) -> seen.add("second"));
+
+        hookManager.fire("Task", HookEvent.BEFORE_SAVE, document, null);
+
+        assertThat(seen).containsExactly("first", "second", "third");
     }
 
     private static final class SampleDocument extends BaobabDocument {

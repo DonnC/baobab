@@ -49,7 +49,7 @@ class DocumentServiceOptimizationTest {
                 "task",
                 "tabTask",
                 true,
-                "TASK-.#####",
+                "TASK-{#####}",
                 false,
                 List.of(new BFieldDefinition(
                         "task-title",
@@ -94,7 +94,7 @@ class DocumentServiceOptimizationTest {
                 "task",
                 "tabTask",
                 true,
-                "TASK-.#####",
+                "TASK-{#####}",
                 false,
                 List.of(new BFieldDefinition(
                         "task-title",
@@ -137,8 +137,56 @@ class DocumentServiceOptimizationTest {
         assertThat(second).isPresent();
         assertThat(first.orElseThrow()).isNotSameAs(second.orElseThrow());
         assertThat(first.orElseThrow().getTitle()).isEqualTo("Adapter-backed");
-        assertThat(adapter.fetchCount.get()).isEqualTo(0);
+        assertThat(adapter.fetchCount.get()).isEqualTo(1);
         verify(baobabDB, never()).save(definition, task);
+    }
+
+    @Test
+    void shouldAllowLookupByUuidWhenNameLookupMisses() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        BResourceDefinition definition = new BResourceDefinition(
+                "Task",
+                "Task",
+                "task",
+                "tabTask",
+                true,
+                "TASK-{#####}",
+                false,
+                List.of(new BFieldDefinition(
+                        "task-title",
+                        "title",
+                        "Title",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        java.util.UUID documentId = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+
+        Task task = new Task();
+        task.setId(documentId);
+        task.setName("TASK-00009");
+        task.setTitle("Found by id");
+
+        TaskService service = new TaskService(baobabDB, registry);
+        service.hookManager = new HookManager();
+        service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
+        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+        when(registry.getRequired("Task")).thenReturn(definition);
+        when(baobabDB.get(Task.class, documentId.toString())).thenReturn(null);
+        when(baobabDB.getById(Task.class, documentId)).thenReturn(task);
+
+        Optional<Task> loaded = service.getDocument("Task", documentId.toString());
+
+        assertThat(loaded).isPresent();
+        assertThat(loaded.orElseThrow().getName()).isEqualTo("TASK-00009");
     }
 
     private static class TaskService extends DocumentService<Task> {
@@ -185,6 +233,14 @@ class DocumentServiceOptimizationTest {
             task.setName(name);
             task.setTitle("Adapter-backed");
             return Optional.of(documentClass.cast(task));
+        }
+
+        @Override
+        public <T extends BaobabDocument> Optional<T> findById(
+                BResourceDefinition definition,
+                Class<T> documentClass,
+                java.util.UUID id) {
+            return Optional.empty();
         }
 
         @Override

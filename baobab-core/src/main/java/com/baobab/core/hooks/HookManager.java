@@ -1,6 +1,7 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -22,6 +24,7 @@ public class HookManager {
     private final Map<HookEvent, List<HookRegistration>> systemHandlers = new ConcurrentHashMap<>();
     private final AsyncHookDispatcher asyncDispatcher;
     private final BaobabMetrics metrics;
+    private final AtomicLong registrationSequence = new AtomicLong();
 
     public HookManager() {
         this(null, null);
@@ -37,11 +40,19 @@ public class HookManager {
     }
 
     public void register(String documentType, HookEvent event, DocumentHook handler) {
-        register(documentType, event, HookExecutionMode.SYNC, handler, documentType + "." + event.name());
+        register(documentType, event, 100, handler);
+    }
+
+    public void register(String documentType, HookEvent event, int order, DocumentHook handler) {
+        register(documentType, event, HookExecutionMode.SYNC, order, handler, documentType + "." + event.name());
     }
 
     public void registerAsync(String documentType, HookEvent event, DocumentHook handler) {
-        register(documentType, event, HookExecutionMode.ASYNC, handler, documentType + "." + event.name());
+        registerAsync(documentType, event, 100, handler);
+    }
+
+    public void registerAsync(String documentType, HookEvent event, int order, DocumentHook handler) {
+        register(documentType, event, HookExecutionMode.ASYNC, order, handler, documentType + "." + event.name());
     }
 
     public void register(String documentType, HookEvent event, Consumer<Object> handler) {
@@ -49,11 +60,11 @@ public class HookManager {
     }
 
     public void registerSystemHook(HookEvent event, DocumentHook handler) {
-        registerSystemHook(event, HookExecutionMode.SYNC, handler, "system." + event.name());
+        registerSystemHook(event, HookExecutionMode.SYNC, 0, handler, "system." + event.name());
     }
 
     public void registerSystemAsyncHook(HookEvent event, DocumentHook handler) {
-        registerSystemHook(event, HookExecutionMode.ASYNC, handler, "system." + event.name());
+        registerSystemHook(event, HookExecutionMode.ASYNC, 0, handler, "system." + event.name());
     }
 
     public void execute(String documentType, HookEvent event, BaobabDocument document, HookContext context) {
@@ -109,21 +120,37 @@ public class HookManager {
             String documentType,
             HookEvent event,
             HookExecutionMode executionMode,
+            int order,
             DocumentHook handler,
             String description) {
         validateExecutionMode(event, executionMode);
         handlers.computeIfAbsent(key(documentType, event), ignored -> new CopyOnWriteArrayList<>())
-                .add(new HookRegistration(documentType, event, executionMode, handler, description));
+                .add(new HookRegistration(
+                        documentType,
+                        event,
+                        executionMode,
+                        handler,
+                        description,
+                        order,
+                        registrationSequence.incrementAndGet()));
     }
 
     private void registerSystemHook(
             HookEvent event,
             HookExecutionMode executionMode,
+            int order,
             DocumentHook handler,
             String description) {
         validateExecutionMode(event, executionMode);
         systemHandlers.computeIfAbsent(event, ignored -> new CopyOnWriteArrayList<>())
-                .add(new HookRegistration("*", event, executionMode, handler, description));
+                .add(new HookRegistration(
+                        "*",
+                        event,
+                        executionMode,
+                        handler,
+                        description,
+                        order,
+                        registrationSequence.incrementAndGet()));
     }
 
     private HookContext ensureContext(
@@ -153,6 +180,9 @@ public class HookManager {
         if (specific != null) {
             registrations.addAll(specific);
         }
+        registrations.sort(java.util.Comparator
+                .comparingInt(HookRegistration::order)
+                .thenComparingLong(HookRegistration::registrationSequence));
         return registrations;
     }
 
@@ -179,7 +209,7 @@ public class HookManager {
             case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE -> true;
             case AFTER_SAVE, AFTER_DELETE -> false;
         }) {
-            throw new IllegalArgumentException("Async hooks are only supported for AFTER_* lifecycle events");
+            throw new BaobabValidationException("Async hooks are only supported for AFTER_* lifecycle events");
         }
     }
 
