@@ -1,0 +1,75 @@
+<main class="min-h-screen px-6 py-8 md:px-10">
+  <section class="mx-auto flex max-w-7xl flex-col gap-8">
+    <header class="overflow-hidden rounded-[2rem] border border-white/70 bg-white/80 shadow-glow backdrop-blur">
+      <div class="grid gap-6 px-8 py-8 lg:grid-cols-[1.2fr_0.8fr] lg:px-10">
+        <div class="space-y-4">
+          <p class="text-[11px] font-black uppercase tracking-[0.28em] text-moss">Baobab Client</p>
+          <h1 class="max-w-2xl text-4xl font-black tracking-[-0.04em] text-bark md:text-5xl">
+            Angular starter aligned with the local Vant Flow stack.
+          </h1>
+          <p class="max-w-2xl text-sm leading-7 text-bark/70 md:text-base">
+            This app is using Angular 20, Tailwind, and the unpublished local <code>vant-flow</code>
+            package so we can build the Baobab frontend against the same surface as the example workspace.
+          </p>
+          <div class="flex flex-wrap gap-3">
+            <span class="rounded-full bg-moss/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.22em] text-moss">
+              Tailwind Ready
+            </span>
+            <span class="rounded-full bg-clay/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.22em] text-clay">
+              Vant Wired
+            </span>
+            <span class="rounded-full bg-bark px-4 py-2 text-xs font-bold uppercase tracking-[0.22em] text-parchment">
+              Angular 20.3
+            </span>
+          </div>
+        </div>
+
+        <div class="rounded-[1.5rem] border border-bark/10 bg-parchment p-5">
+          <p class="text-[11px] font-black uppercase tracking-[0.24em] text-bark/45">Next Steps</p>
+          <ul class="mt-4 space-y-3 text-sm leading-6 text-bark/75">
+            <li>Replace the starter schema with your first Baobab-authored resource.</li>
+            <li>Point <code>vant:sync</code> at fresh local Vant builds whenever the library changes.</li>
+            <li>Layer routing, auth, and API clients on top of this shell without redoing the stack.</li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <section class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div class="overflow-hidden rounded-[2rem] border border-white/70 bg-white/85 p-4 shadow-glow backdrop-blur md:p-6">
+        <div class="mb-5 flex items-center justify-between gap-4 border-b border-bark/10 pb-4">
+          <div>
+            <p class="text-[11px] font-black uppercase tracking-[0.24em] text-moss">Starter Form</p>
+            <h2 class="mt-1 text-xl font-black tracking-[-0.03em] text-bark">{{ schema.name }}</h2>
+          </div>
+          <span class="rounded-full border border-bark/10 bg-bark/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-bark/60">
+            Local Vant Renderer
+          </span>
+        </div>
+
+        <vf-renderer
+          [document]="schema"
+          (formAction)="captureSubmission($event)">
+        </vf-renderer>
+      </div>
+
+      <aside class="overflow-hidden rounded-[2rem] border border-white/70 bg-[#1f1712] p-5 text-parchment shadow-glow">
+        <p class="text-[11px] font-black uppercase tracking-[0.24em] text-parchment/55">Submission Debug</p>
+        <p class="mt-3 text-sm leading-6 text-parchment/75">
+          The app is intentionally bare, but this panel gives us one place to verify the renderer is alive
+          and emitting actions.
+        </p>
+
+        <div class="mt-5 rounded-[1.4rem] border border-white/10 bg-black/20 p-4">
+          @if (lastSubmission) {
+            <pre class="overflow-auto text-xs leading-6 text-cyan-200">{{ lastSubmission | json }}</pre>
+          } @else {
+            <p class="text-sm text-parchment/55">No submission yet.</p>
+          }
+        </div>
+      </aside>
+    </section>
+  </section>
+
+  <vf-toast-outlet></vf-toast-outlet>
+</main>

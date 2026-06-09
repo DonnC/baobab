@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, 'Segoe UI', sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(111, 143, 97, 0.18), transparent 28%),
+    radial-gradient(circle at top right, rgba(178, 112, 74, 0.16), transparent 22%),
+    linear-gradient(180deg, #fcfaf6 0%, #f2ebdf 100%);
+  color: #241a14;
+}
+
+* {
+  box-sizing: border-box;
+}
