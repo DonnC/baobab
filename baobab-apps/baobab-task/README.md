@@ -1,5 +1,15 @@
 # baobab-task
 
+
+```
+to show the links or db relations part on a document. Kindly use the example task app we have to include these
+1. assume a project has a direct Task to it
+2. a task has many sub task items
+
+I need to see how the core generates this and makes use of this. Also give realistic logic in project and task services and also a realistic hook along these lines.
+Also add example logic where, a service/hook adds a comment to a project and or add a file to a task.
+```
+
 `baobab-task` is the reference example of what a real Baobab app should look like during v1:
 
 - metadata in `src/main/resources/baobab/metadata`

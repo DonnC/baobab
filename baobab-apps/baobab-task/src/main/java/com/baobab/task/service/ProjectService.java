@@ -32,7 +32,8 @@ public class ProjectService extends DocumentService<Project> {
         project.setStatus("Active");
         if (project.getTask() == null || project.getTask().isBlank()) {
             Task kickoffTask = taskService.createPrimaryTask(project, actor);
-            project.assignPrimaryTask(kickoffTask);
+            project.setTask(kickoffTask.getName());
+            project.setTaskDoc(kickoffTask);
             project.addComment(
                     "Comment",
                     "Primary task " + kickoffTask.getName() + " was linked during project activation.",

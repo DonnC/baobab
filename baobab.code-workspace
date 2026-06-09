@@ -7,5 +7,7 @@
 			"path": "../vant-flow"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"java.configuration.updateBuildConfiguration": "disabled"
+	}
 }

@@ -1,4 +1,4 @@
-package ${basePackage}.model;
+package ${basePackage}.document;
 
 import ${documentBaseImport};
 import lombok.Getter;

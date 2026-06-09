@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -13,14 +15,37 @@ body {
 
 body {
   margin: 0;
-  font-family: Inter, 'Segoe UI', sans-serif;
+  font-family: Manrope, 'Segoe UI', sans-serif;
   background:
-    radial-gradient(circle at top left, rgba(111, 143, 97, 0.18), transparent 28%),
-    radial-gradient(circle at top right, rgba(178, 112, 74, 0.16), transparent 22%),
-    linear-gradient(180deg, #fcfaf6 0%, #f2ebdf 100%);
-  color: #241a14;
+    radial-gradient(circle at top left, rgba(16, 185, 129, 0.08), transparent 22%),
+    radial-gradient(circle at top right, rgba(15, 23, 42, 0.06), transparent 18%),
+    linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  color: #0f172a;
 }
 
 * {
   box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: rgba(148, 163, 184, 0.55);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }

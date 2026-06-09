@@ -1,4 +1,4 @@
-package ${basePackage}.model;
+package ${basePackage}.document;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;

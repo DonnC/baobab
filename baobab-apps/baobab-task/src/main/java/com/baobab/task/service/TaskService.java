@@ -32,14 +32,15 @@ public class TaskService extends DocumentService<Task> {
         task.setPriority("High");
         task.setDescription("Coordinate kickoff, milestones, and execution for " + project.getProjectName() + ".");
         task.setAssignedTo(actor);
-        task.addSubTask("Confirm kickoff agenda", actor).setNotes("Share agenda with stakeholders before kickoff.");
-        task.addSubTask("Break work into deliverable milestones", actor);
+        SubTaskItem kickoffAgenda = createSubTask(task, "Confirm kickoff agenda", actor);
+        kickoffAgenda.setNotes("Share agenda with stakeholders before kickoff.");
+        createSubTask(task, "Break work into deliverable milestones", actor);
         task.addComment("Comment", "Task created as the primary execution lane for project " + project.getProjectName() + ".", actor);
         return save(task);
     }
 
     public Task addSubTask(Task task, String title, String assignedTo, LocalDate dueDate) {
-        SubTaskItem subTaskItem = task.addSubTask(title, assignedTo);
+        SubTaskItem subTaskItem = createSubTask(task, title, assignedTo);
         subTaskItem.setDueDate(dueDate);
         return save(task);
     }
@@ -70,5 +71,14 @@ public class TaskService extends DocumentService<Task> {
 
     public Optional<Task> getTaskWorkspace(String key) {
         return getDocument("Task", key);
+    }
+
+    private SubTaskItem createSubTask(Task task, String title, String assignedTo) {
+        SubTaskItem subTaskItem = new SubTaskItem();
+        subTaskItem.setTitle(title);
+        subTaskItem.setAssignedTo(assignedTo);
+        subTaskItem.setStatus("Todo");
+        task.getSubTaskItems().add(subTaskItem);
+        return subTaskItem;
     }
 }

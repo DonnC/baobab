@@ -50,11 +50,11 @@ public class BaobabGeneratorService {
 
         // 1. Generate _Document.java (Private)
         generateFile(model, "_Document.ftl",
-                Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "model",
+                Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document",
                         "_" + definition.resourceName() + ".java"));
 
         // 2. Generate Document.java (Public - if missing)
-        Path publicPath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "model",
+        Path publicPath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document",
                 definition.resourceName() + ".java");
         if (!Files.exists(publicPath)) {
             generateFile(model, "Document.ftl", publicPath);
@@ -85,7 +85,7 @@ public class BaobabGeneratorService {
 
     public void createModule(String moduleName, String basePackage) throws Exception {
         String moduleRoot = findModulePath(moduleName);
-        Files.createDirectories(Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "model"));
+        Files.createDirectories(Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document"));
         Files.createDirectories(Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service"));
         Files.createDirectories(Paths.get(moduleRoot, "src/main/resources/db/changelog/updates"));
         Files.createDirectories(Paths.get(moduleRoot, "src/main/resources/metadata"));
@@ -339,7 +339,7 @@ public class BaobabGeneratorService {
                     && field.options() != null
                     && !field.options().isBlank()
                     && !Objects.equals(field.options(), definition.resourceName())) {
-                imports.add(basePackage + ".model." + field.options());
+                imports.add(basePackage + ".document." + field.options());
             }
         }
         return imports.stream().sorted().toList();

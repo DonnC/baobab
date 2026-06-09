@@ -66,6 +66,13 @@ python -m pip install -e .
 baobab --help
 ```
 
+If you have not installed the package into the virtualenv yet, you can still run the source-tree launcher:
+
+```powershell
+cd baobab-cli
+.\.venv\Scripts\python.exe .\baobab.py --help
+```
+
 macOS / Linux:
 
 ```bash
@@ -75,6 +82,13 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e .
 baobab --help
+```
+
+Without the editable install, use:
+
+```bash
+cd baobab-cli
+.venv/bin/python ./baobab.py --help
 ```
 
 ## Command Design

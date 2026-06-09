@@ -1,7 +1,7 @@
 package ${basePackage}.service;
 
 import com.baobab.core.service.BaseDocumentService;
-import ${basePackage}.model.${className};
+import ${basePackage}.document.${className};
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 

@@ -89,8 +89,8 @@ public class BaobabGeneratorServiceTest {
         // Since we can't easily change projectRoot in a static way without more setup,
         // we'll look for them in the expected relative paths.
 
-        Path privateFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/model/_Vehicle.java");
-        Path publicFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/model/Vehicle.java");
+        Path privateFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/document/_Vehicle.java");
+        Path publicFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/document/Vehicle.java");
 
         // Clean up or at least check they are there
         assertThat(Files.exists(privateFile)).isTrue();
@@ -98,8 +98,8 @@ public class BaobabGeneratorServiceTest {
         String privateSource = Files.readString(privateFile);
         assertThat(privateSource)
                 .contains("extends OrgDocument")
-                .contains("import com.baobab.fleet.model.Merchant;")
-                .contains("import com.baobab.fleet.model.ServiceItem;")
+                .contains("import com.baobab.fleet.document.Merchant;")
+                .contains("import com.baobab.fleet.document.ServiceItem;")
                 .contains("private String licensePlate;")
                 .contains("private String merchant;")
                 .contains("private Merchant merchantDoc;")
