@@ -1,9 +1,10 @@
 package com.baobab.core.generator;
 
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.InMemoryBResourceRegistry;
 import freemarker.template.Configuration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 
 @TestConfiguration
 public class BaobabGeneratorTestConfiguration {
@@ -19,6 +20,11 @@ public class BaobabGeneratorTestConfiguration {
     @Bean
     public BaobabGeneratorService baobabGeneratorService(Configuration freemarkerConfig,
             BaobabMigrationService migrationService) {
-        return new BaobabGeneratorService(freemarkerConfig, migrationService);
+        return new BaobabGeneratorService(freemarkerConfig, migrationService, resourceRegistry());
+    }
+
+    @Bean
+    public BResourceRegistry resourceRegistry() {
+        return new InMemoryBResourceRegistry();
     }
 }

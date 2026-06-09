@@ -48,13 +48,17 @@ public record BResourceDefinition(
 
     public List<BFieldDefinition> physicalFields() {
         return fields.stream()
-                .filter(field -> field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM)
+                .filter(field -> field.storage() == FieldStorage.PHYSICAL
+                        || field.storage() == FieldStorage.SYSTEM
+                        || field.fieldtype() == BFieldType.LINK)
                 .toList();
     }
 
     public List<BFieldDefinition> jsonbFields() {
         return fields.stream()
-                .filter(field -> field.storage() == FieldStorage.JSONB)
+                .filter(field -> field.storage() == FieldStorage.JSONB
+                        && field.fieldtype() != BFieldType.LINK
+                        && field.fieldtype() != BFieldType.TABLE)
                 .toList();
     }
 

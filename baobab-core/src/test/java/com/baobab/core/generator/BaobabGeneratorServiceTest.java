@@ -2,6 +2,7 @@ package com.baobab.core.generator;
 
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -23,8 +25,12 @@ public class BaobabGeneratorServiceTest {
     @Test
     public void testGenerateDocument() throws Exception {
         BaobabMigrationService migrationService = mock(BaobabMigrationService.class);
-        BaobabGeneratorService generatorService = new BaobabGeneratorTestConfiguration()
-                .baobabGeneratorService(new BaobabGeneratorTestConfiguration().freemarkerConfig(), migrationService);
+        BaobabGeneratorTestConfiguration configuration = new BaobabGeneratorTestConfiguration();
+        BResourceRegistry resourceRegistry = configuration.resourceRegistry();
+        BaobabGeneratorService generatorService = new BaobabGeneratorService(
+                configuration.freemarkerConfig(),
+                migrationService,
+                resourceRegistry);
         ReflectionTestUtils.setField(generatorService, "projectRoot", tempDir.toString());
         Files.createDirectories(tempDir.resolve("baobab-fleet"));
 
@@ -44,9 +50,32 @@ public class BaobabGeneratorServiceTest {
                         new BFieldDefinition("merchant", "merchant", "Merchant", BFieldType.LINK,
                                 FieldStorage.PHYSICAL, false, null, false, false, "Merchant"),
                         new BFieldDefinition("service_items", "service_items", "Service Items", BFieldType.TABLE,
-                                FieldStorage.JSONB, false, null, false, false, "ServiceItem"),
+                                 FieldStorage.JSONB, false, null, false, false, "ServiceItem"),
                         new BFieldDefinition("fuel_type", "fuel_type", "Fuel Type", BFieldType.SELECT,
                                 FieldStorage.PHYSICAL, false, "Petrol", false, true)));
+        BResourceDefinition childDefinition = new BResourceDefinition(
+                "ServiceItem",
+                "Service Item",
+                "fleet",
+                "tabServiceItem",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("service-item-description", "description", "Description", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true)));
+        BResourceDefinition merchantDefinition = new BResourceDefinition(
+                "Merchant",
+                "Merchant",
+                "fleet",
+                "tabMerchant",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("merchant-name", "merchant_name", "Merchant Name", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true)));
+        resourceRegistry.register(definition);
+        resourceRegistry.register(childDefinition);
+        resourceRegistry.register(merchantDefinition);
 
         // Configure generator to use temp directory
         // In a real test, we might need to tweak the projectRoot via Reflection or a
@@ -69,6 +98,8 @@ public class BaobabGeneratorServiceTest {
         String privateSource = Files.readString(privateFile);
         assertThat(privateSource)
                 .contains("extends OrgDocument")
+                .contains("import com.baobab.fleet.model.Merchant;")
+                .contains("import com.baobab.fleet.model.ServiceItem;")
                 .contains("private String licensePlate;")
                 .contains("private String merchant;")
                 .contains("private Merchant merchantDoc;")
@@ -76,5 +107,74 @@ public class BaobabGeneratorServiceTest {
                 .contains("getServiceNotes()")
                 .doesNotContain("syncDataFromTypedFields")
                 .doesNotContain("syncTypedFieldsFromData");
+
+        Path changelog = latestChangelog(tempDir.resolve("baobab-fleet/src/main/resources/db/changelog/updates"));
+        String changelogSource = Files.readString(changelog);
+        assertThat(changelogSource)
+                .contains("addColumn tableName=\"tabVehicle\"")
+                .contains("column name=\"merchant\" type=\"varchar(255)\"")
+                .contains("addForeignKeyConstraint")
+                .contains("baseColumnNames=\"merchant\"")
+                .contains("referencedTableName=\"tabMerchant\"")
+                .contains("referencedColumnNames=\"name\"");
+    }
+
+    @Test
+    public void shouldGenerateChildTableRelationColumnsAndCascadeForeignKey() throws Exception {
+        BaobabMigrationService migrationService = mock(BaobabMigrationService.class);
+        BaobabGeneratorTestConfiguration configuration = new BaobabGeneratorTestConfiguration();
+        BResourceRegistry resourceRegistry = configuration.resourceRegistry();
+        BaobabGeneratorService generatorService = new BaobabGeneratorService(
+                configuration.freemarkerConfig(),
+                migrationService,
+                resourceRegistry);
+        ReflectionTestUtils.setField(generatorService, "projectRoot", tempDir.toString());
+        Files.createDirectories(tempDir.resolve("baobab-fleet"));
+
+        BResourceDefinition parentDefinition = new BResourceDefinition(
+                "Vehicle",
+                "Vehicle",
+                "fleet",
+                "tabVehicle",
+                true,
+                "VHL-{#####}",
+                List.of(
+                        new BFieldDefinition("service_items", "service_items", "Service Items", BFieldType.TABLE,
+                                FieldStorage.JSONB, false, null, false, false, "ServiceItem")));
+        BResourceDefinition childDefinition = new BResourceDefinition(
+                "ServiceItem",
+                "Service Item",
+                "fleet",
+                "tabServiceItem",
+                true,
+                "UUID",
+                List.of(
+                        new BFieldDefinition("service-item-description", "description", "Description", BFieldType.DATA,
+                                FieldStorage.PHYSICAL, true, null, true, true)));
+        resourceRegistry.register(parentDefinition);
+        resourceRegistry.register(childDefinition);
+
+        generatorService.generate(childDefinition, "com.baobab.fleet", "baobab-fleet");
+
+        Path changelog = latestChangelog(tempDir.resolve("baobab-fleet/src/main/resources/db/changelog/updates"));
+        String changelogSource = Files.readString(changelog);
+        assertThat(changelogSource)
+                .contains("column name=\"parent\" type=\"varchar(140)\"")
+                .contains("column name=\"parenttype\" type=\"varchar(140)\"")
+                .contains("column name=\"parentfield\" type=\"varchar(140)\"")
+                .contains("column name=\"idx\" type=\"integer\"")
+                .contains("baseTableName=\"tabServiceItem\"")
+                .contains("baseColumnNames=\"parent\"")
+                .contains("referencedTableName=\"tabVehicle\"")
+                .contains("onDelete=\"CASCADE\"");
+    }
+
+    private Path latestChangelog(Path updatesDir) throws Exception {
+        try (Stream<Path> paths = Files.list(updatesDir)) {
+            return paths
+                    .filter(Files::isRegularFile)
+                    .max(Path::compareTo)
+                    .orElseThrow();
+        }
     }
 }

@@ -111,7 +111,7 @@ public class BaobabDB {
             }
         }
         for (BFieldDefinition field : definition.fields()) {
-            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+            if (isColumnBackedField(field)) {
                 columns.add(field.fieldname());
                 parameters.add(readFieldValue(resource, field));
                 jsonbPayload.remove(field.fieldname());
@@ -395,7 +395,7 @@ public class BaobabDB {
         requireJdbcTemplate();
         BFieldDefinition field = resolveField(definition, fieldname);
         StringBuilder sql = new StringBuilder("SELECT ");
-        if (field.storage() == FieldStorage.JSONB) {
+        if (isJsonbBackedField(field)) {
             sql.append("additional_data ->> '").append(field.fieldname()).append("'");
         } else {
             sql.append(field.fieldname());
@@ -475,7 +475,7 @@ public class BaobabDB {
         }
 
         for (BFieldDefinition field : definition.fields()) {
-            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+            if (isColumnBackedField(field)) {
                 assignments.add(field.fieldname() + " = ?");
                 parameters.add(readFieldValue(resource, field));
                 jsonbPayload.remove(field.fieldname());
@@ -626,7 +626,7 @@ public class BaobabDB {
         assignments.add("modified_at = ?");
         assignments.add("docstatus = ?");
         for (BFieldDefinition field : def.fields()) {
-            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+            if (isColumnBackedField(field)) {
                 assignments.add(field.fieldname() + " = ?");
             }
         }
@@ -642,7 +642,7 @@ public class BaobabDB {
 
             Map<String, Object> jsonbPayload = new LinkedHashMap<>(doc.getAdditionalData());
             for (BFieldDefinition field : def.fields()) {
-                if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+                if (isColumnBackedField(field)) {
                     preparedStatement.setObject(index++, readFieldValue(doc, field));
                     jsonbPayload.remove(field.fieldname());
                 }
@@ -683,7 +683,7 @@ public class BaobabDB {
 
         Map<String, Object> additionalData = new LinkedHashMap<>();
         for (BFieldDefinition field : definition.fields()) {
-            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+            if (isColumnBackedField(field)) {
                 additionalData.put(field.fieldname(), resultSet.getObject(field.fieldname()));
             }
         }
@@ -702,7 +702,7 @@ public class BaobabDB {
         projection.put("modified_at", readInstant(resultSet.getObject("modified_at")));
         projection.put("docstatus", resultSet.getObject("docstatus"));
         for (BFieldDefinition field : definition.fields()) {
-            if (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM) {
+            if (isColumnBackedField(field)) {
                 projection.put(field.fieldname(), resultSet.getObject(field.fieldname()));
             }
         }
@@ -909,7 +909,7 @@ public class BaobabDB {
         }
         for (FilterCriterion filter : filters) {
             BFieldDefinition field = resolveField(definition, filter.field());
-            if (field.storage() == FieldStorage.JSONB) {
+            if (isJsonbBackedField(field)) {
                 where.append(" AND additional_data ->> '").append(field.fieldname()).append("' ")
                         .append(filter.operator().sqlSymbol()).append(" ?");
             } else {
@@ -919,6 +919,16 @@ public class BaobabDB {
             parameters.add(filter.value());
         }
         return new QueryParts(where.toString(), Collections.unmodifiableList(new ArrayList<>(parameters)));
+    }
+
+    private boolean isColumnBackedField(BFieldDefinition field) {
+        return field.storage() == FieldStorage.PHYSICAL
+                || field.storage() == FieldStorage.SYSTEM
+                || field.fieldtype() == BFieldType.LINK;
+    }
+
+    private boolean isJsonbBackedField(BFieldDefinition field) {
+        return !isColumnBackedField(field) && field.fieldtype() != BFieldType.TABLE;
     }
 
     private int flushPendingRelatedDocuments(BResourceDefinition definition, BaobabDocument parent) {

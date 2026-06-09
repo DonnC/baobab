@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+<#list relationImports as relationImport>
+import ${relationImport};
+</#list>
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,9 +28,7 @@ public abstract class _${className} extends ${documentBaseClass} {
     <#if field.fieldType == 'TABLE'>
     private List<${field.referencedDocType!"com.baobab.core.document.GenericDocument"}> ${field.propertyName} = new ArrayList<>();
     <#elseif field.fieldType == 'LINK'>
-    <#if field.storage == 'PHYSICAL' || field.storage == 'SYSTEM'>
     private String ${field.propertyName};
-    </#if>
     private ${field.referencedDocType!"com.baobab.core.document.GenericDocument"} ${field.propertyName}Doc;
     <#elseif field.storage == 'PHYSICAL' || field.storage == 'SYSTEM'>
     private ${field.javaType} ${field.propertyName};
@@ -67,23 +68,6 @@ public abstract class _${className} extends ${documentBaseClass} {
     }
 
     public void set${field.accessorName}(${field.javaType} ${field.propertyName}) {
-        if (${field.propertyName} == null) {
-            this.getData().remove("${field.fieldName}");
-            return;
-        }
-        this.getData().put("${field.fieldName}", ${field.propertyName});
-    }
-    </#if>
-</#list>
-
-<#list fields as field>
-    <#if field.fieldType == 'LINK' && field.storage == 'JSONB'>
-    public String get${field.accessorName}() {
-        Object val = this.getData().get("${field.fieldName}");
-        return val == null ? null : val.toString();
-    }
-
-    public void set${field.accessorName}(String ${field.propertyName}) {
         if (${field.propertyName} == null) {
             this.getData().remove("${field.fieldName}");
             return;

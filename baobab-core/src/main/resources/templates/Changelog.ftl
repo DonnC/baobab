@@ -47,14 +47,33 @@
         </sql>
     </changeSet>
 
-    <#if (newFields?size > 0) || (retiredFields?size > 0)>
+    <#if (newFields?size > 0) || (retiredFields?size > 0) || (linkForeignKeys?size > 0) || childRelation??>
     <changeSet id="${timestamp}-${name}-columns" author="baobab-engine" failOnError="true">
         <#list newFields as field>
         <addColumn tableName="${tableName}">
             <column name="${field.dbColumnName}" type="${field.sqlType}"/>
         </addColumn>
         </#list>
-        
+
+        <#list linkForeignKeys as foreignKey>
+        <addForeignKeyConstraint
+                baseTableName="${foreignKey.baseTableName}"
+                baseColumnNames="${foreignKey.baseColumnName}"
+                constraintName="fk_${name?lower_case}_${foreignKey.baseColumnName}"
+                referencedTableName="${foreignKey.referencedTableName}"
+                referencedColumnNames="name"/>
+        </#list>
+
+        <#if childRelation??>
+        <addForeignKeyConstraint
+                baseTableName="${tableName}"
+                baseColumnNames="parent"
+                constraintName="fk_${name?lower_case}_parent"
+                referencedTableName="${childRelation.parentTableName}"
+                referencedColumnNames="name"
+                onDelete="CASCADE"/>
+        </#if>
+         
         <#list retiredFields as retired>
         <renameColumn tableName="${tableName}" oldColumnName="${retired}" newColumnName="__del_${timestamp}_${retired}"/>
         </#list>
