@@ -44,7 +44,14 @@ public class HookManager {
     }
 
     public void register(String documentType, HookEvent event, int order, DocumentHook handler) {
-        register(documentType, event, HookExecutionMode.SYNC, order, handler, documentType + "." + event.name());
+        register(
+                documentType,
+                event,
+                HookSource.ANNOTATED,
+                HookExecutionMode.SYNC,
+                order,
+                handler,
+                documentType + "." + event.name());
     }
 
     public void registerAsync(String documentType, HookEvent event, DocumentHook handler) {
@@ -52,7 +59,14 @@ public class HookManager {
     }
 
     public void registerAsync(String documentType, HookEvent event, int order, DocumentHook handler) {
-        register(documentType, event, HookExecutionMode.ASYNC, order, handler, documentType + "." + event.name());
+        register(
+                documentType,
+                event,
+                HookSource.ANNOTATED,
+                HookExecutionMode.ASYNC,
+                order,
+                handler,
+                documentType + "." + event.name());
     }
 
     public void register(String documentType, HookEvent event, Consumer<Object> handler) {
@@ -65,6 +79,12 @@ public class HookManager {
 
     public void registerSystemAsyncHook(HookEvent event, DocumentHook handler) {
         registerSystemHook(event, HookExecutionMode.ASYNC, 0, handler, "system." + event.name());
+    }
+
+    public void registerDocumentListener(String documentType, HookEvent event, int order, DocumentHook handler,
+            String description) {
+        register(documentType, event, HookSource.DOCUMENT_LISTENER, HookExecutionMode.SYNC, order, handler,
+                description);
     }
 
     public void execute(String documentType, HookEvent event, BaobabDocument document, HookContext context) {
@@ -119,6 +139,7 @@ public class HookManager {
     private void register(
             String documentType,
             HookEvent event,
+            HookSource source,
             HookExecutionMode executionMode,
             int order,
             DocumentHook handler,
@@ -128,6 +149,7 @@ public class HookManager {
                 .add(new HookRegistration(
                         documentType,
                         event,
+                        source,
                         executionMode,
                         handler,
                         description,
@@ -146,6 +168,7 @@ public class HookManager {
                 .add(new HookRegistration(
                         "*",
                         event,
+                        HookSource.SYSTEM,
                         executionMode,
                         handler,
                         description,
@@ -181,7 +204,8 @@ public class HookManager {
             registrations.addAll(specific);
         }
         registrations.sort(java.util.Comparator
-                .comparingInt(HookRegistration::order)
+                .comparingInt((HookRegistration registration) -> registration.source().precedence())
+                .thenComparingInt(HookRegistration::order)
                 .thenComparingLong(HookRegistration::registrationSequence));
         return registrations;
     }

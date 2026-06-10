@@ -15,7 +15,8 @@ class ProjectTimesheetDocumentTest {
         p.setDescription("Core modernization");
         Task task = new Task();
         task.setName("TSK-2026-00001");
-        p.assignPrimaryTask(task);
+        p.setTask(task.getName());
+        p.setTaskDoc(task);
 
         assertThat(p.getData())
                 .containsEntry("description", "Core modernization")

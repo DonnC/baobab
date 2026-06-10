@@ -1,0 +1,6 @@
+export const DESK_ROUTE = 'desk';
+export const APP_ROUTE = 'app';
+export const DEV_ROUTE = 'dev';
+export const NEW_DOCUMENT_KEY = 'new';
+export const DEV_MODE_QUERY_PARAM = 'mode';
+export const DEV_MODE_VALUE = 'dev';

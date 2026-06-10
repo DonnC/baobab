@@ -26,7 +26,13 @@ class RealtimeServiceTest {
             }
         });
 
-        service.notifyUser("alice", "Task assigned", "Review task TSK-001", "/desk/task/TSK-001", Map.of("priority", "High"));
+        service.publish(RealtimeDispatchRequest.builder()
+                .userId("alice")
+                .title("Task assigned")
+                .message("Review task TSK-001")
+                .actionUrl("/desk/task/TSK-001")
+                .payload(Map.of("priority", "High"))
+                .build());
 
         assertThat(destination.get()).isEqualTo("alice|/queue/notifications");
         assertThat(messageRef.get()).isNotNull();
@@ -53,8 +59,14 @@ class RealtimeServiceTest {
         document.setResourceType("Task");
         document.setName("TSK-001");
 
-        service.publishDocumentEvent(document, "task.updated", "Task updated", "Task TSK-001 was updated",
-                "/desk/task/TSK-001", Map.of("status", "Open"));
+        service.publish(RealtimeDispatchRequest.builder()
+                .document(document)
+                .category("task.updated")
+                .title("Task updated")
+                .message("Task TSK-001 was updated")
+                .actionUrl("/desk/task/TSK-001")
+                .payload(Map.of("status", "Open"))
+                .build());
 
         assertThat(destination.get()).isEqualTo("tenant-a|/topic/documents");
         assertThat(messageRef.get().documentType()).isEqualTo("Task");

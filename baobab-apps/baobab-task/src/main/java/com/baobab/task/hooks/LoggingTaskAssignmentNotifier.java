@@ -1,5 +1,6 @@
 package com.baobab.task.hooks;
 
+import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.task.document.Task;
 import lombok.extern.slf4j.Slf4j;
@@ -29,11 +30,13 @@ public class LoggingTaskAssignmentNotifier implements TaskAssignmentNotifier {
         payload.put("task", task.getName());
         payload.put("project", task.getProject());
         payload.put("actor", actor);
-        realtimeService.notifyUser(
-                task.getAssignedTo(),
-                "Task assigned",
-                "You were assigned task " + task.getSubject() + ".",
-                "/desk/task/" + task.getName(),
-                payload);
+        realtimeService.publish(RealtimeDispatchRequest.builder()
+                .userId(task.getAssignedTo())
+                .category("notification")
+                .title("Task assigned")
+                .message("You were assigned task " + task.getSubject() + ".")
+                .actionUrl("/desk/task/" + task.getName())
+                .payload(payload)
+                .build());
     }
 }

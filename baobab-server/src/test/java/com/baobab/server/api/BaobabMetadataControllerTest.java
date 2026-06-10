@@ -5,9 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,5 +42,74 @@ class BaobabMetadataControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].appId").value("task"))
                 .andExpect(jsonPath("$[0].enabled").value(true));
+    }
+
+    @Test
+    void shouldSaveDocTypeAuthoringPayloadAndExposeDerivedSchema() throws Exception {
+        mockMvc.perform(put("/api/core/doctype/Inspection/authoring")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "vant_schema": {
+                                    "name": "Inspection",
+                                    "sections": []
+                                  },
+                                  "extracted_schema": {
+                                    "document_type": "Inspection",
+                                    "resource_label": "Inspection",
+                                    "module": "quality",
+                                    "table_name": "tabInspection",
+                                    "tenant_scoped": true,
+                                    "autoname": "INSP-{#####}",
+                                    "track_changes": true,
+                                    "is_child_doctype": false,
+                                    "fields": [
+                                      {
+                                        "field_id": "url",
+                                        "fieldname": "url",
+                                        "label": "Url",
+                                        "fieldtype": "Url",
+                                        "required": false,
+                                        "indexed": false,
+                                        "in_list_view": true,
+                                        "virtual": false
+                                      },
+                                      {
+                                        "field_id": "items",
+                                        "fieldname": "items",
+                                        "label": "Items",
+                                        "fieldtype": "ChildTable",
+                                        "required": false,
+                                        "indexed": false,
+                                        "in_list_view": true,
+                                        "virtual": false,
+                                        "options": "Inspection Item"
+                                      }
+                                    ]
+                                  },
+                                  "client_script": {
+                                    "script": "frappe.ui.form.on('Inspection', {});",
+                                    "enabled": true,
+                                    "version": "1"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.document_type").value("Inspection"))
+                .andExpect(jsonPath("$.client_script.script").value("frappe.ui.form.on('Inspection', {});"));
+
+        mockMvc.perform(get("/api/core/document/Inspection/schema"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resource_name").value("Inspection"))
+                .andExpect(jsonPath("$.fields[0].fieldtype").value("data"))
+                .andExpect(jsonPath("$.fields[1].fieldtype").value("table"));
+
+        mockMvc.perform(get("/api/core/doctype/Inspection/authoring"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vant_schema.name").value("Inspection"));
+
+        mockMvc.perform(get("/api/core/doctype/Inspection/client-script"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.script").value("frappe.ui.form.on('Inspection', {});"));
     }
 }

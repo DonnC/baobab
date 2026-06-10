@@ -16,10 +16,17 @@ class ScaffoldedApp:
     module_dir: Path
 
 
-def scaffold_app(workspace: Workspace, name: str, label: str | None = None) -> ScaffoldedApp:
+def scaffold_app(
+    workspace: Workspace,
+    name: str,
+    description: str,
+    module_path: str,
+    notes: str = "",
+    label: str | None = None,
+) -> ScaffoldedApp:
     slug = slugify(name)
     artifact_id = f"baobab-{slug}"
-    package_name = f"com.baobab.{package_segment(slug)}"
+    package_name = normalize_module_path(module_path)
     module_dir = workspace.apps_dir / artifact_id
 
     if module_dir.exists():
@@ -43,10 +50,11 @@ def scaffold_app(workspace: Workspace, name: str, label: str | None = None) -> S
             "installed": True,
             "enabled": True,
             "author": "Baobab Team",
-            "description": f"{app_label} app scaffolded by baobab-cli.",
+            "description": description.strip(),
+            "notes": notes.strip(),
         },
     )
-    write_text(module_dir / "README.md", readme_md(artifact_id, app_label))
+    write_text(module_dir / "README.md", readme_md(artifact_id, app_label, description, package_name, notes))
     write_text(module_dir / "src/main/resources/baobab/metadata/.gitkeep", "")
     write_text(
         module_dir / "src/main/java" / package_name.replace(".", "/") / "document" / "package-info.java",
@@ -80,6 +88,21 @@ def slugify(name: str) -> str:
 
 def package_segment(slug: str) -> str:
     return slug.replace("-", "_")
+
+
+def normalize_module_path(module_path: str) -> str:
+    candidate = module_path.strip()
+    if not candidate:
+        raise ValueError("Module path must not be blank.")
+
+    segments = candidate.split(".")
+    if any(not segment for segment in segments):
+        raise ValueError("Module path must be a dotted Java package like com.baobab.sales.")
+
+    for segment in segments:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", segment):
+            raise ValueError(f"Invalid module path segment: {segment}")
+    return candidate
 
 
 def ensure_root_module(root_pom: Path, module_path: str) -> None:
@@ -143,10 +166,22 @@ def pom_xml(artifact_id: str) -> str:
 """
 
 
-def readme_md(artifact_id: str, app_label: str) -> str:
+def readme_md(artifact_id: str, app_label: str, description: str, package_name: str, notes: str) -> str:
     return f"""# {artifact_id}
 
 `{artifact_id}` is a Baobab app scaffold for {app_label}.
+
+## Description
+
+{description}
+
+## Java Module Path
+
+`{package_name}`
+
+## Notes
+
+{notes or "No additional notes recorded yet."}
 
 Generated structure:
 

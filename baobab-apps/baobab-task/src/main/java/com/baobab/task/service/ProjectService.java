@@ -3,6 +3,7 @@ package com.baobab.task.service;
 import com.baobab.core.persistence.Fetch;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.service.DocumentService;
 import com.baobab.task.document.Project;
@@ -40,13 +41,14 @@ public class ProjectService extends DocumentService<Project> {
                     actor);
         }
         Project saved = save(project);
-        realtimeService.publishDocumentEvent(
-                saved,
-                "project.activated",
-                "Project activated",
-                "Project " + saved.getProjectName() + " is now active.",
-                "/desk/project/" + saved.getName(),
-                Map.of("status", saved.getStatus()));
+        realtimeService.publish(RealtimeDispatchRequest.builder()
+                .document(saved)
+                .category("project.activated")
+                .title("Project activated")
+                .message("Project " + saved.getProjectName() + " is now active.")
+                .actionUrl("/desk/project/" + saved.getName())
+                .payload(Map.of("status", saved.getStatus()))
+                .build());
         return saved;
     }
 

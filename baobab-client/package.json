@@ -7,7 +7,9 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "vant:sync": "npm install vant-flow@file:../../vant-flow/dist/vant-flow"
+    "vant:sync": "npm install vant-flow@file:../../vant-flow/dist/vant-flow",
+    "vant:build": "npm --prefix ../../vant-flow run lib:build",
+    "vant:refresh": "npm run vant:build && npm run vant:sync"
   },
   "prettier": {
     "printWidth": 100,

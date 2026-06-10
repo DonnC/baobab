@@ -1,0 +1,12 @@
+<section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+  <div class="border-l-2 border-slate-100 pl-4">
+    @for (item of items(); track item.title + item.timestamp) {
+      <article class="relative pb-6 pl-4">
+        <span class="absolute -left-[1.42rem] top-1 h-2 w-2 rounded-full bg-slate-300"></span>
+        <p class="text-sm font-medium text-slate-900">{{ item.title }}</p>
+        <p class="mt-1 text-sm text-slate-600">{{ item.detail }}</p>
+        <p class="mt-2 text-xs uppercase tracking-wider text-slate-500">{{ item.timestamp }}</p>
+      </article>
+    }
+  </div>
+</section>

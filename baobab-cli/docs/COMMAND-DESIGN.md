@@ -11,7 +11,7 @@ Why:
 - it keeps the code readable enough for fast internal iteration
 - it is a strong fit for a command tree like `baobab app ...` and `baobab engine ...`
 
-The underlying CLI shape is still aligned with the long-proven Click model of commands, groups, and context, but Typer gives a more ergonomic authoring layer for Baobab’s use case.
+The underlying CLI shape is still aligned with the long-proven Click model of commands, groups, and context, but Typer gives a more ergonomic authoring layer for Baobab's use case.
 
 ## Runtime Model
 
@@ -34,11 +34,11 @@ The underlying CLI shape is still aligned with the long-proven Click model of co
 
 Purpose:
 
-- confirm Python, Java, and Maven prerequisites
+- confirm Python, Java, Maven, and `pg_dump` prerequisites
 - confirm the current folder is a Baobab workspace
 - confirm `baobab-apps`, `baobab-core`, and `baobab-server` exist
 
-How it works:
+How it works now:
 
 - inspect local paths
 - inspect executable availability
@@ -50,10 +50,10 @@ Purpose:
 
 - show app modules currently present in the workspace
 
-How it works:
+How it works now:
 
 - scan `baobab-apps/*/src/main/resources/baobab-app.json`
-- parse manifest metadata
+- parse manifest metadata including label, package name, description, and notes
 - print a concise summary
 
 ### `baobab app create`
@@ -62,13 +62,28 @@ Purpose:
 
 - scaffold a new Baobab app module
 
-How it should work:
+How it works now:
 
-- create `baobab-apps/baobab-<name>/`
+- support both explicit flags and interactive prompting
+- collect:
+  - app name
+  - description
+  - Java module path
+  - app/module notes
+  - optional display label
+- create `baobab-apps/baobab-<slug>/`
 - generate `pom.xml`
+- generate `README.md`
 - generate `src/main/resources/baobab-app.json`
 - generate starter metadata and package structure
-- optionally register the module in the root Maven reactor if that becomes part of workspace conventions
+- register the module in the root Maven reactor
+
+Current scaffold shape:
+
+- `src/main/java/<package>/document`
+- `src/main/java/<package>/service`
+- `src/main/resources/baobab/metadata`
+- `src/test/java/<package>`
 
 ### `baobab app install`
 
@@ -88,11 +103,37 @@ Purpose:
 
 - remove an app module from the local workspace
 
-How it should work:
+How it should work later:
 
 - require explicit confirmation unless `--force`
 - verify target stays inside `baobab-apps/`
-- optionally preserve a backup/export mode later
+- optionally preserve an export or backup mode
+
+### `baobab backup create`
+
+Purpose:
+
+- create one compressed backup artifact for the entire Baobab PostgreSQL snapshot
+
+How it works now:
+
+- resolve database configuration from command flags first
+- fall back to `BAOBAB_DATASOURCE_*` environment variables
+- fall back to Baobab server YAML config
+- prompt interactively if config is still incomplete
+- execute `pg_dump` against the configured PostgreSQL database
+- create a single `.zip` archive in `.baobab/backups/`
+
+Archive contents:
+
+- one SQL dump
+- one JSON manifest describing the snapshot
+
+Current constraints:
+
+- PostgreSQL only
+- requires `pg_dump` on `PATH`
+- full snapshot only for now, not per-app backup
 
 ### `baobab engine start`
 
@@ -100,7 +141,7 @@ Purpose:
 
 - start the Baobab server locally
 
-How it should work:
+How it should work later:
 
 - build the command from workspace conventions
 - likely run the Baobab server through Maven initially
@@ -113,7 +154,7 @@ Purpose:
 
 - stop the locally tracked Baobab engine process
 
-How it should work:
+How it should work later:
 
 - read process metadata from CLI state
 - terminate gracefully first
@@ -125,7 +166,7 @@ Purpose:
 
 - stop then start using the tracked runtime configuration
 
-How it should work:
+How it should work later:
 
 - preserve the last known command
 - re-run with the same profile/options unless overridden
@@ -158,22 +199,24 @@ How it works now:
 ### Internal architecture
 
 - `commands/` for user-facing command groups
-- `services/` for reusable workspace, manifest, and process logic
-- one small `AppContext` object for resolved workspace paths
+- `services/` for reusable workspace, manifest, process, and backup logic
+- one small `Workspace` object for resolved workspace paths
 
 ### State
 
-Use a local state file for CLI-owned runtime metadata:
+Use local state directories for CLI-owned metadata:
 
 - `.baobab/state/engine.json`
+- `.baobab/backups/`
 
-That file should only track CLI-owned local process state, not authoritative business data.
+Those locations should track CLI-owned operational state, not authoritative business data.
 
 ## Future Commands
 
 - `baobab app enable`
 - `baobab app disable`
 - `baobab app verify`
+- `baobab backup restore`
 - `baobab engine logs`
 - `baobab engine openapi`
 - `baobab migrate run`
@@ -185,7 +228,7 @@ That file should only track CLI-owned local process state, not authoritative bus
 
 - Typer docs show a natural fit for multi-command and nested subcommand CLIs.
 - Click docs still define the fundamental command/group/context model that informs the command structure.
-- Python’s `venv` docs still recommend `python -m venv` and disposable `.venv` directories for isolated project environments.
+- Python's `venv` docs still recommend `python -m venv` and disposable `.venv` directories for isolated project environments.
 
 Sources:
 

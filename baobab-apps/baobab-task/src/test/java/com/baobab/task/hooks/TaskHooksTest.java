@@ -2,7 +2,6 @@ package com.baobab.task.hooks;
 
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
-import com.baobab.task.document.SubTaskItem;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.task.document.Task;
@@ -64,8 +63,7 @@ class TaskHooksTest {
 
     @Test
     void shouldQueueCompletionArtifactAsFileWhenTaskMovesToDone() {
-        TaskAssignmentNotifier notifier = mock(TaskAssignmentNotifier.class);
-        TaskHooks hooks = new TaskHooks(notifier);
+        TaskDocumentListener hooks = new TaskDocumentListener();
         Task oldTask = new Task();
         oldTask.setStatus("Open");
         Task task = new Task();
@@ -73,23 +71,49 @@ class TaskHooksTest {
         task.setStatus("Done");
         task.setCompletionArtifactUrl("s3://ops/tasks/TSK-00003-summary.txt");
 
-        hooks.validateSubTasksAndQueueCompletionArtifact(task, HookContext.fromTenantContext(task, oldTask, HookEvent.BEFORE_SAVE, Map.of()));
+        HookContext context = HookContext.fromTenantContext(task, oldTask, HookEvent.BEFORE_SAVE, Map.of());
+        hooks.onBeforeSave(context);
 
         assertThat(task.getPendingRelatedDocuments()).hasSize(1);
+        assertThat(context.sharedState()).containsEntry("task.completionArtifactQueued", true);
+    }
+
+    @Test
+    void shouldCarrySharedStateIntoAfterSaveLifecycleStep() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+        TaskDocumentListener hooks = new TaskDocumentListener();
+        Task oldTask = new Task();
+        oldTask.setStatus("Open");
+        Task task = new Task();
+        task.setName("TSK-00004");
+        task.setStatus("Done");
+        task.setCompletionArtifactUrl("s3://ops/tasks/TSK-00004-summary.txt");
+
+        HookContext context = HookContext.fromTenantContext(task, oldTask, HookEvent.BEFORE_SAVE, Map.of());
+        hooks.onBeforeSave(context);
+        hooks.onAfterSave(context.forEvent(HookEvent.AFTER_SAVE));
+
+        assertThat(context.sharedState()).containsEntry("task.completionArtifactQueued", true);
+        assertThat(task.getPendingRelatedDocuments()).hasSize(2);
     }
 
     @Test
     void shouldRejectDuplicateSubTaskTitles() {
-        TaskAssignmentNotifier notifier = mock(TaskAssignmentNotifier.class);
-        TaskHooks hooks = new TaskHooks(notifier);
+        TaskDocumentListener hooks = new TaskDocumentListener();
         Task task = new Task();
         task.setDueDate(java.time.LocalDate.of(2026, 6, 30));
-        SubTaskItem first = task.addSubTask("Review ledger extracts", "alice");
+        var first = new com.baobab.task.document.SubTaskItem();
+        first.setTitle("Review ledger extracts");
+        first.setAssignedTo("alice");
         first.setDueDate(java.time.LocalDate.of(2026, 6, 29));
-        SubTaskItem duplicate = task.addSubTask("Review ledger extracts", "bob");
+        task.getSubTaskItems().add(first);
+        var duplicate = new com.baobab.task.document.SubTaskItem();
+        duplicate.setTitle("Review ledger extracts");
+        duplicate.setAssignedTo("bob");
         duplicate.setDueDate(java.time.LocalDate.of(2026, 6, 28));
+        task.getSubTaskItems().add(duplicate);
 
-        assertThatThrownBy(() -> hooks.validateSubTasksAndQueueCompletionArtifact(task, HookContext.fromTenantContext(Map.of())))
+        assertThatThrownBy(() -> hooks.onBeforeSave(HookContext.fromTenantContext(task, null, HookEvent.BEFORE_SAVE, Map.of())))
                 .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
     }
 }

@@ -1,0 +1,32 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { DocumentDefinition, VfBuilder, VfRenderer, VfRendererButtonEvent } from 'vant-flow';
+
+@Component({
+  selector: 'app-vant-wrapper',
+  imports: [VfBuilder, VfRenderer],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './vant-wrapper.component.html'
+})
+export class VantWrapperComponent {
+  readonly document = input.required<DocumentDefinition>();
+  readonly mode = input<'builder' | 'render'>('render');
+  readonly initialData = input<Record<string, unknown> | null>(null);
+  readonly metadata = input<Record<string, unknown>>({});
+  readonly detachedClientScript = input<string | null>(null);
+
+  readonly formAction = output<VfRendererButtonEvent>();
+  readonly schemaChange = output<DocumentDefinition>();
+  readonly clientScriptChange = output<string>();
+
+  protected emitAction(event: VfRendererButtonEvent): void {
+    this.formAction.emit(event);
+  }
+
+  protected emitSchema(document: DocumentDefinition): void {
+    this.schemaChange.emit(document);
+  }
+
+  protected emitClientScript(script: string): void {
+    this.clientScriptChange.emit(script);
+  }
+}

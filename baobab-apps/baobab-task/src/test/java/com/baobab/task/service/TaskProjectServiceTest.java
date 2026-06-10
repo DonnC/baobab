@@ -2,6 +2,7 @@ package com.baobab.task.service;
 
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.Task;
@@ -40,7 +41,7 @@ class TaskProjectServiceTest {
         assertThat(task.getProject()).isEqualTo("PRJ-2026-001");
         assertThat(task.getSubTaskItems()).hasSize(2);
         assertThat(task.getPendingRelatedDocuments()).hasSize(1);
-        verify(realtimeService, never()).publishDocumentEvent(any(), any(), any(), any(), any(), any());
+        verify(realtimeService, never()).publish(any(RealtimeDispatchRequest.class));
     }
 
     @Test
@@ -62,9 +63,13 @@ class TaskProjectServiceTest {
 
         assertThat(completed.getStatus()).isEqualTo("Done");
         assertThat(completed.getCompletionArtifactUrl()).isEqualTo("s3://ops/chargebacks/evidence.txt");
-        verify(realtimeService).publishDocumentEvent(eq(completed), eq("task.completed"), eq("Task completed"),
-                eq("Task Review chargeback file was completed."), eq("/desk/task/TSK-002"),
-                argThat(payload -> "PRJ-2026-001".equals(payload.get("project")) && "Done".equals(payload.get("status"))));
+        verify(realtimeService).publish(argThat(request -> request.document() == completed
+                && "task.completed".equals(request.category())
+                && "Task completed".equals(request.title())
+                && "Task Review chargeback file was completed.".equals(request.message())
+                && "/desk/task/TSK-002".equals(request.actionUrl())
+                && "PRJ-2026-001".equals(request.payload().get("project"))
+                && "Done".equals(request.payload().get("status"))));
     }
 
     @Test
@@ -91,8 +96,11 @@ class TaskProjectServiceTest {
         assertThat(activated.getStatus()).isEqualTo("Active");
         assertThat(activated.getTask()).isEqualTo("TSK-100");
         assertThat(activated.getPendingRelatedDocuments()).hasSize(1);
-        verify(realtimeService).publishDocumentEvent(eq(activated), eq("project.activated"), eq("Project activated"),
-                eq("Project Digital lending refresh is now active."), eq("/desk/project/PRJ-100"),
-                argThat(payload -> "Active".equals(payload.get("status"))));
+        verify(realtimeService).publish(argThat(request -> request.document() == activated
+                && "project.activated".equals(request.category())
+                && "Project activated".equals(request.title())
+                && "Project Digital lending refresh is now active.".equals(request.message())
+                && "/desk/project/PRJ-100".equals(request.actionUrl())
+                && "Active".equals(request.payload().get("status"))));
     }
 }

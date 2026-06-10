@@ -18,7 +18,10 @@ class TaskDocumentTest {
         task.setAssignedTo("manager@example.com");
         task.setDescription("Validate month-end inputs");
         task.setCompletionArtifactUrl("s3://banking/tasks/evidence.txt");
-        task.addSubTask("Review branch pack", "analyst@example.com");
+        SubTaskItem subTaskItem = new SubTaskItem();
+        subTaskItem.setTitle("Review branch pack");
+        subTaskItem.setAssignedTo("analyst@example.com");
+        task.getSubTaskItems().add(subTaskItem);
 
         assertThat(task.getData())
                 .containsEntry("description", "Validate month-end inputs")

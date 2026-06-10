@@ -59,7 +59,7 @@ public class BaobabVantSchemaInterpreter {
             case "Text", "Text Editor", "Table" -> BFieldType.TEXT;
             case "Select" -> BFieldType.SELECT;
             case "Int" -> BFieldType.INT;
-            case "Float" -> BFieldType.CURRENCY;
+            case "Float" -> BFieldType.FLOAT;
             case "Date" -> BFieldType.DATE;
             case "Datetime", "Time" -> BFieldType.DATETIME;
             case "Link" -> BFieldType.LINK;

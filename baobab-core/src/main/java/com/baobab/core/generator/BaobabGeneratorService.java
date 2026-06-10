@@ -211,7 +211,7 @@ public class BaobabGeneratorService {
                 javaType = "Integer";
                 sqlType = "integer";
                 break;
-            case CURRENCY:
+            case FLOAT, CURRENCY:
                 javaType = "java.math.BigDecimal";
                 sqlType = "decimal(18,2)";
                 break;

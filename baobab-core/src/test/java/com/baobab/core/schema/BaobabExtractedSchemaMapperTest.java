@@ -1,0 +1,94 @@
+package com.baobab.core.schema;
+
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FieldStorage;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class BaobabExtractedSchemaMapperTest {
+
+    @Test
+    void shouldMapExtractedBaobabContractIntoResourceDefinition() {
+        BaobabExtractedSchemaContract contract = new BaobabExtractedSchemaContract(
+                "Quality Inspection",
+                "Quality Inspection",
+                "quality",
+                "tabQualityInspection",
+                true,
+                "QI-{#####}",
+                true,
+                false,
+                List.of(
+                        new BaobabExtractedFieldContract("title", "title", "Title", "Data", true,
+                                null, true, true, false, false, null),
+                        new BaobabExtractedFieldContract("website", "website", "Website", "Url", false,
+                                null, false, true, false, false, null),
+                        new BaobabExtractedFieldContract("customer", "customer", "Customer", "Link", true,
+                                null, true, true, false, false, "Customer"),
+                        new BaobabExtractedFieldContract("score", "score", "Score", "Float", false,
+                                0, false, true, false, false, null),
+                        new BaobabExtractedFieldContract("checklist", "checklist", "Checklist", "JSONTable", false,
+                                null, false, false, false, false, null),
+                        new BaobabExtractedFieldContract("items", "items", "Items", "ChildTable", false,
+                                null, false, true, false, false, "Inspection Item"),
+                        new BaobabExtractedFieldContract("computed_status", "computed_status", "Computed Status", "Data",
+                                false, null, false, false, false, true, null)));
+
+        BResourceDefinition definition = new BaobabExtractedSchemaMapper().map(contract);
+
+        assertThat(definition.resourceName()).isEqualTo("Quality Inspection");
+        assertThat(definition.module()).isEqualTo("quality");
+        assertThat(definition.tableName()).isEqualTo("tabQualityInspection");
+        assertThat(definition.trackChanges()).isTrue();
+
+        assertThat(definition.getRequiredField("title"))
+                .extracting("fieldtype", "storage", "required", "indexed", "inListView")
+                .containsExactly(BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true);
+
+        assertThat(definition.getRequiredField("website"))
+                .extracting("fieldtype", "storage")
+                .containsExactly(BFieldType.DATA, FieldStorage.PHYSICAL);
+
+        assertThat(definition.getRequiredField("customer"))
+                .extracting("fieldtype", "storage", "options")
+                .containsExactly(BFieldType.LINK, FieldStorage.PHYSICAL, "Customer");
+
+        assertThat(definition.getRequiredField("score"))
+                .extracting("fieldtype", "storage", "defaultValue")
+                .containsExactly(BFieldType.FLOAT, FieldStorage.PHYSICAL, 0);
+
+        assertThat(definition.getRequiredField("checklist"))
+                .extracting("fieldtype", "storage")
+                .containsExactly(BFieldType.TEXT, FieldStorage.JSONB);
+
+        assertThat(definition.getRequiredField("items"))
+                .extracting("fieldtype", "storage", "options", "inListView")
+                .containsExactly(BFieldType.TABLE, FieldStorage.JSONB, "Inspection Item", true);
+
+        assertThat(definition.getRequiredField("computed_status"))
+                .extracting("fieldtype", "storage")
+                .containsExactly(BFieldType.DATA, FieldStorage.JSONB);
+    }
+
+    @Test
+    void shouldDefaultTableNameFromDocumentTypeWhenOmitted() {
+        BaobabExtractedSchemaContract contract = new BaobabExtractedSchemaContract(
+                "Warehouse Entry",
+                "Warehouse Entry",
+                "stock",
+                null,
+                true,
+                null,
+                false,
+                false,
+                List.of());
+
+        BResourceDefinition definition = new BaobabExtractedSchemaMapper().map(contract);
+
+        assertThat(definition.tableName()).isEqualTo("tabWarehouseEntry");
+    }
+}

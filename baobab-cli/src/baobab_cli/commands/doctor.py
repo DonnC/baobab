@@ -33,6 +33,7 @@ def doctor() -> None:
         f"{java_path or 'not found'} | version={java_version or 'unknown'}",
     )
     table.add_row("Maven wrapper", "ok" if workspace.maven_wrapper.exists() else "missing", str(workspace.maven_wrapper))
+    table.add_row("pg_dump", "ok" if shutil.which("pg_dump") else "warn", shutil.which("pg_dump") or "not found")
     table.add_row("Apps dir", "ok" if workspace.apps_dir.exists() else "missing", str(workspace.apps_dir))
     table.add_row("Server dir", "ok" if workspace.server_dir.exists() else "missing", str(workspace.server_dir))
     table.add_row("CLI launcher", "ok", str(workspace.root / "baobab-cli" / "baobab.py"))

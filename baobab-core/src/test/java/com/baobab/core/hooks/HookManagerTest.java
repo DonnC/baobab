@@ -130,6 +130,21 @@ class HookManagerTest {
         assertThat(seen).containsExactly("first", "second", "third");
     }
 
+    @Test
+    void shouldRunDocumentListenersBeforeAnnotatedHooks() {
+        HookManager hookManager = new HookManager();
+        GenericDocument document = new GenericDocument();
+        List<String> seen = new ArrayList<>();
+
+        hookManager.register("Task", HookEvent.BEFORE_SAVE, 1, (doc, context) -> seen.add("annotated"));
+        hookManager.registerDocumentListener("Task", HookEvent.BEFORE_SAVE, 100, (doc, context) -> seen.add("listener"),
+                "TaskLifecycle#onBeforeSave");
+
+        hookManager.fire("Task", HookEvent.BEFORE_SAVE, document, null);
+
+        assertThat(seen).containsExactly("listener", "annotated");
+    }
+
     private static final class SampleDocument extends BaobabDocument {
         private String title;
 

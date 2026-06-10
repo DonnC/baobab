@@ -1,0 +1,74 @@
+<section class="mx-auto max-w-7xl px-6 py-8">
+  <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Developer Mode</p>
+    <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
+      Author Baobab documents through desk
+    </h1>
+    <p class="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
+      Apps are created through the CLI. After that, desk becomes the authoring surface for
+      DocTypes, layouts, detached client scripts, and backend generation triggers.
+    </p>
+  </div>
+
+  <div class="mt-8 grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
+    <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Loaded DocTypes</p>
+          <h2 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Desk Targets</h2>
+        </div>
+        <app-status-badge label="Builder Ready" tone="success"></app-status-badge>
+      </div>
+
+      <div class="mt-6 space-y-4">
+        @for (doctype of (state.status$ | async)?.loaded_doctypes ?? []; track doctype) {
+          <article class="rounded-lg border border-slate-200 bg-slate-50 p-5">
+            <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div>
+                <h3 class="text-lg font-semibold text-slate-900">{{ doctype }}</h3>
+                <p class="mt-1 text-sm text-slate-600">
+                  Open the list view or jump directly into Vant-powered document authoring.
+                </p>
+              </div>
+
+              <div class="flex gap-3">
+                <a
+                  [routerLink]="['/', deskRoute, appRoute, doctype]"
+                  class="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  Open List
+                </a>
+                <a
+                  [routerLink]="['/', deskRoute, appRoute, doctype, 'new']"
+                  [queryParams]="builderQuery"
+                  class="inline-flex items-center justify-center rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700">
+                  Open Builder
+                </a>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    </section>
+
+    <aside class="space-y-6">
+      <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Flow</p>
+        <ol class="mt-4 space-y-3 text-sm leading-6 text-slate-600">
+          <li>1. Create app or module from the Baobab CLI.</li>
+          <li>2. Open the target DocType in developer mode.</li>
+          <li>3. Author layout, list-view fields, and child-table behavior.</li>
+          <li>4. Save authoring so Baobab refreshes runtime schema and scripts.</li>
+        </ol>
+      </section>
+
+      <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Internal Child Fields</p>
+        <p class="mt-3 text-sm leading-6 text-slate-600">
+          Child DocTypes should not expose tracking fields like
+          <code>parent</code>, <code>parenttype</code>, <code>parentfield</code>, or
+          <code>idx</code>. Baobab manages those internally.
+        </p>
+      </section>
+    </aside>
+  </div>
+</section>

@@ -16,11 +16,18 @@ Also add example logic where, a service/hook adds a comment to a project and or 
 - generated private documents in `document/_*.java`
 - developer-owned public documents in `document/*.java`
 - typed services in `service/`
-- annotation-driven lifecycle hooks in `hooks/`
+- structured document lifecycle listeners in `hooks/`
+- annotation-driven extension hooks in `hooks/`
 
 The hook examples intentionally show both supported styles:
 
-- sync blocking validation: `TimesheetHooks`
-- async fire-and-forget side effect: `TaskHooks`
+- core blocking document lifecycle logic with shared-state handoff:
+  `ProjectDocumentListener` and `TaskDocumentListener`
+- sync validation extension hook: `TimesheetHooks`
+- async fire-and-forget extension hooks: `TaskHooks` and `ProjectHooks`
 
-That keeps normal business validation inside the trusted save lifecycle, while allowing notification-style work to run after save without holding the request path open.
+In this sample:
+
+- the document listeners own lifecycle defaults, relation-aware validation, and cross-phase shared state
+- the annotated hooks stay as lighter extension points for notifications and tenant activity
+- child table rows are manipulated directly through the generated relation list on the document, not through document helper methods

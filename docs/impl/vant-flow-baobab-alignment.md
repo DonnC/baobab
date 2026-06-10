@@ -20,7 +20,7 @@ Baobab must treat a document definition as having two different but related form
 The first one exists for Desk, rendering, and later editing.
 The second one exists for backend generation and runtime metadata.
 
-Baobab should persist both.
+Baobab should persist the authored source, and it may derive the backend bridge when needed.
 
 ## 2. What Baobab Must Persist
 
@@ -30,19 +30,37 @@ For every authored document, Baobab should persist:
    - the exact `DocumentDefinition` used by Vant Flow
    - includes sections, columns, descriptions, layout intent, actions, and UI metadata
 
-2. `baobab_contract`
-   - the flattened backend-oriented shape derived from the Vant schema
-   - includes only the parts needed for metadata, generation, storage planning, and migrations
-
-3. `bresource_definition`
+2. `bresource_definition`
    - the interpreted Baobab metadata used by runtime and generation
    - this is the object shape Baobab already serves today from `.bresource.json`
+
+3. optional derived cache:
+   - `baobab_contract`
+   - only if Baobab wants a cached extraction for performance, indexing, diffing, or audit snapshots
+   - this is not the primary source and does not need to be stored if it can be deterministically replayed from `vant_schema`
 
 In other words:
 
 - `vant_schema` is the authored source
-- `baobab_contract` is the stable bridge
+- `baobab_contract` is the stable bridge, but it can be derived on demand
 - `bresource_definition` is the runtime metadata
+
+### Recommended persistence rule
+
+The safest default is:
+
+- always store the full Vant schema
+- always store or regenerate the definitive `BResourceDefinition`
+- do not store the extracted contract unless there is a concrete need
+
+That means Baobab does not need to persist `extractedSchema` as a primary record.
+It only needs a deterministic extractor that can replay the important backend shape from the saved full Vant schema whenever:
+
+- a DocType is newly saved
+- a DocType is edited
+- generation needs to re-run
+- metadata needs to be rebuilt
+- migration diffing needs to happen
 
 ## 3. Canonical Vant Authoring Example
 
@@ -403,6 +421,331 @@ export const workOrderSchema: DocumentDefinition = {
     }
   }
 };
+```
+
+## 3A. Canonical Vant JSON Example
+
+Below is the same idea as actual JSON, not the internal TypeScript model.
+
+This is the kind of payload Baobab Desk should save as the original authored Vant schema.
+
+```json
+{
+  "name": "WorkOrder",
+  "module": "field_service",
+  "description": "Service operation document authored in Desk using Vant Flow.",
+  "version": "1",
+  "is_child_doctype": false,
+  "is_stepper": false,
+  "show_section_navigator": true,
+  "intro_text": "Use this document to coordinate service execution and record outcomes.",
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "app": "baobab-field-service",
+    "autoname": "WO-{YYYY}-{#####}",
+    "tenant_scoped": true,
+    "track_changes": true
+  },
+  "sections": [
+    {
+      "id": "section_identity",
+      "label": "Identity",
+      "description": "Core business identity and routing fields",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "identity_left",
+          "fields": [
+            {
+              "id": "work-order-subject",
+              "fieldname": "subject",
+              "fieldtype": "Data",
+              "label": "Subject",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "unique": false,
+              "virtual": false,
+              "description": "Short human-readable summary"
+            },
+            {
+              "id": "work-order-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "default": "Draft",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Draft\nOpen\nIn Progress\nCompleted\nCancelled"
+            },
+            {
+              "id": "work-order-priority",
+              "fieldname": "priority",
+              "fieldtype": "Select",
+              "label": "Priority",
+              "mandatory": true,
+              "default": "Medium",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Low\nMedium\nHigh\nUrgent"
+            },
+            {
+              "id": "work-order-customer-name",
+              "fieldname": "customer_name",
+              "fieldtype": "Data",
+              "label": "Customer Name",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "identity_right",
+          "fields": [
+            {
+              "id": "work-order-scheduled-date",
+              "fieldname": "scheduled_date",
+              "fieldtype": "Date",
+              "label": "Scheduled Date",
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "work-order-visit-time",
+              "fieldname": "visit_time",
+              "fieldtype": "Time",
+              "label": "Visit Time"
+            },
+            {
+              "id": "work-order-dispatched-at",
+              "fieldname": "dispatched_at",
+              "fieldtype": "Datetime",
+              "label": "Dispatched At",
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "work-order-estimated-hours",
+              "fieldname": "estimated_hours",
+              "fieldtype": "Float",
+              "label": "Estimated Hours",
+              "default": 2.5
+            },
+            {
+              "id": "work-order-team-size",
+              "fieldname": "team_size",
+              "fieldtype": "Int",
+              "label": "Team Size",
+              "default": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "section_relations",
+      "label": "Relations",
+      "description": "Relationships and lookup helpers",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "relations_left",
+          "fields": [
+            {
+              "id": "work-order-technician",
+              "fieldname": "assigned_technician",
+              "fieldtype": "Link",
+              "label": "Assigned Technician",
+              "options": "Technician",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "virtual": false
+            },
+            {
+              "id": "work-order-customer-asset",
+              "fieldname": "customer_asset",
+              "fieldtype": "Link",
+              "label": "Customer Asset",
+              "options": "CustomerAsset",
+              "indexed": true,
+              "in_list_view": true,
+              "virtual": false
+            },
+            {
+              "id": "work-order-service-template",
+              "fieldname": "service_template_lookup",
+              "fieldtype": "Url",
+              "label": "Service Template Lookup",
+              "placeholder": "Lookup remote templates",
+              "virtual": true,
+              "link_config": {
+                "data_source": "/api/templates/search",
+                "mapping": {
+                  "id": "id",
+                  "title": "name",
+                  "description": "summary"
+                },
+                "filters": {
+                  "active": true
+                },
+                "method": "GET",
+                "cache": true,
+                "min_query_length": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "relations_right",
+          "fields": [
+            {
+              "id": "work-order-billable",
+              "fieldname": "billable",
+              "fieldtype": "Check",
+              "label": "Billable",
+              "default": true,
+              "virtual": false
+            },
+            {
+              "id": "work-order-external-reference",
+              "fieldname": "external_reference",
+              "fieldtype": "Data",
+              "label": "External Reference",
+              "indexed": true,
+              "unique": true,
+              "virtual": false
+            },
+            {
+              "id": "work-order-customer-portal-password",
+              "fieldname": "customer_portal_password",
+              "fieldtype": "Password",
+              "label": "Customer Portal Password",
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "section_notes",
+      "label": "Notes and Evidence",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notes_left",
+          "fields": [
+            {
+              "id": "work-order-fault-description",
+              "fieldname": "fault_description",
+              "fieldtype": "Text",
+              "label": "Fault Description",
+              "mandatory": true,
+              "virtual": true
+            },
+            {
+              "id": "work-order-completion-notes",
+              "fieldname": "completion_notes",
+              "fieldtype": "Text Editor",
+              "label": "Completion Notes",
+              "virtual": true
+            }
+          ]
+        },
+        {
+          "id": "notes_right",
+          "fields": [
+            {
+              "id": "work-order-attachments",
+              "fieldname": "attachments",
+              "fieldtype": "Attach",
+              "label": "Attachments",
+              "virtual": true
+            },
+            {
+              "id": "work-order-customer-signature",
+              "fieldname": "customer_signature",
+              "fieldtype": "Signature",
+              "label": "Customer Signature",
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "section_rows",
+      "label": "Rows",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "rows_only",
+          "fields": [
+            {
+              "id": "work-order-checklist-json",
+              "fieldname": "checklist_json",
+              "fieldtype": "JSONTable",
+              "label": "Checklist JSON",
+              "virtual": true,
+              "table_fields": [
+                {
+                  "id": "checklist-item-title",
+                  "fieldname": "title",
+                  "label": "Title",
+                  "fieldtype": "Data",
+                  "mandatory": true
+                },
+                {
+                  "id": "checklist-item-done",
+                  "fieldname": "done",
+                  "label": "Done",
+                  "fieldtype": "Check",
+                  "default": false
+                },
+                {
+                  "id": "checklist-item-notes",
+                  "fieldname": "notes",
+                  "label": "Notes",
+                  "fieldtype": "Text"
+                }
+              ]
+            },
+            {
+              "id": "work-order-line-items",
+              "fieldname": "line_items",
+              "fieldtype": "ChildTable",
+              "label": "Line Items",
+              "options": "WorkOrderLineItem",
+              "virtual": false
+            },
+            {
+              "id": "work-order-refresh-pricing",
+              "fieldname": "refresh_pricing",
+              "fieldtype": "Button",
+              "label": "Refresh Pricing"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "client_script": "frm.on('refresh', (val, frm) => { const tenant = frm.metadata?.tenant?.name || 'Unknown'; frm.set_intro('Tenant: ' + tenant, 'blue'); });"
+}
 ```
 
 ## 4. Matching Child DocType Example
@@ -787,6 +1130,29 @@ Once the definition is saved and interpreted, normal CRUD should run from the re
 
 That keeps runtime stable and generation deterministic.
 
+### Does Baobab need `BaobabVantSchemaInterpreter.java`?
+
+Not in its current form.
+
+If the client-side extractor already produces the canonical lightweight contract, then the backend does not need a second interpreter that walks raw sections and fields using a thinner Java-side Vant model.
+
+What the backend still needs is a small deterministic mapper:
+
+- input: extracted Baobab contract
+- output: `BResourceDefinition`
+
+That is a different responsibility from the current `BaobabVantSchemaInterpreter`.
+
+So the recommendation is:
+
+- retire the current raw-Vant Java interpreter
+- replace it with a narrower backend mapper from extracted contract to `BResourceDefinition`
+- keep one canonical extraction algorithm, not two competing interpreters
+
+The only reason to keep a Java-side interpreter would be if the backend itself must accept and flatten raw full Vant schema directly with no trusted pre-processing step.
+
+If that is not required, the current class is redundant.
+
 ## 9. What the Repository Does Today
 
 Today the repository is not fully there yet.
@@ -877,12 +1243,147 @@ Baobab should standardize on this pipeline:
 
 1. Vant `DocumentDefinition` is the authoring source
 2. `extractBaobabDocumentContract(...)` becomes the canonical flattening bridge
-3. backend maps that contract into `BResourceDefinition`
+3. backend maps that extracted contract into `BResourceDefinition`
 4. runtime uses `BResourceDefinition`
 5. generation and migrations are driven from `BResourceDefinition`
 6. the original Vant layout remains stored for rendering and editing
 
 That gives one source, one bridge, and one runtime metadata form.
+
+## 11A. Definitive Baobab Metadata Passed Into Vant
+
+The Vant form should not render in a vacuum.
+
+Baobab should inject a definitive runtime metadata context into the renderer so `frm.metadata` becomes the stable bridge between engine core and form runtime.
+
+Suggested shape:
+
+```json
+{
+  "document_type": "WorkOrder",
+  "document_name": "WO-2026-00001",
+  "module": "field_service",
+  "app": "baobab-field-service",
+  "tenant": {
+    "id": "acme",
+    "name": "Acme Industries"
+  },
+  "current_user": {
+    "id": "u-100",
+    "name": "Sarah Jenkins",
+    "roles": ["Field Service Manager", "System Manager"]
+  },
+  "permissions": {
+    "read": true,
+    "write": true,
+    "create": true,
+    "delete": false,
+    "submit": true
+  },
+  "lifecycle": {
+    "is_new": false,
+    "docstatus": 0,
+    "track_changes": true,
+    "is_child_doctype": false
+  },
+  "naming": {
+    "autoname": "WO-{YYYY}-{#####}"
+  },
+  "schema": {
+    "list_view_fields": ["subject", "status", "priority", "assigned_technician"],
+    "child_tables": [
+      {
+        "fieldname": "line_items",
+        "target": "WorkOrderLineItem"
+      }
+    ],
+    "links": [
+      {
+        "fieldname": "assigned_technician",
+        "target": "Technician"
+      },
+      {
+        "fieldname": "customer_asset",
+        "target": "CustomerAsset"
+      }
+    ]
+  },
+  "host": {
+    "mode": "form",
+    "route": "/app/WorkOrder/WO-2026-00001"
+  }
+}
+```
+
+This metadata should be supplied:
+
+- when a form is rendered
+- when builder preview runs
+- when client scripts execute
+
+This is the correct place to expose engine-core context without polluting the authored form schema itself.
+
+## 11B. Client Scripts Should Be Detachable and Injectable
+
+Client scripts should not be treated as inseparable inline text inside the Vant schema.
+
+The better model is:
+
+- the document has a resolved active script at render time
+- that script may come from storage outside the form schema
+- builder preview and normal form render both receive the same resolved script
+
+Recommended rule:
+
+1. store scripts as Baobab-managed client-script records
+2. resolve the active script for a doctype when rendering or previewing
+3. inject the resolved script into the Vant renderer
+4. let the developer edit the active script as a first-class artifact
+
+Suggested stored shape:
+
+```json
+{
+  "name": "WorkOrderClientScript",
+  "document_type": "WorkOrder",
+  "enabled": true,
+  "script": "frm.on('refresh', (val, frm) => { /* ... */ });",
+  "version": 3,
+  "updated_by": "admin@example.com"
+}
+```
+
+### Merge rule
+
+Baobab should avoid maintaining two unrelated client script sources.
+
+The cleanest rule is:
+
+- the stored Baobab client script is the editable canonical script
+- the renderer receives the resolved script as a plain string
+- if legacy inline `client_script` exists in the Vant schema, Baobab may merge it during transition, but long term there should be one canonical active script source
+
+That avoids confusion about whether the real script lives:
+
+- inside the saved Vant schema
+- or in a separate client script store
+
+### Builder and runtime behavior
+
+The same injected script should be usable in:
+
+- builder preview
+- actual form render
+- document edit
+- new document create
+
+That means the runtime should resolve:
+
+- full Vant schema
+- engine metadata context
+- active client script
+
+and then feed all three into the renderer.
 
 ## 12. Practical Rule for Child Tables
 
@@ -911,4 +1412,3 @@ And today:
 
 - the client side is close to the right bridge
 - the server side still needs the save/update pipeline that connects Vant authoring to metadata generation
-

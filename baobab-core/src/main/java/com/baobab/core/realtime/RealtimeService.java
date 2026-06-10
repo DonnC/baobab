@@ -1,6 +1,7 @@
 package com.baobab.core.realtime;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 
@@ -15,71 +16,111 @@ public class RealtimeService {
         this.realtimePublisher = realtimePublisher;
     }
 
-    public void notifyUser(String userId, String title, String message, String actionUrl, Map<String, Object> payload) {
-        if (userId == null || userId.isBlank()) {
+    public void publish(RealtimeDispatchRequest request) {
+        if (request == null) {
+            throw new BaobabValidationException("Realtime dispatch request is required.");
+        }
+
+        if (hasText(request.userId())) {
+            publishUser(request);
             return;
         }
-        realtimePublisher.publishToUser(
-                userId,
-                BaobabConstants.RealtimeDestinations.USER_NOTIFICATIONS,
-                new RealtimeMessage(
-                        "notification",
-                        title,
-                        message,
-                        actionUrl,
-                        null,
-                        null,
-                        null,
-                        payload));
+
+        if (request.document() != null || hasText(request.tenantId())) {
+            publishTenant(request);
+            return;
+        }
+
+        throw new BaobabValidationException("Realtime dispatch requires a userId, tenantId, or document.");
     }
 
-    public void broadcastTenant(String tenantId, String destination, String category, String title, String message,
-            String actionUrl, Map<String, Object> payload) {
-        if (tenantId == null || tenantId.isBlank()) {
+    private void publishUser(RealtimeDispatchRequest request) {
+        realtimePublisher.publishToUser(
+                request.userId(),
+                defaultUserDestination(request.destination()),
+                RealtimeMessage.builder()
+                        .category(defaultCategory(request.category()))
+                        .title(request.title())
+                        .message(request.message())
+                        .actionUrl(request.actionUrl())
+                        .payload(request.payload())
+                        .build());
+    }
+
+    private void publishTenant(RealtimeDispatchRequest request) {
+        String tenantId = resolveTenantId(request);
+        if (!hasText(tenantId)) {
             return;
         }
+        BaobabDocument document = request.document();
         realtimePublisher.publishToTenant(
                 tenantId,
-                destination,
-                new RealtimeMessage(category, title, message, actionUrl, null, null, null, payload));
+                defaultTenantDestination(request.destination(), document),
+                RealtimeMessage.builder()
+                        .category(request.category())
+                        .title(request.title())
+                        .message(request.message())
+                        .actionUrl(request.actionUrl())
+                        .documentType(documentType(document))
+                        .documentName(document == null ? null : document.getName())
+                        .payload(mergedPayload(document, request.payload()))
+                        .build());
     }
 
-    public void publishDocumentEvent(String tenantId, String destination, String category, BaobabDocument document,
-            String title, String message, String actionUrl, Map<String, Object> payload) {
+    private String resolveTenantId(RealtimeDispatchRequest request) {
+        if (hasText(request.tenantId())) {
+            return request.tenantId();
+        }
+        if (request.document() != null && hasText(request.document().getTenantId())) {
+            return request.document().getTenantId();
+        }
+        return TenantContext.current().map(execution -> execution.tenantId()).orElse(null);
+    }
+
+    private String defaultUserDestination(String destination) {
+        return hasText(destination)
+                ? destination
+                : BaobabConstants.RealtimeDestinations.USER_NOTIFICATIONS;
+    }
+
+    private String defaultTenantDestination(String destination, BaobabDocument document) {
+        if (hasText(destination)) {
+            return destination;
+        }
+        if (document != null) {
+            return BaobabConstants.RealtimeDestinations.DOCUMENT_EVENTS;
+        }
+        throw new BaobabValidationException("Tenant realtime dispatch requires a destination.");
+    }
+
+    private String defaultCategory(String category) {
+        return hasText(category) ? category : "notification";
+    }
+
+    private String documentType(BaobabDocument document) {
+        if (document == null) {
+            return null;
+        }
+        if (hasText(document.getResourceType())) {
+            return document.getResourceType();
+        }
+        return document.getClass().getSimpleName();
+    }
+
+    private Map<String, Object> mergedPayload(BaobabDocument document, Map<String, Object> payload) {
         Map<String, Object> mergedPayload = new LinkedHashMap<>();
         if (payload != null) {
             mergedPayload.putAll(payload);
         }
-        mergedPayload.put(BaobabConstants.Metadata.DOCUMENT_TYPE, document.getResourceType());
-        mergedPayload.put(BaobabConstants.FIELD_NAME, document.getName());
-        mergedPayload.put(BaobabConstants.FIELD_ID, document.getId() == null ? null : document.getId().toString());
-        realtimePublisher.publishToTenant(
-                tenantId,
-                destination,
-                new RealtimeMessage(
-                        category,
-                        title,
-                        message,
-                        actionUrl,
-                        document.getResourceType(),
-                        document.getName(),
-                        null,
-                        mergedPayload));
+        if (document != null) {
+            mergedPayload.put(BaobabConstants.Metadata.DOCUMENT_TYPE, documentType(document));
+            mergedPayload.put(BaobabConstants.FIELD_NAME, document.getName());
+            mergedPayload.put(BaobabConstants.FIELD_ID, document.getId() == null ? null : document.getId().toString());
+        }
+        return mergedPayload;
     }
 
-    public void publishDocumentEvent(BaobabDocument document, String category, String title, String message,
-            String actionUrl, Map<String, Object> payload) {
-        String tenantId = document.getTenantId() != null && !document.getTenantId().isBlank()
-                ? document.getTenantId()
-                : TenantContext.current().map(execution -> execution.tenantId()).orElse(null);
-        publishDocumentEvent(
-                tenantId,
-                BaobabConstants.RealtimeDestinations.DOCUMENT_EVENTS,
-                category,
-                document,
-                title,
-                message,
-                actionUrl,
-                payload);
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

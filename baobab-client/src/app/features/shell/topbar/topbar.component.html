@@ -1,0 +1,18 @@
+<header class="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6">
+  <div class="flex min-w-0 flex-1 items-center gap-4">
+    <div
+      class="flex w-full max-w-xl items-center rounded-md border border-slate-200 bg-slate-100 px-4 py-2 text-sm text-slate-500">
+      Search records, modules, or actions
+    </div>
+  </div>
+
+  <div class="ml-6 flex items-center gap-4">
+    <div class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
+      {{ context().tenantId }}
+    </div>
+    <div class="text-right">
+      <p class="text-sm font-medium text-slate-900">{{ context().actor }}</p>
+      <p class="text-xs uppercase tracking-wider text-slate-500">Current Actor</p>
+    </div>
+  </div>
+</header>

@@ -20,11 +20,12 @@ Implemented now:
 
 - `baobab doctor`
 - `baobab app list`
+- `baobab app create`
+- `baobab backup create`
 - `baobab engine status`
 
 Scaffolded for next implementation:
 
-- `baobab app create`
 - `baobab app install`
 - `baobab app delete`
 - `baobab engine start`
@@ -100,3 +101,52 @@ The CLI is split into three tiers:
 - future privileged/admin commands for deeper maintenance
 
 See [docs/COMMAND-DESIGN.md](/C:/Users/DEVELOPER/Documents/Personal/Personal/Projects/baobab/baobab-cli/docs/COMMAND-DESIGN.md) for the detailed research notes and roadmap.
+
+## Current Command Notes
+
+### `baobab app create`
+
+The create flow supports both flags and interactive prompts.
+
+If you run it without flags, the CLI will ask for:
+
+- app name
+- app description
+- Java module path such as `com.baobab.lending`
+- general notes for the app/module
+- optional display label
+
+The scaffold currently creates:
+
+- `baobab-apps/baobab-<slug>/`
+- `pom.xml`
+- `README.md`
+- `src/main/resources/baobab-app.json`
+- `src/main/resources/baobab/metadata/`
+- starter Java package roots for `document` and `service`
+
+### `baobab backup create`
+
+The backup flow currently targets the entire Baobab PostgreSQL database as one snapshot.
+
+Output:
+
+- one compressed `.zip` archive under `.baobab/backups/`
+- one SQL dump inside the archive
+- one JSON manifest inside the archive
+
+Resolution order for database config:
+
+1. explicit command flags
+2. `BAOBAB_DATASOURCE_*` environment variables
+3. `baobab-server/src/main/resources/application-local.yml`
+4. `baobab-server/src/main/resources/application-dev.yml`
+5. `baobab-server/src/main/resources/application.yml`
+6. interactive prompt fallback
+
+Current requirements:
+
+- PostgreSQL JDBC URL
+- `pg_dump` available on `PATH`
+
+This is intentionally a full-platform snapshot for now, not a per-app export.

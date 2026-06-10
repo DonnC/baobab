@@ -1,0 +1,24 @@
+export const API_BASE_URL = 'http://localhost:8080';
+export const SYSTEM_STATUS_PATH = '/api/system/status';
+export const SYSTEM_APPS_PATH = '/api/system/apps';
+export const DOCUMENT_API_PREFIX = '/api/document';
+export const DOCTYPE_API_PREFIX = '/api/core/document';
+export const LEGACY_DOCTYPE_API_PREFIX = '/api/core/doctype';
+export const DOCUMENT_SCHEMA_SUFFIX = 'schema';
+export const DOCUMENT_AUTHORING_SUFFIX = 'authoring';
+export const DOCUMENT_CLIENT_SCRIPT_SUFFIX = 'client-script';
+
+export const buildDocumentCollectionPath = (doctype: string): string =>
+  `${DOCUMENT_API_PREFIX}/${encodeURIComponent(doctype)}`;
+
+export const buildDocumentItemPath = (doctype: string, name: string): string =>
+  `${buildDocumentCollectionPath(doctype)}/${encodeURIComponent(name)}`;
+
+export const buildDocumentSchemaPath = (doctype: string): string =>
+  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_SCHEMA_SUFFIX}`;
+
+export const buildDocumentAuthoringPath = (doctype: string): string =>
+  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_AUTHORING_SUFFIX}`;
+
+export const buildDocumentClientScriptPath = (doctype: string): string =>
+  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_CLIENT_SCRIPT_SUFFIX}`;

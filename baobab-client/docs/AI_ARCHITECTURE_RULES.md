@@ -232,5 +232,6 @@ Used in list views and document headers.
 
 * **DO NOT** use rounded corners larger than `rounded-lg` on containers or `rounded-md` on inputs/buttons. No overly bubbly UI.
 * **DO NOT** use primary colors for backgrounds or large areas. Emerald is strictly for accents, buttons, and badges.
+* **DO NOT** duplicate backend calls unnecessarily.
 * **DO NOT** use standard Bootstrap or Material Design drop shadows. Keep shadows flat and minimal (`shadow-sm`).
 * **DO NOT** clutter the UI with icons. Use icons only when necessary (e.g., sidebar navigation, inside primary buttons like "Save", or in dropdown menus). Use Phosphor Icons, Lucide, or Heroicons for a clean line-art style.

@@ -25,9 +25,12 @@ import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
 import com.baobab.core.realtime.NoOpRealtimePublisher;
 import com.baobab.core.realtime.RealtimePublisher;
 import com.baobab.core.realtime.RealtimeService;
+import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
+import com.baobab.server.authoring.BaobabDocTypeAuthoringStore;
+import com.baobab.server.authoring.InMemoryBaobabDocTypeAuthoringStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -51,6 +54,16 @@ public class BaobabCoreConfiguration {
     @Bean
     public BResourceRegistry bResourceRegistry() {
         return new InMemoryBResourceRegistry();
+    }
+
+    @Bean
+    public BaobabExtractedSchemaMapper baobabExtractedSchemaMapper() {
+        return new BaobabExtractedSchemaMapper();
+    }
+
+    @Bean
+    public BaobabDocTypeAuthoringStore baobabDocTypeAuthoringStore() {
+        return new InMemoryBaobabDocTypeAuthoringStore();
     }
 
     @Bean
@@ -194,7 +207,8 @@ public class BaobabCoreConfiguration {
     @Bean
     public BaobabGeneratorService baobabGeneratorService(
             freemarker.template.Configuration freemarkerConfig,
-            BaobabMigrationService migrationService) {
-        return new BaobabGeneratorService(freemarkerConfig, migrationService);
+            BaobabMigrationService migrationService,
+            BResourceRegistry resourceRegistry) {
+        return new BaobabGeneratorService(freemarkerConfig, migrationService, resourceRegistry);
     }
 }

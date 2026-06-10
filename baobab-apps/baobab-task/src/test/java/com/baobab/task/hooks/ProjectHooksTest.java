@@ -3,6 +3,7 @@ package com.baobab.task.hooks;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -17,7 +18,6 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -31,8 +31,7 @@ class ProjectHooksTest {
     @Test
     void shouldQueueCommentWhenPrimaryTaskChanges() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
-        RealtimeService realtimeService = mock(RealtimeService.class);
-        ProjectHooks hooks = new ProjectHooks(realtimeService);
+        ProjectDocumentListener hooks = new ProjectDocumentListener();
         Project oldProject = new Project();
         oldProject.setTask("TSK-2026-00001");
         Project project = new Project();
@@ -40,20 +39,20 @@ class ProjectHooksTest {
         project.setTask("TSK-2026-00002");
 
         HookContext context = HookContext.fromTenantContext(project, oldProject, HookEvent.BEFORE_SAVE, Map.of());
-        hooks.validateDatesAndAnnotatePrimaryTask(project, context);
+        hooks.onBeforeSave(context);
 
         assertThat(project.getPendingRelatedDocuments()).hasSize(1);
+        assertThat(context.sharedState()).containsEntry("project.primaryTaskChanged", true);
     }
 
     @Test
     void shouldRejectInvalidProjectDates() {
-        RealtimeService realtimeService = mock(RealtimeService.class);
-        ProjectHooks hooks = new ProjectHooks(realtimeService);
+        ProjectDocumentListener hooks = new ProjectDocumentListener();
         Project project = new Project();
         project.setStartDate(LocalDate.of(2026, 6, 10));
         project.setEndDate(LocalDate.of(2026, 6, 1));
 
-        assertThatThrownBy(() -> hooks.validateDatesAndAnnotatePrimaryTask(project, HookContext.fromTenantContext(Map.of())))
+        assertThatThrownBy(() -> hooks.onBeforeSave(HookContext.fromTenantContext(project, null, HookEvent.BEFORE_SAVE, Map.of())))
                 .isInstanceOf(BaobabValidationException.class);
     }
 
@@ -69,8 +68,30 @@ class ProjectHooksTest {
 
         hooks.publishProjectActivity(project, HookContext.fromTenantContext(Map.of()));
 
-        verify(realtimeService).publishDocumentEvent(eq(project), eq("project.saved"), eq("Project updated"),
-                eq("Project Claims automation was saved."), eq("/desk/project/PRJ-001"),
-                argThat(payload -> "Active".equals(payload.get("status")) && payload.containsKey("task") && payload.get("task") == null));
+        verify(realtimeService).publish(argThat((RealtimeDispatchRequest request) -> request.document() == project
+                && "project.saved".equals(request.category())
+                && "Project updated".equals(request.title())
+                && "Project Claims automation was saved.".equals(request.message())
+                && "/desk/project/PRJ-001".equals(request.actionUrl())
+                && "Active".equals(request.payload().get("status"))
+                && !request.payload().containsKey("task")));
+    }
+
+    @Test
+    void shouldUseSharedStateAcrossProjectLifecyclePhases() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+        ProjectDocumentListener hooks = new ProjectDocumentListener();
+        Project oldProject = new Project();
+        oldProject.setStatus("Draft");
+        Project project = new Project();
+        project.setStatus("Active");
+        project.setProjectName("Treasury migration");
+
+        HookContext context = HookContext.fromTenantContext(project, oldProject, HookEvent.BEFORE_SAVE, Map.of());
+        hooks.onBeforeSave(context);
+        hooks.onAfterSave(context.forEvent(HookEvent.AFTER_SAVE));
+
+        assertThat(context.sharedState()).containsEntry("project.activatedNow", true);
+        assertThat(project.getPendingRelatedDocuments()).hasSize(1);
     }
 }

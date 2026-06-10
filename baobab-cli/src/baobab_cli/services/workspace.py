@@ -12,6 +12,7 @@ class Workspace:
     server_dir: Path
     maven_wrapper: Path
     state_dir: Path
+    backups_dir: Path
 
 
 def resolve_workspace() -> Workspace:
@@ -21,7 +22,9 @@ def resolve_workspace() -> Workspace:
     server_dir = root / "baobab-server"
     maven_wrapper = root / "mvnw.cmd"
     state_dir = root / ".baobab" / "state"
+    backups_dir = root / ".baobab" / "backups"
     state_dir.mkdir(parents=True, exist_ok=True)
+    backups_dir.mkdir(parents=True, exist_ok=True)
 
     if not apps_dir.exists() or not core_dir.exists() or not server_dir.exists():
         raise RuntimeError(f"{root} does not look like a Baobab workspace")
@@ -33,4 +36,5 @@ def resolve_workspace() -> Workspace:
         server_dir=server_dir,
         maven_wrapper=maven_wrapper,
         state_dir=state_dir,
+        backups_dir=backups_dir,
     )

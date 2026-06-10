@@ -11,9 +11,13 @@ from baobab_cli.services.workspace import Workspace
 class AppManifest:
     app_id: str
     app_name: str
+    app_label: str
     artifact_id: str
     version: str
     enabled: bool
+    package_name: str
+    description: str
+    notes: str
     manifest_path: Path
 
 
@@ -25,9 +29,13 @@ def discover_apps(workspace: Workspace) -> list[AppManifest]:
             AppManifest(
                 app_id=payload["app_id"],
                 app_name=payload["app_name"],
+                app_label=payload.get("app_label", payload["app_name"]),
                 artifact_id=payload["artifact_id"],
                 version=payload["version"],
                 enabled=bool(payload.get("enabled", False)),
+                package_name=payload.get("package_name", ""),
+                description=payload.get("description", ""),
+                notes=payload.get("notes", ""),
                 manifest_path=manifest_path,
             )
         )

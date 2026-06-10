@@ -1,0 +1,15 @@
+<section class="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+      {{ doctype() }} Filters
+    </span>
+
+    @for (column of columns(); track column.key) {
+      <button
+        type="button"
+        class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
+        {{ column.label }}
+      </button>
+    }
+  </div>
+</section>

@@ -1,0 +1,18 @@
+@if (mode() === 'builder') {
+  <vf-builder
+    [initialSchema]="document()"
+    [previewMetadata]="metadata()"
+    [detachedClientScript]="detachedClientScript()"
+    [useDetachedClientScript]="true"
+    (schemaChange)="emitSchema($event)"
+    (clientScriptChange)="emitClientScript($event)">
+  </vf-builder>
+} @else {
+  <vf-renderer
+    [document]="document()"
+    [initialData]="initialData() ?? {}"
+    [metadata]="metadata()"
+    [clientScript]="detachedClientScript()"
+    (formAction)="emitAction($event)">
+  </vf-renderer>
+}
