@@ -43,14 +43,16 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
         }
 
         boolean primaryTaskChanged = context.hasChanged("task")
-                && project.getTask() != null
-                && !project.getTask().isBlank();
+                && project.getTask() != null;
         context.sharedState().put("project.primaryTaskChanged", primaryTaskChanged);
 
         if (primaryTaskChanged) {
+            String taskReference = project.getTaskDoc() != null && project.getTaskDoc().getName() != null
+                    ? project.getTaskDoc().getName()
+                    : project.getTask().toString();
             project.addComment(
                     "Comment",
-                    "Primary task was set to " + project.getTask() + ".",
+                    "Primary task was set to " + taskReference + ".",
                     context.userId() == null ? "system" : context.userId());
         }
 

@@ -17,9 +17,9 @@
       "in_list_view": true
     },
     {
-      "field_id": "version-ref-name",
-      "fieldname": "ref_name",
-      "label": "Reference Name",
+      "field_id": "version-ref-id",
+      "fieldname": "ref_id",
+      "label": "Reference ID",
       "fieldtype": "data",
       "storage": "physical",
       "required": true,

@@ -57,7 +57,10 @@ class BaobabDBIntegrationTest {
                     owner VARCHAR(140),
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                     modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    created_by VARCHAR(140),
+                    modified_by VARCHAR(140),
                     docstatus INTEGER NOT NULL,
+                    version BIGINT NOT NULL,
                     customer VARCHAR(255) NOT NULL,
                     status VARCHAR(64) NOT NULL,
                     currency VARCHAR(10) NOT NULL,
@@ -222,7 +225,7 @@ class BaobabDBIntegrationTest {
                                 FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("comment-ref-doctype", "reference_doctype", "Reference DocType",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
-                        new BFieldDefinition("comment-ref-name", "reference_name", "Reference Name",
+                        new BFieldDefinition("comment-ref-id", "reference_id", "Reference Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("comment-author", "comment_by", "Comment By", BFieldType.DATA,
                                 FieldStorage.PHYSICAL, true, null, true, true),
@@ -244,7 +247,7 @@ class BaobabDBIntegrationTest {
                                 FieldStorage.PHYSICAL, true, null, false, false),
                         new BFieldDefinition("file-attached-to-doctype", "attached_to_doctype", "Attached To DocType",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
-                        new BFieldDefinition("file-attached-to-name", "attached_to_name", "Attached To Name",
+                        new BFieldDefinition("file-attached-to-id", "attached_to_id", "Attached To Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)));
         BResourceDefinition workflowDefinition = new BResourceDefinition(
                 "WorkflowAction",
@@ -256,7 +259,7 @@ class BaobabDBIntegrationTest {
                 List.of(
                         new BFieldDefinition("workflow-ref-doctype", "reference_doctype", "Reference DocType",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
-                        new BFieldDefinition("workflow-ref-name", "reference_name", "Reference Name",
+                        new BFieldDefinition("workflow-ref-id", "reference_id", "Reference Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("workflow-current-state", "current_state", "Current State",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, false, false),
@@ -281,10 +284,13 @@ class BaobabDBIntegrationTest {
                     owner VARCHAR(140),
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                     modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    created_by VARCHAR(140),
+                    modified_by VARCHAR(140),
                     docstatus INTEGER NOT NULL,
+                    version BIGINT NOT NULL,
                     comment_type VARCHAR(64) NOT NULL,
                     reference_doctype VARCHAR(140) NOT NULL,
-                    reference_name VARCHAR(140) NOT NULL,
+                    reference_id UUID NOT NULL,
                     comment_by VARCHAR(140) NOT NULL,
                     additional_data CLOB NOT NULL DEFAULT '{}'
                 )
@@ -298,12 +304,15 @@ class BaobabDBIntegrationTest {
                     owner VARCHAR(140),
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                     modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    created_by VARCHAR(140),
+                    modified_by VARCHAR(140),
                     docstatus INTEGER NOT NULL,
+                    version BIGINT NOT NULL,
                     file_name VARCHAR(255) NOT NULL,
                     file_url VARCHAR(255) NOT NULL,
                     is_private BOOLEAN NOT NULL,
                     attached_to_doctype VARCHAR(140) NOT NULL,
-                    attached_to_name VARCHAR(140) NOT NULL,
+                    attached_to_id UUID NOT NULL,
                     additional_data CLOB NOT NULL DEFAULT '{}'
                 )
                 """);
@@ -316,9 +325,12 @@ class BaobabDBIntegrationTest {
                     owner VARCHAR(140),
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                     modified_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    created_by VARCHAR(140),
+                    modified_by VARCHAR(140),
                     docstatus INTEGER NOT NULL,
+                    version BIGINT NOT NULL,
                     reference_doctype VARCHAR(140) NOT NULL,
-                    reference_name VARCHAR(140) NOT NULL,
+                    reference_id UUID NOT NULL,
                     current_state VARCHAR(140) NOT NULL,
                     next_state VARCHAR(140) NOT NULL,
                     action VARCHAR(140) NOT NULL,
@@ -350,10 +362,10 @@ class BaobabDBIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabComment", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabFile", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabWorkflowAction", Integer.class)).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject("SELECT reference_name FROM tabComment", String.class))
-                .isEqualTo("SINV-2026-00009");
-        assertThat(jdbcTemplate.queryForObject("SELECT attached_to_name FROM tabFile", String.class))
-                .isEqualTo("SINV-2026-00009");
+        assertThat(jdbcTemplate.queryForObject("SELECT reference_id FROM tabComment", UUID.class))
+                .isEqualTo(invoice.getId());
+        assertThat(jdbcTemplate.queryForObject("SELECT attached_to_id FROM tabFile", UUID.class))
+                .isEqualTo(invoice.getId());
         assertThat(jdbcTemplate.queryForObject("SELECT reference_doctype FROM tabWorkflowAction", String.class))
                 .isEqualTo("SalesInvoice");
     }
@@ -361,9 +373,9 @@ class BaobabDBIntegrationTest {
     private void seedSalesInvoice(String tenantId, String name, String customer, String status) {
         jdbcTemplate.update("""
                 INSERT INTO tabSalesInvoice (
-                    id, name, tenant_id, owner, created_at, modified_at, docstatus,
+                    id, name, tenant_id, owner, created_at, modified_at, created_by, modified_by, docstatus, version,
                     customer, status, currency, total_amount, additional_data
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 name,
@@ -371,7 +383,10 @@ class BaobabDBIntegrationTest {
                 "seed",
                 Instant.parse("2026-05-27T10:15:30Z"),
                 Instant.parse("2026-05-27T10:15:30Z"),
+                "seed",
+                "seed",
                 0,
+                0L,
                 customer,
                 status,
                 "USD",

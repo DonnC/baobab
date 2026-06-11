@@ -80,7 +80,7 @@ public abstract class BaobabDocument implements Document {
                 BaobabConstants.Resources.COMMENT,
                 comment,
                 BaobabConstants.CommentFields.REFERENCE_DOCTYPE,
-                BaobabConstants.CommentFields.REFERENCE_NAME);
+                BaobabConstants.CommentFields.REFERENCE_ID);
         return (D) this;
     }
 
@@ -96,7 +96,7 @@ public abstract class BaobabDocument implements Document {
                 BaobabConstants.Resources.FILE,
                 file,
                 BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE,
-                BaobabConstants.FileFields.ATTACHED_TO_NAME);
+                BaobabConstants.FileFields.ATTACHED_TO_ID);
         return (D) this;
     }
 
@@ -117,7 +117,7 @@ public abstract class BaobabDocument implements Document {
                 BaobabConstants.Resources.WORKFLOW_ACTION,
                 workflowAction,
                 BaobabConstants.WorkflowActionFields.REFERENCE_DOCTYPE,
-                BaobabConstants.WorkflowActionFields.REFERENCE_NAME);
+                BaobabConstants.WorkflowActionFields.REFERENCE_ID);
         return (D) this;
     }
 
@@ -125,12 +125,12 @@ public abstract class BaobabDocument implements Document {
             String resourceName,
             BaobabDocument relatedDocument,
             String parentDoctypeField,
-            String parentNameField) {
+            String parentIdField) {
         pendingRelatedDocuments.add(new PendingRelatedDocument(
                 resourceName,
                 relatedDocument,
                 parentDoctypeField,
-                parentNameField));
+                parentIdField));
     }
 
     @JsonIgnore

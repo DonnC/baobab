@@ -90,7 +90,7 @@ public class AuditTrailService {
             versionDocument.setModifiedAt(doc.getModifiedAt() != null ? doc.getModifiedAt() : Instant.now());
             versionDocument.setDocstatus(0);
             versionDocument.getData().put(BaobabConstants.VersionFields.REFERENCE_DOCTYPE, documentType);
-            versionDocument.getData().put(BaobabConstants.VersionFields.REFERENCE_NAME, doc.getName());
+            versionDocument.getData().put(BaobabConstants.VersionFields.REFERENCE_ID, doc.getId());
             versionDocument.getData().put(BaobabConstants.VersionFields.CHANGED_BY, ctx.userId());
             versionDocument.getData().put(BaobabConstants.VersionFields.CHANGES, changes);
 

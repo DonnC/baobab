@@ -28,7 +28,8 @@ public class TaskService extends DocumentService<Task> {
     public Task createPrimaryTask(Project project, String actor) {
         Task task = new Task();
         task.setSubject(project.getProjectName() + " kickoff and delivery plan");
-        task.setProject(project.getName());
+        task.setProject(project.getId());
+        task.setProjectDoc(project);
         task.setStatus("Open");
         task.setPriority("High");
         task.setDescription("Coordinate kickoff, milestones, and execution for " + project.getProjectName() + ".");

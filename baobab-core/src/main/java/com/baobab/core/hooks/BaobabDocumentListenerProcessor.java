@@ -4,6 +4,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.core.ResolvableType;
 import org.springframework.stereotype.Component;
@@ -17,14 +18,17 @@ import java.lang.reflect.Method;
 @Component
 public class BaobabDocumentListenerProcessor implements BeanPostProcessor {
 
-    private final HookManager hookManager;
+    private final ObjectProvider<HookManager> hookManagerProvider;
 
-    public BaobabDocumentListenerProcessor(HookManager hookManager) {
-        this.hookManager = hookManager;
+    public BaobabDocumentListenerProcessor(ObjectProvider<HookManager> hookManagerProvider) {
+        this.hookManagerProvider = hookManagerProvider;
     }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
+        if (bean instanceof HookManager) {
+            return bean;
+        }
         if (!(bean instanceof BaobabDocumentListener<?> listener)) {
             return bean;
         }
@@ -32,17 +36,18 @@ public class BaobabDocumentListenerProcessor implements BeanPostProcessor {
         Class<?> targetClass = AopUtils.getTargetClass(bean);
         String documentType = resolveDocumentType(targetClass);
         int order = listener.order();
+        HookManager hookManager = hookManagerProvider.getObject();
 
         registerIfOverridden(targetClass, documentType, order, HookEvent.BEFORE_VALIDATE, "onBeforeValidate",
-                listener::onBeforeValidate);
+                listener::onBeforeValidate, hookManager);
         registerIfOverridden(targetClass, documentType, order, HookEvent.BEFORE_SAVE, "onBeforeSave",
-                listener::onBeforeSave);
+                listener::onBeforeSave, hookManager);
         registerIfOverridden(targetClass, documentType, order, HookEvent.AFTER_SAVE, "onAfterSave",
-                listener::onAfterSave);
+                listener::onAfterSave, hookManager);
         registerIfOverridden(targetClass, documentType, order, HookEvent.BEFORE_DELETE, "onBeforeDelete",
-                listener::onBeforeDelete);
+                listener::onBeforeDelete, hookManager);
         registerIfOverridden(targetClass, documentType, order, HookEvent.AFTER_DELETE, "onAfterDelete",
-                listener::onAfterDelete);
+                listener::onAfterDelete, hookManager);
         return bean;
     }
 
@@ -52,7 +57,8 @@ public class BaobabDocumentListenerProcessor implements BeanPostProcessor {
             int order,
             HookEvent event,
             String methodName,
-            ListenerInvocation invocation) {
+            ListenerInvocation invocation,
+            HookManager hookManager) {
         if (!overridesMethod(targetClass, methodName)) {
             return;
         }

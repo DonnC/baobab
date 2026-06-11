@@ -86,7 +86,8 @@ public class BaobabDB {
 
     public PreparedInsertStatement prepareInsert(BResourceDefinition definition, BaobabDocument resource) {
         List<String> columns = new ArrayList<>(List.of(
-                "id", "name", "tenant_id", "owner", "created_at", "modified_at", "docstatus"));
+                "id", "name", "tenant_id", "owner", "created_at", "modified_at",
+                "created_by", "modified_by", "docstatus", "version"));
         List<Object> parameters = new ArrayList<>();
         parameters.add(resource.getId());
         parameters.add(resource.getName());
@@ -94,13 +95,16 @@ public class BaobabDB {
         parameters.add(resource.getOwner());
         parameters.add(resource.getCreatedAt());
         parameters.add(resource.getModifiedAt());
+        parameters.add(resource.getCreatedBy());
+        parameters.add(resource.getModifiedBy());
         parameters.add(resource.getDocstatus());
+        parameters.add(resource.getVersion());
 
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
         // System relation fields
         String[] sysFields = {
-                BaobabConstants.RelationFields.PARENT,
+                BaobabConstants.RelationFields.PARENT_ID,
                 BaobabConstants.RelationFields.PARENTTYPE,
                 BaobabConstants.RelationFields.PARENTFIELD,
                 BaobabConstants.RelationFields.IDX };
@@ -262,13 +266,13 @@ public class BaobabDB {
                     continue;
                 BResourceDefinition childDef = metadata().getRequired(childResourceType);
                 String childSql = "SELECT * FROM " + childDef.tableName()
-                        + " WHERE parent = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
+                        + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
                 try {
                     Class<BaobabDocument> childClass = (Class<BaobabDocument>) Class
                             .forName(pkg + "." + childResourceType);
                     BaobabRowMapper<BaobabDocument> childMapper = new BaobabRowMapper<>(childClass, objectMapper, metrics);
-                    List<BaobabDocument> children = jdbcTemplate.query(childSql, childMapper, doc.getName(),
+                    List<BaobabDocument> children = jdbcTemplate.query(childSql, childMapper, doc.getId(),
                             definition.resourceName(), fieldDef.fieldname());
 
                     org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
@@ -283,24 +287,28 @@ public class BaobabDB {
                     throw new BaobabPersistenceException("Failed to hydrate table field " + fetch.field(), e);
                 }
             } else {
-                String linkId = (String) doc.getAdditionalData().get(fetch.field());
-                if (linkId == null) {
+                Object linkValue = doc.getAdditionalData().get(fetch.field());
+                if (linkValue == null) {
                     org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
                     String propertyName = toCamelCase(fetch.field());
                     if (wrapper.isReadableProperty(propertyName)) {
-                        Object val = wrapper.getPropertyValue(propertyName);
-                        if (val != null)
-                            linkId = val.toString();
+                        linkValue = wrapper.getPropertyValue(propertyName);
                     }
                 }
 
-                if (linkId != null && fieldDef.options() != null) {
+                if (linkValue != null && fieldDef.options() != null) {
                     try {
                         String linkedResourceType = fieldDef.options();
                         Class<BaobabDocument> linkedClass = (Class<BaobabDocument>) Class
                                 .forName(pkg + "." + linkedResourceType);
-                        BaobabDocument linkedDoc = get(linkedClass, linkId);
+                        BaobabDocument linkedDoc = null;
+                        UUID linkId = readUuid(linkValue);
+                        if (linkId != null) {
+                            linkedDoc = getById(linkedClass, linkId);
+                        } else {
+                            linkedDoc = get(linkedClass, linkValue.toString());
+                        }
 
                         org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                                 .forBeanPropertyAccess(doc);
@@ -454,16 +462,22 @@ public class BaobabDB {
         List<String> assignments = new ArrayList<>();
         assignments.add("owner = ?");
         assignments.add("modified_at = ?");
+        assignments.add("created_by = ?");
+        assignments.add("modified_by = ?");
         assignments.add("docstatus = ?");
+        assignments.add("version = ?");
         List<Object> parameters = new ArrayList<>();
         parameters.add(resource.getOwner());
         parameters.add(resource.getModifiedAt());
+        parameters.add(resource.getCreatedBy());
+        parameters.add(resource.getModifiedBy());
         parameters.add(resource.getDocstatus());
+        parameters.add(resource.getVersion());
 
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
         String[] sysFields = {
-                BaobabConstants.RelationFields.PARENT,
+                BaobabConstants.RelationFields.PARENT_ID,
                 BaobabConstants.RelationFields.PARENTTYPE,
                 BaobabConstants.RelationFields.PARENTFIELD,
                 BaobabConstants.RelationFields.IDX };
@@ -483,13 +497,13 @@ public class BaobabDB {
         }
         assignments.add("additional_data = ?");
         parameters.add(writeJson(jsonbPayload));
-        parameters.add(resource.getName());
+        parameters.add(resource.getId());
 
         StringBuilder sql = new StringBuilder("UPDATE ")
                 .append(definition.tableName())
                 .append(" SET ")
                 .append(String.join(", ", assignments))
-                .append(" WHERE name = ?");
+                .append(" WHERE id = ?");
 
         if (definition.tenantScoped()) {
             sql.append(" AND tenant_id = ?");
@@ -518,19 +532,22 @@ public class BaobabDB {
                     incomingChildren = (List<BaobabDocument>) resource.getAdditionalData().get(field.fieldname());
                 }
                 if (incomingChildren != null) {
-                    String idSql = "SELECT name FROM " + childDef.tableName()
-                            + " WHERE parent = ? AND parenttype = ? AND parentfield = ?";
-                    List<String> existingNames = jdbcTemplate.queryForList(idSql, String.class, resource.getName(),
+                    String idSql = "SELECT id FROM " + childDef.tableName()
+                            + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ?";
+                    List<UUID> existingIds = jdbcTemplate.query(
+                            idSql,
+                            (resultSet, rowNum) -> readUuid(resultSet.getObject("id")),
+                            resource.getId(),
                             definition.resourceName(), field.fieldname());
 
                     List<BaobabDocument> toInsert = new ArrayList<>();
                     List<BaobabDocument> toUpdate = new ArrayList<>();
-                    List<String> toDelete = new ArrayList<>(existingNames);
+                    List<UUID> toDelete = new ArrayList<>(existingIds);
                     statementCount++;
 
                     for (int i = 0; i < incomingChildren.size(); i++) {
                         BaobabDocument child = incomingChildren.get(i);
-                        child.getAdditionalData().put(BaobabConstants.RelationFields.PARENT, resource.getName());
+                        child.getAdditionalData().put(BaobabConstants.RelationFields.PARENT_ID, resource.getId());
                         child.getAdditionalData().put(BaobabConstants.RelationFields.PARENTTYPE, definition.resourceName());
                         child.getAdditionalData().put(BaobabConstants.RelationFields.PARENTFIELD, field.fieldname());
                         child.getAdditionalData().put(BaobabConstants.RelationFields.IDX, i + 1); // 1-based UI ordering
@@ -544,15 +561,23 @@ public class BaobabDB {
                         // Set tenantId safely, usually managed upstream but essential here
                         if (child.getTenantId() == null)
                             child.setTenantId(resource.getTenantId());
-                        if (child.getName() == null && child.getId() == null) {
-                            // We need ID handling! The DocumentService handles this normally.
-                            // We will cheat slightly and assign UUID and default Name if missing.
+                        if (child.getId() == null) {
                             child.setId(UUID.randomUUID());
-                            child.setName(UUID.randomUUID().toString().substring(0, 8));
+                        }
+                        if (child.getName() == null || child.getName().isBlank()) {
+                            child.setName(child.getId().toString());
+                        }
+                        if (child.getCreatedBy() == null || child.getCreatedBy().isBlank()) {
+                            child.setCreatedBy(resource.getCreatedBy());
+                        }
+                        if (child.getModifiedBy() == null || child.getModifiedBy().isBlank()) {
+                            child.setModifiedBy(resource.getModifiedBy());
+                        }
+                        if (!existingIds.contains(child.getId())) {
                             toInsert.add(child);
                         } else {
                             toUpdate.add(child);
-                            toDelete.remove(child.getName());
+                            toDelete.remove(child.getId());
                         }
                     }
 
@@ -568,10 +593,10 @@ public class BaobabDB {
         return statementCount;
     }
 
-    private int executeBatchDelete(BResourceDefinition def, List<String> names) {
-        String placeholders = String.join(", ", java.util.Collections.nCopies(names.size(), "?"));
-        jdbcTemplate.update("DELETE FROM " + def.tableName() + " WHERE name IN (" + placeholders + ")",
-                names.toArray());
+    private int executeBatchDelete(BResourceDefinition def, List<UUID> ids) {
+        String placeholders = String.join(", ", java.util.Collections.nCopies(ids.size(), "?"));
+        jdbcTemplate.update("DELETE FROM " + def.tableName() + " WHERE id IN (" + placeholders + ")",
+                ids.toArray());
         return 1;
     }
 
@@ -624,7 +649,18 @@ public class BaobabDB {
         List<String> assignments = new ArrayList<>();
         assignments.add("owner = ?");
         assignments.add("modified_at = ?");
+        assignments.add("created_by = ?");
+        assignments.add("modified_by = ?");
         assignments.add("docstatus = ?");
+        assignments.add("version = ?");
+        String[] sysFields = {
+                BaobabConstants.RelationFields.PARENT_ID,
+                BaobabConstants.RelationFields.PARENTTYPE,
+                BaobabConstants.RelationFields.PARENTFIELD,
+                BaobabConstants.RelationFields.IDX };
+        for (String sysField : sysFields) {
+            assignments.add(sysField + " = ?");
+        }
         for (BFieldDefinition field : def.fields()) {
             if (isColumnBackedField(field)) {
                 assignments.add(field.fieldname() + " = ?");
@@ -632,15 +668,21 @@ public class BaobabDB {
         }
         assignments.add("additional_data = ?");
         String sql = "UPDATE " + def.tableName() + " SET " + String.join(", ", assignments)
-                + " WHERE name = ?" + (def.tenantScoped() ? " AND tenant_id = ?" : "");
+                + " WHERE id = ?" + (def.tenantScoped() ? " AND tenant_id = ?" : "");
 
         jdbcTemplate.batchUpdate(sql, docs, docs.size(), (preparedStatement, doc) -> {
             int index = 1;
             preparedStatement.setObject(index++, doc.getOwner());
             preparedStatement.setObject(index++, doc.getModifiedAt());
+            preparedStatement.setObject(index++, doc.getCreatedBy());
+            preparedStatement.setObject(index++, doc.getModifiedBy());
             preparedStatement.setObject(index++, doc.getDocstatus());
+            preparedStatement.setObject(index++, doc.getVersion());
 
             Map<String, Object> jsonbPayload = new LinkedHashMap<>(doc.getAdditionalData());
+            for (String sysField : sysFields) {
+                preparedStatement.setObject(index++, jsonbPayload.remove(sysField));
+            }
             for (BFieldDefinition field : def.fields()) {
                 if (isColumnBackedField(field)) {
                     preparedStatement.setObject(index++, readFieldValue(doc, field));
@@ -648,7 +690,7 @@ public class BaobabDB {
                 }
             }
             preparedStatement.setObject(index++, writeJson(jsonbPayload));
-            preparedStatement.setObject(index++, doc.getName());
+            preparedStatement.setObject(index++, doc.getId());
             if (def.tenantScoped()) {
                 preparedStatement.setObject(index, TenantContext.requireTenantId());
             }
@@ -679,7 +721,13 @@ public class BaobabDB {
         resource.setOwner(resultSet.getString("owner"));
         resource.setCreatedAt(readInstant(resultSet.getObject("created_at")));
         resource.setModifiedAt(readInstant(resultSet.getObject("modified_at")));
+        resource.setCreatedBy(resultSet.getString("created_by"));
+        resource.setModifiedBy(resultSet.getString("modified_by"));
         resource.setDocstatus((Integer) resultSet.getObject("docstatus"));
+        Object versionValue = resultSet.getObject("version");
+        if (versionValue != null) {
+            resource.setVersion(((Number) versionValue).longValue());
+        }
 
         Map<String, Object> additionalData = new LinkedHashMap<>();
         for (BFieldDefinition field : definition.fields()) {
@@ -700,7 +748,11 @@ public class BaobabDB {
         projection.put("owner", resultSet.getString("owner"));
         projection.put("created_at", readInstant(resultSet.getObject("created_at")));
         projection.put("modified_at", readInstant(resultSet.getObject("modified_at")));
+        projection.put("created_by", resultSet.getString("created_by"));
+        projection.put("modified_by", resultSet.getString("modified_by"));
         projection.put("docstatus", resultSet.getObject("docstatus"));
+        Object versionValue = resultSet.getObject("version");
+        projection.put("version", versionValue == null ? null : ((Number) versionValue).longValue());
         for (BFieldDefinition field : definition.fields()) {
             if (isColumnBackedField(field)) {
                 projection.put(field.fieldname(), resultSet.getObject(field.fieldname()));
@@ -923,8 +975,7 @@ public class BaobabDB {
 
     private boolean isColumnBackedField(BFieldDefinition field) {
         return field.storage() == FieldStorage.PHYSICAL
-                || field.storage() == FieldStorage.SYSTEM
-                || field.fieldtype() == BFieldType.LINK;
+                || field.storage() == FieldStorage.SYSTEM;
     }
 
     private boolean isJsonbBackedField(BFieldDefinition field) {
@@ -953,7 +1004,7 @@ public class BaobabDB {
             child.setDocstatus(child.getDocstatus() != null ? child.getDocstatus() : 0);
 
             child.getData().put(related.parentDoctypeField(), definition.resourceName());
-            child.getData().put(related.parentNameField(), parent.getName());
+            child.getData().put(related.parentIdField(), parent.getId());
 
             save(childDefinition, child, SaveOptions.appendOnlyInsert());
             statementCount++;

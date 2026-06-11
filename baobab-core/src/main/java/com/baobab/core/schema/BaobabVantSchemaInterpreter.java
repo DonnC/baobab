@@ -70,7 +70,8 @@ public class BaobabVantSchemaInterpreter {
 
     private String mapJavaType(String vantFieldType) {
         return switch (vantFieldType) {
-            case "Data", "Text", "Text Editor", "Select", "Link", "Password", "Attach", "Signature", "Time" -> "String";
+            case "Data", "Text", "Text Editor", "Select", "Password", "Attach", "Signature", "Time" -> "String";
+            case "Link" -> "UUID";
             case "Int" -> "Integer";
             case "Float" -> "BigDecimal";
             case "Date" -> "LocalDate";

@@ -3,6 +3,8 @@ spring:
     name: baobab-server
   main:
     banner-mode: "off"
+  liquibase:
+    enabled: false
   jackson:
     default-property-inclusion: non_null
 
@@ -18,4 +20,10 @@ management:
 baobab:
   bootstrap:
     metadata-pattern: "classpath*:/baobab/metadata/*.bresource.json"
-
+    schema-sync-enabled: true
+    workspace: ".baobab/runtime-schema"
+  datasource:
+    url: "jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
+    driverClassName: "org.h2.Driver"
+    username: "sa"
+    password: ""

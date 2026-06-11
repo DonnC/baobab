@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class ProjectService extends DocumentService<Project> {
@@ -31,9 +32,9 @@ public class ProjectService extends DocumentService<Project> {
 
     public Project activate(Project project, String actor) {
         project.setStatus("Active");
-        if (project.getTask() == null || project.getTask().isBlank()) {
+        if (project.getTask() == null) {
             Task kickoffTask = taskService.createPrimaryTask(project, actor);
-            project.setTask(kickoffTask.getName());
+            project.setTask(kickoffTask.getId());
             project.setTaskDoc(kickoffTask);
             project.addComment(
                     "Comment",
@@ -53,7 +54,20 @@ public class ProjectService extends DocumentService<Project> {
     }
 
     public Optional<Project> getProjectWorkspace(String key) {
-        Project hydrated = baobabDB.get(Project.class, key, Fetch.link("task"));
+        Project hydrated = parseUuid(key)
+                .map(uuid -> baobabDB.getById(Project.class, uuid, Fetch.link("task")))
+                .orElseGet(() -> baobabDB.get(Project.class, key, Fetch.link("task")));
         return Optional.ofNullable(hydrated);
+    }
+
+    private Optional<UUID> parseUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(value));
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
+        }
     }
 }

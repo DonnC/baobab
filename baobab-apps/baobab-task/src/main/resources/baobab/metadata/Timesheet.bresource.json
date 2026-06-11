@@ -24,7 +24,8 @@
             "storage": "physical",
             "required": true,
             "indexed": true,
-            "in_list_view": true
+            "in_list_view": true,
+            "options": "Project"
         },
         {
             "field_id": "timesheet-task",
@@ -34,7 +35,8 @@
             "storage": "physical",
             "required": false,
             "indexed": true,
-            "in_list_view": true
+            "in_list_view": true,
+            "options": "Task"
         },
         {
             "field_id": "timesheet-hours",

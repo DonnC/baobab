@@ -7,6 +7,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -17,7 +18,7 @@ public abstract class _Project extends BaobabDocument {
     private String status;
     private LocalDate startDate;
     private LocalDate endDate;
-    private String task;
+    private UUID task;
     private Task taskDoc;
 
     public String getDescription() {

@@ -66,7 +66,7 @@ class AuditTrailServiceTest {
                 List.of(
                         new BFieldDefinition("version-ref-doctype", "ref_doctype", "Reference DocType",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
-                        new BFieldDefinition("version-ref-name", "ref_name", "Reference Name",
+                        new BFieldDefinition("version-ref-id", "ref_id", "Reference Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("version-changed-by", "changed_by", "Changed By",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
@@ -79,12 +79,15 @@ class AuditTrailServiceTest {
         new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
 
         GenericDocument oldDoc = new GenericDocument();
+        UUID documentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        oldDoc.setId(documentId);
         oldDoc.setName("SINV-0001");
         oldDoc.setTenantId("tenant-a");
         oldDoc.getData().put("customer", "Acme");
         oldDoc.getData().put("remarks", "old");
 
         GenericDocument newDoc = new GenericDocument();
+        newDoc.setId(documentId);
         newDoc.setName("SINV-0001");
         newDoc.setTenantId("tenant-a");
         newDoc.getData().put("customer", "Globex");
@@ -107,7 +110,7 @@ class AuditTrailServiceTest {
         assertThat(versionDocument.getTenantId()).isEqualTo("tenant-a");
         assertThat(versionDocument.getData())
                 .containsEntry("ref_doctype", "SalesInvoice")
-                .containsEntry("ref_name", "SINV-0001")
+                .containsEntry("ref_id", documentId)
                 .containsEntry("changed_by", "alice");
         assertThat(versionDocument.getData().get("changes"))
                 .isEqualTo(Map.of(

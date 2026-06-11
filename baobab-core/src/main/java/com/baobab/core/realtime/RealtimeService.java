@@ -4,6 +4,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,9 +12,15 @@ import java.util.Map;
 public class RealtimeService {
 
     private final RealtimePublisher realtimePublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public RealtimeService(RealtimePublisher realtimePublisher) {
+        this(realtimePublisher, null);
+    }
+
+    public RealtimeService(RealtimePublisher realtimePublisher, ApplicationEventPublisher applicationEventPublisher) {
         this.realtimePublisher = realtimePublisher;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     public void publish(RealtimeDispatchRequest request) {
@@ -35,16 +42,19 @@ public class RealtimeService {
     }
 
     private void publishUser(RealtimeDispatchRequest request) {
+        String destination = defaultUserDestination(request.destination());
+        RealtimeMessage message = RealtimeMessage.builder()
+                .category(defaultCategory(request.category()))
+                .title(request.title())
+                .message(request.message())
+                .actionUrl(request.actionUrl())
+                .payload(request.payload())
+                .build();
         realtimePublisher.publishToUser(
                 request.userId(),
-                defaultUserDestination(request.destination()),
-                RealtimeMessage.builder()
-                        .category(defaultCategory(request.category()))
-                        .title(request.title())
-                        .message(request.message())
-                        .actionUrl(request.actionUrl())
-                        .payload(request.payload())
-                        .build());
+                destination,
+                message);
+        publishLocalEvent(request, message, RealtimeAudience.USER, destination, request.userId());
     }
 
     private void publishTenant(RealtimeDispatchRequest request) {
@@ -53,18 +63,21 @@ public class RealtimeService {
             return;
         }
         BaobabDocument document = request.document();
+        String destination = defaultTenantDestination(request.destination(), document);
+        RealtimeMessage message = RealtimeMessage.builder()
+                .category(request.category())
+                .title(request.title())
+                .message(request.message())
+                .actionUrl(request.actionUrl())
+                .documentType(documentType(document))
+                .documentName(document == null ? null : document.getName())
+                .payload(mergedPayload(document, request.payload()))
+                .build();
         realtimePublisher.publishToTenant(
                 tenantId,
-                defaultTenantDestination(request.destination(), document),
-                RealtimeMessage.builder()
-                        .category(request.category())
-                        .title(request.title())
-                        .message(request.message())
-                        .actionUrl(request.actionUrl())
-                        .documentType(documentType(document))
-                        .documentName(document == null ? null : document.getName())
-                        .payload(mergedPayload(document, request.payload()))
-                        .build());
+                destination,
+                message);
+        publishLocalEvent(request, message, RealtimeAudience.TENANT, destination, tenantId);
     }
 
     private String resolveTenantId(RealtimeDispatchRequest request) {
@@ -122,5 +135,18 @@ public class RealtimeService {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private void publishLocalEvent(
+            RealtimeDispatchRequest request,
+            RealtimeMessage message,
+            RealtimeAudience audience,
+            String destination,
+            String targetId) {
+        if (applicationEventPublisher == null) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(
+                new BaobabRealtimePublishedEvent(request, message, audience, destination, targetId));
     }
 }

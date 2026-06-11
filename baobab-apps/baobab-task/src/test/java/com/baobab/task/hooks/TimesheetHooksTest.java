@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -42,13 +43,15 @@ class TimesheetHooksTest {
     void shouldThrowExceptionWhenTimesheetDateIsBeforeProjectStart() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         Project project = new Project();
+        UUID projectId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        project.setId(projectId);
         project.setName("P01");
         project.setStartDate(LocalDate.of(2026, 5, 1));
         project.setEndDate(LocalDate.of(2026, 5, 31));
-        when(projectService.getDocument("Project", "P01")).thenReturn(Optional.of(project));
+        when(projectService.getDocument("Project", projectId.toString())).thenReturn(Optional.of(project));
 
         Timesheet timesheet = new Timesheet();
-        timesheet.setProject("P01");
+        timesheet.setProject(projectId);
         timesheet.setLogDate(LocalDate.of(2026, 4, 15));
 
         HookContext context = HookContext.fromTenantContext(timesheet, null, HookEvent.BEFORE_SAVE, Map.of());
@@ -61,13 +64,15 @@ class TimesheetHooksTest {
     void shouldThrowExceptionWhenTimesheetDateIsAfterProjectEnd() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         Project project = new Project();
+        UUID projectId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        project.setId(projectId);
         project.setName("P01");
         project.setStartDate(LocalDate.of(2026, 5, 1));
         project.setEndDate(LocalDate.of(2026, 5, 31));
-        when(projectService.getDocument("Project", "P01")).thenReturn(Optional.of(project));
+        when(projectService.getDocument("Project", projectId.toString())).thenReturn(Optional.of(project));
 
         Timesheet timesheet = new Timesheet();
-        timesheet.setProject("P01");
+        timesheet.setProject(projectId);
         timesheet.setLogDate(LocalDate.of(2026, 6, 1));
 
         HookContext context = HookContext.fromTenantContext(timesheet, null, HookEvent.BEFORE_SAVE, Map.of());
@@ -80,18 +85,20 @@ class TimesheetHooksTest {
     void shouldPassWhenTimesheetDateIsWithinProjectDates() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         Project project = new Project();
+        UUID projectId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        project.setId(projectId);
         project.setName("P01");
         project.setStartDate(LocalDate.of(2026, 5, 1));
         project.setEndDate(LocalDate.of(2026, 5, 31));
-        when(projectService.getDocument("Project", "P01")).thenReturn(Optional.of(project));
+        when(projectService.getDocument("Project", projectId.toString())).thenReturn(Optional.of(project));
 
         Timesheet timesheet = new Timesheet();
-        timesheet.setProject("P01");
+        timesheet.setProject(projectId);
         timesheet.setLogDate(LocalDate.of(2026, 5, 15));
 
         HookContext context = HookContext.fromTenantContext(timesheet, null, HookEvent.BEFORE_SAVE, Map.of());
         hooks.validateLoggedDateAgainstProjectWindow(timesheet, context);
 
-        assertThat(context.sharedState()).containsEntry("timesheet.projectChecked", "P01");
+        assertThat(context.sharedState()).containsEntry("timesheet.projectChecked", projectId);
     }
 }

@@ -112,7 +112,7 @@ public class BaobabListQueryPlanner {
         if (relationField.fieldtype() == BFieldType.LINK) {
             sql.append(" AND EXISTS (SELECT 1 FROM ")
                     .append(relatedDefinition.tableName())
-                    .append(" rel WHERE rel.name = ")
+                    .append(" rel WHERE rel.id = ")
                     .append(definition.tableName())
                     .append(".")
                     .append(relationField.fieldname());
@@ -125,9 +125,9 @@ public class BaobabListQueryPlanner {
         if (relationField.fieldtype() == BFieldType.TABLE) {
             sql.append(" AND EXISTS (SELECT 1 FROM ")
                     .append(relatedDefinition.tableName())
-                    .append(" child WHERE child.parent = ")
+                    .append(" child WHERE child.parent_id = ")
                     .append(definition.tableName())
-                    .append(".name AND child.parentfield = ?");
+                    .append(".id AND child.parentfield = ?");
             parameters.add(relationField.fieldname());
             if (relatedDefinition.tenantScoped()) {
                 sql.append(" AND child.tenant_id = ?");

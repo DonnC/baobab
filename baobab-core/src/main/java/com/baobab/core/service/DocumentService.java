@@ -728,7 +728,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     related.resourceName(),
                     related.document(),
                     related.parentDoctypeField(),
-                    related.parentNameField()));
+                    related.parentIdField()));
             return target;
         } catch (ReflectiveOperationException exception) {
             throw new BaobabConfigurationException(

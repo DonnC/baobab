@@ -10,6 +10,7 @@ import com.baobab.task.service.ProjectService;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Component
 public class TimesheetHooks {
@@ -22,14 +23,14 @@ public class TimesheetHooks {
 
     @BaobabHook(resource = "Timesheet", event = HookEvent.BEFORE_SAVE)
     public void validateLoggedDateAgainstProjectWindow(Timesheet timesheet, HookContext context) {
-        String projectId = timesheet.getProject();
+        UUID projectId = timesheet.getProject();
         LocalDate logDate = timesheet.getLogDate();
 
-        if (projectId == null || projectId.isBlank() || logDate == null) {
+        if (projectId == null || logDate == null) {
             return;
         }
 
-        Project project = projectService.getDocument("Project", projectId).orElse(null);
+        Project project = projectService.getDocument("Project", projectId.toString()).orElse(null);
         if (project == null) {
             return;
         }
@@ -47,6 +48,6 @@ public class TimesheetHooks {
                     "Timesheet date cannot be after Project end date (" + endDate + ")");
         }
 
-        context.sharedState().put("timesheet.projectChecked", project.getName());
+        context.sharedState().put("timesheet.projectChecked", project.getId());
     }
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -33,12 +34,15 @@ class TaskProjectServiceTest {
             }
         };
         Project project = new Project();
+        UUID projectId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        project.setId(projectId);
         project.setName("PRJ-2026-001");
         project.setProjectName("Core banking rollout");
 
         Task task = service.createPrimaryTask(project, "alice");
 
-        assertThat(task.getProject()).isEqualTo("PRJ-2026-001");
+        assertThat(task.getProject()).isEqualTo(projectId);
+        assertThat(task.getProjectDoc()).isSameAs(project);
         assertThat(task.getSubTaskItems()).hasSize(2);
         assertThat(task.getPendingRelatedDocuments()).hasSize(1);
         verify(realtimeService, never()).publish(any(RealtimeDispatchRequest.class));
@@ -54,10 +58,11 @@ class TaskProjectServiceTest {
             }
         };
         Task task = new Task();
+        UUID projectId = UUID.fromString("22222222-2222-2222-2222-222222222222");
         task.setResourceType("Task");
         task.setName("TSK-002");
         task.setSubject("Review chargeback file");
-        task.setProject("PRJ-2026-001");
+        task.setProject(projectId);
 
         Task completed = service.complete(task, "s3://ops/chargebacks/evidence.txt");
 
@@ -68,13 +73,15 @@ class TaskProjectServiceTest {
                 && "Task completed".equals(request.title())
                 && "Task Review chargeback file was completed.".equals(request.message())
                 && "/desk/task/TSK-002".equals(request.actionUrl())
-                && "PRJ-2026-001".equals(request.payload().get("project"))
+                && projectId.equals(request.payload().get("project"))
                 && "Done".equals(request.payload().get("status"))));
     }
 
     @Test
     void shouldActivateProjectAndLinkPrimaryTask() {
         Task kickoffTask = new Task();
+        UUID taskId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        kickoffTask.setId(taskId);
         kickoffTask.setName("TSK-100");
         kickoffTask.setSubject("Kickoff");
         TaskService taskService = mock(TaskService.class);
@@ -94,7 +101,8 @@ class TaskProjectServiceTest {
         Project activated = service.activate(project, "alice");
 
         assertThat(activated.getStatus()).isEqualTo("Active");
-        assertThat(activated.getTask()).isEqualTo("TSK-100");
+        assertThat(activated.getTask()).isEqualTo(taskId);
+        assertThat(activated.getTaskDoc()).isSameAs(kickoffTask);
         assertThat(activated.getPendingRelatedDocuments()).hasSize(1);
         verify(realtimeService).publish(argThat(request -> request.document() == activated
                 && "project.activated".equals(request.category())

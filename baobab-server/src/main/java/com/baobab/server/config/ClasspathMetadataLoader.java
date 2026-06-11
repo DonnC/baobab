@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -15,6 +16,7 @@ import java.io.IOException;
 public class ClasspathMetadataLoader {
 
     @Bean
+    @Order(50)
     public ApplicationRunner metadataBootstrapper(BResourceRegistry registry, ObjectMapper objectMapper) {
         return ignored -> {
             Resource[] resources = new PathMatchingResourcePatternResolver()
@@ -33,4 +35,3 @@ public class ClasspathMetadataLoader {
         }
     }
 }
-

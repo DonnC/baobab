@@ -5,7 +5,8 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
     http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.4.xsd">
 
-    <changeSet id="${timestamp}-${name}-init" author="baobab-engine" failOnError="true">
+    <#if includeInitChangeSet>
+    <changeSet id="${changeSetPrefix}-init" author="baobab-engine" failOnError="true">
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="${tableName}"/></not>
         </preConditions>
@@ -34,7 +35,7 @@
             <column name="version" type="integer">
                 <constraints nullable="false"/>
             </column>
-            <column name="additional_data" type="jsonb">
+            <column name="additional_data" type="${additionalDataSqlType}">
                 <constraints nullable="false"/>
             </column>
         </createTable>
@@ -46,32 +47,35 @@
             CREATE INDEX IF NOT EXISTS idx_${name?lower_case}_add_data ON ${tableName} USING GIN (additional_data);
         </sql>
     </changeSet>
+    </#if>
 
-    <#if (newFields?size > 0) || (retiredFields?size > 0) || (linkForeignKeys?size > 0) || childRelation??>
-    <changeSet id="${timestamp}-${name}-columns" author="baobab-engine" failOnError="true">
+    <#if (newFields?size > 0) || (retiredFields?size > 0) || (includeForeignKeys && ((linkForeignKeys?size > 0) || childForeignKeyMissing))>
+    <changeSet id="${changeSetPrefix}-columns" author="baobab-engine" failOnError="true"<#if syncChangeSetRunOnChange> runOnChange="true"</#if>>
         <#list newFields as field>
         <addColumn tableName="${tableName}">
             <column name="${field.dbColumnName}" type="${field.sqlType}"/>
         </addColumn>
         </#list>
 
+        <#if includeForeignKeys>
         <#list linkForeignKeys as foreignKey>
         <addForeignKeyConstraint
                 baseTableName="${foreignKey.baseTableName}"
                 baseColumnNames="${foreignKey.baseColumnName}"
-                constraintName="fk_${name?lower_case}_${foreignKey.baseColumnName}"
+                constraintName="${foreignKey.constraintName}"
                 referencedTableName="${foreignKey.referencedTableName}"
-                referencedColumnNames="name"/>
+                referencedColumnNames="id"/>
         </#list>
 
-        <#if childRelation??>
+        <#if childRelation?? && childForeignKeyMissing>
         <addForeignKeyConstraint
                 baseTableName="${tableName}"
-                baseColumnNames="parent"
+                baseColumnNames="parent_id"
                 constraintName="fk_${name?lower_case}_parent"
                 referencedTableName="${childRelation.parentTableName}"
-                referencedColumnNames="name"
+                referencedColumnNames="id"
                 onDelete="CASCADE"/>
+        </#if>
         </#if>
          
         <#list retiredFields as retired>

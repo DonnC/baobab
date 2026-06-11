@@ -47,9 +47,9 @@
       "in_list_view": true
     },
     {
-      "field_id": "file-attached-to-name",
-      "fieldname": "attached_to_name",
-      "label": "Attached To Name",
+      "field_id": "file-attached-to-id",
+      "fieldname": "attached_to_id",
+      "label": "Attached To ID",
       "fieldtype": "data",
       "storage": "physical",
       "required": true,

@@ -8,6 +8,6 @@ public record PendingRelatedDocument(
         String resourceName,
         BaobabDocument document,
         String parentDoctypeField,
-        String parentNameField
+        String parentIdField
 ) {
 }

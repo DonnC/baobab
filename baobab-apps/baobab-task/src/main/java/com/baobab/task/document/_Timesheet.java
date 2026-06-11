@@ -7,6 +7,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -14,8 +15,8 @@ import java.time.LocalDate;
 @NoArgsConstructor
 public abstract class _Timesheet extends BaobabDocument {
     private String userId;
-    private String project;
-    private String task;
+    private UUID project;
+    private UUID task;
     private Double hours;
     private LocalDate logDate;
 

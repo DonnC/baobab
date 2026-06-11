@@ -101,7 +101,7 @@ public class BaobabGeneratorServiceTest {
                 .contains("import com.baobab.fleet.document.Merchant;")
                 .contains("import com.baobab.fleet.document.ServiceItem;")
                 .contains("private String licensePlate;")
-                .contains("private String merchant;")
+                .contains("private UUID merchant;")
                 .contains("private Merchant merchantDoc;")
                 .contains("private List<ServiceItem> serviceItems = new ArrayList<>();")
                 .contains("getServiceNotes()")
@@ -112,11 +112,11 @@ public class BaobabGeneratorServiceTest {
         String changelogSource = Files.readString(changelog);
         assertThat(changelogSource)
                 .contains("addColumn tableName=\"tabVehicle\"")
-                .contains("column name=\"merchant\" type=\"varchar(255)\"")
+                .contains("column name=\"merchant\" type=\"uuid\"")
                 .contains("addForeignKeyConstraint")
                 .contains("baseColumnNames=\"merchant\"")
                 .contains("referencedTableName=\"tabMerchant\"")
-                .contains("referencedColumnNames=\"name\"");
+                .contains("referencedColumnNames=\"id\"");
     }
 
     @Test
@@ -159,12 +159,12 @@ public class BaobabGeneratorServiceTest {
         Path changelog = latestChangelog(tempDir.resolve("baobab-fleet/src/main/resources/db/changelog/updates"));
         String changelogSource = Files.readString(changelog);
         assertThat(changelogSource)
-                .contains("column name=\"parent\" type=\"varchar(140)\"")
+                .contains("column name=\"parent_id\" type=\"uuid\"")
                 .contains("column name=\"parenttype\" type=\"varchar(140)\"")
                 .contains("column name=\"parentfield\" type=\"varchar(140)\"")
                 .contains("column name=\"idx\" type=\"integer\"")
                 .contains("baseTableName=\"tabServiceItem\"")
-                .contains("baseColumnNames=\"parent\"")
+                .contains("baseColumnNames=\"parent_id\"")
                 .contains("referencedTableName=\"tabVehicle\"")
                 .contains("onDelete=\"CASCADE\"");
     }

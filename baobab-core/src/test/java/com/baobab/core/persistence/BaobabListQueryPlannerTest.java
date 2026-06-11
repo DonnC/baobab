@@ -133,7 +133,7 @@ class BaobabListQueryPlannerTest {
 
         assertThat(plan.sql())
                 .contains("EXISTS (SELECT 1 FROM tabMerchant rel")
-                .contains("rel.name = tabVendor.merchant")
+                .contains("rel.id = tabVendor.merchant")
                 .contains("rel.status = ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "tenant-a", "Active", 10, 0);
     }
@@ -171,7 +171,7 @@ class BaobabListQueryPlannerTest {
 
         assertThat(plan.sql())
                 .contains("EXISTS (SELECT 1 FROM tabSalesInvoiceItem child")
-                .contains("child.parent = tabSalesInvoice.name")
+                .contains("child.parent_id = tabSalesInvoice.id")
                 .contains("child.parentfield = ?")
                 .contains("child.item_code = ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "items", "tenant-a", "ITEM-001", 10, 0);

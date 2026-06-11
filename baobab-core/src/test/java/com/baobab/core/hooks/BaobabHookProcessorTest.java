@@ -5,6 +5,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.Set;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class BaobabHookProcessorTest {
 
@@ -26,7 +29,7 @@ class BaobabHookProcessorTest {
 
         AsyncHookDispatcher dispatcher = new AsyncHookDispatcher(Runnable::run);
         HookManager hookManager = new HookManager(dispatcher);
-        BaobabHookProcessor processor = new BaobabHookProcessor(hookManager);
+        BaobabHookProcessor processor = new BaobabHookProcessor(provider(hookManager));
         AnnotatedHooks hooks = new AnnotatedHooks();
         HookedDocument document = new HookedDocument();
         document.setStatus("Approved");
@@ -43,7 +46,7 @@ class BaobabHookProcessorTest {
     @Test
     void shouldHonorAnnotatedHookOrder() {
         HookManager hookManager = new HookManager();
-        BaobabHookProcessor processor = new BaobabHookProcessor(hookManager);
+        BaobabHookProcessor processor = new BaobabHookProcessor(provider(hookManager));
         OrderedHooks hooks = new OrderedHooks();
 
         processor.postProcessAfterInitialization(hooks, "orderedHooks");
@@ -91,5 +94,11 @@ class BaobabHookProcessorTest {
         public void first(HookContext context) {
             seen.add("first");
         }
+    }
+
+    private ObjectProvider<HookManager> provider(HookManager hookManager) {
+        ObjectProvider<HookManager> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(hookManager);
+        return provider;
     }
 }

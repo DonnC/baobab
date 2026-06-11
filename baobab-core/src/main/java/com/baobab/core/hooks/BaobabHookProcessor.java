@@ -4,6 +4,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -18,18 +19,25 @@ import java.util.Map;
 @Component
 public class BaobabHookProcessor implements BeanPostProcessor {
 
-    private final HookManager hookManager;
+    private final ObjectProvider<HookManager> hookManagerProvider;
 
-    public BaobabHookProcessor(HookManager hookManager) {
-        this.hookManager = hookManager;
+    public BaobabHookProcessor(ObjectProvider<HookManager> hookManagerProvider) {
+        this.hookManagerProvider = hookManagerProvider;
     }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
+        if (bean instanceof HookManager) {
+            return bean;
+        }
         Class<?> targetClass = bean.getClass();
         Map<Method, BaobabHook> annotatedMethods = MethodIntrospector.selectMethods(targetClass,
                 (MethodIntrospector.MetadataLookup<BaobabHook>) method -> AnnotatedElementUtils
                         .findMergedAnnotation(method, BaobabHook.class));
+        if (annotatedMethods.isEmpty()) {
+            return bean;
+        }
+        HookManager hookManager = hookManagerProvider.getObject();
 
         for (Map.Entry<Method, BaobabHook> entry : annotatedMethods.entrySet()) {
             Method method = entry.getKey();

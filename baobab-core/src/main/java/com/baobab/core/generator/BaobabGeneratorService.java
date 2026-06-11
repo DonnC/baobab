@@ -45,7 +45,7 @@ public class BaobabGeneratorService {
     private String projectRoot;
 
     public void generate(BResourceDefinition definition, String basePackage, String moduleName) throws Exception {
-        Map<String, Object> model = prepareModel(definition, basePackage);
+        Map<String, Object> model = prepareModel(definition, basePackage, SchemaSyncOptions.codegen());
         String moduleRoot = findModulePath(moduleName);
 
         // 1. Generate _Document.java (Private)
@@ -83,6 +83,24 @@ public class BaobabGeneratorService {
         migrationService.executeMigration(changelogPath.toString());
     }
 
+    public void syncSchema(BResourceDefinition definition, Path bootstrapRoot, SchemaSyncOptions options) {
+        Objects.requireNonNull(definition, "definition must not be null");
+        Objects.requireNonNull(bootstrapRoot, "bootstrapRoot must not be null");
+        Objects.requireNonNull(options, "options must not be null");
+        try {
+            Files.createDirectories(bootstrapRoot);
+            Map<String, Object> model = prepareModel(definition, options.getBasePackage(), options);
+            Path changelogPath = bootstrapRoot.resolve(options.getFilePrefix()
+                    + "_" + definition.resourceName().toLowerCase() + ".xml");
+            generateFile(model, "Changelog.ftl", changelogPath);
+            migrationService.executeMigration(changelogPath.toString());
+        } catch (Exception exception) {
+            throw new BaobabConfigurationException(
+                    "Failed to sync schema for " + definition.resourceName(),
+                    exception);
+        }
+    }
+
     public void createModule(String moduleName, String basePackage) throws Exception {
         String moduleRoot = findModulePath(moduleName);
         Files.createDirectories(Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document"));
@@ -100,12 +118,15 @@ public class BaobabGeneratorService {
 
     private List<FieldModel> detectNewFields(
             BResourceDefinition definition,
-            List<Map<String, Object>> existingColumns,
+            List<String> existingColumns,
             ChildRelationModel childRelation) {
         List<FieldModel> relationAwareFields = new ArrayList<>(
-                definition.fields().stream().map(this::mapField).toList());
+                definition.fields().stream()
+                        .filter(this::isSchemaColumnField)
+                        .map(this::mapField)
+                        .toList());
         if (childRelation != null) {
-            relationAwareFields.add(relationSystemField("parent", "varchar(140)"));
+            relationAwareFields.add(relationSystemField("parent_id", "uuid"));
             relationAwareFields.add(relationSystemField("parenttype", "varchar(140)"));
             relationAwareFields.add(relationSystemField("parentfield", "varchar(140)"));
             relationAwareFields.add(relationSystemField("idx", "integer"));
@@ -113,21 +134,18 @@ public class BaobabGeneratorService {
         if (existingColumns == null || existingColumns.isEmpty()) {
             return relationAwareFields;
         }
-        List<String> currentColumnNames = existingColumns.stream()
-                .map(row -> (String) row.get("column_name"))
-                .collect(Collectors.toList());
-
         return relationAwareFields.stream()
-                .filter(field -> !currentColumnNames.contains(field.getDbColumnName().toLowerCase()))
+                .filter(field -> !existingColumns.contains(field.getDbColumnName().toLowerCase()))
                 .toList();
     }
 
     private List<String> detectRetiredFields(BResourceDefinition definition,
-            List<Map<String, Object>> existingColumns) {
+            List<String> existingColumns) {
         if (existingColumns == null || existingColumns.isEmpty())
             return List.of();
 
         List<String> currentFieldNames = definition.fields().stream()
+                .filter(this::isSchemaColumnField)
                 .map(com.baobab.core.metadata.BFieldDefinition::fieldname)
                 .map(String::toLowerCase)
                 .collect(Collectors.toList());
@@ -135,41 +153,38 @@ public class BaobabGeneratorService {
         // System columns to ignore
         List<String> systemColumns = List.of("id", "name", "tenant_id", "owner", "created_at", "modified_at",
                 "created_by", "modified_by", "docstatus", "version", "additional_data",
-                "parent", "parenttype", "parentfield", "idx");
+                "parent_id", "parenttype", "parentfield", "idx");
 
         return existingColumns.stream()
-                .map(row -> (String) row.get("column_name"))
                 .filter(col -> !currentFieldNames.contains(col))
                 .filter(col -> !systemColumns.contains(col))
                 .filter(col -> !col.startsWith("__del_")) // Ignore already retired columns
                 .collect(Collectors.toList());
     }
 
-    private List<Map<String, Object>> getExistingDbColumns(String tableName) {
-        try {
-            String sql = "SELECT column_name FROM information_schema.columns WHERE table_name = ? AND table_schema = 'public'";
-            return com.baobab.core.Baobab.db().sql(null, sql, List.of(tableName),
-                    com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
-        } catch (Exception e) {
-            log.warn("Failed to read schema columns for {}: {}", tableName, e.getMessage());
-            return List.of();
-        }
-    }
-
-    private Map<String, Object> prepareModel(BResourceDefinition definition, String basePackage) {
+    private Map<String, Object> prepareModel(
+            BResourceDefinition definition,
+            String basePackage,
+            SchemaSyncOptions options) {
         Map<String, Object> model = new HashMap<>();
         model.put("basePackage", basePackage);
         model.put("className", definition.resourceName());
         model.put("name", definition.resourceName());
         model.put("tableName", definition.tableName());
         model.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        model.put("changeSetPrefix", options.getChangeSetPrefix() + "-" + definition.resourceName().toLowerCase());
+        model.put("syncChangeSetRunOnChange", options.isRunOnChange());
+        model.put("includeInitChangeSet", options.isIncludeInitChangeSet());
+        model.put("includeForeignKeys", options.isIncludeForeignKeys());
+        model.put("additionalDataSqlType", jsonPayloadSqlType());
         model.put("documentBaseImport",
                 definition.tenantScoped() ? "com.baobab.core.document.OrgDocument"
                         : "com.baobab.core.document.BaobabDocument");
         model.put("documentBaseClass", definition.tenantScoped() ? "OrgDocument" : "BaobabDocument");
         model.put("relationImports", relationImports(definition, basePackage));
 
-        List<Map<String, Object>> existingColumns = getExistingDbColumns(definition.tableName());
+        List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
+        Set<String> existingForeignKeys = migrationService.getExistingForeignKeys(definition.tableName());
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);
 
@@ -178,15 +193,20 @@ public class BaobabGeneratorService {
         List<FieldModel> newFields = detectNewFields(definition, existingColumns, childRelation);
         model.put("newFields", newFields);
         model.put("linkForeignKeys", definition.fields().stream()
-                .filter(field -> field.fieldtype() == BFieldType.LINK)
+                .filter(this::isManagedLinkField)
                 .filter(field -> field.options() != null && !field.options().isBlank())
                 .map(field -> ForeignKeyModel.builder()
+                        .constraintName(foreignKeyName(definition.resourceName(), field.fieldname()))
                         .baseTableName(definition.tableName())
                         .baseColumnName(field.fieldname())
                         .referencedTableName(metadata().getRequired(field.options()).tableName())
                         .cascadeDelete(false)
                         .build())
+                .filter(foreignKey -> !existingForeignKeys.contains(foreignKey.getConstraintName().toLowerCase()))
                 .toList());
+        model.put("childForeignKeyMissing",
+                childRelation != null
+                        && !existingForeignKeys.contains(childRelationForeignKeyName(definition.resourceName()).toLowerCase()));
 
         List<String> retiredFields = detectRetiredFields(definition, existingColumns);
         model.put("retiredFields", retiredFields);
@@ -202,10 +222,16 @@ public class BaobabGeneratorService {
         if (type == null)
             type = BFieldType.DATA;
 
+        boolean managedLink = type == BFieldType.LINK && isManagedLinkField(field);
+
         switch (type) {
-            case DATA, SELECT, LINK:
+            case DATA, SELECT:
                 javaType = "String";
                 sqlType = "varchar(255)";
+                break;
+            case LINK:
+                javaType = managedLink ? "UUID" : "String";
+                sqlType = managedLink ? "uuid" : "varchar(255)";
                 break;
             case INT:
                 javaType = "Integer";
@@ -248,6 +274,7 @@ public class BaobabGeneratorService {
                 .dynamicAccessor(type != BFieldType.TABLE && type != BFieldType.LINK
                         && effectiveStorage(field) == FieldStorage.JSONB)
                 .referencedDocType(field.options())
+                .managedLink(managedLink)
                 .options(field.options())
                 .build();
     }
@@ -326,10 +353,17 @@ public class BaobabGeneratorService {
     }
 
     private FieldStorage effectiveStorage(BFieldDefinition field) {
-        if (field.fieldtype() == BFieldType.LINK) {
+        if (field.storage() != null) {
+            return field.storage();
+        }
+        if (field.fieldtype() == BFieldType.LINK && isManagedLinkField(field)) {
             return FieldStorage.PHYSICAL;
         }
-        return field.storage() != null ? field.storage() : FieldStorage.JSONB;
+        return FieldStorage.JSONB;
+    }
+
+    private boolean isSchemaColumnField(BFieldDefinition field) {
+        return effectiveStorage(field) == FieldStorage.PHYSICAL || effectiveStorage(field) == FieldStorage.SYSTEM;
     }
 
     private List<String> relationImports(BResourceDefinition definition, String basePackage) {
@@ -338,6 +372,7 @@ public class BaobabGeneratorService {
             if ((field.fieldtype() == BFieldType.LINK || field.fieldtype() == BFieldType.TABLE)
                     && field.options() != null
                     && !field.options().isBlank()
+                    && hasResource(field.options())
                     && !Objects.equals(field.options(), definition.resourceName())) {
                 imports.add(basePackage + ".document." + field.options());
             }
@@ -377,6 +412,33 @@ public class BaobabGeneratorService {
         return resourceRegistry;
     }
 
+    private boolean isManagedLinkField(BFieldDefinition field) {
+        return field.fieldtype() == BFieldType.LINK
+                && field.options() != null
+                && !field.options().isBlank()
+                && hasResource(field.options());
+    }
+
+    private boolean hasResource(String resourceName) {
+        if (resourceRegistry == null || resourceName == null || resourceName.isBlank()) {
+            return false;
+        }
+        return resourceRegistry.listAll().stream()
+                .anyMatch(definition -> Objects.equals(definition.resourceName(), resourceName));
+    }
+
+    private String jsonPayloadSqlType() {
+        return "h2".equalsIgnoreCase(migrationService.databaseShortName()) ? "clob" : "jsonb";
+    }
+
+    private String foreignKeyName(String resourceName, String fieldName) {
+        return "fk_" + resourceName.toLowerCase() + "_" + fieldName;
+    }
+
+    private String childRelationForeignKeyName(String resourceName) {
+        return "fk_" + resourceName.toLowerCase() + "_parent";
+    }
+
     @Data
     @Builder
     public static class FieldModel {
@@ -390,6 +452,7 @@ public class BaobabGeneratorService {
         private String fieldType;
         private boolean dynamicAccessor;
         private String referencedDocType;
+        private boolean managedLink;
         private String options;
     }
 
@@ -404,9 +467,54 @@ public class BaobabGeneratorService {
     @Data
     @Builder
     public static class ForeignKeyModel {
+        private String constraintName;
         private String baseTableName;
         private String baseColumnName;
         private String referencedTableName;
         private boolean cascadeDelete;
+    }
+
+    @Data
+    @Builder
+    public static class SchemaSyncOptions {
+        private String basePackage;
+        private String changeSetPrefix;
+        private String filePrefix;
+        private boolean includeInitChangeSet;
+        private boolean includeForeignKeys;
+        private boolean runOnChange;
+
+        public static SchemaSyncOptions codegen() {
+            return SchemaSyncOptions.builder()
+                    .basePackage("com.baobab.generated")
+                    .changeSetPrefix(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")))
+                    .filePrefix(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + "_sync")
+                    .includeInitChangeSet(true)
+                    .includeForeignKeys(true)
+                    .runOnChange(false)
+                    .build();
+        }
+
+        public static SchemaSyncOptions runtimePrepare() {
+            return SchemaSyncOptions.builder()
+                    .basePackage("com.baobab.runtime")
+                    .changeSetPrefix("runtime-prepare")
+                    .filePrefix("runtime_prepare")
+                    .includeInitChangeSet(true)
+                    .includeForeignKeys(false)
+                    .runOnChange(true)
+                    .build();
+        }
+
+        public static SchemaSyncOptions runtimeRelations() {
+            return SchemaSyncOptions.builder()
+                    .basePackage("com.baobab.runtime")
+                    .changeSetPrefix("runtime-relations")
+                    .filePrefix("runtime_relations")
+                    .includeInitChangeSet(false)
+                    .includeForeignKeys(true)
+                    .runOnChange(true)
+                    .build();
+        }
     }
 }

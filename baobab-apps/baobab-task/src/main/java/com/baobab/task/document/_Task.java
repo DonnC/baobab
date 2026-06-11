@@ -9,6 +9,7 @@ import lombok.ToString;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Framework-owned generated private Task document model.
@@ -28,7 +29,7 @@ public class _Task extends BaobabDocument {
     private String status;
     private String priority;
     private LocalDate dueDate;
-    private String project;
+    private UUID project;
     private Project projectDoc;
     private List<SubTaskItem> subTaskItems = new ArrayList<>();
 

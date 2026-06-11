@@ -2,18 +2,21 @@ package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class BaobabDocumentListenerProcessorTest {
 
     @Test
     void shouldRegisterOverriddenLifecycleMethodsForResolvedDocumentType() {
         HookManager hookManager = new HookManager();
-        BaobabDocumentListenerProcessor processor = new BaobabDocumentListenerProcessor(hookManager);
+        BaobabDocumentListenerProcessor processor = new BaobabDocumentListenerProcessor(provider(hookManager));
         TaskLifecycle listener = new TaskLifecycle();
         HookedDocument document = new HookedDocument();
 
@@ -27,8 +30,8 @@ class BaobabDocumentListenerProcessorTest {
     @Test
     void shouldExecuteListenerBeforeAnnotatedHookRegardlessOfOrderNumber() {
         HookManager hookManager = new HookManager();
-        BaobabDocumentListenerProcessor listenerProcessor = new BaobabDocumentListenerProcessor(hookManager);
-        BaobabHookProcessor hookProcessor = new BaobabHookProcessor(hookManager);
+        BaobabDocumentListenerProcessor listenerProcessor = new BaobabDocumentListenerProcessor(provider(hookManager));
+        BaobabHookProcessor hookProcessor = new BaobabHookProcessor(provider(hookManager));
         List<String> seen = new ArrayList<>();
         OrderedTaskLifecycle listener = new OrderedTaskLifecycle(seen);
         OrderedHooks hooks = new OrderedHooks(seen);
@@ -87,5 +90,11 @@ class BaobabDocumentListenerProcessorTest {
         public void beforeSave(HookContext context) {
             seen.add("annotated");
         }
+    }
+
+    private ObjectProvider<HookManager> provider(HookManager hookManager) {
+        ObjectProvider<HookManager> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(hookManager);
+        return provider;
     }
 }

@@ -17,9 +17,9 @@
       "in_list_view": true
     },
     {
-      "field_id": "workflow-reference-name",
-      "fieldname": "reference_name",
-      "label": "Reference Name",
+      "field_id": "workflow-reference-id",
+      "fieldname": "reference_id",
+      "label": "Reference ID",
       "fieldtype": "data",
       "storage": "physical",
       "required": true,

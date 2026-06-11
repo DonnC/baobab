@@ -23,6 +23,8 @@ import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
 import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
 import com.baobab.core.realtime.NoOpRealtimePublisher;
+import com.baobab.core.realtime.BaobabRealtimeListener;
+import com.baobab.core.realtime.BaobabRealtimeListenerDispatcher;
 import com.baobab.core.realtime.RealtimePublisher;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
@@ -37,6 +39,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -125,8 +128,16 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public RealtimeService realtimeService(RealtimePublisher realtimePublisher) {
-        return new RealtimeService(realtimePublisher);
+    public RealtimeService realtimeService(
+            RealtimePublisher realtimePublisher,
+            ObjectProvider<ApplicationEventPublisher> applicationEventPublisher) {
+        return new RealtimeService(realtimePublisher, applicationEventPublisher.getIfAvailable());
+    }
+
+    @Bean
+    public BaobabRealtimeListenerDispatcher baobabRealtimeListenerDispatcher(
+            ObjectProvider<List<BaobabRealtimeListener>> listeners) {
+        return new BaobabRealtimeListenerDispatcher(listeners.getIfAvailable(List::of));
     }
 
     @Bean

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,10 +34,10 @@ class ProjectHooksTest {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         ProjectDocumentListener hooks = new ProjectDocumentListener();
         Project oldProject = new Project();
-        oldProject.setTask("TSK-2026-00001");
+        oldProject.setTask(UUID.fromString("11111111-1111-1111-1111-111111111111"));
         Project project = new Project();
         project.setProjectName("Treasury migration");
-        project.setTask("TSK-2026-00002");
+        project.setTask(UUID.fromString("22222222-2222-2222-2222-222222222222"));
 
         HookContext context = HookContext.fromTenantContext(project, oldProject, HookEvent.BEFORE_SAVE, Map.of());
         hooks.onBeforeSave(context);

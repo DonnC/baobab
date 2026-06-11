@@ -87,7 +87,7 @@ public final class BaobabConstants {
     }
 
     public static final class RelationFields {
-        public static final String PARENT = "parent";
+        public static final String PARENT_ID = "parent_id";
         public static final String PARENTTYPE = "parenttype";
         public static final String PARENTFIELD = "parentfield";
         public static final String IDX = "idx";
@@ -99,7 +99,7 @@ public final class BaobabConstants {
     public static final class CommentFields {
         public static final String TYPE = "comment_type";
         public static final String REFERENCE_DOCTYPE = "reference_doctype";
-        public static final String REFERENCE_NAME = "reference_name";
+        public static final String REFERENCE_ID = "reference_id";
         public static final String AUTHOR = "comment_by";
         public static final String CONTENT = "content";
 
@@ -112,7 +112,7 @@ public final class BaobabConstants {
         public static final String FILE_URL = "file_url";
         public static final String IS_PRIVATE = "is_private";
         public static final String ATTACHED_TO_DOCTYPE = "attached_to_doctype";
-        public static final String ATTACHED_TO_NAME = "attached_to_name";
+        public static final String ATTACHED_TO_ID = "attached_to_id";
 
         private FileFields() {
         }
@@ -120,7 +120,7 @@ public final class BaobabConstants {
 
     public static final class WorkflowActionFields {
         public static final String REFERENCE_DOCTYPE = "reference_doctype";
-        public static final String REFERENCE_NAME = "reference_name";
+        public static final String REFERENCE_ID = "reference_id";
         public static final String CURRENT_STATE = "current_state";
         public static final String NEXT_STATE = "next_state";
         public static final String ACTION = "action";
@@ -132,7 +132,7 @@ public final class BaobabConstants {
 
     public static final class VersionFields {
         public static final String REFERENCE_DOCTYPE = "ref_doctype";
-        public static final String REFERENCE_NAME = "ref_name";
+        public static final String REFERENCE_ID = "ref_id";
         public static final String CHANGED_BY = "changed_by";
         public static final String CHANGES = "changes";
         public static final String DIFF_OLD = "old";
