@@ -1,49 +1,39 @@
 ---
 name: baobab-v1-runtime-resource-api
-description: Use when implementing or modifying the executable Baobab runtime path that connects request entry, tenant context, BaseResourceService lifecycle, and BaobabDB document persistence for metadata-defined resources.
+description: Use when implementing or modifying the executable request path that connects HTTP/WebSocket entry, tenant context, generic document controllers, lifecycle services, client-script runtime descriptors, and BaobabDB persistence.
 ---
 
-# Baobab Runtime Resource API
+# Baobab Runtime Document API
 
-Use this skill when the work touches the first-class runtime chain:
+Use this skill for the executable runtime chain:
 
 - request entry
-- tenant execution context
-- generic resource controller
-- BaseResourceService orchestration
-- BaobabDB execution
+- auth and tenant context
+- generic document APIs
+- lifecycle orchestration
+- persistence and realtime publication
 
 Primary references:
 
-- `/docs/ARCHITECTURE-V1.md`
-- `/docs/BAOBAB-DB.md`
-- `/docs/RESOURCE-MODEL-AND-API.md`
-- `/docs/SERVICE-LIFECYCLE.md`
-- `/docs/SECURITY.md`
-- `/docs/TASK-POC-FLOW.md`
+- `/docs/core-docs/`
+- `/docs/hooks-101.md`
+- `/docs/code-samples/hook-management.md`
 
 Core rules:
 
-1. Tenant identity must come from framework-managed request or execution context, never the payload.
-2. Generic CRUD entry points should stay metadata-driven rather than resource-specific.
-3. BaseResourceService owns lifecycle sequencing; BaobabDB owns persistence execution.
-4. BaobabDB helper methods should feel document-oriented, not table-oriented.
-5. Raw SQL is allowed only as an explicit advanced escape hatch with a fail-closed tenant model.
+1. Request boundaries must establish actor and tenant execution exactly once.
+2. Generic document endpoints should stay metadata-driven and lightweight.
+3. Controllers should delegate lifecycle and persistence work into services, not rebuild framework behavior.
+4. Realtime publication, hook dispatch, and client-script runtime descriptor loading should be reusable services, not controller-only helpers.
+5. Keep response contracts explicit when the desk or other clients depend on them.
 
-Preferred sequence:
+For backend API additions:
 
-1. Re-read the resource metadata and security constraints.
-2. Add or update tests for request entry, tenant scoping, and persistence behavior.
-3. Establish tenant context at the request boundary.
-4. Route the request through BaseResourceService rather than directly into BaobabDB.
-5. Use BaobabDB helpers such as `getDoc`, `getList`, `save`, `exists`, `count`, and `getValue` where they fit.
-6. Keep response shaping generic and lightweight unless the docs require a stricter contract.
-7. Add or refine helper methods only when they remove repeated framework logic.
+- Prefer stable DTO/record models over many loose method arguments.
+- Use constants for headers, destinations, field names, cache regions, and system document names.
+- Avoid leaking temporary authoring-only models into runtime-facing endpoints if a proper persisted document exists.
 
-For this repository:
+Frontend-bridge guidance:
 
-- Favor YAML-backed runtime config.
-- Keep class docs clear and senior-level.
-- Use Lombok where it reduces noise without hiding framework intent.
-- Prefer executable tests over speculative infrastructure claims.
-- If PostgreSQL-specific verification is blocked by the environment, keep the runtime code PostgreSQL-shaped and document the gap plainly.
+- When the desk needs form runtime data, return a single runtime descriptor bundle that includes schema, client script, and editor/runtime hints.
+- Keep the backend contract editor-aware so a Vant/Monaco integration can load the right API surface and preview behavior later.

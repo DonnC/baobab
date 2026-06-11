@@ -1,6 +1,9 @@
 package com.baobab.server.config;
 
 import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
+import com.baobab.core.utils.BaobabConstants;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,10 +19,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
@@ -40,8 +45,9 @@ public class BaobabSecurityConfiguration {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
+                .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/baobab-ws/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/baobab-ws/**", "/h2-console/**").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(new FastApiAuthFilter(), UsernamePasswordAuthenticationFilter.class);
@@ -53,6 +59,13 @@ public class BaobabSecurityConfiguration {
      * Placeholder filter for communicating with the FastAPI Org AD service.
      */
     public static class FastApiAuthFilter extends OncePerRequestFilter {
+        private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
+
+        @Override
+        protected boolean shouldNotFilter(HttpServletRequest request) {
+            return H2_CONSOLE_MATCHER.matches(request);
+        }
+
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                 FilterChain filterChain)
@@ -61,21 +74,28 @@ public class BaobabSecurityConfiguration {
             // TODO: In Milestone B, this will call the FastAPI service to verify the token.
             // For now, we populate a dummy context so the app remains functional.
 
-            String requestedTenant = request.getHeader("X-Baobab-Tenant");
-            String requestedActor = request.getHeader("X-Baobab-Actor");
+            String requestedTenant = request.getHeader(BaobabConstants.HEADER_TENANT);
+            String requestedActor = request.getHeader(BaobabConstants.HEADER_ACTOR);
             String authHeader = request.getHeader("Authorization");
+            String effectiveTenant = requestedTenant != null ? requestedTenant : "dev-tenant";
+            String effectiveActor = requestedActor != null ? requestedActor : "Developer John";
 
             List<String> roles = List.of("System Manager");
             BaobabLocal.setContext(BaobabLocal.Context.builder()
                     .userId(1001L)
-                    .userName(requestedActor != null ? requestedActor : "Developer John")
+                    .userName(effectiveActor)
                     .userEmail((requestedActor != null ? requestedActor : "john") + "@baobab.io")
                     .branch("Head Office")
                     .manager("Senior Architect")
-                    .tenantId(requestedTenant != null ? requestedTenant : "dev-tenant")
+                    .tenantId(effectiveTenant)
                     .orgId("org-123")
                     .roles(roles)
                     .build());
+            TenantContext.setCurrent(new TenantExecution(
+                    effectiveTenant,
+                    effectiveActor,
+                    Set.copyOf(roles),
+                    false));
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
                             requestedActor != null ? requestedActor : "developer",
@@ -85,6 +105,7 @@ public class BaobabSecurityConfiguration {
             try {
                 filterChain.doFilter(request, response);
             } finally {
+                TenantContext.clear();
                 BaobabLocal.clear();
                 SecurityContextHolder.clearContext();
             }

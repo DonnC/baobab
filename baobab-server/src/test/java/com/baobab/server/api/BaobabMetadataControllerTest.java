@@ -49,6 +49,8 @@ class BaobabMetadataControllerTest {
     @Test
     void shouldSaveDocTypeAuthoringPayloadAndExposeDerivedSchema() throws Exception {
         mockMvc.perform(put("/api/core/doctype/Inspection/authoring")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -100,18 +102,57 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.document_type").value("Inspection"))
                 .andExpect(jsonPath("$.client_script.script").value("frappe.ui.form.on('Inspection', {});"));
 
-        mockMvc.perform(get("/api/core/document/Inspection/schema"))
+        mockMvc.perform(get("/api/core/document/Inspection/schema")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resource_name").value("Inspection"))
                 .andExpect(jsonPath("$.fields[0].fieldtype").value("data"))
                 .andExpect(jsonPath("$.fields[1].fieldtype").value("table"));
 
-        mockMvc.perform(get("/api/core/doctype/Inspection/authoring"))
+        mockMvc.perform(get("/api/core/doctype/Inspection/authoring")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vant_schema.name").value("Inspection"));
 
-        mockMvc.perform(get("/api/core/doctype/Inspection/client-script"))
+        mockMvc.perform(get("/api/core/doctype/Inspection/client-script")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.script").value("frappe.ui.form.on('Inspection', {});"));
+    }
+
+    @Test
+    void shouldPersistDocumentClientScriptAndExposeRuntimeBundle() throws Exception {
+        mockMvc.perform(put("/api/core/document/Task/client-script")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "script": "frm.on('refresh', (value, frm) => frm.set_intro('Ready', 'blue'));",
+                                  "enabled": true,
+                                  "version": "3",
+                                  "metadata": {
+                                    "preview_mode": true
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(true))
+                .andExpect(jsonPath("$.version").value("3"));
+
+        mockMvc.perform(get("/api/core/document/Task/client-script")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.script").value("frm.on('refresh', (value, frm) => frm.set_intro('Ready', 'blue'));"))
+                .andExpect(jsonPath("$.metadata.preview_mode").value(true));
+
+        mockMvc.perform(get("/api/core/document/Task/form-runtime")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.document_type").value("Task"))
+                .andExpect(jsonPath("$.document_schema.resource_name").value("Task"))
+                .andExpect(jsonPath("$.client_script.enabled").value(true))
+                .andExpect(jsonPath("$.script_editor.provider").value("vant-monaco"))
+                .andExpect(jsonPath("$.script_editor.runtime_api").value("frm"));
     }
 }

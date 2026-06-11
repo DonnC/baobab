@@ -1,38 +1,34 @@
 ---
 name: baobab-v1-vant-wrapper-generation
-description: Use when interpreting Vant Flow document definitions into Baobab backend wrapper schemas, mapping Vant field types to Java types, deciding physical versus JSONB storage, or preparing template and migration inputs.
+description: Use when interpreting Vant Flow definitions into Baobab document metadata, generated classes, storage strategy, relation semantics, or desk runtime authoring features such as client-script support.
 ---
 
-# Baobab Vant Wrapper Generation
+# Baobab Vant Integration
 
-Use this skill when the work sits between Vant-authored document schemas and Baobab backend generation.
+Use this skill when work sits between Vant-authored models and Baobab backend behavior.
 
 Primary references:
 
-- `/docs/CORE-CONCEPTS.md`
-- `/docs/BRESOURCE-SCHEMA.md`
-- `/docs/GENERATOR-TEMPLATES-AND-SCAFFOLDING.md`
-- `/docs/MIGRATIONS.md`
-- `/docs/TASK-POC-FLOW.md`
+- `C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\vant-flow`
+- `/docs/impl/dynamic-class-gen.md`
+- `/docs/impl/baobab-db-relations.md`
 
 Core rules:
 
-1. Keep the upstream Vant schema intact as the UI and authoring contract.
-2. Put Baobab-specific interpretation in a middle wrapper schema rather than polluting the upstream Vant model.
-3. Treat the wrapper schema as generation input for FreeMarker templates, typed private models, service scaffolds, and migration planning.
-4. Skip UI-only Vant constructs from backend persistence artifacts unless there is an explicit backend meaning.
-5. Be explicit about Java type mapping, storage strategy, and default propagation for every supported Vant field type.
+1. Keep the Vant authoring contract intact.
+2. Put Baobab-specific interpretation in a stable backend layer, not in scattered one-off adapters.
+3. Ensure field-type mapping, storage strategy, and generated Java typing remain deterministic.
+4. Respect relation semantics for link and table fields all the way through generation, schema prep, and hydration.
+5. Persist authoring/runtime artifacts the desk will need later, such as client scripts.
 
-Preferred sequence:
+Client-script guidance:
 
-1. Inspect the current Vant field surface before adding mappings.
-2. Add failing tests for new field-type interpretations first.
-3. Map Vant field types into Baobab backend field semantics and Java types.
-4. Record whether each field belongs in physical schema or JSONB payload.
-5. Keep wrapper outputs stable and deterministic so template generation and Liquibase planning can reuse them safely.
+- Model client scripts as persisted backend data associated with a chosen document.
+- Expose a runtime descriptor the desk can load when rendering a form.
+- Keep the editor contract explicit enough for a Vant script editor with autocomplete and preview support.
+- Treat the script runtime API, editor provider, and preview capability as backend-described metadata, not hardcoded frontend guesses.
 
-For this repository:
+Default implementation bias:
 
-- H2 in PostgreSQL mode is the executable persistence baseline.
-- Table-like or rich composite fields should default toward JSONB until a stronger relational contract is introduced.
-- `_Task` and future generated private document classes are framework-owned outputs of this interpretation path, not handwritten source of truth.
+- UI-only constructs should stay out of persistence unless they drive a backend/runtime contract.
+- Complex rich structures should default toward JSON payload storage unless there is a strong reason to materialize them physically.

@@ -1,42 +1,48 @@
 ---
 name: baobab-v1-document-foundation
-description: Use when implementing or evolving Baobab's document-native kernel contracts such as Document, BaseDocument, generated private document classes, developer-owned public document classes, hook context, document repositories, and validation exception flow.
+description: Use when implementing or evolving Baobab document contracts, generated private document classes, public document extension points, hook context, document listeners, relation handling, or validation/exception flow.
 ---
 
 # Baobab Document Foundation
 
-Use this skill when the work touches the reusable document spine that future app documents inherit.
+Use this skill when the work touches the document spine.
 
 Primary references:
 
-- `/docs/CORE-CONCEPTS.md`
-- `/docs/HOOK-SYSTEM.md`
-- `/docs/GENERATOR-TEMPLATES-AND-SCAFFOLDING.md`
-- `/docs/BRESOURCE-SCHEMA.md`
-- `/docs/jot/local-1.md`
-- `/docs/jot/dynamic.md`
+- `/docs/impl/dynamic-class-gen.md`
+- `/docs/impl/baobab-db-relations.md`
+- `/docs/impl/db-relations-2.md`
+- `/docs/hooks-101.md`
+- `/docs/code-samples/hook-management.md`
 
 Core rules:
 
-1. Baobab is document-native, not a line-by-line copy of Frappe vocabulary.
-2. Generated private classes such as `_Task` are framework-owned and may be regenerated.
-3. Public classes such as `Task` are developer-owned extension points and must remain safe.
-4. Prefer `OrgDocument` for normal tenant or organization scoped business documents, and keep `BaseDocument` as the lower-level framework contract.
-5. Base document contracts should carry system fields, dynamic data behavior, and sync hooks, but not app-specific business rules.
-6. Validation and lifecycle failures should have Baobab-native exception types.
+1. Baobab documents are unified developer-facing objects, but persistence still splits physical fields from JSON payload fields.
+2. Generated private classes such as `_Task` are framework-owned outputs. Do not place business logic there.
+3. Public classes such as `Task` are developer-owned extension points. Keep them minimal unless real domain behavior is needed.
+4. Link and table fields must work end to end through metadata, generation, schema prep, hydration, and save planning.
+5. Relation joins must use document identity, not mutable business naming.
+6. Keep document hooks explicit through `HookContext`, annotated hooks, and `BaobabDocumentListener`.
+7. Use Baobab-native exception types for validation and lifecycle failures.
 
-Preferred sequence:
+Generation and relation expectations:
 
-1. Confirm the metadata and generation implications first.
-2. Add or update tests for the reusable document contract before adding app-specific examples.
-3. Keep generated/private document classes typed and explicit.
-4. Keep public document classes minimal unless handwritten logic is genuinely needed.
-5. Let repositories stay document-oriented and metadata-aware by delegating to `BaobabDB`.
-6. Keep hook execution explicit with a context object rather than hiding everything in thread-local state.
-7. Keep generated document classes aligned with future FreeMarker template inputs so `_Document` regeneration stays deterministic.
+- Generated relation types must reflect metadata exactly.
+- Link fields should import or otherwise resolve the referenced document type cleanly.
+- Table fields should model child-document collections without forcing developers to hand-maintain plumbing the engine can derive.
+- JSONB-only fields must stay JSONB-only. Do not accidentally materialize them as physical columns.
 
-For this repository:
+Hook expectations:
 
-- Preserve the current runtime while introducing document-native abstractions incrementally.
-- Use H2 in PostgreSQL mode as the executable test baseline unless real PostgreSQL verification is explicitly available and healthy.
-- Avoid hardcoding app defaults or app behavior in the core document lifecycle.
+- Sync hooks may block lifecycle progression and surface managed exceptions.
+- Async hooks are fire-and-forget and must not stall the main lifecycle.
+- `BaobabDocumentListener<T>` is the organized listener path for heavy/core documents where scattered methods would become chaotic.
+- Hook context should be the shared medium for downstream lifecycle state, not thread-local guessing.
+
+Working sequence:
+
+1. Read metadata and relation docs first.
+2. Add or update tests for the reusable document behavior.
+3. Implement in core, not in app examples first.
+4. Regenerate or realign generated outputs only after the engine behavior is correct.
+5. Verify fetch/save morphing, relation hydration, and hook dispatch together.

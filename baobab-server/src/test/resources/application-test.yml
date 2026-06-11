@@ -1,6 +1,10 @@
 spring:
   liquibase:
     enabled: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
 
 baobab:
   datasource:

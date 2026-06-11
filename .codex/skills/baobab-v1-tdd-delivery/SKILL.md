@@ -1,32 +1,39 @@
 ---
 name: baobab-v1-tdd-delivery
-description: Use when implementing or changing any Java code in this repository. Trigger for test-first development, JUnit and Mockito usage, Testcontainers-backed persistence testing, delivery sequencing, and definition-of-done checks for Baobab backend work.
+description: Use when implementing or changing Java code in this repository. Covers test-first delivery, regression protection, server boot verification, and definition-of-done checks for Baobab backend work.
 ---
 
 # Baobab TDD Delivery
 
-Every meaningful change starts with tests.
+Every meaningful Java change should be proved, not just explained.
 
-Read:
+Workflow:
 
-- `/v1/agent-baobab-backend.md`
-- `/docs/v1/agent-baobab-backend.md`
-- `/docs/v1/AI-GUIDE.md`
-
-Follow this sequence:
-
-1. Write the smallest failing test for the next framework behavior.
+1. Start with the smallest failing test that proves the desired behavior.
 2. Implement the minimum production code to pass.
-3. Refactor only after the tests are green.
-4. Re-check tenant, metadata, migration, and ownership implications before stopping.
+3. Refactor after the behavior is green.
+4. Re-check metadata, tenant scope, caching, startup bootstrap, and ownership boundaries before stopping.
 
-Repository-specific expectations:
+What to verify in this repository:
 
-- Use Java 17.
-- Use Maven multi-module structure.
-- Prefer `application.yml`.
-- Keep baseline tests in the module that owns the behavior.
-- Use integration tests for persistence behavior once PostgreSQL/Testcontainers wiring is added.
+- document fetch/save morphing
+- relation handling
+- hook execution order and behavior
+- tenant-safe request execution
+- runtime schema prep on boot
+- cache interactions where applicable
+- API contracts used by the desk or CLI
 
-Do not treat controller-only tests as sufficient when the real contract lives in lifecycle or persistence code.
+Test preferences:
 
+- Put tests in the owning module.
+- Prefer focused integration tests for persistence and bootstrap behavior.
+- Use controller tests only when the controller contract itself matters.
+- If `mvnw.cmd` fails unexpectedly, inspect `JAVA_HOME` before assuming the code is at fault.
+
+Definition of done:
+
+- tests pass
+- no stray string-literal contracts were added when a constant should own them
+- new exceptions are Baobab-native where appropriate
+- the change does not leave duplicate old/new code paths around unless explicitly required

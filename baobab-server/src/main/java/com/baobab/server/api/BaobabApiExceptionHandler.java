@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -31,6 +32,16 @@ public class BaobabApiExceptionHandler {
                 exception.getMessage(),
                 request,
                 new BaobabValidationException(exception.getMessage()).getErrorCode());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<BaobabErrorResponse> handleNotFound(NoResourceFoundException exception, WebRequest request) {
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                HttpStatus.NOT_FOUND.getReasonPhrase(),
+                exception.getMessage(),
+                request,
+                "ERR-HTTP-404");
     }
 
     @ExceptionHandler(Exception.class)

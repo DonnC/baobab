@@ -31,6 +31,7 @@ public final class BaobabConstants {
 
     // Common
     public static final String DEFAULT_TENANT = "default";
+    public static final String DEFAULT_ACTOR = "baobab";
     public static final String HEADER_TENANT = "X-Baobab-Tenant";
     public static final String HEADER_ACTOR = "X-Baobab-Actor";
 
@@ -40,6 +41,7 @@ public final class BaobabConstants {
         public static final String VERSION = "Version";
         public static final String WORKFLOW_ACTION = "WorkflowAction";
         public static final String BACKGROUND_JOB = "BackgroundJob";
+        public static final String CLIENT_SCRIPT = "ClientScript";
 
         private Resources() {
         }
@@ -55,6 +57,7 @@ public final class BaobabConstants {
 
     public static final class CacheRegions {
         public static final String DOCUMENTS = "documents";
+        public static final String CLIENT_SCRIPTS = "client-scripts";
 
         private CacheRegions() {
         }
@@ -151,6 +154,26 @@ public final class BaobabConstants {
         public static final String ERROR_LOG = "error_log";
 
         private JobFields() {
+        }
+    }
+
+    public static final class ClientScriptFields {
+        public static final String DOCUMENT_TYPE = "document_type";
+        public static final String SCRIPT = "script";
+        public static final String ENABLED = "enabled";
+        public static final String SCRIPT_VERSION = "script_version";
+        public static final String METADATA = "metadata";
+
+        private ClientScriptFields() {
+        }
+    }
+
+    public static final class ClientScriptEditor {
+        public static final String PROVIDER = "vant-monaco";
+        public static final String LANGUAGE = "javascript";
+        public static final String RUNTIME_API = "frm";
+
+        private ClientScriptEditor() {
         }
     }
 }

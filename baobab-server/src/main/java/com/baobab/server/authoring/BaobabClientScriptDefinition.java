@@ -9,4 +9,12 @@ public record BaobabClientScriptDefinition(
         @JsonProperty("enabled") boolean enabled,
         @JsonProperty("version") String version,
         @JsonProperty("metadata") Map<String, Object> metadata) {
+
+    public static BaobabClientScriptDefinition disabled(String documentType) {
+        return new BaobabClientScriptDefinition(
+                "",
+                false,
+                "0",
+                Map.of("document_type", documentType));
+    }
 }
