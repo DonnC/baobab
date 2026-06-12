@@ -15,7 +15,7 @@ import {
   templateUrl: './vant-wrapper.component.html'
 })
 export class VantWrapperComponent {
-  readonly document = input.required<DocumentDefinition>();
+  readonly document = input<DocumentDefinition | null>(null);
   readonly mode = input<'builder' | 'render'>('render');
   readonly initialData = input<Record<string, unknown> | null>(null);
   readonly metadata = input<Record<string, unknown>>({});

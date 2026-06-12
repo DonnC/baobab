@@ -2,7 +2,7 @@ import { JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, map, switchMap } from 'rxjs';
+import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
@@ -28,6 +28,8 @@ import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { DocumentViewFacade } from './document-view.facade';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 
 @Component({
   selector: 'app-document-view',
@@ -48,6 +50,7 @@ export class DocumentViewComponent {
   private readonly overlay = inject(OverlayManagerService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
   private readonly shellState = inject(ShellStateService);
+  private readonly schemaCache = inject(SchemaCacheService);
   private readonly mediaService = inject(BaobabMediaService);
 
   private readonly routeState$ = combineLatest([
@@ -67,7 +70,39 @@ export class DocumentViewComponent {
     ),
     { initialValue: null }
   );
-  private readonly workspace = toSignal(this.shellState.workspace$, { initialValue: null });
+  private readonly documentChoices = toSignal(
+    this.shellState.status$.pipe(
+      switchMap(status => {
+        if (status.loaded_doctypes.length === 0) {
+          return of([]);
+        }
+
+        return forkJoin(
+          status.loaded_doctypes.map(doctype =>
+            this.schemaCache.getSchema(doctype).pipe(catchError(() => of(null)))
+          )
+        ).pipe(
+          map(schemas =>
+            schemas
+              .filter((schema): schema is NonNullable<(typeof schemas)[number]> => schema !== null)
+              .map(
+                schema =>
+                  ({
+                    doctype: schema.resource_name,
+                    label: schema.resource_label,
+                    module: schema.module,
+                    description: schema.resource_label,
+                    icon: 'folder',
+                    accent: 'slate',
+                    isSystem: false
+                  }) satisfies WorkspaceDocumentSummary
+              )
+          )
+        );
+      })
+    ),
+    { initialValue: [] }
+  );
 
   protected readonly contractOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
@@ -86,7 +121,7 @@ export class DocumentViewComponent {
     return schema ? extractBaobabContract(schema) : null;
   });
   protected readonly builderMetadata = computed(() =>
-    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.workspace())
+    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices())
   );
   protected readonly mediaHandler = computed(() => {
     const current = this.vm();

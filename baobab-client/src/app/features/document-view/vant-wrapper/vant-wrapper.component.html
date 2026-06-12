@@ -1,20 +1,22 @@
-@if (mode() === 'builder') {
-  <vf-builder
-    [initialSchema]="document()"
-    [previewMetadata]="metadata()"
-    [detachedClientScript]="detachedClientScript()"
-    [useDetachedClientScript]="true"
-    (schemaChange)="emitSchema($event)"
-    (clientScriptChange)="emitClientScript($event)">
-  </vf-builder>
-} @else {
-  <vf-renderer
-    [document]="document()"
-    [initialData]="initialData() ?? {}"
-    [metadata]="metadata()"
-    [clientScript]="detachedClientScript()"
-    [mediaHandler]="mediaHandler() ?? undefined"
-    [mediaResolver]="mediaResolver() ?? undefined"
-    (formAction)="emitAction($event)">
-  </vf-renderer>
+@if (document(); as schema) {
+  @if (mode() === 'builder') {
+    <vf-builder
+      [initialSchema]="schema"
+      [previewMetadata]="metadata()"
+      [detachedClientScript]="detachedClientScript()"
+      [useDetachedClientScript]="true"
+      (schemaChange)="emitSchema($event)"
+      (clientScriptChange)="emitClientScript($event)">
+    </vf-builder>
+  } @else {
+    <vf-renderer
+      [document]="schema"
+      [initialData]="initialData() ?? {}"
+      [metadata]="metadata()"
+      [clientScript]="detachedClientScript()"
+      [mediaHandler]="mediaHandler() ?? undefined"
+      [mediaResolver]="mediaResolver() ?? undefined"
+      (formAction)="emitAction($event)">
+    </vf-renderer>
+  }
 }

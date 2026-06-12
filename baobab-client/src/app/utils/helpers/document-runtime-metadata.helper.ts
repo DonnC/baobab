@@ -1,4 +1,4 @@
-import { WorkspaceCatalog, WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 
 export interface BaobabDocumentChoice {
   value: string;
@@ -15,20 +15,20 @@ const toChoice = (document: WorkspaceDocumentSummary): BaobabDocumentChoice => (
 });
 
 export const buildBaobabDocumentChoices = (
-  workspace: WorkspaceCatalog | null | undefined
+  documents: WorkspaceDocumentSummary[] | null | undefined
 ): BaobabDocumentChoice[] => {
-  if (!workspace) {
+  if (!documents) {
     return [];
   }
 
-  return [...workspace.appSections.flatMap(section => section.documents), ...workspace.systemDocuments]
+  return documents
     .map(toChoice)
     .sort((left, right) => left.label.localeCompare(right.label));
 };
 
 export const mergeRuntimeMetadataWithDocumentChoices = (
   metadata: Record<string, unknown> | null | undefined,
-  workspace: WorkspaceCatalog | null | undefined
+  documents: WorkspaceDocumentSummary[] | null | undefined
 ): Record<string, unknown> => {
   const base = metadata ?? {};
   const existingBaobab =
@@ -40,7 +40,7 @@ export const mergeRuntimeMetadataWithDocumentChoices = (
     ...base,
     baobab: {
       ...existingBaobab,
-      documents: buildBaobabDocumentChoices(workspace)
+      documents: buildBaobabDocumentChoices(documents)
     }
   };
 };

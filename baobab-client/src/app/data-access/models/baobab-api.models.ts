@@ -122,12 +122,11 @@ export interface WorkspaceAppSection {
   appLabel: string;
   icon: string;
   accent: string;
-  documents: WorkspaceDocumentSummary[];
+  description: string;
 }
 
 export interface WorkspaceCatalog {
   appSections: WorkspaceAppSection[];
-  systemDocuments: WorkspaceDocumentSummary[];
   totalDocuments: number;
   totalApps: number;
 }

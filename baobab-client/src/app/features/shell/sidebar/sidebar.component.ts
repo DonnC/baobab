@@ -3,7 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE, DEV_ROUTE } from '../../../utils/constants/routes.const';
+import { DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-sidebar',
@@ -17,8 +17,8 @@ export class SidebarComponent {
   readonly status = input<BaobabSystemStatus | null>(null);
 
   protected readonly deskRoute = DESK_ROUTE;
-  protected readonly appRoute = APP_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
+  protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly devQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
 
   protected accentPanel(accent: string): string {

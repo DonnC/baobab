@@ -1,13 +1,13 @@
-<aside class="flex h-full flex-col border-r border-slate-900/60 bg-[#111a2e] text-slate-100">
+<aside class="flex h-full flex-col border-r border-[#223253] bg-[#121b2f] text-slate-100">
   <div class="border-b border-white/8 px-5 py-5" [class.px-3]="collapsed()">
     <div class="flex items-center gap-3">
-      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-sm font-bold text-white">
+      <div class="flex h-9 w-9 items-center justify-center rounded-[0.6rem] bg-[#0fd18a] text-sm font-bold text-white">
         B
       </div>
 
       @if (!collapsed()) {
         <div>
-          <p class="text-[1.65rem] font-semibold leading-none text-white">Baobab Desk</p>
+          <p class="text-[1.55rem] font-semibold leading-none text-white">Baobab Desk</p>
           <p class="mt-1 text-xs uppercase tracking-[0.28em] text-slate-400">Control Center</p>
         </div>
       }
@@ -18,7 +18,7 @@
     <a
       [routerLink]="['/', deskRoute, devRoute]"
       routerLinkActive="bg-white/8 text-white"
-      class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">
+      class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">
       <app-icon name="home" [size]="18"></app-icon>
       @if (!collapsed()) {
         <span>Workspace Home</span>
@@ -34,27 +34,24 @@
     <div class="mt-3 space-y-1">
       @for (section of catalog()?.appSections ?? []; track section.appId) {
         <a
-          [routerLink]="['/', deskRoute, appRoute, section.documents[0].doctype]"
+          [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
           routerLinkActive="bg-white/8 text-white"
-          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white"
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white"
           [attr.title]="section.appLabel">
           <span
-            class="flex h-8 w-8 items-center justify-center rounded-xl"
+            class="flex h-8 w-8 items-center justify-center rounded-[0.65rem]"
             [class]="accentPanel(section.accent)">
             <app-icon [name]="$any(section.icon)" [size]="15"></app-icon>
           </span>
 
           @if (!collapsed()) {
             <span class="min-w-0 flex-1 truncate font-medium">{{ section.appLabel }}</span>
-            <span class="rounded-md bg-white/8 px-2 py-1 text-xs font-semibold text-slate-200">
-              {{ section.documents.length }}
-            </span>
           }
         </a>
       }
     </div>
 
-    @if (!collapsed() && (catalog()?.systemDocuments?.length ?? 0) > 0) {
+    @if (!collapsed()) {
       <p class="mt-6 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
         Workspace
       </p>
@@ -62,19 +59,19 @@
       <div class="mt-3 space-y-1">
         <a
           routerLink="/"
-          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
           <app-icon name="circle" [size]="10"></app-icon>
           <span>Saved Filters</span>
         </a>
         <a
           routerLink="/"
-          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
           <app-icon name="circle" [size]="10"></app-icon>
           <span>Reports</span>
         </a>
         <a
           routerLink="/"
-          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
           <app-icon name="circle" [size]="10"></app-icon>
           <span>Dashboards</span>
         </a>
@@ -91,14 +88,14 @@
         <a
           [routerLink]="['/', deskRoute, devRoute]"
           [queryParams]="devQuery"
-          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
           <app-icon name="hammer" [size]="16"></app-icon>
           <span>Form Builder</span>
         </a>
         <a
           [routerLink]="['/', deskRoute, devRoute]"
           [queryParams]="devQuery"
-          class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
           <app-icon name="file-text" [size]="16"></app-icon>
           <span>Document Editor</span>
         </a>
@@ -107,7 +104,7 @@
   </nav>
 
   <div class="mt-auto border-t border-white/8 px-4 py-4" [class.px-3]="collapsed()">
-    <div class="rounded-2xl bg-white/3 px-3 py-3">
+    <div class="rounded-[0.95rem] bg-white/3 px-3 py-3">
       <div class="flex items-center gap-2">
         <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
         @if (!collapsed()) {
