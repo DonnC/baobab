@@ -2,104 +2,91 @@
   <div class="border-b border-white/8 px-5 py-5" [class.px-3]="collapsed()">
     <div class="flex items-center gap-3">
       <div class="flex h-9 w-9 items-center justify-center rounded-[0.6rem] bg-[#0fd18a] text-sm font-bold text-white">
-        B
+        <app-icon name="tree-deciduous" [size]="20"></app-icon>
       </div>
 
       @if (!collapsed()) {
-        <div>
-          <p class="text-[1.55rem] font-semibold leading-none text-white">Baobab Desk</p>
-          <p class="mt-1 text-xs uppercase tracking-[0.28em] text-slate-400">Control Center</p>
-        </div>
+      <div>
+        <p class="text-[1.55rem] font-semibold leading-none text-white">Baobab Desk</p>
+        <p class="mt-1 text-xs uppercase tracking-[0.28em] text-slate-400">Control Center</p>
+      </div>
       }
     </div>
   </div>
 
   <nav class="flex-1 overflow-y-auto px-3 py-4">
-    <a
-      [routerLink]="['/', deskRoute, devRoute]"
-      routerLinkActive="bg-white/8 text-white"
+    <a [routerLink]="['/', deskRoute, devRoute]" routerLinkActive="bg-white/8 text-white"
       class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">
       <app-icon name="home" [size]="18"></app-icon>
       @if (!collapsed()) {
-        <span>Workspace Home</span>
+      <span>Workspace Home</span>
       }
     </a>
 
     @if (!collapsed()) {
-      <p class="mt-5 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-        Main Modules
-      </p>
+    <p class="mt-5 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+      Main Modules
+    </p>
     }
 
     <div class="mt-3 space-y-1">
       @for (section of catalog()?.appSections ?? []; track section.appId) {
-        <a
-          [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
-          routerLinkActive="bg-white/8 text-white"
-          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white"
-          [attr.title]="section.appLabel">
-          <span
-            class="flex h-8 w-8 items-center justify-center rounded-[0.65rem]"
-            [class]="accentPanel(section.accent)">
-            <app-icon [name]="$any(section.icon)" [size]="15"></app-icon>
-          </span>
+      <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]" routerLinkActive="bg-white/8 text-white"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white"
+        [attr.title]="section.appLabel">
+        <span class="flex h-8 w-8 items-center justify-center rounded-[0.65rem]" [class]="accentPanel(section.accent)">
+          <app-icon [name]="$any(section.icon)" [size]="15"></app-icon>
+        </span>
 
-          @if (!collapsed()) {
-            <span class="min-w-0 flex-1 truncate font-medium">{{ section.appLabel }}</span>
-          }
-        </a>
+        @if (!collapsed()) {
+        <span class="min-w-0 flex-1 truncate font-medium">{{ section.appLabel }}</span>
+        }
+      </a>
       }
     </div>
 
     @if (!collapsed()) {
-      <p class="mt-6 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-        Workspace
-      </p>
+    <p class="mt-6 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+      Workspace
+    </p>
 
-      <div class="mt-3 space-y-1">
-        <a
-          routerLink="/"
-          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
-          <app-icon name="circle" [size]="10"></app-icon>
-          <span>Saved Filters</span>
-        </a>
-        <a
-          routerLink="/"
-          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
-          <app-icon name="circle" [size]="10"></app-icon>
-          <span>Reports</span>
-        </a>
-        <a
-          routerLink="/"
-          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
-          <app-icon name="circle" [size]="10"></app-icon>
-          <span>Dashboards</span>
-        </a>
-      </div>
+    <div class="mt-3 space-y-1">
+      <a routerLink="/"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+        <app-icon name="circle" [size]="10"></app-icon>
+        <span>Saved Filters</span>
+      </a>
+      <a routerLink="/"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+        <app-icon name="circle" [size]="10"></app-icon>
+        <span>Reports</span>
+      </a>
+      <a routerLink="/"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+        <app-icon name="circle" [size]="10"></app-icon>
+        <span>Dashboards</span>
+      </a>
+    </div>
 
-      <div class="mt-6 flex items-center justify-between px-3">
-        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-amber-400">Developer</p>
-        <span class="rounded-md bg-amber-400/15 px-2 py-1 text-[11px] font-semibold text-amber-300">
-          DEV
-        </span>
-      </div>
+    <div class="mt-6 flex items-center justify-between px-3">
+      <p class="text-xs font-semibold uppercase tracking-[0.24em] text-amber-400">Developer</p>
+      <span class="rounded-md bg-amber-400/15 px-2 py-1 text-[11px] font-semibold text-amber-300">
+        DEV
+      </span>
+    </div>
 
-      <div class="mt-3 space-y-1">
-        <a
-          [routerLink]="['/', deskRoute, devRoute]"
-          [queryParams]="devQuery"
-          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
-          <app-icon name="hammer" [size]="16"></app-icon>
-          <span>Form Builder</span>
-        </a>
-        <a
-          [routerLink]="['/', deskRoute, devRoute]"
-          [queryParams]="devQuery"
-          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
-          <app-icon name="file-text" [size]="16"></app-icon>
-          <span>Document Editor</span>
-        </a>
-      </div>
+    <div class="mt-3 space-y-1">
+      <a [routerLink]="['/', deskRoute, devRoute]" [queryParams]="devQuery"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+        <app-icon name="hammer" [size]="16"></app-icon>
+        <span>Form Builder</span>
+      </a>
+      <a [routerLink]="['/', deskRoute, devRoute]" [queryParams]="devQuery"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+        <app-icon name="file-text" [size]="16"></app-icon>
+        <span>Document Editor</span>
+      </a>
+    </div>
     }
   </nav>
 
@@ -108,16 +95,24 @@
       <div class="flex items-center gap-2">
         <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
         @if (!collapsed()) {
-          <span class="text-sm text-slate-100">Server: Online</span>
-          <span class="ml-auto text-xs text-slate-400">v1.4.2</span>
+        <span class="text-sm text-slate-100">Server: Online</span>
+        <span class="ml-auto text-xs text-slate-400">v1.4.2</span>
         }
       </div>
 
       @if (!collapsed()) {
-        <p class="mt-3 text-xs uppercase tracking-[0.22em] text-slate-500">Runtime</p>
-        <p class="mt-1 text-sm font-medium text-white">{{ status()?.project || 'baobab' }}</p>
-        <p class="text-sm text-slate-400">{{ catalog()?.totalApps ?? 0 }} apps installed</p>
+      <p class="mt-3 text-xs uppercase tracking-[0.22em] text-slate-500">Runtime</p>
+      <p class="mt-1 text-sm font-medium text-white">{{ status()?.project || 'baobab' }}</p>
+      <p class="text-sm text-slate-400">{{ catalog()?.totalApps ?? 0 }} apps installed</p>
       }
+    </div>
+
+    <div class="mt-4 flex justify-end">
+      <button (click)="toggle.emit()"
+        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white transition"
+        title="Toggle Sidebar">
+        <app-icon [name]="collapsed() ? 'chevron-right' : 'chevron-left'" [size]="18"></app-icon>
+      </button>
     </div>
   </div>
 </aside>

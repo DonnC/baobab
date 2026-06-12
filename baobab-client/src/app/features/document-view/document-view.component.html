@@ -1,59 +1,44 @@
 @if (vm(); as viewModel) {
   <section class="mx-auto max-w-[88rem] px-7 py-8">
-    <div class="sticky top-0 z-10 -mx-7 mb-7 border-b border-slate-200 bg-white/95 px-7 py-4 shadow-sm backdrop-blur">
-      <div class="flex items-center justify-between gap-6">
-        <div>
-          <div class="flex flex-wrap items-center gap-3 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">
-            <span>{{ moduleLabel() }}</span>
-            <span>/</span>
-            <span>{{ viewModel.resourceLabel }}</span>
-            <span>/</span>
-            <span class="text-slate-700">
-              {{ viewModel.documentName ?? ('NEW ' + viewModel.resourceLabel.toUpperCase()) }}
-            </span>
-          </div>
-
-          <div class="mt-3 flex flex-wrap items-center gap-3">
-            <h1 class="text-2xl font-semibold tracking-tight text-slate-950">
-              {{ viewModel.documentName ?? ('New ' + viewModel.resourceLabel) }}
-            </h1>
-            <app-status-badge
-              [label]="documentStatusLabel()"
-              [tone]="documentStatusTone()">
-            </app-status-badge>
-            <p class="text-sm text-slate-400">
-              {{ viewModel.builderMode ? 'Authoring and schema editing active.' : 'Rendered through Baobab runtime.' }}
-            </p>
+    <div class="sticky top-0 z-10 -mx-7 mb-7 border-b border-slate-200 bg-white/95 px-7 py-3 shadow-sm backdrop-blur flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-4">
+          <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
+          <div class="flex items-center gap-2 text-sm font-medium text-slate-500">
+            <lucide-icon name="folder-open" class="w-4 h-4"></lucide-icon>
+            <span class="uppercase tracking-widest text-xs">{{ moduleLabel() }} / {{ viewModel.resourceLabel }}</span>
           </div>
         </div>
-
-        <div class="flex items-center gap-3">
-          <button
-            type="button"
-            class="rounded-xl px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-            (click)="toggleContract()">
-            {{ contractOpen() ? 'Hide Contract' : 'View Contract' }}
+        
+        <div class="flex items-center gap-2">
+          <button (click)="toggleContract()" [title]="contractOpen() ? 'Hide Contract' : 'View Contract'" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors">
+            <lucide-icon name="code" class="w-5 h-5"></lucide-icon>
           </button>
 
-          <button
-            type="button"
-            class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            Actions
+          <button title="Options" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors">
+            <lucide-icon name="more-vertical" class="w-5 h-5"></lucide-icon>
           </button>
 
           @if (viewModel.builderMode) {
-            <button
-              type="button"
-              class="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600"
-              (click)="saveAuthoring()">
-              {{ saving() ? 'Saving...' : 'Save Authoring' }}
+            <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document" class="flex items-center gap-2 ml-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
+              <lucide-icon name="save" class="w-4 h-4"></lucide-icon>
+              {{ saving() ? 'Saving...' : 'Save' }}
             </button>
           } @else {
-            <div class="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">
-              Use form actions below
+            <div class="ml-2 rounded-xl bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 shadow-sm cursor-default">
+              Live Record
             </div>
           }
         </div>
+      </div>
+      
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+          {{ viewModel.documentName ?? ('New ' + viewModel.resourceLabel) }}
+        </h1>
+        <p class="text-[11px] font-medium text-slate-400 mt-1 uppercase tracking-wider max-w-sm truncate">
+          {{ viewModel.builderMode ? 'Authoring workspace' : 'Runtime interaction active' }}
+        </p>
       </div>
     </div>
 

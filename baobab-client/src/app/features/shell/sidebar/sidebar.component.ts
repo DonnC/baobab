@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
@@ -15,6 +15,7 @@ export class SidebarComponent {
   readonly catalog = input<WorkspaceCatalog | null>(null);
   readonly collapsed = input(false);
   readonly status = input<BaobabSystemStatus | null>(null);
+  readonly toggle = output<void>();
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly devRoute = DEV_ROUTE;

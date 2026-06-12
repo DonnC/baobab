@@ -1,70 +1,77 @@
 @if (vm(); as viewModel) {
-  <section class="mx-auto max-w-[84rem] px-7 py-8">
-    <div class="flex items-start justify-between gap-6">
-      <div>
-        <div class="flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.2em] text-[#8fa2c2]">
-          <span>Workspace</span>
-          <span>/</span>
-          <span class="text-[#647aa3]">{{ viewModel.appLabel }}</span>
-        </div>
-        <h1 class="mt-2 text-[2.3rem] font-semibold tracking-tight text-[#091b44]">
-          {{ pageTitle() }}
-        </h1>
-        <p class="mt-2 text-base text-[#647aa3]">
-          {{ viewModel.documents.length }} documents available in this module workspace.
+<section class="mx-auto max-w-[84rem] px-7 py-8">
+  <div class="flex items-start justify-between gap-6">
+    <div>
+      <div class="flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.2em] text-[#8fa2c2]">
+        <span>Workspace</span>
+        <span>/</span>
+        <span class="text-[#647aa3]">{{ viewModel.appLabel }}</span>
+      </div>
+      <h1 class="mt-2 text-[2.3rem] font-semibold tracking-tight text-[#091b44]">
+        {{ pageTitle() }}
+      </h1>
+      <p class="mt-2 text-base text-[#647aa3]">
+        {{ viewModel.documents.length }} documents available in this module workspace.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <a [routerLink]="['/', deskRoute, appRoute, viewModel.documents[0]?.doctype || 'Task', 'new']"
+        class="inline-flex items-center gap-2 rounded-xl bg-[#0c9b68] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#09875a]">
+        <app-icon name="plus" [size]="16"></app-icon>
+        <span>New Document</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="mt-8 grid gap-4 xl:grid-cols-3">
+    @for (document of viewModel.documents; track document.doctype) {
+    <article class="rounded-[1.35rem] border border-[#d7e1f1] bg-white p-5">
+      <div class="flex h-11 w-11 items-center justify-center rounded-[0.9rem] border"
+        [class]="accentClasses(document.accent)">
+        <app-icon [name]="$any(document.icon)" [size]="18"></app-icon>
+      </div>
+
+      <div class="mt-5">
+        <h2 class="text-[1.6rem] font-semibold tracking-tight text-[#091b44]">
+          {{ document.label }}
+        </h2>
+        <p class="mt-1 text-sm text-[#647aa3]">
+          {{ document.description }}
         </p>
       </div>
-    </div>
 
-    <div class="mt-8 grid gap-4 xl:grid-cols-3">
-      @for (document of viewModel.documents; track document.doctype) {
-        <article class="rounded-[1.35rem] border border-[#d7e1f1] bg-white p-5">
-          <div class="flex h-11 w-11 items-center justify-center rounded-[0.9rem] border" [class]="accentClasses(document.accent)">
-            <app-icon [name]="$any(document.icon)" [size]="18"></app-icon>
-          </div>
+      <div class="mt-7 flex items-center justify-between border-t border-[#d7e1f1] pt-5">
+        <a [routerLink]="['/', deskRoute, appRoute, document.doctype]"
+          class="inline-flex items-center gap-2 text-sm font-semibold text-[#0c9b68] hover:text-[#09875a] transition-colors">
+          <span>View Records</span>
+          <app-icon name="chevron-right" [size]="16"></app-icon>
+        </a>
 
-          <div class="mt-5">
-            <h2 class="text-[1.6rem] font-semibold tracking-tight text-[#091b44]">
-              {{ document.label }}
-            </h2>
-            <p class="mt-1 text-sm text-[#647aa3]">
-              {{ document.description }}
-            </p>
-          </div>
-
-          <div class="mt-7 flex flex-wrap gap-3">
-            <a
-              [routerLink]="['/', deskRoute, appRoute, document.doctype]"
-              class="inline-flex items-center gap-2 rounded-[0.85rem] border border-[#d7e1f1] bg-white px-4 py-2.5 text-sm font-semibold text-[#41567f] hover:bg-[#f7faff]">
-              <app-icon name="list" [size]="16"></app-icon>
-              <span>Open List</span>
-            </a>
-            <a
-              [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']"
-              class="inline-flex items-center gap-2 rounded-[0.85rem] bg-[#0c9b68] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#09875a]">
-              <app-icon name="plus" [size]="16"></app-icon>
-              <span>New {{ document.label }}</span>
-            </a>
-            <a
-              [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']"
-              [queryParams]="builderQuery"
-              class="inline-flex items-center gap-2 rounded-[0.85rem] border border-[#d7e1f1] bg-[#f7faff] px-4 py-2.5 text-sm font-semibold text-[#647aa3] hover:bg-white">
-              <app-icon name="hammer" [size]="16"></app-icon>
-              <span>Builder</span>
-            </a>
-          </div>
-        </article>
-      } @empty {
-        <article class="rounded-[1.35rem] border border-dashed border-[#d7e1f1] bg-white px-8 py-7 xl:col-span-3">
-          <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Module Status</p>
-          <h2 class="mt-2 text-3xl font-semibold tracking-tight text-[#091b44]">
-            No documents were resolved for this module
-          </h2>
-          <p class="mt-3 max-w-2xl text-sm leading-7 text-[#647aa3]">
-            The frontend could not map any loaded documents to this module yet.
-          </p>
-        </article>
-      }
-    </div>
-  </section>
+        <div class="flex items-center gap-2">
+          <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [queryParams]="builderQuery"
+            title="Builder Mode"
+            class="inline-flex items-center justify-center p-2 rounded-[0.6rem] bg-[#f7faff] text-[#8fa2c2] hover:bg-[#eef3fb] hover:text-[#41567f] transition-colors">
+            <app-icon name="hammer" [size]="16"></app-icon>
+          </a>
+          <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [title]="'New ' + document.label"
+            class="inline-flex items-center justify-center p-2 rounded-[0.6rem] bg-[#eefaf4] text-[#0c9b68] hover:bg-[#d8f5e6] hover:text-[#09875a] transition-colors">
+            <app-icon name="plus" [size]="16"></app-icon>
+          </a>
+        </div>
+      </div>
+    </article>
+    } @empty {
+    <article class="rounded-[1.35rem] border border-dashed border-[#d7e1f1] bg-white px-8 py-7 xl:col-span-3">
+      <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Module Status</p>
+      <h2 class="mt-2 text-3xl font-semibold tracking-tight text-[#091b44]">
+        No documents were resolved for this module
+      </h2>
+      <p class="mt-3 max-w-2xl text-sm leading-7 text-[#647aa3]">
+        The frontend could not map any loaded documents to this module yet.
+      </p>
+    </article>
+    }
+  </div>
+</section>
 }

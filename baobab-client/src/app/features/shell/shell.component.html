@@ -1,19 +1,13 @@
-<main
-  class="grid h-screen overflow-hidden bg-[#f4f7fb] transition-[grid-template-columns] duration-200"
+<main class="grid h-screen overflow-hidden bg-[#f4f7fb] transition-[grid-template-columns] duration-200"
   [style.gridTemplateColumns]="state.sidebarCollapsed() ? '5rem minmax(0,1fr)' : '15.5rem minmax(0,1fr)'">
-  <app-sidebar
-    [catalog]="state.workspace$ | async"
-    [collapsed]="state.sidebarCollapsed()"
-    [status]="state.status$ | async">
+  <app-sidebar [catalog]="state.workspace$ | async" [collapsed]="state.sidebarCollapsed()"
+    [status]="state.status$ | async" (toggle)="state.toggleSidebar()">
   </app-sidebar>
 
   <section class="grid min-h-0 grid-rows-[4.25rem_minmax(0,1fr)]">
-    <app-topbar
-      [context]="state.context()"
-      [notifications]="(state.notifications$ | async) ?? []"
+    <app-topbar [context]="state.context()" [notifications]="(state.notifications$ | async) ?? []"
       [realtimeState]="(state.realtimeConnection$ | async) ?? 'idle'"
-      (dismissNotification)="state.dismissNotification($event)"
-      (toggleSidebar)="state.toggleSidebar()">
+      (dismissNotification)="state.dismissNotification($event)">
     </app-topbar>
 
     <div class="min-h-0 overflow-y-auto">

@@ -12,7 +12,8 @@ import {
   selector: 'app-vant-wrapper',
   imports: [VfBuilder, VfRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './vant-wrapper.component.html'
+  templateUrl: './vant-wrapper.component.html',
+  styles: [':host { display: block; min-height: 800px; height: 100%; width: 100%; }']
 })
 export class VantWrapperComponent {
   readonly document = input<DocumentDefinition | null>(null);

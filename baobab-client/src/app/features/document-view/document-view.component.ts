@@ -8,6 +8,10 @@ import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
+import { LucideAngularModule, LUCIDE_ICONS, LucideIconProvider, Save, MoreVertical, Code, FolderOpen } from 'lucide-angular';
+
+const icons = { Save, MoreVertical, Code, FolderOpen };
+
 import {
   BaobabDocTypeAuthoringRequest,
   BaobabExtractedSchemaContract
@@ -38,8 +42,14 @@ import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.mo
     StatusBadgeComponent,
     VantWrapperComponent,
     ActivityPanelComponent,
-    EmptyStateComponent
+    EmptyStateComponent,
+    LucideAngularModule
   ],
+  providers: [{
+    provide: LUCIDE_ICONS,
+    multi: true,
+    useValue: new LucideIconProvider(icons)
+  }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-view.component.html'
 })
@@ -211,10 +221,10 @@ export class DocumentViewComponent {
       extracted_schema: contract,
       client_script: this.draftClientScript()
         ? {
-            script: this.draftClientScript() ?? '',
-            enabled: true,
-            version: '1'
-          }
+          script: this.draftClientScript() ?? '',
+          enabled: true,
+          version: '1'
+        }
         : null
     };
 
