@@ -1,99 +1,99 @@
 @if (vm(); as viewModel) {
-  <section class="mx-auto max-w-[88rem] px-7 py-8">
-    <div class="sticky top-0 z-10 -mx-7 mb-7 border-b border-slate-200 bg-white/95 px-7 py-3 shadow-sm backdrop-blur flex flex-col gap-2">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-4">
-          <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
-          <div class="flex items-center gap-2 text-sm font-medium text-slate-500">
-            <lucide-icon name="folder-open" class="w-4 h-4"></lucide-icon>
-            <span class="uppercase tracking-widest text-xs">{{ moduleLabel() }} / {{ viewModel.resourceLabel }}</span>
-          </div>
-        </div>
-        
-        <div class="flex items-center gap-2">
-          <button (click)="toggleContract()" [title]="contractOpen() ? 'Hide Contract' : 'View Contract'" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors">
-            <lucide-icon name="code" class="w-5 h-5"></lucide-icon>
-          </button>
-
-          <button title="Options" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors">
-            <lucide-icon name="more-vertical" class="w-5 h-5"></lucide-icon>
-          </button>
-
-          @if (viewModel.builderMode) {
-            <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document" class="flex items-center gap-2 ml-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
-              <lucide-icon name="save" class="w-4 h-4"></lucide-icon>
-              {{ saving() ? 'Saving...' : 'Save' }}
-            </button>
-          } @else {
-            <div class="ml-2 rounded-xl bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 shadow-sm cursor-default">
-              Live Record
-            </div>
-          }
+<section class="mx-auto max-w-[88rem] px-7 py-8">
+  <div
+    class="sticky top-0 z-10 -mx-7 mb-7 border-b border-slate-200 bg-white/95 px-7 py-3 shadow-sm backdrop-blur flex flex-col gap-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
+        <div class="flex items-center gap-2 text-sm font-medium text-slate-500">
+          <lucide-icon name="folder-open" class="w-4 h-4"></lucide-icon>
+          <span class="uppercase tracking-widest text-xs">{{ moduleLabel() }} / {{ viewModel.resourceLabel }}</span>
         </div>
       </div>
-      
-      <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">
-          {{ viewModel.documentName ?? ('New ' + viewModel.resourceLabel) }}
-        </h1>
-        <p class="text-[11px] font-medium text-slate-400 mt-1 uppercase tracking-wider max-w-sm truncate">
-          {{ viewModel.builderMode ? 'Authoring workspace' : 'Runtime interaction active' }}
-        </p>
-      </div>
-    </div>
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
-      <div class="space-y-6">
-        @if (contractOpen() && activeContract(); as contract) {
-          <section class="rounded-[1.5rem] border border-slate-200 bg-[#0f172a] p-5 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-300">Helper Export</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-white">Extracted Baobab Contract</h2>
-            <p class="mt-2 text-sm text-slate-300">
-              This is the backend-facing contract derived from the current Vant schema.
-            </p>
-            <pre class="mt-4 overflow-auto rounded-2xl bg-slate-950 p-4 text-xs text-cyan-200">{{ contract | json }}</pre>
-          </section>
-        }
+      <div class="flex items-center gap-2">
+        <button (click)="toggleContract()" [title]="contractOpen() ? 'Hide Contract' : 'View Contract'"
+          class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors">
+          <lucide-icon name="code" class="w-5 h-5"></lucide-icon>
+        </button>
 
-        @if (activeSchema(); as schema) {
-          <section class="rounded-[1.65rem] border border-slate-200 bg-white shadow-sm">
-            @if (viewModel.scriptEditor) {
-              <div class="border-b border-slate-200 px-6 py-4 text-sm text-slate-500">
-                Runtime:
-                <span class="font-semibold text-slate-900">{{ viewModel.scriptEditor.provider }}</span>
-                | API
-                <span class="font-semibold text-slate-900">{{ viewModel.scriptEditor.runtime_api }}</span>
-                | Preview
-                <span class="font-semibold text-slate-900">
-                  {{ viewModel.scriptEditor.preview_supported ? 'Supported' : 'Disabled' }}
-                </span>
-              </div>
-            }
+        <button title="Options" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors">
+          <lucide-icon name="more-vertical" class="w-5 h-5"></lucide-icon>
+        </button>
 
-            <div class="p-6">
-              <app-vant-wrapper
-                [document]="schema"
-                [mode]="viewModel.builderMode ? 'builder' : 'render'"
-                [initialData]="viewModel.record"
-                [metadata]="builderMetadata()"
-                [detachedClientScript]="draftClientScript()"
-                [mediaHandler]="mediaHandler()"
-                [mediaResolver]="mediaResolver()"
-                (schemaChange)="onSchemaChange($event)"
-                (clientScriptChange)="onClientScriptChange($event)"
-                (formAction)="onFormAction($event)">
-              </app-vant-wrapper>
-            </div>
-          </section>
+        @if (viewModel.builderMode) {
+        <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document"
+          class="flex items-center gap-2 ml-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
+          <lucide-icon name="save" class="w-4 h-4"></lucide-icon>
+          {{ saving() ? 'Saving...' : 'Save' }}
+        </button>
         } @else {
-          <app-empty-state
-            title="No form definition available"
-            message="Save an authoring payload for this Document to render the Vant form here.">
-          </app-empty-state>
+        <div
+          class="ml-2 rounded-xl bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 shadow-sm cursor-default">
+          Live Record
+        </div>
         }
       </div>
-
-      <app-activity-panel [items]="viewModel.activity"></app-activity-panel>
     </div>
-  </section>
+
+    <div class="flex items-center gap-3">
+      <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+        {{ viewModel.documentName ?? ('New ' + viewModel.resourceLabel) }}
+      </h1>
+      <p class="text-[11px] font-medium text-slate-400 mt-1 uppercase tracking-wider max-w-sm truncate">
+        {{ viewModel.builderMode ? 'Authoring workspace' : 'Runtime interaction active' }}
+      </p>
+    </div>
+  </div>
+
+  <div [class]="viewModel.builderMode ? 'space-y-6' : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'">
+    <div class="space-y-6">
+      @if (contractOpen() && activeContract(); as contract) {
+      <section class="rounded-[1.5rem] border border-slate-200 bg-[#0f172a] p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-300">Helper Export</p>
+        <h2 class="mt-2 text-2xl font-semibold tracking-tight text-white">Extracted Baobab Contract</h2>
+        <p class="mt-2 text-sm text-slate-300">
+          This is the backend-facing contract derived from the current Vant schema.
+        </p>
+        <pre class="mt-4 overflow-auto rounded-2xl bg-slate-950 p-4 text-xs text-cyan-200">{{ contract | json }}</pre>
+      </section>
+      }
+
+      @if (activeSchema(); as schema) {
+      <section class="rounded-[1.65rem] border border-slate-200 bg-white shadow-sm">
+        @if (viewModel.scriptEditor) {
+        <div class="border-b border-slate-200 px-6 py-4 text-sm text-slate-500">
+          Runtime:
+          <span class="font-semibold text-slate-900">{{ viewModel.scriptEditor.provider }}</span>
+          | API
+          <span class="font-semibold text-slate-900">{{ viewModel.scriptEditor.runtime_api }}</span>
+          | Preview
+          <span class="font-semibold text-slate-900">
+            {{ viewModel.scriptEditor.preview_supported ? 'Supported' : 'Disabled' }}
+          </span>
+        </div>
+        }
+
+        <div class="p-6">
+          <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
+            [initialData]="viewModel.record" [metadata]="builderMetadata()" [detachedClientScript]="draftClientScript()"
+            [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
+            (clientScriptChange)="onClientScriptChange($event)" (formAction)="onFormAction($event)">
+          </app-vant-wrapper>
+        </div>
+      </section>
+      } @else {
+      <app-empty-state title="No form definition available"
+        message="Save an authoring payload for this Document to render the Vant form here.">
+      </app-empty-state>
+      }
+    </div>
+
+    @if (!viewModel.builderMode && viewModel.documentName) {
+    <app-activity-panel [items]="viewModel.activity" [doctype]="viewModel.doctype"
+      [documentId]="$any(viewModel.record?.['id']) ?? null">
+    </app-activity-panel>
+    }
+  </div>
+</section>
 }

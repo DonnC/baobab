@@ -16,7 +16,7 @@
     </div>
 
     <div class="flex items-center gap-3">
-      <a [routerLink]="['/', deskRoute, appRoute, viewModel.documents[0]?.doctype || 'Task', 'new']"
+      <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
         class="inline-flex items-center gap-2 rounded-xl bg-[#0c9b68] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#09875a]">
         <app-icon name="plus" [size]="16"></app-icon>
         <span>New Document</span>

@@ -8,7 +8,8 @@ import {
   APP_ROUTE,
   DESK_ROUTE,
   DEV_MODE_QUERY_PARAM,
-  DEV_MODE_VALUE
+  DEV_MODE_VALUE,
+  MODULE_ROUTE
 } from '../../utils/constants/routes.const';
 import { ModuleHomeFacade } from './module-home.facade';
 
@@ -32,8 +33,13 @@ export class ModuleHomeComponent {
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
+  protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly pageTitle = computed(() => this.vm()?.appLabel ?? 'Module');
+  protected readonly currentAppId = toSignal(
+    this.route.paramMap.pipe(map(p => p.get('appId') ?? '')),
+    { initialValue: '' }
+  );
 
   protected accentClasses(accent: string): string {
     return {

@@ -1,6 +1,9 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ['./src/**/*.{html,ts}'],
+  content: [
+    './src/**/*.{html,ts}',
+    '../../vant-flow/projects/vant-flow/**/*.{html,ts}'
+  ],
   theme: {
     extend: {
       colors: {
