@@ -1,30 +1,47 @@
 package com.baobab.server.authoring;
 
+import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Path;
 import java.util.Optional;
 
 @Service
+@Slf4j
 public class BaobabDocTypeAuthoringService {
 
     private final BaobabDocTypeAuthoringStore store;
     private final BResourceRegistry resourceRegistry;
+    private final BaobabAppRegistry appRegistry;
     private final BaobabExtractedSchemaMapper extractedSchemaMapper;
     private final BaobabAuthoringContractFactory contractFactory;
+    private final BaobabGeneratorService generatorService;
+    private final Path runtimeSchemaWorkspace;
 
     public BaobabDocTypeAuthoringService(
             BaobabDocTypeAuthoringStore store,
             BResourceRegistry resourceRegistry,
+            BaobabAppRegistry appRegistry,
             BaobabExtractedSchemaMapper extractedSchemaMapper,
-            BaobabAuthoringContractFactory contractFactory) {
+            BaobabAuthoringContractFactory contractFactory,
+            BaobabGeneratorService generatorService,
+            @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String runtimeSchemaWorkspace) {
         this.store = store;
         this.resourceRegistry = resourceRegistry;
+        this.appRegistry = appRegistry;
         this.extractedSchemaMapper = extractedSchemaMapper;
         this.contractFactory = contractFactory;
+        this.generatorService = generatorService;
+        this.runtimeSchemaWorkspace = Path.of(runtimeSchemaWorkspace);
     }
 
     public BaobabDocTypeAuthoringRecord save(String documentType, BaobabDocTypeAuthoringRequest request) {
@@ -33,7 +50,10 @@ public class BaobabDocTypeAuthoringService {
                 documentType,
                 sanitizedSchema,
                 request.extractedSchema());
-        resourceRegistry.register(extractedSchemaMapper.map(normalizedContract));
+        BResourceDefinition definition = extractedSchemaMapper.map(normalizedContract);
+        resourceRegistry.register(definition);
+        syncRuntimeSchema(definition);
+        scaffoldAppSources(definition);
 
         BaobabClientScriptDefinition clientScript = request.clientScript();
         if (clientScript == null) {
@@ -49,6 +69,42 @@ public class BaobabDocTypeAuthoringService {
                 normalizedContract,
                 clientScript);
         return store.save(record);
+    }
+
+    private void syncRuntimeSchema(BResourceDefinition definition) {
+        log.info("Synchronizing runtime schema for {}", definition.resourceName());
+        generatorService.syncSchema(
+                definition,
+                runtimeSchemaWorkspace.resolve("prepare"),
+                BaobabGeneratorService.SchemaSyncOptions.runtimePrepare());
+        generatorService.syncSchema(
+                definition,
+                runtimeSchemaWorkspace.resolve("relations"),
+                BaobabGeneratorService.SchemaSyncOptions.runtimeRelations());
+    }
+
+    private void scaffoldAppSources(BResourceDefinition definition) {
+        appRegistry.find(definition.module())
+                .ifPresentOrElse(
+                        manifest -> generateSourceArtifacts(definition, manifest),
+                        () -> log.warn(
+                                "Skipping source scaffolding for {} because no app manifest was found for module {}",
+                                definition.resourceName(),
+                                definition.module()));
+    }
+
+    private void generateSourceArtifacts(BResourceDefinition definition, BaobabAppManifest manifest) {
+        try {
+            log.info(
+                    "Generating backend source artifacts for {} in app {}",
+                    definition.resourceName(),
+                    manifest.appName());
+            generatorService.generate(definition, manifest.packageName(), manifest.appName());
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    "Failed to scaffold backend artifacts for " + definition.resourceName(),
+                    exception);
+        }
     }
 
     public Optional<BaobabDocTypeAuthoringRecord> find(String documentType) {

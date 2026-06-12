@@ -8,6 +8,26 @@ export class GlobalErrorHandler implements ErrorHandler {
 
   handleError(error: unknown): void {
     console.error(error);
-    this.overlay.showError('Unexpected Error', 'Something went wrong while rendering the desk.');
+    this.overlay.showError('Unexpected Error', this.resolveMessage(error));
+  }
+
+  private resolveMessage(error: unknown): string {
+    if (typeof error === 'string' && error.trim().length > 0) {
+      return error;
+    }
+
+    if (error instanceof Error && error.message.trim().length > 0) {
+      return error.message;
+    }
+
+    const candidate = error as { message?: unknown; error?: { message?: unknown } };
+    if (typeof candidate?.error?.message === 'string' && candidate.error.message.trim().length > 0) {
+      return candidate.error.message;
+    }
+    if (typeof candidate?.message === 'string' && candidate.message.trim().length > 0) {
+      return candidate.message;
+    }
+
+    return 'Something went wrong while rendering the desk.';
   }
 }

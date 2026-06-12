@@ -15,6 +15,9 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
@@ -74,7 +77,7 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
                 Object value = rs.getObject(i);
                 String propertyName = convertSnakeToCamel(columnName);
                 if (wrapper.isWritableProperty(propertyName)) {
-                    wrapper.setPropertyValue(propertyName, value);
+                    wrapper.setPropertyValue(propertyName, convertValue(value, wrapper.getPropertyType(propertyName)));
                 }
             }
 
@@ -121,11 +124,51 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
     private Instant readInstant(Object value) {
         if (value instanceof Instant instant)
             return instant;
-        if (value instanceof java.time.OffsetDateTime odt)
+        if (value instanceof OffsetDateTime odt)
             return odt.toInstant();
         if (value instanceof java.sql.Timestamp ts)
             return ts.toInstant();
         return value == null ? null : Instant.parse(value.toString());
+    }
+
+    private Object convertValue(Object value, Class<?> targetType) {
+        if (value == null || targetType == null || targetType.isInstance(value)) {
+            return value;
+        }
+        if (targetType == UUID.class) {
+            return readUuid(value);
+        }
+        if (targetType == Instant.class) {
+            return readInstant(value);
+        }
+        if (targetType == LocalDate.class) {
+            if (value instanceof java.sql.Date sqlDate) {
+                return sqlDate.toLocalDate();
+            }
+            if (value instanceof java.sql.Timestamp timestamp) {
+                return timestamp.toLocalDateTime().toLocalDate();
+            }
+            return LocalDate.parse(value.toString());
+        }
+        if (targetType == LocalDateTime.class) {
+            if (value instanceof java.sql.Timestamp timestamp) {
+                return timestamp.toLocalDateTime();
+            }
+            if (value instanceof OffsetDateTime offsetDateTime) {
+                return offsetDateTime.toLocalDateTime();
+            }
+            return LocalDateTime.parse(value.toString());
+        }
+        if (targetType == Long.class || targetType == long.class) {
+            return value instanceof Number number ? number.longValue() : Long.parseLong(value.toString());
+        }
+        if (targetType == Integer.class || targetType == int.class) {
+            return value instanceof Number number ? number.intValue() : Integer.parseInt(value.toString());
+        }
+        if (targetType == Boolean.class || targetType == boolean.class) {
+            return value instanceof Boolean bool ? bool : Boolean.parseBoolean(value.toString());
+        }
+        return objectMapper.convertValue(value, targetType);
     }
 
     private Map<String, Object> readAdditionalData(Object value) throws SQLException {

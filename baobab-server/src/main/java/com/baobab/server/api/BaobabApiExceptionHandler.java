@@ -2,6 +2,7 @@ package com.baobab.server.api;
 
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabValidationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -12,6 +13,7 @@ import org.springframework.web.context.request.WebRequest;
 import java.time.Instant;
 
 @RestControllerAdvice
+@Slf4j
 public class BaobabApiExceptionHandler {
 
     @ExceptionHandler(BaobabException.class)
@@ -46,10 +48,14 @@ public class BaobabApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<BaobabErrorResponse> handleUnexpected(Exception exception, WebRequest request) {
+        log.error("Unhandled API exception for {}", request.getDescription(false), exception);
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : "An unexpected server error occurred. Please check logs.";
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                "An unexpected server error occurred. Please check logs.",
+                message,
                 request,
                 "ERR-SYS-999");
     }

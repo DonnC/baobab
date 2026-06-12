@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, combineLatest, map } from 'rxjs';
+import { Observable, catchError, combineLatest, map, of } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -25,7 +25,9 @@ export class ListViewFacade {
   load(doctype: string, page: number, pageSize: number): Observable<ListViewVm> {
     return combineLatest({
       schema: this.cache.getSchema(doctype),
-      rows: this.http.getListPage(doctype, pageSize, page * pageSize)
+      rows: this.http.getListPage(doctype, pageSize, page * pageSize).pipe(
+        catchError(() => of([]))
+      )
     }).pipe(
       map(({ schema, rows }) => ({
         doctype,

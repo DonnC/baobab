@@ -14,6 +14,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -94,6 +95,143 @@ class BaobabDocumentControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("Open"))
                 .andExpect(jsonPath("$.priority").value("Medium"));
+    }
+
+    @Test
+    void shouldListProjectDocumentsAfterPersistingDateBackedFields() throws Exception {
+        mockMvc.perform(post("/api/document/Project")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "project_name": "Core Platform Refresh",
+                                  "status": "Planning",
+                                  "start_date": "2026-06-12",
+                                  "end_date": "2026-06-30",
+                                  "description": "Stabilize the project list flow."
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.project_name").value("Core Platform Refresh"));
+
+        mockMvc.perform(get("/api/document/Project")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].project_name").value("Core Platform Refresh"))
+                .andExpect(jsonPath("$[0].start_date").exists());
+    }
+
+    @Test
+    void shouldCreateAndListCustomDocumentImmediatelyAfterAuthoringSave() throws Exception {
+        mockMvc.perform(put("/api/core/document/TaskerRuntime/authoring")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "vant_schema": {
+                                    "name": "TaskerRuntime",
+                                    "module": "task",
+                                    "description": "Tasker Runtime",
+                                    "sections": [
+                                      {
+                                        "id": "main-section",
+                                        "columns_count": 2,
+                                        "columns": [
+                                          {
+                                            "id": "left-column",
+                                            "fields": [
+                                              {
+                                                "id": "task_name",
+                                                "fieldname": "task_name",
+                                                "label": "Task Name",
+                                                "fieldtype": "Data",
+                                                "in_list_view": true
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "id": "right-column",
+                                            "fields": [
+                                              {
+                                                "id": "attended_to",
+                                                "fieldname": "attended_to",
+                                                "label": "Attended To?",
+                                                "fieldtype": "Check",
+                                                "in_list_view": true
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ],
+                                    "actions": {
+                                      "submit": {
+                                        "label": "Save",
+                                        "visible": true,
+                                        "type": "primary"
+                                      }
+                                    }
+                                  },
+                                  "extracted_schema": {
+                                    "document_type": "TaskerRuntime",
+                                    "resource_label": "Tasker Runtime",
+                                    "module": "task",
+                                    "table_name": "tabTaskerRuntime",
+                                    "tenant_scoped": true,
+                                    "track_changes": true,
+                                    "is_child_doctype": false,
+                                    "fields": [
+                                      {
+                                        "field_id": "task_name",
+                                        "fieldname": "task_name",
+                                        "label": "Task Name",
+                                        "fieldtype": "Data",
+                                        "required": false,
+                                        "indexed": false,
+                                        "in_list_view": true,
+                                        "unique": false,
+                                        "virtual": false
+                                      },
+                                      {
+                                        "field_id": "attended_to",
+                                        "fieldname": "attended_to",
+                                        "label": "Attended To?",
+                                        "fieldtype": "Check",
+                                        "required": false,
+                                        "indexed": false,
+                                        "in_list_view": true,
+                                        "unique": false,
+                                        "virtual": false
+                                      }
+                                    ]
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/document/TaskerRuntime")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "task_name": "Follow up tenant onboarding",
+                                  "attended_to": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.task_name").value("Follow up tenant onboarding"))
+                .andExpect(jsonPath("$.attended_to").value(true));
+
+        mockMvc.perform(get("/api/document/TaskerRuntime")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].task_name").value("Follow up tenant onboarding"))
+                .andExpect(jsonPath("$[0].attended_to").value(true));
     }
 
     private void createTask(String tenantId, String subject) throws Exception {
