@@ -1,5 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { DocumentDefinition, VfBuilder, VfRenderer, VfRendererButtonEvent } from 'vant-flow';
+import {
+  DocumentDefinition,
+  VfBuilder,
+  VfMediaHandler,
+  VfMediaResolver,
+  VfRenderer,
+  VfRendererButtonEvent
+} from 'vant-flow';
 
 @Component({
   selector: 'app-vant-wrapper',
@@ -13,6 +20,8 @@ export class VantWrapperComponent {
   readonly initialData = input<Record<string, unknown> | null>(null);
   readonly metadata = input<Record<string, unknown>>({});
   readonly detachedClientScript = input<string | null>(null);
+  readonly mediaHandler = input<VfMediaHandler | null>(null);
+  readonly mediaResolver = input<VfMediaResolver | null>(null);
 
   readonly formAction = output<VfRendererButtonEvent>();
   readonly schemaChange = output<DocumentDefinition>();

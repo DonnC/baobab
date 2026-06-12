@@ -30,4 +30,13 @@ export class TopbarComponent {
   protected dismiss(createdAt: string): void {
     this.dismissNotification.emit(createdAt);
   }
+
+  protected actorInitials(): string {
+    return this.context()
+      .actor.split(/[\s@._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }
 }

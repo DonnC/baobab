@@ -1,0 +1,94 @@
+{
+    "name":  "Comment",
+    "module":  "core",
+    "description":  "Comment",
+    "version":  "1",
+    "is_child_doctype":  false,
+    "is_stepper":  false,
+    "show_section_navigator":  false,
+    "intro_color":  "blue",
+    "metadata":  {
+                     "resource_type":  "document",
+                     "tenant_scoped":  true,
+                     "track_changes":  false,
+                     "table_name":  "tabComment",
+                     "autoname":  "UUID"
+                 },
+    "sections":  [
+                     {
+                         "id":  "generated_main",
+                         "label":  "Main",
+                         "description":  "Generated from Baobab metadata.",
+                         "columns_count":  2,
+                         "columns":  [
+                                         {
+                                             "id":  "generated_left",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "comment-type",
+                                                                "fieldname":  "comment_type",
+                                                                "fieldtype":  "Select",
+                                                                "label":  "Comment Type",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true,
+                                                                "options":  ""
+                                                            },
+                                                            {
+                                                                "id":  "comment-reference-id",
+                                                                "fieldname":  "reference_id",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Reference ID",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "comment-content",
+                                                                "fieldname":  "content",
+                                                                "fieldtype":  "Text",
+                                                                "label":  "Content",
+                                                                "mandatory":  true,
+                                                                "virtual":  true
+                                                            }
+                                                        ]
+                                         },
+                                         {
+                                             "id":  "generated_right",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "comment-reference-doctype",
+                                                                "fieldname":  "reference_doctype",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Reference DocType",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "comment-by",
+                                                                "fieldname":  "comment_by",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Comment By",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            }
+                                                        ]
+                                         }
+                                     ]
+                     }
+                 ],
+    "actions":  {
+                    "save":  {
+                                 "label":  "Save Draft",
+                                 "visible":  true,
+                                 "type":  "secondary"
+                             },
+                    "submit":  {
+                                   "label":  "Save",
+                                   "visible":  true,
+                                   "type":  "primary"
+                               }
+                }
+}

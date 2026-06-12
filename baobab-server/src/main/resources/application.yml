@@ -26,6 +26,9 @@ baobab:
     metadata-pattern: "classpath*:/baobab/metadata/*.bresource.json"
     schema-sync-enabled: true
     workspace: ".baobab/runtime-schema"
+  files:
+    root-path: ".baobab/files"
+    public-base-url: ""
   datasource:
     url: "jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
     driverClassName: "org.h2.Driver"

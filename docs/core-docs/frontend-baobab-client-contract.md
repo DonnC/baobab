@@ -9,6 +9,7 @@ It describes:
 - the required request headers
 - the document payload shape the backend returns today
 - the full Vant authoring payload shape the backend now accepts
+- the media upload contract used by Vant `mediaHandler`
 - the current websocket/STOMP contract
 - the gaps and caveats the frontend should account for while the backend continues to evolve
 
@@ -36,6 +37,8 @@ The current REST surface is under:
 - `/api/core/doctype`
 - `/api/document`
 - `/api/resource`
+- `/api/core/files`
+- `/files/public`
 
 ## Required Headers
 
@@ -61,6 +64,96 @@ Current backend behavior:
 - if actor is missing, backend falls back to `system`
 
 The frontend should not rely on those fallbacks for normal operation.
+
+## File / Media Contract
+
+Baobab now supports first-class Vant media uploads through the core `File` document.
+
+The renderer should prefer `mediaHandler` over base64 for `Attach` fields.
+
+### `POST /api/core/files/upload`
+
+Purpose:
+
+- accept multipart file uploads from Vant
+- persist binary content through the configured storage provider
+- create a canonical `File` document row in `tabFile`
+- return a `VfStoredMedia`-compatible payload
+
+Multipart form fields:
+
+- `file`
+- `documentType`
+- `documentId` or `attachmentDraftId`
+- `isPrivate`
+- `folderPath` optional
+- `storageProvider` optional
+
+Important rule:
+
+- for existing records, send the real document UUID in `documentId`
+- for unsaved records, generate a frontend draft token and send it in `attachmentDraftId`
+- when the document is later saved, include `__baobab_attachment_draft_id` in the save payload once so the backend rebinds uploaded `File` rows from draft token to the saved document UUID
+
+Example response:
+
+```json
+{
+  "name": "passport-scan.pdf",
+  "url": "/api/core/files/2d5bbf3d-a783-49ea-a8c8-a693f6ae6a83/content",
+  "size": 248102,
+  "type": "application/pdf",
+  "fileId": "2d5bbf3d-a783-49ea-a8c8-a693f6ae6a83",
+  "metadata": {
+    "attached_to_doctype": "Customer",
+    "attached_to_id": "5d112fca-a907-4d43-b3ae-4df77d0b0ec7",
+    "is_private": true,
+    "storage_provider": "filesystem",
+    "folder_path": "kyc/customer",
+    "original_file_name": "passport-scan.pdf"
+  },
+  "downloadUrl": "/api/core/files/2d5bbf3d-a783-49ea-a8c8-a693f6ae6a83/download"
+}
+```
+
+### `GET /api/core/files/{fileId}`
+
+Purpose:
+
+- resolve stored media metadata later when the frontend only has `fileId`
+
+### `GET /api/core/files/{fileId}/content`
+
+Purpose:
+
+- authenticated inline preview/content URL
+- suitable default for private files
+
+### `GET /api/core/files/{fileId}/download`
+
+Purpose:
+
+- authenticated download URL with attachment disposition
+
+### `GET /files/public/{tenantId}/{fileId}/{fileName}`
+
+Purpose:
+
+- public/shareable file URL
+- suitable for images/files embedded in emails or public portals
+
+Current storage behavior:
+
+- default provider key is `filesystem`
+- binaries are stored under `.baobab/files`
+- the `File` record remains the canonical metadata row regardless of storage provider
+- developers can register another backend storage provider and route uploads to it with `storageProvider`
+
+Vant integration notes:
+
+- `Attach` should use `mediaHandler`
+- `Signature` may still return base64 when that is the desired behavior
+- field-level upload hints can be passed through Baobab metadata such as `baobab.is_private`, `baobab.folder_path`, and `baobab.storage_provider`
 
 ## System Endpoints
 
@@ -700,7 +793,8 @@ Frontend guidance:
 - eager link object payloads such as `projectDoc` are not yet part of the public REST contract
 - websocket is currently outbound event streaming only
 - authentication/session contract is still evolving; tenant and actor headers are the current must-send context values
-- authoring storage is currently in-memory, so a server restart will lose saved desk authoring data until persistent storage is introduced
+- bundled/core documents now ship with raw classpath Vant authoring schemas under `baobab/authoring/*.document.json`
+- newly created or edited desk authoring data still uses the runtime authoring store, so restart-safe persistence for user-authored document definitions still needs a durable backing store
 - runtime `schema` and authoring `vant_schema` are intentionally different contracts; the frontend must not treat them as interchangeable
 
 ## Suggested Frontend Delivery Order

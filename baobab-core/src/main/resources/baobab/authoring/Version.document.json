@@ -1,0 +1,84 @@
+{
+    "name":  "Version",
+    "module":  "core",
+    "description":  "Version",
+    "version":  "1",
+    "is_child_doctype":  false,
+    "is_stepper":  false,
+    "show_section_navigator":  false,
+    "intro_color":  "blue",
+    "metadata":  {
+                     "resource_type":  "document",
+                     "tenant_scoped":  true,
+                     "track_changes":  false,
+                     "table_name":  "tabVersion",
+                     "autoname":  "UUID"
+                 },
+    "sections":  [
+                     {
+                         "id":  "generated_main",
+                         "label":  "Main",
+                         "description":  "Generated from Baobab metadata.",
+                         "columns_count":  2,
+                         "columns":  [
+                                         {
+                                             "id":  "generated_left",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "version-ref-doctype",
+                                                                "fieldname":  "ref_doctype",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Reference DocType",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "version-changed-by",
+                                                                "fieldname":  "changed_by",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Changed By",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            }
+                                                        ]
+                                         },
+                                         {
+                                             "id":  "generated_right",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "version-ref-id",
+                                                                "fieldname":  "ref_id",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Reference ID",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "version-changes",
+                                                                "fieldname":  "changes",
+                                                                "fieldtype":  "Text",
+                                                                "label":  "Changes",
+                                                                "mandatory":  true,
+                                                                "virtual":  true
+                                                            }
+                                                        ]
+                                         }
+                                     ]
+                     }
+                 ],
+    "actions":  {
+                    "save":  {
+                                 "label":  "Save Draft",
+                                 "visible":  true,
+                                 "type":  "secondary"
+                             },
+                    "submit":  {
+                                   "label":  "Save",
+                                   "visible":  true,
+                                   "type":  "primary"
+                               }
+                }
+}

@@ -32,6 +32,25 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
+    void shouldBootstrapBundledTaskAuthoringWithValidVantSchema() throws Exception {
+        mockMvc.perform(get("/api/core/document/Task/authoring"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.document_type").value("Task"))
+                .andExpect(jsonPath("$.vant_schema.name").value("Task"))
+                .andExpect(jsonPath("$.vant_schema.module").value("task"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns_count").value(2))
+                .andExpect(jsonPath("$.vant_schema.actions.save.label").value("Save Draft"))
+                .andExpect(jsonPath("$.vant_schema.actions.submit.label").value("Save"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[3].fieldtype").value("Link"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[3].link_config.data_source")
+                        .value("/api/core/document/Project/options"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[3].link_config.mapping.id")
+                        .value("id"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].fieldtype").value("Text"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[4].fieldtype").value("ChildTable"));
+    }
+
+    @Test
     void shouldKeepLegacyDoctypeSchemaAliasWorkingDuringRename() throws Exception {
         mockMvc.perform(get("/api/core/doctype/Task/schema"))
                 .andExpect(status().isOk())
@@ -182,6 +201,9 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.document_type").value("Task"))
                 .andExpect(jsonPath("$.vant_schema.name").value("Task"))
                 .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[0].fieldname").exists())
+                .andExpect(jsonPath("$.vant_schema.actions.save.label").value("Save Draft"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[3].link_config.data_source")
+                        .value("/api/core/document/Project/options"))
                 .andExpect(jsonPath("$.document_schema.resource_name").value("Task"))
                 .andExpect(jsonPath("$.client_script.enabled").value(true))
                 .andExpect(jsonPath("$.script_editor.provider").value("vant-monaco"))

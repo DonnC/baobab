@@ -24,7 +24,7 @@ It strictly defines the architecture, the layout zones, and the specific aesthet
 > 
 > **Generate the two critical views that live inside the Main Content Area:**
 > **View 1: The Standard List View**
-> * **Header:** Title of the DocType (e.g., "Field Service Work Orders"), a breadcrumb trail, and a primary green " + New " button.
+> * **Header:** Title of the Document (e.g., "Field Service Work Orders"), a breadcrumb trail, and a primary green " + New " button.
 > * **Filter Bar:** A horizontal row below the header with dropdowns to dynamically add filters (e.g., Status = Open).
 > * **Data Grid:** A clean, borderless table. The first column should be a bold, clickable ID (e.g., WO-2026-0042). Include a "Status" column utilizing small, pill-shaped colored badges (e.g., Green for Active, Slate for Draft).
 > 

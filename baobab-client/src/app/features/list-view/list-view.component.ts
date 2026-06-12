@@ -35,6 +35,14 @@ export class ListViewComponent {
   protected readonly appRoute = APP_ROUTE;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly pageTitle = computed(() => this.vm()?.schema.resource_label ?? 'Documents');
+  protected readonly pageMeta = computed(() => {
+    const current = this.vm();
+    if (!current) {
+      return '0 records';
+    }
+
+    return `${current.rows.length} records | Page ${current.page + 1}`;
+  });
   protected readonly pageRange = computed(() => {
     const current = this.vm();
     if (!current || current.rows.length === 0) {
@@ -64,5 +72,9 @@ export class ListViewComponent {
     }
 
     this.page.update(current => current + 1);
+  }
+
+  protected moduleLabel(): string {
+    return this.vm()?.schema.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
   }
 }

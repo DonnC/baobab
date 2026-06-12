@@ -3,6 +3,7 @@ package com.baobab.server.authoring;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,10 +17,21 @@ import java.util.Locale;
 @Component
 public class BaobabVantSchemaSynthesizer {
 
-    private final ObjectMapper objectMapper;
+    private static final String DEFAULT_INTRO_COLOR = "blue";
+    private static final String DEFAULT_RESOURCE_TYPE = "document";
+    private static final String DEFAULT_SAVE_LABEL = "Save Draft";
+    private static final String DEFAULT_SUBMIT_LABEL = "Save";
+    private static final String DEFAULT_LINK_DATA_SOURCE = "/api/core/document/%s/options";
+    private static final String DEFAULT_LINK_SEARCH_PARAM = "q";
+    private static final String DEFAULT_LINK_LIMIT_PARAM = "limit";
+    private static final String DEFAULT_LINK_RESULTS_PATH = "items";
 
-    public BaobabVantSchemaSynthesizer(ObjectMapper objectMapper) {
+    private final ObjectMapper objectMapper;
+    private final BResourceRegistry resourceRegistry;
+
+    public BaobabVantSchemaSynthesizer(ObjectMapper objectMapper, BResourceRegistry resourceRegistry) {
         this.objectMapper = objectMapper;
+        this.resourceRegistry = resourceRegistry;
     }
 
     public JsonNode synthesize(BResourceDefinition definition) {
@@ -30,12 +42,13 @@ public class BaobabVantSchemaSynthesizer {
         }
         document.put("description", definition.resourceLabel());
         document.put("version", "1");
-        document.put("is_child_doctype", false);
+        document.put("is_child_doctype", isChildDocument(definition));
         document.put("is_stepper", false);
         document.put("show_section_navigator", false);
+        document.put("intro_color", DEFAULT_INTRO_COLOR);
 
         ObjectNode metadata = document.putObject("metadata");
-        metadata.put("resource_type", "document");
+        metadata.put("resource_type", DEFAULT_RESOURCE_TYPE);
         metadata.put("tenant_scoped", definition.tenantScoped());
         metadata.put("track_changes", definition.trackChanges());
         if (hasText(definition.autoname())) {
@@ -64,8 +77,12 @@ public class BaobabVantSchemaSynthesizer {
         }
 
         ObjectNode actions = document.putObject("actions");
+        ObjectNode save = actions.putObject("save");
+        save.put("label", DEFAULT_SAVE_LABEL);
+        save.put("visible", true);
+        save.put("type", "secondary");
         ObjectNode submit = actions.putObject("submit");
-        submit.put("label", "Submit");
+        submit.put("label", DEFAULT_SUBMIT_LABEL);
         submit.put("visible", true);
         submit.put("type", "primary");
         return document;
@@ -87,17 +104,19 @@ public class BaobabVantSchemaSynthesizer {
         }
         if (hasText(field.options())) {
             target.put("options", field.options());
+        } else if (field.fieldtype() == BFieldType.SELECT) {
+            target.put("options", "");
         }
-        if (field.storage() == FieldStorage.JSONB) {
+        if (field.storage() == FieldStorage.JSONB
+                && field.fieldtype() != BFieldType.LINK
+                && field.fieldtype() != BFieldType.TABLE) {
             target.put("virtual", true);
         }
         if (field.indexed()) {
             target.put("indexed", true);
         }
         if (field.fieldtype() == BFieldType.LINK) {
-            ObjectNode baobab = target.putObject("baobab");
-            baobab.put("virtual", false);
-            baobab.put("index", field.indexed());
+            writeLinkConfig(target, field);
         }
     }
 
@@ -119,6 +138,36 @@ public class BaobabVantSchemaSynthesizer {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private boolean isChildDocument(BResourceDefinition definition) {
+        return resourceRegistry.listAll().stream()
+                .flatMap(resource -> resource.fields().stream())
+                .filter(field -> field.fieldtype() == BFieldType.TABLE)
+                .map(BFieldDefinition::options)
+                .filter(this::hasText)
+                .anyMatch(definition.resourceName()::equals);
+    }
+
+    private void writeLinkConfig(ObjectNode target, BFieldDefinition field) {
+        ObjectNode baobab = target.putObject("baobab");
+        baobab.put("virtual", false);
+        baobab.put("index", field.indexed());
+
+        ObjectNode linkConfig = target.putObject("link_config");
+        String optionTarget = hasText(field.options()) ? field.options() : "Document";
+        linkConfig.put("data_source", DEFAULT_LINK_DATA_SOURCE.formatted(optionTarget));
+        ObjectNode mapping = linkConfig.putObject("mapping");
+        mapping.put("id", "id");
+        mapping.put("title", "label");
+        mapping.put("description", "description");
+        linkConfig.put("method", "GET");
+        linkConfig.put("search_param", DEFAULT_LINK_SEARCH_PARAM);
+        linkConfig.put("limit_param", DEFAULT_LINK_LIMIT_PARAM);
+        linkConfig.put("results_path", DEFAULT_LINK_RESULTS_PATH);
+        linkConfig.put("cache", true);
+        linkConfig.put("min_query_length", 0);
+        linkConfig.put("page_size", 20);
     }
 
     private String humanize(String fieldname) {

@@ -4,9 +4,20 @@ import { Observable } from 'rxjs';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
+  BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
+  BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_ID,
+  BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_TYPE,
+  BAOBAB_FILE_UPLOAD_FORM_FILE,
+  BAOBAB_FILE_UPLOAD_FORM_FOLDER_PATH,
+  BAOBAB_FILE_UPLOAD_FORM_IS_PRIVATE,
+  BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER
+} from '../../utils/constants/baobab-media.const';
+import {
   API_BASE_URL,
+  FILE_UPLOAD_PATH,
   SYSTEM_APPS_PATH,
   SYSTEM_STATUS_PATH,
+  buildFileMetadataPath,
   buildDocumentAuthoringPath,
   buildDocumentClientScriptPath,
   buildDocumentCollectionPath,
@@ -22,6 +33,7 @@ import {
   BaobabDocTypeAuthoringRequest,
   BaobabDocTypeAuthoringRecord,
   BaobabResourceDefinition,
+  BaobabStoredMedia,
   BaobabSystemStatus
 } from '../models/baobab-api.models';
 
@@ -144,6 +156,41 @@ export class BaobabHttpService {
     payload: Record<string, unknown>
   ): Observable<BaobabDocument> {
     return name ? this.updateDocument(doctype, name, payload) : this.createDocument(doctype, payload);
+  }
+
+  uploadFile(
+    file: File,
+    payload: {
+      documentType: string;
+      documentId?: string | null;
+      attachmentDraftId?: string | null;
+      isPrivate?: boolean;
+      folderPath?: string | null;
+      storageProvider?: string | null;
+    }
+  ): Observable<BaobabStoredMedia> {
+    const formData = new FormData();
+    formData.append(BAOBAB_FILE_UPLOAD_FORM_FILE, file);
+    formData.append(BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_TYPE, payload.documentType);
+    if (payload.documentId) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_ID, payload.documentId);
+    }
+    if (payload.attachmentDraftId) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID, payload.attachmentDraftId);
+    }
+    formData.append(BAOBAB_FILE_UPLOAD_FORM_IS_PRIVATE, String(payload.isPrivate ?? true));
+    if (payload.folderPath) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_FOLDER_PATH, payload.folderPath);
+    }
+    if (payload.storageProvider) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER, payload.storageProvider);
+    }
+
+    return this.http.post<BaobabStoredMedia>(this.toUrl(FILE_UPLOAD_PATH), formData);
+  }
+
+  getFile(fileId: string): Observable<BaobabStoredMedia> {
+    return this.http.get<BaobabStoredMedia>(this.toUrl(buildFileMetadataPath(fileId)));
   }
 
   private toUrl(path: string): string {

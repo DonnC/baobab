@@ -110,7 +110,8 @@ export class DocumentViewFacade {
         currentUser: { name: this.context.actor() },
         tenant: { id: this.context.tenantId() },
         document_type: doctype,
-        document_name: name
+        document_name: name,
+        document_id: record?.['id'] ?? null
       },
       scriptEditor: runtime?.script_editor ?? null
     };

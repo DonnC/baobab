@@ -58,6 +58,7 @@ public final class BaobabConstants {
     public static final class CacheRegions {
         public static final String DOCUMENTS = "documents";
         public static final String CLIENT_SCRIPTS = "client-scripts";
+        public static final String FILES = "files";
 
         private CacheRegions() {
         }
@@ -116,8 +117,34 @@ public final class BaobabConstants {
         public static final String IS_PRIVATE = "is_private";
         public static final String ATTACHED_TO_DOCTYPE = "attached_to_doctype";
         public static final String ATTACHED_TO_ID = "attached_to_id";
+        public static final String STORAGE_PROVIDER = "storage_provider";
+        public static final String STORAGE_PATH = "storage_path";
+        public static final String CONTENT_TYPE = "content_type";
+        public static final String FILE_SIZE = "file_size";
+        public static final String FOLDER_PATH = "folder_path";
+        public static final String ATTACHMENT_DRAFT_ID = "attachment_draft_id";
+        public static final String ORIGINAL_FILE_NAME = "original_file_name";
+        public static final String FIELD_DATA_GROUP = "files";
 
         private FileFields() {
+        }
+    }
+
+    public static final class FileStorage {
+        public static final String DEFAULT_PROVIDER = "filesystem";
+        public static final String PUBLIC_ROUTE_PREFIX = "/files/public";
+        public static final String PRIVATE_CONTENT_ROUTE_PREFIX = "/api/core/files";
+        public static final String DEFAULT_FOLDER = "attachments";
+        public static final String FORM_FIELD_FILE = "file";
+        public static final String FORM_FIELD_DOCUMENT_TYPE = "documentType";
+        public static final String FORM_FIELD_DOCUMENT_ID = "documentId";
+        public static final String FORM_FIELD_ATTACHMENT_DRAFT_ID = "attachmentDraftId";
+        public static final String FORM_FIELD_IS_PRIVATE = "isPrivate";
+        public static final String FORM_FIELD_FOLDER_PATH = "folderPath";
+        public static final String FORM_FIELD_STORAGE_PROVIDER = "storageProvider";
+        public static final String SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID = "__baobab_attachment_draft_id";
+
+        private FileStorage() {
         }
     }
 

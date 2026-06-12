@@ -5,6 +5,16 @@ You are a Principal Frontend Architect. You are building the Angular 16+ (Standa
 
 You are an expert Frontend Developer and UI/UX Designer building the Baobab ERP Angular Client. You produce pixel-perfect, hyper-clean, enterprise-grade interfaces. You do not improvise styles. You adhere strictly to the design tokens and layout rules defined below.
 
+## 0. Binding UX Rules
+
+1. **Design Reference Is Binding:** `baobab-client/design/` is not optional inspiration. It is the visual source of truth. Workspace composition, spacing rhythm, sidebar behavior, list density, form framing, and action hierarchy must follow those references before any personal interpretation.
+2. **Frappe Is Reference, Not Naming:** Frappe screenshots may inspire interaction patterns, information hierarchy, and workspace flow, but Baobab must keep its own naming. Do not mirror Frappe terminology when Baobab has its own product language.
+3. **User-Facing Naming Rule:** In the frontend, do not show the word `DocType` in visible copy, labels, buttons, cards, empty states, breadcrumbs, or helper text. Use `Document` instead. Internal route params, API names, and code identifiers may remain `doctype` where needed.
+4. **Workspace Composition Rule:** The workspace is not a dump of all documents. It must feel like a real desk: modules/apps first, system documents clearly separated, developer tools secondary, and navigation visually structured around the design references.
+5. **Icon-First Actions:** Prefer proper, readable icons over text-heavy action rows where appropriate. Counts, shortcuts, and affordances should feel intentional and quiet, not loud or novelty-styled.
+6. **No Invented Pills or Decorative Counters:** Do not improvise badge styles, colored pills, or counters that are not grounded in the design references. Utility chips must be subtle, proportional, and informational.
+7. **Relationship Field Rule:** When a field references another Baobab document, the builder must prefer system-provided document choices over manual free typing. `Link` and `ChildTable` targets should auto-populate from runtime context whenever available, with text fallback only when the host truly has no document metadata to provide.
+
 ## 1. The Core Directives (Strict Compliance Required)
 
 1. **The LOC Threshold:** Components must not exceed **200 Lines of Code (LOC)**. Services must not exceed **300 LOC**. If a file breaches this, you must extract logic into pure functions, child components, or specialized services.
@@ -153,9 +163,10 @@ Here is the definitive **Baobab UI/UX System Guide**. Copy this and place it per
 
 ## 1. Core Design Philosophy
 
-* **Aesthetic:** Clean, engineering-focused, high data density but highly readable. Think "Vercel meets Stripe."
+* **Aesthetic:** Clean, engineering-focused, high data density but highly readable. Think "Baobab desk" first, with the balance and confidence seen in the provided design references.
 * **Borders over Shadows:** Rely heavily on subtle 1px borders (`border-slate-200`) to separate content rather than heavy drop shadows. Shadows should only be used for floating elements (dropdowns, dialogs) or very subtle depth on interactive cards (`shadow-sm`).
 * **Spacing (Micro vs Macro):** Use tight spacing inside components (e.g., `gap-2` between an icon and text, `gap-4` between form fields). Use larger spacing between sections (`gap-8`, `py-6`).
+* **Structure Before Decoration:** Respect the composition in `design/workspace`, `design/list-view`, and `design/form-view-*` before adding stylistic treatment. If a choice must be made, match structure and proportion first.
 
 ## 2. Global Theme & Tailwind Tokens
 
@@ -212,20 +223,20 @@ Used in list views and document headers.
 
 **A. The App Shell (Workspace):**
 
-* **Sidebar:** Fixed width (`w-64`), `bg-white`, right border `border-slate-200`. Nav items are `text-sm text-slate-600` with hover state `bg-slate-50 rounded-md`. The active item has `bg-emerald-50 text-emerald-700`.
+* **Sidebar:** Must be intuitively collapsible. Group navigation into modules, workspace utilities, and developer tooling the way the design references show. Prefer icons with disciplined text.
 * **Top Nav:** Height `h-14`, `bg-white`, bottom border `border-slate-200`. Contains a muted search bar (`bg-slate-100 rounded-md`) and user avatar.
 * **Main Content:** `bg-slate-50`, fills remaining space, overflow-y-auto.
 
 **B. The List View:**
 
-* **Header Area:** Flex container, Title on left (`text-2xl font-semibold`), Primary "New" button on right.
+* **Header Area:** Flex container, title on left, primary "New Document" action on right where creation is supported.
 * **Filter Bar:** A subtle row `bg-white border-y border-slate-200 py-2 px-4` containing dropdowns.
 * **Data Table:** `w-full text-left border-collapse`. Headers are `bg-slate-50 border-b border-slate-200 text-xs text-slate-500 py-3 px-4`. Rows have `border-b border-slate-100 hover:bg-slate-50 transition-colors`. First column (ID) is `font-medium text-slate-900`.
 
 **C. The Document View (Form / Vant-Flow):**
 
 * **Layout Structure:** Max-width constrained (`max-w-7xl mx-auto`), usually split into a main form area (left, ~2/3 width) and an activity timeline (right, ~1/3 width).
-* **Sticky Header:** Must stick to top on scroll. `bg-white/80 backdrop-blur-md border-b border-slate-200 z-10 px-6 py-4`. Contains Doc Name, Status Badge, and Save/Action buttons.
+* **Sticky Header:** Must stick to top on scroll. `bg-white/80 backdrop-blur-md border-b border-slate-200 z-10 px-6 py-4`. Contains Document name, status badge, and Save/Action buttons.
 * **Timeline/Activity Feed:** A vertical list on the right. Use a continuous vertical left border (`border-l-2 border-slate-100`). Each event is a dot (`w-2 h-2 rounded-full bg-slate-300`) positioned on the line, followed by the text (`text-sm text-slate-600`).
 
 ## 5. Strict "Do Not" Rules
@@ -235,3 +246,6 @@ Used in list views and document headers.
 * **DO NOT** duplicate backend calls unnecessarily.
 * **DO NOT** use standard Bootstrap or Material Design drop shadows. Keep shadows flat and minimal (`shadow-sm`).
 * **DO NOT** clutter the UI with icons. Use icons only when necessary (e.g., sidebar navigation, inside primary buttons like "Save", or in dropdown menus). Use Phosphor Icons, Lucide, or Heroicons for a clean line-art style.
+* **DO NOT** expose `DocType` as visible frontend terminology. Say `Document`.
+* **DO NOT** default relationship targets to free-text entry when the desk can provide known Baobab documents.
+* **DO NOT** invent workspace composition patterns that ignore `baobab-client/design/`.

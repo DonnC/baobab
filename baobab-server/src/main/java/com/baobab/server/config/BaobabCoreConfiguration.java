@@ -33,6 +33,9 @@ import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.server.authoring.BaobabDocTypeAuthoringStore;
 import com.baobab.server.authoring.InMemoryBaobabDocTypeAuthoringStore;
+import com.baobab.server.files.BaobabFileStorageProvider;
+import com.baobab.server.files.BaobabFileStorageProviderRegistry;
+import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -51,7 +54,7 @@ import java.time.Clock;
 import java.util.List;
 
 @Configuration
-@EnableConfigurationProperties(BaobabDataSourceProperties.class)
+@EnableConfigurationProperties({ BaobabDataSourceProperties.class, BaobabFileStorageProperties.class })
 public class BaobabCoreConfiguration {
 
     @Bean
@@ -188,6 +191,17 @@ public class BaobabCoreConfiguration {
     public DocumentPersistenceAdapterRegistry documentPersistenceAdapterRegistry(
             ObjectProvider<List<DocumentPersistenceAdapter>> adapters) {
         return new DocumentPersistenceAdapterRegistry(adapters.getIfAvailable(List::of));
+    }
+
+    @Bean
+    public BaobabFileStorageProvider filesystemBaobabFileStorageProvider(BaobabFileStorageProperties properties) {
+        return new FilesystemBaobabFileStorageProvider(properties);
+    }
+
+    @Bean
+    public BaobabFileStorageProviderRegistry baobabFileStorageProviderRegistry(
+            ObjectProvider<List<BaobabFileStorageProvider>> providers) {
+        return new BaobabFileStorageProviderRegistry(providers.getIfAvailable(List::of));
     }
 
     @Bean

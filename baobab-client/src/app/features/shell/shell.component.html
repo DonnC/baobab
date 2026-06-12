@@ -1,13 +1,13 @@
 <main
-  class="grid h-screen bg-slate-50 transition-[grid-template-columns] duration-200"
-  [style.gridTemplateColumns]="state.sidebarCollapsed() ? '5.5rem minmax(0,1fr)' : '18rem minmax(0,1fr)'">
+  class="grid h-screen overflow-hidden bg-[#f4f7fb] transition-[grid-template-columns] duration-200"
+  [style.gridTemplateColumns]="state.sidebarCollapsed() ? '5rem minmax(0,1fr)' : '15.5rem minmax(0,1fr)'">
   <app-sidebar
     [catalog]="state.workspace$ | async"
     [collapsed]="state.sidebarCollapsed()"
     [status]="state.status$ | async">
   </app-sidebar>
 
-  <section class="grid min-h-0 grid-rows-[3.5rem_minmax(0,1fr)]">
+  <section class="grid min-h-0 grid-rows-[4.25rem_minmax(0,1fr)]">
     <app-topbar
       [context]="state.context()"
       [notifications]="(state.notifications$ | async) ?? []"

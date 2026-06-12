@@ -20,10 +20,14 @@ import {
   NEW_DOCUMENT_KEY
 } from '../../utils/constants/routes.const';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
+import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/document-runtime-metadata.helper';
+import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
+import { BaobabMediaService } from './baobab-media.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { DocumentViewFacade } from './document-view.facade';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
+import { ShellStateService } from '../shell/shell-state.service';
 
 @Component({
   selector: 'app-document-view',
@@ -43,6 +47,8 @@ export class DocumentViewComponent {
   private readonly facade = inject(DocumentViewFacade);
   private readonly overlay = inject(OverlayManagerService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
+  private readonly shellState = inject(ShellStateService);
+  private readonly mediaService = inject(BaobabMediaService);
 
   private readonly routeState$ = combineLatest([
     this.route.paramMap,
@@ -61,10 +67,13 @@ export class DocumentViewComponent {
     ),
     { initialValue: null }
   );
+  private readonly workspace = toSignal(this.shellState.workspace$, { initialValue: null });
 
-  protected readonly contractOpen = signal(true);
+  protected readonly contractOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
   protected readonly draftClientScript = signal<string | null>(null);
+  protected readonly attachmentDraftId = signal<string | null>(null);
+  private readonly attachmentContextKey = signal<string | null>(null);
   protected readonly saving = signal(false);
 
   protected readonly deskRoute = DESK_ROUTE;
@@ -76,6 +85,21 @@ export class DocumentViewComponent {
     const schema = this.activeSchema();
     return schema ? extractBaobabContract(schema) : null;
   });
+  protected readonly builderMetadata = computed(() =>
+    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.workspace())
+  );
+  protected readonly mediaHandler = computed(() => {
+    const current = this.vm();
+    if (!current || current.builderMode) {
+      return null;
+    }
+    return this.mediaService.createMediaHandler({
+      documentType: current.doctype,
+      documentId: current.record?.['id'] ? String(current.record['id']) : null,
+      attachmentDraftId: current.record?.['id'] ? null : this.attachmentDraftId()
+    });
+  });
+  protected readonly mediaResolver = computed(() => this.mediaService.createMediaResolver());
 
   constructor() {
     effect(() => {
@@ -86,7 +110,17 @@ export class DocumentViewComponent {
 
       this.draftSchema.set(current.schemaDocument);
       this.draftClientScript.set(current.detachedClientScript);
-      this.scriptBridge.mount(current.doctype, current.documentName, current.metadata);
+      const contextKey = `${current.doctype}:${current.documentName ?? 'new'}`;
+      if (this.attachmentContextKey() !== contextKey) {
+        this.attachmentContextKey.set(contextKey);
+        this.attachmentDraftId.set(null);
+      }
+      if (current.record?.['id']) {
+        this.attachmentDraftId.set(null);
+      } else if (!this.attachmentDraftId()) {
+        this.attachmentDraftId.set(crypto.randomUUID());
+      }
+      this.scriptBridge.mount(current.doctype, current.documentName, this.builderMetadata());
     });
   }
 
@@ -107,11 +141,18 @@ export class DocumentViewComponent {
     if (!current) {
       return;
     }
+    const payload = {
+      ...event.rawData,
+      ...(current.record?.['id']
+        ? {}
+        : { [BAOBAB_ATTACHMENT_DRAFT_ID_FIELD]: this.attachmentDraftId() })
+    };
 
     this.saving.set(true);
-    this.facade.saveDocument(current.doctype, current.documentName, event.rawData).subscribe({
+    this.facade.saveDocument(current.doctype, current.documentName, payload).subscribe({
       next: saved => {
         this.saving.set(false);
+        this.attachmentDraftId.set(null);
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
         if (!current.documentName && typeof saved['name'] === 'string') {
@@ -155,5 +196,31 @@ export class DocumentViewComponent {
 
   ngOnDestroy(): void {
     this.scriptBridge.unmount();
+  }
+
+  protected documentStatusLabel(): string {
+    const current = this.vm();
+    if (!current) {
+      return 'Draft';
+    }
+
+    if (current.builderMode) {
+      return 'Dev Mode';
+    }
+
+    const value = current.record?.['status'] ?? current.record?.['docstatus'];
+    return value ? String(value) : 'Draft';
+  }
+
+  protected documentStatusTone(): 'success' | 'warning' | 'neutral' {
+    return /done|complete|approved|active/i.test(this.documentStatusLabel())
+      ? 'success'
+      : /pending|draft|review|dev/i.test(this.documentStatusLabel())
+        ? 'warning'
+        : 'neutral';
+  }
+
+  protected moduleLabel(): string {
+    return this.vm()?.extractedContract.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
   }
 }

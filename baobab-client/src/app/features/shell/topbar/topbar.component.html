@@ -1,4 +1,4 @@
-<header class="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6">
+<header class="flex h-[4.25rem] items-center justify-between border-b border-slate-200 bg-white px-5">
   <div class="flex min-w-0 flex-1 items-center gap-4">
     <button
       type="button"
@@ -8,25 +8,27 @@
     </button>
 
     <div
-      class="flex w-full max-w-xl items-center gap-3 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-sm text-slate-500">
+      class="flex w-full max-w-[34rem] items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500">
       <app-icon name="search" [size]="16"></app-icon>
-      <span>Search records, modules, or actions</span>
+      <span class="min-w-0 flex-1 truncate">Search records, docs, or actions...</span>
+      <span class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-400">Ctrl+K</span>
     </div>
   </div>
 
   <div class="ml-6 flex items-center gap-4">
+    <div class="hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-600 md:flex md:items-center md:gap-2">
+      <span>&lt;/&gt;</span>
+      <span>DEV MODE</span>
+      <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+    </div>
+
     <div class="relative">
       <button
         type="button"
         class="relative inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
         (click)="toggleTray()">
         <app-icon name="bell" [size]="16"></app-icon>
-        <span>Notifications</span>
-        @if (notifications().length > 0) {
-          <span class="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-xs text-white">
-            {{ notifications().length }}
-          </span>
-        }
+        <span class="hidden md:inline">Notifications</span>
       </button>
 
       @if (trayOpen()) {
@@ -72,9 +74,14 @@
     <div class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
       {{ context().tenantId }}
     </div>
-    <div class="text-right">
-      <p class="text-sm font-medium text-slate-900">{{ context().actor }}</p>
-      <p class="text-xs uppercase tracking-wider text-slate-500">Current Actor</p>
+    <div class="flex items-center gap-3 border-l border-slate-200 pl-4">
+      <div class="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-sm font-semibold text-white">
+        {{ actorInitials() }}
+      </div>
+      <div class="text-right">
+        <p class="text-sm font-medium text-slate-900">{{ context().actor }}</p>
+        <p class="text-sm text-slate-500">Current Actor</p>
+      </div>
     </div>
   </div>
 </header>

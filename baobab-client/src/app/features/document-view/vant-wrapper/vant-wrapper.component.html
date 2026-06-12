@@ -13,6 +13,8 @@
     [initialData]="initialData() ?? {}"
     [metadata]="metadata()"
     [clientScript]="detachedClientScript()"
+    [mediaHandler]="mediaHandler() ?? undefined"
+    [mediaResolver]="mediaResolver() ?? undefined"
     (formAction)="emitAction($event)">
   </vf-renderer>
 }

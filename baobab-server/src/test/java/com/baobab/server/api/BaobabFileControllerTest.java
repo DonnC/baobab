@@ -1,0 +1,142 @@
+package com.baobab.server.api;
+
+import com.baobab.server.BaobabServerApplication;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(classes = BaobabServerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class BaobabFileControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void setUp() {
+        jdbcTemplate.execute("DELETE FROM tabFile");
+        jdbcTemplate.execute("DELETE FROM tabTimesheet");
+        jdbcTemplate.execute("DELETE FROM tabSubTaskItem");
+        jdbcTemplate.execute("DELETE FROM tabProject");
+        jdbcTemplate.execute("DELETE FROM tabTask");
+    }
+
+    @Test
+    void shouldUploadAgainstDraftAndRebindAfterDocumentSave() throws Exception {
+        MockMultipartFile attachment = new MockMultipartFile(
+                "file",
+                "evidence.txt",
+                "text/plain",
+                "branch reconciliation".getBytes(StandardCharsets.UTF_8));
+
+        String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
+                        .file(attachment)
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .param("documentType", "Task")
+                        .param("attachmentDraftId", "draft-task-001")
+                        .param("isPrivate", "true"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("evidence.txt"))
+                .andExpect(jsonPath("$.fileId", matchesPattern("[0-9a-fA-F-]{36}")))
+                .andExpect(jsonPath("$.url", containsString("/api/core/files/")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+
+        String saveResponse = mockMvc.perform(post("/api/document/Task")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "__baobab_attachment_draft_id": "draft-task-001",
+                                  "subject": "Investigate exception queue",
+                                  "status": "Open",
+                                  "priority": "High"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id", matchesPattern("[0-9a-fA-F-]{36}")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String savedDocumentId = com.jayway.jsonpath.JsonPath.read(saveResponse, "$.id");
+
+        String attachedToId = jdbcTemplate.queryForObject(
+                "SELECT attached_to_id FROM tabFile WHERE id = ?",
+                String.class,
+                UUID.fromString(fileId));
+        org.junit.jupiter.api.Assertions.assertEquals(savedDocumentId, attachedToId);
+
+        mockMvc.perform(get("/api/core/files/{fileId}", fileId)
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.metadata.attached_to_id").value(savedDocumentId));
+
+        mockMvc.perform(get("/api/core/files/{fileId}/content", fileId)
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("branch reconciliation"));
+    }
+
+    @Test
+    void shouldExposePublicFileThroughShareableRoute() throws Exception {
+        MockMultipartFile attachment = new MockMultipartFile(
+                "file",
+                "public-note.txt",
+                "text/plain",
+                "public bulletin".getBytes(StandardCharsets.UTF_8));
+
+        String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
+                        .file(attachment)
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .param("documentType", "Task")
+                        .param("attachmentDraftId", "draft-task-public")
+                        .param("isPrivate", "false"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.url", containsString("/files/public/tenant-alpha/")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+        String publicUrl = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.url");
+        String relativePath = publicUrl.replace("http://localhost", "");
+
+        mockMvc.perform(get(relativePath))
+                .andExpect(status().isOk())
+                .andExpect(content().string("public bulletin"));
+
+        mockMvc.perform(get("/api/core/files/{fileId}/download", fileId)
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("public bulletin"));
+    }
+}

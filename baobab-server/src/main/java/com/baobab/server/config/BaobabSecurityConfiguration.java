@@ -47,7 +47,7 @@ public class BaobabSecurityConfiguration {
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/baobab-ws/**", "/h2-console/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/baobab-ws/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(new FastApiAuthFilter(), UsernamePasswordAuthenticationFilter.class);

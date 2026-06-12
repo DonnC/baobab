@@ -1,0 +1,121 @@
+{
+    "name":  "Project",
+    "module":  "task",
+    "description":  "Project",
+    "version":  "1",
+    "is_child_doctype":  false,
+    "is_stepper":  false,
+    "show_section_navigator":  false,
+    "intro_color":  "blue",
+    "metadata":  {
+                     "resource_type":  "document",
+                     "tenant_scoped":  true,
+                     "track_changes":  false,
+                     "table_name":  "tabProject",
+                     "autoname":  "field:project_name"
+                 },
+    "sections":  [
+                     {
+                         "id":  "generated_main",
+                         "label":  "Main",
+                         "description":  "Generated from Baobab metadata.",
+                         "columns_count":  2,
+                         "columns":  [
+                                         {
+                                             "id":  "generated_left",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "project-name",
+                                                                "fieldname":  "project_name",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Project Name",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "project-description",
+                                                                "fieldname":  "description",
+                                                                "fieldtype":  "Text",
+                                                                "label":  "Description",
+                                                                "virtual":  true
+                                                            },
+                                                            {
+                                                                "id":  "project-end-date",
+                                                                "fieldname":  "end_date",
+                                                                "fieldtype":  "Date",
+                                                                "label":  "End Date",
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            }
+                                                        ]
+                                         },
+                                         {
+                                             "id":  "generated_right",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "project-status",
+                                                                "fieldname":  "status",
+                                                                "fieldtype":  "Select",
+                                                                "label":  "Status",
+                                                                "mandatory":  true,
+                                                                "default":  "Planning",
+                                                                "indexed":  true,
+                                                                "in_list_view":  true,
+                                                                "options":  ""
+                                                            },
+                                                            {
+                                                                "id":  "project-start-date",
+                                                                "fieldname":  "start_date",
+                                                                "fieldtype":  "Date",
+                                                                "label":  "Start Date",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "project-task",
+                                                                "fieldname":  "task",
+                                                                "fieldtype":  "Link",
+                                                                "label":  "Primary Task",
+                                                                "indexed":  true,
+                                                                "in_list_view":  true,
+                                                                "options":  "Task",
+                                                                "link_config":  {
+                                                                                    "data_source":  "/api/core/document/Task/options",
+                                                                                    "mapping":  {
+                                                                                                    "id":  "id",
+                                                                                                    "title":  "label",
+                                                                                                    "description":  "description"
+                                                                                                },
+                                                                                    "method":  "GET",
+                                                                                    "search_param":  "q",
+                                                                                    "limit_param":  "limit",
+                                                                                    "results_path":  "items",
+                                                                                    "cache":  true,
+                                                                                    "min_query_length":  0,
+                                                                                    "page_size":  20
+                                                                                },
+                                                                "baobab":  {
+                                                                               "virtual":  false,
+                                                                               "index":  true
+                                                                           }
+                                                            }
+                                                        ]
+                                         }
+                                     ]
+                     }
+                 ],
+    "actions":  {
+                    "save":  {
+                                 "label":  "Save Draft",
+                                 "visible":  true,
+                                 "type":  "secondary"
+                             },
+                    "submit":  {
+                                   "label":  "Save",
+                                   "visible":  true,
+                                   "type":  "primary"
+                               }
+                }
+}

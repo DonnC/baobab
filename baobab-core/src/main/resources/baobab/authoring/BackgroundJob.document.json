@@ -1,0 +1,99 @@
+{
+    "name":  "BackgroundJob",
+    "module":  "core",
+    "description":  "Background Job",
+    "version":  "1",
+    "is_child_doctype":  false,
+    "is_stepper":  false,
+    "show_section_navigator":  false,
+    "intro_color":  "blue",
+    "metadata":  {
+                     "resource_type":  "document",
+                     "tenant_scoped":  true,
+                     "track_changes":  false,
+                     "table_name":  "tabBackgroundJob",
+                     "autoname":  "UUID"
+                 },
+    "sections":  [
+                     {
+                         "id":  "generated_main",
+                         "label":  "Main",
+                         "description":  "Generated from Baobab metadata.",
+                         "columns_count":  2,
+                         "columns":  [
+                                         {
+                                             "id":  "generated_left",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "job-status",
+                                                                "fieldname":  "status",
+                                                                "fieldtype":  "Select",
+                                                                "label":  "Status",
+                                                                "mandatory":  true,
+                                                                "default":  "Queued",
+                                                                "in_list_view":  true,
+                                                                "options":  "",
+                                                                "virtual":  true
+                                                            },
+                                                            {
+                                                                "id":  "job-method-name",
+                                                                "fieldname":  "method_name",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Method Name",
+                                                                "mandatory":  true,
+                                                                "virtual":  true
+                                                            },
+                                                            {
+                                                                "id":  "job-progress",
+                                                                "fieldname":  "progress",
+                                                                "fieldtype":  "Int",
+                                                                "label":  "Progress",
+                                                                "default":  0,
+                                                                "in_list_view":  true,
+                                                                "virtual":  true
+                                                            }
+                                                        ]
+                                         },
+                                         {
+                                             "id":  "generated_right",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "job-class",
+                                                                "fieldname":  "job_class",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Job Class",
+                                                                "mandatory":  true,
+                                                                "virtual":  true
+                                                            },
+                                                            {
+                                                                "id":  "job-arguments-json",
+                                                                "fieldname":  "arguments_json",
+                                                                "fieldtype":  "Text",
+                                                                "label":  "Arguments JSON",
+                                                                "virtual":  true
+                                                            },
+                                                            {
+                                                                "id":  "job-error-log",
+                                                                "fieldname":  "error_log",
+                                                                "fieldtype":  "Text",
+                                                                "label":  "Error Log",
+                                                                "virtual":  true
+                                                            }
+                                                        ]
+                                         }
+                                     ]
+                     }
+                 ],
+    "actions":  {
+                    "save":  {
+                                 "label":  "Save Draft",
+                                 "visible":  true,
+                                 "type":  "secondary"
+                             },
+                    "submit":  {
+                                   "label":  "Save",
+                                   "visible":  true,
+                                   "type":  "primary"
+                               }
+                }
+}

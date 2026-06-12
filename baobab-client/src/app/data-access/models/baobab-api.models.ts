@@ -97,12 +97,23 @@ export interface BaobabDocumentRuntimeDescriptor {
   script_editor: BaobabScriptEditorDescriptor;
 }
 
+export interface BaobabStoredMedia {
+  name: string;
+  url?: string;
+  size?: number;
+  type?: string;
+  fileId: string;
+  metadata?: Record<string, unknown>;
+  downloadUrl?: string;
+}
+
 export interface WorkspaceDocumentSummary {
   doctype: string;
   label: string;
   module: string;
   description: string;
   icon: string;
+  accent: string;
   isSystem: boolean;
 }
 
@@ -110,6 +121,7 @@ export interface WorkspaceAppSection {
   appId: string;
   appLabel: string;
   icon: string;
+  accent: string;
   documents: WorkspaceDocumentSummary[];
 }
 
