@@ -30,6 +30,8 @@ Senior-level implementation guidance:
 - Treat expensive calls as suspects. Repeated metadata lookups, schema recalculation, JSON parsing, reflection, and list-query planning should be cached or centralized when safe.
 - Keep advanced escape hatches explicit. Raw SQL, raw database views, or super-user APIs should be clearly separated from the safe default framework path.
 - Prefer Baobab-native exceptions over generic Java exceptions for business, validation, security, configuration, and persistence failure paths.
+- For desk-facing contracts, inspect `baobab-client/src/app` before changing backend payloads; frontend transport models are part of the architecture boundary.
+- When Vant-authored schema exists, the backend should usually persist and return it as JSON, extracting only the smaller backend-relevant contract it needs.
 
 When changing architecture:
 

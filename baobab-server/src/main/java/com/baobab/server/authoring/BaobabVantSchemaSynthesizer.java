@@ -1,0 +1,139 @@
+package com.baobab.server.authoring;
+
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FieldStorage;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Locale;
+
+@Component
+public class BaobabVantSchemaSynthesizer {
+
+    private final ObjectMapper objectMapper;
+
+    public BaobabVantSchemaSynthesizer(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
+    public JsonNode synthesize(BResourceDefinition definition) {
+        ObjectNode document = objectMapper.createObjectNode();
+        document.put("name", definition.resourceName());
+        if (hasText(definition.module())) {
+            document.put("module", definition.module());
+        }
+        document.put("description", definition.resourceLabel());
+        document.put("version", "1");
+        document.put("is_child_doctype", false);
+        document.put("is_stepper", false);
+        document.put("show_section_navigator", false);
+
+        ObjectNode metadata = document.putObject("metadata");
+        metadata.put("resource_type", "document");
+        metadata.put("tenant_scoped", definition.tenantScoped());
+        metadata.put("track_changes", definition.trackChanges());
+        if (hasText(definition.autoname())) {
+            metadata.put("autoname", definition.autoname());
+        }
+        metadata.put("table_name", definition.tableName());
+
+        ArrayNode sections = document.putArray("sections");
+        ObjectNode section = sections.addObject();
+        section.put("id", "generated_main");
+        section.put("label", "Main");
+        section.put("description", "Generated from Baobab metadata.");
+        section.put("columns_count", 2);
+        ArrayNode columns = section.putArray("columns");
+        ObjectNode left = columns.addObject();
+        left.put("id", "generated_left");
+        ArrayNode leftFields = left.putArray("fields");
+        ObjectNode right = columns.addObject();
+        right.put("id", "generated_right");
+        ArrayNode rightFields = right.putArray("fields");
+
+        List<BFieldDefinition> fields = definition.fields() == null ? List.of() : definition.fields();
+        for (int index = 0; index < fields.size(); index++) {
+            ObjectNode target = (index % 2 == 0 ? leftFields : rightFields).addObject();
+            writeField(target, fields.get(index));
+        }
+
+        ObjectNode actions = document.putObject("actions");
+        ObjectNode submit = actions.putObject("submit");
+        submit.put("label", "Submit");
+        submit.put("visible", true);
+        submit.put("type", "primary");
+        return document;
+    }
+
+    private void writeField(ObjectNode target, BFieldDefinition field) {
+        target.put("id", hasText(field.fieldId()) ? field.fieldId() : field.fieldname());
+        target.put("fieldname", field.fieldname());
+        target.put("fieldtype", toVantFieldType(field));
+        target.put("label", hasText(field.label()) ? field.label() : humanize(field.fieldname()));
+        if (field.required()) {
+            target.put("mandatory", true);
+        }
+        if (field.inListView()) {
+            target.put("in_list_view", true);
+        }
+        if (field.defaultValue() != null) {
+            target.set("default", objectMapper.valueToTree(field.defaultValue()));
+        }
+        if (hasText(field.options())) {
+            target.put("options", field.options());
+        }
+        if (field.storage() == FieldStorage.JSONB) {
+            target.put("virtual", true);
+        }
+        if (field.indexed()) {
+            target.put("indexed", true);
+        }
+        if (field.fieldtype() == BFieldType.LINK) {
+            ObjectNode baobab = target.putObject("baobab");
+            baobab.put("virtual", false);
+            baobab.put("index", field.indexed());
+        }
+    }
+
+    private String toVantFieldType(BFieldDefinition field) {
+        return switch (field.fieldtype()) {
+            case DATA -> "Data";
+            case SELECT -> "Select";
+            case INT -> "Int";
+            case FLOAT -> "Float";
+            case CURRENCY -> "Float";
+            case DATE -> "Date";
+            case DATETIME -> "Datetime";
+            case LINK -> "Link";
+            case BOOLEAN, CHECK -> "Check";
+            case TABLE -> "ChildTable";
+            case TEXT -> "Text";
+        };
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private String humanize(String fieldname) {
+        String[] parts = fieldname.split("_");
+        StringBuilder builder = new StringBuilder();
+        for (String part : parts) {
+            if (part.isBlank()) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append(' ');
+            }
+            builder.append(part.substring(0, 1).toUpperCase(Locale.ROOT))
+                    .append(part.substring(1));
+        }
+        return builder.toString();
+    }
+}

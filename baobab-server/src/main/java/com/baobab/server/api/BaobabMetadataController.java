@@ -7,6 +7,7 @@ import com.baobab.server.authoring.BaobabClientScriptService;
 import com.baobab.server.authoring.BaobabDocTypeAuthoringRequest;
 import com.baobab.server.authoring.BaobabDocTypeAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
+import com.baobab.server.authoring.BaobabDocumentRuntimeService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeDescriptor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,14 +24,17 @@ public class BaobabMetadataController {
     private final BResourceRegistry resourceRegistry;
     private final BaobabDocTypeAuthoringService authoringService;
     private final BaobabClientScriptService clientScriptService;
+    private final BaobabDocumentRuntimeService documentRuntimeService;
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
             BaobabDocTypeAuthoringService authoringService,
-            BaobabClientScriptService clientScriptService) {
+            BaobabClientScriptService clientScriptService,
+            BaobabDocumentRuntimeService documentRuntimeService) {
         this.resourceRegistry = resourceRegistry;
         this.authoringService = authoringService;
         this.clientScriptService = clientScriptService;
+        this.documentRuntimeService = documentRuntimeService;
     }
 
     @GetMapping("/{documentType}/schema")
@@ -45,8 +49,8 @@ public class BaobabMetadataController {
             @PathVariable String documentType,
             @RequestBody BaobabDocTypeAuthoringRequest request) {
         BaobabDocTypeAuthoringRecord record = authoringService.save(documentType, request);
-        if (request.clientScript() != null) {
-            clientScriptService.save(documentType, request.clientScript());
+        if (record.clientScript() != null) {
+            clientScriptService.save(documentType, record.clientScript());
         }
         return ResponseEntity.ok(record);
     }
@@ -75,7 +79,7 @@ public class BaobabMetadataController {
     @GetMapping("/{documentType}/form-runtime")
     public ResponseEntity<BaobabDocumentRuntimeDescriptor> getFormRuntime(@PathVariable String documentType) {
         return resourceRegistry.find(documentType)
-                .map(ignored -> ResponseEntity.ok(clientScriptService.runtimeDescriptor(documentType)))
+                .map(ignored -> ResponseEntity.ok(documentRuntimeService.runtimeDescriptor(documentType)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

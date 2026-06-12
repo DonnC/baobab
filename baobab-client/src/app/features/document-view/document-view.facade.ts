@@ -90,7 +90,8 @@ export class DocumentViewFacade {
     runtime: BaobabDocumentRuntimeDescriptor | null,
     record: BaobabDocument | null
   ): DocumentViewVm {
-    const schemaDocument = authoring?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
+    const schemaDocument =
+      authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
     const detachedClientScript = this.resolveClientScript(
       authoring?.client_script ?? runtime?.client_script ?? null
     );

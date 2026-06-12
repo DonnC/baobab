@@ -11,6 +11,10 @@ export interface ListViewVm {
   schema: BaobabResourceDefinition;
   columns: ListViewColumn[];
   rows: BaobabDocument[];
+  page: number;
+  pageSize: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -18,16 +22,20 @@ export class ListViewFacade {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
 
-  load(doctype: string): Observable<ListViewVm> {
+  load(doctype: string, page: number, pageSize: number): Observable<ListViewVm> {
     return combineLatest({
       schema: this.cache.getSchema(doctype),
-      rows: this.http.getList(doctype)
+      rows: this.http.getListPage(doctype, pageSize, page * pageSize)
     }).pipe(
       map(({ schema, rows }) => ({
         doctype,
         schema,
         columns: buildListColumns(schema),
-        rows
+        rows,
+        page,
+        pageSize,
+        hasNextPage: rows.length === pageSize,
+        hasPreviousPage: page > 0
       }))
     );
   }

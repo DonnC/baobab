@@ -23,7 +23,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 new InMemoryBaobabDocTypeAuthoringStore(),
                 registry,
                 new BaobabExtractedSchemaMapper(),
-                objectMapper);
+                new BaobabAuthoringContractFactory(objectMapper));
 
         BaobabDocTypeAuthoringRecord saved = service.save(
                 "Inspection",
@@ -56,5 +56,87 @@ class BaobabDocTypeAuthoringServiceTest {
                 .extracting(definition -> definition.getRequiredField("url").fieldtype(),
                         definition -> definition.getRequiredField("customer").fieldtype())
                 .containsExactly(BFieldType.DATA, BFieldType.LINK);
+    }
+
+    @Test
+    void shouldExtractBackendContractFromRealVantSchema() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper));
+
+        BaobabDocTypeAuthoringRecord saved = service.save(
+                "WorkOrder",
+                new BaobabDocTypeAuthoringRequest(
+                        objectMapper.readTree("""
+                                {
+                                  "name": "WorkOrder",
+                                  "module": "field_service",
+                                  "is_child_doctype": false,
+                                  "metadata": {
+                                    "tenant_scoped": true,
+                                    "autoname": "WO-{YYYY}-{#####}",
+                                    "track_changes": true
+                                  },
+                                  "sections": [
+                                    {
+                                      "id": "section_identity",
+                                      "columns": [
+                                        {
+                                          "id": "left",
+                                          "fields": [
+                                            {
+                                              "id": "work-order-subject",
+                                              "fieldname": "subject",
+                                              "fieldtype": "Data",
+                                              "label": "Subject",
+                                              "mandatory": true,
+                                              "indexed": true,
+                                              "in_list_view": true
+                                            },
+                                            {
+                                              "id": "work-order-technician",
+                                              "fieldname": "assigned_technician",
+                                              "fieldtype": "Link",
+                                              "label": "Assigned Technician",
+                                              "options": "Technician",
+                                              "mandatory": true,
+                                              "baobab": {
+                                                "index": true,
+                                                "virtual": false
+                                              }
+                                            },
+                                            {
+                                              "id": "work-order-json",
+                                              "fieldname": "checklist_json",
+                                              "fieldtype": "Table",
+                                              "label": "Checklist JSON",
+                                              "virtual": true
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "client_script": "frm.on('refresh', () => {});"
+                                }
+                                """),
+                        null,
+                        null));
+
+        assertThat(saved.clientScript()).isNotNull();
+        assertThat(saved.clientScript().script()).contains("frm.on('refresh'");
+        assertThat(saved.vantSchema().has("client_script")).isFalse();
+        assertThat(saved.extractedSchema().module()).isEqualTo("field_service");
+        assertThat(saved.extractedSchema().autoname()).isEqualTo("WO-{YYYY}-{#####}");
+        assertThat(saved.extractedSchema().fields())
+                .extracting(field -> field.fieldname() + ":" + field.fieldtype())
+                .containsExactly(
+                        "subject:Data",
+                        "assigned_technician:Link",
+                        "checklist_json:JSONTable");
     }
 }

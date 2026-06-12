@@ -20,6 +20,7 @@ Metadata rules:
 3. Use stable field identifiers so rename-safe evolution remains possible.
 4. Let runtime schema, relation DDL, generated private classes, and morph behavior derive from metadata.
 5. Distinguish clearly between normal business documents and framework-owned system documents.
+6. Keep backend-owned metadata minimal when a frontend-authored Vant schema already captures the richer UI model.
 
 Relation rules:
 
@@ -30,8 +31,9 @@ Relation rules:
 
 Client authoring guidance:
 
-- Persist backend authoring artifacts that the desk will need later, such as client scripts and runtime form descriptors.
+- Persist backend authoring artifacts that the desk will need later, such as raw `vant_schema`, extracted backend schema, and detached client scripts.
 - If a frontend/editor contract depends on a backend runtime bundle, model it explicitly instead of hiding it in ad hoc JSON.
+- Do not mirror the full Vant `DocumentDefinition` into many Java model classes unless the backend truly executes against those properties.
 
 Repo layout:
 

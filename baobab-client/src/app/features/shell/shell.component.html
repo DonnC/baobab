@@ -1,12 +1,19 @@
-<main class="grid h-screen grid-cols-[16rem_minmax(0,1fr)] bg-slate-50">
-  <app-sidebar [apps]="(state.apps$ | async) ?? []" [status]="state.status$ | async"></app-sidebar>
+<main
+  class="grid h-screen bg-slate-50 transition-[grid-template-columns] duration-200"
+  [style.gridTemplateColumns]="state.sidebarCollapsed() ? '5.5rem minmax(0,1fr)' : '18rem minmax(0,1fr)'">
+  <app-sidebar
+    [catalog]="state.workspace$ | async"
+    [collapsed]="state.sidebarCollapsed()"
+    [status]="state.status$ | async">
+  </app-sidebar>
 
   <section class="grid min-h-0 grid-rows-[3.5rem_minmax(0,1fr)]">
     <app-topbar
       [context]="state.context()"
       [notifications]="(state.notifications$ | async) ?? []"
       [realtimeState]="(state.realtimeConnection$ | async) ?? 'idle'"
-      (dismissNotification)="state.dismissNotification($event)">
+      (dismissNotification)="state.dismissNotification($event)"
+      (toggleSidebar)="state.toggleSidebar()">
     </app-topbar>
 
     <div class="min-h-0 overflow-y-auto">

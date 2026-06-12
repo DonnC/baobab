@@ -2,6 +2,7 @@ import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import {
   APP_ROUTE,
@@ -13,7 +14,7 @@ import { ShellStateService } from '../shell/shell-state.service';
 
 @Component({
   selector: 'app-dev-home',
-  imports: [AsyncPipe, RouterLink, StatusBadgeComponent],
+  imports: [AsyncPipe, RouterLink, StatusBadgeComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dev-home.component.html'
 })

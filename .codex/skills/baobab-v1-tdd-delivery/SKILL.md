@@ -23,6 +23,7 @@ What to verify in this repository:
 - runtime schema prep on boot
 - cache interactions where applicable
 - API contracts used by the desk or CLI
+- desk runtime bundle shape when `baobab-client` depends on fields such as `vant_schema` or detached `client_script`
 
 Test preferences:
 
@@ -37,3 +38,4 @@ Definition of done:
 - no stray string-literal contracts were added when a constant should own them
 - new exceptions are Baobab-native where appropriate
 - the change does not leave duplicate old/new code paths around unless explicitly required
+- backend payload changes were cross-checked against `baobab-client` before closing the task

@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
   API_BASE_URL,
   SYSTEM_APPS_PATH,
@@ -29,11 +30,24 @@ export class BaobabHttpService {
   private readonly http = inject(HttpClient);
 
   getSystemStatus(): Observable<BaobabSystemStatus> {
-    return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH));
+    return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH), {
+      context: silentHttpContext()
+    });
   }
 
-  getApps(): Observable<BaobabAppSummary[]> {
-    return this.http.get<BaobabAppSummary[]>(this.toUrl(SYSTEM_APPS_PATH));
+  getApps(limit?: number, offset?: number): Observable<BaobabAppSummary[]> {
+    let params = new HttpParams();
+    if (limit !== undefined) {
+      params = params.set('limit', limit);
+    }
+    if (offset !== undefined) {
+      params = params.set('offset', offset);
+    }
+
+    return this.http.get<BaobabAppSummary[]>(this.toUrl(SYSTEM_APPS_PATH), {
+      params,
+      context: silentHttpContext()
+    });
   }
 
   getSchema(doctype: string): Observable<BaobabResourceDefinition> {
@@ -82,13 +96,29 @@ export class BaobabHttpService {
     doctype: string,
     filters: Record<string, string | number> = {}
   ): Observable<BaobabDocument[]> {
-    let params = new HttpParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      params = params.set(key, value);
-    });
+    const params = Object.entries(filters).reduce((current, [key, value]) => {
+      if (value === null || value === undefined || value === '') {
+        return current;
+      }
+
+      return current.set(key, value);
+    }, new HttpParams());
 
     return this.http.get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(doctype)), {
       params
+    });
+  }
+
+  getListPage(
+    doctype: string,
+    limit: number,
+    offset: number,
+    filters: Record<string, string | number> = {}
+  ): Observable<BaobabDocument[]> {
+    return this.getList(doctype, {
+      ...filters,
+      limit,
+      offset
     });
   }
 

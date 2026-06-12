@@ -8,6 +8,7 @@ import {
   HTTP_STATUS_SERVER_ERROR,
   HTTP_STATUS_UNAUTHORIZED
 } from '../../utils/constants/http-status.const';
+import { SILENT_HTTP_ERROR } from './http-context-tokens';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
   if (typeof error.error?.message === 'string') {
@@ -31,7 +32,10 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(request).pipe(
     catchError((error: HttpErrorResponse) => {
-      overlay.showError('Request Failed', resolveMessage(error));
+      if (!request.context.get(SILENT_HTTP_ERROR)) {
+        overlay.showError('Request Failed', resolveMessage(error));
+      }
+
       return throwError(() => error);
     })
   );

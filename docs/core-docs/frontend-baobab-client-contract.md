@@ -654,6 +654,38 @@ export interface RealtimeMessage<T = Record<string, unknown>> {
 }
 ```
 
+### 4.1 Expose one desk-side script bridge
+
+The desk should mount a global `window.baobab` helper only while a Vant-backed document screen is active.
+
+Purpose:
+
+- allow detached client scripts to call safe desk helpers without importing Angular services directly
+- keep the script bridge at the document-view boundary so the rest of the shell stays Vant-agnostic
+
+Recommended runtime surface:
+
+- `baobab.get_context()`
+- `baobab.get_doc(documentType, name)`
+- `baobab.get_list(documentType, limit, offset)`
+- `baobab.get_form_runtime(documentType)`
+- `baobab.get_meta(documentType)`
+- `baobab.get_current_doc()`
+- `baobab.msgprint(message, title?)`
+- `baobab.notify(message, title?)`
+- `baobab.confirm(message)`
+- `baobab.set_route(documentType, name?)`
+- `baobab.new_doc(documentType, builder?)`
+- `baobab.today()`
+- `baobab.now()`
+- `baobab.format_date(value, pattern?)`
+
+Important rule:
+
+- this helper is a frontend desk bridge, not a backend contract by itself
+- it should be implemented using the same typed HTTP client and router used by the Angular app
+- it should be mounted before Vant render/builder execution and removed when the document view is destroyed
+
 ### 5. Treat links and tables differently
 
 Frontend guidance:

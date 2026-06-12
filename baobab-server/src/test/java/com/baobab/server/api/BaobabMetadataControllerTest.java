@@ -47,6 +47,15 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
+    void shouldPaginateAppsList() throws Exception {
+        mockMvc.perform(get("/api/system/apps")
+                        .param("limit", "1")
+                        .param("offset", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
     void shouldSaveDocTypeAuthoringPayloadAndExposeDerivedSchema() throws Exception {
         mockMvc.perform(put("/api/core/doctype/Inspection/authoring")
                         .header("X-Baobab-Tenant", "tenant-alpha")
@@ -56,35 +65,56 @@ class BaobabMetadataControllerTest {
                                 {
                                   "vant_schema": {
                                     "name": "Inspection",
-                                    "sections": []
+                                    "module": "quality",
+                                    "metadata": {
+                                      "tenant_scoped": true,
+                                      "autoname": "INSP-{#####}",
+                                      "track_changes": true
+                                    },
+                                    "sections": [
+                                      {
+                                        "id": "section_main",
+                                        "columns": [
+                                          {
+                                            "id": "main_left",
+                                            "fields": [
+                                              {
+                                                "id": "url",
+                                                "fieldname": "url",
+                                                "label": "Url",
+                                                "fieldtype": "Url",
+                                                "in_list_view": true
+                                              },
+                                              {
+                                                "id": "items",
+                                                "fieldname": "items",
+                                                "label": "Items",
+                                                "fieldtype": "ChildTable",
+                                                "in_list_view": true,
+                                                "options": "Inspection Item"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
                                   },
                                   "extracted_schema": {
-                                    "document_type": "Inspection",
-                                    "resource_label": "Inspection",
-                                    "module": "quality",
-                                    "table_name": "tabInspection",
-                                    "tenant_scoped": true,
-                                    "autoname": "INSP-{#####}",
-                                    "track_changes": true,
                                     "is_child_doctype": false,
                                     "fields": [
                                       {
-                                        "field_id": "url",
                                         "fieldname": "url",
-                                        "label": "Url",
                                         "fieldtype": "Url",
-                                        "required": false,
-                                        "indexed": false,
+                                        "mandatory": false,
+                                        "index": false,
                                         "in_list_view": true,
                                         "virtual": false
                                       },
                                       {
-                                        "field_id": "items",
                                         "fieldname": "items",
-                                        "label": "Items",
                                         "fieldtype": "ChildTable",
-                                        "required": false,
-                                        "indexed": false,
+                                        "mandatory": false,
+                                        "index": false,
                                         "in_list_view": true,
                                         "virtual": false,
                                         "options": "Inspection Item"
@@ -150,6 +180,8 @@ class BaobabMetadataControllerTest {
                         .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.document_type").value("Task"))
+                .andExpect(jsonPath("$.vant_schema.name").value("Task"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[0].fieldname").exists())
                 .andExpect(jsonPath("$.document_schema.resource_name").value("Task"))
                 .andExpect(jsonPath("$.client_script.enabled").value(true))
                 .andExpect(jsonPath("$.script_editor.provider").value("vant-monaco"))

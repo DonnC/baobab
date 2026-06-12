@@ -5,6 +5,7 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { RequestContextService } from '../auth/request-context.service';
 import { RealtimeMessage } from '../../data-access/models/baobab-api.models';
 import { WS_BASE_PATH } from '../../utils/constants/api-endpoints.const';
+import { NOTIFICATION_MAX_ITEMS } from '../../utils/constants/ui-shell.const';
 
 const USER_NOTIFICATIONS_DESTINATION = '/user/queue/notifications';
 const tenantDocumentsDestination = (tenantId: string): string => `/topic/tenant/${tenantId}/documents`;
@@ -75,6 +76,8 @@ export class RealtimeService {
   }
 
   private push(message: RealtimeMessage): void {
-    this.notificationsSubject.next([message, ...this.notificationsSubject.value].slice(0, 20));
+    this.notificationsSubject.next(
+      [message, ...this.notificationsSubject.value].slice(0, NOTIFICATION_MAX_ITEMS)
+    );
   }
 }

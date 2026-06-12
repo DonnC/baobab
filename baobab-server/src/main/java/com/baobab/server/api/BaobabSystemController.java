@@ -6,6 +6,7 @@ import com.baobab.server.api.dto.BaobabAppSummaryResponse;
 import com.baobab.server.api.mapper.BaobabAppSummaryMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,10 +43,14 @@ public class BaobabSystemController {
     }
 
     @GetMapping("/apps")
-    public List<BaobabAppSummaryResponse> apps() {
+    public List<BaobabAppSummaryResponse> apps(
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(defaultValue = "0") int offset) {
         return appRegistry.listAll().stream()
                 .map(appSummaryMapper::toResponse)
                 .sorted((left, right) -> left.appId().compareTo(right.appId()))
+                .skip(Math.max(0, offset))
+                .limit(Math.max(0, limit))
                 .toList();
     }
 }

@@ -91,9 +91,33 @@ export interface BaobabScriptEditorDescriptor {
 
 export interface BaobabDocumentRuntimeDescriptor {
   document_type: string;
+  vant_schema: DocumentDefinition;
   document_schema: BaobabResourceDefinition;
-  client_script: BaobabClientScriptDefinition;
+  client_script: BaobabClientScriptDefinition | null;
   script_editor: BaobabScriptEditorDescriptor;
+}
+
+export interface WorkspaceDocumentSummary {
+  doctype: string;
+  label: string;
+  module: string;
+  description: string;
+  icon: string;
+  isSystem: boolean;
+}
+
+export interface WorkspaceAppSection {
+  appId: string;
+  appLabel: string;
+  icon: string;
+  documents: WorkspaceDocumentSummary[];
+}
+
+export interface WorkspaceCatalog {
+  appSections: WorkspaceAppSection[];
+  systemDocuments: WorkspaceDocumentSummary[];
+  totalDocuments: number;
+  totalApps: number;
 }
 
 export interface RealtimeMessage<T = Record<string, unknown>> {

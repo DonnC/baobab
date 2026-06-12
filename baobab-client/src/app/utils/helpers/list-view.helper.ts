@@ -33,7 +33,7 @@ export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColu
 export const readCellValue = (row: BaobabDocument, key: string): string => {
   const value = row[key];
   if (value === null || value === undefined || value === '') {
-    return '—';
+    return '--';
   }
 
   return String(value);

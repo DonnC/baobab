@@ -80,23 +80,6 @@ public class BaobabClientScriptService {
                 }));
     }
 
-    public BaobabDocumentRuntimeDescriptor runtimeDescriptor(String documentType) {
-        BResourceDefinition documentSchema = resourceRegistry.find(documentType)
-                .orElseThrow(() -> new BaobabConfigurationException("Unknown document: " + documentType));
-        BaobabClientScriptDefinition clientScript = find(documentType)
-                .orElse(BaobabClientScriptDefinition.disabled(documentType));
-        return new BaobabDocumentRuntimeDescriptor(
-                documentType,
-                documentSchema,
-                clientScript,
-                new BaobabClientScriptEditorDescriptor(
-                        BaobabConstants.ClientScriptEditor.PROVIDER,
-                        BaobabConstants.ClientScriptEditor.LANGUAGE,
-                        BaobabConstants.ClientScriptEditor.RUNTIME_API,
-                        true,
-                        true));
-    }
-
     private Optional<GenericDocument> findDocument(String documentType) {
         List<? extends BaobabDocument> results = baobabDB.getList(
                 definition(),

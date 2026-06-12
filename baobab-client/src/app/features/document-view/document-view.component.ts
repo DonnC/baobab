@@ -21,6 +21,7 @@ import {
 } from '../../utils/constants/routes.const';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
+import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { DocumentViewFacade } from './document-view.facade';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 
@@ -41,6 +42,7 @@ export class DocumentViewComponent {
   private readonly router = inject(Router);
   private readonly facade = inject(DocumentViewFacade);
   private readonly overlay = inject(OverlayManagerService);
+  private readonly scriptBridge = inject(BaobabScriptBridgeService);
 
   private readonly routeState$ = combineLatest([
     this.route.paramMap,
@@ -84,6 +86,7 @@ export class DocumentViewComponent {
 
       this.draftSchema.set(current.schemaDocument);
       this.draftClientScript.set(current.detachedClientScript);
+      this.scriptBridge.mount(current.doctype, current.documentName, current.metadata);
     });
   }
 
@@ -148,5 +151,9 @@ export class DocumentViewComponent {
       },
       error: () => this.saving.set(false)
     });
+  }
+
+  ngOnDestroy(): void {
+    this.scriptBridge.unmount();
   }
 }
