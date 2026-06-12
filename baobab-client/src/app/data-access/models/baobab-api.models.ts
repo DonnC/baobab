@@ -81,6 +81,32 @@ export interface BaobabClientScriptDefinition {
   metadata?: Record<string, unknown> | null;
 }
 
+export interface BaobabScriptEditorDescriptor {
+  provider: string;
+  language: string;
+  runtime_api: string;
+  autocomplete: boolean;
+  preview_supported: boolean;
+}
+
+export interface BaobabDocumentRuntimeDescriptor {
+  document_type: string;
+  document_schema: BaobabResourceDefinition;
+  client_script: BaobabClientScriptDefinition;
+  script_editor: BaobabScriptEditorDescriptor;
+}
+
+export interface RealtimeMessage<T = Record<string, unknown>> {
+  category: string | null;
+  title: string | null;
+  message: string | null;
+  actionUrl: string | null;
+  documentType: string | null;
+  documentName: string | null;
+  createdAt: string;
+  payload: T;
+}
+
 export interface BaobabDocTypeAuthoringRecord {
   document_type: string;
   vant_schema: DocumentDefinition;

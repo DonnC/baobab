@@ -2,7 +2,12 @@
   <app-sidebar [apps]="(state.apps$ | async) ?? []" [status]="state.status$ | async"></app-sidebar>
 
   <section class="grid min-h-0 grid-rows-[3.5rem_minmax(0,1fr)]">
-    <app-topbar [context]="state.context()"></app-topbar>
+    <app-topbar
+      [context]="state.context()"
+      [notifications]="(state.notifications$ | async) ?? []"
+      [realtimeState]="(state.realtimeConnection$ | async) ?? 'idle'"
+      (dismissNotification)="state.dismissNotification($event)">
+    </app-topbar>
 
     <div class="min-h-0 overflow-y-auto">
       <router-outlet></router-outlet>

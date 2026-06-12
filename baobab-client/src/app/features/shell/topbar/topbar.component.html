@@ -7,6 +7,59 @@
   </div>
 
   <div class="ml-6 flex items-center gap-4">
+    <div class="relative">
+      <button
+        type="button"
+        class="relative inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+        (click)="toggleTray()">
+        Notifications
+        @if (notifications().length > 0) {
+          <span class="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-xs text-white">
+            {{ notifications().length }}
+          </span>
+        }
+      </button>
+
+      @if (trayOpen()) {
+        <section class="absolute right-0 top-12 z-20 w-[26rem] rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div>
+              <p class="text-sm font-medium text-slate-900">System Notifications</p>
+              <p class="text-xs uppercase tracking-wider text-slate-500">{{ realtimeState() }}</p>
+            </div>
+          </div>
+
+          <div class="max-h-96 overflow-y-auto">
+            @for (notification of notifications(); track notification.createdAt) {
+              <article class="border-b border-slate-100 px-4 py-4">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <p class="text-sm font-medium text-slate-900">
+                      {{ notification.title || notification.category || 'Notification' }}
+                    </p>
+                    <p class="mt-1 text-sm text-slate-600">
+                      {{ notification.message || 'No message body provided.' }}
+                    </p>
+                    <p class="mt-2 text-xs uppercase tracking-wider text-slate-500">
+                      {{ notification.createdAt | date: 'medium' }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="text-slate-400 hover:text-slate-700"
+                    (click)="dismiss(notification.createdAt)">
+                    ×
+                  </button>
+                </div>
+              </article>
+            } @empty {
+              <div class="px-4 py-8 text-sm text-slate-500">No notifications yet.</div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
     <div class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
       {{ context().tenantId }}
     </div>

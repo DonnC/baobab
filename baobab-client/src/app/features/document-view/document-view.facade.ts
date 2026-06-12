@@ -9,6 +9,7 @@ import {
   BaobabResourceDefinition,
   BaobabClientScriptDefinition,
   BaobabDocument,
+  BaobabDocumentRuntimeDescriptor,
   BaobabDocTypeAuthoringRequest,
   BaobabDocTypeAuthoringRecord
 } from '../../data-access/models/baobab-api.models';
@@ -33,6 +34,7 @@ export interface DocumentViewVm {
   record: BaobabDocument | null;
   activity: ActivityItem[];
   metadata: Record<string, unknown>;
+  scriptEditor: BaobabDocumentRuntimeDescriptor['script_editor'] | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -47,13 +49,16 @@ export class DocumentViewFacade {
         combineLatest({
           schema: of(schema),
           authoring: this.cache.getAuthoring(doctype).pipe(catchError(() => of(null))),
+          runtime: this.cache.getFormRuntime(doctype).pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY
               ? this.http.getDocument(doctype, name).pipe(catchError(() => of(null)))
               : of(null)
         })
       ),
-      map(({ schema, authoring, record }) => this.toVm(doctype, name, mode, schema, authoring, record))
+      map(({ schema, authoring, runtime, record }) =>
+        this.toVm(doctype, name, mode, schema, authoring, runtime, record)
+      )
     );
   }
 
@@ -82,10 +87,13 @@ export class DocumentViewFacade {
     mode: string | null,
     schema: BaobabResourceDefinition,
     authoring: BaobabDocTypeAuthoringRecord | null,
+    runtime: BaobabDocumentRuntimeDescriptor | null,
     record: BaobabDocument | null
   ): DocumentViewVm {
     const schemaDocument = authoring?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
-    const detachedClientScript = this.resolveClientScript(authoring?.client_script ?? null);
+    const detachedClientScript = this.resolveClientScript(
+      authoring?.client_script ?? runtime?.client_script ?? null
+    );
 
     return {
       doctype,
@@ -102,7 +110,8 @@ export class DocumentViewFacade {
         tenant: { id: this.context.tenantId() },
         document_type: doctype,
         document_name: name
-      }
+      },
+      scriptEditor: runtime?.script_editor ?? null
     };
   }
 

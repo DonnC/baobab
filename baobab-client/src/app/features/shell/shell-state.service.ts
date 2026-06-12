@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, of, shareReplay } from 'rxjs';
 
+import { RealtimeService } from '../../core/realtime/realtime.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
   BaobabAppSummary,
@@ -22,6 +23,7 @@ const EMPTY_STATUS: BaobabSystemStatus = {
 export class ShellStateService {
   private readonly http = inject(BaobabHttpService);
   private readonly requestContext = inject(RequestContextService);
+  private readonly realtime = inject(RealtimeService);
 
   readonly status$: Observable<BaobabSystemStatus> = this.http
     .getSystemStatus()
@@ -32,6 +34,16 @@ export class ShellStateService {
     .pipe(catchError(() => of([])), shareReplay(1));
 
   readonly context = this.requestContext.context;
+  readonly notifications$ = this.realtime.notifications$;
+  readonly realtimeConnection$ = this.realtime.connection$;
+
+  connectRealtime(): void {
+    this.realtime.connect();
+  }
+
+  dismissNotification(createdAt: string): void {
+    this.realtime.dismiss(createdAt);
+  }
 
   updateContext(patch: Partial<RequestContext>): void {
     this.requestContext.updateContext(patch);

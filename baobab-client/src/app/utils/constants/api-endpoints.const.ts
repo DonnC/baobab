@@ -1,4 +1,5 @@
-export const API_BASE_URL = 'http://localhost:8080';
+export const API_BASE_URL = '';
+export const WS_BASE_PATH = '/baobab-ws';
 export const SYSTEM_STATUS_PATH = '/api/system/status';
 export const SYSTEM_APPS_PATH = '/api/system/apps';
 export const DOCUMENT_API_PREFIX = '/api/document';
@@ -7,6 +8,7 @@ export const LEGACY_DOCTYPE_API_PREFIX = '/api/core/doctype';
 export const DOCUMENT_SCHEMA_SUFFIX = 'schema';
 export const DOCUMENT_AUTHORING_SUFFIX = 'authoring';
 export const DOCUMENT_CLIENT_SCRIPT_SUFFIX = 'client-script';
+export const DOCUMENT_FORM_RUNTIME_SUFFIX = 'form-runtime';
 
 export const buildDocumentCollectionPath = (doctype: string): string =>
   `${DOCUMENT_API_PREFIX}/${encodeURIComponent(doctype)}`;
@@ -22,3 +24,6 @@ export const buildDocumentAuthoringPath = (doctype: string): string =>
 
 export const buildDocumentClientScriptPath = (doctype: string): string =>
   `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_CLIENT_SCRIPT_SUFFIX}`;
+
+export const buildDocumentFormRuntimePath = (doctype: string): string =>
+  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_FORM_RUNTIME_SUFFIX}`;

@@ -9,6 +9,7 @@ import {
   buildDocumentAuthoringPath,
   buildDocumentClientScriptPath,
   buildDocumentCollectionPath,
+  buildDocumentFormRuntimePath,
   buildDocumentItemPath,
   buildDocumentSchemaPath
 } from '../../utils/constants/api-endpoints.const';
@@ -16,6 +17,7 @@ import {
   BaobabAppSummary,
   BaobabClientScriptDefinition,
   BaobabDocument,
+  BaobabDocumentRuntimeDescriptor,
   BaobabDocTypeAuthoringRequest,
   BaobabDocTypeAuthoringRecord,
   BaobabResourceDefinition,
@@ -57,6 +59,22 @@ export class BaobabHttpService {
   getClientScript(doctype: string): Observable<BaobabClientScriptDefinition> {
     return this.http.get<BaobabClientScriptDefinition>(
       this.toUrl(buildDocumentClientScriptPath(doctype))
+    );
+  }
+
+  saveClientScript(
+    doctype: string,
+    payload: BaobabClientScriptDefinition
+  ): Observable<BaobabClientScriptDefinition> {
+    return this.http.put<BaobabClientScriptDefinition>(
+      this.toUrl(buildDocumentClientScriptPath(doctype)),
+      payload
+    );
+  }
+
+  getFormRuntime(doctype: string): Observable<BaobabDocumentRuntimeDescriptor> {
+    return this.http.get<BaobabDocumentRuntimeDescriptor>(
+      this.toUrl(buildDocumentFormRuntimePath(doctype))
     );
   }
 

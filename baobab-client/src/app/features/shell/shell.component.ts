@@ -1,5 +1,5 @@
 import { AsyncPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
 import { OverlayOutletComponent } from '../../shared/ui/dialog/overlay-outlet.component';
@@ -15,4 +15,11 @@ import { TopbarComponent } from './topbar/topbar.component';
 })
 export class ShellComponent {
   protected readonly state = inject(ShellStateService);
+
+  constructor() {
+    effect(() => {
+      this.state.context();
+      this.state.connectRealtime();
+    });
+  }
 }
