@@ -7,6 +7,7 @@ import {
 } from '@angular/core';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
+import { provideMonacoEditor } from 'ngx-monaco-editor-v2';
 import { provideVfFlow } from 'vant-flow';
 
 import { GlobalErrorHandler } from './core/errors/global-error-handler';
@@ -20,6 +21,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideAnimations(),
+    provideMonacoEditor({ baseUrl: 'assets/monaco-editor/vs' }),
     provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
     provideVfFlow(),

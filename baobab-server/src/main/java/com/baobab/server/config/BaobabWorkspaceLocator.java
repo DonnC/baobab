@@ -38,6 +38,10 @@ public class BaobabWorkspaceLocator {
         return appsRoot;
     }
 
+    public Path installedAppsStatePath() {
+        return workspaceRoot().resolve(".baobab").resolve("installed-apps.json").normalize();
+    }
+
     private boolean isWorkspaceRoot(Path candidate) {
         return Files.isDirectory(candidate.resolve(properties.getAppsDirectory()))
                 && Files.isDirectory(candidate.resolve("baobab-core"))

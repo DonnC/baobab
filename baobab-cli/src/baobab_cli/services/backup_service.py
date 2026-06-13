@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from baobab_cli.services.database_config import DatabaseConfig, ensure_postgres_url
+from baobab_cli.services.database_config import DatabaseConfig, is_h2_file_url, is_postgres_url
 from baobab_cli.services.workspace import Workspace
 
 
@@ -20,25 +20,10 @@ class BackupResult:
 
 
 def backup_snapshot(workspace: Workspace, db_config: DatabaseConfig, output_file: Path | None = None) -> BackupResult:
-    ensure_postgres_url(db_config.url)
-    pg_dump = resolve_pg_dump()
     archive_path = output_file or backup_path(workspace, f"baobab_snapshot_{timestamp()}.zip")
     archive_path.parent.mkdir(parents=True, exist_ok=True)
-
-    sql_filename = archive_path.stem + ".sql"
     manifest_filename = archive_path.stem + ".json"
-    temp_sql = workspace.backups_dir / sql_filename
     temp_manifest = workspace.backups_dir / manifest_filename
-
-    command = [
-        pg_dump,
-        f"--dbname={normalized_connection_url(db_config)}",
-        "--format=plain",
-        "--no-owner",
-        "--no-privileges",
-        f"--file={temp_sql}",
-    ]
-    run_pg_dump(command, db_config.password)
 
     manifest = {
         "scope": "baobab-snapshot",
@@ -47,18 +32,41 @@ def backup_snapshot(workspace: Workspace, db_config: DatabaseConfig, output_file
         "jdbc_url": db_config.url,
         "host": db_config.host,
         "port": db_config.port,
-        "included": ["full database dump"],
     }
-    temp_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
+    included_files: list[str]
     with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.write(temp_sql, arcname=sql_filename)
-        archive.write(temp_manifest, arcname=manifest_filename)
+        if is_postgres_url(db_config.url):
+            pg_dump = resolve_pg_dump()
+            sql_filename = archive_path.stem + ".sql"
+            temp_sql = workspace.backups_dir / sql_filename
+            command = [
+                pg_dump,
+                f"--dbname={normalized_connection_url(db_config)}",
+                "--format=plain",
+                "--no-owner",
+                "--no-privileges",
+                f"--file={temp_sql}",
+            ]
+            run_pg_dump(command, db_config.password)
+            manifest["included"] = ["full database dump"]
+            archive.write(temp_sql, arcname=sql_filename)
+            temp_sql.unlink(missing_ok=True)
+            included_files = [sql_filename]
+        elif is_h2_file_url(db_config.url):
+            h2_files = resolve_h2_files(workspace, db_config.url)
+            manifest["included"] = [file.name for file in h2_files]
+            for h2_file in h2_files:
+                archive.write(h2_file, arcname=h2_file.name)
+            included_files = [file.name for file in h2_files]
+        else:
+            raise ValueError("Backup commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
 
-    temp_sql.unlink(missing_ok=True)
+        temp_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        archive.write(temp_manifest, arcname=manifest_filename)
     temp_manifest.unlink(missing_ok=True)
 
-    return BackupResult(output_file=archive_path, included_files=[sql_filename, manifest_filename])
+    return BackupResult(output_file=archive_path, included_files=[*included_files, manifest_filename])
 
 
 def resolve_pg_dump() -> str:
@@ -92,6 +100,19 @@ def normalized_connection_url(db_config: DatabaseConfig) -> str:
 
 def backup_path(workspace: Workspace, filename: str) -> Path:
     return workspace.backups_dir / filename
+
+
+def resolve_h2_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
+    descriptor = jdbc_url.split("jdbc:h2:file:", 1)[1].split(";", 1)[0]
+    candidate = Path(descriptor)
+    if not candidate.is_absolute():
+        candidate = (workspace.root / candidate).resolve()
+
+    files = [candidate.with_suffix(".mv.db"), candidate.with_suffix(".trace.db")]
+    existing = [file for file in files if file.exists()]
+    if not existing:
+        raise ValueError(f"No H2 database files were found for {jdbc_url}. Expected one of: {files}")
+    return existing
 
 
 def iso_now() -> str:

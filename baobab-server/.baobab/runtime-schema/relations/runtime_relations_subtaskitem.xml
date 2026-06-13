@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.4.xsd">
+
+    
+    <changeSet id="runtime-relations-subtaskitem-columns" author="baobab-engine" failOnError="true" runOnChange="true">
+
+
+        <addForeignKeyConstraint
+                baseTableName="tabSubTaskItem"
+                baseColumnNames="parent_id"
+                constraintName="fk_subtaskitem_parent"
+                referencedTableName="tabTask"
+                referencedColumnNames="id"
+                onDelete="CASCADE"/>
+         
+    </changeSet>
+</databaseChangeLog>

@@ -1,6 +1,7 @@
 import { JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
@@ -28,22 +29,26 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
+import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
 import { BaobabMediaService } from './baobab-media.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
-import { DocumentScriptEditorComponent } from './document-script-editor.component';
+import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentViewFacade } from './document-view.facade';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
 
 @Component({
   selector: 'app-document-view',
   imports: [
     JsonPipe,
+    FormsModule,
+    RouterLink,
     StatusBadgeComponent,
     VantWrapperComponent,
-    DocumentScriptEditorComponent,
+    ClientScriptStudioComponent,
     ActivityPanelComponent,
     EmptyStateComponent,
     LucideAngularModule
@@ -65,6 +70,7 @@ export class DocumentViewComponent {
   private readonly shellState = inject(ShellStateService);
   private readonly schemaCache = inject(SchemaCacheService);
   private readonly mediaService = inject(BaobabMediaService);
+  private readonly linkDataSourceService = inject(BaobabLinkDataSourceService);
 
   private readonly routeState$ = combineLatest([
     this.route.paramMap,
@@ -83,7 +89,7 @@ export class DocumentViewComponent {
     ),
     { initialValue: null }
   );
-  private readonly documentChoices = toSignal(
+  protected readonly documentChoices = toSignal(
     this.shellState.status$.pipe(
       switchMap(status => {
         if (status.loaded_doctypes.length === 0) {
@@ -92,14 +98,20 @@ export class DocumentViewComponent {
 
         return forkJoin(
           status.loaded_doctypes.map(doctype =>
-            this.schemaCache.getSchema(doctype).pipe(catchError(() => of(null)))
+            combineLatest({
+              schema: this.schemaCache.getSchema(doctype).pipe(catchError(() => of(null))),
+              authoring: this.schemaCache.getAuthoring(doctype).pipe(catchError(() => of(null)))
+            })
           )
         ).pipe(
-          map(schemas =>
-            schemas
-              .filter((schema): schema is NonNullable<(typeof schemas)[number]> => schema !== null)
+          map(records =>
+            records
+              .filter(
+                (record): record is { schema: NonNullable<(typeof records)[number]['schema']>; authoring: (typeof records)[number]['authoring'] } =>
+                  record.schema !== null
+              )
               .map(
-                schema =>
+                ({ schema, authoring }) =>
                   ({
                     doctype: schema.resource_name,
                     label: schema.resource_label,
@@ -107,7 +119,8 @@ export class DocumentViewComponent {
                     description: schema.resource_label,
                     icon: 'folder',
                     accent: 'slate',
-                    isSystem: false
+                    isSystem: false,
+                    isChild: authoring?.extracted_schema?.is_child_doctype ?? false
                   }) satisfies WorkspaceDocumentSummary
               )
           )
@@ -119,7 +132,6 @@ export class DocumentViewComponent {
 
   protected readonly contractOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
-  protected readonly draftClientScript = signal<string | null>(null);
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
   protected readonly saving = signal(false);
@@ -129,6 +141,7 @@ export class DocumentViewComponent {
   protected readonly newDocumentKey = NEW_DOCUMENT_KEY;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
+  protected readonly isClientScriptDesk = computed(() => this.vm()?.doctype === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
     return !current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED;
@@ -152,6 +165,16 @@ export class DocumentViewComponent {
     });
   });
   protected readonly mediaResolver = computed(() => this.mediaService.createMediaResolver());
+  protected readonly authoringAutoname = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
+  });
+  protected readonly authoringTrackChanges = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    return Boolean(schema?.['track_changes']);
+  });
+  protected readonly linkDataSource = this.linkDataSourceService.dataSource;
+  protected readonly linkRequestObserver = () => void 0;
 
   constructor() {
     effect(() => {
@@ -161,7 +184,6 @@ export class DocumentViewComponent {
       }
 
       this.draftSchema.set(current.schemaDocument);
-      this.draftClientScript.set(current.detachedClientScript);
       const contextKey = `${current.doctype}:${current.documentName ?? 'new'}`;
       if (this.attachmentContextKey() !== contextKey) {
         this.attachmentContextKey.set(contextKey);
@@ -184,8 +206,20 @@ export class DocumentViewComponent {
     this.draftSchema.set(document);
   }
 
-  protected onClientScriptChange(script: string): void {
-    this.draftClientScript.set(script);
+  protected updateAutoname(value: string): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { autoname: value || null }));
+  }
+
+  protected updateTrackChanges(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_changes: value }));
   }
 
   protected onFormAction(event: VfRendererButtonEvent): void {
@@ -226,13 +260,7 @@ export class DocumentViewComponent {
     const request: BaobabDocTypeAuthoringRequest = {
       vant_schema: schema,
       extracted_schema: contract,
-      client_script: this.draftClientScript()
-        ? {
-          script: this.draftClientScript() ?? '',
-          enabled: true,
-          version: '1'
-        }
-        : null
+      client_script: null
     };
 
     this.saving.set(true);
@@ -277,5 +305,13 @@ export class DocumentViewComponent {
 
   protected moduleLabel(): string {
     return this.vm()?.extractedContract.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
+  }
+
+  protected moduleRouteLink(): string[] {
+    return ['/', this.deskRoute, 'module', this.vm()?.extractedContract.module ?? 'core'];
+  }
+
+  protected listRouteLink(): string[] {
+    return ['/', this.deskRoute, this.appRoute, this.vm()?.doctype ?? 'Task'];
   }
 }

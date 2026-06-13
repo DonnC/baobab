@@ -1,0 +1,43 @@
+package com.baobab.server.config;
+
+import com.baobab.core.generator.BaobabMigrationService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+@Component
+@Order(180)
+@Slf4j
+public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
+
+    private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
+
+    private final WorkspaceAppResourceLoader workspaceAppResourceLoader;
+    private final BaobabMigrationService migrationService;
+
+    public BaobabAppChangelogBootstrapper(
+            WorkspaceAppResourceLoader workspaceAppResourceLoader,
+            BaobabMigrationService migrationService) {
+        this.workspaceAppResourceLoader = workspaceAppResourceLoader;
+        this.migrationService = migrationService;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        workspaceAppResourceLoader.installedAppModules().forEach(appModule -> {
+            Path changelogDirectory = appModule.moduleDir().resolve(CHANGELOG_DIRECTORY);
+            if (!Files.isDirectory(changelogDirectory)) {
+                return;
+            }
+            appModule.changelogFiles().forEach(changelog -> {
+                log.info("Executing installed app changelog {}", changelog);
+                migrationService.executeMigration(changelog.toString());
+            });
+        });
+    }
+}

@@ -7,11 +7,13 @@ import com.baobab.core.hooks.HookExecutionMode;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.task.document.Project;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @Component
 public class ProjectHooks {
 
@@ -23,6 +25,8 @@ public class ProjectHooks {
 
     @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC, order = 50)
     public void publishProjectActivity(Project project, HookContext context) {
+        log.debug("Calling single hook after-save on project: {} | context: {}", project, context);
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("status", project.getStatus());
         payload.put("task", project.getTask());

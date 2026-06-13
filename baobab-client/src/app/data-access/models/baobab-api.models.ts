@@ -115,6 +115,7 @@ export interface WorkspaceDocumentSummary {
   icon: string;
   accent: string;
   isSystem: boolean;
+  isChild?: boolean;
 }
 
 export interface WorkspaceAppSection {

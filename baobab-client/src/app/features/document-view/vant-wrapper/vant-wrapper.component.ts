@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import {
   DocumentDefinition,
+  VfLinkDataSource,
+  VfLinkRequestObserver,
   VfBuilder,
   VfMediaHandler,
   VfMediaResolver,
@@ -25,6 +27,8 @@ export class VantWrapperComponent {
   readonly detachedClientScript = input<string | null>(null);
   readonly mediaHandler = input<VfMediaHandler | null>(null);
   readonly mediaResolver = input<VfMediaResolver | null>(null);
+  readonly linkDataSource = input<VfLinkDataSource | null>(null);
+  readonly linkRequestObserver = input<VfLinkRequestObserver | null>(null);
 
   readonly formAction = output<VfRendererButtonEvent>();
   readonly schemaChange = output<DocumentDefinition>();

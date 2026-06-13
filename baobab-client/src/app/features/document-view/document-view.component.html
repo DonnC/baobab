@@ -37,6 +37,20 @@
     </div>
 
     <div class="flex items-center gap-3">
+      <nav class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.22em] text-slate-400">
+        <a [routerLink]="['/', deskRoute]" class="hover:text-slate-700 transition-colors">Workspace</a>
+        <span>/</span>
+        <a [routerLink]="moduleRouteLink()" class="hover:text-slate-700 transition-colors">{{ moduleLabel() }}</a>
+        <span>/</span>
+        <a [routerLink]="listRouteLink()" class="hover:text-slate-700 transition-colors">{{ viewModel.resourceLabel }}</a>
+        @if (viewModel.documentName) {
+        <span>/</span>
+        <span class="text-slate-700">{{ viewModel.documentName }}</span>
+        }
+      </nav>
+    </div>
+
+    <div class="flex items-center gap-3">
       <h1 class="text-2xl font-bold tracking-tight text-slate-900">
         {{ viewModel.documentName ?? ('New ' + viewModel.resourceLabel) }}
       </h1>
@@ -60,17 +74,41 @@
       }
 
       @if (viewModel.builderMode) {
-      <app-document-script-editor
-        [script]="draftClientScript() ?? ''"
-        [provider]="viewModel.scriptEditor?.provider ?? null"
-        [runtimeApi]="viewModel.scriptEditor?.runtime_api ?? null"
-        [language]="viewModel.scriptEditor?.language ?? null"
-        [previewSupported]="viewModel.scriptEditor?.preview_supported ?? false"
-        (scriptChange)="onClientScriptChange($event)">
-      </app-document-script-editor>
+      <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 px-6 py-4">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Document Settings</p>
+          <h2 class="mt-1 text-lg font-semibold tracking-tight text-slate-900">Baobab authoring metadata</h2>
+          <p class="mt-2 text-sm text-slate-600">
+            Define document naming and tracking here. Client scripts are authored from the Client Script Document, not from the builder.
+          </p>
+        </div>
+        <div class="grid gap-4 p-6 md:grid-cols-2">
+          <div>
+            <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-500">Auto Name</label>
+            <input class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+              [ngModel]="authoringAutoname()" (ngModelChange)="updateAutoname($event)" placeholder="field:project_name">
+          </div>
+          <label class="flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+            <input type="checkbox" class="h-4 w-4 rounded border-slate-300" [ngModel]="authoringTrackChanges()"
+              (ngModelChange)="updateTrackChanges($event)">
+            <span>Track changes for this Document</span>
+          </label>
+        </div>
+      </section>
       }
 
-      @if (activeSchema(); as schema) {
+      @if (isClientScriptDesk()) {
+      <app-client-script-studio
+        [documents]="documentChoices()"
+        [initialDocumentType]="$any(viewModel.record?.['document_type']) ?? null"
+        [initialEnabled]="$any(viewModel.record?.['enabled']) !== false"
+        [initialVersion]="$any(viewModel.record?.['script_version']) ?? null"
+        [initialScript]="$any(viewModel.record?.['script']) || ''"
+        [metadata]="builderMetadata()"
+        [linkDataSource]="linkDataSource"
+        [linkRequestObserver]="linkRequestObserver">
+      </app-client-script-studio>
+      } @else if (activeSchema(); as schema) {
       <section class="rounded-[1.65rem] border border-slate-200 bg-white shadow-sm">
         @if (viewModel.scriptEditor) {
         <div class="border-b border-slate-200 px-6 py-4 text-sm text-slate-500">
@@ -88,9 +126,9 @@
         <div class="p-6">
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
             [showScriptEditor]="false" [readonly]="readonly()" [initialData]="viewModel.record"
-            [metadata]="builderMetadata()" [detachedClientScript]="draftClientScript()"
+            [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
-            (clientScriptChange)="onClientScriptChange($event)" (formAction)="onFormAction($event)">
+            [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver" (formAction)="onFormAction($event)">
           </app-vant-wrapper>
         </div>
       </section>

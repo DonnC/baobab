@@ -18,6 +18,8 @@
       [clientScript]="detachedClientScript()"
       [mediaHandler]="mediaHandler() ?? undefined"
       [mediaResolver]="mediaResolver() ?? undefined"
+      [linkDataSource]="linkDataSource() ?? undefined"
+      [linkRequestObserver]="linkRequestObserver() ?? undefined"
       (formAction)="emitAction($event)">
     </vf-renderer>
   }

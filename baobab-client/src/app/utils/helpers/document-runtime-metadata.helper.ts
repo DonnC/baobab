@@ -5,13 +5,15 @@ export interface BaobabDocumentChoice {
   label: string;
   module: string;
   isSystem: boolean;
+  isChild: boolean;
 }
 
 const toChoice = (document: WorkspaceDocumentSummary): BaobabDocumentChoice => ({
   value: document.doctype,
   label: document.label,
   module: document.module,
-  isSystem: document.isSystem
+  isSystem: document.isSystem,
+  isChild: Boolean(document.isChild)
 });
 
 export const buildBaobabDocumentChoices = (

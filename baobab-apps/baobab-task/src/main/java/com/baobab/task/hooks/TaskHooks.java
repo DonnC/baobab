@@ -5,8 +5,10 @@ import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookExecutionMode;
 import com.baobab.task.document.Task;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class TaskHooks {
 
@@ -18,6 +20,7 @@ public class TaskHooks {
 
     @BaobabHook(resource = "Task", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
     public void notifyAssigneeWhenAssignmentChanges(Task task, HookContext context) {
+        log.debug("Calling single hook after-save on task: {} | context: {}", task, context);
         if (!context.hasChanged("assigned_to") || task.getAssignedTo() == null || task.getAssignedTo().isBlank()) {
             return;
         }

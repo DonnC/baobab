@@ -15,6 +15,7 @@ import {
 } from '../../data-access/models/baobab-api.models';
 import { buildDocumentDefinitionFromSchema } from '../../utils/helpers/document-schema.helper';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
+import { applyBaobabRuntimeHints } from '../../utils/helpers/vant-schema-runtime.helper';
 import { NEW_DOCUMENT_KEY } from '../../utils/constants/routes.const';
 
 export interface ActivityItem {
@@ -91,7 +92,9 @@ export class DocumentViewFacade {
     record: BaobabDocument | null
   ): DocumentViewVm {
     const schemaDocument =
-      authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
+      applyBaobabRuntimeHints(
+        authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema)
+      );
     const detachedClientScript = this.resolveClientScript(
       authoring?.client_script ?? runtime?.client_script ?? null
     );

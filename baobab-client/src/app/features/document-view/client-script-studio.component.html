@@ -1,0 +1,81 @@
+<section class="space-y-6">
+  <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="border-b border-slate-100 px-6 py-4">
+      <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Client Script Studio</p>
+      <h2 class="mt-1 text-lg font-semibold tracking-tight text-slate-900">Attach behavior to a Document</h2>
+      <p class="mt-2 text-sm text-slate-600">
+        Choose the target Document, write the script, and preview the form with the script injected.
+      </p>
+    </div>
+
+    <div class="grid gap-6 p-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
+      <div class="space-y-4">
+        <div>
+          <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-500">Target Document</label>
+          <select class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+            [ngModel]="selectedDocumentType()" (ngModelChange)="selectedDocumentType.set($event)">
+            <option value="">Select a Document</option>
+            @for (document of normalDocuments(); track document.doctype) {
+            <option [value]="document.doctype">{{ document.label }} ({{ document.module }})</option>
+            }
+          </select>
+        </div>
+
+        <label class="flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700">
+          <input type="checkbox" class="h-4 w-4 rounded border-slate-300" [ngModel]="enabled()"
+            (ngModelChange)="enabled.set($event)">
+          <span>Enable this script</span>
+        </label>
+
+        <div>
+          <label class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-500">Version</label>
+          <input class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+            [ngModel]="version()" (ngModelChange)="version.set($event)" placeholder="1">
+        </div>
+
+        <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-500">API Inserts</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            @for (snippet of apiSnippets; track snippet.label) {
+            <button type="button" (click)="insertSnippet(snippet.snippet)"
+              class="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              {{ snippet.label }}
+            </button>
+            }
+          </div>
+        </div>
+
+        <button type="button" (click)="save()" [disabled]="saving()"
+          class="inline-flex items-center justify-center rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60">
+          {{ saving() ? 'Saving...' : 'Save Client Script' }}
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="rounded-md border border-slate-200 bg-white">
+          <div class="border-b border-slate-100 px-4 py-3">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Script Editor</p>
+          </div>
+          <ngx-monaco-editor class="block h-[28rem]" [options]="monacoOptions" [ngModel]="script()"
+            (ngModelChange)="script.set($event)">
+          </ngx-monaco-editor>
+        </div>
+
+        @if (previewRuntime(); as preview) {
+        <div class="rounded-md border border-slate-200 bg-white shadow-sm">
+          <div class="border-b border-slate-100 px-4 py-3">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Preview</p>
+            <p class="mt-1 text-sm text-slate-600">Testing against {{ preview.document_schema.resource_label }}</p>
+          </div>
+          <div class="p-4">
+            <app-vant-wrapper [document]="preview.vant_schema" [mode]="'render'" [readonly]="false" [initialData]="{}"
+              [metadata]="metadata()" [detachedClientScript]="enabled() ? script() : null"
+              [linkDataSource]="linkDataSource()" [linkRequestObserver]="linkRequestObserver()">
+            </app-vant-wrapper>
+          </div>
+        </div>
+        }
+      </div>
+    </div>
+  </section>
+</section>

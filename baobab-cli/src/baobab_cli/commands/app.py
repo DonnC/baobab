@@ -3,7 +3,10 @@ from rich.console import Console
 from rich.table import Table
 
 from baobab_cli.services.app_manifest import discover_apps
+from baobab_cli.services.app_install import install_app_from_path, uninstall_app
 from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
+from baobab_cli.commands.backup import build_database_config
+from baobab_cli.services.backup_service import backup_snapshot
 from baobab_cli.services.workspace import resolve_workspace
 
 app = typer.Typer(help="Manage Baobab apps in the current workspace.")
@@ -74,13 +77,25 @@ def create_app(
 
 @app.command("install")
 def install_app(source: str) -> None:
+    workspace = resolve_workspace()
+    installed = install_app_from_path(workspace, source)
     console.print(
-        f"[yellow]TODO:[/yellow] app install from '{source}' is planned after local app creation is finalized."
+        "[green]Installed app[/green]\n"
+        f"App: {installed.app_id}\n"
+        f"Artifact: {installed.artifact_id}\n"
+        f"Location: {installed.module_dir}"
     )
 
 
 @app.command("delete")
 def delete_app(name: str, force: bool = False) -> None:
+    workspace = resolve_workspace()
+    db_config = build_database_config(workspace, None, None, None)
+    backup = backup_snapshot(workspace, db_config)
+    manifest = uninstall_app(workspace, name)
     console.print(
-        f"[yellow]TODO:[/yellow] guarded app deletion for '{name}' (force={force}) will be added next."
+        "[yellow]Uninstalled app[/yellow]\n"
+        f"App: {manifest.app_id}\n"
+        f"Backup: {backup.output_file}\n"
+        f"Mode: soft uninstall (files retained, install state disabled)"
     )

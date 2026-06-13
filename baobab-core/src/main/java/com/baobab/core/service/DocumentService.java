@@ -632,6 +632,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (value == null || targetType == null || targetType.isInstance(value)) {
             return value;
         }
+        if (value instanceof String textValue && textValue.isBlank() && targetType != String.class) {
+            return null;
+        }
         if (objectMapper != null) {
             return objectMapper.convertValue(value, targetType);
         }

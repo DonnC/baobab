@@ -11,6 +11,7 @@ class Workspace:
     core_dir: Path
     server_dir: Path
     maven_wrapper: Path
+    config_dir: Path
     state_dir: Path
     backups_dir: Path
 
@@ -21,8 +22,10 @@ def resolve_workspace() -> Workspace:
     core_dir = root / "baobab-core"
     server_dir = root / "baobab-server"
     maven_wrapper = root / "mvnw.cmd"
+    config_dir = root / ".baobab"
     state_dir = root / ".baobab" / "state"
     backups_dir = root / ".baobab" / "backups"
+    config_dir.mkdir(parents=True, exist_ok=True)
     state_dir.mkdir(parents=True, exist_ok=True)
     backups_dir.mkdir(parents=True, exist_ok=True)
 
@@ -35,6 +38,7 @@ def resolve_workspace() -> Workspace:
         core_dir=core_dir,
         server_dir=server_dir,
         maven_wrapper=maven_wrapper,
+        config_dir=config_dir,
         state_dir=state_dir,
         backups_dir=backups_dir,
     )

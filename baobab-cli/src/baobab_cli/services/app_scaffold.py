@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from baobab_cli.services.installed_apps_state import upsert_installed_app
 from baobab_cli.services.workspace import Workspace
 
 
@@ -70,6 +71,7 @@ def scaffold_app(
     )
 
     ensure_root_module(workspace.root / "pom.xml", f"baobab-apps/{artifact_id}")
+    upsert_installed_app(workspace, app_id, artifact_id)
 
     return ScaffoldedApp(
         slug=slug,

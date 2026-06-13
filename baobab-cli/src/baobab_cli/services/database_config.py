@@ -111,3 +111,11 @@ def strip_yaml_scalar(value: str) -> str:
 def ensure_postgres_url(url: str) -> None:
     if not re.match(r"^jdbc:postgresql://", url):
         raise ValueError("Backup commands currently support only jdbc:postgresql URLs.")
+
+
+def is_postgres_url(url: str) -> bool:
+    return bool(re.match(r"^jdbc:postgresql://", url))
+
+
+def is_h2_file_url(url: str) -> bool:
+    return bool(re.match(r"^jdbc:h2:file:", url))

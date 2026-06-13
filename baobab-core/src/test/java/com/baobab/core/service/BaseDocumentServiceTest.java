@@ -1,6 +1,7 @@
 package com.baobab.core.service;
 
 import com.baobab.core.controller.ControllerRegistry;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -25,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -97,6 +99,37 @@ class GenericDocumentServiceTest {
                 assertThat(doc.getData()).containsEntry("currency", "USD");
         }
 
+        @Test
+        void shouldHydrateBlankManagedLinkValueAsNull() {
+                BResourceRegistry registry = new InMemoryBResourceRegistry();
+                registry.register(projectDefinition());
+                GenericDocumentService service = new GenericDocumentService(
+                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                registry);
+                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+                LinkedProjectDocument document = new LinkedProjectDocument();
+                service.hydrateDocument("Project", document, Map.of("task", ""));
+
+                assertThat(document.getTask()).isNull();
+        }
+
+        @Test
+        void shouldHydrateManagedLinkValueAsUuid() {
+                BResourceRegistry registry = new InMemoryBResourceRegistry();
+                registry.register(projectDefinition());
+                GenericDocumentService service = new GenericDocumentService(
+                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                registry);
+                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+                UUID taskId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+                LinkedProjectDocument document = new LinkedProjectDocument();
+                service.hydrateDocument("Project", document, Map.of("task", taskId.toString()));
+
+                assertThat(document.getTask()).isEqualTo(taskId);
+        }
+
         private static BResourceDefinition salesInvoiceDefinition() {
                 return new BResourceDefinition(
                                 "SalesInvoice",
@@ -118,5 +151,39 @@ class GenericDocumentServiceTest {
                                                 new BFieldDefinition("sinv-total", "total_amount", "Total Amount",
                                                                 BFieldType.CURRENCY, FieldStorage.PHYSICAL, false,
                                                                 "0.0", false, false)));
+        }
+
+        private static BResourceDefinition projectDefinition() {
+                return new BResourceDefinition(
+                                "Project",
+                                "Project",
+                                "task",
+                                "tabProject",
+                                true,
+                                "UUID",
+                                false,
+                                List.of(new BFieldDefinition(
+                                                "project-task",
+                                                "task",
+                                                "Task",
+                                                BFieldType.LINK,
+                                                FieldStorage.PHYSICAL,
+                                                false,
+                                                null,
+                                                false,
+                                                false,
+                                                "Task")));
+        }
+
+        private static final class LinkedProjectDocument extends BaobabDocument {
+                private UUID task;
+
+                public UUID getTask() {
+                        return task;
+                }
+
+                public void setTask(UUID task) {
+                        this.task = task;
+                }
         }
 }

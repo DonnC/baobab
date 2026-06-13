@@ -5,14 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import com.baobab.task.document.Project;
-import com.baobab.task.document.Task;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -34,14 +27,14 @@ public abstract class _Timesheet extends BaobabDocument {
 
     public String getNotes() {
         Object val = this.getData().get("notes");
-        if (val == null) {
+        if(val == null) {
             return null;
         }
         return (String) val;
     }
 
     public void setNotes(String notes) {
-        if (notes == null) {
+        if(notes == null) {
             this.getData().remove("notes");
             return;
         }
