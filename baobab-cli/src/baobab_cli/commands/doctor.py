@@ -2,6 +2,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -19,6 +20,8 @@ def doctor() -> None:
     python_version = platform.python_version()
     java_path = shutil.which("java")
     java_version = detect_java_version()
+    venv_python = workspace.root / "baobab-cli" / ".venv" / "Scripts" / "python.exe"
+    venv_status, venv_details = detect_venv_status(venv_python)
 
     table = Table(title="Baobab Doctor")
     table.add_column("Check")
@@ -27,6 +30,7 @@ def doctor() -> None:
 
     table.add_row("Workspace root", "ok", str(workspace.root))
     table.add_row("Python", "ok" if sys.version_info >= (3, 11) else "warn", python_version)
+    table.add_row("CLI venv", venv_status, venv_details)
     table.add_row(
         "Java",
         "ok" if java_version and java_version >= 17 else "warn" if java_path else "missing",
@@ -69,3 +73,35 @@ def detect_java_version() -> int | None:
         return int(version_line.split('"')[1].split(".")[0])
     except (IndexError, ValueError):
         return None
+
+
+def detect_venv_status(venv_python: Path) -> tuple[str, str]:
+    if not venv_python.exists():
+        return "missing", str(venv_python)
+
+    try:
+        version_completed = subprocess.run(
+            [str(venv_python), "-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return "warn", f"{venv_python} | unable to execute"
+
+    version = (version_completed.stdout or "").strip()
+    if version_completed.returncode != 0 or not version:
+        details = (version_completed.stderr or version_completed.stdout or "unknown error").strip()
+        return "warn", f"{venv_python} | {details}"
+
+    pip_completed = subprocess.run(
+        [str(venv_python), "-m", "pip", "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    pip_ready = pip_completed.returncode == 0
+    version_ok = tuple(int(part) for part in version.split(".")) >= (3, 11, 0)
+    result = "ok" if pip_ready and version_ok else "warn"
+    pip_status = "pip ok" if pip_ready else "pip missing"
+    return result, f"{venv_python} | version={version} | {pip_status}"

@@ -54,7 +54,13 @@ import java.time.Clock;
 import java.util.List;
 
 @Configuration
-@EnableConfigurationProperties({ BaobabDataSourceProperties.class, BaobabFileStorageProperties.class })
+@EnableConfigurationProperties({
+        BaobabDataSourceProperties.class,
+        BaobabFileStorageProperties.class,
+        BaobabRuntimeProperties.class,
+        BaobabRequestLoggingProperties.class,
+        BaobabBootstrapProperties.class
+})
 public class BaobabCoreConfiguration {
 
     @Bean
@@ -95,6 +101,16 @@ public class BaobabCoreConfiguration {
     @Bean
     public BaobabMetrics baobabMetrics() {
         return new InMemoryBaobabMetrics();
+    }
+
+    @Bean
+    public BaobabRequestLoggingFilter baobabRequestLoggingFilter(BaobabRequestLoggingProperties properties) {
+        return new BaobabRequestLoggingFilter(properties);
+    }
+
+    @Bean
+    public BaobabWorkspaceLocator baobabWorkspaceLocator(BaobabBootstrapProperties properties) {
+        return new BaobabWorkspaceLocator(properties);
     }
 
     @Bean

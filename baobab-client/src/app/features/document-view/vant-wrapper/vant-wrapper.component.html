@@ -5,6 +5,7 @@
       [previewMetadata]="metadata()"
       [detachedClientScript]="detachedClientScript()"
       [useDetachedClientScript]="true"
+      [showScriptEditor]="showScriptEditor()"
       (schemaChange)="emitSchema($event)"
       (clientScriptChange)="emitClientScript($event)">
     </vf-builder>
@@ -12,6 +13,7 @@
     <vf-renderer
       [document]="schema"
       [initialData]="initialData() ?? {}"
+      [readonly]="readonly()"
       [metadata]="metadata()"
       [clientScript]="detachedClientScript()"
       [mediaHandler]="mediaHandler() ?? undefined"

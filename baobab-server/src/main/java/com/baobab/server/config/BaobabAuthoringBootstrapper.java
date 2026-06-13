@@ -50,7 +50,7 @@ public class BaobabAuthoringBootstrapper implements ApplicationRunner {
             if (authoringService.find(definition.resourceName()).isPresent()) {
                 continue;
             }
-            authoringService.save(
+            authoringService.seedBundled(
                     definition.resourceName(),
                     new BaobabDocTypeAuthoringRequest(
                             vantSchemaSynthesizer.synthesize(definition),

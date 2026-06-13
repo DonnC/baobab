@@ -91,13 +91,17 @@ public class BaobabGeneratorServiceTest {
 
         Path privateFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/document/_Vehicle.java");
         Path publicFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/document/Vehicle.java");
+        Path privateServiceFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/service/_VehicleService.java");
+        Path publicServiceFile = tempDir.resolve("baobab-fleet/src/main/java/com/baobab/fleet/service/VehicleService.java");
 
         // Clean up or at least check they are there
         assertThat(Files.exists(privateFile)).isTrue();
         assertThat(Files.exists(publicFile)).isTrue();
+        assertThat(Files.exists(privateServiceFile)).isFalse();
+        assertThat(Files.exists(publicServiceFile)).isFalse();
         String privateSource = Files.readString(privateFile);
         assertThat(privateSource)
-                .contains("extends OrgDocument")
+                .contains("extends BaobabDocument")
                 .contains("import com.baobab.fleet.document.Merchant;")
                 .contains("import com.baobab.fleet.document.ServiceItem;")
                 .contains("private String licensePlate;")

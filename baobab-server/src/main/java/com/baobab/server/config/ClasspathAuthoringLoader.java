@@ -22,14 +22,19 @@ public class ClasspathAuthoringLoader {
     @Order(110)
     public ApplicationRunner authoringBootstrapper(
             BaobabDocTypeAuthoringService authoringService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            WorkspaceAppResourceLoader appResourceLoader) {
         return ignored -> {
             Resource[] resources = new PathMatchingResourcePatternResolver()
                     .getResources(AUTHORING_RESOURCE_PATTERN);
             for (Resource resource : resources) {
                 JsonNode schema = readSchema(resource, objectMapper);
                 String documentType = requiredName(resource, schema);
-                authoringService.save(documentType, new BaobabDocTypeAuthoringRequest(schema, null, null));
+                authoringService.seedBundled(documentType, new BaobabDocTypeAuthoringRequest(schema, null, null));
+            }
+            for (JsonNode schema : appResourceLoader.loadInstalledAppAuthoringSchemas()) {
+                String documentType = requiredName(null, schema);
+                authoringService.seedBundled(documentType, new BaobabDocTypeAuthoringRequest(schema, null, null));
             }
         };
     }
@@ -45,7 +50,8 @@ public class ClasspathAuthoringLoader {
     private String requiredName(Resource resource, JsonNode schema) {
         String documentType = schema.path("name").asText(null);
         if (documentType == null || documentType.isBlank()) {
-            throw new IllegalStateException("Authoring schema is missing name: " + resource.getDescription());
+            String source = resource == null ? "workspace-installed app authoring schema" : resource.getDescription();
+            throw new IllegalStateException("Authoring schema is missing name: " + source);
         }
         return documentType;
     }

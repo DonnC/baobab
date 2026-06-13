@@ -17,13 +17,17 @@ public class ClasspathMetadataLoader {
 
     @Bean
     @Order(50)
-    public ApplicationRunner metadataBootstrapper(BResourceRegistry registry, ObjectMapper objectMapper) {
+    public ApplicationRunner metadataBootstrapper(
+            BResourceRegistry registry,
+            ObjectMapper objectMapper,
+            WorkspaceAppResourceLoader appResourceLoader) {
         return ignored -> {
             Resource[] resources = new PathMatchingResourcePatternResolver()
                     .getResources("classpath*:/baobab/metadata/*.bresource.json");
             for (Resource resource : resources) {
                 registry.register(readDefinition(resource, objectMapper));
             }
+            appResourceLoader.loadInstalledAppMetadata().forEach(registry::register);
         };
     }
 

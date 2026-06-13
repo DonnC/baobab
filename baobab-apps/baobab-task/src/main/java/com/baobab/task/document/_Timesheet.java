@@ -1,6 +1,6 @@
 package com.baobab.task.document;
 
-import com.baobab.core.document.OrgDocument;
+import com.baobab.core.document.BaobabDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,7 +22,7 @@ import java.util.UUID;
 @Setter
 @ToString(callSuper = true)
 @NoArgsConstructor
-public abstract class _Timesheet extends OrgDocument {
+public abstract class _Timesheet extends BaobabDocument {
 
     private String userId;
     private UUID task;

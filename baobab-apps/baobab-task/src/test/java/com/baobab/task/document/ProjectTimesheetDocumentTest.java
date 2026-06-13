@@ -1,6 +1,7 @@
 package com.baobab.task.document;
 
 import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,13 +39,13 @@ class ProjectTimesheetDocumentTest {
         t.setUserId("user1");
         t.setProject(projectId);
         t.setTask(taskId);
-        t.setHours(4.5);
+        t.setHours(BigDecimal.valueOf(4.5));
         t.setLogDate(LocalDate.of(2026, 1, 15));
         t.setNotes("Worked on reconciliation");
 
         assertThat(t.getData()).containsEntry("notes", "Worked on reconciliation");
         assertThat(t.getData()).doesNotContainKey("hours");
-        assertThat(t.getHours()).isEqualTo(4.5);
+        assertThat(t.getHours()).isEqualByComparingTo(BigDecimal.valueOf(4.5));
         assertThat(t.getLogDate()).isEqualTo(LocalDate.of(2026, 1, 15));
     }
 }

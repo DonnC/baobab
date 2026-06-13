@@ -229,7 +229,7 @@ This helps keep templates simple and deterministic.
 FreeMarker is a good fit because it keeps generation explicit enough that a developer can inspect a template like:
 
 - `_Document.ftl`
-- `Service.ftl`
+- `Document.ftl`
 - `Changelog.ftl`
 
 and reasonably understand what the framework is producing.

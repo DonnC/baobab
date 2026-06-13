@@ -9,6 +9,7 @@ import com.baobab.server.authoring.BaobabDocTypeAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeDescriptor;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,16 +26,19 @@ public class BaobabMetadataController {
     private final BaobabDocTypeAuthoringService authoringService;
     private final BaobabClientScriptService clientScriptService;
     private final BaobabDocumentRuntimeService documentRuntimeService;
+    private final BaobabRuntimeModeGuard runtimeModeGuard;
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
             BaobabDocTypeAuthoringService authoringService,
             BaobabClientScriptService clientScriptService,
-            BaobabDocumentRuntimeService documentRuntimeService) {
+            BaobabDocumentRuntimeService documentRuntimeService,
+            BaobabRuntimeModeGuard runtimeModeGuard) {
         this.resourceRegistry = resourceRegistry;
         this.authoringService = authoringService;
         this.clientScriptService = clientScriptService;
         this.documentRuntimeService = documentRuntimeService;
+        this.runtimeModeGuard = runtimeModeGuard;
     }
 
     @GetMapping("/{documentType}/schema")
@@ -48,6 +52,7 @@ public class BaobabMetadataController {
     public ResponseEntity<BaobabDocTypeAuthoringRecord> saveAuthoring(
             @PathVariable String documentType,
             @RequestBody BaobabDocTypeAuthoringRequest request) {
+        runtimeModeGuard.requireAuthoringMutationAllowed();
         BaobabDocTypeAuthoringRecord record = authoringService.save(documentType, request);
         if (record.clientScript() != null) {
             clientScriptService.save(documentType, record.clientScript());
@@ -73,6 +78,7 @@ public class BaobabMetadataController {
     public ResponseEntity<BaobabClientScriptDefinition> saveClientScript(
             @PathVariable String documentType,
             @RequestBody BaobabClientScriptDefinition definition) {
+        runtimeModeGuard.requireAuthoringMutationAllowed();
         return ResponseEntity.ok(clientScriptService.save(documentType, definition));
     }
 

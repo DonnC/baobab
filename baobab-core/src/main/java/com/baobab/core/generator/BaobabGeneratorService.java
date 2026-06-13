@@ -60,26 +60,14 @@ public class BaobabGeneratorService {
             generateFile(model, "Document.ftl", publicPath);
         }
 
-        // 3. Generate _Service.java (Private)
-        generateFile(model, "_Service.ftl",
-                Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
-                        "_" + definition.resourceName() + "Service.java"));
-
-        // 4. Generate Service.java (Public - if missing)
-        Path publicServicePath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
-                definition.resourceName() + "Service.java");
-        if (!Files.exists(publicServicePath)) {
-            generateFile(model, "Service.ftl", publicServicePath);
-        }
-
-        // 5. Generate Liquibase Changelog
+        // 3. Generate Liquibase Changelog
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
         Path changelogPath = Paths.get(moduleRoot, "src/main/resources/db/changelog/updates", changelogFileName);
 
         generateFile(model, "Changelog.ftl", changelogPath);
 
-        // 6. Trigger Live Migration
+        // 4. Trigger Live Migration
         migrationService.executeMigration(changelogPath.toString());
     }
 
@@ -177,10 +165,8 @@ public class BaobabGeneratorService {
         model.put("includeInitChangeSet", options.isIncludeInitChangeSet());
         model.put("includeForeignKeys", options.isIncludeForeignKeys());
         model.put("additionalDataSqlType", jsonPayloadSqlType());
-        model.put("documentBaseImport",
-                definition.tenantScoped() ? "com.baobab.core.document.OrgDocument"
-                        : "com.baobab.core.document.BaobabDocument");
-        model.put("documentBaseClass", definition.tenantScoped() ? "OrgDocument" : "BaobabDocument");
+        model.put("documentBaseImport", "com.baobab.core.document.BaobabDocument");
+        model.put("documentBaseClass", "BaobabDocument");
         model.put("relationImports", relationImports(definition, basePackage));
 
         List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
@@ -273,10 +259,20 @@ public class BaobabGeneratorService {
                 .storage(effectiveStorage(field).name())
                 .dynamicAccessor(type != BFieldType.TABLE && type != BFieldType.LINK
                         && effectiveStorage(field) == FieldStorage.JSONB)
-                .referencedDocType(field.options())
+                .referencedDocType(referencedDocumentType(field, type))
                 .managedLink(managedLink)
                 .options(field.options())
                 .build();
+    }
+
+    private String referencedDocumentType(BFieldDefinition field, BFieldType type) {
+        if (field.options() == null || field.options().isBlank()) {
+            return "com.baobab.core.document.GenericDocument";
+        }
+        if ((type == BFieldType.LINK || type == BFieldType.TABLE) && hasResource(field.options())) {
+            return field.options();
+        }
+        return "com.baobab.core.document.GenericDocument";
     }
 
     private FieldModel relationSystemField(String fieldName, String sqlType) {

@@ -4,8 +4,10 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.dto.BaobabAppSummaryResponse;
 import com.baobab.server.api.mapper.BaobabAppSummaryMapper;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,17 +35,21 @@ public class BaobabSystemController {
     private final BaobabAppRegistry appRegistry;
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppSummaryMapper appSummaryMapper;
+    private final BaobabRuntimeModeGuard runtimeModeGuard;
 
     @GetMapping("/status")
     public Map<String, Object> status() {
-        return Map.of(
-                "project", "baobab",
-                "phase", "bootstrap",
-                "mode", "backend-first-v1",
-                "loaded_apps", appRegistry.listAll().stream().map(BaobabAppManifest::appId).sorted().toList(),
-                "loaded_documents", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList(),
-                "loaded_doctypes", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList()
-        );
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("project", "baobab");
+        status.put("phase", "bootstrap");
+        status.put("mode", runtimeModeGuard.mode().wireValue());
+        status.put("capabilities", Map.of(
+                BaobabConstants.RuntimeMode.CAPABILITY_AUTHORING_MUTATION,
+                runtimeModeGuard.mode().allowsAuthoringMutation()));
+        status.put("loaded_apps", appRegistry.listAll().stream().map(BaobabAppManifest::appId).sorted().toList());
+        status.put("loaded_documents", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList());
+        status.put("loaded_doctypes", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList());
+        return status;
     }
 
     @GetMapping("/apps")

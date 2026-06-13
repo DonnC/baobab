@@ -34,28 +34,18 @@ public abstract class _${name} extends BaseBResource {
 
 ---
 
-## 2. FreeMarker Template: The Service (`Service.ftl`)
+## 2. Public Document Shell (`Document.ftl`)
 
-This scaffolds the business logic layer. We only generate this if the file **does not exist**, so we don't overwrite dev code.
+Baobab now generates the private document base plus a developer-owned public document shell. Business logic lives in handwritten services or listeners, not generated service classes.
 
 ```java
-package ${basePackage}.service;
+package ${basePackage}.document;
 
-import ${basePackage}.model.${name};
-import com.baobab.core.service.BaseService;
-import org.springframework.stereotype.Service;
-import lombok.extern.slf4j.Slf4j;
-
-@Service("${name}Service")
-@Slf4j
-public class ${name}Service extends BaseService<${name}> {
-
-    @Override
-    protected void beforeCreate(${name} doc) {
-        log.info("Processing custom logic for new ${name}: {}", doc.getName());
-        // Dev: Add custom validation or logic here
-    }
-
+/**
+ * Public extension point for ${name}.
+ * Safe for developer custom logic.
+ */
+public class ${name} extends _${name} {
 }
 
 ```

@@ -45,15 +45,26 @@ public class BaobabDocTypeAuthoringService {
     }
 
     public BaobabDocTypeAuthoringRecord save(String documentType, BaobabDocTypeAuthoringRequest request) {
+        BaobabDocTypeAuthoringRecord record = buildRecord(documentType, request);
+        BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
+        resourceRegistry.register(definition);
+        syncRuntimeSchema(definition);
+        scaffoldAppSources(definition);
+        return store.save(record);
+    }
+
+    public BaobabDocTypeAuthoringRecord seedBundled(String documentType, BaobabDocTypeAuthoringRequest request) {
+        BaobabDocTypeAuthoringRecord record = buildRecord(documentType, request);
+        resourceRegistry.register(extractedSchemaMapper.map(record.extractedSchema()));
+        return store.save(record);
+    }
+
+    private BaobabDocTypeAuthoringRecord buildRecord(String documentType, BaobabDocTypeAuthoringRequest request) {
         JsonNode sanitizedSchema = contractFactory.stripDetachedClientScript(request.vantSchema());
         BaobabExtractedSchemaContract normalizedContract = contractFactory.build(
                 documentType,
                 sanitizedSchema,
                 request.extractedSchema());
-        BResourceDefinition definition = extractedSchemaMapper.map(normalizedContract);
-        resourceRegistry.register(definition);
-        syncRuntimeSchema(definition);
-        scaffoldAppSources(definition);
 
         BaobabClientScriptDefinition clientScript = request.clientScript();
         if (clientScript == null) {
@@ -63,12 +74,11 @@ public class BaobabDocTypeAuthoringService {
             }
         }
 
-        BaobabDocTypeAuthoringRecord record = new BaobabDocTypeAuthoringRecord(
+        return new BaobabDocTypeAuthoringRecord(
                 documentType,
                 sanitizedSchema,
                 normalizedContract,
                 clientScript);
-        return store.save(record);
     }
 
     private void syncRuntimeSchema(BResourceDefinition definition) {

@@ -26,9 +26,11 @@ import {
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/document-runtime-metadata.helper';
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
+import { DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabMediaService } from './baobab-media.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
+import { DocumentScriptEditorComponent } from './document-script-editor.component';
 import { DocumentViewFacade } from './document-view.facade';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
@@ -41,6 +43,7 @@ import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.mo
     JsonPipe,
     StatusBadgeComponent,
     VantWrapperComponent,
+    DocumentScriptEditorComponent,
     ActivityPanelComponent,
     EmptyStateComponent,
     LucideAngularModule
@@ -126,6 +129,10 @@ export class DocumentViewComponent {
   protected readonly newDocumentKey = NEW_DOCUMENT_KEY;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
+  protected readonly readonly = computed(() => {
+    const current = this.vm();
+    return !current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED;
+  });
   protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
     const schema = this.activeSchema();
     return schema ? extractBaobabContract(schema) : null;
@@ -135,7 +142,7 @@ export class DocumentViewComponent {
   );
   protected readonly mediaHandler = computed(() => {
     const current = this.vm();
-    if (!current || current.builderMode) {
+    if (!current || current.builderMode || this.readonly()) {
       return null;
     }
     return this.mediaService.createMediaHandler({
@@ -183,7 +190,7 @@ export class DocumentViewComponent {
 
   protected onFormAction(event: VfRendererButtonEvent): void {
     const current = this.vm();
-    if (!current) {
+    if (!current || this.readonly()) {
       return;
     }
     const payload = {
@@ -254,6 +261,9 @@ export class DocumentViewComponent {
     }
 
     const value = current.record?.['status'] ?? current.record?.['docstatus'];
+    if (Number(current.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
+      return 'Submitted';
+    }
     return value ? String(value) : 'Draft';
   }
 

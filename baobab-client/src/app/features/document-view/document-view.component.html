@@ -59,6 +59,17 @@
       </section>
       }
 
+      @if (viewModel.builderMode) {
+      <app-document-script-editor
+        [script]="draftClientScript() ?? ''"
+        [provider]="viewModel.scriptEditor?.provider ?? null"
+        [runtimeApi]="viewModel.scriptEditor?.runtime_api ?? null"
+        [language]="viewModel.scriptEditor?.language ?? null"
+        [previewSupported]="viewModel.scriptEditor?.preview_supported ?? false"
+        (scriptChange)="onClientScriptChange($event)">
+      </app-document-script-editor>
+      }
+
       @if (activeSchema(); as schema) {
       <section class="rounded-[1.65rem] border border-slate-200 bg-white shadow-sm">
         @if (viewModel.scriptEditor) {
@@ -76,7 +87,8 @@
 
         <div class="p-6">
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
-            [initialData]="viewModel.record" [metadata]="builderMetadata()" [detachedClientScript]="draftClientScript()"
+            [showScriptEditor]="false" [readonly]="readonly()" [initialData]="viewModel.record"
+            [metadata]="builderMetadata()" [detachedClientScript]="draftClientScript()"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
             (clientScriptChange)="onClientScriptChange($event)" (formAction)="onFormAction($event)">
           </app-vant-wrapper>

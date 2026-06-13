@@ -34,6 +34,7 @@ public final class BaobabConstants {
     public static final String DEFAULT_ACTOR = "baobab";
     public static final String HEADER_TENANT = "X-Baobab-Tenant";
     public static final String HEADER_ACTOR = "X-Baobab-Actor";
+    public static final String HEADER_REQUEST_ID = "X-Baobab-Request-Id";
 
     public static final class Resources {
         public static final String COMMENT = "Comment";
@@ -52,6 +53,15 @@ public final class BaobabConstants {
         public static final String EVENT = "event";
 
         private Metadata() {
+        }
+    }
+
+    public static final class RuntimeMode {
+        public static final String BUILDER = "builder";
+        public static final String LIVE = "live";
+        public static final String CAPABILITY_AUTHORING_MUTATION = "authoring_mutation";
+
+        private RuntimeMode() {
         }
     }
 

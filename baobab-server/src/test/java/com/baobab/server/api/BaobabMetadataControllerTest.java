@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(classes = BaobabServerApplication.class)
@@ -23,7 +24,7 @@ class BaobabMetadataControllerTest {
     private MockMvc mockMvc;
 
     @Test
-    void shouldServeTaskSchemaFromClasspathMetadata() throws Exception {
+    void shouldServeTaskSchemaFromInstalledWorkspaceMetadata() throws Exception {
         mockMvc.perform(get("/api/core/document/Task/schema"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resource_name").value("Task"))
@@ -58,11 +59,11 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
-    void shouldExposeLoadedAppsFromClasspathManifests() throws Exception {
+    void shouldExposeLoadedAppsFromInstalledWorkspaceManifests() throws Exception {
         mockMvc.perform(get("/api/system/apps"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].appId").value("task"))
-                .andExpect(jsonPath("$[0].enabled").value(true));
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[*].appId", containsInAnyOrder("loan-manager", "task")));
     }
 
     @Test
@@ -72,6 +73,17 @@ class BaobabMetadataControllerTest {
                         .param("offset", "0"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void shouldExposeBuilderRuntimeModeAndRequestId() throws Exception {
+        mockMvc.perform(get("/api/system/status")
+                        .header("X-Baobab-Request-Id", "req-test-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("builder"))
+                .andExpect(jsonPath("$.capabilities.authoring_mutation").value(true))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("X-Baobab-Request-Id", "req-test-001"));
     }
 
     @Test

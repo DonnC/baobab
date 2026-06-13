@@ -18,6 +18,8 @@ import {
 export class VantWrapperComponent {
   readonly document = input<DocumentDefinition | null>(null);
   readonly mode = input<'builder' | 'render'>('render');
+  readonly showScriptEditor = input(false);
+  readonly readonly = input(false);
   readonly initialData = input<Record<string, unknown> | null>(null);
   readonly metadata = input<Record<string, unknown>>({});
   readonly detachedClientScript = input<string | null>(null);

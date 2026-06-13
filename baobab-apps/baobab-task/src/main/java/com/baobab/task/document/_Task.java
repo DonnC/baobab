@@ -1,6 +1,6 @@
 package com.baobab.task.document;
 
-import com.baobab.core.document.OrgDocument;
+import com.baobab.core.document.BaobabDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,7 +22,7 @@ import java.util.UUID;
 @Setter
 @ToString(callSuper = true)
 @NoArgsConstructor
-public abstract class _Task extends OrgDocument {
+public abstract class _Task extends BaobabDocument {
 
     private String subject;
     private String status;
@@ -32,7 +32,7 @@ public abstract class _Task extends OrgDocument {
     private List<SubTaskItem> subTaskItems = new ArrayList<>();
     private String priority;
     private String assignedTo;
-    private User assignedToDoc;
+    private com.baobab.core.document.GenericDocument assignedToDoc;
 
     public String getDescription() {
         Object val = this.getData().get("description");
