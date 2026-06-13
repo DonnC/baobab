@@ -1,19 +1,11 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  input,
-  OnInit,
-  signal,
-  computed
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 
-import { ActivityItem } from '../document-view.facade';
-import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { RequestContextService } from '../../../core/auth/request-context.service';
+import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
+import { ActivityItem } from '../document-view.facade';
 
 export type ActivityTab = 'trail' | 'comments';
 
@@ -29,97 +21,101 @@ interface CommentRecord {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, IconComponent],
   template: `
-    <aside class="flex flex-col gap-0 self-start rounded-[1.5rem] border border-slate-200 bg-white shadow-sm overflow-hidden">
-      <!-- Tabs -->
-      <div class="grid grid-cols-2 gap-1.5 bg-slate-50 p-1.5">
-        <button type="button"
-          (click)="activeTab.set('trail')"
-          [class]="activeTab() === 'trail'
-            ? 'rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm'
-            : 'rounded-xl px-3 py-2 text-sm font-semibold text-slate-500 hover:text-slate-800 transition-colors'">
-          Audit Trail
-        </button>
-        <button type="button"
-          (click)="activeTab.set('comments')"
-          [class]="activeTab() === 'comments'
-            ? 'rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm'
-            : 'rounded-xl px-3 py-2 text-sm font-semibold text-slate-500 hover:text-slate-800 transition-colors'">
-          Comments {{ comments().length > 0 ? '(' + comments().length + ')' : '' }}
+    @if (collapsed()) {
+      <div class="flex justify-end">
+        <button type="button" (click)="onToggleCollapsed()"
+          class="inline-flex items-center gap-2 rounded-[0.7rem] border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm">
+          <app-icon name="panel-left" [size]="14"></app-icon>
+          <span>Activity</span>
         </button>
       </div>
-
-      <!-- Trail tab -->
-      @if (activeTab() === 'trail') {
-        <div class="p-4">
-          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">Audit Trail</p>
-          <p class="mt-0.5 text-xs text-slate-400">System-generated events</p>
-
-          <div class="mt-4 border-l border-slate-200 pl-4">
-            @for (item of items(); track item.title + item.timestamp) {
-              <article class="relative pb-5 pl-4">
-                <span class="absolute -left-[1.57rem] top-1 flex h-6 w-6 items-center justify-center rounded-full bg-slate-100">
-                  <app-icon name="circle" [size]="8"></app-icon>
-                </span>
-                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">{{ item.title }}</p>
-                <p class="mt-1 text-sm leading-5 text-slate-600">{{ item.detail }}</p>
-                <p class="mt-1 text-xs text-slate-400">{{ item.timestamp }}</p>
-              </article>
-            } @empty {
-              <p class="py-4 text-sm text-slate-400">No audit events yet.</p>
-            }
+    } @else {
+      <aside class="self-start overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="flex items-center border-b border-slate-200 px-4 py-3">
+          <div class="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-[0.7rem] bg-slate-100 p-1">
+            <button type="button" (click)="activeTab.set('trail')"
+              [class]="activeTab() === 'trail'
+                ? 'rounded-[0.65rem] bg-[#0f172a] px-3 py-2 text-sm font-medium text-white'
+                : 'rounded-[0.65rem] px-3 py-2 text-sm font-medium text-slate-500'">
+              Activity {{ items().length }}
+            </button>
+            <button type="button" (click)="activeTab.set('comments')"
+              [class]="activeTab() === 'comments'
+                ? 'rounded-[0.65rem] bg-white px-3 py-2 text-sm font-medium text-slate-900'
+                : 'rounded-[0.65rem] px-3 py-2 text-sm font-medium text-slate-500'">
+              Comments {{ commentCount() }}
+            </button>
           </div>
-        </div>
-      }
 
-      <!-- Comments tab -->
-      @if (activeTab() === 'comments') {
-        <div class="flex flex-col gap-4 p-4">
-          <!-- Comment list -->
-          <div class="space-y-3">
-            @for (c of comments(); track c.id) {
-              <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-3">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-semibold text-slate-700">{{ c.created_by }}</span>
-                  <span class="text-[11px] text-slate-400">{{ c.created_at }}</span>
-                </div>
-                <p class="mt-1.5 text-sm leading-5 text-slate-600">{{ c.content }}</p>
-              </div>
-            } @empty {
-              @if (loadingComments()) {
-                <p class="py-2 text-sm text-slate-400">Loading comments...</p>
-              } @else {
-                <p class="py-2 text-sm text-slate-400">No comments yet. Be the first to add one.</p>
+          <button type="button" (click)="onToggleCollapsed()"
+            class="ml-3 inline-flex h-8 w-8 items-center justify-center rounded-[0.65rem] text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700">
+            <app-icon name="chevron-right" [size]="16"></app-icon>
+          </button>
+        </div>
+
+        @if (activeTab() === 'trail') {
+          <div class="px-4 py-4">
+            <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-slate-400">Audit Trail</p>
+            <p class="mt-0.5 text-xs text-slate-400">System-generated events</p>
+
+            <div class="mt-4 border-l border-slate-200 pl-4">
+              @for (item of items(); track item.title + item.timestamp) {
+                <article class="relative pb-5 pl-4 last:pb-0">
+                  <span class="absolute -left-[1.35rem] top-1.5 h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+                  <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-slate-400">{{ item.title }}</p>
+                  <p class="mt-1 text-sm leading-5 text-slate-700">{{ item.detail }}</p>
+                  @if (item.changes?.length) {
+                    <div class="mt-3 space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+                      @for (change of item.changes ?? []; track change.field) {
+                        <div class="text-sm leading-5 text-slate-700">
+                          <p class="font-medium text-slate-900">{{ change.field }}</p>
+                          <p class="text-slate-500">{{ change.from }} -> {{ change.to }}</p>
+                        </div>
+                      }
+                    </div>
+                  }
+                  <p class="mt-2 text-xs text-slate-400">{{ item.timestamp }}</p>
+                </article>
+              } @empty {
+                <p class="py-4 text-sm text-slate-400">No activity yet.</p>
               }
+            </div>
+          </div>
+        }
+
+        @if (activeTab() === 'comments') {
+          <div class="flex flex-col gap-4 px-4 py-4">
+            <div class="space-y-3">
+              @for (c of comments(); track c.id) {
+                <div class="rounded-md border border-slate-200 bg-slate-50 px-3 py-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-slate-700">{{ c.created_by }}</span>
+                    <span class="text-[11px] text-slate-400">{{ c.created_at }}</span>
+                  </div>
+                  <p class="mt-1.5 text-sm leading-5 text-slate-600">{{ c.content }}</p>
+                </div>
+              } @empty {
+                <p class="py-2 text-sm text-slate-400">{{ loadingComments() ? 'Loading comments...' : 'No comments yet.' }}</p>
+              }
+            </div>
+
+            @if (documentId()) {
+              <div class="border-t border-slate-100 pt-4">
+                <textarea [(ngModel)]="newComment" rows="3" placeholder="Add a comment..."
+                  class="ui-textarea w-full text-sm"></textarea>
+                <div class="mt-2 flex justify-end">
+                  <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment()"
+                    class="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    <app-icon name="plus" [size]="12"></app-icon>
+                    {{ submitting() ? 'Posting...' : 'Post Comment' }}
+                  </button>
+                </div>
+              </div>
             }
           </div>
-
-          <!-- Add comment form — only for saved documents -->
-          @if (documentId()) {
-            <div class="border-t border-slate-100 pt-4">
-              <textarea
-                [(ngModel)]="newComment"
-                rows="3"
-                placeholder="Add a comment..."
-                class="ui-textarea w-full text-sm"></textarea>
-              <div class="mt-2 flex justify-end">
-                <button
-                  type="button"
-                  [disabled]="!newComment().trim() || submitting()"
-                  (click)="submitComment()"
-                  class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                  <app-icon name="plus" [size]="12"></app-icon>
-                  {{ submitting() ? 'Posting...' : 'Post Comment' }}
-                </button>
-              </div>
-            </div>
-          } @else {
-            <p class="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-400 text-center">
-              Save the document first to enable comments.
-            </p>
-          }
-        </div>
-      }
-    </aside>
+        }
+      </aside>
+    }
   `
 })
 export class ActivityPanelComponent implements OnInit {
@@ -129,20 +125,26 @@ export class ActivityPanelComponent implements OnInit {
   readonly items = input<ActivityItem[]>([]);
   readonly doctype = input<string | null>(null);
   readonly documentId = input<string | number | null>(null);
+  readonly collapsed = input(false);
+  readonly toggleCollapsed = output<void>();
 
   readonly activeTab = signal<ActivityTab>('trail');
   readonly comments = signal<CommentRecord[]>([]);
   readonly loadingComments = signal(false);
   readonly submitting = signal(false);
   readonly newComment = signal('');
+  readonly commentCount = computed(() => this.comments().length);
 
   ngOnInit(): void {
-    // Whenever the component is initialized with a saved documentId, load comments.
     const id = this.documentId();
     const dt = this.doctype();
     if (id && dt) {
       this.loadComments(dt, String(id));
     }
+  }
+
+  protected onToggleCollapsed(): void {
+    this.toggleCollapsed.emit();
   }
 
   submitComment(): void {
@@ -163,7 +165,7 @@ export class ActivityPanelComponent implements OnInit {
       .createDocument('Comment', payload)
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
-        next: (saved) => {
+        next: saved => {
           const record: CommentRecord = {
             id: String(saved['id'] ?? saved['name'] ?? Date.now()),
             content,
@@ -182,7 +184,7 @@ export class ActivityPanelComponent implements OnInit {
       .getList('Comment', { reference_doctype: doctype, reference_name: name })
       .pipe(finalize(() => this.loadingComments.set(false)))
       .subscribe({
-        next: (records) => {
+        next: records => {
           this.comments.set(
             records.map(r => ({
               id: String(r['id'] ?? r['name']),

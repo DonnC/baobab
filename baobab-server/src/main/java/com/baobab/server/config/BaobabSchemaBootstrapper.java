@@ -30,12 +30,13 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
     public BaobabSchemaBootstrapper(
             BResourceRegistry resourceRegistry,
             BaobabGeneratorService generatorService,
+            BaobabWorkspaceLocator workspaceLocator,
             @Value("${baobab.bootstrap.schema-sync-enabled:true}") boolean enabled,
             @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String workspaceRoot) {
         this.resourceRegistry = resourceRegistry;
         this.generatorService = generatorService;
         this.enabled = enabled;
-        this.workspaceRoot = Path.of(workspaceRoot);
+        this.workspaceRoot = workspaceLocator.runtimeSchemaRoot(workspaceRoot);
     }
 
     @Override

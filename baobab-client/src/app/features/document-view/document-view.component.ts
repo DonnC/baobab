@@ -131,6 +131,7 @@ export class DocumentViewComponent {
   );
 
   protected readonly contractOpen = signal(false);
+  protected readonly activityCollapsed = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
@@ -200,6 +201,10 @@ export class DocumentViewComponent {
 
   protected toggleContract(): void {
     this.contractOpen.update(current => !current);
+  }
+
+  protected toggleActivityCollapsed(): void {
+    this.activityCollapsed.update(current => !current);
   }
 
   protected onSchemaChange(document: DocumentDefinition): void {

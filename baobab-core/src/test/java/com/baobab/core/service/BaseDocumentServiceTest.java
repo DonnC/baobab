@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -128,6 +129,51 @@ class GenericDocumentServiceTest {
                 service.hydrateDocument("Project", document, Map.of("task", taskId.toString()));
 
                 assertThat(document.getTask()).isEqualTo(taskId);
+        }
+
+        @Test
+        void shouldPopulateGlobalSystemFieldsForNonTenantDocuments() throws Exception {
+                BResourceRegistry registry = new InMemoryBResourceRegistry();
+                BResourceDefinition definition = new BResourceDefinition(
+                                "Installed App",
+                                "Installed App",
+                                "core",
+                                "tabInstalledApp",
+                                false,
+                                "field:app_id",
+                                false,
+                                List.of(new BFieldDefinition(
+                                                "installed-app-app-id",
+                                                "app_id",
+                                                "App ID",
+                                                BFieldType.DATA,
+                                                FieldStorage.PHYSICAL,
+                                                true,
+                                                null,
+                                                true,
+                                                true)));
+                registry.register(definition);
+
+                GenericDocumentService service = new GenericDocumentService(
+                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                registry);
+                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+                GenericDocument document = new GenericDocument();
+                document.setResourceType("Installed App");
+                document.getData().put("app_id", "baobab-task");
+
+                Method prepareForSave = DocumentService.class.getDeclaredMethod(
+                                "prepareForSave",
+                                BResourceDefinition.class,
+                                BaobabDocument.class);
+                prepareForSave.setAccessible(true);
+                prepareForSave.invoke(service, definition, document);
+
+                assertThat(document.getTenantId()).isEqualTo("default");
+                assertThat(document.getOwner()).isEqualTo("baobab");
+                assertThat(document.getCreatedBy()).isEqualTo("baobab");
+                assertThat(document.getModifiedBy()).isEqualTo("baobab");
         }
 
         private static BResourceDefinition salesInvoiceDefinition() {

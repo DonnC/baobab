@@ -14,6 +14,9 @@ You are an expert Frontend Developer and UI/UX Designer building the Baobab ERP 
 5. **Icon-First Actions:** Prefer proper, readable icons over text-heavy action rows where appropriate. Counts, shortcuts, and affordances should feel intentional and quiet, not loud or novelty-styled.
 6. **No Invented Pills or Decorative Counters:** Do not improvise badge styles, colored pills, or counters that are not grounded in the design references. Utility chips must be subtle, proportional, and informational.
 7. **Relationship Field Rule:** When a field references another Baobab document, the builder must prefer system-provided document choices over manual free typing. `Link` and `ChildTable` targets should auto-populate from runtime context whenever available, with text fallback only when the host truly has no document metadata to provide.
+8. **Notification Tray Rule:** Notification layout, tabs, row density, spacing, and action placement must follow `design/home-notification.png`. Do not add extra helper cards, headings, padding blocks, or explanatory copy beyond what the design already shows.
+9. **Sidebar Collapse Rule:** The sidebar collapse affordance and minimized rail behavior must follow `design/home-min.png`. The minimized state is a disciplined icon rail, not a custom reinterpretation.
+10. **Activity Pane Rule:** The document activity/comment pane, including its collapsed state, tab framing, timeline density, and diff presentation, must follow `design/activity-revamp.png` and `design/activity-revamp-collapsed.png`.
 
 ## 1. The Core Directives (Strict Compliance Required)
 

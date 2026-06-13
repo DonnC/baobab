@@ -19,6 +19,12 @@ class BackupResult:
     included_files: list[str]
 
 
+@dataclass(frozen=True)
+class RestoreResult:
+    input_file: Path
+    restored_files: list[str]
+
+
 def backup_snapshot(workspace: Workspace, db_config: DatabaseConfig, output_file: Path | None = None) -> BackupResult:
     archive_path = output_file or backup_path(workspace, f"baobab_snapshot_{timestamp()}.zip")
     archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -76,6 +82,13 @@ def resolve_pg_dump() -> str:
     return executable
 
 
+def resolve_psql() -> str:
+    executable = shutil.which("psql")
+    if executable is None:
+        raise ValueError("psql was not found on PATH.")
+    return executable
+
+
 def run_pg_dump(command: list[str], password: str) -> None:
     environment = os.environ.copy()
     environment["PGPASSWORD"] = password
@@ -94,6 +107,24 @@ def run_pg_dump(command: list[str], password: str) -> None:
         )
 
 
+def run_psql(command: list[str], password: str) -> None:
+    environment = os.environ.copy()
+    environment["PGPASSWORD"] = password
+    completed = subprocess.run(
+        command,
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise ValueError(
+            "psql restore failed.\n"
+            f"stdout:\n{completed.stdout}\n"
+            f"stderr:\n{completed.stderr}"
+        )
+
+
 def normalized_connection_url(db_config: DatabaseConfig) -> str:
     return db_config.url.removeprefix("jdbc:")
 
@@ -105,14 +136,86 @@ def backup_path(workspace: Workspace, filename: str) -> Path:
 def resolve_h2_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
     descriptor = jdbc_url.split("jdbc:h2:file:", 1)[1].split(";", 1)[0]
     candidate = Path(descriptor)
-    if not candidate.is_absolute():
-        candidate = (workspace.root / candidate).resolve()
+    candidates: list[Path]
+    if candidate.is_absolute():
+        candidates = [candidate]
+    else:
+        candidates = [
+            (workspace.root / candidate).resolve(),
+            (workspace.server_dir / candidate).resolve(),
+        ]
 
-    files = [candidate.with_suffix(".mv.db"), candidate.with_suffix(".trace.db")]
-    existing = [file for file in files if file.exists()]
-    if not existing:
-        raise ValueError(f"No H2 database files were found for {jdbc_url}. Expected one of: {files}")
-    return existing
+    selected_base: Path | None = None
+    for resolved in candidates:
+        if resolved.with_suffix(".mv.db").exists() or resolved.with_suffix(".trace.db").exists():
+            selected_base = resolved
+            break
+    if selected_base is None:
+        raise ValueError(
+            f"No H2 database files were found for {jdbc_url}. "
+            f"Checked: {', '.join(str(candidate) for candidate in candidates)}"
+        )
+    return [file for file in [selected_base.with_suffix(".mv.db"), selected_base.with_suffix(".trace.db")] if file.exists()]
+
+
+def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file: Path) -> RestoreResult:
+    archive_path = input_file.expanduser().resolve()
+    if not archive_path.exists():
+        raise ValueError(f"Backup archive does not exist: {archive_path}")
+
+    temp_dir = workspace.backups_dir / f"restore_{timestamp()}"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            archive.extractall(temp_dir)
+
+        if is_postgres_url(db_config.url):
+            sql_files = sorted(temp_dir.glob("*.sql"))
+            if not sql_files:
+                raise ValueError("Backup archive does not contain a PostgreSQL SQL dump.")
+            psql = resolve_psql()
+            command = [
+                psql,
+                normalized_connection_url(db_config),
+                "--file",
+                str(sql_files[0]),
+            ]
+            run_psql(command, db_config.password)
+            restored_files = [sql_files[0].name]
+        elif is_h2_file_url(db_config.url):
+            target_files = resolve_h2_target_files(workspace, db_config.url)
+            restored_files = []
+            for target in target_files:
+                source = temp_dir / target.name
+                if source.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, target)
+                    restored_files.append(target.name)
+            if not restored_files:
+                raise ValueError("Backup archive does not contain matching H2 database files.")
+        else:
+            raise ValueError("Restore commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
+
+        return RestoreResult(input_file=archive_path, restored_files=restored_files)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def resolve_h2_target_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
+    descriptor = jdbc_url.split("jdbc:h2:file:", 1)[1].split(";", 1)[0]
+    candidate = Path(descriptor)
+    if candidate.is_absolute():
+        base = candidate
+    else:
+        root_candidate = (workspace.root / candidate).resolve()
+        server_candidate = (workspace.server_dir / candidate).resolve()
+        if root_candidate.with_suffix(".mv.db").exists() or root_candidate.with_suffix(".trace.db").exists():
+            base = root_candidate
+        elif server_candidate.with_suffix(".mv.db").exists() or server_candidate.with_suffix(".trace.db").exists():
+            base = server_candidate
+        else:
+            base = root_candidate
+    return [base.with_suffix(".mv.db"), base.with_suffix(".trace.db")]
 
 
 def iso_now() -> str:

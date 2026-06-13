@@ -24,13 +24,13 @@ export class SidebarComponent {
 
   protected accentPanel(accent: string): string {
     return {
-      emerald: 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-400/20',
-      blue: 'bg-blue-500/10 text-blue-300 ring-1 ring-blue-400/20',
-      amber: 'bg-amber-500/10 text-amber-300 ring-1 ring-amber-400/20',
-      violet: 'bg-violet-500/10 text-violet-300 ring-1 ring-violet-400/20',
-      cyan: 'bg-cyan-500/10 text-cyan-300 ring-1 ring-cyan-400/20',
-      rose: 'bg-rose-500/10 text-rose-300 ring-1 ring-rose-400/20',
-      slate: 'bg-slate-500/10 text-slate-300 ring-1 ring-slate-400/20'
-    }[accent] ?? 'bg-slate-500/10 text-slate-300 ring-1 ring-slate-400/20';
+      emerald: 'bg-[#10353f] text-[#2fe0a0] ring-1 ring-white/6',
+      blue: 'bg-[#162b4d] text-[#78a7ff] ring-1 ring-white/6',
+      amber: 'bg-[#3a2b14] text-[#ffcd71] ring-1 ring-white/6',
+      violet: 'bg-[#2d2448] text-[#bc9cff] ring-1 ring-white/6',
+      cyan: 'bg-[#143240] text-[#7fd9ff] ring-1 ring-white/6',
+      rose: 'bg-[#412130] text-[#ff9ebe] ring-1 ring-white/6',
+      slate: 'bg-white/5 text-slate-300 ring-1 ring-white/6'
+    }[accent] ?? 'bg-white/5 text-slate-300 ring-1 ring-white/6';
   }
 }

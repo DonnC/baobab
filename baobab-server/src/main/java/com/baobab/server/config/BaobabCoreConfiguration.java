@@ -161,9 +161,9 @@ public class BaobabCoreConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "baobab.datasource", name = "url")
-    public DataSource baobabDataSource(BaobabDataSourceProperties properties) {
+    public DataSource baobabDataSource(BaobabDataSourceProperties properties, BaobabWorkspaceLocator workspaceLocator) {
         DriverManagerDataSource dataSource = new DriverManagerDataSource();
-        dataSource.setUrl(properties.getUrl());
+        dataSource.setUrl(workspaceLocator.resolveJdbcUrl(properties.getUrl()));
         dataSource.setUsername(properties.getUsername());
         dataSource.setPassword(properties.getPassword());
         if (properties.getDriverClassName() != null && !properties.getDriverClassName().isBlank()) {
@@ -210,8 +210,10 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabFileStorageProvider filesystemBaobabFileStorageProvider(BaobabFileStorageProperties properties) {
-        return new FilesystemBaobabFileStorageProvider(properties);
+    public BaobabFileStorageProvider filesystemBaobabFileStorageProvider(
+            BaobabFileStorageProperties properties,
+            BaobabWorkspaceLocator workspaceLocator) {
+        return new FilesystemBaobabFileStorageProvider(workspaceLocator.filesRoot(properties.getRootPath()));
     }
 
     @Bean

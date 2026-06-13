@@ -5,5 +5,5 @@ target/
 *.log
 *.db
 .baobab/*
-baobab-server/.baobab/files
+baobab-server/.baobab/*
 !.baobab/installed-apps.json

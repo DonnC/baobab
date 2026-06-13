@@ -1,7 +1,7 @@
 @if (vm(); as viewModel) {
-<section class="w-full px-7 py-8">
+<section class="w-full px-6 py-6">
   <div
-    class="sticky top-0 z-10 -mx-7 mb-7 border-b border-slate-200 bg-white/95 px-7 py-3 shadow-sm backdrop-blur flex flex-col gap-2">
+    class="sticky top-0 z-10 -mx-6 mb-6 border-b border-slate-200 bg-white/95 px-6 py-3 shadow-sm backdrop-blur flex flex-col gap-2">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-4">
         <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
@@ -60,7 +60,7 @@
     </div>
   </div>
 
-  <div [class]="viewModel.builderMode ? 'space-y-6' : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'">
+  <div [class]="viewModel.builderMode ? 'space-y-6' : activityCollapsed() ? 'space-y-4' : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]'">
     <div class="space-y-6">
       @if (contractOpen() && activeContract(); as contract) {
       <section class="rounded-[1.5rem] border border-slate-200 bg-[#0f172a] p-5 shadow-sm">
@@ -141,7 +141,8 @@
 
     @if (!viewModel.builderMode && viewModel.documentName) {
     <app-activity-panel [items]="viewModel.activity" [doctype]="viewModel.doctype"
-      [documentId]="$any(viewModel.record?.['id']) ?? null">
+      [documentId]="$any(viewModel.record?.['id']) ?? null" [collapsed]="activityCollapsed()"
+      (toggleCollapsed)="toggleActivityCollapsed()">
     </app-activity-panel>
     }
   </div>

@@ -1,7 +1,13 @@
-<header class="flex h-[4.25rem] items-center justify-between border-b border-[#d7e1f1] bg-white px-5">
+<header class="flex h-[4.25rem] items-center justify-between border-b border-[#d7e1f1] bg-white px-4">
   <div class="flex min-w-0 flex-1 items-center gap-4">
+    <button type="button" (click)="onToggleSidebar()"
+      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.7rem] border border-[#d7e1f1] bg-white text-[#41567f] transition-colors hover:bg-[#f7faff]"
+      title="Toggle Sidebar">
+      <app-icon name="panel-left" [size]="16"></app-icon>
+    </button>
+
     <div
-      class="flex w-full max-w-[34rem] items-center gap-3 rounded-[0.85rem] border border-[#d7e1f1] bg-[#f7faff] px-4 py-2.5 text-sm text-[#8fa2c2]">
+      class="flex w-full max-w-[26rem] items-center gap-3 rounded-[0.85rem] border border-[#d7e1f1] bg-[#f7faff] px-4 py-2.5 text-sm text-[#8fa2c2]">
       <app-icon name="search" [size]="16"></app-icon>
       <span class="min-w-0 flex-1 truncate">Search records, docs, or actions...</span>
       <span class="rounded-[0.6rem] border border-[#d7e1f1] bg-white px-2 py-1 text-xs text-[#9cadc9]">Ctrl+K</span>
@@ -17,44 +23,59 @@
 
     <div class="relative">
       <button type="button"
-        class="relative inline-flex items-center justify-center rounded-[0.85rem] border border-[#d7e1f1] bg-white p-2 text-[#41567f] hover:bg-[#f7faff] transition-colors"
+        class="relative inline-flex items-center justify-center rounded-[0.85rem] border border-[#d7e1f1] bg-white px-4 py-2 text-[#41567f] hover:bg-[#f7faff] transition-colors"
         title="Notifications" (click)="toggleTray()">
         <app-icon name="bell" [size]="16"></app-icon>
+        <span class="ml-2 hidden text-sm md:inline">Notifications</span>
       </button>
 
       @if (trayOpen()) {
-      <section class="absolute right-0 top-12 z-20 w-[26rem] rounded-[1rem] border border-[#d7e1f1] bg-white shadow-sm">
+      <section class="absolute right-0 top-12 z-20 w-[25.5rem] overflow-hidden rounded-[1rem] border border-[#d7e1f1] bg-white shadow-sm">
         <div class="flex items-center justify-between border-b border-[#e6edf8] px-4 py-3">
-          <div>
-            <p class="text-sm font-medium text-[#091b44]">System Notifications</p>
-            <p class="text-xs uppercase tracking-wider text-[#8fa2c2]">{{ realtimeState() }}</p>
-          </div>
+          <p class="text-sm font-medium text-[#091b44]">Notifications</p>
+          <button type="button" class="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#8fa2c2]"
+            (click)="dismissAll()">
+            Mark all read
+          </button>
         </div>
 
-        <div class="max-h-96 overflow-y-auto">
-          @for (notification of notifications(); track notification.createdAt) {
-          <article class="border-b border-[#eef3fb] px-4 py-4">
+        <div class="flex items-center gap-1 border-b border-[#e6edf8] px-3 py-2">
+          @for (tab of ['all', 'mentions', 'assigned', 'alerts']; track tab) {
+          <button type="button" (click)="setTab($any(tab))"
+            [class]="activeTab() === tab
+              ? 'rounded-[0.7rem] border border-[#d7e1f1] bg-white px-3 py-1.5 text-xs font-medium text-[#091b44]'
+              : 'rounded-[0.7rem] px-3 py-1.5 text-xs font-medium text-[#8fa2c2]'">
+            {{ tab === 'all' ? 'All' : tab === 'mentions' ? 'Mentions' : tab === 'assigned' ? 'Assigned' : 'Alerts' }}
+          </button>
+          }
+        </div>
+
+        <div class="max-h-[26rem] overflow-y-auto">
+          @for (notification of filteredNotifications(); track notification.createdAt) {
+          <article class="border-b border-[#eef3fb] px-4 py-3 last:border-b-0">
             <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-sm font-medium text-[#091b44]">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium text-[#091b44]">
                   {{ notification.title || notification.category || 'Notification' }}
                 </p>
-                <p class="mt-1 text-sm text-[#647aa3]">
-                  {{ notification.message || 'No message body provided.' }}
+                @if (notification.message) {
+                <p class="mt-1 line-clamp-2 text-sm leading-5 text-[#647aa3]">
+                  {{ notification.message }}
                 </p>
-                <p class="mt-2 text-xs uppercase tracking-wider text-[#8fa2c2]">
+                }
+                <div class="mt-2 text-[11px] uppercase tracking-[0.2em] text-[#8fa2c2]">
                   {{ notification.createdAt | date: 'medium' }}
-                </p>
+                </div>
               </div>
               <button type="button"
-                class="inline-flex h-8 w-8 items-center justify-center rounded-[0.6rem] text-[#8fa2c2] hover:bg-[#f7faff] hover:text-[#41567f]"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-[0.6rem] text-[#8fa2c2] hover:bg-[#f7faff] hover:text-[#41567f]"
                 (click)="dismiss(notification.createdAt)">
                 <app-icon name="x" [size]="14"></app-icon>
               </button>
             </div>
           </article>
           } @empty {
-          <div class="px-4 py-8 text-sm text-[#647aa3]">No notifications yet.</div>
+          <div class="px-4 py-8 text-sm text-[#647aa3]">No notifications</div>
           }
         </div>
       </section>

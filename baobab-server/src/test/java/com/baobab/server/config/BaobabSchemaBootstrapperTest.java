@@ -37,7 +37,7 @@ class BaobabSchemaBootstrapperTest {
         assertThat(tableExists("tabSubTaskItem")).isTrue();
         assertThat(columnExists("tabSubTaskItem", "parent_id")).isTrue();
         assertThat(columnExists("tabTask", "description")).isFalse();
-        assertThat(columnExists("tabTask", "assigned_to")).isFalse();
+        assertThat(columnExists("tabTask", "assigned_to")).isTrue();
         assertThat(columnExists("tabTask", "completion_artifact_url")).isFalse();
         assertThat(columnExists("tabTask", "sub_task_items")).isFalse();
     }

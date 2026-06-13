@@ -37,14 +37,53 @@ public final class BaobabConstants {
     public static final String HEADER_REQUEST_ID = "X-Baobab-Request-Id";
 
     public static final class Resources {
+        public static final String USER = "User";
         public static final String COMMENT = "Comment";
         public static final String FILE = "File";
         public static final String VERSION = "Version";
         public static final String WORKFLOW_ACTION = "WorkflowAction";
         public static final String BACKGROUND_JOB = "BackgroundJob";
         public static final String CLIENT_SCRIPT = "ClientScript";
+        public static final String INSTALLED_APP = "Installed App";
+        public static final String INSTALLED_APP_EVENT = "Installed App Event";
 
         private Resources() {
+        }
+    }
+
+    public static final class InstalledAppFields {
+        public static final String APP_ID = "app_id";
+        public static final String ARTIFACT_ID = "artifact_id";
+        public static final String APP_NAME = "app_name";
+        public static final String APP_LABEL = "app_label";
+        public static final String PACKAGE_NAME = "package_name";
+        public static final String APP_VERSION = "app_version";
+        public static final String MANIFEST_VERSION = "manifest_version";
+        public static final String AUTHOR = "author";
+        public static final String DESCRIPTION = "description";
+        public static final String ENABLED = "enabled";
+        public static final String INSTALLED = "installed";
+        public static final String INSTALL_ORDER = "install_order";
+        public static final String EVENT_KEY = "event_key";
+        public static final String EVENT_TYPE = "event_type";
+        public static final String SOURCE = "source";
+        public static final String PREVIOUS_STATE = "previous_state";
+        public static final String CURRENT_STATE = "current_state";
+
+        private InstalledAppFields() {
+        }
+    }
+
+    public static final class InstalledAppEvents {
+        public static final String INSTALLED = "INSTALLED";
+        public static final String UPDATED = "UPDATED";
+        public static final String ENABLED = "ENABLED";
+        public static final String DISABLED = "DISABLED";
+        public static final String UNINSTALLED = "UNINSTALLED";
+        public static final String REORDERED = "REORDERED";
+        public static final String SOURCE_SERVER_BOOTSTRAP = "server-bootstrap";
+
+        private InstalledAppEvents() {
         }
     }
 

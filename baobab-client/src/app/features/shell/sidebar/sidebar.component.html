@@ -1,14 +1,14 @@
 <aside class="flex h-full flex-col border-r border-[#223253] bg-[#121b2f] text-slate-100">
-  <div class="border-b border-white/8 px-5 py-5" [class.px-3]="collapsed()">
-    <div class="flex items-center gap-3">
-      <div class="flex h-9 w-9 items-center justify-center rounded-[0.6rem] bg-[#0fd18a] text-sm font-bold text-white">
+  <div class="border-b border-white/8 px-4 py-4" [class.px-3]="collapsed()">
+    <div class="flex items-center gap-3" [class.justify-center]="collapsed()">
+      <div class="flex h-8 w-8 items-center justify-center rounded-[0.55rem] bg-[#0fd18a] text-sm font-bold text-white">
         <app-icon name="tree-deciduous" [size]="20"></app-icon>
       </div>
 
       @if (!collapsed()) {
       <div>
-        <p class="text-[1.55rem] font-semibold leading-none text-white">Baobab Desk</p>
-        <p class="mt-1 text-xs uppercase tracking-[0.28em] text-slate-400">Control Center</p>
+        <p class="text-[0.95rem] font-semibold leading-none text-white">Baobab Desk</p>
+        <p class="mt-1 text-[10px] uppercase tracking-[0.28em] text-slate-400">Control Center</p>
       </div>
       }
     </div>
@@ -16,7 +16,8 @@
 
   <nav class="flex-1 overflow-y-auto px-3 py-4">
     <a [routerLink]="['/', deskRoute, devRoute]" routerLinkActive="bg-white/8 text-white"
-      class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">
+      class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
+      [class.justify-center]="collapsed()">
       <app-icon name="home" [size]="18"></app-icon>
       @if (!collapsed()) {
       <span>Workspace Home</span>
@@ -32,9 +33,10 @@
     <div class="mt-3 space-y-1">
       @for (section of catalog()?.appSections ?? []; track section.appId) {
       <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]" routerLinkActive="bg-white/8 text-white"
-        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white"
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-300 transition hover:bg-white/5 hover:text-white"
+        [class.justify-center]="collapsed()"
         [attr.title]="section.appLabel">
-        <span class="flex h-8 w-8 items-center justify-center rounded-[0.65rem]" [class]="accentPanel(section.accent)">
+        <span class="flex h-7 w-7 items-center justify-center rounded-[0.55rem]" [class]="accentPanel(section.accent)">
           <app-icon [name]="$any(section.icon)" [size]="15"></app-icon>
         </span>
 
@@ -52,17 +54,17 @@
 
     <div class="mt-3 space-y-1">
       <a routerLink="/"
-        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-400 transition hover:bg-white/5 hover:text-white">
         <app-icon name="circle" [size]="10"></app-icon>
         <span>Saved Filters</span>
       </a>
       <a routerLink="/"
-        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-400 transition hover:bg-white/5 hover:text-white">
         <app-icon name="circle" [size]="10"></app-icon>
         <span>Reports</span>
       </a>
       <a routerLink="/"
-        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-400 transition hover:bg-white/5 hover:text-white">
         <app-icon name="circle" [size]="10"></app-icon>
         <span>Dashboards</span>
       </a>
@@ -77,12 +79,12 @@
 
     <div class="mt-3 space-y-1">
       <a [routerLink]="['/', deskRoute, devRoute]" [queryParams]="devQuery"
-        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-300 transition hover:bg-white/5 hover:text-white">
         <app-icon name="hammer" [size]="16"></app-icon>
         <span>Form Builder</span>
       </a>
       <a [routerLink]="['/', deskRoute, devRoute]" [queryParams]="devQuery"
-        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-white">
+        class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-300 transition hover:bg-white/5 hover:text-white">
         <app-icon name="file-text" [size]="16"></app-icon>
         <span>Document Editor</span>
       </a>
@@ -90,29 +92,17 @@
     }
   </nav>
 
-  <div class="mt-auto border-t border-white/8 px-4 py-4" [class.px-3]="collapsed()">
-    <div class="rounded-[0.95rem] bg-white/3 px-3 py-3">
+  <div class="mt-auto border-t border-white/8 px-3 py-4">
+    <div class="rounded-[0.85rem] bg-white/3 px-3 py-3" [class.hidden]="collapsed()">
       <div class="flex items-center gap-2">
         <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
-        @if (!collapsed()) {
         <span class="text-sm text-slate-100">Server: Online</span>
         <span class="ml-auto text-xs text-slate-400">v1.4.2</span>
-        }
       </div>
 
-      @if (!collapsed()) {
       <p class="mt-3 text-xs uppercase tracking-[0.22em] text-slate-500">Runtime</p>
       <p class="mt-1 text-sm font-medium text-white">{{ status()?.project || 'baobab' }}</p>
       <p class="text-sm text-slate-400">{{ catalog()?.totalApps ?? 0 }} apps installed</p>
-      }
-    </div>
-
-    <div class="mt-4 flex justify-end">
-      <button (click)="toggle.emit()"
-        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white transition"
-        title="Toggle Sidebar">
-        <app-icon [name]="collapsed() ? 'chevron-right' : 'chevron-left'" [size]="18"></app-icon>
-      </button>
     </div>
   </div>
 </aside>

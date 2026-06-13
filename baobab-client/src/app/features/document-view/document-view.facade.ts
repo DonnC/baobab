@@ -22,6 +22,11 @@ export interface ActivityItem {
   title: string;
   detail: string;
   timestamp: string;
+  changes?: Array<{
+    field: string;
+    from: string;
+    to: string;
+  }>;
 }
 
 export interface DocumentViewVm {

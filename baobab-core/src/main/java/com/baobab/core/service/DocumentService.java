@@ -465,6 +465,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     private void prepareForSave(BResourceDefinition definition, T doc) {
         Instant now = Instant.now();
+        String actor = TenantContext.current()
+                .map(execution -> execution.userId())
+                .filter(value -> value != null && !value.isBlank())
+                .orElse(BaobabConstants.DEFAULT_ACTOR);
         if (doc.getId() == null) {
             doc.setId(UUID.randomUUID());
         }
@@ -473,14 +477,16 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         if (definition.tenantScoped() && (doc.getTenantId() == null || doc.getTenantId().isBlank())) {
             doc.setTenantId(TenantContext.requireTenantId());
+        } else if (doc.getTenantId() == null || doc.getTenantId().isBlank()) {
+            doc.setTenantId(BaobabConstants.DEFAULT_TENANT);
         }
         if (doc.getOwner() == null || doc.getOwner().isBlank()) {
-            doc.setOwner(TenantContext.current().map(execution -> execution.userId()).orElse(null));
+            doc.setOwner(actor);
         }
         if (doc.getCreatedBy() == null || doc.getCreatedBy().isBlank()) {
-            doc.setCreatedBy(TenantContext.current().map(execution -> execution.userId()).orElse(null));
+            doc.setCreatedBy(actor);
         }
-        doc.setModifiedBy(TenantContext.current().map(execution -> execution.userId()).orElse(null));
+        doc.setModifiedBy(actor);
         if (doc.getCreatedAt() == null) {
             doc.setCreatedAt(now);
         }

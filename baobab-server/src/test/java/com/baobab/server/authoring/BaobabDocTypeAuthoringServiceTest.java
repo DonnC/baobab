@@ -7,9 +7,14 @@ import com.baobab.core.module.InMemoryBaobabAppRegistry;
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
+import com.baobab.server.config.BaobabBootstrapProperties;
+import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -18,8 +23,11 @@ import static org.mockito.Mockito.mock;
 
 class BaobabDocTypeAuthoringServiceTest {
 
+    @TempDir
+    Path tempDir;
+
     @Test
-    void shouldSaveAuthoringPayloadAndRefreshRuntimeSchema() {
+    void shouldSaveAuthoringPayloadAndRefreshRuntimeSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         ObjectMapper objectMapper = new ObjectMapper();
         BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
@@ -29,6 +37,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
                 mock(BaobabGeneratorService.class),
+                workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
         BaobabDocTypeAuthoringRecord saved = service.save(
@@ -75,6 +84,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
                 mock(BaobabGeneratorService.class),
+                workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
         BaobabDocTypeAuthoringRecord saved = service.save(
@@ -147,5 +157,16 @@ class BaobabDocTypeAuthoringServiceTest {
                         "subject:Data",
                         "assigned_technician:Link",
                         "checklist_json:JSONTable");
+    }
+
+    private BaobabWorkspaceLocator workspaceLocator() throws Exception {
+        Path workspaceRoot = tempDir.resolve("workspace");
+        Files.createDirectories(workspaceRoot.resolve("baobab-apps"));
+        Files.createDirectories(workspaceRoot.resolve("baobab-core"));
+        Files.createDirectories(workspaceRoot.resolve("baobab-server"));
+
+        BaobabBootstrapProperties properties = new BaobabBootstrapProperties();
+        properties.setWorkspaceRoot(workspaceRoot.toString());
+        return new BaobabWorkspaceLocator(properties);
     }
 }

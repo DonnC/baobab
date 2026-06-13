@@ -1,0 +1,132 @@
+{
+  "resource_name": "Installed App",
+  "resource_label": "Installed App",
+  "module": "core",
+  "table_name": "tabInstalledApp",
+  "tenant_scoped": false,
+  "autoname": "field:app_id",
+  "fields": [
+    {
+      "field_id": "installed-app-id",
+      "fieldname": "app_id",
+      "label": "App ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-artifact-id",
+      "fieldname": "artifact_id",
+      "label": "Artifact ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-app-name",
+      "fieldname": "app_name",
+      "label": "App Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-app-label",
+      "fieldname": "app_label",
+      "label": "App Label",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-package-name",
+      "fieldname": "package_name",
+      "label": "Package Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "installed-app-version",
+      "fieldname": "app_version",
+      "label": "App Version",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-manifest-version",
+      "fieldname": "manifest_version",
+      "label": "Manifest Version",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "installed-app-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": true,
+      "default_value": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-installed",
+      "fieldname": "installed",
+      "label": "Installed",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": true,
+      "default_value": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-install-order",
+      "fieldname": "install_order",
+      "label": "Install Order",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-author",
+      "fieldname": "author",
+      "label": "Author",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "installed-app-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

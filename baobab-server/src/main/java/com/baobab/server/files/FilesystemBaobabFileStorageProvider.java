@@ -21,6 +21,10 @@ public class FilesystemBaobabFileStorageProvider implements BaobabFileStoragePro
         this.rootPath = Paths.get(properties.getRootPath()).toAbsolutePath().normalize();
     }
 
+    public FilesystemBaobabFileStorageProvider(Path rootPath) {
+        this.rootPath = rootPath.toAbsolutePath().normalize();
+    }
+
     @Override
     public String key() {
         return BaobabConstants.FileStorage.DEFAULT_PROVIDER;

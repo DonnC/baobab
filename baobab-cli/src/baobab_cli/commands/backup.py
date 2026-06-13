@@ -5,7 +5,7 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
-from baobab_cli.services.backup_service import backup_snapshot
+from baobab_cli.services.backup_service import backup_snapshot, restore_snapshot
 from baobab_cli.services.database_config import DatabaseConfig, resolve_database_config
 from baobab_cli.services.workspace import resolve_workspace
 
@@ -30,6 +30,23 @@ def create_backup(
     )
 
 
+@app.command("restore")
+def restore_backup(
+    input_file: Path,
+    db_url: str | None = None,
+    db_username: str | None = None,
+    db_password: str | None = None,
+) -> None:
+    workspace = resolve_workspace()
+    db_config = build_database_config(workspace, db_url, db_username, db_password)
+    result = restore_snapshot(workspace, db_config, input_file)
+    console.print(
+        "[green]Baobab snapshot restored[/green]\n"
+        f"Archive: {result.input_file}\n"
+        f"Restored: {', '.join(result.restored_files)}"
+    )
+
+
 def build_database_config(
     workspace,
     db_url: str | None,
@@ -37,11 +54,19 @@ def build_database_config(
     db_password: str | None,
 ) -> DatabaseConfig:
     resolved = resolve_database_config(workspace)
-    url = db_url or (resolved.url if resolved else None) or typer.prompt("Baobab datasource JDBC URL")
-    username = db_username or (resolved.username if resolved else None) or typer.prompt("Database username")
-    password = db_password or (resolved.password if resolved else None) or typer.prompt(
-        "Database password",
-        hide_input=True,
-    )
+    url = first_not_none(db_url, resolved.url if resolved else None) or typer.prompt("Baobab datasource JDBC URL")
+    username = first_not_none(db_username, resolved.username if resolved else None)
+    if username is None:
+        username = typer.prompt("Database username")
+    password = first_not_none(db_password, resolved.password if resolved else None)
+    if password is None:
+        password = typer.prompt("Database password", hide_input=True)
     driver_class_name = resolved.driver_class_name if resolved else None
     return DatabaseConfig(url=url, username=username, password=password, driver_class_name=driver_class_name)
+
+
+def first_not_none(*values: str | None) -> str | None:
+    for value in values:
+        if value is not None:
+            return value
+    return None

@@ -38,6 +38,23 @@ public class WorkspaceAppResourceLoader {
                 .toList();
     }
 
+    public List<ConfiguredAppModule> configuredAppModules() {
+        Map<String, Path> moduleByArtifactId = new HashMap<>();
+        for (Path moduleDir : appModuleDirectories()) {
+            Path manifestPath = manifestPath(moduleDir);
+            if (Files.isRegularFile(manifestPath)) {
+                BaobabAppManifest manifest = readAppManifest(manifestPath);
+                moduleByArtifactId.put(manifest.artifactId(), moduleDir);
+            }
+        }
+
+        InstalledAppsState state = readInstalledAppsState();
+        return state.apps().stream()
+                .sorted(Comparator.comparingInt(InstalledAppsState.InstalledAppEntry::installOrder))
+                .map(entry -> toConfiguredAppModule(entry, moduleByArtifactId))
+                .toList();
+    }
+
     public List<BResourceDefinition> loadInstalledAppMetadata() {
         return installedAppModules().stream()
                 .flatMap(module -> resourceFiles(module.moduleDir().resolve(METADATA_DIRECTORY), ".bresource.json").stream())
@@ -55,21 +72,13 @@ public class WorkspaceAppResourceLoader {
     }
 
     public List<InstalledAppModule> installedAppModules() {
-        Map<String, Path> moduleByArtifactId = new HashMap<>();
-        for (Path moduleDir : appModuleDirectories()) {
-            Path manifestPath = manifestPath(moduleDir);
-            if (Files.isRegularFile(manifestPath)) {
-                BaobabAppManifest manifest = readAppManifest(manifestPath);
-                moduleByArtifactId.put(manifest.artifactId(), moduleDir);
-            }
-        }
-
-        InstalledAppsState state = readInstalledAppsState();
-        return state.apps().stream()
-                .filter(InstalledAppsState.InstalledAppEntry::installed)
-                .filter(InstalledAppsState.InstalledAppEntry::enabled)
-                .sorted(Comparator.comparingInt(InstalledAppsState.InstalledAppEntry::installOrder))
-                .map(entry -> toInstalledAppModule(entry, moduleByArtifactId))
+        return configuredAppModules().stream()
+                .filter(configured -> configured.entry().installed())
+                .filter(configured -> configured.entry().enabled())
+                .map(configured -> new InstalledAppModule(
+                        configured.manifest(),
+                        configured.moduleDir(),
+                        configured.changelogFiles()))
                 .toList();
     }
 
@@ -139,7 +148,7 @@ public class WorkspaceAppResourceLoader {
         }
     }
 
-    private InstalledAppModule toInstalledAppModule(
+    private ConfiguredAppModule toConfiguredAppModule(
             InstalledAppsState.InstalledAppEntry entry,
             Map<String, Path> moduleByArtifactId) {
         Path moduleDir = moduleByArtifactId.get(entry.artifactId());
@@ -148,10 +157,18 @@ public class WorkspaceAppResourceLoader {
                     "Installed app " + entry.appId() + " points to missing artifact " + entry.artifactId());
         }
         BaobabAppManifest manifest = readAppManifest(manifestPath(moduleDir));
-        return new InstalledAppModule(
+        return new ConfiguredAppModule(
+                entry,
                 manifest,
                 moduleDir,
                 resourceFiles(moduleDir.resolve(CHANGELOG_DIRECTORY), ".xml"));
+    }
+
+    public record ConfiguredAppModule(
+            InstalledAppsState.InstalledAppEntry entry,
+            BaobabAppManifest manifest,
+            Path moduleDir,
+            List<Path> changelogFiles) {
     }
 
     public record InstalledAppModule(

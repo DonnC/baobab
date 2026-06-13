@@ -7,6 +7,7 @@ import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
+import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +35,7 @@ public class BaobabDocTypeAuthoringService {
             BaobabExtractedSchemaMapper extractedSchemaMapper,
             BaobabAuthoringContractFactory contractFactory,
             BaobabGeneratorService generatorService,
+            BaobabWorkspaceLocator workspaceLocator,
             @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String runtimeSchemaWorkspace) {
         this.store = store;
         this.resourceRegistry = resourceRegistry;
@@ -41,7 +43,7 @@ public class BaobabDocTypeAuthoringService {
         this.extractedSchemaMapper = extractedSchemaMapper;
         this.contractFactory = contractFactory;
         this.generatorService = generatorService;
-        this.runtimeSchemaWorkspace = Path.of(runtimeSchemaWorkspace);
+        this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
     public BaobabDocTypeAuthoringRecord save(String documentType, BaobabDocTypeAuthoringRequest request) {
