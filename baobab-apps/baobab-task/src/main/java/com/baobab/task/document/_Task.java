@@ -7,6 +7,7 @@ import lombok.Setter;
 import lombok.ToString;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.SubTaskItem;
+import com.baobab.task.document.User;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,8 +32,8 @@ public abstract class _Task extends BaobabDocument {
     private Project projectDoc;
     private List<SubTaskItem> subTaskItems = new ArrayList<>();
     private String priority;
-    private String assignedTo;
-    private com.baobab.core.document.GenericDocument assignedToDoc;
+    private UUID assignedTo;
+    private User assignedToDoc;
 
     public String getDescription() {
         Object val = this.getData().get("description");

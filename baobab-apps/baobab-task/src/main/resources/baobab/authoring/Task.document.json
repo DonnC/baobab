@@ -1,163 +1,164 @@
 {
-    "name":  "Task",
-    "module":  "task",
-    "description":  "Task",
-    "version":  "1",
-    "is_child_doctype":  false,
-    "is_stepper":  false,
-    "show_section_navigator":  false,
-    "intro_color":  "blue",
-    "metadata":  {
-                     "resource_type":  "document",
-                     "tenant_scoped":  true,
-                     "track_changes":  false,
-                     "table_name":  "tabTask",
-                     "autoname":  "TSK-{YYYY}-{#####}"
-                 },
-    "sections":  [
-                     {
-                         "id":  "generated_main",
-                         "label":  "Main",
-                         "description":  "Generated from Baobab metadata.",
-                         "columns_count":  2,
-                         "columns":  [
-                                         {
-                                             "id":  "generated_left",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "task-subject",
-                                                                "fieldname":  "subject",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Subject",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "task-status",
-                                                                "fieldname":  "status",
-                                                                "fieldtype":  "Select",
-                                                                "label":  "Status",
-                                                                "mandatory":  true,
-                                                                "default":  "Open",
-                                                                "indexed":  true,
-                                                                "in_list_view":  true,
-                                                                "options":  ""
-                                                            },
-                                                            {
-                                                                "id":  "task-due-date",
-                                                                "fieldname":  "due_date",
-                                                                "fieldtype":  "Date",
-                                                                "label":  "Due Date",
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "task-project",
-                                                                "fieldname":  "project",
-                                                                "fieldtype":  "Link",
-                                                                "label":  "Project",
-                                                                "indexed":  true,
-                                                                "in_list_view":  true,
-                                                                "options":  "Project",
-                                                                "link_config":  {
-                                                                                    "data_source":  "/api/core/document/Project/options",
-                                                                                    "mapping":  {
-                                                                                                    "id":  "id",
-                                                                                                    "title":  "label",
-                                                                                                    "description":  "description"
-                                                                                                },
-                                                                                    "method":  "GET",
-                                                                                    "search_param":  "q",
-                                                                                    "limit_param":  "limit",
-                                                                                    "results_path":  "items",
-                                                                                    "cache":  true,
-                                                                                    "min_query_length":  0,
-                                                                                    "page_size":  20
-                                                                                },
-                                                                "baobab":  {
-                                                                               "virtual":  false,
-                                                                               "index":  true
-                                                                           }
-                                                            },
-                                                            {
-                                                                "id":  "task-sub-task-items",
-                                                                "fieldname":  "sub_task_items",
-                                                                "fieldtype":  "ChildTable",
-                                                                "label":  "Sub Task Items",
-                                                                "options":  "SubTaskItem"
-                                                            }
-                                                        ]
-                                         },
-                                         {
-                                             "id":  "generated_right",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "task-description",
-                                                                "fieldname":  "description",
-                                                                "fieldtype":  "Text",
-                                                                "label":  "Description",
-                                                                "virtual":  true
-                                                            },
-                                                            {
-                                                                "id":  "task-priority",
-                                                                "fieldname":  "priority",
-                                                                "fieldtype":  "Select",
-                                                                "label":  "Priority",
-                                                                "mandatory":  true,
-                                                                "default":  "Medium",
-                                                                "indexed":  true,
-                                                                "in_list_view":  true,
-                                                                "options":  ""
-                                                            },
-                                                            {
-                                                                "id":  "task-assigned-to",
-                                                                "fieldname":  "assigned_to",
-                                                                "fieldtype":  "Link",
-                                                                "label":  "Assigned To",
-                                                                "options":  "User",
-                                                                "link_config":  {
-                                                                                    "data_source":  "/api/core/document/User/options",
-                                                                                    "mapping":  {
-                                                                                                    "id":  "id",
-                                                                                                    "title":  "label",
-                                                                                                    "description":  "description"
-                                                                                                },
-                                                                                    "method":  "GET",
-                                                                                    "search_param":  "q",
-                                                                                    "limit_param":  "limit",
-                                                                                    "results_path":  "items",
-                                                                                    "cache":  true,
-                                                                                    "min_query_length":  0,
-                                                                                    "page_size":  20
-                                                                                },
-                                                                "baobab":  {
-                                                                               "virtual":  false,
-                                                                               "index":  false
-                                                                           }
-                                                            },
-                                                            {
-                                                                "id":  "task-completion-artifact-url",
-                                                                "fieldname":  "completion_artifact_url",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Completion Artifact URL",
-                                                                "virtual":  true
-                                                            }
-                                                        ]
-                                         }
-                                     ]
-                     }
-                 ],
-    "actions":  {
-                    "save":  {
-                                 "label":  "Save Draft",
-                                 "visible":  true,
-                                 "type":  "secondary"
-                             },
-                    "submit":  {
-                                   "label":  "Save",
-                                   "visible":  true,
-                                   "type":  "primary"
-                               }
-                }
+  "name": "Task",
+  "module": "task",
+  "description": "Task",
+  "version": "1",
+  "is_child_doctype": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabTask",
+    "autoname": "TSK-{YYYY}-{#####}"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "Generated from Baobab metadata.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "task-subject",
+              "fieldname": "subject",
+              "fieldtype": "Data",
+              "label": "Subject",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "task-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "default": "Open",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Open\nClosed"
+            },
+            {
+              "id": "task-due-date",
+              "fieldname": "due_date",
+              "fieldtype": "Date",
+              "label": "Due Date",
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "task-project",
+              "fieldname": "project",
+              "fieldtype": "Link",
+              "label": "Project",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Project",
+              "link_config": {
+                "data_source": "/api/core/document/Project/options",
+                "method": "GET",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20,
+                "mapping": {
+                  "id": "id",
+                  "title": "label",
+                  "description": "description"
+                },
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items"
+              },
+              "baobab": {
+                "virtual": false,
+                "index": true
+              }
+            },
+            {
+              "id": "task-sub-task-items",
+              "fieldname": "sub_task_items",
+              "fieldtype": "ChildTable",
+              "label": "Sub Task Items",
+              "options": "SubTaskItem"
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "task-description",
+              "fieldname": "description",
+              "fieldtype": "Text",
+              "label": "Description",
+              "virtual": true
+            },
+            {
+              "id": "task-priority",
+              "fieldname": "priority",
+              "fieldtype": "Select",
+              "label": "Priority",
+              "mandatory": true,
+              "default": "Medium",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Low\nMedium\nHigh"
+            },
+            {
+              "id": "task-assigned-to",
+              "fieldname": "assigned_to",
+              "fieldtype": "Link",
+              "label": "Assigned To",
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "method": "GET",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20,
+                "mapping": {
+                  "id": "id",
+                  "title": "label",
+                  "description": "description"
+                },
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items"
+              },
+              "baobab": {
+                "virtual": false,
+                "index": false
+              }
+            },
+            {
+              "id": "task-completion-artifact-url",
+              "fieldname": "completion_artifact_url",
+              "fieldtype": "Data",
+              "label": "Completion Artifact URL",
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "track_changes": true
 }
