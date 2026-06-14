@@ -137,6 +137,8 @@ That means the runtime host is up, the metadata APIs are live, and the framework
 
 ### Run Tests
 
+http://localhost:8080/swagger-ui/index.html
+
 ```powershell
 $env:JAVA_HOME='C:\Users\DEVELOPER\.jdks\corretto-17.0.5'
 $env:Path="$env:JAVA_HOME\bin;$env:Path"
