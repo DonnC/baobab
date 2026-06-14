@@ -13,6 +13,8 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
@@ -589,7 +591,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
             Object currentValue = readDocumentFieldValue(doc, field.fieldname());
             if (currentValue == null || (currentValue instanceof String value && value.isBlank())) {
-                setDocumentFieldValue(doc, field.fieldname(), field.defaultValue(), field.storage());
+                setDocumentFieldValue(doc, field, field.defaultValue());
             }
         }
     }
@@ -603,7 +605,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             if (!incoming.containsKey(field.fieldname())) {
                 continue;
             }
-            setDocumentFieldValue(document, field.fieldname(), incoming.remove(field.fieldname()), field.storage());
+            setDocumentFieldValue(document, field, incoming.remove(field.fieldname()));
         }
         incoming.forEach((fieldname, value) -> {
             if (isBaseDocumentField(fieldname)) {
@@ -614,24 +616,29 @@ public abstract class DocumentService<T extends BaobabDocument> {
         });
     }
 
-    private void setDocumentFieldValue(BaobabDocument document, String fieldname, Object value, FieldStorage storage) {
+    private void setDocumentFieldValue(BaobabDocument document, BFieldDefinition field, Object value) {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
-        String propertyName = toCamelCase(fieldname);
+        String propertyName = toCamelCase(field.fieldname());
         if (wrapper.isWritableProperty(propertyName)) {
             Class<?> propertyType = wrapper.getPropertyType(propertyName);
             Object converted = convertIncomingValue(value, propertyType);
             wrapper.setPropertyValue(propertyName, converted);
             return;
         }
+        Object normalizedValue = normalizeGenericFieldValue(field, value);
         if (value == null) {
-            document.getData().remove(fieldname);
+            document.getData().remove(field.fieldname());
             return;
         }
-        if (storage == FieldStorage.PHYSICAL && document instanceof GenericDocument genericDocument) {
-            genericDocument.getData().put(fieldname, value);
+        if (normalizedValue == null) {
+            document.getData().remove(field.fieldname());
             return;
         }
-        document.getData().put(fieldname, value);
+        if (field.storage() == FieldStorage.PHYSICAL && document instanceof GenericDocument genericDocument) {
+            genericDocument.getData().put(field.fieldname(), normalizedValue);
+            return;
+        }
+        document.getData().put(field.fieldname(), normalizedValue);
     }
 
     private Object convertIncomingValue(Object value, Class<?> targetType) {
@@ -643,6 +650,22 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         if (objectMapper != null) {
             return objectMapper.convertValue(value, targetType);
+        }
+        return value;
+    }
+
+    private Object normalizeGenericFieldValue(BFieldDefinition field, Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String textValue && textValue.isBlank()) {
+            return switch (field.fieldtype()) {
+                case DATA, SELECT, TEXT -> value;
+                default -> null;
+            };
+        }
+        if (field.fieldtype() == BFieldType.LINK) {
+            return parseUuid(value).map(uuid -> (Object) uuid).orElse(value);
         }
         return value;
     }

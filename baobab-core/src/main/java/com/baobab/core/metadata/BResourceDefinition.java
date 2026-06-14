@@ -73,6 +73,16 @@ public record BResourceDefinition(
         return fields.stream().collect(Collectors.toMap(BFieldDefinition::fieldname, Function.identity()));
     }
 
+    @JsonProperty("core_document")
+    public boolean coreDocument() {
+        return "core".equalsIgnoreCase(module);
+    }
+
+    @JsonProperty("authoring_editable")
+    public boolean authoringEditable() {
+        return !coreDocument();
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new BaobabConfigurationException(fieldName + " must not be blank");

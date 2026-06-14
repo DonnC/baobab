@@ -10,6 +10,7 @@ import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeDescriptor;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,6 +54,7 @@ public class BaobabMetadataController {
             @PathVariable String documentType,
             @RequestBody BaobabDocTypeAuthoringRequest request) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
+        requireAuthoringEditable(documentType);
         BaobabDocTypeAuthoringRecord record = authoringService.save(documentType, request);
         if (record.clientScript() != null) {
             clientScriptService.save(documentType, record.clientScript());
@@ -79,6 +81,7 @@ public class BaobabMetadataController {
             @PathVariable String documentType,
             @RequestBody BaobabClientScriptDefinition definition) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
+        requireAuthoringEditable(documentType);
         return ResponseEntity.ok(clientScriptService.save(documentType, definition));
     }
 
@@ -87,5 +90,14 @@ public class BaobabMetadataController {
         return resourceRegistry.find(documentType)
                 .map(ignored -> ResponseEntity.ok(documentRuntimeService.runtimeDescriptor(documentType)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    private void requireAuthoringEditable(String documentType) {
+        resourceRegistry.find(documentType)
+                .filter(BResourceDefinition::coreDocument)
+                .ifPresent(definition -> {
+                    throw new BaobabPermissionDeniedException(
+                            "Core documents can only be changed in framework source, not through desk authoring.");
+                });
     }
 }

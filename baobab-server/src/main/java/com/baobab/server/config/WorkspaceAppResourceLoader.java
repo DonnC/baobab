@@ -82,6 +82,15 @@ public class WorkspaceAppResourceLoader {
                 .toList();
     }
 
+    public java.util.Optional<ConfiguredAppModule> findConfiguredAppModule(String moduleKey) {
+        if (moduleKey == null || moduleKey.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        return configuredAppModules().stream()
+                .filter(configured -> matchesModuleKey(configured.manifest(), moduleKey))
+                .findFirst();
+    }
+
     private List<Path> appModuleDirectories() {
         try (Stream<Path> stream = Files.list(workspaceLocator.appsRoot())) {
             return stream
@@ -175,5 +184,11 @@ public class WorkspaceAppResourceLoader {
             BaobabAppManifest manifest,
             Path moduleDir,
             List<Path> changelogFiles) {
+    }
+
+    private boolean matchesModuleKey(BaobabAppManifest manifest, String moduleKey) {
+        return moduleKey.equals(manifest.appId())
+                || moduleKey.equals(manifest.appName())
+                || moduleKey.equals(manifest.artifactId());
     }
 }

@@ -19,10 +19,16 @@ def create_backup(
     db_url: str | None = None,
     db_username: str | None = None,
     db_password: str | None = None,
+    include_files: bool = typer.Option(
+        False,
+        "--include-files/--no-include-files",
+        prompt="Include files in this backup?",
+        help="Include .baobab/files in the snapshot archive.",
+    ),
 ) -> None:
     workspace = resolve_workspace()
     db_config = build_database_config(workspace, db_url, db_username, db_password)
-    result = backup_snapshot(workspace, db_config, output)
+    result = backup_snapshot(workspace, db_config, output, include_files=include_files)
     console.print(
         "[green]Baobab snapshot complete[/green]\n"
         f"Archive: {result.output_file}\n"

@@ -7,11 +7,20 @@ description: Use when working on Baobab backend architecture, module boundaries,
 
 Use this skill for framework-level Baobab backend work.
 
-Read first when relevant:
+Read current code first when relevant, then use docs as supporting context:
 
+- `/baobab-core/src/main/java/`
+- `/baobab-server/src/main/java/`
+- `/baobab-client/src/app/`
 - `/docs/core-docs/`
 - `/docs/impl/`
 - `/docs/gemini-jot/`
+
+Prefer these newer Baobab repo skills for specialized work:
+
+- `baobab-v1-core-document-blueprint`
+- `baobab-v1-app-blueprint`
+- `baobab-v1-hooks-desk-and-vant`
 
 Architecture rules for this repository:
 

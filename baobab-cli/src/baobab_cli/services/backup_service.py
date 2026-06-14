@@ -25,8 +25,13 @@ class RestoreResult:
     restored_files: list[str]
 
 
-def backup_snapshot(workspace: Workspace, db_config: DatabaseConfig, output_file: Path | None = None) -> BackupResult:
-    archive_path = output_file or backup_path(workspace, f"baobab_snapshot_{timestamp()}.zip")
+def backup_snapshot(
+    workspace: Workspace,
+    db_config: DatabaseConfig,
+    output_file: Path | None = None,
+    include_files: bool = False,
+) -> BackupResult:
+    archive_path = ensure_unique_backup_path(output_file or backup_path(workspace, f"baobab_snapshot_{timestamp()}.zip"))
     archive_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_filename = archive_path.stem + ".json"
     temp_manifest = workspace.backups_dir / manifest_filename
@@ -38,6 +43,7 @@ def backup_snapshot(workspace: Workspace, db_config: DatabaseConfig, output_file
         "jdbc_url": db_config.url,
         "host": db_config.host,
         "port": db_config.port,
+        "files_included": include_files,
     }
 
     included_files: list[str]
@@ -67,6 +73,9 @@ def backup_snapshot(workspace: Workspace, db_config: DatabaseConfig, output_file
             included_files = [file.name for file in h2_files]
         else:
             raise ValueError("Backup commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
+
+        if include_files and workspace.files_dir.exists():
+            included_files.extend(archive_files_directory(archive, workspace.files_dir))
 
         temp_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         archive.write(temp_manifest, arcname=manifest_filename)
@@ -133,6 +142,17 @@ def backup_path(workspace: Workspace, filename: str) -> Path:
     return workspace.backups_dir / filename
 
 
+def ensure_unique_backup_path(path: Path) -> Path:
+    if not path.exists():
+        return path
+    suffix_index = 1
+    while True:
+        candidate = path.with_name(f"{path.stem}_{suffix_index}{path.suffix}")
+        if not candidate.exists():
+            return candidate
+        suffix_index += 1
+
+
 def resolve_h2_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
     descriptor = jdbc_url.split("jdbc:h2:file:", 1)[1].split(";", 1)[0]
     candidate = Path(descriptor)
@@ -196,6 +216,8 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
         else:
             raise ValueError("Restore commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
 
+        restored_files.extend(restore_files_directory(workspace, temp_dir))
+
         return RestoreResult(input_file=archive_path, restored_files=restored_files)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -216,6 +238,32 @@ def resolve_h2_target_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
         else:
             base = root_candidate
     return [base.with_suffix(".mv.db"), base.with_suffix(".trace.db")]
+
+
+def archive_files_directory(archive: zipfile.ZipFile, files_dir: Path) -> list[str]:
+    included_files: list[str] = []
+    for path in sorted(files_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        archive_name = Path(".baobab") / "files" / path.relative_to(files_dir)
+        archive.write(path, arcname=str(archive_name).replace("\\", "/"))
+        included_files.append(str(archive_name).replace("\\", "/"))
+    return included_files
+
+
+def restore_files_directory(workspace: Workspace, extracted_root: Path) -> list[str]:
+    extracted_files_root = extracted_root / ".baobab" / "files"
+    if not extracted_files_root.exists():
+        return []
+    restored_files: list[str] = []
+    for path in sorted(extracted_files_root.rglob("*")):
+        if not path.is_file():
+            continue
+        target = workspace.files_dir / path.relative_to(extracted_files_root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        restored_files.append(str(Path(".baobab") / "files" / path.relative_to(extracted_files_root)).replace("\\", "/"))
+    return restored_files
 
 
 def iso_now() -> str:

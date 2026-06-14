@@ -132,6 +132,22 @@ class GenericDocumentServiceTest {
         }
 
         @Test
+        void shouldNormalizeBlankGenericManagedLinkValueToNull() {
+                BResourceRegistry registry = new InMemoryBResourceRegistry();
+                registry.register(projectDefinition());
+                GenericDocumentService service = new GenericDocumentService(
+                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                registry);
+                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+                GenericDocument document = new GenericDocument();
+                document.setResourceType("Project");
+                service.hydrateDocument("Project", document, Map.of("task", ""));
+
+                assertThat(document.getData()).doesNotContainKey("task");
+        }
+
+        @Test
         void shouldPopulateGlobalSystemFieldsForNonTenantDocuments() throws Exception {
                 BResourceRegistry registry = new InMemoryBResourceRegistry();
                 BResourceDefinition definition = new BResourceDefinition(

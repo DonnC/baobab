@@ -3,12 +3,12 @@ package com.baobab.server.authoring;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
-import com.baobab.core.module.InMemoryBaobabAppRegistry;
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.server.config.BaobabBootstrapProperties;
 import com.baobab.server.config.BaobabWorkspaceLocator;
+import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,6 +20,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class BaobabDocTypeAuthoringServiceTest {
 
@@ -33,10 +34,11 @@ class BaobabDocTypeAuthoringServiceTest {
         BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
                 new InMemoryBaobabDocTypeAuthoringStore(),
                 registry,
-                new InMemoryBaobabAppRegistry(),
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
                 mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -80,10 +82,11 @@ class BaobabDocTypeAuthoringServiceTest {
         BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
                 new InMemoryBaobabDocTypeAuthoringStore(),
                 registry,
-                new InMemoryBaobabAppRegistry(),
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
                 mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -168,5 +171,11 @@ class BaobabDocTypeAuthoringServiceTest {
         BaobabBootstrapProperties properties = new BaobabBootstrapProperties();
         properties.setWorkspaceRoot(workspaceRoot.toString());
         return new BaobabWorkspaceLocator(properties);
+    }
+
+    private WorkspaceAppResourceLoader emptyAppResourceLoader(ObjectMapper objectMapper) throws Exception {
+        WorkspaceAppResourceLoader loader = mock(WorkspaceAppResourceLoader.class);
+        when(loader.findConfiguredAppModule(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Optional.empty());
+        return loader;
     }
 }

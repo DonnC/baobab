@@ -4,10 +4,10 @@ import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;
-import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
+import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,33 +22,37 @@ public class BaobabDocTypeAuthoringService {
 
     private final BaobabDocTypeAuthoringStore store;
     private final BResourceRegistry resourceRegistry;
-    private final BaobabAppRegistry appRegistry;
     private final BaobabExtractedSchemaMapper extractedSchemaMapper;
     private final BaobabAuthoringContractFactory contractFactory;
     private final BaobabGeneratorService generatorService;
+    private final WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+    private final WorkspaceAppResourceLoader appResourceLoader;
     private final Path runtimeSchemaWorkspace;
 
     public BaobabDocTypeAuthoringService(
             BaobabDocTypeAuthoringStore store,
             BResourceRegistry resourceRegistry,
-            BaobabAppRegistry appRegistry,
             BaobabExtractedSchemaMapper extractedSchemaMapper,
             BaobabAuthoringContractFactory contractFactory,
             BaobabGeneratorService generatorService,
+            WorkspaceBaobabDocumentBlueprintWriter blueprintWriter,
+            WorkspaceAppResourceLoader appResourceLoader,
             BaobabWorkspaceLocator workspaceLocator,
             @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String runtimeSchemaWorkspace) {
         this.store = store;
         this.resourceRegistry = resourceRegistry;
-        this.appRegistry = appRegistry;
         this.extractedSchemaMapper = extractedSchemaMapper;
         this.contractFactory = contractFactory;
         this.generatorService = generatorService;
+        this.blueprintWriter = blueprintWriter;
+        this.appResourceLoader = appResourceLoader;
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
     public BaobabDocTypeAuthoringRecord save(String documentType, BaobabDocTypeAuthoringRequest request) {
         BaobabDocTypeAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
+        blueprintWriter.writeBlueprint(definition, record);
         resourceRegistry.register(definition);
         syncRuntimeSchema(definition);
         scaffoldAppSources(definition);
@@ -96,7 +100,8 @@ public class BaobabDocTypeAuthoringService {
     }
 
     private void scaffoldAppSources(BResourceDefinition definition) {
-        appRegistry.find(definition.module())
+        appResourceLoader.findConfiguredAppModule(definition.module())
+                .map(WorkspaceAppResourceLoader.ConfiguredAppModule::manifest)
                 .ifPresentOrElse(
                         manifest -> generateSourceArtifacts(definition, manifest),
                         () -> log.warn(

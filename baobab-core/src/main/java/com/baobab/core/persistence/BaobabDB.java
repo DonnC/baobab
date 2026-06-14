@@ -873,10 +873,21 @@ public class BaobabDB {
     private Object readFieldValue(BaobabDocument resource, BFieldDefinition field) {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(resource);
         String propertyName = toCamelCase(field.fieldname());
+        Object value;
         if (wrapper.isReadableProperty(propertyName)) {
-            return wrapper.getPropertyValue(propertyName);
+            value = wrapper.getPropertyValue(propertyName);
+        } else {
+            value = resource.getData().get(field.fieldname());
         }
-        return resource.getData().get(field.fieldname());
+        if (value instanceof String textValue && textValue.isBlank() && field.fieldtype() != BFieldType.DATA
+                && field.fieldtype() != BFieldType.SELECT
+                && field.fieldtype() != BFieldType.TEXT) {
+            return null;
+        }
+        if (field.fieldtype() == BFieldType.LINK && value instanceof String textValue) {
+            return readUuid(textValue);
+        }
+        return value;
     }
 
     private void requireJdbcTemplate() {

@@ -1,0 +1,65 @@
+package com.baobab.server.authoring;
+
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.server.config.BaobabWorkspaceLocator;
+import com.baobab.server.config.WorkspaceAppResourceLoader;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+@Component
+public class WorkspaceBaobabDocumentBlueprintWriter {
+
+    private static final String RESOURCE_DIRECTORY = "src/main/resources/baobab";
+    private static final String AUTHORING_DIRECTORY = "authoring";
+    private static final String METADATA_DIRECTORY = "metadata";
+
+    private final ObjectMapper objectMapper;
+    private final BaobabWorkspaceLocator workspaceLocator;
+    private final WorkspaceAppResourceLoader appResourceLoader;
+
+    public WorkspaceBaobabDocumentBlueprintWriter(
+            ObjectMapper objectMapper,
+            BaobabWorkspaceLocator workspaceLocator,
+            WorkspaceAppResourceLoader appResourceLoader) {
+        this.objectMapper = objectMapper;
+        this.workspaceLocator = workspaceLocator;
+        this.appResourceLoader = appResourceLoader;
+    }
+
+    public void writeBlueprint(BResourceDefinition definition, BaobabDocTypeAuthoringRecord record) {
+        Path resourceRoot = resolveResourceRoot(definition);
+        Path metadataPath = resourceRoot.resolve(METADATA_DIRECTORY)
+                .resolve(definition.resourceName() + ".bresource.json");
+        Path authoringPath = resourceRoot.resolve(AUTHORING_DIRECTORY)
+                .resolve(record.documentType() + ".document.json");
+        try {
+            Files.createDirectories(metadataPath.getParent());
+            Files.createDirectories(authoringPath.getParent());
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(metadataPath.toFile(), definition);
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(authoringPath.toFile(), record.vantSchema());
+        } catch (IOException exception) {
+            throw new BaobabConfigurationException(
+                    "Failed to persist document blueprint for " + definition.resourceName(),
+                    exception);
+        }
+    }
+
+    private Path resolveResourceRoot(BResourceDefinition definition) {
+        if (definition.coreDocument()) {
+            return workspaceLocator.workspaceRoot()
+                    .resolve("baobab-core")
+                    .resolve(RESOURCE_DIRECTORY)
+                    .normalize();
+        }
+        return appResourceLoader.findConfiguredAppModule(definition.module())
+                .map(WorkspaceAppResourceLoader.ConfiguredAppModule::moduleDir)
+                .map(moduleDir -> moduleDir.resolve(RESOURCE_DIRECTORY).normalize())
+                .orElseThrow(() -> new BaobabConfigurationException(
+                        "No installed app module was found for document module " + definition.module()));
+    }
+}
