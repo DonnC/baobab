@@ -33,7 +33,7 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
 
     @Override
     public void onBeforeSave(HookContext context) {
-        log.info("Calling before-save on project: {}", context);
+        log.info("Project before-save {}", context);
         Project project = context.doc(Project.class);
         if (project == null) {
             return;
@@ -63,12 +63,12 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
             context.sharedState().put("project.activatedNow", true);
         }
 
-        log.info("Calling before-save [2] on project: {}", context);
+        log.info("Project before-save completed {}", context);
     }
 
     @Override
     public void onAfterSave(HookContext context) {
-        log.info("Calling after-save on project: {}", context);
+        log.info("Project after-save {}", context);
 
         Project project = context.doc(Project.class);
         if (project == null) {

@@ -25,7 +25,7 @@ public class ProjectHooks {
 
     @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC, order = 50)
     public void publishProjectActivity(Project project, HookContext context) {
-        log.info("Calling single hook after-save on project: {} | context: {}", project, context);
+        log.info("Project async hook observed save {}", context);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("status", project.getStatus());

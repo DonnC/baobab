@@ -2,6 +2,7 @@ package com.baobab.loan_manager.service;
 
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.hooks.HookContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.loan_manager.document.Loan;
 import lombok.extern.slf4j.Slf4j;
@@ -19,5 +20,12 @@ public class LoanService extends DocumentService<Loan> {
         super(baobabDB, resourceRegistry, Loan.class);
     }
 
-    // Add your custom methods here
+    public void recordExternalProjectMilestone(String projectName, String status, HookContext context) {
+        log.info(
+                "Loan app received cross-app project milestone projectName={} status={} tenant={} requestId={}",
+                projectName,
+                status,
+                context.tenantId(),
+                context.requestId());
+    }
 }

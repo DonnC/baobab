@@ -130,6 +130,33 @@ public final class HookContext {
         return sharedState;
     }
 
+    public String documentType() {
+        if (document == null) {
+            Object metadataType = metadata.get("documentType");
+            return metadataType == null ? null : metadataType.toString();
+        }
+        if (document.getResourceType() != null && !document.getResourceType().isBlank()) {
+            return document.getResourceType();
+        }
+        return document.getClass().getSimpleName();
+    }
+
+    public UUID documentId() {
+        return document == null ? null : document.getId();
+    }
+
+    public String documentName() {
+        return document == null ? null : document.getName();
+    }
+
+    public UUID oldDocumentId() {
+        return oldDocument == null ? null : oldDocument.getId();
+    }
+
+    public String oldDocumentName() {
+        return oldDocument == null ? null : oldDocument.getName();
+    }
+
     @SuppressWarnings("unchecked")
     public <T extends BaobabDocument> T doc(Class<T> type) {
         if (document == null) {
@@ -153,6 +180,14 @@ public final class HookContext {
         Object oldValue = readFieldValue(oldDocument, fieldName);
         Object newValue = readFieldValue(document, fieldName);
         return !Objects.equals(oldValue, newValue);
+    }
+
+    public <T> T value(String fieldName, Class<T> targetType) {
+        return castValue(readFieldValue(document, fieldName), targetType);
+    }
+
+    public <T> T oldValue(String fieldName, Class<T> targetType) {
+        return castValue(readFieldValue(oldDocument, fieldName), targetType);
     }
 
     private Object readFieldValue(BaobabDocument source, String fieldName) {
@@ -191,5 +226,32 @@ public final class HookContext {
             }
         }
         return builder.toString();
+    }
+
+    private <T> T castValue(Object value, Class<T> targetType) {
+        if (value == null || targetType == null) {
+            return null;
+        }
+        if (!targetType.isInstance(value)) {
+            return null;
+        }
+        return targetType.cast(value);
+    }
+
+    @Override
+    public String toString() {
+        return "HookContext{"
+                + "event=" + event
+                + ", requestId='" + requestId + '\''
+                + ", tenantId='" + tenantId + '\''
+                + ", userId='" + userId + '\''
+                + ", systemMode=" + systemMode
+                + ", documentType='" + documentType() + '\''
+                + ", documentName='" + documentName() + '\''
+                + ", documentId=" + documentId()
+                + ", oldDocumentName='" + oldDocumentName() + '\''
+                + ", oldDocumentId=" + oldDocumentId()
+                + ", sharedKeys=" + sharedState.keySet()
+                + '}';
     }
 }

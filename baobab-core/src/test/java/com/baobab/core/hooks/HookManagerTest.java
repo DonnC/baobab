@@ -30,10 +30,12 @@ class HookManagerTest {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         HookManager hookManager = new HookManager();
         SampleDocument current = new SampleDocument();
+        current.setName("TASK-0002");
         current.setTitle("Updated");
         current.getData().put("notes", "new notes");
 
         SampleDocument previous = new SampleDocument();
+        previous.setName("TASK-0001");
         previous.setTitle("Draft");
         previous.getData().put("notes", "old notes");
 
@@ -65,6 +67,34 @@ class HookManagerTest {
         assertThat(notesChanged.get()).isTrue();
         assertThat(context.sharedState()).containsEntry("validated", true);
         assertThat(current.getData()).containsEntry("hookTouched", true);
+    }
+
+    @Test
+    void shouldRenderLogFriendlyHookContextSummary() {
+        SampleDocument current = new SampleDocument();
+        current.setResourceType("Task");
+        current.setName("TASK-0002");
+        current.setTitle("Updated");
+
+        SampleDocument previous = new SampleDocument();
+        previous.setName("TASK-0001");
+        previous.setTitle("Draft");
+
+        HookContext context = HookContext.fromTenantContext(
+                current,
+                previous,
+                HookEvent.AFTER_SAVE,
+                Map.of("documentType", "Task"));
+        context.sharedState().put("validated", true);
+
+        assertThat(context.value("title", String.class)).isEqualTo("Updated");
+        assertThat(context.oldValue("title", String.class)).isEqualTo("Draft");
+        assertThat(context.toString())
+                .contains("event=AFTER_SAVE")
+                .contains("documentType='Task'")
+                .contains("documentName='TASK-0002'")
+                .contains("oldDocumentName='TASK-0001'")
+                .contains("sharedKeys=[validated]");
     }
 
     @Test

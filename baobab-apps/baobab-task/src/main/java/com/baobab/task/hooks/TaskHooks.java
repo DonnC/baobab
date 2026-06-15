@@ -20,7 +20,7 @@ public class TaskHooks {
 
     @BaobabHook(resource = "Task", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
     public void notifyAssigneeWhenAssignmentChanges(Task task, HookContext context) {
-        log.info("Calling single hook after-save on task: {} | context: {}", task, context);
+        log.info("Task async hook observed save {}", context);
         if (!context.hasChanged("assigned_to") || task.getAssignedTo() == null) {
             return;
         }
