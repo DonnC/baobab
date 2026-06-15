@@ -50,6 +50,7 @@ public class BaobabDB {
     private final BaobabListQueryPlanner listQueryPlanner;
     private final BResourceRegistry resourceRegistry;
     private final BaobabMetrics metrics;
+    private final BaobabSqlDialect sqlDialect;
 
     public BaobabDB(ObjectMapper objectMapper, BaobabListQueryPlanner listQueryPlanner) {
         this(null, objectMapper, listQueryPlanner, null, null);
@@ -82,6 +83,7 @@ public class BaobabDB {
         this.listQueryPlanner = listQueryPlanner;
         this.resourceRegistry = resourceRegistry;
         this.metrics = metrics;
+        this.sqlDialect = listQueryPlanner == null ? BaobabSqlDialect.POSTGRESQL : listQueryPlanner.sqlDialect();
     }
 
     public PreparedInsertStatement prepareInsert(BResourceDefinition definition, BaobabDocument resource) {
@@ -387,7 +389,13 @@ public class BaobabDB {
         Objects.requireNonNull(mode, "mode must not be null");
 
         String tenantId = mode == RawSqlMode.TENANT_SCOPED ? currentTenantId(definition) : null;
-        ListQueryPlan plan = planList(definition, filters, limit, offset, tenantId);
+        ListQueryPlan plan = listQueryPlanner.planListQuery(
+                definition,
+                filters,
+                limit,
+                offset,
+                tenantId,
+                mode == RawSqlMode.TENANT_SCOPED);
         return jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> mapRawRow(resultSet), plan.parameters().toArray());
     }
 
@@ -404,7 +412,7 @@ public class BaobabDB {
         BFieldDefinition field = resolveField(definition, fieldname);
         StringBuilder sql = new StringBuilder("SELECT ");
         if (isJsonbBackedField(field)) {
-            sql.append("additional_data ->> '").append(field.fieldname()).append("'");
+            sql.append(sqlDialect.jsonTextExpression(null, field.fieldname()));
         } else {
             sql.append(field.fieldname());
         }
@@ -973,7 +981,7 @@ public class BaobabDB {
         for (FilterCriterion filter : filters) {
             BFieldDefinition field = resolveField(definition, filter.field());
             if (isJsonbBackedField(field)) {
-                where.append(" AND additional_data ->> '").append(field.fieldname()).append("' ")
+                where.append(" AND ").append(sqlDialect.jsonTextExpression(null, field.fieldname())).append(" ")
                         .append(filter.operator().sqlSymbol()).append(" ?");
             } else {
                 where.append(" AND ").append(field.fieldname()).append(" ").append(filter.operator().sqlSymbol())

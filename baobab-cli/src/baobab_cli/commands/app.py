@@ -1,9 +1,11 @@
+from pathlib import Path
+
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from baobab_cli.services.app_manifest import discover_apps
-from baobab_cli.services.app_install import install_app_from_path, uninstall_app
+from baobab_cli.services.app_install import install_app_from_path, package_app, uninstall_app
 from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
 from baobab_cli.commands.backup import build_database_config
 from baobab_cli.services.backup_service import backup_snapshot
@@ -84,6 +86,18 @@ def install_app(source: str) -> None:
         f"App: {installed.app_id}\n"
         f"Artifact: {installed.artifact_id}\n"
         f"Location: {installed.module_dir}"
+    )
+
+
+@app.command("package")
+def package_app_command(name: str, output: str | None = None) -> None:
+    workspace = resolve_workspace()
+    packaged = package_app(workspace, name, Path(output).expanduser() if output else None)
+    console.print(
+        "[green]Packaged app[/green]\n"
+        f"App: {packaged.app_id}\n"
+        f"Artifact: {packaged.artifact_id}\n"
+        f"Archive: {packaged.output_file}"
     )
 
 

@@ -1,5 +1,5 @@
 {
-    "resource_name": "Role Permission",
+    "resource_name": "RolePermission",
     "resource_label": "Role Permission",
     "module": "core",
     "table_name": "tabRolePermission",
@@ -14,7 +14,8 @@
             "storage": "physical",
             "required": true,
             "indexed": true,
-            "in_list_view": true
+            "in_list_view": true,
+            "options": "Role"
         },
         {
             "field_id": "role-permission-doctype",

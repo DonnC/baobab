@@ -4,12 +4,14 @@ import com.baobab.core.exception.BaobabPersistenceException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import liquibase.Liquibase;
+import liquibase.Scope;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.DirectoryResourceAccessor;
+import liquibase.ui.LoggerUIService;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
@@ -21,7 +23,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
 
 @Service
 @RequiredArgsConstructor
@@ -31,7 +35,6 @@ public class BaobabMigrationService {
     private final DataSource dataSource;
 
     public void executeMigration(String changelogPath) {
-        log.info("Executing live migration: {}", changelogPath);
         File changelogFile = new File(changelogPath);
         try (Connection connection = dataSource.getConnection()) {
             Database database = DatabaseFactory.getInstance()
@@ -41,10 +44,14 @@ public class BaobabMigrationService {
             Liquibase liquibase = new Liquibase(changelogFile.getName(),
                     new DirectoryResourceAccessor(changelogFile.getParentFile()), database);
 
-            liquibase.update(new Contexts(), new LabelExpression());
-            log.info("Migration successful for {}", changelogPath);
+            LoggerUIService uiService = new LoggerUIService();
+            uiService.setStandardLogLevel(Level.FINE);
+            uiService.setErrorLogLevel(Level.WARNING);
+            Scope.child(
+                    Map.of(Scope.Attr.ui.name(), uiService),
+                    () -> liquibase.update(new Contexts(), new LabelExpression()));
         } catch (Exception e) {
-            log.error("Migration failed for {}: {}", changelogPath, e.getMessage());
+            log.error("Migration failed for {}: {}", changelogFile.getName(), e.getMessage());
             throw new BaobabPersistenceException("Live migration failed for " + changelogPath, e);
         }
     }

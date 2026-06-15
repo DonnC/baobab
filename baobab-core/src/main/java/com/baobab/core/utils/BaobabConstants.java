@@ -44,8 +44,10 @@ public final class BaobabConstants {
         public static final String WORKFLOW_ACTION = "WorkflowAction";
         public static final String BACKGROUND_JOB = "BackgroundJob";
         public static final String CLIENT_SCRIPT = "ClientScript";
-        public static final String INSTALLED_APP = "Installed App";
-        public static final String INSTALLED_APP_EVENT = "Installed App Event";
+        public static final String INSTALLED_APP = "InstalledApp";
+        public static final String INSTALLED_APP_EVENT = "InstalledAppEvent";
+        public static final String ROLE = "Role";
+        public static final String ROLE_PERMISSION = "RolePermission";
 
         private Resources() {
         }

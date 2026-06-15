@@ -1,5 +1,5 @@
 {
-  "resource_name": "Installed App",
+  "resource_name": "InstalledApp",
   "resource_label": "Installed App",
   "module": "core",
   "table_name": "tabInstalledApp",

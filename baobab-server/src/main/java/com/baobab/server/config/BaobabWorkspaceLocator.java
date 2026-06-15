@@ -83,9 +83,18 @@ public class BaobabWorkspaceLocator {
     }
 
     private boolean isWorkspaceRoot(Path candidate) {
+        return isSourceWorkspaceRoot(candidate) || isRuntimeWorkspaceRoot(candidate);
+    }
+
+    private boolean isSourceWorkspaceRoot(Path candidate) {
         return Files.isDirectory(candidate.resolve(properties.getAppsDirectory()))
                 && Files.isDirectory(candidate.resolve("baobab-core"))
                 && Files.isDirectory(candidate.resolve("baobab-server"));
+    }
+
+    private boolean isRuntimeWorkspaceRoot(Path candidate) {
+        return Files.isDirectory(candidate.resolve(properties.getAppsDirectory()))
+                && Files.isDirectory(candidate.resolve(".baobab"));
     }
 
     private void ensureWorkspace(Path candidate) {

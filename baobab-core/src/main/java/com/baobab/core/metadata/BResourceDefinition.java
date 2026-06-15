@@ -17,6 +17,8 @@ public record BResourceDefinition(
         @JsonProperty("tenant_scoped") boolean tenantScoped,
         @JsonProperty("autoname") String autoname,
         @JsonProperty("track_changes") boolean trackChanges,
+        @JsonProperty("virtual_document") boolean virtualDocument,
+        @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("fields") List<BFieldDefinition> fields) {
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
@@ -24,6 +26,7 @@ public record BResourceDefinition(
         module = requireText(module, "module");
         tableName = requireText(tableName, "table_name");
         autoname = autoname == null ? null : autoname.trim();
+        persistenceAdapter = persistenceAdapter == null || persistenceAdapter.isBlank() ? null : persistenceAdapter.trim();
         fields = List.copyOf(Objects.requireNonNull(fields, "fields must not be null"));
 
         Map<String, Long> duplicates = fields.stream()
@@ -43,7 +46,19 @@ public record BResourceDefinition(
             boolean tenantScoped,
             String autoname,
             List<BFieldDefinition> fields) {
-        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, false, fields);
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, false, false, null, fields);
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, false, null, fields);
     }
 
     public List<BFieldDefinition> physicalFields() {

@@ -1,5 +1,5 @@
 {
-  "resource_name": "Installed App Event",
+  "resource_name": "InstalledAppEvent",
   "resource_label": "Installed App Event",
   "module": "core",
   "table_name": "tabInstalledAppEvent",

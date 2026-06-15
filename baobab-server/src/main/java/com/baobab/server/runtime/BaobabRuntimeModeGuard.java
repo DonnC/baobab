@@ -24,4 +24,15 @@ public class BaobabRuntimeModeGuard {
                     "Document authoring changes are only allowed when Baobab runs in builder mode.");
         }
     }
+
+    public boolean allowsCoreDocumentAuthoring() {
+        return properties.isAllowCoreDocumentAuthoring();
+    }
+
+    public void requireCoreDocumentAuthoringAllowed() {
+        if (!allowsCoreDocumentAuthoring()) {
+            throw new BaobabPermissionDeniedException(
+                    "Core document authoring is locked. Enable baobab.runtime.allow-core-document-authoring=true when contributing to Baobab from source.");
+        }
+    }
 }

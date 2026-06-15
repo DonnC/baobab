@@ -19,19 +19,11 @@ public abstract class _Tasker extends BaobabDocument {
     private Boolean isDone;
 
     public String getDetails() {
-        Object val = this.getData().get("details");
-        if(val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("details", String.class);
     }
 
     public void setDetails(String details) {
-        if(details == null) {
-            this.getData().remove("details");
-            return;
-        }
-        this.getData().put("details", details);
+        putDataValue("details", details);
     }
 
 }

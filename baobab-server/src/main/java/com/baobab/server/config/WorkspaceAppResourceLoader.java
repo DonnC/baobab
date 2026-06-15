@@ -21,8 +21,11 @@ public class WorkspaceAppResourceLoader {
 
     private static final String APP_MANIFEST_FILE = "baobab-app.json";
     private static final String METADATA_DIRECTORY = "src/main/resources/baobab/metadata";
+    private static final String DEPLOYED_METADATA_DIRECTORY = "baobab/metadata";
     private static final String AUTHORING_DIRECTORY = "src/main/resources/baobab/authoring";
+    private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
+    private static final String DEPLOYED_CHANGELOG_DIRECTORY = "db/changelog/updates";
 
     private final BaobabWorkspaceLocator workspaceLocator;
     private final ObjectMapper objectMapper;
@@ -57,7 +60,7 @@ public class WorkspaceAppResourceLoader {
 
     public List<BResourceDefinition> loadInstalledAppMetadata() {
         return installedAppModules().stream()
-                .flatMap(module -> resourceFiles(module.moduleDir().resolve(METADATA_DIRECTORY), ".bresource.json").stream())
+                .flatMap(module -> resourceFiles(metadataDirectory(module.moduleDir()), ".bresource.json").stream())
                 .map(this::readDefinition)
                 .sorted(Comparator.comparing(BResourceDefinition::resourceName))
                 .toList();
@@ -65,7 +68,7 @@ public class WorkspaceAppResourceLoader {
 
     public List<JsonNode> loadInstalledAppAuthoringSchemas() {
         return installedAppModules().stream()
-                .flatMap(module -> resourceFiles(module.moduleDir().resolve(AUTHORING_DIRECTORY), ".document.json").stream())
+                .flatMap(module -> resourceFiles(authoringDirectory(module.moduleDir()), ".document.json").stream())
                 .map(this::readJson)
                 .sorted(Comparator.comparing(schema -> schema.path("name").asText("")))
                 .toList();
@@ -115,7 +118,11 @@ public class WorkspaceAppResourceLoader {
     }
 
     private Path manifestPath(Path moduleDir) {
-        return moduleDir.resolve("src/main/resources").resolve(APP_MANIFEST_FILE);
+        Path sourceManifest = moduleDir.resolve("src/main/resources").resolve(APP_MANIFEST_FILE);
+        if (Files.isRegularFile(sourceManifest)) {
+            return sourceManifest;
+        }
+        return moduleDir.resolve(APP_MANIFEST_FILE);
     }
 
     private List<Path> resourceFiles(Path directory, String suffix) {
@@ -170,7 +177,32 @@ public class WorkspaceAppResourceLoader {
                 entry,
                 manifest,
                 moduleDir,
-                resourceFiles(moduleDir.resolve(CHANGELOG_DIRECTORY), ".xml"));
+                resourceFiles(changelogDirectory(moduleDir), ".xml"));
+    }
+
+    private Path metadataDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(METADATA_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_METADATA_DIRECTORY));
+    }
+
+    private Path authoringDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(AUTHORING_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_AUTHORING_DIRECTORY));
+    }
+
+    private Path changelogDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(CHANGELOG_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_CHANGELOG_DIRECTORY));
+    }
+
+    private Path firstExistingDirectory(Path primary, Path fallback) {
+        if (Files.isDirectory(primary)) {
+            return primary;
+        }
+        return fallback;
     }
 
     public record ConfiguredAppModule(

@@ -1,7 +1,11 @@
 package com.baobab.server.authoring;
 
 import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
@@ -9,6 +13,7 @@ import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.server.config.BaobabBootstrapProperties;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +45,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(BaobabGeneratorService.class),
                 mock(WorkspaceBaobabDocumentBlueprintWriter.class),
                 emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -54,6 +61,8 @@ class BaobabDocTypeAuthoringServiceTest {
                                 true,
                                 "INSP-{#####}",
                                 true,
+                                false,
+                                null,
                                 false,
                                 List.of(
                                         new BaobabExtractedFieldContract("url", "url", "Url", "Url", false,
@@ -87,6 +96,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(BaobabGeneratorService.class),
                 mock(WorkspaceBaobabDocumentBlueprintWriter.class),
                 emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -162,6 +172,50 @@ class BaobabDocTypeAuthoringServiceTest {
                         "checklist_json:JSONTable");
     }
 
+    @Test
+    void shouldBlockDeskAuthoringForCoreDocuments() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        registry.register(new BResourceDefinition(
+                "User",
+                "User",
+                "core",
+                "tabUser",
+                true,
+                "field:email",
+                false,
+                List.of(new BFieldDefinition(
+                        "user-email",
+                        "email",
+                        "Email",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true))));
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(false),
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        assertThatThrownBy(() -> service.save(
+                "User",
+                new BaobabDocTypeAuthoringRequest(
+                        objectMapper.valueToTree(Map.of("name", "User", "module", "core", "sections", List.of())),
+                        null,
+                        null)))
+                .isInstanceOf(BaobabPermissionDeniedException.class)
+                .hasMessageContaining("Core document authoring is locked");
+    }
+
     private BaobabWorkspaceLocator workspaceLocator() throws Exception {
         Path workspaceRoot = tempDir.resolve("workspace");
         Files.createDirectories(workspaceRoot.resolve("baobab-apps"));
@@ -177,5 +231,12 @@ class BaobabDocTypeAuthoringServiceTest {
         WorkspaceAppResourceLoader loader = mock(WorkspaceAppResourceLoader.class);
         when(loader.findConfiguredAppModule(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Optional.empty());
         return loader;
+    }
+
+    private BaobabRuntimeModeGuard runtimeModeGuard(boolean allowCoreDocumentAuthoring) {
+        var properties = new com.baobab.server.config.BaobabRuntimeProperties();
+        properties.setMode("builder");
+        properties.setAllowCoreDocumentAuthoring(allowCoreDocumentAuthoring);
+        return new BaobabRuntimeModeGuard(properties);
     }
 }

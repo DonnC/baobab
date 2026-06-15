@@ -26,19 +26,11 @@ public abstract class _Timesheet extends BaobabDocument {
     private java.math.BigDecimal hours;
 
     public String getNotes() {
-        Object val = this.getData().get("notes");
-        if(val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("notes", String.class);
     }
 
     public void setNotes(String notes) {
-        if(notes == null) {
-            this.getData().remove("notes");
-            return;
-        }
-        this.getData().put("notes", notes);
+        putDataValue("notes", notes);
     }
 
 }

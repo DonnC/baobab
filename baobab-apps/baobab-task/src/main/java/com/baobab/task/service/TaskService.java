@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class TaskService extends DocumentService<Task> {
@@ -26,6 +27,7 @@ public class TaskService extends DocumentService<Task> {
     }
 
     public Task createPrimaryTask(Project project, String actor) {
+        UUID assignedUserId = parseUuid(actor).orElse(null);
         Task task = new Task();
         task.setSubject(project.getProjectName() + " kickoff and delivery plan");
         task.setProject(project.getId());
@@ -33,17 +35,17 @@ public class TaskService extends DocumentService<Task> {
         task.setStatus("Open");
         task.setPriority("High");
         task.setDescription("Coordinate kickoff, milestones, and execution for " + project.getProjectName() + ".");
-        task.setAssignedTo(actor);
+        task.setAssignedTo(assignedUserId);
         SubTaskItem kickoffAgenda = new SubTaskItem();
         kickoffAgenda.setTitle("Confirm kickoff agenda");
-        kickoffAgenda.setAssignedTo(actor);
+        kickoffAgenda.setAssignedTo(assignedUserId);
         kickoffAgenda.setStatus("Todo");
         kickoffAgenda.setNotes("Share agenda with stakeholders before kickoff.");
         task.getSubTaskItems().add(kickoffAgenda);
 
         SubTaskItem milestoneBreakdown = new SubTaskItem();
         milestoneBreakdown.setTitle("Break work into deliverable milestones");
-        milestoneBreakdown.setAssignedTo(actor);
+        milestoneBreakdown.setAssignedTo(assignedUserId);
         milestoneBreakdown.setStatus("Todo");
         task.getSubTaskItems().add(milestoneBreakdown);
 
@@ -74,5 +76,16 @@ public class TaskService extends DocumentService<Task> {
 
     public Optional<Task> getTaskWorkspace(String key) {
         return getDocument("Task", key);
+    }
+
+    private Optional<UUID> parseUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(value));
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
+        }
     }
 }

@@ -2,6 +2,8 @@ package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.hooks.HookManager;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
@@ -9,10 +11,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +28,12 @@ class BaobabDocumentCrudIntegrationTest {
 
     @Autowired
     private DocumentService<BaobabDocument> documentService;
+
+    @Autowired
+    private HookManager hookManager;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @AfterEach
     void tearDown() {
@@ -71,5 +81,39 @@ class BaobabDocumentCrudIntegrationTest {
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getName()).isNotBlank();
         assertThat(saved.getData()).containsEntry("subject", "Desk-created task");
+    }
+
+    @Test
+    void shouldResolveManagedLinkByDocumentName() {
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "tester", Set.of(), false));
+
+        GenericDocument project = new GenericDocument();
+        project.setResourceType("Project");
+        documentService.hydrateDocument("Project", project, Map.of(
+                "project_name", "Project 2",
+                "status", "Draft"));
+        BaobabDocument savedProject = documentService.insert("Project", project);
+
+        GenericDocument task = new GenericDocument();
+        task.setResourceType("Task");
+        documentService.hydrateDocument("Task", task, Map.of(
+                "subject", "Task linked by name",
+                "status", "Open",
+                "priority", "Low",
+                "project", savedProject.getName()));
+
+        BaobabDocument savedTask = documentService.insert("Task", task);
+
+        assertThat(savedTask.getData().get("project")).isEqualTo(savedProject.getId());
+        assertThat(savedTask.getData().get("project")).isInstanceOf(UUID.class);
+    }
+
+    @Test
+    void shouldRegisterInstalledAppHooksIntoRuntime() {
+        assertThat(applicationContext.containsBean("taskDocumentListener")).isTrue();
+        assertThat(applicationContext.containsBean("projectDocumentListener")).isTrue();
+        assertThat(applicationContext.containsBean("taskHooks")).isTrue();
+        assertThat(hookManager.hasSyncHooks("Task", HookEvent.BEFORE_VALIDATE, HookEvent.BEFORE_SAVE)).isTrue();
+        assertThat(hookManager.hasSyncHooks("Project", HookEvent.BEFORE_SAVE)).isTrue();
     }
 }

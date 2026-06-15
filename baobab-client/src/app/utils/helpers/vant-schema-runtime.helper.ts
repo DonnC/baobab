@@ -1,9 +1,9 @@
 import { DocumentDefinition, DocumentField } from 'vant-flow';
 
 const DEFAULT_LINK_MAPPING = {
-  id: 'name',
-  title: 'name',
-  description: 'status'
+  id: 'id',
+  title: 'title',
+  description: 'description'
 };
 
 const cloneField = (field: DocumentField): DocumentField => {
@@ -43,7 +43,18 @@ export const applyBaobabRuntimeHints = (schema: DocumentDefinition): DocumentDef
 export const updateSchemaDocumentMetadata = (
   schema: DocumentDefinition,
   patch: Partial<Record<'autoname' | 'track_changes', unknown>>
-): DocumentDefinition => ({
-  ...structuredClone(schema),
-  ...patch
-});
+): DocumentDefinition => {
+  const cloned = structuredClone(schema) as DocumentDefinition & {
+    metadata?: Record<string, unknown>;
+  };
+
+  cloned.metadata = {
+    ...(cloned.metadata ?? {}),
+    ...patch
+  };
+
+  return {
+    ...cloned,
+    ...patch
+  };
+};

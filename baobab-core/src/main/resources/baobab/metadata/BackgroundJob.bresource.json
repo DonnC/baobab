@@ -11,10 +11,10 @@
       "fieldname": "status",
       "label": "Status",
       "fieldtype": "select",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": true,
       "default_value": "Queued",
-      "indexed": false,
+      "indexed": true,
       "in_list_view": true
     },
     {
@@ -22,9 +22,9 @@
       "fieldname": "job_class",
       "label": "Job Class",
       "fieldtype": "data",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": true,
-      "indexed": false,
+      "indexed": true,
       "in_list_view": false
     },
     {
@@ -32,9 +32,9 @@
       "fieldname": "method_name",
       "label": "Method Name",
       "fieldtype": "data",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": true,
-      "indexed": false,
+      "indexed": true,
       "in_list_view": false
     },
     {
@@ -42,7 +42,7 @@
       "fieldname": "arguments_json",
       "label": "Arguments JSON",
       "fieldtype": "text",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": false,
       "indexed": false,
       "in_list_view": false
@@ -52,10 +52,10 @@
       "fieldname": "progress",
       "label": "Progress",
       "fieldtype": "int",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": false,
       "default_value": 0,
-      "indexed": false,
+      "indexed": true,
       "in_list_view": true
     },
     {
@@ -63,7 +63,7 @@
       "fieldname": "error_log",
       "label": "Error Log",
       "fieldtype": "text",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": false,
       "indexed": false,
       "in_list_view": false

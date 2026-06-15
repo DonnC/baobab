@@ -45,6 +45,8 @@ export interface BaobabResourceDefinition {
   tenant_scoped: boolean;
   autoname: string | null;
   track_changes: boolean;
+  virtual_document?: boolean;
+  persistence_adapter?: string | null;
   fields: BaobabFieldDefinition[];
 }
 
@@ -70,6 +72,8 @@ export interface BaobabExtractedSchemaContract {
   tenant_scoped: boolean;
   autoname: string | null;
   track_changes: boolean;
+  virtual_document: boolean;
+  persistence_adapter: string | null;
   is_child_doctype: boolean;
   fields: BaobabExtractedFieldContract[];
 }

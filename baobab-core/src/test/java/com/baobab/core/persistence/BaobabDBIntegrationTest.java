@@ -200,6 +200,24 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
+    void shouldAllowPrivilegedRawListForTenantScopedResourcesWithoutActiveTenantContext() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
+
+        List<Map<String, Object>> rows = baobabDB.getRawList(
+                salesInvoiceDefinition,
+                List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Draft")),
+                20,
+                0,
+                RawSqlMode.PRIVILEGED);
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows)
+                .extracting(row -> row.get("tenant_id"))
+                .containsExactlyInAnyOrder("tenant-alpha", "tenant-beta");
+    }
+
+    @Test
     void shouldFailClosedWhenTenantScopedRawSqlCannotBeSafelyScoped() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
 

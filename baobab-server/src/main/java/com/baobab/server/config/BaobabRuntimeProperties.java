@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class BaobabRuntimeProperties {
 
     private String mode = BaobabRuntimeMode.BUILDER.wireValue();
+    private boolean allowCoreDocumentAuthoring = false;
 
     public String getMode() {
         return mode;
@@ -14,6 +15,14 @@ public class BaobabRuntimeProperties {
 
     public void setMode(String mode) {
         this.mode = mode;
+    }
+
+    public boolean isAllowCoreDocumentAuthoring() {
+        return allowCoreDocumentAuthoring;
+    }
+
+    public void setAllowCoreDocumentAuthoring(boolean allowCoreDocumentAuthoring) {
+        this.allowCoreDocumentAuthoring = allowCoreDocumentAuthoring;
     }
 
     public BaobabRuntimeMode resolvedMode() {

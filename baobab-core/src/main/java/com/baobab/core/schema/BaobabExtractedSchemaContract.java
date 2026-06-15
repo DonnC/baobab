@@ -12,6 +12,8 @@ public record BaobabExtractedSchemaContract(
         @JsonProperty("tenant_scoped") boolean tenantScoped,
         @JsonProperty("autoname") String autoname,
         @JsonProperty("track_changes") boolean trackChanges,
+        @JsonProperty("virtual_document") boolean virtualDocument,
+        @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("is_child_doctype") boolean isChildDoctype,
         @JsonProperty("fields") List<BaobabExtractedFieldContract> fields) {
 }

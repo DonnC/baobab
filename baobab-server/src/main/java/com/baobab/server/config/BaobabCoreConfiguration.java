@@ -19,6 +19,7 @@ import com.baobab.core.naming.NamingService;
 import com.baobab.core.naming.SequenceValueStore;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
 import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
@@ -50,6 +51,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
 import java.time.Clock;
 import java.util.List;
 
@@ -84,8 +86,10 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabListQueryPlanner baobabListQueryPlanner() {
-        return new BaobabListQueryPlanner();
+    public BaobabListQueryPlanner baobabListQueryPlanner(
+            BResourceRegistry resourceRegistry,
+            ObjectProvider<DataSource> dataSourceProvider) {
+        return new BaobabListQueryPlanner(resourceRegistry, resolveSqlDialect(dataSourceProvider.getIfAvailable()));
     }
 
     @Bean
@@ -253,5 +257,16 @@ public class BaobabCoreConfiguration {
             BaobabMigrationService migrationService,
             BResourceRegistry resourceRegistry) {
         return new BaobabGeneratorService(freemarkerConfig, migrationService, resourceRegistry);
+    }
+
+    private BaobabSqlDialect resolveSqlDialect(DataSource dataSource) {
+        if (dataSource == null) {
+            return BaobabSqlDialect.POSTGRESQL;
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            return BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName());
+        } catch (Exception exception) {
+            return BaobabSqlDialect.POSTGRESQL;
+        }
     }
 }

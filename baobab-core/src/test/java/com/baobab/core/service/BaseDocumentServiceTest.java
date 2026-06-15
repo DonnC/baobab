@@ -151,7 +151,7 @@ class GenericDocumentServiceTest {
         void shouldPopulateGlobalSystemFieldsForNonTenantDocuments() throws Exception {
                 BResourceRegistry registry = new InMemoryBResourceRegistry();
                 BResourceDefinition definition = new BResourceDefinition(
-                                "Installed App",
+                                "InstalledApp",
                                 "Installed App",
                                 "core",
                                 "tabInstalledApp",
@@ -176,7 +176,7 @@ class GenericDocumentServiceTest {
                 service.objectMapper = new ObjectMapper().findAndRegisterModules();
 
                 GenericDocument document = new GenericDocument();
-                document.setResourceType("Installed App");
+                document.setResourceType("InstalledApp");
                 document.getData().put("app_id", "baobab-task");
 
                 Method prepareForSave = DocumentService.class.getDeclaredMethod(

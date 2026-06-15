@@ -1,0 +1,109 @@
+{
+  "name": "InstalledAppEvent",
+  "module": "core",
+  "description": "Installed App Event",
+  "version": "1",
+  "is_child_doctype": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "tenant_scoped": false,
+    "track_changes": false,
+    "table_name": "tabInstalledAppEvent",
+    "autoname": "field:event_key"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "Generated from Baobab metadata.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "installed-app-event-key",
+              "fieldname": "event_key",
+              "fieldtype": "Data",
+              "label": "Event Key",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-event-artifact-id",
+              "fieldname": "artifact_id",
+              "fieldtype": "Data",
+              "label": "Artifact ID",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-event-source",
+              "fieldname": "source",
+              "fieldtype": "Data",
+              "label": "Source",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-event-previous-state",
+              "fieldname": "previous_state",
+              "fieldtype": "Text",
+              "label": "Previous State",
+              "virtual": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "installed-app-event-app-id",
+              "fieldname": "app_id",
+              "fieldtype": "Data",
+              "label": "App ID",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-event-type",
+              "fieldname": "event_type",
+              "fieldtype": "Select",
+              "label": "Event Type",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "INSTALLED\nUPDATED\nENABLED\nDISABLED\nUNINSTALLED\nREORDERED"
+            },
+            {
+              "id": "installed-app-event-current-state",
+              "fieldname": "current_state",
+              "fieldtype": "Text",
+              "label": "Current State",
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

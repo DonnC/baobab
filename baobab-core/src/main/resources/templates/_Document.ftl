@@ -39,41 +39,23 @@ public abstract class _${className} extends ${documentBaseClass} {
 <#list fields as field>
     <#if field.dynamicAccessor>
     public ${field.javaType} get${field.accessorName}() {
-        Object val = this.getData().get("${field.fieldName}");
-        if (val == null) {
-            return null;
-        }
         <#if field.javaType == 'java.math.BigDecimal'>
-        if (val instanceof BigDecimal decimal) return decimal;
-        if (val instanceof Integer integer) return BigDecimal.valueOf(integer.longValue());
-        if (val instanceof Long longValue) return BigDecimal.valueOf(longValue);
-        if (val instanceof Double doubleValue) return BigDecimal.valueOf(doubleValue);
-        if (val instanceof Float floatValue) return BigDecimal.valueOf(floatValue.doubleValue());
-        return new BigDecimal(val.toString());
+        return readBigDecimalDataValue("${field.fieldName}");
         <#elseif field.javaType == 'Integer'>
-        if (val instanceof Integer integer) return integer;
-        if (val instanceof Number number) return number.intValue();
-        return Integer.parseInt(val.toString());
+        return readDataValue("${field.fieldName}", Integer.class);
         <#elseif field.javaType == 'Boolean'>
-        if (val instanceof Boolean booleanValue) return booleanValue;
-        return Boolean.parseBoolean(val.toString());
+        return readDataValue("${field.fieldName}", Boolean.class);
         <#elseif field.javaType == 'java.time.LocalDate'>
-        if (val instanceof LocalDate localDate) return localDate;
-        return LocalDate.parse(val.toString());
+        return readLocalDateDataValue("${field.fieldName}");
         <#elseif field.javaType == 'java.time.LocalDateTime'>
-        if (val instanceof LocalDateTime localDateTime) return localDateTime;
-        return LocalDateTime.parse(val.toString());
+        return readLocalDateTimeDataValue("${field.fieldName}");
         <#else>
-        return (${field.javaType}) val;
+        return readDataValue("${field.fieldName}", ${field.javaType}.class);
         </#if>
     }
 
     public void set${field.accessorName}(${field.javaType} ${field.propertyName}) {
-        if (${field.propertyName} == null) {
-            this.getData().remove("${field.fieldName}");
-            return;
-        }
-        this.getData().put("${field.fieldName}", ${field.propertyName});
+        putDataValue("${field.fieldName}", ${field.propertyName});
     }
     </#if>
 </#list>

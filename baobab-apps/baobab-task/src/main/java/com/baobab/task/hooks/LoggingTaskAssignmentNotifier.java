@@ -21,17 +21,19 @@ public class LoggingTaskAssignmentNotifier implements TaskAssignmentNotifier {
 
     @Override
     public void notifyAssignment(Task task, String actor) {
+        String assignedUserId = task.getAssignedTo() == null ? null : task.getAssignedTo().toString();
         log.info(
                 "Task {} was assigned to {} by {}",
                 task.getName(),
-                task.getAssignedTo(),
+                assignedUserId,
                 actor);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("task", task.getName());
         payload.put("project", task.getProject());
         payload.put("actor", actor);
+        payload.put("assigned_to", assignedUserId);
         realtimeService.publish(RealtimeDispatchRequest.builder()
-                .userId(task.getAssignedTo())
+                .userId(assignedUserId)
                 .category("notification")
                 .title("Task assigned")
                 .message("You were assigned task " + task.getSubject() + ".")

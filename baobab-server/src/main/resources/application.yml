@@ -21,9 +21,14 @@ management:
       exposure:
         include: health,info
 
+logging:
+  level:
+    liquibase: warn
+
 baobab:
   runtime:
     mode: "builder"
+    allow-core-document-authoring: false
   request-logging:
     enabled: true
     slow-request-threshold-ms: 1000

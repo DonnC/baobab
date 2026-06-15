@@ -25,6 +25,8 @@ public class BaobabExtractedSchemaMapper {
                 contract.tenantScoped(),
                 contract.autoname(),
                 contract.trackChanges(),
+                contract.virtualDocument(),
+                contract.persistenceAdapter(),
                 fields);
     }
 

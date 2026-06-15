@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import tempfile
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,31 +19,53 @@ class InstalledAppResult:
     module_dir: Path
 
 
+@dataclass(frozen=True)
+class PackagedAppResult:
+    app_id: str
+    artifact_id: str
+    output_file: Path
+
+
 def install_app_from_path(workspace: Workspace, source: str) -> InstalledAppResult:
     source_path = Path(source).expanduser().resolve()
     if not source_path.exists():
         raise ValueError(f"App source path does not exist: {source_path}")
 
+    if source_path.is_file() and source_path.suffix.lower() == ".zip":
+        with tempfile.TemporaryDirectory(prefix="baobab-app-install-") as temp_dir:
+            extracted_root = Path(temp_dir)
+            with zipfile.ZipFile(source_path, "r") as archive:
+                archive.extractall(extracted_root)
+            module_dir, payload = resolve_packaged_module(extracted_root)
+            return install_materialized_module(workspace, module_dir, payload)
+
     module_dir = source_path if source_path.is_dir() else source_path.parent
     manifest_path = module_dir / "src" / "main" / "resources" / "baobab-app.json"
     if not manifest_path.exists():
         raise ValueError(f"App manifest was not found at {manifest_path}")
-
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-    artifact_id = payload["artifact_id"]
-    app_id = payload["app_id"]
-    target_dir = workspace.apps_dir / artifact_id
+    return install_materialized_module(workspace, module_dir, payload)
 
-    if target_dir.resolve() != module_dir.resolve():
-        if target_dir.exists():
-            raise ValueError(f"Target app already exists in workspace: {target_dir}")
-        shutil.copytree(module_dir, target_dir)
-        module_dir = target_dir
 
-    upsert_installed_app(workspace, app_id, artifact_id, enabled=True, installed=True)
-    update_manifest_install_state(module_dir, installed=True, enabled=True)
-    ensure_root_module(workspace.root / "pom.xml", f"baobab-apps/{artifact_id}")
-    return InstalledAppResult(app_id=app_id, artifact_id=artifact_id, module_dir=module_dir)
+def package_app(workspace: Workspace, app_name: str, output: Path | None = None) -> PackagedAppResult:
+    manifest = find_app_manifest(workspace, app_name)
+    module_dir = manifest.manifest_path.parents[3]
+    output_file = output or workspace.backups_dir / f"{manifest.artifact_id}-{manifest.version}.zip"
+    output_file = ensure_unique_path(output_file.expanduser().resolve())
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(output_file, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(module_dir.rglob("*")):
+            if not path.is_file():
+                continue
+            arcname = Path(manifest.artifact_id) / path.relative_to(module_dir)
+            archive.write(path, arcname=str(arcname).replace("\\", "/"))
+
+    return PackagedAppResult(
+        app_id=manifest.app_id,
+        artifact_id=manifest.artifact_id,
+        output_file=output_file,
+    )
 
 
 def uninstall_app(workspace: Workspace, app_name: str) -> AppManifest:
@@ -66,6 +90,47 @@ def update_manifest_install_state(module_dir: Path, *, installed: bool, enabled:
     payload["installed"] = installed
     payload["enabled"] = enabled
     manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def install_materialized_module(
+    workspace: Workspace,
+    module_dir: Path,
+    payload: dict[str, object],
+) -> InstalledAppResult:
+    artifact_id = str(payload["artifact_id"])
+    app_id = str(payload["app_id"])
+    target_dir = workspace.apps_dir / artifact_id
+
+    if target_dir.resolve() != module_dir.resolve():
+        if target_dir.exists():
+            raise ValueError(f"Target app already exists in workspace: {target_dir}")
+        shutil.copytree(module_dir, target_dir)
+        module_dir = target_dir
+
+    upsert_installed_app(workspace, app_id, artifact_id, enabled=True, installed=True)
+    update_manifest_install_state(module_dir, installed=True, enabled=True)
+    ensure_root_module(workspace.root / "pom.xml", f"baobab-apps/{artifact_id}")
+    return InstalledAppResult(app_id=app_id, artifact_id=artifact_id, module_dir=module_dir)
+
+
+def resolve_packaged_module(extracted_root: Path) -> tuple[Path, dict[str, object]]:
+    manifests = sorted(extracted_root.glob("*/src/main/resources/baobab-app.json"))
+    if len(manifests) != 1:
+        raise ValueError("App package must contain exactly one baobab-app.json manifest.")
+    manifest_path = manifests[0]
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return manifest_path.parents[3], payload
+
+
+def ensure_unique_path(path: Path) -> Path:
+    if not path.exists():
+        return path
+    counter = 1
+    while True:
+        candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
+        if not candidate.exists():
+            return candidate
+        counter += 1
 
 
 def ensure_root_module(pom_path: Path, module_name: str) -> None:

@@ -1,17 +1,12 @@
 package com.baobab.task.document;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import com.baobab.task.document.Project;
-import com.baobab.task.document.SubTaskItem;
-import com.baobab.task.document.User;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -33,37 +28,22 @@ public abstract class _Task extends BaobabDocument {
     private List<SubTaskItem> subTaskItems = new ArrayList<>();
     private String priority;
     private UUID assignedTo;
-    private User assignedToDoc;
+    private GenericDocument assignedToDoc;
 
     public String getDescription() {
-        Object val = this.getData().get("description");
-        if (val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("description", String.class);
     }
 
     public void setDescription(String description) {
-        if (description == null) {
-            this.getData().remove("description");
-            return;
-        }
-        this.getData().put("description", description);
+        putDataValue("description", description);
     }
+
     public String getCompletionArtifactUrl() {
-        Object val = this.getData().get("completion_artifact_url");
-        if (val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("completion_artifact_url", String.class);
     }
 
     public void setCompletionArtifactUrl(String completionArtifactUrl) {
-        if (completionArtifactUrl == null) {
-            this.getData().remove("completion_artifact_url");
-            return;
-        }
-        this.getData().put("completion_artifact_url", completionArtifactUrl);
+        putDataValue("completion_artifact_url", completionArtifactUrl);
     }
 
 }

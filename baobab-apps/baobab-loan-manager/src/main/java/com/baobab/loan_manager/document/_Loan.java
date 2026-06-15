@@ -27,34 +27,18 @@ public abstract class _Loan extends BaobabDocument {
     private java.math.BigDecimal loanAmount;
 
     public String getDetails() {
-        Object val = this.getData().get("details");
-        if (val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("details", String.class);
     }
 
     public void setDetails(String details) {
-        if (details == null) {
-            this.getData().remove("details");
-            return;
-        }
-        this.getData().put("details", details);
+        putDataValue("details", details);
     }
     public String getReason() {
-        Object val = this.getData().get("reason");
-        if (val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("reason", String.class);
     }
 
     public void setReason(String reason) {
-        if (reason == null) {
-            this.getData().remove("reason");
-            return;
-        }
-        this.getData().put("reason", reason);
+        putDataValue("reason", reason);
     }
 
 }

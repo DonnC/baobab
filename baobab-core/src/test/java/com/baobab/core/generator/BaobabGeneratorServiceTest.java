@@ -98,7 +98,7 @@ public class BaobabGeneratorServiceTest {
         assertThat(Files.exists(privateFile)).isTrue();
         assertThat(Files.exists(publicFile)).isTrue();
         assertThat(Files.exists(privateServiceFile)).isFalse();
-        assertThat(Files.exists(publicServiceFile)).isFalse();
+        assertThat(Files.exists(publicServiceFile)).isTrue();
         String privateSource = Files.readString(privateFile);
         assertThat(privateSource)
                 .contains("extends BaobabDocument")

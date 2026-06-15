@@ -48,6 +48,8 @@ public class BaobabAuthoringContractFactory {
                 resolveTenantScoped(metadata, requestedContract),
                 resolveAutoname(metadata, requestedContract),
                 resolveTrackChanges(metadata, requestedContract),
+                resolveVirtualDocument(metadata, requestedContract),
+                resolvePersistenceAdapter(metadata, requestedContract),
                 resolveIsChildDoctype(vantSchema, requestedContract),
                 fields);
     }
@@ -267,6 +269,20 @@ public class BaobabAuthoringContractFactory {
             return true;
         }
         return metadata == null || metadata.path("track_changes").asBoolean(true);
+    }
+
+    private boolean resolveVirtualDocument(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.virtualDocument()) {
+            return true;
+        }
+        return metadata != null && metadata.path("virtual_document").asBoolean(false);
+    }
+
+    private String resolvePersistenceAdapter(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && hasText(requestedContract.persistenceAdapter())) {
+            return requestedContract.persistenceAdapter();
+        }
+        return rawText(metadata, "persistence_adapter", null);
     }
 
     private boolean resolveIsChildDoctype(JsonNode vantSchema, BaobabExtractedSchemaContract requestedContract) {

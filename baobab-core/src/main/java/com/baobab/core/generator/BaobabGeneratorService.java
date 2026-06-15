@@ -60,6 +60,12 @@ public class BaobabGeneratorService {
             generateFile(model, "Document.ftl", publicPath);
         }
 
+        Path servicePath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
+                definition.resourceName() + "Service.java");
+        if (!Files.exists(servicePath)) {
+            generateFile(model, "Service.ftl", servicePath);
+        }
+
         // 3. Generate Liquibase Changelog
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
@@ -75,6 +81,10 @@ public class BaobabGeneratorService {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(bootstrapRoot, "bootstrapRoot must not be null");
         Objects.requireNonNull(options, "options must not be null");
+        if (definition.virtualDocument()) {
+            log.info("Skipping runtime schema sync for virtual document {}", definition.resourceName());
+            return;
+        }
         try {
             Files.createDirectories(bootstrapRoot);
             Map<String, Object> model = prepareModel(definition, options.getBasePackage(), options);
@@ -111,7 +121,7 @@ public class BaobabGeneratorService {
         List<FieldModel> relationAwareFields = new ArrayList<>(
                 definition.fields().stream()
                         .filter(this::isSchemaColumnField)
-                        .map(this::mapField)
+                        .map(field -> mapField(definition, field))
                         .toList());
         if (childRelation != null) {
             relationAwareFields.add(relationSystemField("parent_id", "uuid"));
@@ -174,7 +184,7 @@ public class BaobabGeneratorService {
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);
 
-        model.put("fields", definition.fields().stream().map(this::mapField).toList());
+        model.put("fields", definition.fields().stream().map(field -> mapField(definition, field)).toList());
 
         List<FieldModel> newFields = detectNewFields(definition, existingColumns, childRelation);
         model.put("newFields", newFields);
@@ -200,7 +210,7 @@ public class BaobabGeneratorService {
         return model;
     }
 
-    private FieldModel mapField(BFieldDefinition field) {
+    private FieldModel mapField(BResourceDefinition ownerDefinition, BFieldDefinition field) {
         String javaType;
         String sqlType;
 
@@ -259,17 +269,18 @@ public class BaobabGeneratorService {
                 .storage(effectiveStorage(field).name())
                 .dynamicAccessor(type != BFieldType.TABLE && type != BFieldType.LINK
                         && effectiveStorage(field) == FieldStorage.JSONB)
-                .referencedDocType(referencedDocumentType(field, type))
+                .referencedDocType(referencedDocumentType(ownerDefinition, field, type))
                 .managedLink(managedLink)
                 .options(field.options())
                 .build();
     }
 
-    private String referencedDocumentType(BFieldDefinition field, BFieldType type) {
+    private String referencedDocumentType(BResourceDefinition ownerDefinition, BFieldDefinition field, BFieldType type) {
         if (field.options() == null || field.options().isBlank()) {
             return "com.baobab.core.document.GenericDocument";
         }
-        if ((type == BFieldType.LINK || type == BFieldType.TABLE) && hasResource(field.options())) {
+        if ((type == BFieldType.LINK || type == BFieldType.TABLE) && hasResource(field.options())
+                && isSameModuleReference(ownerDefinition, definitionFor(field.options()))) {
             return field.options();
         }
         return "com.baobab.core.document.GenericDocument";
@@ -365,10 +376,12 @@ public class BaobabGeneratorService {
     private List<String> relationImports(BResourceDefinition definition, String basePackage) {
         Set<String> imports = new LinkedHashSet<>();
         for (BFieldDefinition field : definition.fields()) {
+            BResourceDefinition referencedDefinition = definitionFor(field.options());
             if ((field.fieldtype() == BFieldType.LINK || field.fieldtype() == BFieldType.TABLE)
                     && field.options() != null
                     && !field.options().isBlank()
                     && hasResource(field.options())
+                    && isSameModuleReference(definition, referencedDefinition)
                     && !Objects.equals(field.options(), definition.resourceName())) {
                 imports.add(basePackage + ".document." + field.options());
             }
@@ -421,6 +434,19 @@ public class BaobabGeneratorService {
         }
         return resourceRegistry.listAll().stream()
                 .anyMatch(definition -> Objects.equals(definition.resourceName(), resourceName));
+    }
+
+    private BResourceDefinition definitionFor(String resourceName) {
+        if (!hasResource(resourceName)) {
+            return null;
+        }
+        return metadata().getRequired(resourceName);
+    }
+
+    private boolean isSameModuleReference(BResourceDefinition ownerDefinition, BResourceDefinition referencedDefinition) {
+        return ownerDefinition != null
+                && referencedDefinition != null
+                && Objects.equals(ownerDefinition.module(), referencedDefinition.module());
     }
 
     private String jsonPayloadSqlType() {

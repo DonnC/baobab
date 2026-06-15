@@ -91,11 +91,38 @@ Purpose:
 
 - install or register an app into the local workspace
 
-How it should work later:
+How it works now:
 
-- support local path install first
-- later support git/url/package-source install
-- validate manifest compatibility before copying or linking files
+- accepts either:
+  - a local app module directory
+  - a packaged app `.zip`
+- resolves `src/main/resources/baobab-app.json`
+- validates the manifest
+- copies the app into `baobab-apps/<artifact-id>/` when needed
+- updates `.baobab/installed-apps.json`
+- updates the app manifest install state
+- ensures the root Maven reactor includes the installed app module
+
+What the engine does next:
+
+- on server start, the installed app state is read in install order
+- the app manifest is loaded
+- Spring components from the app package are registered
+- Baobab metadata and authoring schemas from the app are loaded
+- app changelog files are replayed in sorted order
+- the app then becomes visible to desk/runtime APIs
+
+### `baobab app package`
+
+Purpose:
+
+- create a portable app artifact for installation into another Baobab workspace
+
+How it works now:
+
+- resolves an app from the workspace by app id, name, artifact, or label
+- zips the whole app module directory
+- writes the archive into `.baobab/backups/` by default unless an output path is given
 
 ### `baobab app delete`
 
@@ -216,6 +243,7 @@ Those locations should track CLI-owned operational state, not authoritative busi
 - `baobab app enable`
 - `baobab app disable`
 - `baobab app verify`
+- `baobab app install-git`
 - `baobab backup restore`
 - `baobab engine logs`
 - `baobab engine openapi`

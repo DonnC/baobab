@@ -144,6 +144,53 @@ class DocumentServiceOptimizationTest {
     }
 
     @Test
+    void shouldUseDefinitionLevelPersistenceAdapterForVirtualDocuments() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        BResourceDefinition definition = new BResourceDefinition(
+                "Task",
+                "Task",
+                "task",
+                "tabTask",
+                true,
+                "TASK-{#####}",
+                false,
+                true,
+                "mongo-like",
+                List.of(new BFieldDefinition(
+                        "task-title",
+                        "title",
+                        "Title",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        CustomTaskAdapter adapter = new CustomTaskAdapter();
+        TaskService service = new TaskService(baobabDB, registry);
+        service.hookManager = new HookManager();
+        service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of(adapter));
+        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+        when(registry.getRequired("Task")).thenReturn(definition);
+
+        Task task = new Task();
+        task.setName("TASK-00007");
+        task.setTitle("Virtual adapter-backed");
+
+        Task saved = service.save(task);
+
+        assertThat(saved.getTitle()).isEqualTo("Virtual adapter-backed");
+        assertThat(adapter.saved.get()).isTrue();
+        verify(baobabDB, never()).save(definition, task);
+    }
+
+    @Test
     void shouldAllowLookupByUuidWhenNameLookupMisses() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 

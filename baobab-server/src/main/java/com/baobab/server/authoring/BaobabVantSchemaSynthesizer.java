@@ -51,8 +51,12 @@ public class BaobabVantSchemaSynthesizer {
         metadata.put("resource_type", DEFAULT_RESOURCE_TYPE);
         metadata.put("tenant_scoped", definition.tenantScoped());
         metadata.put("track_changes", definition.trackChanges());
+        metadata.put("virtual_document", definition.virtualDocument());
         if (hasText(definition.autoname())) {
             metadata.put("autoname", definition.autoname());
+        }
+        if (hasText(definition.persistenceAdapter())) {
+            metadata.put("persistence_adapter", definition.persistenceAdapter());
         }
         metadata.put("table_name", definition.tableName());
 
@@ -159,7 +163,7 @@ public class BaobabVantSchemaSynthesizer {
         linkConfig.put("data_source", DEFAULT_LINK_DATA_SOURCE.formatted(optionTarget));
         ObjectNode mapping = linkConfig.putObject("mapping");
         mapping.put("id", "id");
-        mapping.put("title", "label");
+        mapping.put("title", "title");
         mapping.put("description", "description");
         linkConfig.put("method", "GET");
         linkConfig.put("search_param", DEFAULT_LINK_SEARCH_PARAM);

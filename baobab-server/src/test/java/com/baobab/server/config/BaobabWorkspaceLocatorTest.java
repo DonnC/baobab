@@ -33,4 +33,19 @@ class BaobabWorkspaceLocatorTest {
                 .startsWith("jdbc:h2:file:" + workspaceRoot.resolve("baobabDb").toString().replace('\\', '/'))
                 .endsWith(";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
     }
+
+    @Test
+    void shouldAcceptDeployedRuntimeWorkspaceRoot() throws Exception {
+        Path workspaceRoot = tempDir.resolve("runtime-workspace");
+        Files.createDirectories(workspaceRoot.resolve("baobab-apps"));
+        Files.createDirectories(workspaceRoot.resolve(".baobab"));
+
+        BaobabBootstrapProperties properties = new BaobabBootstrapProperties();
+        properties.setWorkspaceRoot(workspaceRoot.toString());
+
+        BaobabWorkspaceLocator locator = new BaobabWorkspaceLocator(properties);
+
+        assertThat(locator.workspaceRoot()).isEqualTo(workspaceRoot.toAbsolutePath().normalize());
+        assertThat(locator.appsRoot()).isEqualTo(workspaceRoot.resolve("baobab-apps").toAbsolutePath().normalize());
+    }
 }

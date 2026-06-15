@@ -64,7 +64,7 @@ export class BaobabLinkDataSourceService {
   }
 
   private toOption(row: BaobabDocument, titleFields: string[]): LinkOptionRecord {
-    const id = String(row['name'] ?? row['id'] ?? '');
+    const id = String(row['id'] ?? row['name'] ?? '');
     const primaryFields = ['name', ...titleFields];
     const title = this.pickFirstValue(row, primaryFields) ?? id;
     const description = this.pickFirstValue(

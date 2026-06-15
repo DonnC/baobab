@@ -33,6 +33,11 @@ export const extractBaobabContract = (
     tenant_scoped: extracted['tenant_scoped'] !== false,
     autoname: typeof extracted['autoname'] === 'string' ? String(extracted['autoname']) : null,
     track_changes: Boolean(extracted['track_changes']),
+    virtual_document: Boolean(extracted['virtual_document']),
+    persistence_adapter:
+      typeof extracted['persistence_adapter'] === 'string'
+        ? String(extracted['persistence_adapter'])
+        : null,
     is_child_doctype: Boolean(extracted['is_child_doctype']),
     fields: Array.isArray(extracted['fields'])
       ? extracted['fields'].map(field => mapField(field as Record<string, unknown>))

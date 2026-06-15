@@ -39,6 +39,23 @@ class BaobabDocumentControllerTest {
 
     @Test
     void shouldCreateAndRetrieveTaskThroughGenericDocumentApi() throws Exception {
+        String userResponse = mockMvc.perform(post("/api/document/User")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "email": "manager@example.com",
+                                  "first_name": "Branch",
+                                  "last_name": "Manager"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String assignedUserId = com.jayway.jsonpath.JsonPath.read(userResponse, "$.id");
+
         String responseBody = mockMvc.perform(post("/api/document/Task")
                         .header("X-Baobab-Tenant", "tenant-alpha")
                         .header("X-Baobab-Actor", "alice")
@@ -49,9 +66,9 @@ class BaobabDocumentControllerTest {
                                   "status": "Open",
                                   "priority": "High",
                                   "description": "Use yesterday's branch figures",
-                                  "assigned_to": "manager@example.com"
+                                  "assigned_to": "%s"
                                 }
-                                """))
+                                """.formatted(assignedUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name", matchesPattern("TSK-\\d{4}-\\d{5}")))
                 .andExpect(jsonPath("$.subject").value("Prepare collections report"))
@@ -66,7 +83,7 @@ class BaobabDocumentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(name))
                 .andExpect(jsonPath("$.description").value("Use yesterday's branch figures"))
-                .andExpect(jsonPath("$.assigned_to").value("manager@example.com"));
+                .andExpect(jsonPath("$.assigned_to").value(assignedUserId));
     }
 
     @Test

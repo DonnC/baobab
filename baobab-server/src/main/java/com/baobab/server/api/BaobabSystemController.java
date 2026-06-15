@@ -45,7 +45,9 @@ public class BaobabSystemController {
         status.put("mode", runtimeModeGuard.mode().wireValue());
         status.put("capabilities", Map.of(
                 BaobabConstants.RuntimeMode.CAPABILITY_AUTHORING_MUTATION,
-                runtimeModeGuard.mode().allowsAuthoringMutation()));
+                runtimeModeGuard.mode().allowsAuthoringMutation(),
+                "core_document_authoring",
+                runtimeModeGuard.allowsCoreDocumentAuthoring()));
         status.put("loaded_apps", appRegistry.listAll().stream().map(BaobabAppManifest::appId).sorted().toList());
         status.put("loaded_documents", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList());
         status.put("loaded_doctypes", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList());

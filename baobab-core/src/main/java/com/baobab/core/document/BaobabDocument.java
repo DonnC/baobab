@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -58,6 +61,99 @@ public abstract class BaobabDocument implements Document {
         if (values != null) {
             additionalData.putAll(values);
         }
+    }
+
+    protected void putDataValue(String fieldname, Object value) {
+        if (value == null) {
+            additionalData.remove(fieldname);
+            return;
+        }
+        additionalData.put(fieldname, value);
+    }
+
+    @SuppressWarnings("unchecked")
+    protected <T> T readDataValue(String fieldname, Class<T> valueType) {
+        Object value = additionalData.get(fieldname);
+        if (value == null) {
+            return null;
+        }
+        if (valueType.isInstance(value)) {
+            return (T) value;
+        }
+        if (valueType == String.class) {
+            return (T) value.toString();
+        }
+        if (valueType == Integer.class) {
+            return (T) Integer.valueOf(value.toString());
+        }
+        if (valueType == Long.class) {
+            return (T) Long.valueOf(value.toString());
+        }
+        if (valueType == Boolean.class) {
+            return (T) Boolean.valueOf(value.toString());
+        }
+        throw new BaobabConfigurationException(
+                "Unsupported data value conversion for field " + fieldname + " to " + valueType.getName());
+    }
+
+    protected BigDecimal readBigDecimalDataValue(String fieldname) {
+        Object value = additionalData.get(fieldname);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof Integer integer) {
+            return BigDecimal.valueOf(integer.longValue());
+        }
+        if (value instanceof Long longValue) {
+            return BigDecimal.valueOf(longValue);
+        }
+        if (value instanceof Double doubleValue) {
+            return BigDecimal.valueOf(doubleValue);
+        }
+        if (value instanceof Float floatValue) {
+            return BigDecimal.valueOf(floatValue.doubleValue());
+        }
+        return new BigDecimal(value.toString());
+    }
+
+    protected LocalDate readLocalDateDataValue(String fieldname) {
+        Object value = additionalData.get(fieldname);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDate localDate) {
+            return localDate;
+        }
+        return LocalDate.parse(value.toString());
+    }
+
+    protected LocalDateTime readLocalDateTimeDataValue(String fieldname) {
+        Object value = additionalData.get(fieldname);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        return LocalDateTime.parse(value.toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    protected Map<String, Object> readMapDataValue(String fieldname) {
+        Object value = additionalData.get(fieldname);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Map<?, ?> mapValue) {
+            Map<String, Object> normalized = new LinkedHashMap<>();
+            mapValue.forEach((key, entryValue) -> normalized.put(String.valueOf(key), entryValue));
+            return normalized;
+        }
+        throw new BaobabConfigurationException(
+                "Unsupported data value conversion for field " + fieldname + " to java.util.Map");
     }
 
     public List<PendingRelatedDocument> getPendingRelatedDocuments() {

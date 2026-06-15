@@ -1,5 +1,5 @@
 {
-    "name":  "Role Permission",
+    "name":  "RolePermission",
     "module":  "core",
     "description":  "Role Permission",
     "version":  "1",
@@ -32,11 +32,12 @@
                                                                 "mandatory":  true,
                                                                 "indexed":  true,
                                                                 "in_list_view":  true,
+                                                                "options":  "Role",
                                                                 "link_config":  {
-                                                                                    "data_source":  "/api/core/document//options",
+                                                                                    "data_source":  "/api/core/document/Role/options",
                                                                                     "mapping":  {
                                                                                                     "id":  "id",
-                                                                                                    "title":  "label",
+                                                                                                    "title":  "title",
                                                                                                     "description":  "description"
                                                                                                 },
                                                                                     "method":  "GET",

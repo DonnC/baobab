@@ -31,19 +31,11 @@ public abstract class _Project extends BaobabDocument {
     private Task taskDoc;
 
     public String getDescription() {
-        Object val = this.getData().get("description");
-        if (val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("description", String.class);
     }
 
     public void setDescription(String description) {
-        if (description == null) {
-            this.getData().remove("description");
-            return;
-        }
-        this.getData().put("description", description);
+        putDataValue("description", description);
     }
 
 }

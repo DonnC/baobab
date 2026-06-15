@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,13 +30,15 @@ class TaskHooksTest {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         TaskAssignmentNotifier notifier = mock(TaskAssignmentNotifier.class);
         TaskHooks hooks = new TaskHooks(notifier);
+        UUID oldAssignee = UUID.randomUUID();
+        UUID newAssignee = UUID.randomUUID();
 
         Task oldTask = new Task();
-        oldTask.setAssignedTo("user-old");
+        oldTask.setAssignedTo(oldAssignee);
 
         Task task = new Task();
         task.setName("TSK-00001");
-        task.setAssignedTo("user-new");
+        task.setAssignedTo(newAssignee);
 
         HookContext context = HookContext.fromTenantContext(task, oldTask, HookEvent.AFTER_SAVE, Map.of());
         hooks.notifyAssigneeWhenAssignmentChanges(task, context);
@@ -48,12 +51,13 @@ class TaskHooksTest {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
         TaskAssignmentNotifier notifier = mock(TaskAssignmentNotifier.class);
         TaskHooks hooks = new TaskHooks(notifier);
+        UUID assignee = UUID.randomUUID();
 
         Task oldTask = new Task();
-        oldTask.setAssignedTo("user-a");
+        oldTask.setAssignedTo(assignee);
 
         Task task = new Task();
-        task.setAssignedTo("user-a");
+        task.setAssignedTo(assignee);
 
         HookContext context = HookContext.fromTenantContext(task, oldTask, HookEvent.AFTER_SAVE, Map.of());
         hooks.notifyAssigneeWhenAssignmentChanges(task, context);
@@ -104,12 +108,12 @@ class TaskHooksTest {
         task.setDueDate(java.time.LocalDate.of(2026, 6, 30));
         var first = new com.baobab.task.document.SubTaskItem();
         first.setTitle("Review ledger extracts");
-        first.setAssignedTo("alice");
+        first.setAssignedTo(UUID.randomUUID());
         first.setDueDate(java.time.LocalDate.of(2026, 6, 29));
         task.getSubTaskItems().add(first);
         var duplicate = new com.baobab.task.document.SubTaskItem();
         duplicate.setTitle("Review ledger extracts");
-        duplicate.setAssignedTo("bob");
+        duplicate.setAssignedTo(UUID.randomUUID());
         duplicate.setDueDate(java.time.LocalDate.of(2026, 6, 28));
         task.getSubTaskItems().add(duplicate);
 

@@ -1,23 +1,24 @@
 package com.baobab.core.job;
 
-import com.baobab.core.document.GenericDocument;
+import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabNotFoundException;
-import com.baobab.core.persistence.FilterCriterion;
-import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -34,60 +35,25 @@ public class JobWorker {
      * locking (SKIP LOCKED)
      * to prevent concurrent execution.
      */
-    @Scheduled(fixedDelayString = "${baobab.jobs.poll-interval:5000}")
+    @Scheduled(
+            fixedDelayString = "${baobab.jobs.poll-interval:5000}",
+            initialDelayString = "${baobab.jobs.initial-delay:5000}")
     public void executeQueuedJobs() {
         try {
-            // Find one Queued job
-            List<GenericDocument> queued = jobService.getList(
-                    BaobabConstants.Resources.BACKGROUND_JOB,
-                    List.of(new FilterCriterion(
-                            BaobabConstants.JobFields.STATUS,
-                            SqlFilterOperator.EQ,
-                            BaobabConstants.JOB_STATUS_QUEUED)),
-                    1,
-                    0);
+            List<BackgroundJob> queued = jobService.getQueuedJobsPrivileged(1);
 
             if (queued.isEmpty()) {
                 return;
             }
 
-            GenericDocument job = queued.get(0);
-
-            // Mark as Running
-            job.getData().put(BaobabConstants.JobFields.STATUS, BaobabConstants.JOB_STATUS_RUNNING);
-            jobService.save(job);
-
-            try {
-                String beanName = (String) job.getData().get(BaobabConstants.JobFields.JOB_CLASS);
-                String methodName = (String) job.getData().get(BaobabConstants.JobFields.METHOD_NAME);
-                String argsJson = (String) job.getData().get(BaobabConstants.JobFields.ARGUMENTS_JSON);
-
-                Object bean = context.getBean(beanName);
-                Method method = findMethod(bean, methodName);
-
-                if (argsJson != null && !argsJson.isBlank()) {
-                    Map<String, Object> args = objectMapper.readValue(argsJson, new TypeReference<>() {
-                    });
-                    method.invoke(bean, args);
-                } else {
-                    method.invoke(bean);
-                }
-
-                job.getData().put(BaobabConstants.JobFields.STATUS, BaobabConstants.JOB_STATUS_COMPLETED);
-                job.getData().put(BaobabConstants.JobFields.PROGRESS, 100);
-            } catch (Exception e) {
-                log.error("Background Job Failed: {}", job.getName(), e);
-                job.getData().put(BaobabConstants.JobFields.STATUS, BaobabConstants.JOB_STATUS_FAILED);
-                job.getData().put(BaobabConstants.JobFields.ERROR_LOG, extractStackTrace(e));
-            } finally {
-                jobService.save(job);
-            }
+            BackgroundJob job = queued.get(0);
+            executeWithinJobTenant(job, () -> processJob(job));
 
         } catch (Exception e) {
             if (e instanceof BaobabNotFoundException
                     && e.getMessage() != null
                     && (e.getMessage().contains(BaobabConstants.Resources.BACKGROUND_JOB)
-                            || e.getMessage().contains(GenericDocument.class.getSimpleName()))) {
+                            || e.getMessage().contains(BackgroundJob.class.getSimpleName()))) {
                 log.debug("BackgroundJob metadata is not loaded yet; skipping this poll cycle.");
                 return;
             }
@@ -97,7 +63,93 @@ public class JobWorker {
                 log.debug("Background job polling skipped because JDBC persistence is not configured in this context.");
                 return;
             }
+            if (isBackgroundJobSchemaNotReady(e)) {
+                log.debug("Background job polling skipped because the BackgroundJob schema is still being prepared.");
+                return;
+            }
             log.error("Job worker loop failed", e);
+        }
+    }
+
+    private boolean isBackgroundJobSchemaNotReady(Exception exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof BadSqlGrammarException badSqlGrammarException) {
+                String sql = badSqlGrammarException.getSql();
+                String message = badSqlGrammarException.getMostSpecificCause() == null
+                        ? badSqlGrammarException.getMessage()
+                        : badSqlGrammarException.getMostSpecificCause().getMessage();
+                if (referencesBackgroundJobSchema(sql) && indicatesMissingSchemaObject(message)) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private boolean referencesBackgroundJobSchema(String sql) {
+        return sql != null && sql.toLowerCase().contains("tabbackgroundjob");
+    }
+
+    private boolean indicatesMissingSchemaObject(String message) {
+        if (message == null) {
+            return false;
+        }
+        String normalized = message.toLowerCase();
+        return (normalized.contains("table") || normalized.contains("column"))
+                && normalized.contains("not found");
+    }
+
+    private void processJob(BackgroundJob job) {
+        job.setStatus(BaobabConstants.JOB_STATUS_RUNNING);
+        jobService.save(job);
+
+        try {
+            String beanName = job.getJobClass();
+            String methodName = job.getMethodName();
+            String argsJson = job.getArgumentsJson();
+
+            Object bean = context.getBean(beanName);
+            Method method = findMethod(bean, methodName);
+
+            if (argsJson != null && !argsJson.isBlank()) {
+                Map<String, Object> args = objectMapper.readValue(argsJson, new TypeReference<>() {
+                });
+                method.invoke(bean, args);
+            } else {
+                method.invoke(bean);
+            }
+
+            job.setStatus(BaobabConstants.JOB_STATUS_COMPLETED);
+            job.setProgress(100);
+        } catch (Exception e) {
+            log.error("Background Job Failed: {}", job.getName(), e);
+            job.setStatus(BaobabConstants.JOB_STATUS_FAILED);
+            job.setErrorLog(extractStackTrace(e));
+        } finally {
+            jobService.save(job);
+        }
+    }
+
+    private void executeWithinJobTenant(BackgroundJob job, Runnable action) {
+        TenantExecution previous = TenantContext.current().orElse(null);
+        String tenantId = job.getTenantId() == null || job.getTenantId().isBlank()
+                ? BaobabConstants.DEFAULT_TENANT
+                : job.getTenantId();
+        TenantContext.setCurrent(new TenantExecution(
+                tenantId,
+                BaobabConstants.DEFAULT_ACTOR,
+                Set.of(),
+                true));
+        try {
+            action.run();
+        } finally {
+            if (previous != null) {
+                TenantContext.setCurrent(previous);
+            } else {
+                TenantContext.clear();
+            }
         }
     }
 

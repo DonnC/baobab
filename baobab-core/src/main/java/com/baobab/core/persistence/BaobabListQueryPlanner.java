@@ -17,13 +17,27 @@ import java.util.Objects;
 public class BaobabListQueryPlanner {
 
     private final BResourceRegistry resourceRegistry;
+    private final BaobabSqlDialect sqlDialect;
 
     public BaobabListQueryPlanner() {
-        this(null);
+        this(null, BaobabSqlDialect.POSTGRESQL);
     }
 
     public BaobabListQueryPlanner(BResourceRegistry resourceRegistry) {
+        this(resourceRegistry, BaobabSqlDialect.POSTGRESQL);
+    }
+
+    public BaobabListQueryPlanner(BaobabSqlDialect sqlDialect) {
+        this(null, sqlDialect);
+    }
+
+    public BaobabListQueryPlanner(BResourceRegistry resourceRegistry, BaobabSqlDialect sqlDialect) {
         this.resourceRegistry = resourceRegistry;
+        this.sqlDialect = sqlDialect == null ? BaobabSqlDialect.POSTGRESQL : sqlDialect;
+    }
+
+    public BaobabSqlDialect sqlDialect() {
+        return sqlDialect;
     }
 
     public ListQueryPlan planListQuery(
@@ -33,6 +47,17 @@ public class BaobabListQueryPlanner {
             int offset,
             String tenantId
     ) {
+        return planListQuery(definition, filters, limit, offset, tenantId, true);
+    }
+
+    public ListQueryPlan planListQuery(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            int limit,
+            int offset,
+            String tenantId,
+            boolean enforceTenantScope
+    ) {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(filters, "filters must not be null");
         if (limit <= 0) {
@@ -41,7 +66,8 @@ public class BaobabListQueryPlanner {
         if (offset < 0) {
             throw new IllegalArgumentException("offset must not be negative");
         }
-        if (definition.tenantScoped() && (tenantId == null || tenantId.isBlank())) {
+        boolean applyTenantScope = definition.tenantScoped() && tenantId != null && !tenantId.isBlank();
+        if (definition.tenantScoped() && enforceTenantScope && !applyTenantScope) {
             throw new IllegalArgumentException("tenantId is required for tenant-scoped resources");
         }
 
@@ -50,7 +76,7 @@ public class BaobabListQueryPlanner {
                 .append(" WHERE 1 = 1");
         List<Object> parameters = new ArrayList<>();
 
-        if (definition.tenantScoped()) {
+        if (applyTenantScope) {
             sql.append(" AND tenant_id = ?");
             parameters.add(tenantId);
         }
@@ -79,9 +105,9 @@ public class BaobabListQueryPlanner {
 
         BFieldDefinition field = resolveField(definition, filter.field());
         if (field.storage() == FieldStorage.JSONB) {
-            sql.append(" AND additional_data ->> '")
-                    .append(field.fieldname())
-                    .append("' ")
+            sql.append(" AND ")
+                    .append(sqlDialect.jsonTextExpression(null, field.fieldname()))
+                    .append(" ")
                     .append(filter.operator().sqlSymbol())
                     .append(" ?");
         } else {
@@ -130,6 +156,10 @@ public class BaobabListQueryPlanner {
                     .append(".id AND child.parentfield = ?");
             parameters.add(relationField.fieldname());
             if (relatedDefinition.tenantScoped()) {
+                if (tenantId == null || tenantId.isBlank()) {
+                    throw new IllegalArgumentException(
+                            "tenantId is required for tenant-scoped child relation filters");
+                }
                 sql.append(" AND child.tenant_id = ?");
                 parameters.add(tenantId);
             }
@@ -148,6 +178,9 @@ public class BaobabListQueryPlanner {
             String tenantId,
             String alias) {
         if (definition.tenantScoped()) {
+            if (tenantId == null || tenantId.isBlank()) {
+                throw new IllegalArgumentException("tenantId is required for tenant-scoped relation filters");
+            }
             sql.append(" AND ").append(alias).append(".tenant_id = ?");
             parameters.add(tenantId);
         }
@@ -161,10 +194,8 @@ public class BaobabListQueryPlanner {
             String alias) {
         if (relatedField.storage() == FieldStorage.JSONB) {
             sql.append(" AND ")
-                    .append(alias)
-                    .append(".additional_data ->> '")
-                    .append(relatedField.fieldname())
-                    .append("' ")
+                    .append(sqlDialect.jsonTextExpression(alias, relatedField.fieldname()))
+                    .append(" ")
                     .append(filter.operator().sqlSymbol())
                     .append(" ?");
         } else {

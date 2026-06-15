@@ -139,7 +139,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeSave(doc);
         fireHook(documentType, HookEvent.BEFORE_SAVE, doc, lifecycleContext);
 
-        T saved = resolvePersistenceAdapter(doc).save(definition, docClass, doc);
+        T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
         cacheDocument(definition, documentType, saved);
 
@@ -172,7 +172,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeDelete(doc);
         fireHook(documentType, HookEvent.BEFORE_DELETE, doc, lifecycleContext);
 
-        resolvePersistenceAdapter(doc).delete(definition, docClass, doc.getName());
+        resolvePersistenceAdapter(definition, doc).delete(definition, docClass, doc.getName());
         evictCachedDocument(definition, documentType, doc);
 
         afterDelete(doc);
@@ -185,7 +185,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {
         long startedAt = System.nanoTime();
         if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
-            List<T> results = resolvePersistenceAdapter().getList(
+            List<T> results = resolvePersistenceAdapter(resourceRegistry.getRequired(documentType), null).getList(
                     resourceRegistry.getRequired(documentType),
                     docClass,
                     filters,
@@ -198,11 +198,13 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (serviceRegistry != null) {
             var service = serviceRegistry.getServiceByName(documentType);
             if (service.isPresent() && service.get().getDocClass() != BaobabDocument.class) {
-                return (List<T>) service.get().getList(documentType, filters, limit, offset);
+                return (List<T>) service.get().getList(documentType, filters, limit, offset).stream()
+                        .map(document -> adaptDocumentForGenericCaller(documentType, document))
+                        .toList();
             }
         }
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
-        List<T> results = (List<T>) resolvePersistenceAdapter().getList(definition, docClass, filters, limit, offset);
+        List<T> results = (List<T>) resolvePersistenceAdapter(definition, null).getList(definition, docClass, filters, limit, offset);
         results.forEach(document -> document.setResourceType(documentType));
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_LIST, startedAt, documentType);
         return results;
@@ -226,7 +228,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (serviceRegistry != null) {
             var service = serviceRegistry.getServiceByName(documentType);
             if (service.isPresent() && service.get().getDocClass() != BaobabDocument.class) {
-                return (Optional<T>) service.get().getDocument(documentType, key);
+                return service.get().getDocument(documentType, key)
+                        .map(document -> (T) adaptDocumentForGenericCaller(documentType, document));
             }
         }
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
@@ -249,7 +252,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         String documentType = docClass.getSimpleName();
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
-        Optional<T> loaded = resolvePersistenceAdapter().findById(definition, docClass, parsedId);
+        Optional<T> loaded = resolvePersistenceAdapter(definition, null).findById(definition, docClass, parsedId);
         loaded.ifPresent(document -> {
             document.setResourceType(documentType);
             cacheDocument(definition, documentType, document);
@@ -332,7 +335,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return getDocument(documentType, doc.getName()).orElse(null);
         }
         if (doc.getId() != null) {
-            return resolvePersistenceAdapter(doc).findById(definition, docClass, doc.getId()).orElse(null);
+            return resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId()).orElse(null);
         }
         return null;
     }
@@ -357,7 +360,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private DocumentPersistenceAdapter resolvePersistenceAdapter() {
-        return resolvePersistenceAdapter(null);
+        return resolvePersistenceAdapter(null, null);
     }
 
     private Optional<DocumentService<? extends BaobabDocument>> resolveTypedService(String documentType) {
@@ -369,14 +372,31 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private DocumentPersistenceAdapter resolvePersistenceAdapter(T doc) {
+        return resolvePersistenceAdapter(null, doc);
+    }
+
+    private DocumentPersistenceAdapter resolvePersistenceAdapter(BResourceDefinition definition, T doc) {
         String adapterKey = doc != null && doc.persistenceAdapterKey() != null && !doc.persistenceAdapterKey().isBlank()
                 ? doc.persistenceAdapterKey()
                 : persistenceAdapterKey();
+        if ((adapterKey == null || adapterKey.isBlank()) && definition != null) {
+            adapterKey = definition.persistenceAdapter();
+        }
+        if ((adapterKey == null || adapterKey.isBlank()) && doc != null) {
+            adapterKey = resourceRegistry.getRequired(resolveDocumentType(doc)).persistenceAdapter();
+        }
         if (persistenceAdapterRegistry != null) {
             Optional<DocumentPersistenceAdapter> adapter = persistenceAdapterRegistry.find(adapterKey);
             if (adapter.isPresent()) {
                 return adapter.get();
             }
+        }
+        if (definition != null && (definition.virtualDocument() || (adapterKey != null && !adapterKey.isBlank()))) {
+            throw new BaobabConfigurationException(
+                    "No persistence adapter was registered for document "
+                            + definition.resourceName()
+                            + " using key "
+                            + adapterKey);
         }
         return new com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter(baobabDB);
     }
@@ -524,6 +544,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     definition.tenantScoped(),
                     "{#####}",
                     definition.trackChanges(),
+                    definition.virtualDocument(),
+                    definition.persistenceAdapter(),
                     definition.fields());
             return namingService.nextName(synthetic, tenantIdForNaming(definition, doc));
         }
@@ -543,11 +565,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private Optional<T> loadByNameOrId(BResourceDefinition definition, String documentType, Class<T> type, String key) {
-        Optional<T> loaded = resolvePersistenceAdapter().getDocument(definition, type, key);
+        Optional<T> loaded = resolvePersistenceAdapter(definition, null).getDocument(definition, type, key);
         if (loaded.isEmpty()) {
             Optional<UUID> parsedId = parseUuid(key);
             if (parsedId.isPresent()) {
-                loaded = resolvePersistenceAdapter().findById(definition, type, parsedId.get());
+                loaded = resolvePersistenceAdapter(definition, null).findById(definition, type, parsedId.get());
             }
         }
         loaded.ifPresent(document -> {
@@ -619,14 +641,15 @@ public abstract class DocumentService<T extends BaobabDocument> {
     private void setDocumentFieldValue(BaobabDocument document, BFieldDefinition field, Object value) {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
         String propertyName = toCamelCase(field.fieldname());
+        Object resolvedValue = resolveIncomingFieldValue(field, value);
         if (wrapper.isWritableProperty(propertyName)) {
             Class<?> propertyType = wrapper.getPropertyType(propertyName);
-            Object converted = convertIncomingValue(value, propertyType);
+            Object converted = convertIncomingValue(resolvedValue, propertyType);
             wrapper.setPropertyValue(propertyName, converted);
             return;
         }
-        Object normalizedValue = normalizeGenericFieldValue(field, value);
-        if (value == null) {
+        Object normalizedValue = normalizeGenericFieldValue(field, resolvedValue);
+        if (resolvedValue == null) {
             document.getData().remove(field.fieldname());
             return;
         }
@@ -670,6 +693,57 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return value;
     }
 
+    private Object resolveIncomingFieldValue(BFieldDefinition field, Object value) {
+        if (!isManagedLinkField(field) || value == null) {
+            return value;
+        }
+        if (value instanceof BaobabDocument linkedDocument) {
+            return linkedDocument.getId();
+        }
+        if (value instanceof String textValue && textValue.isBlank()) {
+            return null;
+        }
+        Optional<UUID> parsedId = parseUuid(value);
+        if (parsedId.isPresent()) {
+            return parsedId.get();
+        }
+
+        String lookupKey = value.toString().trim();
+        Optional<? extends BaobabDocument> linkedDocument = resolveLinkedDocument(field.options(), lookupKey);
+        if (linkedDocument.isPresent() && linkedDocument.get().getId() != null) {
+            return linkedDocument.get().getId();
+        }
+        throw new BaobabValidationException(
+                "Could not resolve link field [" + field.fieldname() + "] for value [" + lookupKey + "]");
+    }
+
+    private Optional<? extends BaobabDocument> resolveLinkedDocument(String documentType, String lookupKey) {
+        if (serviceRegistry != null) {
+            Optional<DocumentService<? extends BaobabDocument>> targetService = serviceRegistry.getServiceByName(documentType);
+            if (targetService.isPresent()) {
+                Optional<? extends BaobabDocument> viaService = targetService.get().getDocument(documentType, lookupKey);
+                if (viaService.isPresent()) {
+                    return viaService;
+                }
+            }
+        }
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        Optional<BaobabDocument> document = baobabDB.getDocument(definition, lookupKey);
+        if (document.isPresent()) {
+            return document;
+        }
+        return parseUuid(lookupKey)
+                .flatMap(uuid -> baobabDB.getDocumentById(definition, uuid));
+    }
+
+    private boolean isManagedLinkField(BFieldDefinition field) {
+        return field.fieldtype() == BFieldType.LINK
+                && field.options() != null
+                && !field.options().isBlank()
+                && resourceRegistry.listAll().stream()
+                        .anyMatch(definition -> definition.resourceName().equals(field.options()));
+    }
+
     private boolean isBaseDocumentField(String fieldname) {
         return switch (fieldname) {
             case BaobabConstants.FIELD_ID,
@@ -707,7 +781,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
             T doc,
             DocumentService<? extends BaobabDocument> typedService) {
         BaobabDocument typedDocument = coerceDocument(documentType, doc, typedService.getDocClass());
-        return (T) ((DocumentService) typedService).save(documentType, typedDocument);
+        BaobabDocument saved = (BaobabDocument) ((DocumentService) typedService).save(documentType, typedDocument);
+        if (docClass == BaobabDocument.class && doc instanceof GenericDocument) {
+            return (T) adaptDocumentForGenericCaller(documentType, saved);
+        }
+        return (T) saved;
     }
 
     private void delegateDeleteToTypedService(
@@ -767,6 +845,17 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     "Failed to instantiate typed document class " + targetType.getSimpleName(),
                     exception);
         }
+    }
+
+    private GenericDocument adaptDocumentForGenericCaller(String documentType, BaobabDocument source) {
+        if (source instanceof GenericDocument genericDocument) {
+            genericDocument.setResourceType(documentType);
+            return genericDocument;
+        }
+        GenericDocument generic = new GenericDocument();
+        generic.setResourceType(documentType);
+        applyIncomingValues(resourceRegistry.getRequired(documentType), generic, toDocumentMap(documentType, (T) source));
+        return generic;
     }
 
     private String toCamelCase(String value) {

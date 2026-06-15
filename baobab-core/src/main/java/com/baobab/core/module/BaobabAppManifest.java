@@ -1,10 +1,12 @@
 package com.baobab.core.module;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 import java.util.Objects;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record BaobabAppManifest(
         @JsonProperty("app_id") String appId,
         @JsonProperty("app_name") String appName,
@@ -39,4 +41,3 @@ public record BaobabAppManifest(
         return value;
     }
 }
-

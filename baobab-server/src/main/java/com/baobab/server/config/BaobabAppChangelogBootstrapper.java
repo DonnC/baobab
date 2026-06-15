@@ -35,7 +35,10 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
                 return;
             }
             appModule.changelogFiles().forEach(changelog -> {
-                log.info("Executing installed app changelog {}", changelog);
+                log.info(
+                        "Processing app changelog app={} file={}",
+                        appModule.manifest().appName(),
+                        changelog.getFileName());
                 migrationService.executeMigration(changelog.toString());
             });
         });

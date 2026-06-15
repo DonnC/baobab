@@ -51,6 +51,32 @@ class BaobabListQueryPlannerTest {
     }
 
     @Test
+    void shouldUseH2JsonValueSyntaxForJsonbFilters() {
+        BResourceDefinition definition = new BResourceDefinition(
+                "Task",
+                "Task",
+                "task",
+                "tabTask",
+                true,
+                "TSK-{YYYY}-{#####}",
+                List.of(
+                        new BFieldDefinition("task-description", "description", "Description", BFieldType.TEXT,
+                                FieldStorage.JSONB, false, null, false, false)
+                )
+        );
+
+        ListQueryPlan plan = new BaobabListQueryPlanner(BaobabSqlDialect.H2).planListQuery(
+                definition,
+                List.of(new FilterCriterion("description", SqlFilterOperator.LIKE, "%follow up%")),
+                20,
+                0,
+                "tenant-a"
+        );
+
+        assertThat(plan.sql()).contains("JSON_VALUE(additional_data, '$.description') LIKE ?");
+    }
+
+    @Test
     void shouldPrepareInsertStatementBySplittingPhysicalAndJsonbFields() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",

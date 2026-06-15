@@ -68,7 +68,7 @@
                 "page_size": 20,
                 "mapping": {
                   "id": "id",
-                  "title": "label",
+                  "title": "title",
                   "description": "description"
                 },
                 "search_param": "q",
@@ -124,7 +124,7 @@
                 "page_size": 20,
                 "mapping": {
                   "id": "id",
-                  "title": "label",
+                  "title": "title",
                   "description": "description"
                 },
                 "search_param": "q",

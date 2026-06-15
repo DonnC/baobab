@@ -1,11 +1,11 @@
 package com.baobab.task.document;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import com.baobab.task.document.User;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,22 +27,14 @@ public abstract class _SubTaskItem extends BaobabDocument {
     private java.time.LocalDate dueDate;
     private String status;
     private UUID assignedTo;
-    private User assignedToDoc;
+    private GenericDocument assignedToDoc;
 
     public String getNotes() {
-        Object val = this.getData().get("notes");
-        if (val == null) {
-            return null;
-        }
-        return (String) val;
+        return readDataValue("notes", String.class);
     }
 
     public void setNotes(String notes) {
-        if (notes == null) {
-            this.getData().remove("notes");
-            return;
-        }
-        this.getData().put("notes", notes);
+        putDataValue("notes", notes);
     }
 
 }

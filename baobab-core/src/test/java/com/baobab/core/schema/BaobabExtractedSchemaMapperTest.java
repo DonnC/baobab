@@ -22,6 +22,8 @@ class BaobabExtractedSchemaMapperTest {
                 "QI-{#####}",
                 true,
                 false,
+                null,
+                false,
                 List.of(
                         new BaobabExtractedFieldContract("title", "title", "Title", "Data", true,
                                 null, true, true, false, false, null),
@@ -84,6 +86,8 @@ class BaobabExtractedSchemaMapperTest {
                 true,
                 null,
                 false,
+                false,
+                null,
                 false,
                 List.of());
 

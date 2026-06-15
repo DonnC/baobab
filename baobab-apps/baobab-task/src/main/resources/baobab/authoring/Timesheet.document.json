@@ -45,7 +45,7 @@
                                                                                     "data_source":  "/api/core/document/Task/options",
                                                                                     "mapping":  {
                                                                                                     "id":  "id",
-                                                                                                    "title":  "label",
+                                                                                                    "title":  "title",
                                                                                                     "description":  "description"
                                                                                                 },
                                                                                     "method":  "GET",
@@ -88,7 +88,7 @@
                                                                                     "data_source":  "/api/core/document/Project/options",
                                                                                     "mapping":  {
                                                                                                     "id":  "id",
-                                                                                                    "title":  "label",
+                                                                                                    "title":  "title",
                                                                                                     "description":  "description"
                                                                                                 },
                                                                                     "method":  "GET",
