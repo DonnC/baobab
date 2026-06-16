@@ -136,6 +136,18 @@ public class HookManager {
         return false;
     }
 
+    public boolean hasHooks(String documentType, HookEvent... events) {
+        for (HookEvent event : events) {
+            if (!systemHandlers.getOrDefault(event, List.of()).isEmpty()) {
+                return true;
+            }
+            if (!handlers.getOrDefault(key(documentType, event), List.of()).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void register(
             String documentType,
             HookEvent event,

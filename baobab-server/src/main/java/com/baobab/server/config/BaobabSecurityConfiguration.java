@@ -77,14 +77,18 @@ public class BaobabSecurityConfiguration {
             String requestedTenant = request.getHeader(BaobabConstants.HEADER_TENANT);
             String requestedActor = request.getHeader(BaobabConstants.HEADER_ACTOR);
             String authHeader = request.getHeader("Authorization");
-            String effectiveTenant = requestedTenant != null ? requestedTenant : "dev-tenant";
-            String effectiveActor = requestedActor != null ? requestedActor : "Developer John";
+            String effectiveTenant = requestedTenant != null && !requestedTenant.isBlank()
+                    ? requestedTenant
+                    : BaobabConstants.DEFAULT_TENANT;
+            String effectiveActor = requestedActor != null && !requestedActor.isBlank()
+                    ? requestedActor
+                    : BaobabConstants.DEFAULT_ACTOR;
 
             List<String> roles = List.of("System Manager");
             BaobabLocal.setContext(BaobabLocal.Context.builder()
                     .userId(1001L)
                     .userName(effectiveActor)
-                    .userEmail((requestedActor != null ? requestedActor : "john") + "@baobab.io")
+                    .userEmail(effectiveActor + "@baobab.io")
                     .branch("Head Office")
                     .manager("Senior Architect")
                     .tenantId(effectiveTenant)
@@ -98,7 +102,7 @@ public class BaobabSecurityConfiguration {
                     false));
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
-                            requestedActor != null ? requestedActor : "developer",
+                            effectiveActor,
                             authHeader,
                             roles.stream().map(SimpleGrantedAuthority::new).toList()));
 

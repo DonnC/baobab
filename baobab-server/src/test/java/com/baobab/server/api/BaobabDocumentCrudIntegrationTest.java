@@ -113,7 +113,36 @@ class BaobabDocumentCrudIntegrationTest {
         assertThat(applicationContext.containsBean("taskDocumentListener")).isTrue();
         assertThat(applicationContext.containsBean("projectDocumentListener")).isTrue();
         assertThat(applicationContext.containsBean("taskHooks")).isTrue();
+        assertThat(applicationContext.containsBean("loanManagerProjectHooks")).isTrue();
         assertThat(hookManager.hasSyncHooks("Task", HookEvent.BEFORE_VALIDATE, HookEvent.BEFORE_SAVE)).isTrue();
         assertThat(hookManager.hasSyncHooks("Project", HookEvent.BEFORE_SAVE)).isTrue();
+        assertThat(hookManager.hasHooks("Project", HookEvent.AFTER_SAVE)).isTrue();
+    }
+
+    @Test
+    void shouldCallWhitelistedProjectMethod() {
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "tester", Set.of(), false));
+
+        GenericDocument project = new GenericDocument();
+        project.setResourceType("Project");
+        documentService.hydrateDocument("Project", project, Map.of(
+                "project_name", "Collections Project",
+                "description", "Loan collections rollout",
+                "status", "Draft"));
+        BaobabDocument savedProject = documentService.insert("Project", project);
+
+        Object result = documentService.callWhitelistedMethod(
+                "activateFromDesk",
+                savedProject,
+                Map.of(
+                        "actor", "developer@baobab.local",
+                        "comment", "Activation approved from desk"));
+
+        assertThat(result).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) result).get("status")).isEqualTo("Active");
+        assertThat(documentService.getDocument("Project", savedProject.getName()))
+                .get()
+                .extracting(document -> documentService.toDocumentMap("Project", document).get("status"))
+                .isEqualTo("Active");
     }
 }

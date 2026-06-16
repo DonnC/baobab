@@ -29,6 +29,8 @@ public abstract class _Project extends BaobabDocument {
     private java.time.LocalDate startDate;
     private UUID task;
     private Task taskDoc;
+    private String signOff;
+    private String brd;
 
     public String getDescription() {
         return readDataValue("description", String.class);

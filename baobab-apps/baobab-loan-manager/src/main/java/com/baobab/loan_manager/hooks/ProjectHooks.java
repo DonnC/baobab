@@ -36,7 +36,12 @@ public class ProjectHooks {
 
     @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC, order = 80)
     public void observeTaskProjectLifecycle(BaobabDocument document, HookContext context) {
-        log.info("Loan manager, project after-save, doc: {}, context: {}", document, context);
+        log.info(
+                "Loan manager, project after-save documentType={} documentName={} documentId={} context={}",
+                context.documentType(),
+                context.documentName(),
+                context.documentId(),
+                context);
         String projectName = context.value(FIELD_PROJECT_NAME, String.class);
         String status = context.value(FIELD_STATUS, String.class);
         String description = context.value(FIELD_DESCRIPTION, String.class);

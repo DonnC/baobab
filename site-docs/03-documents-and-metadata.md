@@ -95,6 +95,15 @@ Examples include:
 
 These should be identifiable as core documents in metadata and treated as framework-owned in normal runtime editing flows.
 
+Core services should also carry framework business logic where that logic is intrinsic to the document itself.
+
+Current examples:
+
+- `UserService` normalizes email, display name, enabled state, and user status
+- `CommentService` validates reference and content fields
+- `FileService` validates attachment metadata and storage fields
+- `ClientScriptService` validates target document, script body, and default version/enabled state
+
 ## Virtual documents
 
 Baobab also supports the idea of a virtual document.
@@ -113,3 +122,4 @@ Examples:
 - a third-party service
 - a banking core system
 
+At runtime, this is expressed through a persistence adapter instead of forcing every document through the framework JDBC path.

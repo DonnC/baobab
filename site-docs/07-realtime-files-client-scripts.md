@@ -38,6 +38,29 @@ The clean pattern is:
 
 In server-side code, this is typically done through application event listeners around the realtime publishing path, not by pretending realtime is a save hook.
 
+The clean listener entry points are:
+
+- implement `BaobabRealtimeListener`
+- or observe `BaobabRealtimePublishedEvent` with Spring events
+
+That means one app can publish realtime activity and a different app can listen without adding a save-hook dependency.
+
+### Mentions and persistence
+
+Realtime can carry user-directed notifications because the publisher supports user destinations like `/queue/notifications`.
+
+Today, realtime delivery itself is transient:
+
+- the websocket message is pushed live
+- the durable record still lives in persisted documents such as `Comment`, `Version`, `File`, and other business documents
+- there is not yet a separate first-class persisted `Notification` document behind every websocket event
+
+So if you want mention-style behavior today, the practical pattern is:
+
+1. persist the underlying business event, for example a `Comment`
+2. publish a user notification in realtime
+3. let listeners fan out extra side effects if needed
+
 ## Files
 
 Baobab has a core `File` document and built-in storage support.
@@ -69,4 +92,3 @@ Current behavior:
 - the desk later injects it into its form runtime
 
 This gives a Baobab equivalent of "client script" customization without moving the source of truth into the frontend repo.
-

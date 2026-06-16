@@ -146,6 +146,14 @@ This keeps the apps decoupled because:
 - the contract is the document name plus known field names
 - the hook still runs through the shared framework lifecycle
 
+Important:
+
+- the hook must be registered from an installed app module
+- the hook method still runs for every matching document event
+- any business filter inside the hook still decides whether it does meaningful work
+
+In the current `loan-manager` example, the hook only acts when the project content looks loan-related, for example `loan`, `collections`, or `recovery`, and when the status changed into a milestone state such as `Active` or `Done`.
+
 ## Hook flow diagram
 
 ```mermaid
@@ -165,4 +173,3 @@ sequenceDiagram
     HM->>AH: run sync annotated hooks
     HM->>AS: dispatch async hooks
 ```
-

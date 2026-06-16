@@ -120,7 +120,7 @@ public class BaobabDocumentController {
         String actor = request != null ? request.getHeader(BaobabConstants.HEADER_ACTOR) : null;
         TenantContext.setCurrent(new TenantExecution(
                 tenantId != null && !tenantId.isBlank() ? tenantId : BaobabConstants.DEFAULT_TENANT,
-                actor != null && !actor.isBlank() ? actor : "system",
+                actor != null && !actor.isBlank() ? actor : BaobabConstants.DEFAULT_ACTOR,
                 Set.of(),
                 false));
         try {

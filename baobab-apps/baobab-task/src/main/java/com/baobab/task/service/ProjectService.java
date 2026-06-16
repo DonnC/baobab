@@ -1,5 +1,6 @@
 package com.baobab.task.service;
 
+import com.baobab.core.controller.BaobabMethod;
 import com.baobab.core.persistence.Fetch;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
@@ -51,6 +52,25 @@ public class ProjectService extends DocumentService<Project> {
                 .payload(Map.of("status", saved.getStatus()))
                 .build());
         return saved;
+    }
+
+    @BaobabMethod
+    public Map<String, Object> activateFromDesk(Project project, Map<String, Object> args) {
+        String actor = args.getOrDefault("actor", "desk-user").toString();
+        String activationComment = args.containsKey("comment") && args.get("comment") != null
+                ? args.get("comment").toString().trim()
+                : null;
+        Project saved = activate(project, actor);
+        if (activationComment != null && !activationComment.isBlank()) {
+            saved.addComment("Comment", activationComment, actor);
+            saved = save(saved);
+        }
+        return Map.of(
+                "document_type", "Project",
+                "name", saved.getName(),
+                "status", saved.getStatus(),
+                "task_id", saved.getTask(),
+                "message", "Project activated successfully.");
     }
 
     public Optional<Project> getProjectWorkspace(String key) {

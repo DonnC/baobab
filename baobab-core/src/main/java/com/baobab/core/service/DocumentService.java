@@ -409,7 +409,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 BaobabConstants.CacheRegions.DOCUMENTS,
                 definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
         return region.get(documentCacheKey(documentType, key), String.class)
-                .map(snapshot -> deserializeCachedDocument(snapshot, cacheDocumentType()))
+                .map(snapshot -> deserializeCachedDocument(snapshot, documentType, cacheDocumentType()))
                 .map(document -> {
                     document.setResourceType(documentType);
                     return document;
@@ -424,7 +424,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 BaobabConstants.CacheRegions.DOCUMENTS,
                 definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
         try {
-            String snapshot = objectMapper.writeValueAsString(document);
+            String snapshot = objectMapper.writeValueAsString(toDocumentMap(documentType, document));
             region.put(documentCacheKey(documentType, document.getName()), snapshot, Duration.ofMinutes(5));
             if (document.getId() != null && !document.getId().toString().equals(document.getName())) {
                 region.put(documentCacheKey(documentType, document.getId().toString()), snapshot, Duration.ofMinutes(5));
@@ -448,9 +448,16 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     @SuppressWarnings("unchecked")
-    private T deserializeCachedDocument(String snapshot, Class<? extends BaobabDocument> type) {
+    private T deserializeCachedDocument(String snapshot, String documentType, Class<? extends BaobabDocument> type) {
         try {
-            return (T) objectMapper.readValue(snapshot, type);
+            Map<String, Object> values = objectMapper.readValue(snapshot, LinkedHashMap.class);
+            var constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            BaobabDocument document = constructor.newInstance();
+            hydrateDocument(documentType, (T) document, values);
+            return (T) document;
+        } catch (ReflectiveOperationException exception) {
+            throw new BaobabPersistenceException("Failed to instantiate cached document for " + type.getSimpleName(), exception);
         } catch (JsonProcessingException exception) {
             throw new BaobabPersistenceException("Failed to deserialize cached document for " + type.getSimpleName(), exception);
         }
