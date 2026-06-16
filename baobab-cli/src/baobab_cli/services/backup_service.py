@@ -66,11 +66,13 @@ def backup_snapshot(
             temp_sql.unlink(missing_ok=True)
             included_files = [sql_filename]
         elif is_h2_file_url(db_config.url):
-            h2_files = resolve_h2_files(workspace, db_config.url)
-            manifest["included"] = [file.name for file in h2_files]
-            for h2_file in h2_files:
-                archive.write(h2_file, arcname=h2_file.name)
-            included_files = [file.name for file in h2_files]
+            sql_filename = archive_path.stem + ".sql"
+            temp_sql = workspace.backups_dir / sql_filename
+            export_h2_database(db_config, temp_sql)
+            manifest["included"] = [sql_filename]
+            archive.write(temp_sql, arcname=sql_filename)
+            temp_sql.unlink(missing_ok=True)
+            included_files = [sql_filename]
         else:
             raise ValueError("Backup commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
 
@@ -129,6 +131,63 @@ def run_psql(command: list[str], password: str) -> None:
     if completed.returncode != 0:
         raise ValueError(
             "psql restore failed.\n"
+            f"stdout:\n{completed.stdout}\n"
+            f"stderr:\n{completed.stderr}"
+        )
+
+
+def resolve_java() -> str:
+    java_home = os.getenv("JAVA_HOME")
+    if java_home:
+        candidate = Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java")
+        if candidate.exists():
+            return str(candidate)
+    executable = shutil.which("java")
+    if executable is None:
+        raise ValueError("java was not found on PATH and JAVA_HOME is not set.")
+    return executable
+
+
+def resolve_h2_jar() -> Path:
+    candidates = [
+        Path.home() / ".m2" / "repository" / "com" / "h2database" / "h2",
+    ]
+    jars: list[Path] = []
+    for root in candidates:
+        if not root.exists():
+            continue
+        jars.extend(path for path in root.rglob("h2-*.jar") if not path.name.endswith("-sources.jar"))
+    if not jars:
+        raise ValueError("No H2 jar was found in the local Maven repository.")
+    return sorted(jars)[-1]
+
+
+def export_h2_database(db_config: DatabaseConfig, output_file: Path) -> None:
+    java = resolve_java()
+    h2_jar = resolve_h2_jar()
+    command = [
+        java,
+        "-cp",
+        str(h2_jar),
+        "org.h2.tools.Script",
+        "-url",
+        db_config.url,
+        "-user",
+        db_config.username,
+        "-password",
+        db_config.password,
+        "-script",
+        str(output_file),
+    ]
+    completed = subprocess.run(
+        command,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise ValueError(
+            "H2 live export failed.\n"
             f"stdout:\n{completed.stdout}\n"
             f"stderr:\n{completed.stderr}"
         )
@@ -203,16 +262,21 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
             run_psql(command, db_config.password)
             restored_files = [sql_files[0].name]
         elif is_h2_file_url(db_config.url):
-            target_files = resolve_h2_target_files(workspace, db_config.url)
-            restored_files = []
-            for target in target_files:
-                source = temp_dir / target.name
-                if source.exists():
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(source, target)
-                    restored_files.append(target.name)
-            if not restored_files:
-                raise ValueError("Backup archive does not contain matching H2 database files.")
+            sql_files = sorted(temp_dir.glob("*.sql"))
+            if sql_files:
+                restore_h2_database(db_config, sql_files[0])
+                restored_files = [sql_files[0].name]
+            else:
+                target_files = resolve_h2_target_files(workspace, db_config.url)
+                restored_files = []
+                for target in target_files:
+                    source = temp_dir / target.name
+                    if source.exists():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source, target)
+                        restored_files.append(target.name)
+                if not restored_files:
+                    raise ValueError("Backup archive does not contain matching H2 database files.")
         else:
             raise ValueError("Restore commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
 
@@ -238,6 +302,37 @@ def resolve_h2_target_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
         else:
             base = root_candidate
     return [base.with_suffix(".mv.db"), base.with_suffix(".trace.db")]
+
+
+def restore_h2_database(db_config: DatabaseConfig, script_file: Path) -> None:
+    java = resolve_java()
+    h2_jar = resolve_h2_jar()
+    command = [
+        java,
+        "-cp",
+        str(h2_jar),
+        "org.h2.tools.RunScript",
+        "-url",
+        db_config.url,
+        "-user",
+        db_config.username,
+        "-password",
+        db_config.password,
+        "-script",
+        str(script_file),
+    ]
+    completed = subprocess.run(
+        command,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise ValueError(
+            "H2 restore failed.\n"
+            f"stdout:\n{completed.stdout}\n"
+            f"stderr:\n{completed.stderr}"
+        )
 
 
 def archive_files_directory(archive: zipfile.ZipFile, files_dir: Path) -> list[str]:
