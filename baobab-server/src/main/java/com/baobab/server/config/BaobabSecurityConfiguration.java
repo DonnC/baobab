@@ -75,6 +75,9 @@ public class BaobabSecurityConfiguration {
             // For now, we populate a dummy context so the app remains functional.
 
             String requestedTenant = request.getHeader(BaobabConstants.HEADER_TENANT);
+            if (requestedTenant == null || requestedTenant.isBlank()) {
+                requestedTenant = request.getParameter(BaobabConstants.FileStorage.QUERY_PARAM_TENANT);
+            }
             String requestedActor = request.getHeader(BaobabConstants.HEADER_ACTOR);
             String authHeader = request.getHeader("Authorization");
             String effectiveTenant = requestedTenant != null && !requestedTenant.isBlank()

@@ -22,6 +22,7 @@ import {
   buildDocumentClientScriptPath,
   buildDocumentCollectionPath,
   buildDocumentFormRuntimePath,
+  buildFileContentPath,
   buildDocumentItemPath,
   buildDocumentSchemaPath
 } from '../../utils/constants/api-endpoints.const';
@@ -191,6 +192,12 @@ export class BaobabHttpService {
 
   getFile(fileId: string): Observable<BaobabStoredMedia> {
     return this.http.get<BaobabStoredMedia>(this.toUrl(buildFileMetadataPath(fileId)));
+  }
+
+  getFileContent(fileId: string): Observable<Blob> {
+    return this.http.get(this.toUrl(buildFileContentPath(fileId)), {
+      responseType: 'blob'
+    });
   }
 
   private toUrl(path: string): string {

@@ -85,6 +85,7 @@ public class BaobabVantSchemaInterpreter {
     private FieldStorage mapStorage(String vantFieldType) {
         return switch (vantFieldType) {
             case "Data", "Select", "Link", "Check", "Int", "Date", "Datetime", "Float" -> FieldStorage.PHYSICAL;
+            case "Attach", "Signature" -> FieldStorage.JSONB;
             default -> FieldStorage.JSONB;
         };
     }

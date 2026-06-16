@@ -244,6 +244,7 @@ export class DocumentViewComponent {
       next: saved => {
         this.saving.set(false);
         this.attachmentDraftId.set(null);
+        this.facade.primeDocument(current.doctype, saved);
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
         if (!current.documentName && typeof saved['name'] === 'string') {

@@ -17,6 +17,7 @@ import { buildDocumentDefinitionFromSchema } from '../../utils/helpers/document-
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { applyBaobabRuntimeHints } from '../../utils/helpers/vant-schema-runtime.helper';
 import { NEW_DOCUMENT_KEY } from '../../utils/constants/routes.const';
+import { BaobabMediaService } from './baobab-media.service';
 
 export interface ActivityItem {
   title: string;
@@ -48,6 +49,8 @@ export class DocumentViewFacade {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
   private readonly context = inject(RequestContextService);
+  private readonly mediaService = inject(BaobabMediaService);
+  private readonly primedDocuments = new Map<string, BaobabDocument>();
 
   load(doctype: string, name: string | null, mode: string | null): Observable<DocumentViewVm> {
     return this.cache.getSchema(doctype).pipe(
@@ -58,13 +61,19 @@ export class DocumentViewFacade {
           runtime: this.cache.getFormRuntime(doctype).pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY
-              ? this.http.getDocument(doctype, name).pipe(catchError(() => of(null)))
+              ? this.loadDocumentRecord(doctype, name)
               : of(null)
         })
       ),
-      map(({ schema, authoring, runtime, record }) =>
-        this.toVm(doctype, name, mode, schema, authoring, runtime, record)
-      )
+      switchMap(({ schema, authoring, runtime, record }) => {
+        const schemaDocument =
+          applyBaobabRuntimeHints(
+            authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema)
+          );
+        return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
+          map(hydratedRecord => this.toVm(doctype, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
+        );
+      }),
     );
   }
 
@@ -87,6 +96,14 @@ export class DocumentViewFacade {
     this.cache.invalidate(doctype);
   }
 
+  primeDocument(doctype: string, record: BaobabDocument): void {
+    const name = typeof record['name'] === 'string' ? record['name'] : null;
+    if (!name) {
+      return;
+    }
+    this.primedDocuments.set(this.documentKey(doctype, name), record);
+  }
+
   private toVm(
     doctype: string,
     name: string | null,
@@ -94,12 +111,9 @@ export class DocumentViewFacade {
     schema: BaobabResourceDefinition,
     authoring: BaobabDocTypeAuthoringRecord | null,
     runtime: BaobabDocumentRuntimeDescriptor | null,
-    record: BaobabDocument | null
+    record: BaobabDocument | null,
+    schemaDocument: DocumentDefinition
   ): DocumentViewVm {
-    const schemaDocument =
-      applyBaobabRuntimeHints(
-        authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema)
-      );
     const detachedClientScript = this.resolveClientScript(
       authoring?.client_script ?? runtime?.client_script ?? null
     );
@@ -152,5 +166,19 @@ export class DocumentViewFacade {
         timestamp: String(record['modified_at'] ?? 'Unknown')
       }
     ];
+  }
+
+  private loadDocumentRecord(doctype: string, name: string): Observable<BaobabDocument | null> {
+    const key = this.documentKey(doctype, name);
+    const primed = this.primedDocuments.get(key);
+    if (primed) {
+      this.primedDocuments.delete(key);
+      return of(primed);
+    }
+    return this.http.getDocument(doctype, name).pipe(catchError(() => of(null)));
+  }
+
+  private documentKey(doctype: string, name: string): string {
+    return `${doctype}::${name}`;
   }
 }

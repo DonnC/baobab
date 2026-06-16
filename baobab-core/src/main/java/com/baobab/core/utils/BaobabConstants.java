@@ -185,6 +185,7 @@ public final class BaobabConstants {
         public static final String DEFAULT_PROVIDER = "filesystem";
         public static final String PUBLIC_ROUTE_PREFIX = "/files/public";
         public static final String PRIVATE_CONTENT_ROUTE_PREFIX = "/api/core/files";
+        public static final String QUERY_PARAM_TENANT = "tenant";
         public static final String DEFAULT_FOLDER = "attachments";
         public static final String FORM_FIELD_FILE = "file";
         public static final String FORM_FIELD_DOCUMENT_TYPE = "documentType";

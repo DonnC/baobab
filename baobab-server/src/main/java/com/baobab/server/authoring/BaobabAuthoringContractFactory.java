@@ -303,6 +303,10 @@ public class BaobabAuthoringContractFactory {
     }
 
     private boolean resolveVirtual(JsonNode field) {
+        String normalizedFieldType = normalized(rawText(field, "fieldtype", ""));
+        if ("attach".equals(normalizedFieldType) || "signature".equals(normalizedFieldType)) {
+            return true;
+        }
         JsonNode baobab = field.path("baobab");
         if (baobab.has("virtual")) {
             return baobab.path("virtual").asBoolean(false);
@@ -310,7 +314,7 @@ public class BaobabAuthoringContractFactory {
         if (field.has("virtual")) {
             return field.path("virtual").asBoolean(false);
         }
-        return VIRTUAL_BY_DEFAULT.contains(normalized(rawText(field, "fieldtype", "")));
+        return VIRTUAL_BY_DEFAULT.contains(normalizedFieldType);
     }
 
     private String rawText(JsonNode node, String field, String fallback) {

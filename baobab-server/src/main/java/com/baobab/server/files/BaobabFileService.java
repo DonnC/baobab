@@ -226,7 +226,7 @@ public class BaobabFileService {
 
     private String resolvePrimaryUrl(GenericDocument document, boolean privateFile) {
         if (privateFile) {
-            return resolvePrivateContentUrl(document.getId());
+            return resolvePrivateContentUrl(document.getId(), document.getTenantId());
         }
         return qualifyPublicUrl(BaobabConstants.FileStorage.PUBLIC_ROUTE_PREFIX
                 + "/"
@@ -237,12 +237,25 @@ public class BaobabFileService {
                 + urlEncode(stringValue(document.getData().get(BaobabConstants.FileFields.FILE_NAME), document.getName())));
     }
 
-    private String resolvePrivateContentUrl(UUID fileId) {
-        return BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX + "/" + fileId + "/content";
+    private String resolvePrivateContentUrl(UUID fileId, String tenantId) {
+        return BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX
+                + "/"
+                + fileId
+                + "/content?"
+                + BaobabConstants.FileStorage.QUERY_PARAM_TENANT
+                + "="
+                + urlEncode(tenantId);
     }
 
     private String resolveDownloadUrl(UUID fileId) {
-        return BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX + "/" + fileId + "/download";
+        GenericDocument document = requireDescriptor(fileId).document();
+        return BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX
+                + "/"
+                + fileId
+                + "/download?"
+                + BaobabConstants.FileStorage.QUERY_PARAM_TENANT
+                + "="
+                + urlEncode(document.getTenantId());
     }
 
     private String qualifyPublicUrl(String relativePath) {

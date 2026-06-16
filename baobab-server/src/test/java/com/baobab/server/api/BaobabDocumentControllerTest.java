@@ -7,12 +7,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -305,6 +310,27 @@ class BaobabDocumentControllerTest {
 
     @Test
     void shouldNormalizeSignatureAndAttachPayloadsBeforePersistingProject() throws Exception {
+        MockMultipartFile attachment = new MockMultipartFile(
+                "file",
+                "loan-brief.pdf",
+                "application/pdf",
+                "project brief".getBytes(StandardCharsets.UTF_8));
+
+        String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
+                        .file(attachment)
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .param("documentType", "Project")
+                        .param("attachmentDraftId", "draft-project-001")
+                        .param("isPrivate", "true"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String uploadUrl = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.url");
+        String uploadFileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+
         mockMvc.perform(post("/api/document/Project")
                         .header("X-Baobab-Tenant", "tenant-alpha")
                         .header("X-Baobab-Actor", "alice")
@@ -320,14 +346,16 @@ class BaobabDocumentControllerTest {
                                   "sign_off": "data:image/png;base64,aGVsbG8=",
                                   "brd": {
                                     "name": "loan-brief.pdf",
-                                    "url": "/api/core/files/example/download",
-                                    "fileId": "11111111-1111-1111-1111-111111111111"
+                                    "url": "%s",
+                                    "fileId": "%s"
                                   }
                                 }
-                                """))
+                                """.formatted(uploadUrl, uploadFileId)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.sign_off", matchesPattern(".*(/api/core/files/|/files/public/).*")))
-                .andExpect(jsonPath("$.brd").value("/api/core/files/example/download"));
+                .andExpect(jsonPath("$.sign_off", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
+                .andExpect(jsonPath("$.brd", hasKey("fileId")))
+                .andExpect(jsonPath("$.brd.url", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
+                .andExpect(jsonPath("$.brd.downloadUrl", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/download\\?tenant=tenant-alpha.*")));
 
         Integer fileCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabFile", Integer.class);
         org.junit.jupiter.api.Assertions.assertNotNull(fileCount);

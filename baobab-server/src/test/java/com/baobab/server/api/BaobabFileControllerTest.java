@@ -62,6 +62,7 @@ class BaobabFileControllerTest {
                 .andExpect(jsonPath("$.name").value("evidence.txt"))
                 .andExpect(jsonPath("$.fileId", matchesPattern("[0-9a-fA-F-]{36}")))
                 .andExpect(jsonPath("$.url", containsString("/api/core/files/")))
+                .andExpect(jsonPath("$.url", containsString("?tenant=tenant-alpha")))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -100,7 +101,7 @@ class BaobabFileControllerTest {
                 .andExpect(jsonPath("$.metadata.attached_to_id").value(savedDocumentId));
 
         mockMvc.perform(get("/api/core/files/{fileId}/content", fileId)
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .param("tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("branch reconciliation"));
     }
@@ -135,7 +136,7 @@ class BaobabFileControllerTest {
                 .andExpect(content().string("public bulletin"));
 
         mockMvc.perform(get("/api/core/files/{fileId}/download", fileId)
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .param("tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("public bulletin"));
     }

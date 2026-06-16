@@ -66,6 +66,9 @@ public class BaobabExtractedSchemaMapper {
         if (field.virtual()) {
             return FieldStorage.JSONB;
         }
+        if (isAlwaysVirtualField(field.fieldtype())) {
+            return FieldStorage.JSONB;
+        }
         if (fieldType == BFieldType.TABLE) {
             return FieldStorage.JSONB;
         }
@@ -92,5 +95,10 @@ public class BaobabExtractedSchemaMapper {
 
     private String normalized(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isAlwaysVirtualField(String fieldtype) {
+        String normalized = normalized(fieldtype);
+        return "attach".equals(normalized) || "signature".equals(normalized);
     }
 }

@@ -28,14 +28,17 @@ public class BaobabDocumentController {
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
     private final BaobabDocumentPayloadNormalizer payloadNormalizer;
+    private final BaobabDocumentResponseFormatter responseFormatter;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
-            BaobabDocumentPayloadNormalizer payloadNormalizer) {
+            BaobabDocumentPayloadNormalizer payloadNormalizer,
+            BaobabDocumentResponseFormatter responseFormatter) {
         this.documentService = documentService;
         this.fileService = fileService;
         this.payloadNormalizer = payloadNormalizer;
+        this.responseFormatter = responseFormatter;
     }
 
     @GetMapping("/{documentType}")
@@ -48,7 +51,7 @@ public class BaobabDocumentController {
             List<FilterCriterion> filterCriteria = parseFilters(filters);
             List<?> documents = documentService.getList(documentType, filterCriteria, limit, offset);
             return ResponseEntity.ok(documents.stream()
-                    .map(document -> documentService.toDocumentMap(documentType, (BaobabDocument) document))
+                    .map(document -> toResponsePayload(documentType, (BaobabDocument) document))
                     .toList());
         });
     }
@@ -58,7 +61,7 @@ public class BaobabDocumentController {
     public ResponseEntity<?> getDocument(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "read", () -> {
             return documentService.getDocument(documentType, name)
-                    .map(document -> ResponseEntity.ok(documentService.toDocumentMap(documentType, document)))
+                    .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
                     .orElse(ResponseEntity.notFound().build());
         });
     }
@@ -74,7 +77,7 @@ public class BaobabDocumentController {
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
             BaobabDocument saved = documentService.insert(documentType, doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
-            return ResponseEntity.status(HttpStatus.CREATED).body(documentService.toDocumentMap(documentType, saved));
+            return ResponseEntity.status(HttpStatus.CREATED).body(toResponsePayload(documentType, saved));
         });
     }
 
@@ -90,7 +93,7 @@ public class BaobabDocumentController {
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
             BaobabDocument saved = documentService.save(doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
-            return ResponseEntity.ok(documentService.toDocumentMap(documentType, saved));
+            return ResponseEntity.ok(toResponsePayload(documentType, saved));
         });
     }
 
@@ -161,5 +164,9 @@ public class BaobabDocumentController {
             return;
         }
         fileService.rebindDraftAttachments(documentType, attachmentDraftId, saved.getId());
+    }
+
+    private Map<String, Object> toResponsePayload(String documentType, BaobabDocument document) {
+        return responseFormatter.format(documentType, documentService.toDocumentMap(documentType, document));
     }
 }
