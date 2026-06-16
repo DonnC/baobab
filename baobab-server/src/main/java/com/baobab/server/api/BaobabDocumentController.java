@@ -27,12 +27,15 @@ public class BaobabDocumentController {
 
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
+    private final BaobabDocumentPayloadNormalizer payloadNormalizer;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
-            BaobabFileService fileService) {
+            BaobabFileService fileService,
+            BaobabDocumentPayloadNormalizer payloadNormalizer) {
         this.documentService = documentService;
         this.fileService = fileService;
+        this.payloadNormalizer = payloadNormalizer;
     }
 
     @GetMapping("/{documentType}")
@@ -64,10 +67,11 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'CREATE')")
     public ResponseEntity<?> insert(@PathVariable String documentType, @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "create", () -> {
-            String attachmentDraftId = extractAttachmentDraftId(data);
+            String attachmentDraftId = readAttachmentDraftId(data);
+            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(documentType, data, null, attachmentDraftId);
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
-            documentService.hydrateDocument(documentType, doc, data);
+            documentService.hydrateDocument(documentType, doc, normalizedPayload);
             BaobabDocument saved = documentService.insert(documentType, doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.status(HttpStatus.CREATED).body(documentService.toDocumentMap(documentType, saved));
@@ -79,10 +83,11 @@ public class BaobabDocumentController {
     public ResponseEntity<?> save(@PathVariable String documentType, @PathVariable String name,
             @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "write", () -> {
-            String attachmentDraftId = extractAttachmentDraftId(data);
+            String attachmentDraftId = readAttachmentDraftId(data);
             BaobabDocument doc = documentService.getDocument(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
-            documentService.hydrateDocument(documentType, doc, data);
+            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(documentType, data, doc.getId(), attachmentDraftId);
+            documentService.hydrateDocument(documentType, doc, normalizedPayload);
             BaobabDocument saved = documentService.save(doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.ok(documentService.toDocumentMap(documentType, saved));
@@ -143,12 +148,12 @@ public class BaobabDocumentController {
         return Collections.emptyList();
     }
 
-    private String extractAttachmentDraftId(Map<String, Object> data) {
+    private String readAttachmentDraftId(Map<String, Object> data) {
         if (data == null) {
             return null;
         }
-        Object removed = data.remove(BaobabConstants.FileStorage.SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID);
-        return removed == null ? null : removed.toString();
+        Object value = data.get(BaobabConstants.FileStorage.SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID);
+        return value == null ? null : value.toString();
     }
 
     private void rebindAttachments(String documentType, String attachmentDraftId, BaobabDocument saved) {

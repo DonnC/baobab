@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { VfLinkDataSource, VfLinkDataSourceRequest } from 'vant-flow';
 
@@ -16,6 +16,7 @@ interface LinkOptionRecord {
 export class BaobabLinkDataSourceService {
   private readonly http = inject(BaobabHttpService);
   private readonly schemaCache = inject(SchemaCacheService);
+  private readonly zone = inject(NgZone);
 
   readonly dataSource: VfLinkDataSource = request => this.load(request);
 
@@ -35,11 +36,13 @@ export class BaobabLinkDataSourceService {
       .filter(field => field.in_list_view || ['label', 'title', 'name', 'subject'].includes(field.fieldname))
       .map(field => field.fieldname);
 
-    return rows
-      .filter(row => this.matchesQuery(row, query))
-      .map(row => this.toOption(row, titleFields))
-      .filter(option => option.id.length > 0)
-      .slice(0, 20);
+    return this.zone.run(() =>
+      rows
+        .filter(row => this.matchesQuery(row, query))
+        .map(row => this.toOption(row, titleFields))
+        .filter(option => option.id.length > 0)
+        .slice(0, 20)
+    );
   }
 
   private resolveDocumentType(request: VfLinkDataSourceRequest): string | null {

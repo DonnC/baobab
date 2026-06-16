@@ -31,6 +31,7 @@ class BaobabDocumentControllerTest {
 
     @BeforeEach
     void setUp() {
+        jdbcTemplate.execute("DELETE FROM tabFile");
         jdbcTemplate.execute("DELETE FROM tabTimesheet");
         jdbcTemplate.execute("DELETE FROM tabSubTaskItem");
         jdbcTemplate.execute("DELETE FROM tabProject");
@@ -249,6 +250,88 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].task_name").value("Follow up tenant onboarding"))
                 .andExpect(jsonPath("$[0].attended_to").value(true));
+    }
+
+    @Test
+    void shouldUpdateTaskWithChildTableRowsThroughGenericDocumentApi() throws Exception {
+        String responseBody = mockMvc.perform(post("/api/document/Task")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "subject": "Hydrate sub tasks",
+                                  "status": "Open",
+                                  "priority": "High",
+                                  "sub_task_items": []
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String taskName = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
+
+        mockMvc.perform(put("/api/document/Task/{name}", taskName)
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "subject": "Hydrate sub tasks",
+                                  "status": "Open",
+                                  "priority": "High",
+                                  "sub_task_items": [
+                                    {
+                                      "title": "Review loan checklist",
+                                      "status": "Todo",
+                                      "notes": "Needs branch confirmation"
+                                    }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sub_task_items", hasSize(1)))
+                .andExpect(jsonPath("$.sub_task_items[0].title").value("Review loan checklist"))
+                .andExpect(jsonPath("$.sub_task_items[0].status").value("Todo"));
+
+        mockMvc.perform(get("/api/document/Task/{name}", taskName)
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sub_task_items", hasSize(1)))
+                .andExpect(jsonPath("$.sub_task_items[0].title").value("Review loan checklist"));
+    }
+
+    @Test
+    void shouldNormalizeSignatureAndAttachPayloadsBeforePersistingProject() throws Exception {
+        mockMvc.perform(post("/api/document/Project")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "__baobab_attachment_draft_id": "draft-project-001",
+                                  "project_name": "FileProject",
+                                  "status": "Planning",
+                                  "start_date": "2026-06-16",
+                                  "end_date": "2026-06-19",
+                                  "description": "Project carrying media",
+                                  "sign_off": "data:image/png;base64,aGVsbG8=",
+                                  "brd": {
+                                    "name": "loan-brief.pdf",
+                                    "url": "/api/core/files/example/download",
+                                    "fileId": "11111111-1111-1111-1111-111111111111"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sign_off", matchesPattern(".*(/api/core/files/|/files/public/).*")))
+                .andExpect(jsonPath("$.brd").value("/api/core/files/example/download"));
+
+        Integer fileCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabFile", Integer.class);
+        org.junit.jupiter.api.Assertions.assertNotNull(fileCount);
+        org.junit.jupiter.api.Assertions.assertTrue(fileCount >= 1);
     }
 
     private void createTask(String tenantId, String subject) throws Exception {

@@ -649,6 +649,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
         String propertyName = toCamelCase(field.fieldname());
         Object resolvedValue = resolveIncomingFieldValue(field, value);
+        if (field.fieldtype() == BFieldType.TABLE) {
+            resolvedValue = resolveIncomingTableFieldValue(field, resolvedValue);
+        }
         if (wrapper.isWritableProperty(propertyName)) {
             Class<?> propertyType = wrapper.getPropertyType(propertyName);
             Object converted = convertIncomingValue(resolvedValue, propertyType);
@@ -682,6 +685,45 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return objectMapper.convertValue(value, targetType);
         }
         return value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object resolveIncomingTableFieldValue(BFieldDefinition field, Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof List<?> listValue)) {
+            throw new BaobabValidationException(
+                    "Table field [" + field.fieldname() + "] must receive a list payload");
+        }
+        if (field.options() == null || field.options().isBlank()) {
+            return value;
+        }
+
+        BResourceDefinition childDefinition = resourceRegistry.getRequired(field.options());
+        Class<? extends BaobabDocument> childDocumentClass = resolveChildDocumentClass(field.options());
+        List<BaobabDocument> children = new ArrayList<>(listValue.size());
+        for (Object entry : listValue) {
+            if (entry == null) {
+                continue;
+            }
+            if (entry instanceof BaobabDocument childDocument) {
+                childDocument.setResourceType(field.options());
+                children.add(childDocument);
+                continue;
+            }
+            if (!(entry instanceof Map<?, ?> rawMap)) {
+                throw new BaobabValidationException(
+                        "Table field [" + field.fieldname() + "] received an unsupported row payload type");
+            }
+            BaobabDocument childDocument = instantiateDocument(childDocumentClass);
+            childDocument.setResourceType(field.options());
+            Map<String, Object> rowValues = new LinkedHashMap<>();
+            rawMap.forEach((key, rowValue) -> rowValues.put(String.valueOf(key), rowValue));
+            applyIncomingValues(childDefinition, childDocument, rowValues);
+            children.add(childDocument);
+        }
+        return children;
     }
 
     private Object normalizeGenericFieldValue(BFieldDefinition field, Object value) {
@@ -741,6 +783,28 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         return parseUuid(lookupKey)
                 .flatMap(uuid -> baobabDB.getDocumentById(definition, uuid));
+    }
+
+    private Class<? extends BaobabDocument> resolveChildDocumentClass(String documentType) {
+        if (serviceRegistry != null) {
+            Optional<DocumentService<? extends BaobabDocument>> targetService = serviceRegistry.getServiceByName(documentType);
+            if (targetService.isPresent() && targetService.get().getDocClass() != BaobabDocument.class) {
+                return targetService.get().getDocClass();
+            }
+        }
+        return GenericDocument.class;
+    }
+
+    private BaobabDocument instantiateDocument(Class<? extends BaobabDocument> type) {
+        try {
+            var constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor.newInstance();
+        } catch (ReflectiveOperationException exception) {
+            throw new BaobabConfigurationException(
+                    "Failed to instantiate document class " + type.getSimpleName(),
+                    exception);
+        }
     }
 
     private boolean isManagedLinkField(BFieldDefinition field) {

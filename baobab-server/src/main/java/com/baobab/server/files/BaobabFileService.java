@@ -20,6 +20,9 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -56,56 +59,46 @@ public class BaobabFileService {
 
     public BaobabStoredMediaResponse upload(BaobabFileUploadCommand command, MultipartFile multipartFile) {
         validateUploadCommand(command, multipartFile);
-        UUID fileId = UUID.randomUUID();
-        String actor = currentActor();
-        String tenantId = Baobab.tenant();
-        String documentLinkId = resolveAttachmentTarget(command);
         String contentType = multipartFile.getContentType() == null || multipartFile.getContentType().isBlank()
                 ? MediaType.APPLICATION_OCTET_STREAM_VALUE
                 : multipartFile.getContentType();
-
-        BaobabFileStorageProvider provider = storageProviderRegistry.get(command.storageProvider());
-        BaobabStoredFile storedFile = provider.store(new BaobabFileStorageRequest(
-                fileId.toString(),
-                tenantId,
-                multipartFile.getOriginalFilename(),
-                contentType,
+        return storeFile(
+                command.documentType(),
+                command.documentId(),
+                command.attachmentDraftId(),
                 command.privateFile(),
                 command.folderPath(),
-                multipartFile));
+                command.storageProvider(),
+                multipartFile.getOriginalFilename(),
+                multipartFile.getOriginalFilename(),
+                contentType,
+                new MultipartFileContentSource(multipartFile));
+    }
 
-        GenericDocument document = new GenericDocument();
-        Instant now = Instant.now();
-        document.setId(fileId);
-        document.setName(fileId.toString());
-        document.setTenantId(tenantId);
-        document.setOwner(actor);
-        document.setCreatedBy(actor);
-        document.setModifiedBy(actor);
-        document.setCreatedAt(now);
-        document.setModifiedAt(now);
-        document.setDocstatus(BaobabConstants.DOCSTATUS_DRAFT);
-        document.setVersion(0L);
-        document.setResourceType(BaobabConstants.Resources.FILE);
-        document.getData().put(BaobabConstants.FileFields.FILE_NAME, storedFile.fileName());
-        document.getData().put(BaobabConstants.FileFields.IS_PRIVATE, storedFile.privateFile());
-        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE, command.documentType());
-        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentLinkId);
-        document.getData().put(BaobabConstants.FileFields.STORAGE_PROVIDER, storedFile.providerKey());
-        document.getData().put(BaobabConstants.FileFields.STORAGE_PATH, storedFile.storagePath());
-        document.getData().put(BaobabConstants.FileFields.CONTENT_TYPE, storedFile.contentType());
-        document.getData().put(BaobabConstants.FileFields.FILE_SIZE, storedFile.size());
-        document.getData().put(BaobabConstants.FileFields.FOLDER_PATH, command.folderPath());
-        document.getData().put(BaobabConstants.FileFields.ORIGINAL_FILE_NAME, multipartFile.getOriginalFilename());
-        if (command.attachmentDraftId() != null && !command.attachmentDraftId().isBlank()) {
-            document.getData().put(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID, command.attachmentDraftId());
+    public BaobabStoredMediaResponse uploadInline(BaobabInlineFileUploadCommand command) {
+        if (command == null) {
+            throw new BaobabValidationException("Inline file upload command is required");
         }
-        document.getData().put(BaobabConstants.FileFields.FILE_URL, resolvePrimaryUrl(document, storedFile.privateFile()));
-
-        baobabDB.save(fileDefinition(), document);
-        BaobabFileDescriptor descriptor = toDescriptor(document);
-        cacheDescriptor(descriptor);
-        return toStoredMedia(descriptor);
+        if (command.content() == null || command.content().length == 0) {
+            throw new BaobabValidationException("Inline file upload requires content bytes");
+        }
+        String fileName = command.fileName() == null || command.fileName().isBlank()
+                ? "attachment.bin"
+                : command.fileName().trim();
+        String contentType = command.contentType() == null || command.contentType().isBlank()
+                ? MediaType.APPLICATION_OCTET_STREAM_VALUE
+                : command.contentType().trim();
+        return storeFile(
+                command.documentType(),
+                command.documentId(),
+                command.attachmentDraftId(),
+                command.privateFile(),
+                command.folderPath(),
+                command.storageProvider(),
+                fileName,
+                fileName,
+                contentType,
+                new ByteArrayContentSource(command.content(), fileName, contentType));
     }
 
     public BaobabStoredMediaResponse getMedia(UUID fileId) {
@@ -288,5 +281,174 @@ public class BaobabFileService {
     private String currentActor() {
         String userName = Baobab.user().getUserName();
         return userName == null || userName.isBlank() ? BaobabConstants.DEFAULT_ACTOR : userName;
+    }
+
+    private BaobabStoredMediaResponse storeFile(
+            String documentType,
+            String documentId,
+            String attachmentDraftId,
+            boolean privateFile,
+            String folderPath,
+            String storageProvider,
+            String originalFileName,
+            String storedFileName,
+            String contentType,
+            MultipartFile contentSource) {
+        BaobabFileUploadCommand command = new BaobabFileUploadCommand(
+                documentType,
+                documentId,
+                attachmentDraftId,
+                privateFile,
+                folderPath,
+                storageProvider);
+        validateUploadCommand(command, contentSource);
+
+        UUID fileId = UUID.randomUUID();
+        String actor = currentActor();
+        String tenantId = Baobab.tenant();
+        String documentLinkId = resolveAttachmentTarget(command);
+
+        BaobabFileStorageProvider provider = storageProviderRegistry.get(command.storageProvider());
+        BaobabStoredFile storedFile = provider.store(new BaobabFileStorageRequest(
+                fileId.toString(),
+                tenantId,
+                storedFileName,
+                contentType,
+                command.privateFile(),
+                command.folderPath(),
+                contentSource));
+
+        GenericDocument document = new GenericDocument();
+        Instant now = Instant.now();
+        document.setId(fileId);
+        document.setName(fileId.toString());
+        document.setTenantId(tenantId);
+        document.setOwner(actor);
+        document.setCreatedBy(actor);
+        document.setModifiedBy(actor);
+        document.setCreatedAt(now);
+        document.setModifiedAt(now);
+        document.setDocstatus(BaobabConstants.DOCSTATUS_DRAFT);
+        document.setVersion(0L);
+        document.setResourceType(BaobabConstants.Resources.FILE);
+        document.getData().put(BaobabConstants.FileFields.FILE_NAME, storedFile.fileName());
+        document.getData().put(BaobabConstants.FileFields.IS_PRIVATE, storedFile.privateFile());
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE, command.documentType());
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentLinkId);
+        document.getData().put(BaobabConstants.FileFields.STORAGE_PROVIDER, storedFile.providerKey());
+        document.getData().put(BaobabConstants.FileFields.STORAGE_PATH, storedFile.storagePath());
+        document.getData().put(BaobabConstants.FileFields.CONTENT_TYPE, storedFile.contentType());
+        document.getData().put(BaobabConstants.FileFields.FILE_SIZE, storedFile.size());
+        document.getData().put(BaobabConstants.FileFields.FOLDER_PATH, command.folderPath());
+        document.getData().put(BaobabConstants.FileFields.ORIGINAL_FILE_NAME, originalFileName);
+        if (command.attachmentDraftId() != null && !command.attachmentDraftId().isBlank()) {
+            document.getData().put(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID, command.attachmentDraftId());
+        }
+        document.getData().put(BaobabConstants.FileFields.FILE_URL, resolvePrimaryUrl(document, storedFile.privateFile()));
+
+        baobabDB.save(fileDefinition(), document);
+        BaobabFileDescriptor descriptor = toDescriptor(document);
+        cacheDescriptor(descriptor);
+        return toStoredMedia(descriptor);
+    }
+
+    private static final class ByteArrayContentSource implements MultipartFile {
+        private final byte[] content;
+        private final String fileName;
+        private final String contentType;
+
+        private ByteArrayContentSource(byte[] content, String fileName, String contentType) {
+            this.content = content;
+            this.fileName = fileName;
+            this.contentType = contentType;
+        }
+
+        @Override
+        public String getName() {
+            return fileName;
+        }
+
+        @Override
+        public String getOriginalFilename() {
+            return fileName;
+        }
+
+        @Override
+        public String getContentType() {
+            return contentType;
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return content.length == 0;
+        }
+
+        @Override
+        public long getSize() {
+            return content.length;
+        }
+
+        @Override
+        public byte[] getBytes() {
+            return content.clone();
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return new ByteArrayInputStream(content);
+        }
+
+        @Override
+        public void transferTo(java.io.File dest) throws IOException, IllegalStateException {
+            java.nio.file.Files.write(dest.toPath(), content);
+        }
+    }
+
+    private static final class MultipartFileContentSource implements MultipartFile {
+        private final MultipartFile delegate;
+
+        private MultipartFileContentSource(MultipartFile delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public String getName() {
+            return delegate.getName();
+        }
+
+        @Override
+        public String getOriginalFilename() {
+            return delegate.getOriginalFilename();
+        }
+
+        @Override
+        public String getContentType() {
+            return delegate.getContentType();
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return delegate.isEmpty();
+        }
+
+        @Override
+        public long getSize() {
+            return delegate.getSize();
+        }
+
+        @Override
+        public byte[] getBytes() throws IOException {
+            return delegate.getBytes();
+        }
+
+        @Override
+        public InputStream getInputStream() throws IOException {
+            return delegate.getInputStream();
+        }
+
+        @Override
+        public void transferTo(java.io.File dest) throws IOException, IllegalStateException {
+            delegate.transferTo(dest);
+        }
     }
 }
