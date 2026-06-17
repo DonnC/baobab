@@ -131,7 +131,7 @@ export class DocumentViewComponent {
   );
 
   protected readonly contractOpen = signal(false);
-  protected readonly activityCollapsed = signal(false);
+  protected readonly activityCollapsed = signal(true);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);

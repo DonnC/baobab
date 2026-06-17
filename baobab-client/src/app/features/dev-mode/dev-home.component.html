@@ -59,6 +59,45 @@
           </article>
         }
       </div>
+
+      @if (workspace.systemDocuments.length > 0) {
+      <section class="mt-8">
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Core Documents</p>
+
+        <div class="mt-4 grid gap-3 xl:grid-cols-2">
+          @for (document of workspace.systemDocuments; track document.doctype) {
+          <article class="rounded-[1.1rem] border border-[#d7e1f1] bg-white px-4 py-4">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex min-w-0 items-center gap-3">
+                <div class="flex h-9 w-9 items-center justify-center rounded-[0.8rem] border"
+                  [class]="accentClasses(document.accent)">
+                  <app-icon [name]="$any(document.icon)" [size]="16"></app-icon>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="truncate text-base font-semibold text-[#091b44]">{{ document.label }}</h2>
+                  <p class="text-sm text-[#647aa3]">{{ document.description }}</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <a [routerLink]="['/', deskRoute, appRoute, document.doctype]"
+                  class="inline-flex items-center gap-2 text-sm font-semibold text-[#0c9b68] hover:text-[#09875a] transition-colors">
+                  <span>View Records</span>
+                </a>
+                @if (document.canDesign) {
+                <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [queryParams]="builderQuery"
+                  class="inline-flex items-center justify-center rounded-[0.6rem] bg-[#f7faff] p-2 text-[#8fa2c2] hover:bg-[#eef3fb] hover:text-[#41567f] transition-colors"
+                  title="Builder Mode">
+                  <app-icon name="hammer" [size]="15"></app-icon>
+                </a>
+                }
+              </div>
+            </div>
+          </article>
+          }
+        </div>
+      </section>
+      }
     }
   </section>
 }

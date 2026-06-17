@@ -1,0 +1,85 @@
+<section class="mt-4 overflow-hidden rounded-[1.1rem] border border-slate-200 bg-white shadow-sm">
+  <div class="grid min-h-[34rem] gap-0 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <aside class="border-b border-slate-200 bg-slate-50/70 lg:border-b-0 lg:border-r">
+      <div class="border-b border-slate-200 px-4 py-3">
+        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Folders</p>
+      </div>
+
+      <div class="space-y-1 px-2 py-3">
+        @for (folder of folderNodes(); track folder.path) {
+        <button type="button" (click)="selectFolder(folder.path)"
+          class="flex w-full items-center gap-2 rounded-[0.65rem] px-3 py-2 text-left text-sm transition"
+          [style.paddingLeft]="'calc(' + folderIndent(folder.depth) + ' + 0.75rem)'"
+          [class.bg-white]="activeFolder() === folder.path"
+          [class.font-medium]="activeFolder() === folder.path"
+          [class.text-slate-900]="activeFolder() === folder.path"
+          [class.text-slate-600]="activeFolder() !== folder.path">
+          <app-icon name="folder" [size]="14"></app-icon>
+          <span class="truncate">{{ folder.label }}</span>
+        </button>
+        }
+      </div>
+    </aside>
+
+    <div class="min-w-0">
+      <div class="border-b border-slate-200 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          @for (crumb of breadcrumbs(); track crumb.path) {
+          <button type="button" (click)="selectFolder(crumb.path)"
+            class="rounded-[0.55rem] px-2 py-1 transition hover:bg-slate-100"
+            [class.text-slate-900]="crumb.path === activeFolder()">
+            {{ crumb.label }}
+          </button>
+          @if (!$last) {
+          <span>/</span>
+          }
+          }
+        </div>
+      </div>
+
+      <div class="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+        @for (folder of visibleFolders(); track folder.path) {
+        <button type="button" (click)="selectFolder(folder.path)"
+          class="flex items-center gap-3 rounded-[0.9rem] border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50">
+          <div class="flex h-9 w-9 items-center justify-center rounded-[0.75rem] bg-slate-100 text-slate-700">
+            <app-icon name="folder" [size]="16"></app-icon>
+          </div>
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium text-slate-900">{{ folder.label }}</p>
+            <p class="text-xs text-slate-500">Folder</p>
+          </div>
+        </button>
+        }
+      </div>
+
+      <div class="border-t border-slate-100">
+        @for (file of visibleFiles(); track file['name']) {
+        <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+          <div class="min-w-0 flex items-center gap-3">
+            <div class="flex h-9 w-9 items-center justify-center rounded-[0.75rem] bg-slate-100 text-slate-700">
+              <app-icon name="file-text" [size]="15"></app-icon>
+            </div>
+            <div class="min-w-0">
+              <p class="truncate text-sm font-medium text-slate-900">{{ fileLabel(file) }}</p>
+              <p class="truncate text-xs text-slate-500">{{ fileMeta(file) || 'File record' }}</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3 text-sm">
+            <a [href]="fileHref(file)" target="_blank" rel="noreferrer"
+              class="font-medium text-emerald-700 transition hover:text-emerald-800">
+              Open
+            </a>
+            <a [routerLink]="['/', deskRoute, appRoute, doctype(), file['name']]"
+              class="font-medium text-slate-600 transition hover:text-slate-900">
+              Details
+            </a>
+          </div>
+        </div>
+        } @empty {
+        <div class="px-4 py-12 text-center text-sm text-slate-500">No files in this folder.</div>
+        }
+      </div>
+    </div>
+  </div>
+</section>

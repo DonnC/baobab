@@ -26,7 +26,7 @@
 
     @if (!collapsed()) {
     <p class="mt-5 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-      Main Modules
+      Apps
     </p>
     }
 
@@ -48,6 +48,25 @@
     </div>
 
     @if (!collapsed()) {
+    <div class="mt-6 border-t border-white/8 pt-6">
+      <p class="px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+        Core
+      </p>
+
+      <div class="mt-3 space-y-1">
+        @for (document of catalog()?.systemDocuments ?? []; track document.doctype) {
+        <a [routerLink]="['/', deskRoute, 'app', document.doctype]"
+          class="flex items-center gap-3 rounded-[0.7rem] px-3 py-2.5 text-[13px] text-slate-300 transition hover:bg-white/5 hover:text-white">
+          <span class="flex h-7 w-7 items-center justify-center rounded-[0.55rem]" [class]="accentPanel(document.accent)">
+            <app-icon [name]="$any(document.icon)" [size]="15"></app-icon>
+          </span>
+          <span class="min-w-0 flex-1 truncate font-medium">{{ document.label }}</span>
+        </a>
+        }
+      </div>
+    </div>
+
+    <div class="mt-6 border-t border-white/8 pt-6">
     <p class="mt-6 px-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
       Workspace
     </p>
@@ -69,8 +88,9 @@
         <span>Dashboards</span>
       </a>
     </div>
+    </div>
 
-    <div class="mt-6 flex items-center justify-between px-3">
+    <div class="mt-6 flex items-center justify-between border-t border-white/8 px-3 pt-6">
       <p class="text-xs font-semibold uppercase tracking-[0.24em] text-amber-400">Developer</p>
       <span class="rounded-md bg-amber-400/15 px-2 py-1 text-[11px] font-semibold text-amber-300">
         DEV

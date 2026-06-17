@@ -4,7 +4,10 @@ import { RouterLink } from '@angular/router';
 
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
+  APP_ROUTE,
   DESK_ROUTE,
+  DEV_MODE_QUERY_PARAM,
+  DEV_MODE_VALUE,
   MODULE_ROUTE
 } from '../../utils/constants/routes.const';
 import { ShellStateService } from '../shell/shell-state.service';
@@ -17,8 +20,10 @@ import { ShellStateService } from '../shell/shell-state.service';
 })
 export class DevHomeComponent {
   protected readonly state = inject(ShellStateService);
+  protected readonly appRoute = APP_ROUTE;
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
+  protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
 
   protected accentClasses(accent: string): string {
     return {

@@ -6,14 +6,16 @@ import { combineLatest, map, switchMap } from 'rxjs';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { readCellValue } from '../../utils/helpers/list-view.helper';
+import { canManageDocument } from '../../utils/helpers/workspace-catalog.helper';
 import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
+import { FileBrowserComponent } from './file-browser.component';
 import { FilterBarComponent } from './filter-bar/filter-bar.component';
 import { ListViewFacade } from './list-view.facade';
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, FilterBarComponent, StatusBadgeComponent, IconComponent],
+  imports: [RouterLink, FilterBarComponent, StatusBadgeComponent, IconComponent, FileBrowserComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html'
 })
@@ -53,6 +55,11 @@ export class ListViewComponent {
     const end = current.page * current.pageSize + current.rows.length;
     return `${start}-${end}`;
   });
+  protected readonly canManageCurrentDocument = computed(() => {
+    const current = this.vm();
+    return current ? canManageDocument(current.doctype, current.schema.module) : false;
+  });
+  protected readonly isFileView = computed(() => this.vm()?.doctype === 'File');
 
   protected readValue = readCellValue;
   protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' =>

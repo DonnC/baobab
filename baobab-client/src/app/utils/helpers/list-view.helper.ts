@@ -1,4 +1,7 @@
+import { formatDate } from '@angular/common';
+
 import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
 
 export interface ListViewColumn {
   key: string;
@@ -36,5 +39,19 @@ export const readCellValue = (row: BaobabDocument, key: string): string => {
     return '--';
   }
 
+  if (isDateLikeField(key) && isDateLikeValue(value)) {
+    return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+  }
+
   return String(value);
+};
+
+const isDateLikeField = (key: string): boolean => /(?:_at|date|time)$/i.test(key);
+
+const isDateLikeValue = (value: unknown): value is string | number | Date => {
+  if (value instanceof Date || typeof value === 'number') {
+    return true;
+  }
+
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 };

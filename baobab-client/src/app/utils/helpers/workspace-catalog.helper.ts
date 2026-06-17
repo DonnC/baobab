@@ -7,6 +7,7 @@ import {
   WorkspaceDocumentSummary
 } from '../../data-access/models/baobab-api.models';
 import { IconName } from '../../shared/ui/icon/icon.component';
+import { EDITABLE_CORE_DOCUMENTS } from '../constants/ui-shell.const';
 
 const APP_ICON_BY_ID: Record<string, IconName> = {
   task: 'blocks'
@@ -53,6 +54,35 @@ const resolveIcon = (value: string, fallback: IconName): IconName => {
 const sortDocuments = (left: WorkspaceDocumentSummary, right: WorkspaceDocumentSummary): number =>
   left.label.localeCompare(right.label);
 
+const SYSTEM_DOCUMENT_NAMES = new Set([
+  'BackgroundJob',
+  'ClientScript',
+  'Comment',
+  'File',
+  'InstalledApp',
+  'InstalledAppEvent',
+  'Role',
+  'RolePermission',
+  'User',
+  'Version',
+  'WorkflowAction'
+]);
+
+const toSystemDocumentSummary = (resourceName: string): WorkspaceDocumentSummary => ({
+  doctype: resourceName,
+  label: resourceName,
+  module: 'core',
+  description: 'Framework-managed document.',
+  icon: resolveIcon(resourceName, 'database'),
+  accent: resolveAccent(resourceName, 'slate'),
+  isSystem: true,
+  canCreate: false,
+  canDesign: EDITABLE_CORE_DOCUMENTS.has(resourceName)
+});
+
+export const canManageDocument = (doctype: string, module: string): boolean =>
+  module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(doctype);
+
 export const buildWorkspaceCatalog = (
   status: BaobabSystemStatus,
   apps: BaobabAppSummary[]
@@ -66,6 +96,10 @@ export const buildWorkspaceCatalog = (
       APP_DESCRIPTION_BY_ID[app.appId] ??
       `Open the ${app.appLabel} workspace and continue authoring documents.`
   })),
+  systemDocuments: status.loaded_doctypes
+    .filter(doctype => SYSTEM_DOCUMENT_NAMES.has(doctype))
+    .map(toSystemDocumentSummary)
+    .sort(sortDocuments),
   totalDocuments: status.loaded_doctypes.length,
   totalApps: apps.length
 });
@@ -83,6 +117,8 @@ export const buildModuleDocumentSummaries = (
       description: 'Open the list view, create records, or continue form authoring.',
       icon: resolveIcon(schema.resource_name, 'folder'),
       accent: resolveAccent(schema.resource_name, APP_ACCENT_BY_ID[appId] ?? 'slate'),
-      isSystem: false
+      isSystem: schema.module === 'core',
+      canCreate: schema.module !== 'core',
+      canDesign: canManageDocument(schema.resource_name, schema.module)
     }))
     .sort(sortDocuments);

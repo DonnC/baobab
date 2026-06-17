@@ -16,6 +16,7 @@
       </div>
 
       <div class="flex items-center gap-3">
+        @if (canManageCurrentDocument()) {
         <a
           [routerLink]="['/', deskRoute, appRoute, viewModel.doctype, 'new']"
           [queryParams]="builderQuery"
@@ -29,6 +30,7 @@
           <app-icon name="plus" [size]="16"></app-icon>
           <span>Add New {{ viewModel.schema.resource_label }}</span>
         </a>
+        }
       </div>
     </div>
 
@@ -36,6 +38,9 @@
       <app-filter-bar [doctype]="viewModel.doctype" [columns]="viewModel.columns"></app-filter-bar>
     </div>
 
+    @if (isFileView()) {
+    <app-file-browser [rows]="viewModel.rows" [doctype]="viewModel.doctype"></app-file-browser>
+    } @else {
     <section class="mt-4 overflow-hidden rounded-[1.4rem] border border-slate-200 bg-white shadow-sm">
       <div class="overflow-x-auto">
         <table class="min-w-full border-collapse text-left">
@@ -114,5 +119,6 @@
         </div>
       </div>
     </section>
+    }
   </section>
 }

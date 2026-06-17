@@ -141,7 +141,7 @@
 
     @if (!viewModel.builderMode && viewModel.documentName) {
     <app-activity-panel [items]="viewModel.activity" [doctype]="viewModel.doctype"
-      [documentId]="$any(viewModel.record?.['id']) ?? null" [collapsed]="activityCollapsed()"
+      [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [collapsed]="activityCollapsed()"
       (toggleCollapsed)="toggleActivityCollapsed()">
     </app-activity-panel>
     }

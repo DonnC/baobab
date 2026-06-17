@@ -120,6 +120,8 @@ export interface WorkspaceDocumentSummary {
   accent: string;
   isSystem: boolean;
   isChild?: boolean;
+  canCreate?: boolean;
+  canDesign?: boolean;
 }
 
 export interface WorkspaceAppSection {
@@ -132,6 +134,7 @@ export interface WorkspaceAppSection {
 
 export interface WorkspaceCatalog {
   appSections: WorkspaceAppSection[];
+  systemDocuments: WorkspaceDocumentSummary[];
   totalDocuments: number;
   totalApps: number;
 }
