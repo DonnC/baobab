@@ -1,50 +1,57 @@
-<header class="flex h-[4.25rem] items-center justify-between border-b border-[#d7e1f1] bg-white px-4">
+<header class="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6">
   <div class="flex min-w-0 flex-1 items-center gap-4">
     <button type="button" (click)="onToggleSidebar()"
-      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.7rem] border border-[#d7e1f1] bg-white text-[#41567f] transition-colors hover:bg-[#f7faff]"
+      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
       title="Toggle Sidebar">
       <app-icon name="panel-left" [size]="16"></app-icon>
     </button>
 
-    <div
-      class="flex w-full max-w-[26rem] items-center gap-3 rounded-[0.85rem] border border-[#d7e1f1] bg-[#f7faff] px-4 py-2.5 text-sm text-[#8fa2c2]">
+    <div class="relative flex w-full max-w-xl items-center">
+      <div
+        class="flex w-full items-center gap-3 rounded-lg bg-slate-100 px-4 py-2 text-sm text-slate-400 transition-all hover:bg-slate-50">
       <app-icon name="search" [size]="16"></app-icon>
-      <span class="min-w-0 flex-1 truncate">Search records, docs, or actions...</span>
-      <span class="rounded-[0.6rem] border border-[#d7e1f1] bg-white px-2 py-1 text-xs text-[#9cadc9]">Ctrl+K</span>
+        <span class="min-w-0 flex-1 truncate">Search records, docs, or actions...</span>
+        <span class="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-400 sm:block">Ctrl+K</span>
+      </div>
     </div>
   </div>
 
-  <div class="ml-6 flex items-center gap-4">
-    <div
-      class="hidden rounded-[0.85rem] bg-[#fff8e7] px-3 py-2 text-[#c98512] md:flex items-center transition-colors hover:bg-amber-100"
+  <div class="ml-6 flex items-center gap-3">
+    <button type="button"
+      class="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide md:flex"
+      [class]="realtimeState() === 'connected'
+        ? 'bg-amber-100 text-amber-700 ring-1 ring-amber-200'
+        : 'bg-slate-100 text-slate-500'"
       title="Development Mode">
       <app-icon name="code" [size]="16"></app-icon>
-    </div>
+      <span>Dev Mode</span>
+      <span class="size-1.5 rounded-full bg-amber-500"></span>
+    </button>
 
     <div class="relative">
       <button type="button"
-        class="relative inline-flex items-center justify-center rounded-[0.85rem] border border-[#d7e1f1] bg-white px-4 py-2 text-[#41567f] hover:bg-[#f7faff] transition-colors"
+        class="relative inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-slate-600 transition-colors hover:bg-slate-100"
         title="Notifications" (click)="toggleTray()">
         <app-icon name="bell" [size]="16"></app-icon>
         <span class="ml-2 hidden text-sm md:inline">Notifications</span>
       </button>
 
       @if (trayOpen()) {
-      <section class="absolute right-0 top-12 z-20 w-[25.5rem] overflow-hidden rounded-[1rem] border border-[#d7e1f1] bg-white shadow-sm">
-        <div class="flex items-center justify-between border-b border-[#e6edf8] px-4 py-3">
-          <p class="text-sm font-medium text-[#091b44]">Notifications</p>
-          <button type="button" class="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#8fa2c2]"
+      <section class="absolute right-0 top-12 z-20 w-[24rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <p class="text-sm font-medium text-slate-900">Notifications</p>
+          <button type="button" class="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400"
             (click)="dismissAll()">
             Mark all read
           </button>
         </div>
 
-        <div class="flex items-center gap-1 border-b border-[#e6edf8] px-3 py-2">
+        <div class="flex items-center gap-1 border-b border-slate-100 px-3 py-2">
           @for (tab of ['all', 'mentions', 'assigned', 'alerts']; track tab) {
           <button type="button" (click)="setTab($any(tab))"
             [class]="activeTab() === tab
-              ? 'rounded-[0.7rem] border border-[#d7e1f1] bg-white px-3 py-1.5 text-xs font-medium text-[#091b44]'
-              : 'rounded-[0.7rem] px-3 py-1.5 text-xs font-medium text-[#8fa2c2]'">
+              ? 'rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900'
+              : 'rounded-md px-3 py-1.5 text-xs font-medium text-slate-400'">
             {{ tab === 'all' ? 'All' : tab === 'mentions' ? 'Mentions' : tab === 'assigned' ? 'Assigned' : 'Alerts' }}
           </button>
           }
@@ -52,43 +59,45 @@
 
         <div class="max-h-[26rem] overflow-y-auto">
           @for (notification of filteredNotifications(); track notification.createdAt) {
-          <article class="border-b border-[#eef3fb] px-4 py-3 last:border-b-0">
+          <article class="border-b border-slate-100 px-4 py-3 last:border-b-0">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium text-[#091b44]">
+                <p class="truncate text-sm font-medium text-slate-900">
                   {{ notification.title || notification.category || 'Notification' }}
                 </p>
                 @if (notification.message) {
-                <p class="mt-1 line-clamp-2 text-sm leading-5 text-[#647aa3]">
+                <p class="mt-1 line-clamp-2 text-sm leading-5 text-slate-500">
                   {{ notification.message }}
                 </p>
                 }
-                <div class="mt-2 text-[11px] uppercase tracking-[0.2em] text-[#8fa2c2]">
+                <div class="mt-2 text-[11px] uppercase tracking-[0.2em] text-slate-400">
                   {{ notification.createdAt | date: 'medium' }}
                 </div>
               </div>
               <button type="button"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-[0.6rem] text-[#8fa2c2] hover:bg-[#f7faff] hover:text-[#41567f]"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 (click)="dismiss(notification.createdAt)">
                 <app-icon name="x" [size]="14"></app-icon>
               </button>
             </div>
           </article>
           } @empty {
-          <div class="px-4 py-8 text-sm text-[#647aa3]">No notifications</div>
+          <div class="px-4 py-8 text-sm text-slate-500">No notifications</div>
           }
         </div>
       </section>
       }
     </div>
 
-    <div class="flex items-center gap-3 pl-2">
-      <div
-        class="flex h-10 w-10 items-center justify-center rounded-full bg-[#0c9b68] text-sm font-semibold text-white shadow-sm ring-1 ring-emerald-600/20 outline outline-offset-2 outline-transparent hover:outline-emerald-500/30 transition-all cursor-pointer">
+    <div class="mx-1 h-8 w-px bg-slate-200"></div>
+
+    <div class="flex items-center gap-2">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 text-xs font-bold text-white">
         {{ actorInitials() }}
       </div>
-      <div class="text-right hidden md:block">
-        <p class="text-sm font-medium text-[#091b44]">{{ context().actor }}</p>
+      <div class="hidden text-right leading-tight md:block">
+        <p class="text-xs font-semibold text-slate-700">{{ context().actor }}</p>
+        <p class="text-[10px] text-slate-400">Current Actor</p>
       </div>
     </div>
   </div>

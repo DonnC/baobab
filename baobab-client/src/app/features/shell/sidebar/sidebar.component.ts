@@ -22,6 +22,10 @@ export class SidebarComponent {
   protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly devQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
 
+  protected onToggle(): void {
+    this.toggle.emit();
+  }
+
   protected accentPanel(accent: string): string {
     return {
       emerald: 'bg-[#10353f] text-[#2fe0a0] ring-1 ring-white/6',

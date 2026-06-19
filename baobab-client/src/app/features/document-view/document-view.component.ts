@@ -9,9 +9,19 @@ import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
-import { LucideAngularModule, LUCIDE_ICONS, LucideIconProvider, Save, MoreVertical, Code, FolderOpen } from 'lucide-angular';
+import {
+  LucideAngularModule,
+  LUCIDE_ICONS,
+  LucideIconProvider,
+  Save,
+  MoreVertical,
+  Code,
+  FolderOpen,
+  PanelRightClose,
+  PanelRightOpen
+} from 'lucide-angular';
 
-const icons = { Save, MoreVertical, Code, FolderOpen };
+const icons = { Save, MoreVertical, Code, FolderOpen, PanelRightClose, PanelRightOpen };
 
 import {
   BaobabDocTypeAuthoringRequest,

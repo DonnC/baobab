@@ -21,7 +21,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideAnimations(),
-    provideMonacoEditor({ baseUrl: 'assets/monaco-editor/vs' }),
+    provideMonacoEditor({ baseUrl: '/assets/monaco-editor/vs' }),
     provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
     provideVfFlow(),

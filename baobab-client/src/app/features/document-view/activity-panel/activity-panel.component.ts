@@ -35,15 +35,15 @@ interface VersionRecord {
   imports: [FormsModule, IconComponent],
   template: `
     @if (collapsed()) {
-      <div class="flex justify-end">
+      <div class="sticky top-24 flex justify-end">
         <button type="button" (click)="onToggleCollapsed()"
-          class="inline-flex items-center gap-2 rounded-[0.7rem] border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm">
+          class="flex w-14 flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-3 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-800">
           <app-icon name="panel-left" [size]="14"></app-icon>
-          <span>Activity</span>
+          <span class="leading-none">Activity</span>
         </button>
       </div>
     } @else {
-      <aside class="self-start overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+      <aside class="sticky top-24 self-start overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex items-center border-b border-slate-200 px-4 py-3">
           <div class="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-[0.7rem] bg-slate-100 p-1">
             <button type="button" (click)="activeTab.set('trail')"
