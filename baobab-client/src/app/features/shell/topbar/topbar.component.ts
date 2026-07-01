@@ -1,8 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import { Router } from '@angular/router';
 
-import { RealtimeMessage, RequestContext } from '../../../data-access/models/baobab-api.models';
+import { RealtimeMessage, RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
+import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 
 type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
 
@@ -13,14 +15,46 @@ type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
   templateUrl: './topbar.component.html'
 })
 export class TopbarComponent {
+  private readonly router = inject(Router);
+
   readonly context = input.required<RequestContext>();
+  readonly catalog = input<WorkspaceCatalog | null>(null);
   readonly notifications = input<RealtimeMessage[]>([]);
   readonly realtimeState = input<'idle' | 'connecting' | 'connected'>('idle');
   readonly dismissNotification = output<string>();
   readonly toggleSidebar = output<void>();
 
   protected readonly trayOpen = signal(false);
+  protected readonly searchOpen = signal(false);
+  protected readonly searchQuery = signal('');
   protected readonly activeTab = signal<NotificationTab>('all');
+  protected readonly searchResults = computed(() => {
+    const query = this.searchQuery().trim().toLowerCase();
+    const catalog = this.catalog();
+    const records = [
+      { label: 'Workspace', type: 'Action', meta: 'Desk home', route: ['/', DESK_ROUTE, DEV_ROUTE] },
+      ...(catalog?.appSections ?? []).map(section => ({
+        label: section.appLabel,
+        type: 'Module',
+        meta: section.description,
+        route: ['/', DESK_ROUTE, MODULE_ROUTE, section.appId]
+      })),
+      ...(catalog?.systemDocuments ?? []).map(document => ({
+        label: document.label,
+        type: 'Core',
+        meta: document.description,
+        route: ['/', DESK_ROUTE, APP_ROUTE, document.doctype]
+      }))
+    ];
+
+    if (!query) {
+      return records.slice(0, 6);
+    }
+
+    return records
+      .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))
+      .slice(0, 8);
+  });
   protected readonly filteredNotifications = computed(() => {
     const tab = this.activeTab();
     if (tab === 'all') {
@@ -54,6 +88,20 @@ export class TopbarComponent {
     this.trayOpen.update(current => !current);
   }
 
+  protected openSearch(): void {
+    this.searchOpen.set(true);
+  }
+
+  protected closeSearch(): void {
+    this.searchOpen.set(false);
+    this.searchQuery.set('');
+  }
+
+  protected navigateTo(route: string[]): void {
+    this.closeSearch();
+    void this.router.navigate(route);
+  }
+
   protected dismiss(createdAt: string): void {
     this.dismissNotification.emit(createdAt);
   }
@@ -75,5 +123,16 @@ export class TopbarComponent {
       .slice(0, 2)
       .map(part => part[0]?.toUpperCase() ?? '')
       .join('');
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  protected onKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.openSearch();
+    }
+    if (event.key === 'Escape' && this.searchOpen()) {
+      this.closeSearch();
+    }
   }
 }

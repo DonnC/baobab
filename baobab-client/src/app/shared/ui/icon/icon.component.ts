@@ -32,6 +32,7 @@ export type IconName =
   | 'layers'
   | 'layout-grid'
   | 'list'
+  | 'lock'
   | 'more-horizontal'
   | 'package'
   | 'panel-left'
@@ -51,6 +52,7 @@ export type IconName =
   | 'x'
   | 'zap'
   | 'tree-deciduous'
+  | 'unlock'
   | 'code';
 
 const ICON_PATHS: Record<IconName, string[]> = {
@@ -85,6 +87,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   layers: ['m12 3 9 4.5-9 4.5L3 7.5 12 3Z', 'm3 12 9 4.5 9-4.5', 'm3 16.5 9 4.5 9-4.5'],
   'layout-grid': ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
+  lock: ['M6 10h12v10H6z', 'M8 10V7a4 4 0 0 1 8 0v3'],
   'more-horizontal': ['M12 12h.01', 'M19 12h.01', 'M5 12h.01'],
   package: ['m16.5 9.4-9-5.2', 'M21 16V8l-9-5-9 5v8l9 5z', 'M3.3 7.4 12 12.5l8.7-5.1', 'M12 22V12'],
   'panel-left': ['M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M9 3v18'],
@@ -104,6 +107,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   x: ['m18 6-12 12', 'm6 6 12 12'],
   zap: ['M13 2 3 14h8l-1 8 10-12h-8z'],
   'tree-deciduous': ['M13.02 5.23a4 4 0 1 0-4.14-1.42 4 4 0 0 0-4.22 5.06 4 4 0 0 0 1.25 7.13H20A4 4 0 0 0 16 11V11a4 4 0 0 0-2.98-5.77z', 'M12 16v6'],
+  unlock: ['M6 10h12v10H6z', 'M8 10V7a4 4 0 0 1 7.6-1.8'],
   code: ['m16 18 6-6-6-6', 'M8 6l-6 6 6 6']
 };
 

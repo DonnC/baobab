@@ -16,6 +16,7 @@ interface FolderNode {
 
 const FOLDER_MARKER_FILENAME = '.baobab-folder';
 const FOLDER_MARKER_CONTENT_TYPE = 'application/x-baobab-folder';
+type FileViewMode = 'list' | 'grid';
 
 @Component({
   selector: 'app-file-browser',
@@ -34,10 +35,15 @@ export class FileBrowserComponent {
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
   protected readonly activeFolder = signal('/');
-  protected readonly isPrivate = signal(true);
+  protected readonly uploadPrivate = signal(true);
   protected readonly creatingFolder = signal(false);
   protected readonly newFolderName = signal('');
   protected readonly uploading = signal(false);
+  protected readonly uploadDialogOpen = signal(false);
+  protected readonly pendingFile = signal<File | null>(null);
+  protected readonly search = signal('');
+  protected readonly viewMode = signal<FileViewMode>('list');
+  protected readonly dragActive = signal(false);
   protected readonly folderNodes = computed(() => this.buildFolderNodes());
   protected readonly breadcrumbs = computed(() => this.buildBreadcrumbs());
   protected readonly visibleFolders = computed(() => {
@@ -46,7 +52,12 @@ export class FileBrowserComponent {
   });
   protected readonly visibleFiles = computed(() => {
     const current = this.activeFolder();
-    return this.rows().filter(row => this.resolveFolderPath(row) === current && !this.isFolderMarker(row));
+    const query = this.search().trim().toLowerCase();
+    return this.rows().filter(row =>
+      this.resolveFolderPath(row) === current
+      && !this.isFolderMarker(row)
+      && (!query || this.fileLabel(row).toLowerCase().includes(query))
+    );
   });
 
   protected selectFolder(path: string): void {
@@ -68,12 +79,12 @@ export class FileBrowserComponent {
     }
 
     const folderPath = this.joinPath(this.activeFolder(), folderName);
-    const marker = new File([''], FOLDER_MARKER_FILENAME, { type: FOLDER_MARKER_CONTENT_TYPE });
+    const marker = new File(['folder'], FOLDER_MARKER_FILENAME, { type: FOLDER_MARKER_CONTENT_TYPE });
     this.uploading.set(true);
     this.http.uploadFile(marker, {
       documentType: this.doctype(),
       folderPath,
-      isPrivate: this.isPrivate()
+      isPrivate: true
     }).pipe(finalize(() => this.uploading.set(false))).subscribe({
       next: () => {
         this.newFolderName.set('');
@@ -94,18 +105,58 @@ export class FileBrowserComponent {
       return;
     }
 
+    this.queueUpload(file);
+  }
+
+  protected queueUpload(file: File): void {
+    this.pendingFile.set(file);
+    this.uploadPrivate.set(true);
+    this.uploadDialogOpen.set(true);
+  }
+
+  protected cancelUpload(): void {
+    this.pendingFile.set(null);
+    this.uploadDialogOpen.set(false);
+  }
+
+  protected confirmUpload(): void {
+    const file = this.pendingFile();
+    if (!file) {
+      return;
+    }
+
     this.uploading.set(true);
     this.http.uploadFile(file, {
       documentType: this.doctype(),
       folderPath: this.activeFolder(),
-      isPrivate: this.isPrivate()
+      isPrivate: this.uploadPrivate()
     }).pipe(finalize(() => this.uploading.set(false))).subscribe({
       next: () => {
+        this.cancelUpload();
         this.changed.emit();
         this.overlay.showSuccess('File Uploaded', `${file.name} was uploaded.`);
       },
       error: () => undefined
     });
+  }
+
+  protected onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragActive.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      this.queueUpload(file);
+    }
+  }
+
+  protected onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.dragActive.set(true);
+  }
+
+  protected onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.dragActive.set(false);
   }
 
   protected fileLabel(row: BaobabDocument): string {
@@ -132,6 +183,24 @@ export class FileBrowserComponent {
       return 'file-archive';
     }
     return 'file-text';
+  }
+
+  protected isPrivateFile(row: BaobabDocument): boolean {
+    return row['is_private'] === true || String(row['is_private']).toLowerCase() === 'true';
+  }
+
+  protected formatFileSize(row: BaobabDocument): string {
+    const value = Number(row['file_size'] ?? 0);
+    if (!Number.isFinite(value) || value <= 0) {
+      return 'Unknown';
+    }
+    if (value < 1024) {
+      return `${value} B`;
+    }
+    if (value < 1024 * 1024) {
+      return `${(value / 1024).toFixed(1)} KB`;
+    }
+    return `${(value / 1024 / 1024).toFixed(1)} MB`;
   }
 
   protected fileHref(row: BaobabDocument): string {

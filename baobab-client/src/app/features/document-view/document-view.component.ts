@@ -52,6 +52,7 @@ import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-ru
 
 @Component({
   selector: 'app-document-view',
+  host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
   imports: [
     FormsModule,
     RouterLink,
@@ -146,6 +147,7 @@ export class DocumentViewComponent {
 
   protected readonly contractOpen = signal(false);
   protected readonly activityCollapsed = signal(true);
+  protected readonly versionFormFallback = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
@@ -190,6 +192,8 @@ export class DocumentViewComponent {
   });
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
+  protected readonly isVersionDocument = computed(() => this.vm()?.doctype === 'Version' && !this.vm()?.builderMode);
+  protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.vm()?.record?.['changes']));
 
   constructor() {
     effect(() => {
@@ -329,5 +333,43 @@ export class DocumentViewComponent {
 
   protected listRouteLink(): string[] {
     return ['/', this.deskRoute, this.appRoute, this.vm()?.doctype ?? 'Task'];
+  }
+
+  protected toggleVersionFallback(): void {
+    this.versionFormFallback.update(current => !current);
+  }
+
+  protected versionMetaValue(key: string): string {
+    const record = this.vm()?.record;
+    return record?.[key] === null || record?.[key] === undefined ? 'Not set' : String(record[key]);
+  }
+
+  protected splitDiff(value: unknown): string[] {
+    const text = value === null || value === undefined || value === '' ? 'empty' : String(value);
+    return text.split(/\r?\n/);
+  }
+
+  private normalizeVersionChanges(value: unknown): Array<{ field: string; oldValue: unknown; newValue: unknown }> {
+    const parsed = typeof value === 'string' ? this.parseJson(value) : value;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.map((entry, index) => {
+      const record = entry as Record<string, unknown>;
+      return {
+        field: String(record['field'] ?? record['fieldname'] ?? record['field_name'] ?? `change_${index + 1}`),
+        oldValue: record['old'] ?? record['old_value'] ?? record['from'] ?? '',
+        newValue: record['new'] ?? record['new_value'] ?? record['to'] ?? ''
+      };
+    });
+  }
+
+  private parseJson(value: string): unknown {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return [];
+    }
   }
 }

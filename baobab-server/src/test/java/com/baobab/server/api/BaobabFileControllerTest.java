@@ -140,4 +140,35 @@ class BaobabFileControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string("public bulletin"));
     }
+
+    @Test
+    void shouldUploadStandaloneFileWithoutDocumentReference() throws Exception {
+        MockMultipartFile attachment = new MockMultipartFile(
+                "file",
+                "workspace-note.txt",
+                "text/plain",
+                "standalone file".getBytes(StandardCharsets.UTF_8));
+
+        String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
+                        .file(attachment)
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .param("documentType", "File")
+                        .param("folderPath", "/workspace")
+                        .param("isPrivate", "true"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("workspace-note.txt"))
+                .andExpect(jsonPath("$.metadata.attached_to_doctype").value("File"))
+                .andExpect(jsonPath("$.metadata.folder_path").value("/workspace"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+        String attachedToId = jdbcTemplate.queryForObject(
+                "SELECT attached_to_id FROM tabFile WHERE id = ?",
+                String.class,
+                UUID.fromString(fileId));
+        org.junit.jupiter.api.Assertions.assertEquals(fileId, attachedToId);
+    }
 }

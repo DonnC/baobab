@@ -159,6 +159,9 @@ public class BaobabFileService {
         if (multipartFile == null || multipartFile.isEmpty()) {
             throw new BaobabValidationException("File upload requires a non-empty file");
         }
+        if (BaobabConstants.Resources.FILE.equals(command.documentType())) {
+            return;
+        }
         if ((command.documentId() == null || command.documentId().isBlank())
                 && (command.attachmentDraftId() == null || command.attachmentDraftId().isBlank())) {
             throw new BaobabValidationException("File upload requires a document id or attachment draft id");
@@ -320,6 +323,9 @@ public class BaobabFileService {
         String actor = currentActor();
         String tenantId = Baobab.tenant();
         String documentLinkId = resolveAttachmentTarget(command);
+        if (documentLinkId == null || documentLinkId.isBlank()) {
+            documentLinkId = fileId.toString();
+        }
 
         BaobabFileStorageProvider provider = storageProviderRegistry.get(command.storageProvider());
         BaobabStoredFile storedFile = provider.store(new BaobabFileStorageRequest(

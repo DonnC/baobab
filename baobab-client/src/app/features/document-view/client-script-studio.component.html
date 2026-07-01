@@ -97,6 +97,7 @@
 
       <div class="relative flex-1 overflow-hidden">
         <ngx-monaco-editor class="absolute inset-0 block" [options]="monacoOptions" [ngModel]="script()"
+          (onInit)="onEditorInit()"
           (ngModelChange)="script.set($event)">
         </ngx-monaco-editor>
       </div>

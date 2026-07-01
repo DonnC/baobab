@@ -3,7 +3,7 @@
     <button type="button" class="truncate text-xs font-medium text-foreground">Workspace</button>
   </nav>
 
-  <button type="button"
+  <button type="button" (click)="openSearch()"
     class="mx-auto flex max-w-md flex-1 items-center gap-2.5 rounded-md border border-border bg-muted px-3.5 py-1.5 text-muted-foreground transition-all hover:bg-accent"
     title="Search">
     <app-icon name="search" [size]="14"></app-icon>
@@ -91,3 +91,42 @@
     </div>
   </div>
 </header>
+
+@if (searchOpen()) {
+<div class="fixed inset-0 z-50 flex items-start justify-center bg-foreground/10 pt-16 backdrop-blur-sm"
+  (click)="closeSearch()">
+  <section class="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+    (click)="$event.stopPropagation()">
+    <div class="flex items-center gap-3 border-b border-border px-4 py-3.5">
+      <app-icon name="search" [size]="16" class="flex-shrink-0 text-muted-foreground"></app-icon>
+      <input
+        autofocus
+        class="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+        placeholder="Search records, documents, or actions..."
+        [value]="searchQuery()"
+        (input)="searchQuery.set($any($event.target).value)" />
+      <kbd class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">ESC</kbd>
+      <button type="button" (click)="closeSearch()"
+        class="ml-1 text-muted-foreground transition-colors hover:text-foreground">
+        <app-icon name="x" [size]="16"></app-icon>
+      </button>
+    </div>
+
+    <div class="p-2">
+      <p class="px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-60">
+        {{ searchQuery() ? 'Results' : 'Recent' }}
+      </p>
+      @for (item of searchResults(); track item.type + item.label) {
+      <button type="button" (click)="navigateTo(item.route)"
+        class="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent">
+        <span class="whitespace-nowrap rounded bg-brand-muted px-1.5 py-0.5 text-[10px] font-semibold text-brand">{{ item.type }}</span>
+        <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ item.label }}</span>
+        <span class="max-w-48 truncate text-xs text-muted-foreground">{{ item.meta }}</span>
+      </button>
+      } @empty {
+      <div class="px-3 py-8 text-center text-sm text-muted-foreground">No matching documents or actions.</div>
+      }
+    </div>
+  </section>
+</div>
+}

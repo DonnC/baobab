@@ -12,6 +12,24 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { CLIENT_SCRIPT_API_SNIPPETS } from '../../utils/constants/client-script-api.const';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 
+declare const monaco: {
+  languages: {
+    registerCompletionItemProvider: (language: string, provider: unknown) => { dispose: () => void };
+    CompletionItemKind: Record<string, number>;
+    typescript?: {
+      javascriptDefaults?: {
+        addExtraLib: (content: string, filePath?: string) => { dispose: () => void };
+      };
+    };
+  };
+  Range: new (
+    startLineNumber: number,
+    startColumn: number,
+    endLineNumber: number,
+    endColumn: number
+  ) => unknown;
+};
+
 @Component({
   selector: 'app-client-script-studio',
   imports: [FormsModule, EditorComponent, IconComponent, VantWrapperComponent],
@@ -45,7 +63,10 @@ export class ClientScriptStudioComponent {
     wordWrap: 'on',
     automaticLayout: true,
     fontSize: 13,
-    lineNumbersMinChars: 3
+    lineNumbersMinChars: 3,
+    quickSuggestions: true,
+    suggestOnTriggerCharacters: true,
+    tabSize: 2
   };
   protected readonly apiSnippets = CLIENT_SCRIPT_API_SNIPPETS;
   protected readonly normalDocuments = computed(() => this.documents().filter(document => !document.isChild));
@@ -120,5 +141,56 @@ export class ClientScriptStudioComponent {
 
   protected togglePreview(): void {
     this.previewing.update(current => !current);
+  }
+
+  protected onEditorInit(): void {
+    const apiTyping = `
+      declare const frm: {
+        on(event: string, handler: (value?: unknown, frm?: typeof frm) => void): void;
+        set_value(fieldname: string, value: unknown): void;
+        get_value(fieldname: string): unknown;
+        set_df_property(fieldname: string, property: string, value: unknown): void;
+        set_filter(fieldname: string, filter: Record<string, unknown>): void;
+        refresh_field(fieldname: string): void;
+        refresh_link(fieldname: string): void;
+        set_intro(message: string, color?: 'green' | 'blue' | 'orange' | 'red'): void;
+        msgprint(message: string): void;
+        get_doc(doctype: string, name: string): Promise<unknown>;
+        new_doc(doctype: string): Promise<void>;
+      };
+      declare const baobab: {
+        get_doc(doctype: string, name: string): Promise<unknown>;
+        new_doc(doctype: string): Promise<void>;
+        today(): string;
+        now(): string;
+        msgprint(message: string): void;
+      };
+    `;
+    monaco.languages.typescript?.javascriptDefaults?.addExtraLib(apiTyping, 'baobab-client-script.d.ts');
+    monaco.languages.registerCompletionItemProvider('javascript', {
+      triggerCharacters: ['.', '('],
+      provideCompletionItems: (model: { getWordUntilPosition: (position: { lineNumber: number; column: number }) => { startColumn: number; endColumn: number; word: string } }, position: { lineNumber: number; column: number }) => {
+        const word = model.getWordUntilPosition(position);
+        const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+        const suggestions = [
+          ['frm.on', "frm.on('refresh', (_value, frm) => {\n  \n});", 'Register form or field event.'],
+          ['frm.set_value', "frm.set_value('fieldname', value);", 'Set a field value.'],
+          ['frm.get_value', "frm.get_value('fieldname');", 'Read a field value.'],
+          ['frm.set_df_property', "frm.set_df_property('fieldname', 'reqd', true);", 'Update field property.'],
+          ['frm.set_filter', "frm.set_filter('link_field', { status: 'Active' });", 'Filter Link field options.'],
+          ['frm.refresh_link', "frm.refresh_link('link_field');", 'Refresh Link field options.'],
+          ['frm.msgprint', "frm.msgprint('Message');", 'Show a desk message.'],
+          ['baobab.get_doc', "baobab.get_doc('Document', 'name');", 'Fetch a document.'],
+          ['baobab.new_doc', "baobab.new_doc('Document');", 'Open a new document.']
+        ].map(([label, insertText, documentation]) => ({
+          label,
+          kind: monaco.languages.CompletionItemKind['Function'],
+          insertText,
+          documentation,
+          range
+        }));
+        return { suggestions };
+      }
+    });
   }
 }
