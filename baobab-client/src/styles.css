@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap');
 @import "quill/dist/quill.snow.css";
 @import "quill-table-better/dist/quill-table-better.css";
 
@@ -8,6 +8,27 @@
 
 :root {
   color-scheme: light;
+  --background: #f8fafc;
+  --foreground: #202433;
+  --card: #ffffff;
+  --card-foreground: #202433;
+  --muted: #f1f3f6;
+  --muted-foreground: #727888;
+  --accent: #eef1f5;
+  --accent-foreground: #2f3442;
+  --border: #e2e5ea;
+  --input: #e2e5ea;
+  --primary: #16895a;
+  --primary-foreground: #ffffff;
+  --brand: #16895a;
+  --brand-foreground: #ffffff;
+  --brand-muted: #e8f6ef;
+  --destructive: #dc2626;
+  --sidebar: #252b3a;
+  --sidebar-foreground: #dde1e8;
+  --sidebar-accent: #353c4e;
+  --sidebar-accent-foreground: #f4f6f9;
+  --sidebar-border: #3c4354;
 }
 
 html,
@@ -17,9 +38,10 @@ body {
 
 body {
   margin: 0;
-  font-family: Manrope, 'Segoe UI', sans-serif;
-  background: #f4f7fb;
-  color: #0f172a;
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  font-feature-settings: 'ss01', 'ss02', 'cv01', 'cv02';
 }
 
 * {
@@ -34,15 +56,13 @@ textarea {
 }
 
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background-color: rgba(148, 163, 184, 0.55);
-  background-clip: padding-box;
+  border-radius: 3px;
+  background-color: #c8ced8;
 }
 
 ::-webkit-scrollbar-track {
@@ -167,6 +187,100 @@ textarea {
   /* Separator */
   .ui-sep {
     @apply border-t border-slate-100 my-3;
+  }
+}
+
+@layer utilities {
+  .bg-background {
+    background-color: var(--background);
+  }
+
+  .bg-card {
+    background-color: var(--card);
+  }
+
+  .bg-muted {
+    background-color: var(--muted);
+  }
+
+  .bg-accent {
+    background-color: var(--accent);
+  }
+
+  .bg-brand {
+    background-color: var(--brand);
+  }
+
+  .bg-brand-muted {
+    background-color: var(--brand-muted);
+  }
+
+  .bg-primary {
+    background-color: var(--primary);
+  }
+
+  .bg-sidebar {
+    background-color: var(--sidebar);
+  }
+
+  .bg-sidebar-accent {
+    background-color: var(--sidebar-accent);
+  }
+
+  .text-foreground {
+    color: var(--foreground);
+  }
+
+  .text-card-foreground {
+    color: var(--card-foreground);
+  }
+
+  .text-muted-foreground {
+    color: var(--muted-foreground);
+  }
+
+  .text-accent-foreground {
+    color: var(--accent-foreground);
+  }
+
+  .text-brand {
+    color: var(--brand);
+  }
+
+  .text-brand-foreground {
+    color: var(--brand-foreground);
+  }
+
+  .text-primary-foreground {
+    color: var(--primary-foreground);
+  }
+
+  .text-sidebar-foreground {
+    color: var(--sidebar-foreground);
+  }
+
+  .text-sidebar-accent-foreground {
+    color: var(--sidebar-accent-foreground);
+  }
+
+  .text-destructive {
+    color: var(--destructive);
+  }
+
+  .border-border {
+    border-color: var(--border);
+  }
+
+  .border-brand {
+    border-color: var(--brand);
+  }
+
+  .border-sidebar-border {
+    border-color: var(--sidebar-border);
+  }
+
+  .font-mono {
+    font-family: 'DM Mono', ui-monospace, monospace;
   }
 }
 

@@ -8,12 +8,13 @@ import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.se
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { CLIENT_SCRIPT_API_SNIPPETS } from '../../utils/constants/client-script-api.const';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 
 @Component({
   selector: 'app-client-script-studio',
-  imports: [FormsModule, EditorComponent, VantWrapperComponent],
+  imports: [FormsModule, EditorComponent, IconComponent, VantWrapperComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-script-studio.component.html'
 })
@@ -36,6 +37,7 @@ export class ClientScriptStudioComponent {
   protected readonly version = signal('');
   protected readonly script = signal('');
   protected readonly saving = signal(false);
+  protected readonly previewing = signal(false);
   protected readonly monacoOptions = {
     language: 'javascript',
     theme: 'vs',
@@ -114,5 +116,9 @@ export class ClientScriptStudioComponent {
 
   protected insertSnippet(snippet: string): void {
     this.script.update(current => current ? `${current}\n\n${snippet}` : snippet);
+  }
+
+  protected togglePreview(): void {
+    this.previewing.update(current => !current);
   }
 }

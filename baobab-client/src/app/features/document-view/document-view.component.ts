@@ -8,6 +8,7 @@ import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import {
   LucideAngularModule,
@@ -56,6 +57,7 @@ import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-ru
     JsonPipe,
     FormsModule,
     RouterLink,
+    IconComponent,
     StatusBadgeComponent,
     VantWrapperComponent,
     ClientScriptStudioComponent,

@@ -1,92 +1,90 @@
 @if (state.workspace$ | async; as workspace) {
-  <section class="mx-auto max-w-[84rem] px-7 py-8">
-    <div class="flex items-start justify-between gap-6">
+  <section class="flex-1 overflow-y-auto">
+    <div class="mx-auto max-w-5xl px-8 py-8">
+    <div class="mb-6 flex items-start justify-between">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Workspace</p>
-        <h1 class="mt-2 text-[2.3rem] font-semibold tracking-tight text-[#091b44]">
+        <div class="mb-1 flex items-center gap-2">
+          <app-icon name="layout-grid" [size]="16" class="text-muted-foreground opacity-60"></app-icon>
+          <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace</span>
+        </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
           Good afternoon, builder
         </h1>
-        <p class="mt-2 text-base text-[#647aa3]">
-          Choose a module to get started. {{ workspace.totalDocuments }} items are available in this desk.
+        <p class="mt-1 text-sm text-muted-foreground">
+          Choose a module to get started.
         </p>
       </div>
 
-      <div class="hidden items-center gap-2 rounded-full border border-[#d7e1f1] bg-white px-4 py-2 text-sm text-[#8fa2c2] lg:flex">
-        <app-icon name="blocks" [size]="13"></app-icon>
+      <div class="flex items-center gap-1.5 rounded border border-border px-2.5 py-1.5 text-[11px] text-muted-foreground">
+        <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
         <span>{{ workspace.totalApps }} apps installed</span>
       </div>
     </div>
 
     @if (workspace.totalDocuments === 0) {
-      <article class="mt-8 rounded-[1.45rem] border border-dashed border-[#d7e1f1] bg-white px-8 py-7">
-        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Workspace Status</p>
-        <h2 class="mt-2 text-3xl font-semibold tracking-tight text-[#091b44]">
+      <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6">
+        <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace Status</p>
+        <h2 class="mt-2 text-lg font-semibold tracking-tight text-foreground">
           No apps or documents are loaded yet
         </h2>
-        <p class="mt-3 max-w-2xl text-sm leading-7 text-[#647aa3]">
-          Start the Baobab backend and confirm <code>/api/system/status</code> is reachable from the desk proxy.
+        <p class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Start the Baobab backend and confirm <code>/api/system/status</code> is reachable.
         </p>
       </article>
     } @else {
-      <div class="mt-8 grid gap-4 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         @for (section of workspace.appSections; track section.appId) {
-          <article class="rounded-[1.35rem] border border-[#d7e1f1] bg-white p-5">
+          <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
+            class="group rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-brand hover:shadow-sm">
             <div
-              class="flex h-11 w-11 items-center justify-center rounded-[0.9rem] border"
+              class="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border"
               [class]="accentClasses(section.accent)">
-              <app-icon [name]="$any(section.icon)" [size]="20"></app-icon>
+              <app-icon [name]="$any(section.icon)" [size]="18"></app-icon>
             </div>
 
-            <div class="mt-5 flex items-start justify-between gap-4">
-              <div>
-                <h2 class="text-[1.9rem] font-semibold tracking-tight text-[#091b44]">
-                  {{ section.appLabel }}
-                </h2>
-                <p class="mt-1 text-sm text-[#647aa3]">
-                  {{ section.description }}
-                </p>
-              </div>
-            </div>
+            <p class="text-sm font-semibold text-foreground transition-colors group-hover:text-brand">
+              {{ section.appLabel }}
+            </p>
+            <p class="mt-0.5 text-[11px] text-muted-foreground">{{ section.description }}</p>
 
-            <div class="mt-8 flex items-center justify-between">
-              <a
-                [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
-                class="inline-flex items-center gap-2 text-[1rem] font-semibold uppercase tracking-[0.18em] text-[#8fa2c2] transition hover:text-[#647aa3]">
-                Open Module
-                <app-icon name="chevron-right" [size]="14"></app-icon>
-              </a>
+            <div class="mt-4 flex items-center justify-between border-t border-border pt-3">
+              <span class="text-[11px] text-muted-foreground">Module workspace</span>
+              <span class="flex items-center gap-1 text-[11px] font-semibold text-brand opacity-0 transition-opacity group-hover:opacity-100">
+                OPEN MODULE <app-icon name="arrow-right" [size]="12"></app-icon>
+              </span>
             </div>
-          </article>
+          </a>
         }
       </div>
 
       @if (workspace.systemDocuments.length > 0) {
       <section class="mt-8">
-        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Core Documents</p>
+        <p class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Core</p>
 
-        <div class="mt-4 grid gap-3 xl:grid-cols-2">
+        <div class="grid gap-3 sm:grid-cols-2">
           @for (document of workspace.systemDocuments; track document.doctype) {
-          <article class="rounded-[1.1rem] border border-[#d7e1f1] bg-white px-4 py-4">
+          <article class="rounded-lg border border-border bg-card px-4 py-3">
             <div class="flex items-center justify-between gap-4">
               <div class="flex min-w-0 items-center gap-3">
-                <div class="flex h-9 w-9 items-center justify-center rounded-[0.8rem] border"
+                <div class="flex h-8 w-8 items-center justify-center rounded-lg border"
                   [class]="accentClasses(document.accent)">
                   <app-icon [name]="$any(document.icon)" [size]="16"></app-icon>
                 </div>
                 <div class="min-w-0">
-                  <h2 class="truncate text-base font-semibold text-[#091b44]">{{ document.label }}</h2>
-                  <p class="text-sm text-[#647aa3]">{{ document.description }}</p>
+                  <h2 class="truncate text-sm font-semibold text-foreground">{{ document.label }}</h2>
+                  <p class="text-xs text-muted-foreground">{{ document.description }}</p>
                 </div>
               </div>
 
               <div class="flex items-center gap-2">
                 <a [routerLink]="['/', deskRoute, appRoute, document.doctype]"
-                  class="inline-flex items-center gap-2 text-sm font-semibold text-[#0c9b68] hover:text-[#09875a] transition-colors">
-                  <span>View Records</span>
+                  class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  title="Open list">
+                  <app-icon name="list" [size]="15"></app-icon>
                 </a>
                 @if (document.canDesign) {
                 <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [queryParams]="builderQuery"
-                  class="inline-flex items-center justify-center rounded-[0.6rem] bg-[#f7faff] p-2 text-[#8fa2c2] hover:bg-[#eef3fb] hover:text-[#41567f] transition-colors"
+                  class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   title="Builder Mode">
                   <app-icon name="hammer" [size]="15"></app-icon>
                 </a>
@@ -99,5 +97,6 @@
       </section>
       }
     }
+    </div>
   </section>
 }

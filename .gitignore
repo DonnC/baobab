@@ -7,3 +7,4 @@ target/
 .baobab/*
 baobab-server/.baobab/*
 !.baobab/installed-apps.json
+/baobab-client/design/baobab-react-client

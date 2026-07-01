@@ -35,92 +35,112 @@ interface VersionRecord {
   imports: [FormsModule, IconComponent],
   template: `
     @if (collapsed()) {
-      <div class="sticky top-24 flex justify-end">
+      <div class="flex h-full w-10 items-start justify-center border-l border-border bg-card pt-3">
         <button type="button" (click)="onToggleCollapsed()"
-          class="flex w-14 flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-3 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-800">
-          <app-icon name="panel-left" [size]="14"></app-icon>
-          <span class="leading-none">Activity</span>
+          class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          title="Expand activity panel">
+          <app-icon name="panel-right" [size]="16"></app-icon>
         </button>
       </div>
     } @else {
-      <aside class="sticky top-24 self-start overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex items-center border-b border-slate-200 px-4 py-3">
-          <div class="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-[0.7rem] bg-slate-100 p-1">
+      <aside class="flex h-full w-80 flex-shrink-0 flex-col overflow-hidden border-l border-border bg-card">
+        <div class="flex flex-shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
             <button type="button" (click)="activeTab.set('trail')"
               [class]="activeTab() === 'trail'
-                ? 'rounded-[0.65rem] bg-[#0f172a] px-3 py-2 text-sm font-medium text-white'
-                : 'rounded-[0.65rem] px-3 py-2 text-sm font-medium text-slate-500'">
-              Activity {{ activityItems().length }}
+                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+              Activity <span class="rounded bg-foreground px-1 text-[10px] font-semibold text-white">{{ activityItems().length }}</span>
             </button>
             <button type="button" (click)="activeTab.set('comments')"
               [class]="activeTab() === 'comments'
-                ? 'rounded-[0.65rem] bg-white px-3 py-2 text-sm font-medium text-slate-900'
-                : 'rounded-[0.65rem] px-3 py-2 text-sm font-medium text-slate-500'">
-              Comments {{ commentCount() }}
+                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+              Comments <span class="text-[10px] font-semibold text-muted-foreground">{{ commentCount() }}</span>
             </button>
-          </div>
 
           <button type="button" (click)="onToggleCollapsed()"
-            class="ml-3 inline-flex h-8 w-8 items-center justify-center rounded-[0.65rem] text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700">
-            <app-icon name="chevron-right" [size]="16"></app-icon>
+            class="ml-auto flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            title="Collapse activity panel">
+            <app-icon name="chevron-right" [size]="14"></app-icon>
           </button>
         </div>
 
         @if (activeTab() === 'trail') {
-          <div class="px-4 py-4">
-            <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-slate-400">Audit Trail</p>
-            <p class="mt-0.5 text-xs text-slate-400">Per-record activity</p>
-
-            <div class="mt-4 border-l border-slate-200 pl-4">
+          <div class="flex flex-shrink-0 items-center justify-between border-b border-border px-4 py-2">
+            <div>
+              <p class="text-[11px] font-semibold text-foreground">Audit Trail</p>
+              <p class="text-[10px] text-muted-foreground">System-generated, immutable</p>
+            </div>
+            <button class="text-[11px] font-semibold text-brand transition-colors hover:opacity-80">FULL LOG</button>
+          </div>
+          <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.title + item.timestamp) {
-                <article class="relative pb-5 pl-4 last:pb-0">
-                  <span class="absolute -left-[1.35rem] top-1.5 h-2.5 w-2.5 rounded-full bg-slate-300"></span>
-                  <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-slate-400">{{ item.title }}</p>
-                  <p class="mt-1 text-sm leading-5 text-slate-700">{{ item.detail }}</p>
+                <article class="px-4 py-3">
+                  <div class="flex items-start gap-2.5">
+                    <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
+                      {{ item.title.slice(0, 2).toUpperCase() }}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
+                        <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
+                        <span class="text-[10px] text-muted-foreground">&middot; {{ item.timestamp }}</span>
+                      </div>
+                      <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
                   @if (item.changes?.length) {
-                    <div class="mt-3 space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+                    <div class="mt-2 space-y-1 font-mono text-[10px] leading-relaxed">
                       @for (change of item.changes ?? []; track change.field) {
-                        <div class="text-sm leading-5 text-slate-700">
-                          <p class="font-medium text-slate-900">{{ change.field }}</p>
-                          <p class="text-slate-500">{{ change.from }} -> {{ change.to }}</p>
+                        <div>
+                          <p class="mb-1 font-semibold uppercase text-muted-foreground">{{ change.field }}</p>
+                          <div class="flex items-center gap-2">
+                            <span class="rounded border border-border bg-muted px-2 py-0.5 text-muted-foreground">{{ change.from }}</span>
+                            <app-icon name="chevron-right" [size]="12" class="text-muted-foreground"></app-icon>
+                            <span class="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">{{ change.to }}</span>
+                          </div>
                         </div>
                       }
                     </div>
                   }
-                  <p class="mt-2 text-xs text-slate-400">{{ item.timestamp }}</p>
+                    </div>
+                  </div>
                 </article>
               } @empty {
-                <p class="py-4 text-sm text-slate-400">{{ loadingVersions() ? 'Loading activity...' : 'No activity yet.' }}</p>
+                <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : 'No activity yet.' }}</p>
               }
-            </div>
           </div>
         }
 
         @if (activeTab() === 'comments') {
-          <div class="flex flex-col gap-4 px-4 py-4">
+          <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
             <div class="space-y-3">
               @for (comment of comments(); track comment.id) {
-                <div class="rounded-md border border-slate-200 bg-slate-50 px-3 py-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-medium text-slate-700">{{ comment.createdBy }}</span>
-                    <span class="text-[11px] text-slate-400">{{ comment.createdAt }}</span>
+                <div class="flex gap-2.5">
+                  <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
+                    {{ comment.createdBy.slice(0, 2).toUpperCase() }}
                   </div>
-                  <p class="mt-1.5 text-sm leading-5 text-slate-600">{{ comment.content }}</p>
+                  <div class="flex-1">
+                    <div class="mb-1 flex items-baseline gap-2">
+                      <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
+                      <span class="text-[10px] text-muted-foreground">{{ comment.createdAt }}</span>
+                    </div>
+                    <p class="text-xs leading-relaxed text-foreground">{{ comment.content }}</p>
+                  </div>
                 </div>
               } @empty {
-                <p class="py-2 text-sm text-slate-400">{{ loadingComments() ? 'Loading comments...' : 'No comments yet.' }}</p>
+                <p class="py-2 text-sm text-muted-foreground">{{ loadingComments() ? 'Loading comments...' : 'No comments yet.' }}</p>
               }
             </div>
 
             @if (documentName()) {
-              <div class="border-t border-slate-100 pt-4">
+              <div class="overflow-hidden rounded-md border border-border">
                 <textarea [(ngModel)]="newComment" rows="3" placeholder="Add a comment..."
-                  class="ui-textarea w-full text-sm"></textarea>
-                <div class="mt-2 flex justify-end">
+                  class="w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground"></textarea>
+                <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
+                  <button type="button" class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <app-icon name="paperclip" [size]="14"></app-icon>
+                  </button>
                   <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment()"
-                    class="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
-                    <app-icon name="plus" [size]="12"></app-icon>
-                    {{ submitting() ? 'Posting...' : 'Post Comment' }}
+                    class="rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+                    {{ submitting() ? 'Posting...' : 'Comment' }}
                   </button>
                 </div>
               </div>

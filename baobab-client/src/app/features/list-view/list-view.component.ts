@@ -10,12 +10,11 @@ import { canManageDocument } from '../../utils/helpers/workspace-catalog.helper'
 import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { FileBrowserComponent } from './file-browser.component';
-import { FilterBarComponent } from './filter-bar/filter-bar.component';
 import { ListViewFacade } from './list-view.facade';
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, FilterBarComponent, StatusBadgeComponent, IconComponent, FileBrowserComponent],
+  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html'
 })

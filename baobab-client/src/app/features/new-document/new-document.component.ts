@@ -25,54 +25,65 @@ import { DocumentDefinition } from 'vant-flow';
   imports: [ReactiveFormsModule, AsyncPipe, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="mx-auto max-w-[84rem] px-7 py-10">
-      <div class="grid gap-8 xl:grid-cols-[minmax(0,44rem)_minmax(18rem,1fr)]">
-        <div class="rounded-[1.35rem] border border-[#d7e1f1] bg-white p-8">
-          <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Developer</p>
-          <h1 class="mt-3 text-[2.1rem] font-semibold tracking-tight text-[#091b44]">Create New Baobab Document</h1>
-          <p class="mt-2 text-sm leading-7 text-[#647aa3]">
-            Initialize a new schema definition. After creating it, you will be redirected to the Vant builder to design fields, layout, list-view behavior, and client scripts.
+    <section class="flex-1 overflow-y-auto bg-background">
+      <div class="mx-auto max-w-4xl px-8 py-10">
+        <div class="mb-8">
+          <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Developer</span>
+          <h1 class="mt-1 text-2xl font-semibold tracking-tight text-foreground">Create New Baobab Document</h1>
+          <p class="mt-1.5 max-w-xl text-sm text-muted-foreground">
+            Initialize a new schema definition. After creating it, you will be redirected to the builder.
           </p>
+        </div>
+
+      <div class="grid grid-cols-5 gap-6">
+        <div class="col-span-3 space-y-5 rounded-xl border border-border bg-card p-6">
 
           <form [formGroup]="form" (ngSubmit)="submit()" class="mt-8 space-y-6">
             <div>
-              <label class="ui-label block text-sm font-medium text-slate-700">Document Label (Name)</label>
+              <label class="mb-1.5 block text-xs font-semibold text-foreground">Document Label (Name)</label>
+              <p class="mb-2 text-[11px] text-muted-foreground">Human-readable name. Used as the document type identifier.</p>
               <input
                 type="text"
                 formControlName="resource_label"
-                class="ui-input mt-1"
+                class="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"
                 placeholder="e.g. Sales Invoice"
                 autocomplete="off" />
             </div>
 
             <div>
-              <label class="ui-label block text-sm font-medium text-slate-700">Module Context</label>
-              <select formControlName="module" class="ui-select mt-1 bg-slate-50">
-                @for (app of apps$ | async; track app.appId) {
-                  <option [value]="app.appId">{{ app.appLabel }}</option>
-                }
-              </select>
+              <label class="mb-1.5 block text-xs font-semibold text-foreground">Module Context</label>
+              <p class="mb-2 text-[11px] text-muted-foreground">Which module this document belongs to.</p>
+              <div class="relative">
+                <select formControlName="module"
+                  class="w-full appearance-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand">
+                  @for (app of apps$ | async; track app.appId) {
+                    <option [value]="app.appId">{{ app.appLabel }}</option>
+                  }
+                </select>
+                <app-icon name="chevron-down" [size]="16"
+                  class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"></app-icon>
+              </div>
             </div>
 
-            <div class="rounded-[1rem] border border-[#d7e1f1] bg-[#f7faff] px-4 py-4 text-sm leading-7 text-[#647aa3]">
+            <div class="rounded-lg border border-brand bg-brand-muted px-4 py-3 text-xs leading-relaxed text-brand">
               Baobab will create the new Document definition by saving an initial authoring schema, then register it into runtime metadata so it becomes available immediately in the desk.
             </div>
 
-            <div class="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+            <div class="flex items-center justify-end gap-3 pt-1">
               <button
                 type="button"
                 (click)="cancel()"
-                class="ui-btn-ghost text-slate-600">
+                class="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
                 Cancel
               </button>
               <button
                 type="submit"
                 [disabled]="form.invalid || loading()"
-                class="ui-btn-primary flex items-center gap-2 px-6">
+                class="flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-brand-foreground transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
                 @if (loading()) {
                   <span class="inline-flex animate-spin"><app-icon name="settings" [size]="16"></app-icon></span>
                 } @else {
-                  <app-icon name="plus" [size]="16"></app-icon>
+                  <app-icon name="file-text" [size]="16"></app-icon>
                 }
                 Create Document
               </button>
@@ -80,16 +91,26 @@ import { DocumentDefinition } from 'vant-flow';
           </form>
         </div>
 
-        <aside class="space-y-6">
-          <section class="rounded-[1.35rem] border border-[#d7e1f1] bg-white p-6">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-[#8fa2c2]">Creation Flow</p>
-            <ol class="mt-4 space-y-4 text-sm leading-7 text-[#647aa3]">
-              <li>1. Name the new Document and choose its module.</li>
-              <li>2. Baobab registers an initial runtime definition for the new Document.</li>
-              <li>3. The desk opens builder mode so you can continue authoring immediately.</li>
+        <aside class="col-span-2 space-y-4">
+          <section class="rounded-xl border border-border bg-card p-5">
+            <p class="mb-4 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Creation Flow</p>
+            <ol class="space-y-4">
+              <li class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">1</span>
+                <p class="text-sm leading-relaxed text-muted-foreground">Name the new Document and choose its module.</p>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">2</span>
+                <p class="text-sm leading-relaxed text-muted-foreground">Baobab registers an initial runtime definition.</p>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">3</span>
+                <p class="text-sm leading-relaxed text-muted-foreground">The desk opens builder mode for authoring.</p>
+              </li>
             </ol>
           </section>
         </aside>
+        </div>
       </div>
     </section>
   `
