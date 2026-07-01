@@ -219,7 +219,7 @@ export class FileBrowserComponent {
   private buildFolderNodes(): FolderNode[] {
     const folders = new Set<string>(['/']);
     for (const row of this.rows()) {
-      const folder = this.resolveFolderPath(row);
+      const folder = this.resolveFolderNodePath(row);
       folders.add(folder);
       for (const ancestor of this.ancestors(folder)) {
         folders.add(ancestor);
@@ -264,6 +264,23 @@ export class FileBrowserComponent {
     }
 
     return this.normalizePath(`/${segments.slice(0, -1).join('/')}`);
+  }
+
+  private resolveFolderNodePath(row: BaobabDocument): string {
+    if (this.isFolderMarker(row)) {
+      const folderPath = String(row['folder_path'] ?? '').trim();
+      if (folderPath) {
+        return this.normalizePath(folderPath);
+      }
+
+      const storagePath = String(row['storage_path'] ?? '').trim().replace(/\\/g, '/');
+      const markerIndex = storagePath.lastIndexOf(`/${FOLDER_MARKER_FILENAME}`);
+      if (markerIndex >= 0) {
+        return this.normalizePath(storagePath.slice(0, markerIndex));
+      }
+    }
+
+    return this.resolveFolderPath(row);
   }
 
   private isFolderMarker(row: BaobabDocument): boolean {

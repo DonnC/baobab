@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -49,6 +50,8 @@ import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
+import { normalizeVersionChangesPayload } from '../../utils/helpers/version-changes.helper';
+import { SYSTEM_DATE_TIME_FORMAT } from '../../utils/constants/ui-shell.const';
 
 @Component({
   selector: 'app-document-view',
@@ -193,7 +196,7 @@ export class DocumentViewComponent {
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
   protected readonly isVersionDocument = computed(() => this.vm()?.doctype === 'Version' && !this.vm()?.builderMode);
-  protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.vm()?.record?.['changes']));
+  protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.versionChangesPayload()));
 
   constructor() {
     effect(() => {
@@ -344,32 +347,37 @@ export class DocumentViewComponent {
     return record?.[key] === null || record?.[key] === undefined ? 'Not set' : String(record[key]);
   }
 
+  protected versionAuthor(): string {
+    const record = this.vm()?.record;
+    const author = record?.['changed_by'] ?? record?.['modified_by'] ?? record?.['created_by'];
+    return author === null || author === undefined || author === '' ? 'Unknown' : String(author);
+  }
+
+  protected versionTimestamp(): string {
+    const record = this.vm()?.record;
+    const value = record?.['created_at'] ?? record?.['modified_at'] ?? record?.['creation'];
+    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+      return value === null || value === undefined || value === '' ? 'Not set' : String(value);
+    }
+
+    return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+  }
+
+  private versionChangesPayload(): unknown {
+    const record = this.vm()?.record;
+    return record?.['changes'] ?? record?.['Changes'] ?? record?.['CHANGES'];
+  }
+
   protected splitDiff(value: unknown): string[] {
     const text = value === null || value === undefined || value === '' ? 'empty' : String(value);
     return text.split(/\r?\n/);
   }
 
   private normalizeVersionChanges(value: unknown): Array<{ field: string; oldValue: unknown; newValue: unknown }> {
-    const parsed = typeof value === 'string' ? this.parseJson(value) : value;
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed.map((entry, index) => {
-      const record = entry as Record<string, unknown>;
-      return {
-        field: String(record['field'] ?? record['fieldname'] ?? record['field_name'] ?? `change_${index + 1}`),
-        oldValue: record['old'] ?? record['old_value'] ?? record['from'] ?? '',
-        newValue: record['new'] ?? record['new_value'] ?? record['to'] ?? ''
-      };
-    });
-  }
-
-  private parseJson(value: string): unknown {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return [];
-    }
+    return normalizeVersionChangesPayload(value).map(change => ({
+      field: change.field,
+      oldValue: change.oldValue,
+      newValue: change.newValue
+    }));
   }
 }

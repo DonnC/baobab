@@ -16,12 +16,22 @@ import { httpErrorInterceptor } from './core/interceptors/http-error.interceptor
 import { tenantInterceptor } from './core/interceptors/tenant.interceptor';
 import { routes } from './app.routes';
 
+const MONACO_BASE_URL =
+  typeof window === 'undefined'
+    ? '/assets/monaco-editor/vs'
+    : `${window.location.origin}/assets/monaco-editor/vs`;
+
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideAnimations(),
-    provideMonacoEditor({ baseUrl: '/assets/monaco-editor/vs' }),
+    provideMonacoEditor({
+      baseUrl: MONACO_BASE_URL,
+      requireConfig: {
+        paths: { vs: MONACO_BASE_URL }
+      }
+    }),
     provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
     provideVfFlow(),

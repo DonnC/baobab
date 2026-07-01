@@ -69,7 +69,11 @@ export class ClientScriptStudioComponent {
     tabSize: 2
   };
   protected readonly apiSnippets = CLIENT_SCRIPT_API_SNIPPETS;
-  protected readonly normalDocuments = computed(() => this.documents().filter(document => !document.isChild));
+  protected readonly normalDocuments = computed(() =>
+    this.documents().filter(
+      document => !document.isChild && document.module !== 'core' && document.doctype !== 'ClientScript'
+    )
+  );
   private readonly currentScript = toSignal(
     toObservable(this.selectedDocumentType).pipe(
       switchMap(documentType => {

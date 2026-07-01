@@ -75,9 +75,9 @@
         </button>
         <input #fileUpload type="file" class="hidden" (change)="uploadSelected($event)">
         <button type="button" (click)="fileUpload.click()" [disabled]="uploading()"
-          class="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50">
+          class="flex h-7 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
+          title="Upload">
           <app-icon name="download" [size]="14" class="rotate-180"></app-icon>
-          {{ uploading() ? 'Working...' : 'Upload' }}
         </button>
       </div>
 
@@ -132,7 +132,8 @@
             <div class="mt-1 flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
               <app-icon [name]="isPrivateFile(file) ? 'lock' : 'unlock'" [size]="11"
                 [class.text-amber-600]="isPrivateFile(file)"
-                [class.text-muted-foreground]="!isPrivateFile(file)">
+                [class.text-muted-foreground]="!isPrivateFile(file)"
+                [attr.title]="isPrivateFile(file) ? 'Private' : 'Public'">
               </app-icon>
               <span>{{ formatFileSize(file) }}</span>
             </div>
@@ -151,11 +152,11 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <span class="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]"
+            <span class="flex h-6 w-6 items-center justify-center rounded-full"
               [class.bg-amber-50]="isPrivateFile(file)" [class.text-amber-700]="isPrivateFile(file)"
-              [class.bg-muted]="!isPrivateFile(file)" [class.text-muted-foreground]="!isPrivateFile(file)">
+              [class.bg-muted]="!isPrivateFile(file)" [class.text-muted-foreground]="!isPrivateFile(file)"
+              [attr.title]="isPrivateFile(file) ? 'Private file' : 'Public file'">
               <app-icon [name]="isPrivateFile(file) ? 'lock' : 'unlock'" [size]="11"></app-icon>
-              {{ isPrivateFile(file) ? 'Private' : 'Public' }}
             </span>
             <span class="hidden text-[11px] text-muted-foreground sm:inline">{{ formatFileSize(file) }}</span>
           <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, combineLatest, map, of } from 'rxjs';
+import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -29,16 +29,47 @@ export class ListViewFacade {
         catchError(() => of([]))
       )
     }).pipe(
-      map(({ schema, rows }) => ({
-        doctype,
-        schema,
-        columns: buildListColumns(schema),
-        rows,
-        page,
-        pageSize,
-        hasNextPage: rows.length === pageSize,
-        hasPreviousPage: page > 0
-      }))
+      switchMap(({ schema, rows }) =>
+        this.hydrateRows(doctype, rows).pipe(
+          map(hydratedRows => ({
+            doctype,
+            schema,
+            columns: buildListColumns(schema),
+            rows: hydratedRows,
+            page,
+            pageSize,
+            hasNextPage: rows.length === pageSize,
+            hasPreviousPage: page > 0
+          }))
+        )
+      )
+    );
+  }
+
+  private hydrateRows(doctype: string, rows: BaobabDocument[]): Observable<BaobabDocument[]> {
+    if (doctype !== 'File' || rows.length === 0) {
+      return of(rows);
+    }
+
+    return forkJoin(
+      rows.map(row => {
+        const name = typeof row['name'] === 'string' ? row['name'] : null;
+        if (!name) {
+          return of(row);
+        }
+
+        return this.http.getFile(name).pipe(
+          map(file => ({
+            ...row,
+            file_name: file.name ?? row['file_name'],
+            file_url: file.url ?? row['file_url'],
+            content_type: file.type ?? row['content_type'],
+            file_size: file.size ?? row['file_size'],
+            ...(file.metadata ?? {})
+          })),
+          catchError(() => of(row))
+        );
+      })
     );
   }
 }

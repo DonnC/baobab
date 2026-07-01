@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
@@ -16,6 +16,7 @@ export class SidebarComponent {
   readonly collapsed = input(false);
   readonly status = input<BaobabSystemStatus | null>(null);
   readonly toggle = output<void>();
+  protected readonly modulesExpanded = signal(true);
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
@@ -35,6 +36,10 @@ export class SidebarComponent {
 
   protected onToggle(): void {
     this.toggle.emit();
+  }
+
+  protected toggleModulesExpanded(): void {
+    this.modulesExpanded.update(current => !current);
   }
 
   protected accentPanel(accent: string): string {

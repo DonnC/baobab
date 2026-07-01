@@ -7,6 +7,7 @@ import { RequestContextService } from '../../../core/auth/request-context.servic
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../../utils/constants/ui-shell.const';
+import { normalizeVersionChangesPayload } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
 
 export type ActivityTab = 'trail' | 'comments';
@@ -288,18 +289,11 @@ export class ActivityPanelComponent {
   }
 
   private normalizeChanges(value: unknown): VersionRecord['changes'] {
-    if (!value || typeof value !== 'object') {
-      return [];
-    }
-
-    return Object.entries(value as Record<string, unknown>).map(([field, change]) => {
-      const source = typeof change === 'object' && change !== null ? (change as Record<string, unknown>) : {};
-      return {
-        field,
-        from: String(source['old'] ?? source['from'] ?? '--'),
-        to: String(source['new'] ?? source['to'] ?? '--')
-      };
-    });
+    return normalizeVersionChangesPayload(value).map(change => ({
+      field: change.field,
+      from: String(change.oldValue ?? '--'),
+      to: String(change.newValue ?? '--')
+    }));
   }
 
   private toDisplayDate(value: unknown): string {

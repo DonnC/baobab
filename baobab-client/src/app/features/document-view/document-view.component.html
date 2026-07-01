@@ -101,7 +101,7 @@
                 {{ versionMetaValue('ref_doctype') }} / {{ versionMetaValue('ref_id') }}
               </h2>
               <p class="mt-1 text-xs text-muted-foreground">
-                Changed by {{ versionMetaValue('changed_by') }} · {{ versionMetaValue('created_at') }}
+                Changed by {{ versionAuthor() }} · {{ versionTimestamp() }}
               </p>
             </div>
             <button type="button" (click)="toggleVersionFallback()"
@@ -111,46 +111,32 @@
           </div>
         </div>
 
-        @for (change of versionChanges(); track change.field) {
-        <article class="overflow-hidden rounded-xl border border-border bg-card">
-          <div class="flex items-center justify-between border-b border-border bg-muted px-4 py-2.5">
-            <div class="flex items-center gap-2">
-              <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
+        @if (versionChanges().length > 0) {
+        <section class="overflow-hidden rounded-xl border border-border bg-card">
+          <div class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+            <span>Field</span>
+            <span class="text-emerald-700">Current</span>
+            <span class="text-rose-700">Previous</span>
+          </div>
+          @for (change of versionChanges(); track change.field) {
+          <div class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border last:border-b-0">
+            <div class="px-4 py-3">
               <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
             </div>
-            <span class="rounded bg-background px-2 py-0.5 font-mono text-[10px] text-muted-foreground">field diff</span>
-          </div>
-
-          <div class="grid divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0">
-            <div>
-              <div class="border-b border-rose-100 bg-rose-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-widest text-rose-700">
-                Previous
-              </div>
-              <div class="max-h-72 overflow-auto p-3 font-mono text-xs">
-                @for (line of splitDiff(change.oldValue); track $index) {
-                <div class="flex gap-3 rounded px-2 py-1 text-rose-700">
-                  <span class="select-none text-rose-300">-</span>
-                  <span class="whitespace-pre-wrap break-words">{{ line }}</span>
-                </div>
-                }
-              </div>
+            <div class="bg-emerald-50/60 px-4 py-3 font-mono text-xs text-emerald-700">
+              @for (line of splitDiff(change.newValue); track $index) {
+              <div class="whitespace-pre-wrap break-words">{{ line }}</div>
+              }
             </div>
-            <div>
-              <div class="border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-widest text-emerald-700">
-                Current
-              </div>
-              <div class="max-h-72 overflow-auto p-3 font-mono text-xs">
-                @for (line of splitDiff(change.newValue); track $index) {
-                <div class="flex gap-3 rounded px-2 py-1 text-emerald-700">
-                  <span class="select-none text-emerald-300">+</span>
-                  <span class="whitespace-pre-wrap break-words">{{ line }}</span>
-                </div>
-                }
-              </div>
+            <div class="bg-rose-50/60 px-4 py-3 font-mono text-xs text-rose-700">
+              @for (line of splitDiff(change.oldValue); track $index) {
+              <div class="whitespace-pre-wrap break-words">{{ line }}</div>
+              }
             </div>
           </div>
-        </article>
-        } @empty {
+          }
+        </section>
+        } @else {
         <section class="rounded-xl border border-dashed border-border bg-card p-8 text-center">
           <app-icon name="arrow-up-down" [size]="28" class="mx-auto text-muted-foreground opacity-50"></app-icon>
           <p class="mt-3 text-sm font-semibold text-foreground">No structured diff payload</p>
