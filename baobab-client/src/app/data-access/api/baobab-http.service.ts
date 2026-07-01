@@ -83,9 +83,10 @@ export class BaobabHttpService {
     );
   }
 
-  getClientScript(doctype: string): Observable<BaobabClientScriptDefinition> {
+  getClientScript(doctype: string, silent = false): Observable<BaobabClientScriptDefinition> {
     return this.http.get<BaobabClientScriptDefinition>(
-      this.toUrl(buildDocumentClientScriptPath(doctype))
+      this.toUrl(buildDocumentClientScriptPath(doctype)),
+      silent ? { context: silentHttpContext() } : undefined
     );
   }
 

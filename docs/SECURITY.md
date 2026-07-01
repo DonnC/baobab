@@ -4,6 +4,7 @@ This document defines the intended security model for Baobab.
 
 Your security take is strong and coherent. It fits the framework very well because it treats security as a core platform concern rather than something each module invents independently.
 
+
 The right overall idea is:
 
 - Spring Security provides the enforcement foundation,

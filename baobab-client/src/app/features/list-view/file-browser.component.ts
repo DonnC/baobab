@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 
@@ -12,6 +12,21 @@ interface FolderNode {
   path: string;
   label: string;
   depth: number;
+}
+
+interface FolderTreeNode {
+  path: string;
+  label: string;
+  depth: number;
+  children: FolderTreeNode[];
+}
+
+interface VisibleFolderTreeNode {
+  path: string;
+  label: string;
+  depth: number;
+  hasChildren: boolean;
+  expanded: boolean;
 }
 
 const FOLDER_MARKER_FILENAME = '.baobab-folder';
@@ -45,6 +60,8 @@ export class FileBrowserComponent {
   protected readonly viewMode = signal<FileViewMode>('list');
   protected readonly dragActive = signal(false);
   protected readonly folderNodes = computed(() => this.buildFolderNodes());
+  protected readonly folderTree = computed(() => this.buildFolderTree());
+  protected readonly visibleFolderTree = computed(() => this.flattenFolderTree(this.folderTree()));
   protected readonly breadcrumbs = computed(() => this.buildBreadcrumbs());
   protected readonly visibleFolders = computed(() => {
     const current = this.activeFolder();
@@ -60,8 +77,43 @@ export class FileBrowserComponent {
     );
   });
 
+  constructor() {
+    effect(() => {
+      const activeFolder = this.activeFolder();
+      const tree = this.folderTree();
+      const expanded = new Set(this.expandedFolders());
+      for (const ancestor of this.expandableAncestors(activeFolder, tree)) {
+        expanded.add(ancestor);
+      }
+      if (!this.sameSet(expanded, this.expandedFolders())) {
+        this.expandedFolders.set(expanded);
+      }
+    });
+  }
+
+  private readonly expandedFolders = signal<Set<string>>(new Set(['/']));
+
   protected selectFolder(path: string): void {
     this.activeFolder.set(path);
+  }
+
+  protected toggleFolder(path: string): void {
+    this.expandedFolders.update(current => {
+      const next = new Set(current);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  }
+
+  protected openFolderFromTree(path: string, hasChildren: boolean): void {
+    this.selectFolder(path);
+    if (hasChildren) {
+      this.toggleFolder(path);
+    }
   }
 
   protected toggleCreateFolder(): void {
@@ -163,11 +215,24 @@ export class FileBrowserComponent {
     return String(row['original_file_name'] ?? row['file_name'] ?? row['name'] ?? 'File');
   }
 
-  protected fileMeta(row: BaobabDocument): string {
-    return [row['content_type'], row['file_size'] ? `${row['file_size']} bytes` : null]
-      .filter(Boolean)
-      .map(value => String(value))
-      .join(' | ');
+  protected fileModified(row: BaobabDocument): string {
+    const value = row['modified_at'] ?? row['created_at'] ?? row['creation'];
+    if (typeof value !== 'string' || !value.trim()) {
+      return '--';
+    }
+
+    const parsed = Date.parse(value);
+    if (Number.isNaN(parsed)) {
+      return value;
+    }
+
+    return new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(new Date(parsed)).replace(',', '');
   }
 
   protected fileIcon(row: BaobabDocument): string {
@@ -245,6 +310,106 @@ export class FileBrowserComponent {
       breadcrumbs.push({ label: part, path: current });
     }
     return breadcrumbs;
+  }
+
+  private buildFolderTree(): FolderTreeNode[] {
+    const sortedPaths = this.folderNodes()
+      .map(node => node.path)
+      .sort((left, right) => left.localeCompare(right));
+    const rootNodes: FolderTreeNode[] = [];
+    const nodeMap = new Map<string, FolderTreeNode>();
+
+    for (const path of sortedPaths) {
+      const node: FolderTreeNode = {
+        path,
+        label: path === '/' ? 'Root' : path.split('/').filter(Boolean).at(-1) ?? 'Folder',
+        depth: path === '/' ? 0 : path.split('/').filter(Boolean).length - 1,
+        children: []
+      };
+      nodeMap.set(path, node);
+
+      const parent = this.parentPath(path);
+      if (!parent) {
+        rootNodes.push(node);
+        continue;
+      }
+
+      const parentNode = nodeMap.get(parent);
+      if (parentNode) {
+        parentNode.children.push(node);
+      } else {
+        rootNodes.push(node);
+      }
+    }
+
+    return rootNodes;
+  }
+
+  private flattenFolderTree(nodes: FolderTreeNode[]): VisibleFolderTreeNode[] {
+    const expanded = this.expandedFolders();
+    const visible: VisibleFolderTreeNode[] = [];
+
+    const visit = (node: FolderTreeNode): void => {
+      const hasChildren = node.children.length > 0;
+      const isExpanded = expanded.has(node.path);
+      visible.push({
+        path: node.path,
+        label: node.label,
+        depth: node.depth,
+        hasChildren,
+        expanded: isExpanded
+      });
+
+      if (hasChildren && isExpanded) {
+        for (const child of node.children) {
+          visit(child);
+        }
+      }
+    };
+
+    for (const node of nodes) {
+      visit(node);
+    }
+
+    return visible;
+  }
+
+  private expandableAncestors(path: string, nodes: FolderTreeNode[]): string[] {
+    const ancestors: string[] = [];
+    let current = this.parentPath(path);
+    while (current) {
+      if (this.nodeHasChildren(current, nodes)) {
+        ancestors.push(current);
+      }
+      current = this.parentPath(current);
+    }
+    return ancestors;
+  }
+
+  private nodeHasChildren(path: string, nodes: FolderTreeNode[]): boolean {
+    for (const node of nodes) {
+      if (node.path === path) {
+        return node.children.length > 0;
+      }
+      if (node.children.length > 0 && this.nodeHasChildren(path, node.children)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private sameSet(left: Set<string>, right: Set<string>): boolean {
+    if (left.size !== right.size) {
+      return false;
+    }
+
+    for (const value of left) {
+      if (!right.has(value)) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   private resolveFolderPath(row: BaobabDocument): string {
