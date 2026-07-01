@@ -6,7 +6,6 @@ import { finalize, take } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocTypeAuthoringRequest } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import {
@@ -19,6 +18,7 @@ import {
 } from '../../utils/constants/routes.const';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { DocumentDefinition } from 'vant-flow';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
   selector: 'app-new-document',
@@ -35,10 +35,8 @@ import { DocumentDefinition } from 'vant-flow';
           </p>
         </div>
 
-      <div class="grid grid-cols-5 gap-6">
-        <div class="col-span-3 space-y-5 rounded-xl border border-border bg-card p-6">
-
-          <form [formGroup]="form" (ngSubmit)="submit()" class="mt-8 space-y-6">
+      <div class="max-w-2xl rounded-xl border border-border bg-card p-6">
+          <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-6">
             <div>
               <label class="mb-1.5 block text-xs font-semibold text-foreground">Document Label (Name)</label>
               <p class="mb-2 text-[11px] text-muted-foreground">Human-readable name. Used as the document type identifier.</p>
@@ -67,7 +65,7 @@ import { DocumentDefinition } from 'vant-flow';
 
             <div>
               <label class="mb-1.5 block text-xs font-semibold text-foreground">Auto Name Series</label>
-              <p class="mb-2 text-[11px] text-muted-foreground">Optional naming rule, for example <code>field:project_name</code> or <code>UUID</code>.</p>
+              <p class="mb-2 text-[11px] text-muted-foreground">Optional naming rule, for example <code>field:project_name</code>, <code>UUID</code>, or <code>DOC.&#123;YYYY&#125;-&#123;MM&#125;-&#123;DD&#125;-&#123;###&#125;</code>.</p>
               <input
                 type="text"
                 formControlName="autoname"
@@ -94,10 +92,6 @@ import { DocumentDefinition } from 'vant-flow';
               </label>
             </div>
 
-            <div class="rounded-lg border border-brand bg-brand-muted px-4 py-3 text-xs leading-relaxed text-brand">
-              Baobab will create the new Document definition by saving an initial authoring schema, then register it into runtime metadata so it becomes available immediately in the desk.
-            </div>
-
             <div class="flex items-center justify-end gap-3 pt-1">
               <button
                 type="button"
@@ -118,28 +112,7 @@ import { DocumentDefinition } from 'vant-flow';
               </button>
             </div>
           </form>
-        </div>
-
-        <aside class="col-span-2 space-y-4">
-          <section class="rounded-xl border border-border bg-card p-5">
-            <p class="mb-4 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Creation Flow</p>
-            <ol class="space-y-4">
-              <li class="flex items-start gap-3">
-                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">1</span>
-                <p class="text-sm leading-relaxed text-muted-foreground">Name the new Document and choose its module.</p>
-              </li>
-              <li class="flex items-start gap-3">
-                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">2</span>
-                <p class="text-sm leading-relaxed text-muted-foreground">Baobab registers an initial runtime definition.</p>
-              </li>
-              <li class="flex items-start gap-3">
-                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">3</span>
-                <p class="text-sm leading-relaxed text-muted-foreground">The desk opens builder mode for authoring.</p>
-              </li>
-            </ol>
-          </section>
-        </aside>
-        </div>
+      </div>
       </div>
     </section>
   `

@@ -50,13 +50,13 @@ interface VersionRecord {
               [class]="activeTab() === 'trail'
                 ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              Activity <span class="rounded bg-foreground px-1 text-[10px] font-semibold text-white">{{ activityItems().length }}</span>
+              Activity
             </button>
             <button type="button" (click)="activeTab.set('comments')"
               [class]="activeTab() === 'comments'
                 ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              Comments <span class="text-[10px] font-semibold text-muted-foreground">{{ commentCount() }}</span>
+              Comments
             </button>
 
           <button type="button" (click)="onToggleCollapsed()"
@@ -162,6 +162,7 @@ export class ActivityPanelComponent {
   readonly items = input<ActivityItem[]>([]);
   readonly doctype = input<string | null>(null);
   readonly documentName = input<string | null>(null);
+  readonly documentId = input<string | null>(null);
   readonly collapsed = input(false);
   readonly toggleCollapsed = output<void>();
 
@@ -172,7 +173,6 @@ export class ActivityPanelComponent {
   readonly loadingVersions = signal(false);
   readonly submitting = signal(false);
   readonly newComment = signal('');
-  readonly commentCount = computed(() => this.comments().length);
   readonly activityItems = computed<ActivityItem[]>(() => {
     const versions = this.versions();
     return versions.length > 0
@@ -188,8 +188,8 @@ export class ActivityPanelComponent {
   constructor() {
     effect(() => {
       const doctype = this.doctype();
-      const documentName = this.documentName();
-      const key = doctype && documentName ? `${doctype}:${documentName}` : null;
+      const target = this.documentId() ?? this.documentName();
+      const key = doctype && target ? `${doctype}:${target}` : null;
       if (!key || this.loadedKey() === key) {
         return;
       }
@@ -197,8 +197,8 @@ export class ActivityPanelComponent {
       this.loadedKey.set(key);
       this.comments.set([]);
       this.versions.set([]);
-      this.loadComments(String(doctype), String(documentName));
-      this.loadVersions(String(doctype), String(documentName));
+      this.loadComments(String(doctype), String(target), this.documentName());
+      this.loadVersions(String(doctype), String(target), this.documentName());
     });
   }
 
@@ -209,8 +209,8 @@ export class ActivityPanelComponent {
   submitComment(): void {
     const content = this.newComment().trim();
     const doctype = this.doctype();
-    const documentName = this.documentName();
-    if (!content || !doctype || !documentName) {
+    const target = this.documentId() ?? this.documentName();
+    if (!content || !doctype || !target) {
       return;
     }
 
@@ -219,7 +219,7 @@ export class ActivityPanelComponent {
       .createDocument('Comment', {
         comment_type: 'Comment',
         reference_doctype: doctype,
-        reference_id: documentName,
+        reference_id: target,
         comment_by: this.context.actor(),
         content
       })
@@ -240,12 +240,12 @@ export class ActivityPanelComponent {
       });
   }
 
-  private loadComments(doctype: string, documentName: string): void {
-    const requestKey = `${doctype}:${documentName}`;
+  private loadComments(doctype: string, documentReference: string, documentName?: string | null): void {
+    const requestKey = `${doctype}:${documentReference}`;
     this.commentsRequestKey.set(requestKey);
     this.loadingComments.set(true);
     this.http
-      .getList('Comment', { reference_doctype: doctype, reference_id: documentName })
+      .getList('Comment', { reference_doctype: doctype, reference_id: documentReference })
       .pipe(finalize(() => this.loadingComments.set(false)))
       .subscribe({
         next: records => {
@@ -253,7 +253,9 @@ export class ActivityPanelComponent {
             return;
           }
           this.comments.set(
-            records.map(record => ({
+            records
+              .filter(record => this.matchesReferenceRecord(record, doctype, documentReference, documentName))
+              .map(record => ({
               id: String(record['id'] ?? record['name']),
               content: String(record['content'] ?? ''),
               createdBy: String(record['comment_by'] ?? 'Unknown'),
@@ -264,12 +266,12 @@ export class ActivityPanelComponent {
       });
   }
 
-  private loadVersions(doctype: string, documentName: string): void {
-    const requestKey = `${doctype}:${documentName}`;
+  private loadVersions(doctype: string, documentReference: string, documentName?: string | null): void {
+    const requestKey = `${doctype}:${documentReference}`;
     this.versionsRequestKey.set(requestKey);
     this.loadingVersions.set(true);
     this.http
-      .getList('Version', { ref_doctype: doctype, ref_id: documentName })
+      .getList('Version', { ref_doctype: doctype, ref_id: documentReference })
       .pipe(finalize(() => this.loadingVersions.set(false)))
       .subscribe({
         next: records => {
@@ -277,7 +279,9 @@ export class ActivityPanelComponent {
             return;
           }
           this.versions.set(
-            records.map(record => ({
+            records
+              .filter(record => this.matchesReferenceRecord(record, doctype, documentReference, documentName))
+              .map(record => ({
               id: String(record['id'] ?? record['name']),
               changedBy: String(record['changed_by'] ?? 'Unknown'),
               createdAt: this.toDisplayDate(record['created_at']),
@@ -286,6 +290,38 @@ export class ActivityPanelComponent {
           );
         }
       });
+  }
+
+  private matchesReferenceRecord(
+    record: Record<string, unknown>,
+    doctype: string,
+    documentReference: string,
+    documentName?: string | null
+  ): boolean {
+    const doctypeCandidates = [
+      record['reference_doctype'],
+      record['ref_doctype'],
+      record['doctype'],
+      record['referenceDoctype']
+    ]
+      .map(value => String(value ?? '').trim())
+      .filter(Boolean);
+    const referenceCandidates = [
+      record['reference_id'],
+      record['ref_id'],
+      record['reference_name'],
+      record['document_name'],
+      record['name']
+    ]
+      .map(value => String(value ?? '').trim())
+      .filter(Boolean);
+    const targetCandidates = [documentReference, documentName ?? '']
+      .map(value => String(value).trim())
+      .filter(Boolean);
+
+    const doctypeMatches = doctypeCandidates.length === 0 || doctypeCandidates.includes(doctype);
+    const referenceMatches = referenceCandidates.length === 0 || targetCandidates.some(target => referenceCandidates.includes(target));
+    return doctypeMatches && referenceMatches;
   }
 
   private normalizeChanges(value: unknown): VersionRecord['changes'] {

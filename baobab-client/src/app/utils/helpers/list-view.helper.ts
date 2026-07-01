@@ -8,6 +8,8 @@ export interface ListViewColumn {
   label: string;
 }
 
+export type ListCellValue = string | number;
+
 const DEFAULT_COLUMNS: ListViewColumn[] = [
   { key: 'name', label: 'Name' },
   { key: 'docstatus', label: 'Status' },
@@ -44,6 +46,23 @@ export const readCellValue = (row: BaobabDocument, key: string): string => {
   }
 
   return String(value);
+};
+
+export const compareCellValue = (row: BaobabDocument, key: string): ListCellValue => {
+  const value = row[key];
+  if (value === null || value === undefined || value === '') {
+    return '';
+  }
+
+  if (typeof value === 'number') {
+    return value;
+  }
+
+  if (isDateLikeField(key) && isDateLikeValue(value)) {
+    return new Date(value).getTime();
+  }
+
+  return String(value).toLowerCase();
 };
 
 const isDateLikeField = (key: string): boolean => /(?:_at|date|time)$/i.test(key);

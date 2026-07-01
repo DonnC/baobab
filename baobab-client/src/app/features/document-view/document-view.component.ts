@@ -196,6 +196,10 @@ export class DocumentViewComponent {
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
   protected readonly isVersionDocument = computed(() => this.vm()?.doctype === 'Version' && !this.vm()?.builderMode);
+  protected readonly showActivityPanel = computed(() => {
+    const current = this.vm();
+    return Boolean(current && !current.builderMode && current.documentName && current.doctype !== 'Version');
+  });
   protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.versionChangesPayload()));
 
   constructor() {
@@ -361,6 +365,11 @@ export class DocumentViewComponent {
     }
 
     return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+  }
+
+  protected currentDocumentId(): string | null {
+    const value = this.vm()?.record?.['id'];
+    return value === null || value === undefined || value === '' ? null : String(value);
   }
 
   private versionChangesPayload(): unknown {

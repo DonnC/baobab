@@ -21,7 +21,7 @@
       </span>
 
       <div class="flex items-center gap-2">
-        @if (!viewModel.builderMode && viewModel.documentName) {
+        @if (showActivityPanel()) {
         <button type="button" (click)="toggleActivityCollapsed()"
           [title]="activityCollapsed() ? 'Show Activity' : 'Hide Activity'"
           class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
@@ -174,9 +174,11 @@
       }
     </div>
 
-    @if (!viewModel.builderMode && viewModel.documentName) {
+    @if (showActivityPanel()) {
     <app-activity-panel [items]="viewModel.activity" [doctype]="viewModel.doctype"
-      [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [collapsed]="activityCollapsed()"
+      [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName"
+      [documentId]="currentDocumentId()"
+      [collapsed]="activityCollapsed()"
       (toggleCollapsed)="toggleActivityCollapsed()">
     </app-activity-panel>
     }

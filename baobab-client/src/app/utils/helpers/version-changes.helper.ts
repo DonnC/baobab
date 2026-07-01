@@ -82,6 +82,8 @@ function parseJavaStyleMap(value: string): Record<string, { old: string; new: st
 function parseJavaStyleChange(value: string): { old: string; new: string } | null {
   const oldPrefix = 'old=';
   const newMarker = ', new=';
+  const newPrefix = 'new=';
+  const oldMarker = ', old=';
   const fromPrefix = 'from=';
   const toMarker = ', to=';
 
@@ -90,6 +92,14 @@ function parseJavaStyleChange(value: string): { old: string; new: string } | nul
     return {
       old: value.slice(oldPrefix.length, newIndex).trim(),
       new: value.slice(newIndex + newMarker.length).trim()
+    };
+  }
+
+  if (value.startsWith(newPrefix) && value.includes(oldMarker)) {
+    const oldIndex = value.lastIndexOf(oldMarker);
+    return {
+      old: value.slice(oldIndex + oldMarker.length).trim(),
+      new: value.slice(newPrefix.length, oldIndex).trim()
     };
   }
 

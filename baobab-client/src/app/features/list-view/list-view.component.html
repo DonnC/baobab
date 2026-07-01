@@ -25,13 +25,13 @@
         }
       </div>
     </div>
-
-    <div class="mt-2 flex items-center">
-      <div class="ml-auto flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <span>Sorted by</span>
-        <button type="button" class="flex items-center gap-1 font-medium text-foreground transition-colors hover:text-brand">
-          Last Updated <app-icon name="chevron-down" [size]="12"></app-icon>
-        </button>
+    <div class="mt-3 flex items-center justify-end">
+      <div class="relative w-64">
+        <app-icon name="search" [size]="14"
+          class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground opacity-50">
+        </app-icon>
+        <input class="w-full rounded-md border border-border bg-background px-8 py-1.5 text-xs outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
+          [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Filter loaded rows">
       </div>
     </div>
     </div>
@@ -47,27 +47,43 @@
                 <span class="block h-3.5 w-3.5 rounded border-2 border-border"></span>
               </th>
               @for (column of viewModel.columns; track column.key) {
-                <th class="cursor-pointer whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground">
-                  <div class="flex items-center gap-1">
+                <th class="whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <button type="button" (click)="toggleSort(column.key)"
+                    class="flex items-center gap-1 transition-colors hover:text-foreground">
                     {{ column.label }}
-                    <app-icon name="arrow-up-down" [size]="12" class="opacity-30"></app-icon>
-                  </div>
+                    <app-icon [name]="sortIcon(column.key)" [size]="12" class="opacity-50"></app-icon>
+                  </button>
                 </th>
               }
               <th class="whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                <div class="flex items-center gap-1">
-                  Updated <app-icon name="chevron-down" [size]="12"></app-icon>
-                </div>
-              </th>
-              <th class="w-10 px-2 py-3">
-                <button type="button" class="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground" title="Manage columns">
-                  <app-icon name="columns" [size]="14"></app-icon>
+                <button type="button" (click)="toggleSort('modified_at')"
+                  class="flex items-center gap-1 transition-colors hover:text-foreground">
+                  Updated <app-icon [name]="sortIcon('modified_at')" [size]="12" class="opacity-50"></app-icon>
                 </button>
+              </th>
+            </tr>
+            <tr class="border-b border-border bg-card/95">
+              <th class="px-4 py-2"></th>
+              @for (column of viewModel.columns; track column.key) {
+              <th class="px-3 py-2">
+                <input
+                  class="w-full rounded border border-border bg-background px-2 py-1 text-[11px] font-normal outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
+                  [value]="columnFilters()[column.key] || ''"
+                  (input)="updateColumnFilter(column.key, $any($event.target).value)"
+                  [placeholder]="'Search ' + column.label">
+              </th>
+              }
+              <th class="px-3 py-2">
+                <input
+                  class="w-full rounded border border-border bg-background px-2 py-1 text-[11px] font-normal outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
+                  [value]="columnFilters()['modified_at'] || ''"
+                  (input)="updateColumnFilter('modified_at', $any($event.target).value)"
+                  placeholder="Search Updated">
               </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
-            @for (row of viewModel.rows; track row['name']) {
+            @for (row of visibleRows(); track row['name']) {
               <tr class="group transition-colors hover:bg-accent">
                 <td class="px-4 py-2.5">
                   <span class="block h-3.5 w-3.5 rounded border-2 border-border"></span>
@@ -93,15 +109,10 @@
                 <td class="whitespace-nowrap px-3 py-2.5 text-right text-xs text-muted-foreground opacity-70">
                   {{ readValue(row, 'modified_at') }}
                 </td>
-                <td class="px-2 py-2.5">
-                  <button type="button" class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-foreground group-hover:opacity-100">
-                    <app-icon name="more-horizontal" [size]="14"></app-icon>
-                  </button>
-                </td>
               </tr>
             } @empty {
               <tr>
-                <td [attr.colspan]="viewModel.columns.length + 3" class="px-4 py-14 text-center text-sm text-muted-foreground">
+                <td [attr.colspan]="viewModel.columns.length + 2" class="px-4 py-14 text-center text-sm text-muted-foreground">
                   No records found on this page.
                 </td>
               </tr>
@@ -112,7 +123,7 @@
 
       <div class="flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-8 py-3">
         <span class="text-xs text-muted-foreground">
-          Showing <span class="font-medium text-foreground">{{ pageRange() }}</span>
+          Showing <span class="font-medium text-foreground">{{ filteredRange() }}</span>
         </span>
 
         <div class="flex items-center gap-2">
