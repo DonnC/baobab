@@ -22,11 +22,12 @@ export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly facade = inject(ListViewFacade);
   private readonly page = signal(0);
+  private readonly refreshKey = signal(0);
 
   private readonly doctype$ = this.route.paramMap.pipe(map(params => params.get('doctype') ?? 'Task'));
 
   protected readonly vm = toSignal(
-    combineLatest([this.doctype$, toObservable(this.page)]).pipe(
+    combineLatest([this.doctype$, toObservable(this.page), toObservable(this.refreshKey)]).pipe(
       switchMap(([doctype, page]) => this.facade.load(doctype, page, DEFAULT_LIST_PAGE_SIZE))
     ),
     { initialValue: null }
@@ -78,6 +79,10 @@ export class ListViewComponent {
     }
 
     this.page.update(current => current + 1);
+  }
+
+  protected refresh(): void {
+    this.refreshKey.update(current => current + 1);
   }
 
   protected moduleLabel(): string {

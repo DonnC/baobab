@@ -1,15 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 interface FolderNode {
   path: string;
   label: string;
   depth: number;
 }
+
+const FOLDER_MARKER_FILENAME = '.baobab-folder';
+const FOLDER_MARKER_CONTENT_TYPE = 'application/x-baobab-folder';
 
 @Component({
   selector: 'app-file-browser',
@@ -18,12 +24,20 @@ interface FolderNode {
   templateUrl: './file-browser.component.html'
 })
 export class FileBrowserComponent {
+  private readonly http = inject(BaobabHttpService);
+  private readonly overlay = inject(OverlayManagerService);
+
   readonly rows = input<BaobabDocument[]>([]);
   readonly doctype = input.required<string>();
+  readonly changed = output<void>();
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
   protected readonly activeFolder = signal('/');
+  protected readonly isPrivate = signal(true);
+  protected readonly creatingFolder = signal(false);
+  protected readonly newFolderName = signal('');
+  protected readonly uploading = signal(false);
   protected readonly folderNodes = computed(() => this.buildFolderNodes());
   protected readonly breadcrumbs = computed(() => this.buildBreadcrumbs());
   protected readonly visibleFolders = computed(() => {
@@ -32,11 +46,66 @@ export class FileBrowserComponent {
   });
   protected readonly visibleFiles = computed(() => {
     const current = this.activeFolder();
-    return this.rows().filter(row => this.resolveFolderPath(row) === current);
+    return this.rows().filter(row => this.resolveFolderPath(row) === current && !this.isFolderMarker(row));
   });
 
   protected selectFolder(path: string): void {
     this.activeFolder.set(path);
+  }
+
+  protected toggleCreateFolder(): void {
+    this.creatingFolder.update(current => !current);
+    if (!this.creatingFolder()) {
+      this.newFolderName.set('');
+    }
+  }
+
+  protected createFolder(): void {
+    const folderName = this.newFolderName().trim();
+    if (!folderName) {
+      this.overlay.showError('Folder Required', 'Enter a folder name first.');
+      return;
+    }
+
+    const folderPath = this.joinPath(this.activeFolder(), folderName);
+    const marker = new File([''], FOLDER_MARKER_FILENAME, { type: FOLDER_MARKER_CONTENT_TYPE });
+    this.uploading.set(true);
+    this.http.uploadFile(marker, {
+      documentType: this.doctype(),
+      folderPath,
+      isPrivate: this.isPrivate()
+    }).pipe(finalize(() => this.uploading.set(false))).subscribe({
+      next: () => {
+        this.newFolderName.set('');
+        this.creatingFolder.set(false);
+        this.activeFolder.set(folderPath);
+        this.changed.emit();
+        this.overlay.showSuccess('Folder Created', `${folderName} was created in file storage.`);
+      },
+      error: () => undefined
+    });
+  }
+
+  protected uploadSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    this.uploading.set(true);
+    this.http.uploadFile(file, {
+      documentType: this.doctype(),
+      folderPath: this.activeFolder(),
+      isPrivate: this.isPrivate()
+    }).pipe(finalize(() => this.uploading.set(false))).subscribe({
+      next: () => {
+        this.changed.emit();
+        this.overlay.showSuccess('File Uploaded', `${file.name} was uploaded.`);
+      },
+      error: () => undefined
+    });
   }
 
   protected fileLabel(row: BaobabDocument): string {
@@ -48,6 +117,21 @@ export class FileBrowserComponent {
       .filter(Boolean)
       .map(value => String(value))
       .join(' | ');
+  }
+
+  protected fileIcon(row: BaobabDocument): string {
+    const contentType = String(row['content_type'] ?? '').toLowerCase();
+    const name = this.fileLabel(row).toLowerCase();
+    if (contentType.startsWith('image/')) {
+      return 'file-image';
+    }
+    if (contentType.startsWith('video/')) {
+      return 'file-video';
+    }
+    if (/\.(zip|rar|7z|tar|gz)$/i.test(name)) {
+      return 'file-archive';
+    }
+    return 'file-text';
   }
 
   protected fileHref(row: BaobabDocument): string {
@@ -111,6 +195,16 @@ export class FileBrowserComponent {
     }
 
     return this.normalizePath(`/${segments.slice(0, -1).join('/')}`);
+  }
+
+  private isFolderMarker(row: BaobabDocument): boolean {
+    return this.fileLabel(row) === FOLDER_MARKER_FILENAME
+      || String(row['content_type'] ?? '') === FOLDER_MARKER_CONTENT_TYPE;
+  }
+
+  private joinPath(parent: string, child: string): string {
+    const safeChild = child.replace(/[\\/]+/g, '-').trim();
+    return this.normalizePath(parent === '/' ? `/${safeChild}` : `${parent}/${safeChild}`);
   }
 
   private ancestors(path: string): string[] {

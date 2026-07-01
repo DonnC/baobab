@@ -56,46 +56,6 @@
           </a>
         }
       </div>
-
-      @if (workspace.systemDocuments.length > 0) {
-      <section class="mt-8">
-        <p class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Core</p>
-
-        <div class="grid gap-3 sm:grid-cols-2">
-          @for (document of workspace.systemDocuments; track document.doctype) {
-          <article class="rounded-lg border border-border bg-card px-4 py-3">
-            <div class="flex items-center justify-between gap-4">
-              <div class="flex min-w-0 items-center gap-3">
-                <div class="flex h-8 w-8 items-center justify-center rounded-lg border"
-                  [class]="accentClasses(document.accent)">
-                  <app-icon [name]="$any(document.icon)" [size]="16"></app-icon>
-                </div>
-                <div class="min-w-0">
-                  <h2 class="truncate text-sm font-semibold text-foreground">{{ document.label }}</h2>
-                  <p class="text-xs text-muted-foreground">{{ document.description }}</p>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <a [routerLink]="['/', deskRoute, appRoute, document.doctype]"
-                  class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  title="Open list">
-                  <app-icon name="list" [size]="15"></app-icon>
-                </a>
-                @if (document.canDesign) {
-                <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [queryParams]="builderQuery"
-                  class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  title="Builder Mode">
-                  <app-icon name="hammer" [size]="15"></app-icon>
-                </a>
-                }
-              </div>
-            </div>
-          </article>
-          }
-        </div>
-      </section>
-      }
     }
     </div>
   </section>

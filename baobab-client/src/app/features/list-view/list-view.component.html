@@ -37,7 +37,7 @@
     </div>
 
     @if (isFileView()) {
-    <app-file-browser [rows]="viewModel.rows" [doctype]="viewModel.doctype"></app-file-browser>
+    <app-file-browser [rows]="viewModel.rows" [doctype]="viewModel.doctype" (changed)="refresh()"></app-file-browser>
     } @else {
     <div class="flex-1 overflow-auto bg-card">
         <table class="w-full text-xs">

@@ -1,4 +1,3 @@
-import { JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -54,7 +53,6 @@ import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-ru
 @Component({
   selector: 'app-document-view',
   imports: [
-    JsonPipe,
     FormsModule,
     RouterLink,
     IconComponent,
@@ -99,6 +97,10 @@ export class DocumentViewComponent {
     this.routeState$.pipe(
       switchMap(({ doctype, name, mode }) => this.facade.load(doctype, name, mode))
     ),
+    { initialValue: null }
+  );
+  protected readonly clientScriptTarget = toSignal(
+    this.route.queryParamMap.pipe(map(query => query.get('target'))),
     { initialValue: null }
   );
   protected readonly documentChoices = toSignal(
@@ -209,10 +211,6 @@ export class DocumentViewComponent {
       }
       this.scriptBridge.mount(current.doctype, current.documentName, this.builderMetadata());
     });
-  }
-
-  protected toggleContract(): void {
-    this.contractOpen.update(current => !current);
   }
 
   protected toggleActivityCollapsed(): void {

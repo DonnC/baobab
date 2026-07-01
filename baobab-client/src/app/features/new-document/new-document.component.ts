@@ -65,6 +65,35 @@ import { DocumentDefinition } from 'vant-flow';
               </div>
             </div>
 
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-foreground">Auto Name Series</label>
+              <p class="mb-2 text-[11px] text-muted-foreground">Optional naming rule, for example <code>field:project_name</code> or <code>UUID</code>.</p>
+              <input
+                type="text"
+                formControlName="autoname"
+                class="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"
+                placeholder="field:name"
+                autocomplete="off" />
+            </div>
+
+            <div class="grid gap-3">
+              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+                <span>
+                  <span class="block text-xs font-semibold text-foreground">Track changes</span>
+                  <span class="mt-0.5 block text-[11px] text-muted-foreground">Capture document diffs in Version activity.</span>
+                </span>
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_changes">
+              </label>
+
+              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+                <span>
+                  <span class="block text-xs font-semibold text-foreground">Is Child Table</span>
+                  <span class="mt-0.5 block text-[11px] text-muted-foreground">Use this only for child document rows selected by ChildTable fields.</span>
+                </span>
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="is_child_doctype">
+              </label>
+            </div>
+
             <div class="rounded-lg border border-brand bg-brand-muted px-4 py-3 text-xs leading-relaxed text-brand">
               Baobab will create the new Document definition by saving an initial authoring schema, then register it into runtime metadata so it becomes available immediately in the desk.
             </div>
@@ -128,7 +157,10 @@ export class NewDocumentComponent {
 
   readonly form = this.fb.group({
     resource_label: ['', Validators.required],
-    module: ['', Validators.required]
+    module: ['', Validators.required],
+    autoname: [''],
+    track_changes: [true],
+    is_child_doctype: [false]
   });
 
   constructor() {
@@ -148,8 +180,11 @@ export class NewDocumentComponent {
 
     const resourceLabel = String(this.form.value.resource_label ?? '').trim();
     const moduleId = String(this.form.value.module ?? '').trim();
+    const autoname = String(this.form.value.autoname ?? '').trim();
+    const trackChanges = Boolean(this.form.value.track_changes);
+    const isChild = Boolean(this.form.value.is_child_doctype);
     const documentType = this.toDocumentType(resourceLabel);
-    const schema = this.buildInitialSchema(documentType, resourceLabel, moduleId);
+    const schema = this.buildInitialSchema(documentType, resourceLabel, moduleId, autoname, trackChanges, isChild);
     const request: BaobabDocTypeAuthoringRequest = {
       vant_schema: schema,
       extracted_schema: extractBaobabContract(schema),
@@ -195,12 +230,24 @@ export class NewDocumentComponent {
   private buildInitialSchema(
     documentType: string,
     resourceLabel: string,
-    moduleId: string
+    moduleId: string,
+    autoname: string,
+    trackChanges: boolean,
+    isChild: boolean
   ): DocumentDefinition {
-    return {
+    const schema = {
       name: documentType,
       module: moduleId,
       description: resourceLabel,
+      is_child_doctype: isChild,
+      autoname: autoname || null,
+      track_changes: trackChanges,
+      metadata: {
+        resource_type: 'document',
+        tenant_scoped: true,
+        autoname: autoname || null,
+        track_changes: trackChanges
+      },
       sections: [
         {
           id: 'main-section',
@@ -220,6 +267,8 @@ export class NewDocumentComponent {
           type: 'primary'
         }
       }
-    };
+    } as DocumentDefinition & Record<string, unknown>;
+
+    return schema;
   }
 }

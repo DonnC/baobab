@@ -62,40 +62,16 @@
     }
 
     <div class="space-y-0.5">
-      @for (document of catalog()?.systemDocuments ?? []; track document.doctype) {
-      <a [routerLink]="['/', deskRoute, 'app', document.doctype]"
+      @for (link of coreLinks; track link.doctype) {
+      <a [routerLink]="['/', deskRoute, appRoute, link.doctype]"
         class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
-        [class.justify-center]="collapsed()" [attr.title]="document.label">
-        <app-icon [name]="$any(document.icon)" [size]="16"></app-icon>
+        [class.justify-center]="collapsed()" [attr.title]="link.label">
+        <app-icon [name]="$any(link.icon)" [size]="16"></app-icon>
         @if (!collapsed()) {
-        <span class="min-w-0 flex-1 truncate text-left">{{ document.label }}</span>
+        <span class="min-w-0 flex-1 truncate text-left">{{ link.label }}</span>
         }
       </a>
       }
-    </div>
-
-    @if (!collapsed()) {
-    <div class="px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40">
-      Developer
-    </div>
-    }
-    <div class="space-y-0.5">
-      <a [routerLink]="['/', deskRoute, devRoute]" [queryParams]="devQuery"
-        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
-        [class.justify-center]="collapsed()" title="Form Builder">
-        <app-icon name="hammer" [size]="16"></app-icon>
-        @if (!collapsed()) {
-        <span>Form Builder</span>
-        }
-      </a>
-      <a [routerLink]="['/', deskRoute, devRoute]" [queryParams]="devQuery"
-        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
-        [class.justify-center]="collapsed()" title="Document Editor">
-        <app-icon name="file-text" [size]="16"></app-icon>
-        @if (!collapsed()) {
-        <span>Document Editor</span>
-        }
-      </a>
     </div>
   </nav>
 

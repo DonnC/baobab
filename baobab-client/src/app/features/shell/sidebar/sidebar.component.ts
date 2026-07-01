@@ -3,7 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-sidebar',
@@ -18,9 +18,20 @@ export class SidebarComponent {
   readonly toggle = output<void>();
 
   protected readonly deskRoute = DESK_ROUTE;
+  protected readonly appRoute = APP_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
-  protected readonly devQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
+  protected readonly coreLinks = [
+    { label: 'User', doctype: 'User', icon: 'users' },
+    { label: 'Files', doctype: 'File', icon: 'hard-drive' },
+    { label: 'Client Script', doctype: 'ClientScript', icon: 'file-code-2' },
+    { label: 'Apps', doctype: 'InstalledApp', icon: 'app-window' },
+    { label: 'App Events', doctype: 'InstalledAppEvent', icon: 'zap' },
+    { label: 'Role', doctype: 'Role', icon: 'shield-check' },
+    { label: 'Role Permission', doctype: 'RolePermission', icon: 'key-round' },
+    { label: 'Version', doctype: 'Version', icon: 'arrow-up-down' },
+    { label: 'Background Job', doctype: 'BackgroundJob', icon: 'timer' }
+  ] as const;
 
   protected onToggle(): void {
     this.toggle.emit();

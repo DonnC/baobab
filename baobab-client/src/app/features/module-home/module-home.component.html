@@ -62,10 +62,10 @@
           <span>List</span>
         </a>
           @if (document.canDesign) {
-          <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [queryParams]="builderQuery"
-            title="Builder Mode"
+          <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.doctype }"
+            title="Client Script"
             class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-            <app-icon name="code" [size]="14"></app-icon>
+            <app-icon name="file-code-2" [size]="14"></app-icon>
             <span>Script</span>
           </a>
           }
