@@ -1,46 +1,88 @@
-import { DocumentDefinition, extractBaobabDocumentContract } from 'vant-flow';
+import { DocumentDefinition } from 'vant-flow';
 
 import {
   BaobabExtractedFieldContract,
   BaobabExtractedSchemaContract
 } from '../../data-access/models/baobab-api.models';
 
-const mapField = (field: Record<string, unknown>): BaobabExtractedFieldContract => ({
-  field_id: String(field['field_id'] ?? ''),
-  fieldname: String(field['fieldname'] ?? ''),
-  label: String(field['label'] ?? ''),
-  fieldtype: String(field['fieldtype'] ?? 'Data'),
-  required: Boolean(field['required']),
-  default_value: field['default_value'],
-  indexed: Boolean(field['indexed']),
-  in_list_view: Boolean(field['in_list_view']),
-  unique: Boolean(field['unique']),
-  virtual: Boolean(field['virtual']),
-  options: typeof field['options'] === 'string' ? field['options'] : null
-});
+type LooseField = Record<string, unknown>;
+type LooseColumn = { fields?: LooseField[] };
+type LooseSection = { columns?: LooseColumn[] };
+type LooseStep = { sections?: LooseSection[] };
+type LooseSchema = DocumentDefinition & Record<string, unknown>;
+
+const UI_ONLY_FIELD_TYPES = new Set(['button']);
+const LEGACY_FIELD_TYPE_MAP: Record<string, string> = {
+  table: 'JSONTable'
+};
+
+const toBoolean = (value: unknown, fallback = false): boolean =>
+  typeof value === 'boolean' ? value : fallback;
+
+const toNullableString = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value : null;
+
+const normalizeFieldType = (value: unknown): string => {
+  const raw = typeof value === 'string' && value.trim() ? value.trim() : 'Data';
+  return LEGACY_FIELD_TYPE_MAP[raw.toLowerCase()] ?? raw;
+};
+
+const flattenSections = (sections: LooseSection[] | undefined): LooseField[] =>
+  (sections ?? []).flatMap(section =>
+    (section.columns ?? []).flatMap(column => column.fields ?? [])
+  );
+
+const collectFields = (schema: LooseSchema): LooseField[] => {
+  const stepFields = Array.isArray(schema.steps)
+    ? (schema.steps as unknown as LooseStep[]).flatMap(step => flattenSections(step.sections))
+    : [];
+  const rootFields = flattenSections(schema.sections as unknown as LooseSection[] | undefined);
+
+  return [...rootFields, ...stepFields];
+};
+
+const mapField = (field: LooseField): BaobabExtractedFieldContract | null => {
+  const fieldtype = normalizeFieldType(field['fieldtype']);
+  if (UI_ONLY_FIELD_TYPES.has(fieldtype.toLowerCase())) {
+    return null;
+  }
+
+  return {
+    field_id: String(field['field_id'] ?? field['id'] ?? field['fieldname'] ?? ''),
+    fieldname: String(field['fieldname'] ?? ''),
+    label: String(field['label'] ?? field['fieldname'] ?? ''),
+    fieldtype,
+    required: toBoolean(field['required'] ?? field['mandatory'] ?? field['reqd']),
+    default_value: field['default'] ?? field['default_value'] ?? null,
+    indexed: toBoolean(field['indexed']),
+    in_list_view: toBoolean(field['in_list_view']),
+    unique: toBoolean(field['unique']),
+    virtual: toBoolean(field['virtual']),
+    options: toNullableString(field['options'])
+  };
+};
 
 export const extractBaobabContract = (
   schema: DocumentDefinition
 ): BaobabExtractedSchemaContract => {
-  const extracted = extractBaobabDocumentContract(schema) as unknown as Record<string, unknown>;
+  const source = schema as LooseSchema;
+  const metadata = (source.metadata ?? {}) as Record<string, unknown>;
+  const fields = collectFields(source)
+    .map(mapField)
+    .filter((field): field is BaobabExtractedFieldContract => field !== null);
+  const documentType = String(source.name ?? 'Document');
 
   return {
-    document_type: String(extracted['document_type'] ?? schema.name),
-    resource_label: String(extracted['resource_label'] ?? schema.name),
-    module: String(extracted['module'] ?? schema.module ?? 'core'),
-    table_name:
-      typeof extracted['table_name'] === 'string' ? String(extracted['table_name']) : null,
-    tenant_scoped: extracted['tenant_scoped'] !== false,
-    autoname: typeof extracted['autoname'] === 'string' ? String(extracted['autoname']) : null,
-    track_changes: Boolean(extracted['track_changes']),
-    virtual_document: Boolean(extracted['virtual_document']),
-    persistence_adapter:
-      typeof extracted['persistence_adapter'] === 'string'
-        ? String(extracted['persistence_adapter'])
-        : null,
-    is_child_doctype: Boolean(extracted['is_child_doctype']),
-    fields: Array.isArray(extracted['fields'])
-      ? extracted['fields'].map(field => mapField(field as Record<string, unknown>))
-      : []
+    document_type: documentType,
+    resource_label: String(source.description ?? metadata['resource_label'] ?? documentType),
+    module: String(source.module ?? metadata['module'] ?? 'core'),
+    table_name: toNullableString(source['table_name'] ?? metadata['table_name']) ?? `tab${documentType}`,
+    tenant_scoped: source['tenant_scoped'] !== false && metadata['tenant_scoped'] !== false,
+    autoname: toNullableString(source['autoname'] ?? metadata['autoname']),
+    track_changes: toBoolean(source['track_changes'] ?? metadata['track_changes']),
+    virtual_document: toBoolean(source['virtual_document'] ?? metadata['virtual_document']),
+    persistence_adapter: toNullableString(source['persistence_adapter'] ?? metadata['persistence_adapter']),
+    is_child_doctype: toBoolean(source['is_child_doctype'] ?? metadata['is_child_doctype']),
+    fields
   };
 };

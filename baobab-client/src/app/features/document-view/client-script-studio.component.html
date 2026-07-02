@@ -57,18 +57,9 @@
         </label>
       </div>
 
-      <div class="mt-auto border-t border-border p-2">
-        <div class="rounded-md border border-dashed border-border p-2">
-          <p class="px-1 pb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">API Inserts</p>
-          <div class="flex flex-wrap gap-1.5">
-            @for (snippet of apiSnippets; track snippet.label) {
-            <button type="button" (click)="insertSnippet(snippet.snippet)"
-              class="rounded border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-              {{ snippet.label }}
-            </button>
-            }
-          </div>
-        </div>
+      <div class="mt-auto border-t border-border px-3 py-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Script Runtime</p>
+        <p class="mt-1 text-[11px] text-muted-foreground">JS / Monaco</p>
       </div>
     </aside>
 
@@ -89,10 +80,19 @@
       </div>
     </div>
     } @else {
-    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div class="flex flex-shrink-0 items-center gap-4 border-b border-border bg-muted px-4 py-2">
-        <span class="text-[11px] text-muted-foreground">Document:</span>
-        <span class="font-mono text-[11px] font-semibold text-foreground">{{ selectedDocumentType() || 'None' }}</span>
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-950">
+      <div class="flex flex-shrink-0 items-center justify-between border-b border-white/10 bg-zinc-900 px-4 py-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <div class="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+            <span class="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">Client Script</span>
+          </div>
+          <p class="mt-0.5 text-[10px] text-zinc-500">Modern Formflow Runtime Environment</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="font-mono text-[10px] text-zinc-600">JS / Monaco</span>
+          <span class="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">v1.2.0</span>
+        </div>
       </div>
 
       <div class="relative flex-1 overflow-hidden">
@@ -100,6 +100,42 @@
           (onInit)="onEditorInit($event)"
           (ngModelChange)="script.set($event)">
         </ngx-monaco-editor>
+      </div>
+
+      <div class="flex-shrink-0 border-t border-white/5 bg-zinc-900 px-4 py-4">
+        <div class="mb-3 flex items-center justify-between text-[9px] font-black uppercase tracking-widest text-zinc-500">
+          <div class="flex items-center gap-2">
+            <app-icon name="code" [size]="10" class="text-zinc-500"></app-icon>
+            <span>API Snippet Library</span>
+          </div>
+          <span class="text-emerald-400 opacity-60">Select to insert at cursor</span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <select #snippetSelect
+            (change)="insertGroupedSnippet(snippetSelect.value); snippetSelect.value = ''"
+            class="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-300 outline-none transition-all focus:border-emerald-500/50">
+            <option value="" disabled selected>Search for a method...</option>
+            @for (group of snippetGroups; track group.name) {
+            <optgroup [label]="group.name">
+              @for (snippet of group.items; track snippet.label) {
+              <option [value]="snippet.code">{{ snippet.label }}</option>
+              }
+            </optgroup>
+            }
+          </select>
+
+          <div class="flex gap-1">
+            <button type="button" (click)="insertOnRefresh()"
+              class="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1.5 text-[10px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+              on:refresh
+            </button>
+            <button type="button" (click)="insertMsgprint()"
+              class="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1.5 text-[10px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+              msgprint
+            </button>
+          </div>
+        </div>
       </div>
     </div>
     }

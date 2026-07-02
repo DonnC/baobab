@@ -18,7 +18,7 @@ const toFieldType = (field: BaobabFieldDefinition): FieldType => {
     case 'link':
       return 'Link';
     case 'table':
-      return 'ChildTable';
+      return 'Table';
     case 'boolean':
     case 'check':
       return 'Check';
@@ -29,17 +29,18 @@ const toFieldType = (field: BaobabFieldDefinition): FieldType => {
   }
 };
 
-const toField = (field: BaobabFieldDefinition): DocumentField => ({
-  id: field.field_id,
-  fieldname: field.fieldname,
-  fieldtype: toFieldType(field),
-  label: field.label,
-  mandatory: field.required,
-  default: field.default_value,
-  in_list_view: field.in_list_view,
-  indexed: field.indexed,
-  options: field.options ?? undefined
-});
+const toField = (field: BaobabFieldDefinition): DocumentField =>
+  ({
+    id: field.field_id,
+    fieldname: field.fieldname,
+    fieldtype: toFieldType(field),
+    label: field.label,
+    mandatory: field.required,
+    default: field.default_value,
+    indexed: field.indexed,
+    options: field.options ?? undefined,
+    ...(field.in_list_view !== undefined ? { in_list_view: field.in_list_view } : {})
+  }) as DocumentField;
 
 export const buildDocumentDefinitionFromSchema = (
   schema: BaobabResourceDefinition

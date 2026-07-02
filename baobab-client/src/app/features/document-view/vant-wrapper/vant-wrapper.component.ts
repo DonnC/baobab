@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import {
   DocumentDefinition,
   VfLinkDataSource,
@@ -32,7 +32,22 @@ export class VantWrapperComponent {
 
   readonly formAction = output<VfRendererButtonEvent>();
   readonly schemaChange = output<DocumentDefinition>();
-  readonly clientScriptChange = output<string>();
+  protected readonly effectiveDocument = computed(() => {
+    const schema = this.document();
+    if (!schema) {
+      return null;
+    }
+
+    const detachedScript = this.detachedClientScript();
+    if (!detachedScript) {
+      return schema;
+    }
+
+    return {
+      ...structuredClone(schema),
+      client_script: detachedScript
+    } satisfies DocumentDefinition;
+  });
 
   protected emitAction(event: VfRendererButtonEvent): void {
     this.formAction.emit(event);
@@ -40,9 +55,5 @@ export class VantWrapperComponent {
 
   protected emitSchema(document: DocumentDefinition): void {
     this.schemaChange.emit(document);
-  }
-
-  protected emitClientScript(script: string): void {
-    this.clientScriptChange.emit(script);
   }
 }

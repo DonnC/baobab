@@ -1,13 +1,10 @@
-@if (document(); as schema) {
+@if (effectiveDocument(); as schema) {
   @if (mode() === 'builder') {
     <vf-builder
       [initialSchema]="schema"
       [previewMetadata]="metadata()"
-      [detachedClientScript]="detachedClientScript()"
-      [useDetachedClientScript]="true"
       [showScriptEditor]="showScriptEditor()"
-      (schemaChange)="emitSchema($event)"
-      (clientScriptChange)="emitClientScript($event)">
+      (schemaChange)="emitSchema($event)">
     </vf-builder>
   } @else {
     <vf-renderer
@@ -15,7 +12,6 @@
       [initialData]="initialData() ?? {}"
       [readonly]="readonly()"
       [metadata]="metadata()"
-      [clientScript]="detachedClientScript()"
       [mediaHandler]="mediaHandler() ?? undefined"
       [mediaResolver]="mediaResolver() ?? undefined"
       [linkDataSource]="linkDataSource() ?? undefined"

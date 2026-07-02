@@ -24,6 +24,20 @@ import {
 
 const icons = { Save, MoreVertical, Code, FolderOpen, PanelRightClose, PanelRightOpen };
 
+function createAttachmentDraftId(): string {
+  const runtimeCrypto = globalThis.crypto as Crypto | undefined;
+  if (typeof runtimeCrypto?.randomUUID === 'function') {
+    return runtimeCrypto.randomUUID();
+  }
+
+  const timestamp = Date.now().toString(16);
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, token => {
+    const random = Math.floor(Math.random() * 16);
+    const value = token === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  }).replace(/^.{8}/, timestamp.padStart(8, '0').slice(-8));
+}
+
 import {
   BaobabDocTypeAuthoringRequest,
   BaobabExtractedSchemaContract
@@ -218,7 +232,7 @@ export class DocumentViewComponent {
       if (current.record?.['id']) {
         this.attachmentDraftId.set(null);
       } else if (!this.attachmentDraftId()) {
-        this.attachmentDraftId.set(crypto.randomUUID());
+        this.attachmentDraftId.set(createAttachmentDraftId());
       }
       this.scriptBridge.mount(current.doctype, current.documentName, this.builderMetadata());
     });
