@@ -164,11 +164,15 @@ const BAOBAB_METHOD_COMPLETIONS = [
   styles: [`
     :host {
       display: flex;
+      height: 100%;
       min-height: 0;
       flex: 1 1 auto;
     }
 
     :host ::ng-deep ngx-monaco-editor,
+    :host ::ng-deep .monaco-editor,
+    :host ::ng-deep .monaco-editor .overflow-guard,
+    :host ::ng-deep .monaco-editor .monaco-scrollable-element,
     :host ::ng-deep ngx-monaco-editor .editor-container {
       display: block;
       height: 100%;

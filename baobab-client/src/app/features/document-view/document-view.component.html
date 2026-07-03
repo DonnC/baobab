@@ -16,10 +16,6 @@
 
       <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
 
-      <span class="text-[11px] text-muted-foreground">
-        {{ viewModel.builderMode ? 'Authoring' : 'Live record' }}
-      </span>
-
       <div class="flex items-center gap-2">
         @if (showActivityPanel()) {
         <button type="button" (click)="toggleActivityCollapsed()"
@@ -32,9 +28,25 @@
         </button>
         }
 
-        <button title="Options" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+        <div class="relative">
+        <button type="button" (click)="toggleOptionsMenu()" title="Options" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <app-icon name="more-horizontal" [size]="16"></app-icon>
         </button>
+        @if (optionsMenuOpen()) {
+        <div class="absolute right-0 top-10 z-20 w-44 rounded-lg border border-border bg-card p-2 shadow-lg">
+          <a [routerLink]="listRouteLink()" (click)="optionsMenuOpen.set(false)"
+            class="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="list" [size]="14"></app-icon>
+            Open List
+          </a>
+          <button type="button" (click)="copyRecordLink()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="arrow-right" [size]="14"></app-icon>
+            Copy Link
+          </button>
+        </div>
+        }
+        </div>
 
         @if (viewModel.builderMode) {
         <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document"

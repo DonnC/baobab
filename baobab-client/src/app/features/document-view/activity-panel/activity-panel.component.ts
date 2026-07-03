@@ -1,11 +1,12 @@
 import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin } from 'rxjs';
 
 import { RequestContextService } from '../../../core/auth/request-context.service';
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
+import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../../utils/constants/ui-shell.const';
 import { normalizeVersionChangesPayload } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
@@ -55,13 +56,6 @@ interface VersionRecord {
         </div>
 
         @if (activeTab() === 'trail') {
-          <div class="flex flex-shrink-0 items-center justify-between border-b border-border px-4 py-2">
-            <div>
-              <p class="text-[11px] font-semibold text-foreground">Audit Trail</p>
-              <p class="text-[10px] text-muted-foreground">System-generated, immutable</p>
-            </div>
-            <button class="text-[11px] font-semibold text-brand transition-colors hover:opacity-80">FULL LOG</button>
-          </div>
           <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.title + item.timestamp) {
                 <article class="px-4 py-3">
@@ -74,7 +68,9 @@ interface VersionRecord {
                         <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
                         <span class="text-[10px] text-muted-foreground">&middot; {{ item.timestamp }}</span>
                       </div>
+                      @if (item.detail) {
                       <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
+                      }
                   @if (item.changes?.length) {
                     <div class="mt-2 space-y-1 font-mono text-[10px] leading-relaxed">
                       @for (change of item.changes ?? []; track change.field) {
@@ -123,10 +119,23 @@ interface VersionRecord {
               <div class="overflow-hidden rounded-md border border-border">
                 <textarea [(ngModel)]="newComment" rows="3" placeholder="Add a comment..."
                   class="w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground"></textarea>
+                @if (pendingFiles().length > 0) {
+                <div class="border-t border-border px-3 py-2">
+                  <div class="flex flex-wrap gap-2">
+                    @for (file of pendingFiles(); track file.name + file.size) {
+                    <span class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
+                      <app-icon name="paperclip" [size]="12"></app-icon>
+                      {{ file.name }}
+                    </span>
+                    }
+                  </div>
+                </div>
+                }
                 <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
-                  <button type="button" class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+                  <label class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
                     <app-icon name="paperclip" [size]="14"></app-icon>
-                  </button>
+                    <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
+                  </label>
                   <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment()"
                     class="rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
                     {{ submitting() ? 'Posting...' : 'Comment' }}
@@ -143,6 +152,7 @@ interface VersionRecord {
 export class ActivityPanelComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly context = inject(RequestContextService);
+  private readonly overlay = inject(OverlayManagerService);
   private readonly loadedKey = signal<string | null>(null);
   private readonly commentsRequestKey = signal<string | null>(null);
   private readonly versionsRequestKey = signal<string | null>(null);
@@ -161,12 +171,13 @@ export class ActivityPanelComponent {
   readonly loadingVersions = signal(false);
   readonly submitting = signal(false);
   readonly newComment = signal('');
+  readonly pendingFiles = signal<File[]>([]);
   readonly activityItems = computed<ActivityItem[]>(() => {
     const versions = this.versions();
     return versions.length > 0
       ? versions.map(version => ({
-          title: 'Updated',
-          detail: `Changed by ${version.changedBy}.`,
+          title: version.changedBy,
+          detail: '',
           timestamp: version.createdAt,
           changes: version.changes
         }))
@@ -214,9 +225,11 @@ export class ActivityPanelComponent {
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
         next: saved => {
+          const commentId = String(saved['id'] ?? saved['name'] ?? Date.now());
+          this.uploadPendingFiles(commentId, String(target), String(doctype));
           this.comments.update(current => [
             {
-              id: String(saved['id'] ?? saved['name'] ?? Date.now()),
+              id: commentId,
               content,
               createdBy: this.context.actor(),
               createdAt: 'Just now'
@@ -224,8 +237,20 @@ export class ActivityPanelComponent {
             ...current
           ]);
           this.newComment.set('');
+          this.pendingFiles.set([]);
         }
       });
+  }
+
+  protected queueAttachments(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (files.length === 0) {
+      return;
+    }
+
+    this.pendingFiles.update(current => [...current, ...files]);
   }
 
   private loadComments(doctype: string, documentReference: string, documentName?: string | null): void {
@@ -326,5 +351,34 @@ export class ActivityPanelComponent {
     }
 
     return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+  }
+
+  private uploadPendingFiles(commentId: string, target: string, doctype: string): void {
+    const files = this.pendingFiles();
+    if (files.length === 0) {
+      return;
+    }
+
+    forkJoin(
+      files.map(file =>
+        this.http.uploadFile(file, {
+          documentType: 'Comment',
+          documentId: commentId,
+          folderPath: `/comments/${doctype}/${target}`,
+          isPrivate: true
+        })
+      )
+    ).subscribe({
+      next: () =>
+        this.overlay.showSuccess(
+          'Comment Attachments Uploaded',
+          `${files.length} attachment${files.length === 1 ? '' : 's'} saved.`
+        ),
+      error: () =>
+        this.overlay.showError(
+          'Attachment Upload Failed',
+          'The comment was saved, but one or more attachments failed to upload.'
+        )
+    });
   }
 }

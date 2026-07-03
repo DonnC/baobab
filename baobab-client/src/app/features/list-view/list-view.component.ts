@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, map, switchMap } from 'rxjs';
@@ -14,6 +14,7 @@ import { FileBrowserComponent } from './file-browser.component';
 import { ListViewFacade } from './list-view.facade';
 
 type SortDirection = 'asc' | 'desc';
+type ExportFormat = 'csv' | 'excel';
 
 @Component({
   selector: 'app-list-view',
@@ -30,6 +31,10 @@ export class ListViewComponent {
   protected readonly columnFilters = signal<Record<string, string>>({});
   protected readonly sortKey = signal<string>('name');
   protected readonly sortDirection = signal<SortDirection>('asc');
+  protected readonly exportMenuOpen = signal(false);
+  protected readonly columnMenuOpen = signal(false);
+  protected readonly exportFormat = signal<ExportFormat>('csv');
+  protected readonly selectedColumnKeys = signal<string[]>([]);
 
   private readonly doctype$ = this.route.paramMap.pipe(map(params => params.get('doctype') ?? 'Task'));
 
@@ -67,6 +72,35 @@ export class ListViewComponent {
     return current ? canManageDocument(current.doctype, current.schema.module) : false;
   });
   protected readonly isFileView = computed(() => this.vm()?.doctype === 'File');
+  protected readonly availableColumns = computed(() => {
+    const current = this.vm();
+    if (!current) {
+      return [];
+    }
+
+    const extras = current.schema.fields.map(field => ({
+      key: field.fieldname,
+      label: field.label
+    }));
+    const seen = new Set<string>();
+    return [...current.columns, ...extras].filter(column => {
+      if (seen.has(column.key)) {
+        return false;
+      }
+      seen.add(column.key);
+      return true;
+    });
+  });
+  protected readonly activeColumns = computed(() => {
+    const available = this.availableColumns();
+    const selected = this.selectedColumnKeys();
+    if (selected.length === 0) {
+      return available.filter(column => this.vm()?.columns.some(base => base.key === column.key));
+    }
+
+    const selectedSet = new Set(selected);
+    return available.filter(column => selectedSet.has(column.key));
+  });
   protected readonly visibleRows = computed(() => {
     const current = this.vm();
     if (!current) {
@@ -76,12 +110,12 @@ export class ListViewComponent {
     const query = this.search().trim().toLowerCase();
     const filters = this.columnFilters();
     const rows = current.rows.filter(row => {
-      const matchesQuery = !query || current.columns.some(column => readCellValue(row, column.key).toLowerCase().includes(query));
+      const matchesQuery = !query || this.activeColumns().some(column => readCellValue(row, column.key).toLowerCase().includes(query));
       if (!matchesQuery) {
         return false;
       }
 
-      return current.columns.every(column => {
+      return this.activeColumns().every(column => {
         const filter = (filters[column.key] ?? '').trim().toLowerCase();
         return !filter || readCellValue(row, column.key).toLowerCase().includes(filter);
       });
@@ -104,12 +138,36 @@ export class ListViewComponent {
   });
 
   protected readValue = readCellValue;
-  protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' =>
-    /done|complete|approved/i.test(value)
+  protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' | 'danger' =>
+    /done|complete|approved|success|active|yes|true/i.test(value)
       ? 'success'
-      : /pending|draft|review/i.test(value)
+      : /pending|draft|review|progress|hold|waiting/i.test(value)
         ? 'warning'
-        : 'neutral';
+        : /fail|failed|error|reject|rejected|cancel|false|no/i.test(value)
+          ? 'danger'
+          : 'neutral';
+
+  constructor() {
+    effect(() => {
+      const doctype = this.vm()?.doctype;
+      if (!doctype) {
+        return;
+      }
+
+      const stored = globalThis.localStorage?.getItem(`baobab:list-columns:${doctype}`);
+      if (!stored) {
+        this.selectedColumnKeys.set([]);
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(stored);
+        this.selectedColumnKeys.set(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        this.selectedColumnKeys.set([]);
+      }
+    });
+  }
 
   protected previousPage(): void {
     this.page.update(current => Math.max(0, current - 1));
@@ -125,6 +183,16 @@ export class ListViewComponent {
 
   protected refresh(): void {
     this.refreshKey.update(current => current + 1);
+  }
+
+  protected toggleExportMenu(): void {
+    this.exportMenuOpen.update(current => !current);
+    this.columnMenuOpen.set(false);
+  }
+
+  protected toggleColumnMenu(): void {
+    this.columnMenuOpen.update(current => !current);
+    this.exportMenuOpen.set(false);
   }
 
   protected updateColumnFilter(key: string, value: string): void {
@@ -154,5 +222,96 @@ export class ListViewComponent {
 
   protected moduleLabel(): string {
     return this.vm()?.schema.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
+  }
+
+  protected isColumnSelected(key: string): boolean {
+    const selected = this.selectedColumnKeys();
+    if (selected.length === 0) {
+      return this.vm()?.columns.some(column => column.key === key) ?? false;
+    }
+    return selected.includes(key);
+  }
+
+  protected toggleColumn(key: string): void {
+    const baseline = this.selectedColumnKeys().length === 0
+      ? this.vm()?.columns.map(column => column.key) ?? []
+      : this.selectedColumnKeys();
+    const next = new Set(baseline);
+    if (next.has(key)) {
+      next.delete(key);
+    } else {
+      next.add(key);
+    }
+    this.persistSelectedColumns([...next]);
+  }
+
+  protected resetColumns(): void {
+    const doctype = this.vm()?.doctype;
+    if (doctype) {
+      globalThis.localStorage?.removeItem(`baobab:list-columns:${doctype}`);
+    }
+    this.selectedColumnKeys.set([]);
+    this.columnMenuOpen.set(false);
+  }
+
+  protected exportRows(): void {
+    const current = this.vm();
+    if (!current) {
+      return;
+    }
+
+    const columns = this.activeColumns();
+    const rows = this.visibleRows().map(row =>
+      Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
+    );
+    const filename = `${current.doctype}-${new Date().toISOString().slice(0, 10)}`;
+
+    if (this.exportFormat() === 'csv') {
+      this.downloadBlob(
+        new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
+        `${filename}.csv`
+      );
+    } else {
+      this.downloadBlob(
+        new Blob([this.toExcelHtml(columns.map(column => column.label), rows)], { type: 'application/vnd.ms-excel' }),
+        `${filename}.xls`
+      );
+    }
+    this.exportMenuOpen.set(false);
+  }
+
+  private persistSelectedColumns(keys: string[]): void {
+    const doctype = this.vm()?.doctype;
+    if (!doctype) {
+      return;
+    }
+    this.selectedColumnKeys.set(keys);
+    globalThis.localStorage?.setItem(`baobab:list-columns:${doctype}`, JSON.stringify(keys));
+  }
+
+  private toCsv(headers: string[], rows: Array<Record<string, string>>): string {
+    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const lines = [
+      headers.map(escape).join(','),
+      ...rows.map(row => headers.map(header => escape(String(row[header] ?? ''))).join(','))
+    ];
+    return lines.join('\r\n');
+  }
+
+  private toExcelHtml(headers: string[], rows: Array<Record<string, string>>): string {
+    const headerHtml = headers.map(header => `<th>${header}</th>`).join('');
+    const rowHtml = rows
+      .map(row => `<tr>${headers.map(header => `<td>${String(row[header] ?? '')}</td>`).join('')}</tr>`)
+      .join('');
+    return `<table><thead><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+  }
+
+  private downloadBlob(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 }

@@ -165,6 +165,7 @@ export class DocumentViewComponent {
   protected readonly contractOpen = signal(false);
   protected readonly activityCollapsed = signal(true);
   protected readonly versionFormFallback = signal(false);
+  protected readonly optionsMenuOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
@@ -240,6 +241,16 @@ export class DocumentViewComponent {
 
   protected toggleActivityCollapsed(): void {
     this.activityCollapsed.update(current => !current);
+  }
+
+  protected toggleOptionsMenu(): void {
+    this.optionsMenuOpen.update(current => !current);
+  }
+
+  protected copyRecordLink(): void {
+    this.optionsMenuOpen.set(false);
+    void navigator.clipboard?.writeText(globalThis.location.href);
+    this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
   }
 
   protected onSchemaChange(document: DocumentDefinition): void {
@@ -336,12 +347,14 @@ export class DocumentViewComponent {
     return value ? String(value) : 'Draft';
   }
 
-  protected documentStatusTone(): 'success' | 'warning' | 'neutral' {
+  protected documentStatusTone(): 'success' | 'warning' | 'neutral' | 'danger' {
     return /done|complete|approved|active/i.test(this.documentStatusLabel())
       ? 'success'
       : /pending|draft|review|dev/i.test(this.documentStatusLabel())
         ? 'warning'
-        : 'neutral';
+        : /fail|failed|error|reject|rejected|cancel|false|no/i.test(this.documentStatusLabel())
+          ? 'danger'
+          : 'neutral';
   }
 
   protected moduleLabel(): string {
