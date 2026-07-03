@@ -160,7 +160,21 @@ const BAOBAB_METHOD_COMPLETIONS = [
   selector: 'app-client-script-studio',
   imports: [FormsModule, EditorComponent, IconComponent, VantWrapperComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './client-script-studio.component.html'
+  templateUrl: './client-script-studio.component.html',
+  styles: [`
+    :host {
+      display: flex;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+
+    :host ::ng-deep ngx-monaco-editor,
+    :host ::ng-deep ngx-monaco-editor .editor-container {
+      display: block;
+      height: 100%;
+      width: 100%;
+    }
+  `]
 })
 export class ClientScriptStudioComponent {
   private readonly http = inject(BaobabHttpService);
@@ -180,6 +194,10 @@ export class ClientScriptStudioComponent {
   private monacoInstance: MonacoRuntime | null = null;
   private completionProviderDisposable: { dispose: () => void } | null = null;
   private extraLibDisposable: { dispose: () => void } | null = null;
+  private readonly savedDocumentType = signal('');
+  private readonly savedEnabled = signal(true);
+  private readonly savedVersion = signal('');
+  private readonly savedScript = signal('');
 
   readonly documents = input<WorkspaceDocumentSummary[]>([]);
   readonly initialDocumentType = input<string | null>(null);
@@ -197,6 +215,13 @@ export class ClientScriptStudioComponent {
   protected readonly saving = signal(false);
   protected readonly previewing = signal(false);
   protected readonly fieldExplorerCollapsed = signal(false);
+  protected readonly hasUnsavedChanges = computed(
+    () =>
+      this.selectedDocumentType() !== this.savedDocumentType() ||
+      this.enabled() !== this.savedEnabled() ||
+      this.version() !== this.savedVersion() ||
+      this.script() !== this.savedScript()
+  );
   protected readonly monacoOptions = {
     language: 'javascript',
     theme: 'vs-dark',
@@ -215,8 +240,8 @@ export class ClientScriptStudioComponent {
     tabSize: 2,
     insertSpaces: true,
     wordWrap: 'on',
-    scrollBeyondLastLine: false,
-    padding: { top: 16 },
+    scrollBeyondLastLine: true,
+    padding: { top: 16, bottom: 28 },
     renderLineHighlight: 'all',
     bracketPairColorization: { enabled: true },
     formatOnPaste: true,
@@ -347,10 +372,20 @@ export class ClientScriptStudioComponent {
 
   constructor() {
     effect(() => {
-      this.selectedDocumentType.set(this.initialDocumentType() ?? '');
-      this.enabled.set(this.initialEnabled());
-      this.version.set(this.initialVersion() ?? '');
-      this.script.set(this.initialScript());
+      const documentType = this.initialDocumentType() ?? '';
+      const enabled = this.initialEnabled();
+      const version = this.initialVersion() ?? '';
+      const script = this.initialScript();
+
+      this.selectedDocumentType.set(documentType);
+      this.enabled.set(enabled);
+      this.version.set(version);
+      this.script.set(script);
+
+      this.savedDocumentType.set(documentType);
+      this.savedEnabled.set(enabled);
+      this.savedVersion.set(version);
+      this.savedScript.set(script);
     });
 
     effect(() => {
@@ -358,9 +393,18 @@ export class ClientScriptStudioComponent {
       if (!current) {
         return;
       }
-      this.enabled.set(current.enabled);
-      this.version.set(current.version ?? '');
-      this.script.set(current.script);
+      const documentType = this.selectedDocumentType();
+      const enabled = current.enabled;
+      const version = current.version ?? '';
+      const script = current.script;
+
+      this.enabled.set(enabled);
+      this.version.set(version);
+      this.script.set(script);
+      this.savedDocumentType.set(documentType);
+      this.savedEnabled.set(enabled);
+      this.savedVersion.set(version);
+      this.savedScript.set(script);
     });
 
     effect(() => {
@@ -391,6 +435,10 @@ export class ClientScriptStudioComponent {
       next: () => {
         this.saving.set(false);
         this.cache.invalidate(this.selectedDocumentType());
+        this.savedDocumentType.set(this.selectedDocumentType());
+        this.savedEnabled.set(this.enabled());
+        this.savedVersion.set(this.version());
+        this.savedScript.set(this.script());
         this.overlay.showSuccess('Client Script Saved', 'The client script was saved for the selected Document.');
       },
       error: () => this.saving.set(false)
@@ -633,7 +681,7 @@ export class ClientScriptStudioComponent {
     const editor = this.editorInstance as {
       getModel?: () => { getLineContent: (lineNumber: number) => string };
       getPosition?: () => { lineNumber: number; column: number } | null;
-      executeEdits: (source: string, edits: Array<{ range: unknown; text: string; forceMoveMarkers: boolean }>) => void;
+      trigger?: (source: string, handlerId: string, payload: unknown) => void;
       getValue?: () => string;
     } | null;
 
@@ -664,19 +712,13 @@ export class ClientScriptStudioComponent {
       return false;
     }
 
-    const replacementStart = position.column - typedPrefix.length;
-    editor.executeEdits('baobab-client-script-tab-completion', [
-      {
-        range: new this.monacoInstance.Range(
-          position.lineNumber,
-          replacementStart,
-          position.lineNumber,
-          position.column
-        ),
-        text: matchedCompletion.insertText,
-        forceMoveMarkers: true
-      }
-    ]);
+    editor.trigger?.('keyboard', 'editor.action.insertSnippet', {
+      snippet: matchedCompletion.insertText,
+      overwriteBefore: typedPrefix.length,
+      overwriteAfter: 0,
+      undoStopBefore: true,
+      undoStopAfter: true
+    });
     this.script.set(editor.getValue?.() ?? this.script());
     return true;
   }

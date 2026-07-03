@@ -6,6 +6,11 @@
     </div>
     <span class="text-muted-foreground opacity-40">/</span>
     <span class="text-sm font-semibold text-foreground">{{ selectedDocumentType() || 'Select Document' }}</span>
+    @if (hasUnsavedChanges()) {
+    <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+      Unsaved
+    </span>
+    }
     <div class="flex-1"></div>
     <button type="button" (click)="togglePreview()"
       class="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium transition-colors"
@@ -70,8 +75,8 @@
     </aside>
 
     @if (previewing() && previewRuntime(); as preview) {
-    <div class="flex flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-muted p-8">
-      <div class="w-full max-w-2xl rounded-xl border border-border bg-card p-8 shadow-sm">
+    <div class="flex min-h-0 flex-1 flex-col overflow-auto bg-muted p-6">
+      <div class="w-full rounded-xl border border-border bg-card p-6 shadow-sm">
         <div class="mb-4 flex items-center gap-2">
           <app-icon name="layers" [size]="16" class="text-brand"></app-icon>
           <span class="text-sm font-semibold text-foreground">Form Preview &mdash; {{ preview.document_schema.resource_label }}</span>
@@ -153,11 +158,6 @@
             <p class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Document Fields</p>
             <p class="mt-0.5 text-xs text-zinc-300">{{ selectedDocumentType() || 'Select a Document' }}</p>
           </div>
-          <button type="button" (click)="toggleFieldExplorer()"
-            class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-            title="Collapse field explorer">
-            <app-icon name="panel-right" [size]="14"></app-icon>
-          </button>
         </div>
 
         <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3">

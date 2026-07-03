@@ -36,13 +36,7 @@ interface VersionRecord {
   imports: [FormsModule, IconComponent],
   template: `
     @if (collapsed()) {
-      <div class="flex h-full w-10 items-start justify-center border-l border-border bg-card pt-3">
-        <button type="button" (click)="onToggleCollapsed()"
-          class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          title="Expand activity panel">
-          <app-icon name="panel-right" [size]="16"></app-icon>
-        </button>
-      </div>
+      <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
     } @else {
       <aside class="flex h-full w-80 flex-shrink-0 flex-col overflow-hidden border-l border-border bg-card">
         <div class="flex flex-shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
@@ -58,12 +52,6 @@ interface VersionRecord {
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Comments
             </button>
-
-          <button type="button" (click)="onToggleCollapsed()"
-            class="ml-auto flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            title="Collapse activity panel">
-            <app-icon name="chevron-right" [size]="14"></app-icon>
-          </button>
         </div>
 
         @if (activeTab() === 'trail') {
