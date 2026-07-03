@@ -45,10 +45,20 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<List<?>> getList(@PathVariable String documentType,
             @RequestParam(required = false) String filters,
+            @RequestParam Map<String, String> queryParams,
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "0") int offset) {
         return withTenant(documentType, "read", () -> {
-            List<FilterCriterion> filterCriteria = parseFilters(filters);
+            List<FilterCriterion> filterCriteria = new ArrayList<>(parseFilters(filters));
+            queryParams.forEach((key, value) -> {
+                if (value == null || value.isBlank()) {
+                    return;
+                }
+                if ("filters".equals(key) || "limit".equals(key) || "offset".equals(key)) {
+                    return;
+                }
+                filterCriteria.add(new FilterCriterion(key, com.baobab.core.persistence.SqlFilterOperator.EQ, value));
+            });
             List<?> documents = documentService.getList(documentType, filterCriteria, limit, offset);
             return ResponseEntity.ok(documents.stream()
                     .map(document -> toResponsePayload(documentType, (BaobabDocument) document))

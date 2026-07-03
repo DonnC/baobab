@@ -105,6 +105,48 @@ class BaobabDocumentControllerTest {
     }
 
     @Test
+    void shouldApplyDirectQueryFiltersWhenListingCommentAttachmentsThroughGenericDocumentApi() throws Exception {
+        String firstCommentId = "b1572628-84a5-4c7f-8986-06e4b5399126";
+        String secondCommentId = "cb749ab1-bf7d-4887-b8fd-8688faa6ac4c";
+
+        mockMvc.perform(multipart("/api/core/files/upload")
+                        .file(new MockMultipartFile(
+                                "file",
+                                "comment-a.txt",
+                                "text/plain",
+                                "attachment A".getBytes(StandardCharsets.UTF_8)))
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .param("documentType", "Comment")
+                        .param("documentId", firstCommentId)
+                        .param("isPrivate", "true"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(multipart("/api/core/files/upload")
+                        .file(new MockMultipartFile(
+                                "file",
+                                "comment-b.txt",
+                                "text/plain",
+                                "attachment B".getBytes(StandardCharsets.UTF_8)))
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .param("documentType", "Comment")
+                        .param("documentId", secondCommentId)
+                        .param("isPrivate", "true"))
+                .andExpect(status().isCreated());
+
+                mockMvc.perform(get("/api/document/File")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .param("attached_to_doctype", "Comment")
+                        .param("attached_to_id", firstCommentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].file_name").value("comment-a.txt"))
+                .andExpect(jsonPath("$[0].attached_to_doctype").value("Comment"))
+                .andExpect(jsonPath("$[0].attached_to_id").value(firstCommentId));
+    }
+
+    @Test
     void shouldKeepLegacyResourceAliasWorkingDuringRename() throws Exception {
         mockMvc.perform(post("/api/resource/Task")
                         .header("X-Baobab-Tenant", "tenant-alpha")
