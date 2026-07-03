@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { EditorComponent } from 'ngx-monaco-editor-v2';
+import type { DocumentDefinition, DocumentField } from 'vant-flow';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
-import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { BaobabDocumentRuntimeDescriptor, WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 
@@ -18,6 +19,100 @@ interface ClientScriptSnippetGroup {
     code: string;
   }>;
 }
+
+interface ScriptFieldExplorerItem {
+  fieldname: string;
+  label: string;
+  fieldtype: string;
+  options?: string | null;
+  children?: ScriptFieldExplorerItem[];
+}
+
+type MonacoRuntime = {
+  KeyCode?: Record<string, number>;
+  Range: new (startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) => unknown;
+  languages: {
+    registerCompletionItemProvider: (language: string, provider: unknown) => { dispose: () => void };
+    CompletionItemKind: Record<string, number>;
+    CompletionItemInsertTextRule?: Record<string, number>;
+    typescript?: {
+      javascriptDefaults?: {
+        setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+        setEagerModelSync?: (enabled: boolean) => void;
+        setCompilerOptions?: (options: Record<string, unknown>) => void;
+        addExtraLib: (content: string, filePath?: string) => { dispose: () => void };
+      };
+      ScriptTarget?: Record<string, unknown>;
+    };
+  };
+};
+
+const TABLE_FIELD_TYPES = new Set(['Table', 'JSONTable', 'ChildTable']);
+
+const collectDocumentFields = (document: DocumentDefinition): DocumentField[] => {
+  const sectionFields = (document.sections ?? []).flatMap(section =>
+    (section.columns ?? []).flatMap(column => column.fields ?? [])
+  );
+  const stepFields = (document.steps ?? []).flatMap(step =>
+    (step.sections ?? []).flatMap(section =>
+      (section.columns ?? []).flatMap(column => column.fields ?? [])
+    )
+  );
+  return [...sectionFields, ...stepFields];
+};
+
+const collectChildRuntimeTargets = (document: DocumentDefinition): string[] =>
+  Array.from(
+    new Set(
+      collectDocumentFields(document)
+        .filter(field => String(field.fieldtype) === 'ChildTable' && typeof field.options === 'string' && field.options.trim().length > 0)
+        .map(field => field.options!.trim())
+    )
+  );
+
+const toFieldExplorerItem = (
+  field: Partial<DocumentField>,
+  childRuntimeMap: ReadonlyMap<string, BaobabDocumentRuntimeDescriptor | null>
+): ScriptFieldExplorerItem => {
+  const fieldtype = typeof field.fieldtype === 'string' ? field.fieldtype : 'Data';
+  const options = typeof field.options === 'string' ? field.options : null;
+  const nestedFields = field.table_fields?.length
+    ? field.table_fields.map(column =>
+        toFieldExplorerItem(
+          {
+            fieldname: column.fieldname,
+            label: column.label,
+            fieldtype: column.fieldtype,
+            options: column.options
+          },
+          childRuntimeMap
+        )
+      )
+    : String(fieldtype) === 'ChildTable' && options
+      ? (childRuntimeMap.get(options)?.document_schema.fields ?? []).map(childField => ({
+          fieldname: childField.fieldname,
+          label: childField.label,
+          fieldtype: childField.fieldtype,
+          options: childField.options ?? null
+        }))
+      : [];
+
+  return {
+    fieldname: typeof field.fieldname === 'string' ? field.fieldname : '',
+    label: typeof field.label === 'string' && field.label.trim() ? field.label : String(field.fieldname ?? ''),
+    fieldtype,
+    options,
+    children: nestedFields.length > 0 ? nestedFields : undefined
+  };
+};
+
+const buildFieldExplorer = (
+  document: DocumentDefinition,
+  childRuntimeMap: ReadonlyMap<string, BaobabDocumentRuntimeDescriptor | null>
+): ScriptFieldExplorerItem[] =>
+  collectDocumentFields(document)
+    .filter(field => typeof field.fieldname === 'string' && field.fieldname.trim().length > 0)
+    .map(field => toFieldExplorerItem(field, childRuntimeMap));
 
 const FRM_METHOD_COMPLETIONS = [
   { label: 'on', insertText: "on('${1:event}', (${2:val}, ${3:frm}) => {\n  $0\n})", documentation: 'Listen to field or form events.' },
@@ -61,29 +156,6 @@ const BAOBAB_METHOD_COMPLETIONS = [
   { label: 'msgprint', insertText: "msgprint('${1:message}')", documentation: 'Show a quick desk message.' }
 ] as const;
 
-declare const monaco: {
-  languages: {
-    registerCompletionItemProvider: (language: string, provider: unknown) => { dispose: () => void };
-    CompletionItemKind: Record<string, number>;
-    CompletionItemInsertTextRule?: Record<string, number>;
-    typescript?: {
-      javascriptDefaults?: {
-        setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
-        setEagerModelSync?: (enabled: boolean) => void;
-        setCompilerOptions?: (options: Record<string, unknown>) => void;
-        addExtraLib: (content: string, filePath?: string) => { dispose: () => void };
-      };
-      ScriptTarget?: Record<string, unknown>;
-    };
-  };
-  Range: new (
-    startLineNumber: number,
-    startColumn: number,
-    endLineNumber: number,
-    endColumn: number
-  ) => unknown;
-};
-
 @Component({
   selector: 'app-client-script-studio',
   imports: [FormsModule, EditorComponent, IconComponent, VantWrapperComponent],
@@ -97,9 +169,15 @@ export class ClientScriptStudioComponent {
   private readonly destroyRef = inject(DestroyRef);
   private editorInstance: {
     focus: () => void;
+    layout?: () => void;
+    updateOptions?: (options: Record<string, unknown>) => void;
+    addCommand?: (keybinding: number, handler: () => void, context?: string) => void;
+    trigger?: (source: string, handlerId: string, payload: unknown) => void;
     getSelection: () => unknown;
+    getValue?: () => string;
     executeEdits: (source: string, edits: Array<{ range: unknown; text: string; forceMoveMarkers: boolean }>) => void;
   } | null = null;
+  private monacoInstance: MonacoRuntime | null = null;
   private completionProviderDisposable: { dispose: () => void } | null = null;
   private extraLibDisposable: { dispose: () => void } | null = null;
 
@@ -118,6 +196,7 @@ export class ClientScriptStudioComponent {
   protected readonly script = signal('');
   protected readonly saving = signal(false);
   protected readonly previewing = signal(false);
+  protected readonly fieldExplorerCollapsed = signal(false);
   protected readonly monacoOptions = {
     language: 'javascript',
     theme: 'vs-dark',
@@ -127,9 +206,14 @@ export class ClientScriptStudioComponent {
     lineHeight: 22,
     fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
     lineNumbersMinChars: 3,
-    quickSuggestions: true,
+    quickSuggestions: {
+      other: true,
+      comments: false,
+      strings: true
+    },
     suggestOnTriggerCharacters: true,
     tabSize: 2,
+    insertSpaces: true,
     wordWrap: 'on',
     scrollBeyondLastLine: false,
     padding: { top: 16 },
@@ -137,6 +221,14 @@ export class ClientScriptStudioComponent {
     bracketPairColorization: { enabled: true },
     formatOnPaste: true,
     formatOnType: true,
+    acceptSuggestionOnEnter: 'on',
+    tabCompletion: 'on',
+    snippetSuggestions: 'top',
+    wordBasedSuggestions: 'off',
+    suggest: {
+      selectionMode: 'always',
+      snippetsPreventQuickSuggestions: false
+    },
     readOnly: false
   };
   protected readonly snippetGroups: ClientScriptSnippetGroup[] = [
@@ -221,13 +313,44 @@ export class ClientScriptStudioComponent {
     ),
     { initialValue: null }
   );
+  protected readonly childRuntimeMap = toSignal(
+    toObservable(this.previewRuntime).pipe(
+      switchMap(runtime => {
+        if (!runtime) {
+          return of(new Map<string, BaobabDocumentRuntimeDescriptor | null>());
+        }
+
+        const childTargets = collectChildRuntimeTargets(runtime.vant_schema);
+        if (childTargets.length === 0) {
+          return of(new Map<string, BaobabDocumentRuntimeDescriptor | null>());
+        }
+
+        return forkJoin(
+          childTargets.map(doctype =>
+            this.cache.getFormRuntime(doctype).pipe(
+              map(childRuntime => [doctype, childRuntime] as const),
+              catchError(() => of([doctype, null] as const))
+            )
+          )
+        ).pipe(map(entries => new Map(entries)));
+      })
+    ),
+    { initialValue: new Map<string, BaobabDocumentRuntimeDescriptor | null>() }
+  );
+  protected readonly fieldExplorer = computed(() => {
+    const runtime = this.previewRuntime();
+    if (!runtime) {
+      return [];
+    }
+    return buildFieldExplorer(runtime.vant_schema, this.childRuntimeMap());
+  });
 
   constructor() {
     effect(() => {
       this.selectedDocumentType.set(this.initialDocumentType() ?? '');
       this.enabled.set(this.initialEnabled());
       this.version.set(this.initialVersion() ?? '');
-    this.script.set(this.initialScript());
+      this.script.set(this.initialScript());
     });
 
     effect(() => {
@@ -238,6 +361,12 @@ export class ClientScriptStudioComponent {
       this.enabled.set(current.enabled);
       this.version.set(current.version ?? '');
       this.script.set(current.script);
+    });
+
+    effect(() => {
+      this.previewing();
+      this.fieldExplorerCollapsed();
+      queueMicrotask(() => this.editorInstance?.layout?.());
     });
 
     this.destroyRef.onDestroy(() => {
@@ -278,6 +407,7 @@ export class ClientScriptStudioComponent {
           forceMoveMarkers: true
         }
       ]);
+      this.script.set(this.editorInstance.getValue?.() ?? this.script());
       return;
     }
 
@@ -303,9 +433,54 @@ export class ClientScriptStudioComponent {
     this.previewing.update(current => !current);
   }
 
+  protected toggleFieldExplorer(): void {
+    this.fieldExplorerCollapsed.update(current => !current);
+  }
+
+  protected fieldTypeTone(fieldtype: string): string {
+    if (fieldtype === 'Link' || fieldtype === 'Url') {
+      return 'text-sky-300';
+    }
+    if (TABLE_FIELD_TYPES.has(fieldtype)) {
+      return 'text-violet-300';
+    }
+    if (fieldtype === 'Check') {
+      return 'text-emerald-300';
+    }
+    if (fieldtype === 'Date' || fieldtype === 'Datetime' || fieldtype === 'Time') {
+      return 'text-amber-300';
+    }
+    return 'text-zinc-400';
+  }
+
   protected onEditorInit(editor: unknown): void {
     this.editorInstance = editor as typeof this.editorInstance;
     this.editorInstance?.focus?.();
+    this.editorInstance?.updateOptions?.(this.monacoOptions);
+    queueMicrotask(() => this.editorInstance?.layout?.());
+
+    this.monacoInstance = (window as unknown as { monaco?: MonacoRuntime }).monaco ?? null;
+    if (!this.monacoInstance) {
+      return;
+    }
+
+    if (this.monacoInstance.KeyCode?.['Tab'] && this.editorInstance?.addCommand && this.editorInstance?.trigger) {
+      this.editorInstance.addCommand(
+        this.monacoInstance.KeyCode['Tab'],
+        () => this.editorInstance?.trigger?.('keyboard', 'acceptSelectedSuggestion', {}),
+        'suggestWidgetVisible'
+      );
+      this.editorInstance.addCommand(
+        this.monacoInstance.KeyCode['Tab'],
+        () => {
+          if (this.applyTabCompletion()) {
+            return;
+          }
+          this.editorInstance?.trigger?.('keyboard', 'type', { text: '  ' });
+        }
+      );
+    }
+
     const apiTyping = `
       declare interface DocumentField {
         label?: string;
@@ -397,21 +572,25 @@ export class ClientScriptStudioComponent {
         msgprint(message: string): void;
       };
     `;
-    monaco.languages.typescript?.javascriptDefaults?.setDiagnosticsOptions?.({
+
+    this.monacoInstance.languages.typescript?.javascriptDefaults?.setDiagnosticsOptions?.({
       noSemanticValidation: false,
       noSyntaxValidation: false
     });
-    monaco.languages.typescript?.javascriptDefaults?.setEagerModelSync?.(true);
-    monaco.languages.typescript?.javascriptDefaults?.setCompilerOptions?.({
-      target: monaco.languages.typescript?.ScriptTarget?.['ESNext'],
+    this.monacoInstance.languages.typescript?.javascriptDefaults?.setEagerModelSync?.(true);
+    this.monacoInstance.languages.typescript?.javascriptDefaults?.setCompilerOptions?.({
+      target: this.monacoInstance.languages.typescript?.ScriptTarget?.['ESNext'],
       allowNonTsExtensions: true,
       checkJs: true,
       lib: ['esnext', 'dom']
     });
+
     this.extraLibDisposable?.dispose();
-    this.extraLibDisposable = monaco.languages.typescript?.javascriptDefaults?.addExtraLib(apiTyping, 'baobab-client-script.d.ts') ?? null;
+    this.extraLibDisposable =
+      this.monacoInstance.languages.typescript?.javascriptDefaults?.addExtraLib(apiTyping, 'baobab-client-script.d.ts') ?? null;
+
     this.completionProviderDisposable?.dispose();
-    this.completionProviderDisposable = monaco.languages.registerCompletionItemProvider('javascript', {
+    this.completionProviderDisposable = this.monacoInstance.languages.registerCompletionItemProvider('javascript', {
       triggerCharacters: ['.', '(', '\'', '"'],
       provideCompletionItems: (model: { getLineContent: (lineNumber: number) => string; getWordUntilPosition: (position: { lineNumber: number; column: number }) => { startColumn: number; endColumn: number; word: string } }, position: { lineNumber: number; column: number }) => {
         const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
@@ -420,30 +599,85 @@ export class ClientScriptStudioComponent {
         if (!frmMatch && !baobabMatch) {
           return { suggestions: [] };
         }
+
         const word = model.getWordUntilPosition(position);
-        const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+        const range = new this.monacoInstance!.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
         const suggestionsSource = frmMatch
           ? FRM_METHOD_COMPLETIONS.map(item => ({
-            label: `frm.${item.label}`,
-            insertText: item.insertText,
-            documentation: item.documentation
-          }))
+              label: `frm.${item.label}`,
+              insertText: item.insertText,
+              documentation: item.documentation
+            }))
           : BAOBAB_METHOD_COMPLETIONS.map(item => ({
-            label: `baobab.${item.label}`,
-            insertText: item.insertText,
-            documentation: item.documentation
-          }));
+              label: `baobab.${item.label}`,
+              insertText: item.insertText,
+              documentation: item.documentation
+            }));
 
-        const suggestions = suggestionsSource.map(({ label, insertText, documentation }) => ({
-          label,
-          kind: monaco.languages.CompletionItemKind['Function'],
-          insertText,
-          insertTextRules: monaco.languages.CompletionItemInsertTextRule?.['InsertAsSnippet'],
-          documentation,
-          range
-        }));
-        return { suggestions };
+        return {
+          suggestions: suggestionsSource.map(({ label, insertText, documentation }) => ({
+            label,
+            kind: this.monacoInstance?.languages.CompletionItemKind['Function'],
+            insertText,
+            insertTextRules: this.monacoInstance?.languages.CompletionItemInsertTextRule?.['InsertAsSnippet'],
+            documentation,
+            sortText: '0000',
+            range
+          }))
+        };
       }
     });
+  }
+
+  private applyTabCompletion(): boolean {
+    const editor = this.editorInstance as {
+      getModel?: () => { getLineContent: (lineNumber: number) => string };
+      getPosition?: () => { lineNumber: number; column: number } | null;
+      executeEdits: (source: string, edits: Array<{ range: unknown; text: string; forceMoveMarkers: boolean }>) => void;
+      getValue?: () => string;
+    } | null;
+
+    if (!editor || !this.monacoInstance?.Range) {
+      return false;
+    }
+
+    const position = editor.getPosition?.();
+    const model = editor.getModel?.();
+    if (!position || !model) {
+      return false;
+    }
+
+    const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+    const frmMatch = linePrefix.match(/\bfrm\.(\w*)$/);
+    const baobabMatch = linePrefix.match(/\bbaobab\.(\w*)$/);
+    if (!frmMatch && !baobabMatch) {
+      return false;
+    }
+
+    const typedPrefix = frmMatch?.[1] ?? baobabMatch?.[1] ?? '';
+    const completions = frmMatch ? FRM_METHOD_COMPLETIONS : BAOBAB_METHOD_COMPLETIONS;
+    const matchedCompletion =
+      completions.find(item => item.label.startsWith(typedPrefix)) ??
+      completions[0];
+
+    if (!matchedCompletion) {
+      return false;
+    }
+
+    const replacementStart = position.column - typedPrefix.length;
+    editor.executeEdits('baobab-client-script-tab-completion', [
+      {
+        range: new this.monacoInstance.Range(
+          position.lineNumber,
+          replacementStart,
+          position.lineNumber,
+          position.column
+        ),
+        text: matchedCompletion.insertText,
+        forceMoveMarkers: true
+      }
+    ]);
+    this.script.set(editor.getValue?.() ?? this.script());
+    return true;
   }
 }

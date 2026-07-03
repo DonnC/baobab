@@ -7,15 +7,16 @@ import {
   VfMediaHandler,
   VfMediaResolver,
   VfRenderer,
-  VfRendererButtonEvent
+  VfRendererButtonEvent,
+  VfToastOutlet
 } from 'vant-flow';
 
 @Component({
   selector: 'app-vant-wrapper',
-  imports: [VfBuilder, VfRenderer],
+  imports: [VfBuilder, VfRenderer, VfToastOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './vant-wrapper.component.html',
-  styles: [':host { display: block; min-height: 800px; height: 100%; width: 100%; }']
+  styles: [':host { display: block; min-height: 0; height: 100%; width: 100%; }']
 })
 export class VantWrapperComponent {
   readonly document = input<DocumentDefinition | null>(null);
