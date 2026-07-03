@@ -39,6 +39,13 @@
             <app-icon name="plus" [size]="14"></app-icon>
             New Record
           </button>
+          @if (viewModel.documentName) {
+          <button type="button" (click)="copyCurrentRecord()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="layers" [size]="14"></app-icon>
+            Copy
+          </button>
+          }
           <a [routerLink]="listRouteLink()" (click)="optionsMenuOpen.set(false)"
             class="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-foreground transition-colors hover:bg-accent">
             <app-icon name="list" [size]="14"></app-icon>
@@ -192,7 +199,7 @@
           </div>
           }
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
-            [showScriptEditor]="false" [readonly]="readonly()" [initialData]="viewModel.record"
+            [showScriptEditor]="false" [readonly]="readonly()" [initialData]="formInitialData()"
             [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
             [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver" (formAction)="onFormAction($event)">

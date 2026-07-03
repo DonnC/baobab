@@ -171,6 +171,8 @@ export class ActivityPanelComponent {
   private readonly loadedKey = signal<string | null>(null);
   private readonly commentsRequestKey = signal<string | null>(null);
   private readonly versionsRequestKey = signal<string | null>(null);
+  private readonly commentsLoadedKey = signal<string | null>(null);
+  private readonly versionsLoadedKey = signal<string | null>(null);
 
   readonly items = input<ActivityItem[]>([]);
   readonly doctype = input<string | null>(null);
@@ -211,8 +213,27 @@ export class ActivityPanelComponent {
       this.loadedKey.set(key);
       this.comments.set([]);
       this.versions.set([]);
-      this.loadComments(String(doctype), String(target), this.documentName());
-      this.loadVersions(String(doctype), String(target), this.documentName());
+      this.commentsLoadedKey.set(null);
+      this.versionsLoadedKey.set(null);
+    });
+
+    effect(() => {
+      const doctype = this.doctype();
+      const target = this.documentId() ?? this.documentName();
+      const key = doctype && target ? `${doctype}:${target}` : null;
+      if (!key || this.collapsed()) {
+        return;
+      }
+
+      if (this.activeTab() === 'trail' && this.versionsLoadedKey() !== key) {
+        this.versionsLoadedKey.set(key);
+        this.loadVersions(String(doctype), String(target), this.documentName());
+      }
+
+      if (this.activeTab() === 'comments' && this.commentsLoadedKey() !== key) {
+        this.commentsLoadedKey.set(key);
+        this.loadComments(String(doctype), String(target), this.documentName());
+      }
     });
   }
 
@@ -297,8 +318,8 @@ export class ActivityPanelComponent {
           forkJoin(
             commentRecords.map(record =>
               this.http.getList('File', {
-                reference_doctype: 'Comment',
-                reference_id: String(record['id'] ?? record['name'])
+                attached_to_doctype: 'Comment',
+                attached_to_id: String(record['id'] ?? record['name'])
               })
             )
           ).subscribe({

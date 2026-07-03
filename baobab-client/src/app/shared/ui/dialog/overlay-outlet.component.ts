@@ -6,6 +6,29 @@ import { OverlayManagerService } from './overlay-manager.service';
   selector: 'app-overlay-outlet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (overlay.confirmState(); as confirmState) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">
+        <section class="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
+          <h2 class="text-base font-semibold text-foreground">{{ confirmState.title }}</h2>
+          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{{ confirmState.message }}</p>
+          <div class="mt-5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              class="rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              (click)="overlay.resolveConfirm(false)">
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="rounded-md bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+              (click)="overlay.resolveConfirm(true)">
+              Confirm
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
     <div class="pointer-events-none fixed right-4 top-4 z-50 flex w-80 flex-col gap-3">
       @for (toast of overlay.toasts(); track toast.id) {
         <article

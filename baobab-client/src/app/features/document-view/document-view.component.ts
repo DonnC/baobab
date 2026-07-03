@@ -41,7 +41,8 @@ function createAttachmentDraftId(): string {
 
 import {
   BaobabDocTypeAuthoringRequest,
-  BaobabExtractedSchemaContract
+  BaobabExtractedSchemaContract,
+  BaobabDocument
 } from '../../data-access/models/baobab-api.models';
 import {
   APP_ROUTE,
@@ -59,6 +60,7 @@ import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
 import { BaobabMediaService } from './baobab-media.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { ClientScriptStudioComponent } from './client-script-studio.component';
+import { DocumentDraftStateService } from './document-draft-state.service';
 import { DocumentViewFacade } from './document-view.facade';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
@@ -101,6 +103,7 @@ export class DocumentViewComponent {
   private readonly schemaCache = inject(SchemaCacheService);
   private readonly mediaService = inject(BaobabMediaService);
   private readonly linkDataSourceService = inject(BaobabLinkDataSourceService);
+  private readonly documentDraftState = inject(DocumentDraftStateService);
 
   private readonly routeState$ = combineLatest([
     this.route.paramMap,
@@ -172,12 +175,15 @@ export class DocumentViewComponent {
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
   protected readonly saving = signal(false);
+  private readonly newRecordContextKey = signal<string | null>(null);
+  private readonly initialDraftRecord = signal<Record<string, unknown> | null>(null);
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
   protected readonly newDocumentKey = NEW_DOCUMENT_KEY;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
+  protected readonly formInitialData = computed(() => this.initialDraftRecord() ?? this.vm()?.record ?? null);
   protected readonly isClientScriptDesk = computed(() => this.vm()?.doctype === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
@@ -237,6 +243,15 @@ export class DocumentViewComponent {
       } else if (!this.attachmentDraftId()) {
         this.attachmentDraftId.set(createAttachmentDraftId());
       }
+      const draftContextKey = `${current.doctype}:${current.documentName ?? NEW_DOCUMENT_KEY}`;
+      if (this.newRecordContextKey() !== draftContextKey) {
+        this.newRecordContextKey.set(draftContextKey);
+        if (!current.documentName) {
+          this.initialDraftRecord.set(this.documentDraftState.consumeDraft(current.doctype));
+        } else {
+          this.initialDraftRecord.set(null);
+        }
+      }
       this.scriptBridge.mount(current.doctype, current.documentName, this.builderMetadata());
     });
   }
@@ -261,6 +276,19 @@ export class DocumentViewComponent {
       return;
     }
     this.optionsMenuOpen.set(false);
+    this.documentDraftState.clearDraft(current.doctype);
+    this.router.navigate(['/', this.deskRoute, this.appRoute, current.doctype, 'new']);
+  }
+
+  protected copyCurrentRecord(): void {
+    const current = this.vm();
+    if (!current?.record) {
+      return;
+    }
+
+    const copyPayload = this.sanitizedCopyPayload(current.record);
+    this.optionsMenuOpen.set(false);
+    this.documentDraftState.setCopyDraft(current.doctype, copyPayload);
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.doctype, 'new']);
   }
 
@@ -439,6 +467,32 @@ export class DocumentViewComponent {
   protected currentDocumentId(): string | null {
     const value = this.vm()?.record?.['id'];
     return value === null || value === undefined || value === '' ? null : String(value);
+  }
+
+  private sanitizedCopyPayload(record: BaobabDocument): Record<string, unknown> {
+    const excludedKeys = new Set([
+      'id',
+      'name',
+      'docstatus',
+      'created_at',
+      'created_by',
+      'modified_at',
+      'modified_by',
+      'creation',
+      'owner'
+    ]);
+
+    return Object.fromEntries(
+      Object.entries(record).filter(([key, value]) => {
+        if (excludedKeys.has(key)) {
+          return false;
+        }
+        if (value === undefined) {
+          return false;
+        }
+        return true;
+      })
+    );
   }
 
   private versionChangesPayload(): unknown {
