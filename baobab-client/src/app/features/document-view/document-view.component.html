@@ -34,6 +34,11 @@
         </button>
         @if (optionsMenuOpen()) {
         <div class="absolute right-0 top-10 z-20 w-44 rounded-lg border border-border bg-card p-2 shadow-lg">
+          <button type="button" (click)="createNewRecord()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="plus" [size]="14"></app-icon>
+            New Record
+          </button>
           <a [routerLink]="listRouteLink()" (click)="optionsMenuOpen.set(false)"
             class="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-foreground transition-colors hover:bg-accent">
             <app-icon name="list" [size]="14"></app-icon>
@@ -44,6 +49,13 @@
             <app-icon name="arrow-right" [size]="14"></app-icon>
             Copy Link
           </button>
+          @if (viewModel.documentName) {
+          <button type="button" (click)="deleteCurrentRecord()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-rose-600 transition-colors hover:bg-rose-50">
+            <app-icon name="trash" [size]="14"></app-icon>
+            Delete
+          </button>
+          }
         </div>
         }
         </div>
@@ -116,10 +128,18 @@
                 Changed by {{ versionAuthor() }} · {{ versionTimestamp() }}
               </p>
             </div>
-            <button type="button" (click)="toggleVersionFallback()"
-              class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-              Generic Form
-            </button>
+            <div class="flex items-center gap-2">
+              @if (versionDocumentLink(); as link) {
+              <a [routerLink]="link"
+                class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                View Document
+              </a>
+              }
+              <button type="button" (click)="toggleVersionFallback()"
+                class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                Generic Form
+              </button>
+            </div>
           </div>
         </div>
 

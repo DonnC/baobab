@@ -6,6 +6,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
 
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -93,6 +94,7 @@ export class DocumentViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly facade = inject(DocumentViewFacade);
+  private readonly http = inject(BaobabHttpService);
   private readonly overlay = inject(OverlayManagerService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
   private readonly shellState = inject(ShellStateService);
@@ -253,6 +255,37 @@ export class DocumentViewComponent {
     this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
   }
 
+  protected createNewRecord(): void {
+    const current = this.vm();
+    if (!current) {
+      return;
+    }
+    this.optionsMenuOpen.set(false);
+    this.router.navigate(['/', this.deskRoute, this.appRoute, current.doctype, 'new']);
+  }
+
+  protected deleteCurrentRecord(): void {
+    const current = this.vm();
+    const documentName = current?.documentName;
+    if (!current || !documentName) {
+      return;
+    }
+
+    this.optionsMenuOpen.set(false);
+    this.overlay.confirm(`Delete ${current.resourceLabel} "${documentName}"?`).subscribe(confirmed => {
+      if (!confirmed) {
+        return;
+      }
+
+      this.http.deleteDocument(current.doctype, documentName).subscribe({
+        next: () => {
+          this.overlay.showSuccess('Record Deleted', `${current.resourceLabel} was deleted.`);
+          this.router.navigate(this.listRouteLink());
+        }
+      });
+    });
+  }
+
   protected onSchemaChange(document: DocumentDefinition): void {
     this.draftSchema.set(document);
   }
@@ -386,12 +419,21 @@ export class DocumentViewComponent {
 
   protected versionTimestamp(): string {
     const record = this.vm()?.record;
-    const value = record?.['created_at'] ?? record?.['modified_at'] ?? record?.['creation'];
+    const value = record?.['created_at'] ?? record?.['createdAt'] ?? record?.['created_on'] ?? record?.['creation'] ?? record?.['modified_at'] ?? record?.['updated_at'];
     if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
       return value === null || value === undefined || value === '' ? 'Not set' : String(value);
     }
 
     return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+  }
+
+  protected versionDocumentLink(): string[] | null {
+    const doctype = this.versionMetaValueRaw('ref_doctype');
+    const name = this.versionMetaValueRaw('ref_id');
+    if (!doctype || !name) {
+      return null;
+    }
+    return ['/', this.deskRoute, this.appRoute, doctype, name];
   }
 
   protected currentDocumentId(): string | null {
@@ -405,7 +447,7 @@ export class DocumentViewComponent {
   }
 
   protected splitDiff(value: unknown): string[] {
-    const text = value === null || value === undefined || value === '' ? 'empty' : String(value);
+    const text = this.formatDiffValue(value);
     return text.split(/\r?\n/);
   }
 
@@ -415,5 +457,34 @@ export class DocumentViewComponent {
       oldValue: change.oldValue,
       newValue: change.newValue
     }));
+  }
+
+  private versionMetaValueRaw(key: string): string | null {
+    const record = this.vm()?.record;
+    const value = record?.[key];
+    return value === null || value === undefined || value === '' ? null : String(value);
+  }
+
+  private formatDiffValue(value: unknown): string {
+    if (value === null || value === undefined || value === '') {
+      return 'empty';
+    }
+    if (typeof value === 'string') {
+      if (value.startsWith('data:image/')) {
+        return 'Signature updated';
+      }
+      if (value.length > 160) {
+        return `${value.slice(0, 157)}...`;
+      }
+      return value;
+    }
+    if (typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      if ('fileId' in record || 'url' in record || 'name' in record) {
+        return 'Attachment updated';
+      }
+      return 'Value updated';
+    }
+    return String(value);
   }
 }

@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, map, switchMap } from 'rxjs';
 
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { IconName } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
@@ -14,8 +15,6 @@ import { FileBrowserComponent } from './file-browser.component';
 import { ListViewFacade } from './list-view.facade';
 
 type SortDirection = 'asc' | 'desc';
-type ExportFormat = 'csv' | 'excel';
-
 @Component({
   selector: 'app-list-view',
   imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent],
@@ -25,6 +24,7 @@ type ExportFormat = 'csv' | 'excel';
 export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly facade = inject(ListViewFacade);
+  private readonly overlay = inject(OverlayManagerService);
   private readonly page = signal(0);
   private readonly refreshKey = signal(0);
   protected readonly search = signal('');
@@ -33,7 +33,6 @@ export class ListViewComponent {
   protected readonly sortDirection = signal<SortDirection>('asc');
   protected readonly exportMenuOpen = signal(false);
   protected readonly columnMenuOpen = signal(false);
-  protected readonly exportFormat = signal<ExportFormat>('csv');
   protected readonly selectedColumnKeys = signal<string[]>([]);
 
   private readonly doctype$ = this.route.paramMap.pipe(map(params => params.get('doctype') ?? 'Task'));
@@ -261,22 +260,18 @@ export class ListViewComponent {
     }
 
     const columns = this.activeColumns();
-    const rows = this.visibleRows().map(row =>
+    const allVisibleRows = this.visibleRows();
+    const rows = allVisibleRows.slice(0, 200).map(row =>
       Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
     );
     const filename = `${current.doctype}-${new Date().toISOString().slice(0, 10)}`;
-
-    if (this.exportFormat() === 'csv') {
-      this.downloadBlob(
-        new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
-        `${filename}.csv`
-      );
-    } else {
-      this.downloadBlob(
-        new Blob([this.toExcelHtml(columns.map(column => column.label), rows)], { type: 'application/vnd.ms-excel' }),
-        `${filename}.xls`
-      );
+    if (allVisibleRows.length > 200) {
+      this.overlay.showInfo('CSV Export Limited', 'This export includes the first 200 loaded rows only.');
     }
+    this.downloadBlob(
+      new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
+      `${filename}.csv`
+    );
     this.exportMenuOpen.set(false);
   }
 
@@ -296,14 +291,6 @@ export class ListViewComponent {
       ...rows.map(row => headers.map(header => escape(String(row[header] ?? ''))).join(','))
     ];
     return lines.join('\r\n');
-  }
-
-  private toExcelHtml(headers: string[], rows: Array<Record<string, string>>): string {
-    const headerHtml = headers.map(header => `<th>${header}</th>`).join('');
-    const rowHtml = rows
-      .map(row => `<tr>${headers.map(header => `<td>${String(row[header] ?? '')}</td>`).join('')}</tr>`)
-      .join('');
-    return `<table><thead><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
   }
 
   private downloadBlob(blob: Blob, filename: string): void {

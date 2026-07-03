@@ -18,6 +18,11 @@ interface CommentRecord {
   content: string;
   createdBy: string;
   createdAt: string;
+  attachments: Array<{
+    id: string;
+    label: string;
+    href: string;
+  }>;
 }
 
 interface VersionRecord {
@@ -72,14 +77,13 @@ interface VersionRecord {
                       <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
                       }
                   @if (item.changes?.length) {
-                    <div class="mt-2 space-y-1 font-mono text-[10px] leading-relaxed">
+                    <div class="mt-2 space-y-2 text-[10px] leading-relaxed">
                       @for (change of item.changes ?? []; track change.field) {
-                        <div>
+                        <div class="rounded-md border border-border/70 bg-muted/40 p-2">
                           <p class="mb-1 font-semibold uppercase text-muted-foreground">{{ change.field }}</p>
-                          <div class="flex items-center gap-2">
-                            <span class="rounded border border-border bg-muted px-2 py-0.5 text-muted-foreground">{{ change.from }}</span>
-                            <app-icon name="chevron-right" [size]="12" class="text-muted-foreground"></app-icon>
-                            <span class="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">{{ change.to }}</span>
+                          <div class="space-y-1 font-mono">
+                            <div class="text-rose-600 line-through decoration-rose-300">{{ change.from }}</div>
+                            <div class="text-emerald-700">+ {{ change.to }}</div>
                           </div>
                         </div>
                       }
@@ -108,6 +112,17 @@ interface VersionRecord {
                       <span class="text-[10px] text-muted-foreground">{{ comment.createdAt }}</span>
                     </div>
                     <p class="text-xs leading-relaxed text-foreground">{{ comment.content }}</p>
+                    @if (comment.attachments.length > 0) {
+                    <div class="mt-2 flex flex-wrap gap-2">
+                      @for (attachment of comment.attachments; track attachment.id) {
+                      <a [href]="attachment.href" target="_blank"
+                        class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-accent">
+                        <app-icon name="paperclip" [size]="12"></app-icon>
+                        {{ attachment.label }}
+                      </a>
+                      }
+                    </div>
+                    }
                   </div>
                 </div>
               } @empty {
@@ -226,13 +241,19 @@ export class ActivityPanelComponent {
       .subscribe({
         next: saved => {
           const commentId = String(saved['id'] ?? saved['name'] ?? Date.now());
+          const pendingAttachments = this.pendingFiles().map((file, index) => ({
+            id: `${commentId}-${index}-${file.size}`,
+            label: file.name,
+            href: '#'
+          }));
           this.uploadPendingFiles(commentId, String(target), String(doctype));
           this.comments.update(current => [
             {
               id: commentId,
               content,
               createdBy: this.context.actor(),
-              createdAt: 'Just now'
+              createdAt: 'Just now',
+              attachments: pendingAttachments
             },
             ...current
           ]);
@@ -265,16 +286,52 @@ export class ActivityPanelComponent {
           if (this.commentsRequestKey() !== requestKey) {
             return;
           }
-          this.comments.set(
-            records
-              .filter(record => this.matchesReferenceRecord(record, doctype, documentReference, documentName))
-              .map(record => ({
-              id: String(record['id'] ?? record['name']),
-              content: String(record['content'] ?? ''),
-              createdBy: String(record['comment_by'] ?? 'Unknown'),
-              createdAt: this.toDisplayDate(record['created_at'])
-            }))
+          const commentRecords = records.filter(record =>
+            this.matchesReferenceRecord(record, doctype, documentReference, documentName)
           );
+          if (commentRecords.length === 0) {
+            this.comments.set([]);
+            return;
+          }
+
+          forkJoin(
+            commentRecords.map(record =>
+              this.http.getList('File', {
+                reference_doctype: 'Comment',
+                reference_id: String(record['id'] ?? record['name'])
+              })
+            )
+          ).subscribe({
+            next: attachmentGroups => {
+              if (this.commentsRequestKey() !== requestKey) {
+                return;
+              }
+              this.comments.set(
+                commentRecords.map((record, index) => ({
+                  id: String(record['id'] ?? record['name']),
+                  content: String(record['content'] ?? ''),
+                  createdBy: String(record['comment_by'] ?? 'Unknown'),
+                  createdAt: this.toDisplayDate(record['created_at']),
+                  attachments: attachmentGroups[index].map(file => ({
+                    id: String(file['name'] ?? ''),
+                    label: String(file['original_file_name'] ?? file['file_name'] ?? file['name'] ?? 'Attachment'),
+                    href: `/api/core/files/${encodeURIComponent(String(file['name'] ?? ''))}/content`
+                  }))
+                }))
+              );
+            },
+            error: () => {
+              this.comments.set(
+                commentRecords.map(record => ({
+                  id: String(record['id'] ?? record['name']),
+                  content: String(record['content'] ?? ''),
+                  createdBy: String(record['comment_by'] ?? 'Unknown'),
+                  createdAt: this.toDisplayDate(record['created_at']),
+                  attachments: []
+                }))
+              );
+            }
+          });
         }
       });
   }

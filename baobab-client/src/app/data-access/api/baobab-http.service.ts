@@ -160,6 +160,10 @@ export class BaobabHttpService {
     return name ? this.updateDocument(doctype, name, payload) : this.createDocument(doctype, payload);
   }
 
+  deleteDocument(doctype: string, name: string): Observable<void> {
+    return this.http.delete<void>(this.toUrl(buildDocumentItemPath(doctype, name)));
+  }
+
   uploadFile(
     file: File,
     payload: {
