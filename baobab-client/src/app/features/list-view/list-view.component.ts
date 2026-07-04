@@ -7,7 +7,8 @@ import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.se
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { IconName } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
-import { compareCellValue, readCellValue } from '../../utils/helpers/list-view.helper';
+import { ListViewColumn } from '../../utils/helpers/list-view.helper';
+import { buildCellDisplay, compareCellValue, isExportableListField, readCellValue } from '../../utils/helpers/list-view.helper';
 import { canManageDocument } from '../../utils/helpers/workspace-catalog.helper';
 import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
@@ -71,15 +72,16 @@ export class ListViewComponent {
     return current ? canManageDocument(current.doctype, current.schema.module) : false;
   });
   protected readonly isFileView = computed(() => this.vm()?.doctype === 'File');
-  protected readonly availableColumns = computed(() => {
+  protected readonly availableColumns = computed<ListViewColumn[]>(() => {
     const current = this.vm();
     if (!current) {
       return [];
     }
 
-    const extras = current.schema.fields.map(field => ({
+    const extras: ListViewColumn[] = current.schema.fields.map(field => ({
       key: field.fieldname,
-      label: field.label
+      label: field.label,
+      fieldtype: field.fieldtype
     }));
     const seen = new Set<string>();
     return [...current.columns, ...extras].filter(column => {
@@ -100,6 +102,7 @@ export class ListViewComponent {
     const selectedSet = new Set(selected);
     return available.filter(column => selectedSet.has(column.key));
   });
+  protected readonly exportableColumns = computed(() => this.activeColumns().filter(column => isExportableListField(column.fieldtype)));
   protected readonly visibleRows = computed(() => {
     const current = this.vm();
     if (!current) {
@@ -137,6 +140,7 @@ export class ListViewComponent {
   });
 
   protected readValue = readCellValue;
+  protected cellDisplay = buildCellDisplay;
   protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' | 'danger' =>
     /done|complete|approved|success|active|yes|true/i.test(value)
       ? 'success'
@@ -259,7 +263,11 @@ export class ListViewComponent {
       return;
     }
 
-    const columns = this.activeColumns();
+    const columns = this.exportableColumns();
+    if (columns.length === 0) {
+      this.overlay.showInfo('Nothing To Export', 'This view only has non-exportable columns loaded.');
+      return;
+    }
     const allVisibleRows = this.visibleRows();
     const rows = allVisibleRows.slice(0, 200).map(row =>
       Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))

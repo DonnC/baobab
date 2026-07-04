@@ -6,9 +6,18 @@ import { SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
 export interface ListViewColumn {
   key: string;
   label: string;
+  fieldtype?: string;
 }
 
 export type ListCellValue = string | number;
+
+export interface ListCellDisplay {
+  text: string;
+  icon: 'paperclip' | 'file-image' | 'layers' | null;
+  tone: 'default' | 'muted' | 'success';
+}
+
+const NON_EXPORTABLE_FIELD_TYPES = new Set(['attach', 'attachment', 'signature', 'table', 'childtable', 'jsontable']);
 
 const DEFAULT_COLUMNS: ListViewColumn[] = [
   { key: 'name', label: 'Name' },
@@ -21,7 +30,8 @@ export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColu
     .filter(field => field.in_list_view)
     .map(field => ({
       key: field.fieldname,
-      label: field.label
+      label: field.label,
+      fieldtype: field.fieldtype
     }));
 
   const seen = new Set<string>();
@@ -36,16 +46,61 @@ export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColu
 };
 
 export const readCellValue = (row: BaobabDocument, key: string): string => {
+  return buildCellDisplay(row, key).text;
+};
+
+export const buildCellDisplay = (
+  row: BaobabDocument,
+  key: string,
+  fieldtype?: string | null
+): ListCellDisplay => {
   const value = row[key];
   if (value === null || value === undefined || value === '') {
-    return '--';
+    return {
+      text: '--',
+      icon: null,
+      tone: 'muted'
+    };
+  }
+
+  const normalizedFieldType = fieldtype?.trim().toLowerCase() ?? null;
+  if (normalizedFieldType === 'attach' || normalizedFieldType === 'attachment') {
+    return {
+      text: hasMeaningfulValue(value) ? 'Attached' : '--',
+      icon: hasMeaningfulValue(value) ? 'paperclip' : null,
+      tone: hasMeaningfulValue(value) ? 'success' : 'muted'
+    };
+  }
+
+  if (normalizedFieldType === 'signature') {
+    return {
+      text: hasMeaningfulValue(value) ? 'Signed' : '--',
+      icon: hasMeaningfulValue(value) ? 'file-image' : null,
+      tone: hasMeaningfulValue(value) ? 'success' : 'muted'
+    };
+  }
+
+  if (normalizedFieldType === 'table' || normalizedFieldType === 'childtable' || normalizedFieldType === 'jsontable') {
+    return {
+      text: describeCollectionValue(value),
+      icon: 'layers',
+      tone: hasMeaningfulValue(value) ? 'default' : 'muted'
+    };
   }
 
   if (isDateLikeField(key) && isDateLikeValue(value)) {
-    return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+    return {
+      text: formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB'),
+      icon: null,
+      tone: 'default'
+    };
   }
 
-  return String(value);
+  return {
+    text: String(value),
+    icon: null,
+    tone: 'default'
+  };
 };
 
 export const compareCellValue = (row: BaobabDocument, key: string): ListCellValue => {
@@ -65,6 +120,9 @@ export const compareCellValue = (row: BaobabDocument, key: string): ListCellValu
   return String(value).toLowerCase();
 };
 
+export const isExportableListField = (fieldtype?: string | null): boolean =>
+  !fieldtype || !NON_EXPORTABLE_FIELD_TYPES.has(fieldtype.trim().toLowerCase());
+
 const isDateLikeField = (key: string): boolean => /(?:_at|date|time)$/i.test(key);
 
 const isDateLikeValue = (value: unknown): value is string | number | Date => {
@@ -73,4 +131,33 @@ const isDateLikeValue = (value: unknown): value is string | number | Date => {
   }
 
   return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+};
+
+const hasMeaningfulValue = (value: unknown): boolean => {
+  if (value === null || value === undefined || value === '') {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>).length > 0;
+  }
+  return true;
+};
+
+const describeCollectionValue = (value: unknown): string => {
+  if (!hasMeaningfulValue(value)) {
+    return '--';
+  }
+
+  if (Array.isArray(value)) {
+    return `${value.length} row${value.length === 1 ? '' : 's'}`;
+  }
+
+  if (typeof value === 'object') {
+    return 'Set';
+  }
+
+  return 'Set';
 };
