@@ -20,9 +20,7 @@ export interface ListCellDisplay {
 const NON_EXPORTABLE_FIELD_TYPES = new Set(['attach', 'attachment', 'signature', 'table', 'childtable', 'jsontable']);
 
 const DEFAULT_COLUMNS: ListViewColumn[] = [
-  { key: 'name', label: 'Name' },
-  { key: 'docstatus', label: 'Status' },
-  { key: 'modified_at', label: 'Updated' }
+  { key: 'name', label: 'Name' }
 ];
 
 export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColumn[] => {

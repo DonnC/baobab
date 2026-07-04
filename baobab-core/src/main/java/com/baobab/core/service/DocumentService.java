@@ -608,7 +608,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(doc);
         String propertyName = toCamelCase(fieldname);
         if (wrapper.isReadableProperty(propertyName)) {
-            return wrapper.getPropertyValue(propertyName);
+            Object propertyValue = wrapper.getPropertyValue(propertyName);
+            if (propertyValue != null) {
+                return propertyValue;
+            }
         }
         return doc.getData().get(fieldname);
     }
@@ -652,15 +655,18 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (field.fieldtype() == BFieldType.TABLE) {
             resolvedValue = resolveIncomingTableFieldValue(field, resolvedValue);
         }
+        Object normalizedValue = normalizeGenericFieldValue(field, resolvedValue);
         if (wrapper.isWritableProperty(propertyName)) {
             Class<?> propertyType = wrapper.getPropertyType(propertyName);
             Object converted = convertIncomingValue(resolvedValue, propertyType);
             wrapper.setPropertyValue(propertyName, converted);
-            return;
-        }
-        Object normalizedValue = normalizeGenericFieldValue(field, resolvedValue);
-        if (resolvedValue == null) {
-            document.getData().remove(field.fieldname());
+            if (field.storage() != FieldStorage.PHYSICAL) {
+                if (normalizedValue == null) {
+                    document.getData().remove(field.fieldname());
+                } else {
+                    document.getData().put(field.fieldname(), normalizedValue);
+                }
+            }
             return;
         }
         if (normalizedValue == null) {
