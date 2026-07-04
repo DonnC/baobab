@@ -7,6 +7,7 @@ import { RequestContextService } from '../../../core/auth/request-context.servic
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
+import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../../utils/constants/ui-shell.const';
 import { normalizeVersionChangesPayload } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
@@ -336,7 +337,7 @@ export class ActivityPanelComponent {
                   attachments: attachmentGroups[index].map(file => ({
                     id: String(file['name'] ?? ''),
                     label: String(file['original_file_name'] ?? file['file_name'] ?? file['name'] ?? 'Attachment'),
-                    href: `/api/core/files/${encodeURIComponent(String(file['name'] ?? ''))}/content`
+                    href: this.resolveAttachmentHref(file)
                   }))
                 }))
               );
@@ -421,6 +422,16 @@ export class ActivityPanelComponent {
       from: String(change.oldValue ?? '--'),
       to: String(change.newValue ?? '--')
     }));
+  }
+
+  private resolveAttachmentHref(file: Record<string, unknown>): string {
+    const directUrl = [file['downloadUrl'], file['url'], file['file_url']]
+      .find(value => typeof value === 'string' && value.trim().length > 0);
+    if (typeof directUrl === 'string' && directUrl.trim()) {
+      return directUrl;
+    }
+
+    return buildFileContentPath(String(file['name'] ?? ''));
   }
 
   private toDisplayDate(value: unknown): string {

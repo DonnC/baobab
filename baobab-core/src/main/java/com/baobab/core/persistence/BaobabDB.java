@@ -271,11 +271,8 @@ public class BaobabDB {
                         + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
                 try {
-                    Class<BaobabDocument> childClass = (Class<BaobabDocument>) Class
-                            .forName(pkg + "." + childResourceType);
-                    BaobabRowMapper<BaobabDocument> childMapper = new BaobabRowMapper<>(childClass, objectMapper, metrics);
-                    List<BaobabDocument> children = jdbcTemplate.query(childSql, childMapper, doc.getId(),
-                            definition.resourceName(), fieldDef.fieldname());
+                    List<BaobabDocument> children = queryRelatedDocuments(pkg, childResourceType, childDef, childSql,
+                            doc.getId(), definition.resourceName(), fieldDef.fieldname());
 
                     org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
@@ -302,11 +299,14 @@ public class BaobabDB {
                 if (linkValue != null && fieldDef.options() != null) {
                     try {
                         String linkedResourceType = fieldDef.options();
-                        Class<BaobabDocument> linkedClass = (Class<BaobabDocument>) Class
-                                .forName(pkg + "." + linkedResourceType);
                         BaobabDocument linkedDoc = null;
+                        Class<? extends BaobabDocument> linkedClass = resolveRelatedDocumentClass(pkg, linkedResourceType);
                         UUID linkId = readUuid(linkValue);
-                        if (linkId != null) {
+                        if (linkedClass == GenericDocument.class) {
+                            linkedDoc = linkId != null
+                                    ? getDocumentById(metadata().getRequired(linkedResourceType), linkId).orElse(null)
+                                    : getDocument(metadata().getRequired(linkedResourceType), linkValue.toString()).orElse(null);
+                        } else if (linkId != null) {
                             linkedDoc = getById(linkedClass, linkId);
                         } else {
                             linkedDoc = get(linkedClass, linkValue.toString());
@@ -326,6 +326,34 @@ public class BaobabDB {
                 }
             }
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<BaobabDocument> queryRelatedDocuments(
+            String pkg,
+            String resourceType,
+            BResourceDefinition definition,
+            String sql,
+            Object... params) {
+        Class<? extends BaobabDocument> relatedClass = resolveRelatedDocumentClass(pkg, resourceType);
+        if (relatedClass == GenericDocument.class) {
+            return jdbcTemplate.query(sql, (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition), params);
+        }
+        BaobabRowMapper<BaobabDocument> mapper = new BaobabRowMapper<>((Class<BaobabDocument>) relatedClass, objectMapper,
+                metrics);
+        return jdbcTemplate.query(sql, mapper, params);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Class<? extends BaobabDocument> resolveRelatedDocumentClass(String pkg, String resourceType) {
+        if (pkg != null && !pkg.isBlank()) {
+            try {
+                return (Class<? extends BaobabDocument>) Class.forName(pkg + "." + resourceType);
+            } catch (ClassNotFoundException ignored) {
+                // Fall through to generic metadata-backed hydration.
+            }
+        }
+        return GenericDocument.class;
     }
 
     public Optional<BaobabDocument> getDocument(BResourceDefinition definition, String name) {
