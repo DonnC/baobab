@@ -141,6 +141,7 @@ export class ListViewComponent {
 
   protected readValue = readCellValue;
   protected cellDisplay = buildCellDisplay;
+  protected isStatusColumn = (key: string): boolean => key === 'docstatus' || key === 'status';
   protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' | 'danger' =>
     /done|complete|approved|success|active|yes|true/i.test(value)
       ? 'success'

@@ -151,7 +151,7 @@
                         class="font-mono text-[11px] font-semibold text-brand transition hover:underline">
                         {{ readValue(row, column.key) }}
                       </a>
-                    } @else if (column.key === 'docstatus') {
+                    } @else if (isStatusColumn(column.key)) {
                       <app-status-badge
                         [label]="readValue(row, column.key)"
                         [tone]="badgeTone(readValue(row, column.key))">

@@ -399,6 +399,14 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.brd.url", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
                 .andExpect(jsonPath("$.brd.downloadUrl", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/download\\?tenant=tenant-alpha.*")));
 
+        mockMvc.perform(get("/api/document/Project/{name}", "FileProject")
+                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sign_off", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
+                .andExpect(jsonPath("$.brd", hasKey("fileId")))
+                .andExpect(jsonPath("$.brd.url", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
+                .andExpect(jsonPath("$.brd.downloadUrl", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/download\\?tenant=tenant-alpha.*")));
+
         Integer fileCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabFile", Integer.class);
         org.junit.jupiter.api.Assertions.assertNotNull(fileCount);
         org.junit.jupiter.api.Assertions.assertTrue(fileCount >= 1);
