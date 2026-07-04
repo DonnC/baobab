@@ -4,7 +4,13 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./out-tsc/app",
-    "types": []
+    "types": [],
+    "baseUrl": "./",
+    "paths": {
+      "vant-flow": [
+        "node_modules/vant-flow"
+      ]
+    }
   },
   "include": [
     "src/**/*.ts"

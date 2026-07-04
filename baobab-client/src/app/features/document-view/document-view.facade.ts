@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, combineLatest, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition } from 'vant-flow';
 
 import { RequestContextService } from '../../core/auth/request-context.service';
@@ -15,7 +15,7 @@ import {
 } from '../../data-access/models/baobab-api.models';
 import { buildDocumentDefinitionFromSchema } from '../../utils/helpers/document-schema.helper';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
-import { applyBaobabRuntimeHints } from '../../utils/helpers/vant-schema-runtime.helper';
+import { applyBaobabRuntimeHints, collectChildRuntimeTargets } from '../../utils/helpers/vant-schema-runtime.helper';
 import { NEW_DOCUMENT_KEY } from '../../utils/constants/routes.const';
 import { BaobabMediaService } from './baobab-media.service';
 
@@ -66,12 +66,26 @@ export class DocumentViewFacade {
         })
       ),
       switchMap(({ schema, authoring, runtime, record }) => {
-        const schemaDocument =
-          applyBaobabRuntimeHints(
-            authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema)
-          );
-        return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
-          map(hydratedRecord => this.toVm(doctype, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
+        const baseDocument = authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
+        const childTargets = collectChildRuntimeTargets(baseDocument);
+        const childSchemas$ = childTargets.length === 0
+          ? of(new Map<string, BaobabResourceDefinition | null>())
+          : forkJoin(
+              childTargets.map(target =>
+                this.cache.getSchema(target).pipe(
+                  map(childSchema => [target, childSchema] as const),
+                  catchError(() => of([target, null] as const))
+                )
+              )
+            ).pipe(map(entries => new Map<string, BaobabResourceDefinition | null>(entries)));
+
+        return childSchemas$.pipe(
+          switchMap(childSchemas => {
+            const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas);
+            return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
+              map(hydratedRecord => this.toVm(doctype, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
+            );
+          })
         );
       }),
     );

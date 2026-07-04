@@ -3,14 +3,9 @@
   <a [routerLink]="['/', deskRoute, devRoute]"
     class="flex h-11 items-center border-b border-sidebar-border px-3 text-left transition-colors hover:bg-sidebar-accent"
     [class.justify-center]="collapsed()" [class.gap-2.5]="!collapsed()">
-    <svg viewBox="0 0 32 32" fill="none" class="h-7 w-7 flex-shrink-0" aria-label="Baobab Desk logo">
-      <rect x="14" y="18" width="4" height="9" rx="2" fill="var(--brand)" />
-      <ellipse cx="16" cy="15.5" rx="11" ry="4.5" fill="var(--brand)" opacity="0.2" />
-      <ellipse cx="16" cy="12.5" rx="8.5" ry="4" fill="var(--brand)" opacity="0.45" />
-      <ellipse cx="16" cy="9.5" rx="5.5" ry="4" fill="var(--brand)" />
-      <path d="M14 26.5Q10 28 9 30" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round" />
-      <path d="M18 26.5Q22 28 23 30" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round" />
-    </svg>
+    <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-emerald-500/12 text-emerald-400">
+      <app-icon name="tree-deciduous" [size]="18"></app-icon>
+    </span>
     @if (!collapsed()) {
     <span class="truncate text-sm font-semibold tracking-tight text-sidebar-foreground">Baobab Desk</span>
     }

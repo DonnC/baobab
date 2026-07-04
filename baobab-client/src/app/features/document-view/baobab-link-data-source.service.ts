@@ -8,8 +8,11 @@ import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 
 interface LinkOptionRecord {
   id: string;
+  name: string;
   title: string;
   description: string;
+  _baobab_name: string;
+  _baobab_doctype: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -28,7 +31,7 @@ export class BaobabLinkDataSourceService {
 
     const [schema, rows] = await Promise.all([
       firstValueFrom(this.schemaCache.getSchema(doctype)),
-      firstValueFrom(this.http.getListPage(doctype, 20, 0, { q: request.query, limit: 20 }))
+      firstValueFrom(this.http.getListPage(doctype, 50, 0))
     ]);
 
     const query = request.query.trim().toLowerCase();
@@ -39,7 +42,7 @@ export class BaobabLinkDataSourceService {
     return this.zone.run(() =>
       rows
         .filter(row => this.matchesQuery(row, query))
-        .map(row => this.toOption(row, titleFields))
+        .map(row => this.toOption(row, titleFields, doctype))
         .filter(option => option.id.length > 0)
         .slice(0, 20)
     );
@@ -66,8 +69,9 @@ export class BaobabLinkDataSourceService {
     return Object.values(row).some(value => String(value ?? '').toLowerCase().includes(query));
   }
 
-  private toOption(row: BaobabDocument, titleFields: string[]): LinkOptionRecord {
+  private toOption(row: BaobabDocument, titleFields: string[], doctype: string): LinkOptionRecord {
     const id = String(row['id'] ?? row['name'] ?? '');
+    const name = String(row['name'] ?? row['id'] ?? '');
     const primaryFields = ['name', ...titleFields];
     const title = this.pickFirstValue(row, primaryFields) ?? id;
     const description = this.pickFirstValue(
@@ -77,8 +81,11 @@ export class BaobabLinkDataSourceService {
 
     return {
       id,
+      name,
       title,
-      description
+      description,
+      _baobab_name: name,
+      _baobab_doctype: doctype
     };
   }
 
