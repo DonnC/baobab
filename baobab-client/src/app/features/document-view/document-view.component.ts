@@ -169,6 +169,7 @@ export class DocumentViewComponent {
   );
 
   protected readonly contractOpen = signal(false);
+  protected readonly documentSettingsOpen = signal(false);
   protected readonly activityCollapsed = signal(true);
   protected readonly versionFormFallback = signal(false);
   protected readonly optionsMenuOpen = signal(false);
@@ -309,6 +310,10 @@ export class DocumentViewComponent {
 
   protected toggleActivityCollapsed(): void {
     this.activityCollapsed.update(current => !current);
+  }
+
+  protected toggleDocumentSettings(): void {
+    this.documentSettingsOpen.update(current => !current);
   }
 
   protected toggleOptionsMenu(): void {

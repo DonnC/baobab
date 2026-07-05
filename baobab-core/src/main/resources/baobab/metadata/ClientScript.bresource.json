@@ -47,6 +47,16 @@
       "required": false,
       "indexed": false,
       "in_list_view": true
+    },
+    {
+      "field_id": "client-script-metadata",
+      "fieldname": "metadata",
+      "label": "Metadata",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     }
   ]
 }

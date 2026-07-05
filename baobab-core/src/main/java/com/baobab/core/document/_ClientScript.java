@@ -5,6 +5,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
+import java.util.Map;
+
 @Getter
 @Setter
 @ToString(callSuper = true)
@@ -15,4 +17,5 @@ public abstract class _ClientScript extends BaobabDocument {
     private String script;
     private Boolean enabled;
     private String scriptVersion;
+    private Map<String, Object> metadata;
 }

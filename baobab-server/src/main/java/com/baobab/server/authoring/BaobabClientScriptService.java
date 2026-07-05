@@ -1,9 +1,9 @@
 package com.baobab.server.authoring;
 
-import com.baobab.core.Baobab;
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.BaobabCacheRegion;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.ClientScript;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -11,15 +11,14 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 public class BaobabClientScriptService {
@@ -27,46 +26,42 @@ public class BaobabClientScriptService {
     private static final Duration CLIENT_SCRIPT_CACHE_TTL = Duration.ofMinutes(5);
 
     private final BaobabDB baobabDB;
+    private final DocumentService<BaobabDocument> documentService;
     private final BResourceRegistry resourceRegistry;
     private final BaobabCacheRegion clientScriptCache;
 
     public BaobabClientScriptService(
             BaobabDB baobabDB,
+            DocumentService<BaobabDocument> documentService,
             BResourceRegistry resourceRegistry,
             BaobabCacheManager cacheManager) {
         this.baobabDB = baobabDB;
+        this.documentService = documentService;
         this.resourceRegistry = resourceRegistry;
         this.clientScriptCache = cacheManager.region(BaobabConstants.CacheRegions.CLIENT_SCRIPTS);
     }
 
     public BaobabClientScriptDefinition save(String documentType, BaobabClientScriptDefinition definition) {
         GenericDocument document = findDocument(documentType).orElseGet(GenericDocument::new);
-        boolean isNew = document.getId() == null;
-        Instant now = Instant.now();
-        String actor = currentActor();
-
-        if (isNew) {
-            document.setId(UUID.randomUUID());
+        if (document.getName() == null || document.getName().isBlank()) {
             document.setName(documentType);
-            document.setCreatedAt(now);
-            document.setCreatedBy(actor);
-            document.setTenantId(Baobab.tenant());
-            document.setOwner(actor);
-            document.setDocstatus(BaobabConstants.DOCSTATUS_DRAFT);
-            document.setVersion(0L);
         }
-
-        document.setModifiedAt(now);
-        document.setModifiedBy(actor);
-        document.setOwner(actor);
+        document.setResourceType(BaobabConstants.Resources.CLIENT_SCRIPT);
         document.getData().put(BaobabConstants.ClientScriptFields.DOCUMENT_TYPE, documentType);
         document.getData().put(BaobabConstants.ClientScriptFields.SCRIPT, definition.script());
         document.getData().put(BaobabConstants.ClientScriptFields.ENABLED, definition.enabled());
         document.getData().put(BaobabConstants.ClientScriptFields.SCRIPT_VERSION, definition.version());
         putMetadata(document, definition.metadata());
 
-        baobabDB.save(definition(), document);
-        BaobabClientScriptDefinition saved = toDefinition(document);
+        BaobabDocument savedDocument = documentService.save(document);
+        BaobabClientScriptDefinition saved = toDefinition(savedDocument);
+        if (saved.metadata() == null && definition.metadata() != null && !definition.metadata().isEmpty()) {
+            saved = new BaobabClientScriptDefinition(
+                    saved.script(),
+                    saved.enabled(),
+                    saved.version(),
+                    definition.metadata());
+        }
         clientScriptCache.put(cacheKey(documentType), saved, CLIENT_SCRIPT_CACHE_TTL);
         return saved;
     }
@@ -100,7 +95,15 @@ public class BaobabClientScriptService {
     }
 
     @SuppressWarnings("unchecked")
-    private BaobabClientScriptDefinition toDefinition(GenericDocument document) {
+    private BaobabClientScriptDefinition toDefinition(BaobabDocument document) {
+        if (document instanceof ClientScript clientScript) {
+            return new BaobabClientScriptDefinition(
+                    stringValue(clientScript.getScript()),
+                    Boolean.TRUE.equals(clientScript.getEnabled()),
+                    stringValue(clientScript.getScriptVersion()),
+                    clientScript.getMetadata());
+        }
+
         Object metadata = document.getData().get(BaobabConstants.ClientScriptFields.METADATA);
         return new BaobabClientScriptDefinition(
                 stringValue(document.getData().get(BaobabConstants.ClientScriptFields.SCRIPT)),
@@ -119,11 +122,6 @@ public class BaobabClientScriptService {
 
     private String cacheKey(String documentType) {
         return documentType.toLowerCase();
-    }
-
-    private String currentActor() {
-        String userName = Baobab.user().getUserName();
-        return userName == null || userName.isBlank() ? BaobabConstants.DEFAULT_ACTOR : userName;
     }
 
     private String stringValue(Object value) {

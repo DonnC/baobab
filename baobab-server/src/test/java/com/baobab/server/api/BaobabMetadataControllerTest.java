@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -220,5 +221,30 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.client_script.enabled").value(true))
                 .andExpect(jsonPath("$.script_editor.provider").value("vant-monaco"))
                 .andExpect(jsonPath("$.script_editor.runtime_api").value("frm"));
+
+        mockMvc.perform(put("/api/core/document/Task/client-script")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "script": "frm.on('refresh', (value, frm) => frm.set_intro('Changed', 'green'));",
+                                  "enabled": true,
+                                  "version": "4",
+                                  "metadata": {
+                                    "preview_mode": true
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value("4"));
+
+        mockMvc.perform(get("/api/document/Version")
+                .header("X-Baobab-Tenant", "tenant-alpha")
+                .param("ref_doctype", "ClientScript"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ref_doctype").value("ClientScript"))
+                .andExpect(jsonPath("$[0].changes")
+                        .value(containsString("frm.on('refresh', (value, frm) => frm.set_intro('Changed', 'green'));")));
     }
 }
