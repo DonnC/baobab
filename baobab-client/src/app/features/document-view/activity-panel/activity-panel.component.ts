@@ -66,6 +66,11 @@ interface VersionRecord {
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Comments
             </button>
+            <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()"
+              class="ml-auto flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+              title="Refresh">
+              <app-icon name="refresh-cw" [size]="14"></app-icon>
+            </button>
         </div>
 
         @if (activeTab() === 'trail') {
@@ -233,6 +238,9 @@ export class ActivityPanelComponent {
         }))
       : this.items();
   });
+  protected readonly activeTabLoading = computed(() =>
+    this.activeTab() === 'trail' ? this.loadingVersions() : this.loadingComments()
+  );
 
   constructor() {
     effect(() => {
@@ -272,6 +280,24 @@ export class ActivityPanelComponent {
 
   protected onToggleCollapsed(): void {
     this.toggleCollapsed.emit();
+  }
+
+  protected refreshActiveTab(): void {
+    const doctype = this.doctype();
+    const target = this.documentId() ?? this.documentName();
+    if (!doctype || !target) {
+      return;
+    }
+
+    const key = `${doctype}:${target}`;
+    if (this.activeTab() === 'trail') {
+      this.versionsLoadedKey.set(key);
+      this.loadVersions(String(doctype), String(target), this.documentName());
+      return;
+    }
+
+    this.commentsLoadedKey.set(key);
+    this.loadComments(String(doctype), String(target), this.documentName());
   }
 
   submitComment(): void {

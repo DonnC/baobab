@@ -31,8 +31,8 @@ export class ListViewComponent {
   private readonly refreshKey = signal(0);
   protected readonly search = signal('');
   protected readonly columnFilters = signal<Record<string, string>>({});
-  protected readonly sortKey = signal<string>('name');
-  protected readonly sortDirection = signal<SortDirection>('asc');
+  protected readonly sortKey = signal<string>('created_at');
+  protected readonly sortDirection = signal<SortDirection>('desc');
   protected readonly exportMenuOpen = signal(false);
   protected readonly columnMenuOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);

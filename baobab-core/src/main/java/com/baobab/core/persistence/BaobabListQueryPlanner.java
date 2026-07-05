@@ -85,7 +85,7 @@ public class BaobabListQueryPlanner {
             appendFilter(sql, parameters, definition, filter, tenantId);
         }
 
-        sql.append(" ORDER BY modified_at DESC LIMIT ? OFFSET ?");
+        sql.append(" ORDER BY created_at DESC LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
         return new ListQueryPlan(sql.toString(), List.copyOf(parameters));

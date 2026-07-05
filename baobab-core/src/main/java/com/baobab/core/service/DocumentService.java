@@ -843,6 +843,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
             case BaobabConstants.FIELD_NAME -> document.setName(value == null ? null : value.toString());
             case BaobabConstants.FIELD_TENANT_ID -> document.setTenantId(value == null ? null : value.toString());
             case BaobabConstants.FIELD_OWNER -> document.setOwner(value == null ? null : value.toString());
+            case BaobabConstants.FIELD_CREATED_AT -> document.setCreatedAt(convertSystemInstant(value));
+            case BaobabConstants.FIELD_MODIFIED_AT -> document.setModifiedAt(convertSystemInstant(value));
             case BaobabConstants.FIELD_CREATED_BY -> document.setCreatedBy(value == null ? null : value.toString());
             case BaobabConstants.FIELD_MODIFIED_BY -> document.setModifiedBy(value == null ? null : value.toString());
             case BaobabConstants.FIELD_DOCSTATUS -> document.setDocstatus((Integer) convertIncomingValue(value, Integer.class));
@@ -850,6 +852,19 @@ public abstract class DocumentService<T extends BaobabDocument> {
             default -> {
             }
         }
+    }
+
+    private Instant convertSystemInstant(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Instant instant) {
+            return instant;
+        }
+        if (value instanceof String textValue && !textValue.isBlank()) {
+            return Instant.parse(textValue);
+        }
+        return (Instant) convertIncomingValue(value, Instant.class);
     }
 
     @SuppressWarnings("unchecked")

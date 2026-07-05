@@ -220,6 +220,7 @@ export class ClientScriptStudioComponent {
   protected readonly saving = signal(false);
   protected readonly previewing = signal(false);
   protected readonly fieldExplorerCollapsed = signal(false);
+  protected readonly targetPanelCollapsed = signal(false);
   protected readonly hasUnsavedChanges = computed(
     () =>
       this.selectedDocumentType() !== this.savedDocumentType() ||
@@ -489,6 +490,10 @@ export class ClientScriptStudioComponent {
 
   protected toggleFieldExplorer(): void {
     this.fieldExplorerCollapsed.update(current => !current);
+  }
+
+  protected toggleTargetPanel(): void {
+    this.targetPanelCollapsed.update(current => !current);
   }
 
   protected fieldTypeTone(fieldtype: string): string {

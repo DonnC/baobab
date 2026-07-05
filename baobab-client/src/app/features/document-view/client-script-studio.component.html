@@ -1,5 +1,12 @@
 <section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
   <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-2.5">
+    <button type="button" (click)="toggleTargetPanel()"
+      class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      [class.bg-accent]="!targetPanelCollapsed()"
+      [class.text-foreground]="!targetPanelCollapsed()"
+      title="Toggle script settings">
+      <app-icon [name]="targetPanelCollapsed() ? 'panel-right' : 'panel-left'" [size]="16"></app-icon>
+    </button>
     <span class="text-sm font-semibold text-foreground">{{ selectedDocumentType() || 'Select Document' }}</span>
     @if (hasUnsavedChanges()) {
     <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
@@ -28,6 +35,7 @@
   </div>
 
   <div class="flex min-h-0 flex-1 overflow-hidden">
+    @if (!targetPanelCollapsed()) {
     <aside class="flex w-56 flex-shrink-0 flex-col border-r border-border bg-muted">
       <div class="flex items-center justify-between border-b border-border px-3 py-2.5">
         <span class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground opacity-80">Script</span>
@@ -59,6 +67,7 @@
       </div>
 
     </aside>
+    }
 
     @if (previewing() && previewRuntime(); as preview) {
     <div class="flex min-h-0 flex-1 flex-col overflow-auto bg-muted p-6">

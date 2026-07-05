@@ -46,7 +46,8 @@ class BaobabListQueryPlannerTest {
                 .contains("SELECT * FROM tabTask")
                 .contains("tenant_id = ?")
                 .contains("status = ?")
-                .contains("additional_data ->> 'description' LIKE ?");
+                .contains("additional_data ->> 'description' LIKE ?")
+                .contains("ORDER BY created_at DESC LIMIT ? OFFSET ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "Open", "%follow up%", 20, 0);
     }
 

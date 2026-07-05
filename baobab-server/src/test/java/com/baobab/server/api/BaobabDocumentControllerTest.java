@@ -77,6 +77,8 @@ class BaobabDocumentControllerTest {
                                 """.formatted(assignedUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name", matchesPattern("TSK-\\d{4}-\\d{5}")))
+                .andExpect(jsonPath("$.created_at").exists())
+                .andExpect(jsonPath("$.modified_at").exists())
                 .andExpect(jsonPath("$.subject").value("Prepare collections report"))
                 .andReturn()
                 .getResponse()
@@ -88,6 +90,8 @@ class BaobabDocumentControllerTest {
                         .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.created_at").exists())
+                .andExpect(jsonPath("$.modified_at").exists())
                 .andExpect(jsonPath("$.description").value("Use yesterday's branch figures"))
                 .andExpect(jsonPath("$.assigned_to").value(assignedUserId));
     }
@@ -101,6 +105,8 @@ class BaobabDocumentControllerTest {
                         .header("X-Baobab-Tenant", "tenant-alpha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].created_at").exists())
+                .andExpect(jsonPath("$[0].modified_at").exists())
                 .andExpect(jsonPath("$[0].subject").value("Alpha 1"));
     }
 
