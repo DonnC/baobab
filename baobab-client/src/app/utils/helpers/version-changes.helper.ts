@@ -4,6 +4,8 @@ export interface NormalizedVersionChange {
   newValue: unknown;
 }
 
+const VERSION_COLLECTION_LABEL = 'Table changed';
+
 export function normalizeVersionChangesPayload(value: unknown): NormalizedVersionChange[] {
   const parsed = typeof value === 'string' ? parseVersionString(value) : value;
 
@@ -32,6 +34,46 @@ export function normalizeVersionChangesPayload(value: unknown): NormalizedVersio
   });
 }
 
+export function formatVersionChangeValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') {
+    return 'empty';
+  }
+
+  if (Array.isArray(value)) {
+    return VERSION_COLLECTION_LABEL;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.startsWith('data:image/')) {
+      return 'Signature updated';
+    }
+
+    if (looksLikeCollectionPayload(trimmed)) {
+      return VERSION_COLLECTION_LABEL;
+    }
+
+    if (trimmed.length > 160) {
+      return `${trimmed.slice(0, 157)}...`;
+    }
+
+    return trimmed;
+  }
+
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if ('fileId' in record || 'url' in record || 'downloadUrl' in record || 'name' in record) {
+      return 'Attachment updated';
+    }
+    if ('data' in record || 'additionalData' in record) {
+      return VERSION_COLLECTION_LABEL;
+    }
+    return 'Value updated';
+  }
+
+  return String(value);
+}
+
 function parseVersionString(value: string): unknown {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -42,6 +84,18 @@ function parseVersionString(value: string): unknown {
     return JSON.parse(trimmed);
   } catch {
     return parseJavaStyleMap(trimmed);
+  }
+}
+
+function looksLikeCollectionPayload(value: string): boolean {
+  if (!value.startsWith('[')) {
+    return false;
+  }
+
+  try {
+    return Array.isArray(JSON.parse(value));
+  } catch {
+    return false;
   }
 }
 

@@ -16,7 +16,8 @@
       [mediaResolver]="mediaResolver() ?? undefined"
       [linkDataSource]="linkDataSource() ?? undefined"
       [linkRequestObserver]="linkRequestObserver() ?? undefined"
-      (formAction)="emitAction($event)">
+      (formAction)="emitAction($event)"
+      (formChange)="emitChange($event)">
     </vf-renderer>
   }
   <vf-toast-outlet></vf-toast-outlet>

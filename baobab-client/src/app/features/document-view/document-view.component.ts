@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
-import { DocumentDefinition, VfRendererButtonEvent } from 'vant-flow';
+import { DocumentDefinition, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
@@ -67,8 +67,9 @@ import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
-import { normalizeVersionChangesPayload } from '../../utils/helpers/version-changes.helper';
+import { formatVersionChangeValue, normalizeVersionChangesPayload } from '../../utils/helpers/version-changes.helper';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../utils/constants/ui-shell.const';
+import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 
 @Component({
   selector: 'app-document-view',
@@ -184,6 +185,9 @@ export class DocumentViewComponent {
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
   protected readonly formInitialData = computed(() => this.initialDraftRecord() ?? this.vm()?.record ?? null);
+  protected readonly normalizedFormInitialData = computed(() =>
+    normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+  );
   protected readonly isClientScriptDesk = computed(() => this.vm()?.doctype === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
@@ -224,6 +228,28 @@ export class DocumentViewComponent {
     return Boolean(current && !current.builderMode && current.documentName && current.doctype !== 'Version');
   });
   protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.versionChangesPayload()));
+  private readonly savedFormFingerprint = signal('');
+  private readonly currentFormFingerprint = signal('');
+  protected readonly isNewRecord = computed(() => !this.vm()?.documentName);
+  protected readonly hasUnsavedChanges = computed(() => {
+    const current = this.vm();
+    if (!current || current.builderMode) {
+      return false;
+    }
+
+    if (!current.documentName) {
+      return true;
+    }
+
+    return this.currentFormFingerprint() !== this.savedFormFingerprint();
+  });
+  protected readonly recordStateLabel = computed(() => {
+    if (this.isNewRecord()) {
+      return 'New';
+    }
+
+    return this.hasUnsavedChanges() ? 'Unsaved' : null;
+  });
 
   constructor() {
     effect(() => {
@@ -252,6 +278,11 @@ export class DocumentViewComponent {
           this.initialDraftRecord.set(null);
         }
       }
+      const fingerprint = buildDocumentRecordFingerprint(
+        normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+      );
+      this.savedFormFingerprint.set(fingerprint);
+      this.currentFormFingerprint.set(fingerprint);
       this.scriptBridge.mount(current.doctype, current.documentName, this.builderMetadata());
     });
   }
@@ -352,6 +383,9 @@ export class DocumentViewComponent {
         this.saving.set(false);
         this.attachmentDraftId.set(null);
         this.facade.primeDocument(current.doctype, saved);
+        const fingerprint = buildDocumentRecordFingerprint(saved);
+        this.savedFormFingerprint.set(fingerprint);
+        this.currentFormFingerprint.set(fingerprint);
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
         if (!current.documentName && typeof saved['name'] === 'string') {
@@ -360,6 +394,12 @@ export class DocumentViewComponent {
       },
       error: () => this.saving.set(false)
     });
+  }
+
+  protected onFormChange(event: VfRendererChangeEvent): void {
+    this.currentFormFingerprint.set(
+      buildDocumentRecordFingerprint(event.data as Record<string, unknown>)
+    );
   }
 
   protected saveAuthoring(): void {
@@ -520,25 +560,6 @@ export class DocumentViewComponent {
   }
 
   private formatDiffValue(value: unknown): string {
-    if (value === null || value === undefined || value === '') {
-      return 'empty';
-    }
-    if (typeof value === 'string') {
-      if (value.startsWith('data:image/')) {
-        return 'Signature updated';
-      }
-      if (value.length > 160) {
-        return `${value.slice(0, 157)}...`;
-      }
-      return value;
-    }
-    if (typeof value === 'object') {
-      const record = value as Record<string, unknown>;
-      if ('fileId' in record || 'url' in record || 'name' in record) {
-        return 'Attachment updated';
-      }
-      return 'Value updated';
-    }
-    return String(value);
+    return formatVersionChangeValue(value);
   }
 }

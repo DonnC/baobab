@@ -173,3 +173,7 @@ export interface BaobabErrorResponse {
 }
 
 export type BaobabDocument = Record<string, unknown>;
+
+export interface BaobabDisplayAwareDocument extends BaobabDocument {
+  __display?: Record<string, string>;
+}

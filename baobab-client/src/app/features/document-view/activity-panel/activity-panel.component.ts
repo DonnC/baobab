@@ -9,7 +9,7 @@ import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../../utils/constants/ui-shell.const';
-import { normalizeVersionChangesPayload } from '../../../utils/helpers/version-changes.helper';
+import { formatVersionChangeValue, normalizeVersionChangesPayload } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
 
 export type ActivityTab = 'trail' | 'comments';
@@ -419,8 +419,8 @@ export class ActivityPanelComponent {
   private normalizeChanges(value: unknown): VersionRecord['changes'] {
     return normalizeVersionChangesPayload(value).map(change => ({
       field: change.field,
-      from: String(change.oldValue ?? '--'),
-      to: String(change.newValue ?? '--')
+      from: formatVersionChangeValue(change.oldValue),
+      to: formatVersionChangeValue(change.newValue)
     }));
   }
 

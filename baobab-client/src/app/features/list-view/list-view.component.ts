@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, map, switchMap } from 'rxjs';
@@ -26,6 +26,7 @@ export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly facade = inject(ListViewFacade);
   private readonly overlay = inject(OverlayManagerService);
+  private readonly host = inject(ElementRef<HTMLElement>);
   private readonly page = signal(0);
   private readonly refreshKey = signal(0);
   protected readonly search = signal('');
@@ -143,10 +144,12 @@ export class ListViewComponent {
   protected cellDisplay = buildCellDisplay;
   protected isStatusColumn = (key: string): boolean => key === 'docstatus' || key === 'status';
   protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' | 'danger' =>
-    /done|complete|approved|success|active|yes|true/i.test(value)
+    /done|complete|approved|success|active|yes|true|closed|resolved/i.test(value)
       ? 'success'
-      : /pending|draft|review|progress|hold|waiting/i.test(value)
+      : /todo|new|pending|draft|review|progress|hold|waiting|planning|queued/i.test(value)
         ? 'warning'
+        : /open/i.test(value)
+          ? 'neutral'
         : /fail|failed|error|reject|rejected|cancel|false|no/i.test(value)
           ? 'danger'
           : 'neutral';
@@ -197,6 +200,28 @@ export class ListViewComponent {
   protected toggleColumnMenu(): void {
     this.columnMenuOpen.update(current => !current);
     this.exportMenuOpen.set(false);
+  }
+
+  @HostListener('document:mousedown', ['$event'])
+  protected onDocumentMouseDown(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Node)) {
+      return;
+    }
+
+    if (!this.host.nativeElement.contains(target)) {
+      this.exportMenuOpen.set(false);
+      this.columnMenuOpen.set(false);
+      return;
+    }
+
+    const element = target instanceof Element ? target : target.parentElement;
+    if (element?.closest('[data-list-popover-trigger], [data-list-popover-panel]')) {
+      return;
+    }
+
+    this.exportMenuOpen.set(false);
+    this.columnMenuOpen.set(false);
   }
 
   protected updateColumnFilter(key: string, value: string): void {

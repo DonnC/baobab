@@ -14,6 +14,11 @@
         <span class="truncate text-xs font-semibold text-foreground">{{ viewModel.documentName ?? ('New ' + viewModel.resourceLabel) }}</span>
       </nav>
 
+      @if (recordStateLabel(); as recordState) {
+      <span class="inline-flex min-h-8 items-center rounded-md border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+        {{ recordState }}
+      </span>
+      }
       <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
 
       <div class="flex items-center gap-2">
@@ -199,10 +204,11 @@
           </div>
           }
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
-            [showScriptEditor]="false" [readonly]="readonly()" [initialData]="formInitialData()"
+            [showScriptEditor]="false" [readonly]="readonly()" [initialData]="normalizedFormInitialData()"
             [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
-            [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver" (formAction)="onFormAction($event)">
+            [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver"
+            (formAction)="onFormAction($event)" (formChange)="onFormChange($event)">
           </app-vant-wrapper>
         </div>
       </section>

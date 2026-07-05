@@ -8,6 +8,7 @@ import {
   VfMediaResolver,
   VfRenderer,
   VfRendererButtonEvent,
+  VfRendererChangeEvent,
   VfToastOutlet
 } from 'vant-flow';
 
@@ -32,6 +33,7 @@ export class VantWrapperComponent {
   readonly linkRequestObserver = input<VfLinkRequestObserver | null>(null);
 
   readonly formAction = output<VfRendererButtonEvent>();
+  readonly formChange = output<VfRendererChangeEvent>();
   readonly schemaChange = output<DocumentDefinition>();
   protected readonly effectiveDocument = computed(() => {
     const schema = this.document();
@@ -52,6 +54,10 @@ export class VantWrapperComponent {
 
   protected emitAction(event: VfRendererButtonEvent): void {
     this.formAction.emit(event);
+  }
+
+  protected emitChange(event: VfRendererChangeEvent): void {
+    this.formChange.emit(event);
   }
 
   protected emitSchema(document: DocumentDefinition): void {

@@ -1,6 +1,6 @@
 import { formatDate } from '@angular/common';
 
-import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { BaobabDisplayAwareDocument, BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
 import { SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
 
 export interface ListViewColumn {
@@ -52,6 +52,16 @@ export const buildCellDisplay = (
   key: string,
   fieldtype?: string | null
 ): ListCellDisplay => {
+  const displayOverrides = (row as BaobabDisplayAwareDocument).__display ?? {};
+  const displayValue = displayOverrides[key];
+  if (typeof displayValue === 'string' && displayValue.trim().length > 0) {
+    return {
+      text: displayValue,
+      icon: null,
+      tone: 'default'
+    };
+  }
+
   const value = row[key];
   if (value === null || value === undefined || value === '') {
     return {

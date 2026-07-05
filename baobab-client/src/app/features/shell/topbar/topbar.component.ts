@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { RealtimeMessage, RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
@@ -16,6 +16,7 @@ type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
 })
 export class TopbarComponent {
   private readonly router = inject(Router);
+  private readonly host = inject(ElementRef<HTMLElement>);
 
   readonly context = input.required<RequestContext>();
   readonly catalog = input<WorkspaceCatalog | null>(null);
@@ -134,5 +135,25 @@ export class TopbarComponent {
     if (event.key === 'Escape' && this.searchOpen()) {
       this.closeSearch();
     }
+  }
+
+  @HostListener('document:mousedown', ['$event'])
+  protected onDocumentMouseDown(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Node)) {
+      return;
+    }
+
+    if (!this.host.nativeElement.contains(target)) {
+      this.trayOpen.set(false);
+      return;
+    }
+
+    const element = target instanceof Element ? target : target.parentElement;
+    if (element?.closest('[data-notification-trigger], [data-notification-panel]')) {
+      return;
+    }
+
+    this.trayOpen.set(false);
   }
 }

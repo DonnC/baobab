@@ -351,6 +351,53 @@ class BaobabDocumentControllerTest {
     }
 
     @Test
+    void shouldSurfaceChildTableValidationMessageWhenSubTaskDueDateExceedsParentTask() throws Exception {
+        String responseBody = mockMvc.perform(post("/api/document/Task")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "subject": "Hydrate sub tasks",
+                                  "status": "Open",
+                                  "priority": "High",
+                                  "due_date": "2026-06-16",
+                                  "sub_task_items": []
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String taskName = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
+
+        mockMvc.perform(put("/api/document/Task/{name}", taskName)
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", "alice")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "subject": "Hydrate sub tasks",
+                                  "status": "Open",
+                                  "priority": "High",
+                                  "due_date": "2026-06-16",
+                                  "sub_task_items": [
+                                    {
+                                      "title": "Review loan checklist",
+                                      "status": "Todo",
+                                      "due_date": "2026-07-04",
+                                      "notes": "Needs branch confirmation"
+                                    }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Sub task due date cannot be after the parent task due date."))
+                .andExpect(jsonPath("$.code").value("ERR-VAL-001"));
+    }
+
+    @Test
     void shouldNormalizeSignatureAndAttachPayloadsBeforePersistingProject() throws Exception {
         MockMultipartFile attachment = new MockMultipartFile(
                 "file",

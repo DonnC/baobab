@@ -1,6 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.exception.BaobabException;
+import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.exception.BaobabValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,15 @@ public class BaobabApiExceptionHandler {
 
     @ExceptionHandler(BaobabException.class)
     public ResponseEntity<BaobabErrorResponse> handleBaobabException(BaobabException exception, WebRequest request) {
+        if (exception instanceof BaobabHookInvocationException
+                && exception.getCause() instanceof BaobabValidationException validationException) {
+            return buildResponse(
+                    HttpStatus.valueOf(validationException.getStatusCode()),
+                    validationException.getStatusReason(),
+                    validationException.getMessage(),
+                    request,
+                    validationException.getErrorCode());
+        }
         return buildResponse(
                 HttpStatus.valueOf(exception.getStatusCode()),
                 exception.getStatusReason(),

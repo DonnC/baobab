@@ -12,12 +12,13 @@
           <button
             type="button"
             (click)="toggleColumnMenu()"
+            data-list-popover-trigger="columns"
             class="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent">
             <app-icon name="columns" [size]="14"></app-icon>
             Columns
           </button>
           @if (columnMenuOpen()) {
-          <div class="absolute right-0 top-10 z-20 w-64 rounded-lg border border-border bg-card p-3 shadow-lg">
+          <div data-list-popover-panel="columns" class="absolute right-0 top-10 z-20 w-64 rounded-lg border border-border bg-card p-3 shadow-lg">
             <div class="mb-3 flex items-center justify-between">
               <p class="text-xs font-semibold text-foreground">Visible Columns</p>
               <button type="button" (click)="resetColumns()" class="text-[11px] font-medium text-muted-foreground hover:text-foreground">
@@ -40,12 +41,13 @@
           <button
             type="button"
             (click)="toggleExportMenu()"
+            data-list-popover-trigger="export"
             class="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent">
             <app-icon name="download" [size]="14"></app-icon>
             Export
           </button>
           @if (exportMenuOpen()) {
-          <div class="absolute right-0 top-10 z-20 w-72 rounded-lg border border-border bg-card p-3 shadow-lg">
+          <div data-list-popover-panel="export" class="absolute right-0 top-10 z-20 w-72 rounded-lg border border-border bg-card p-3 shadow-lg">
             <p class="mb-3 text-xs font-semibold text-foreground">Export Loaded Rows</p>
             <p class="mb-3 text-[11px] text-muted-foreground">Exports filtered, loaded rows as CSV. Maximum 200 rows per export.</p>
             <div class="max-h-56 space-y-2 overflow-y-auto rounded-md border border-border p-2">

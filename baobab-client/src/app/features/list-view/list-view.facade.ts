@@ -34,23 +34,21 @@ export class ListViewFacade {
         catchError(() => of([]))
       )
     }).pipe(
-      switchMap(({ schema, authoring, rows }) =>
-        this.hydrateRows(doctype, rows).pipe(
-          map(hydratedRows => {
-            const mergedSchema = this.mergeSchemaWithAuthoring(schema, authoring);
-            return {
-              doctype,
-              schema: mergedSchema,
-              columns: buildListColumns(mergedSchema),
-              rows: hydratedRows,
-              page,
-              pageSize,
-              hasNextPage: rows.length === pageSize,
-              hasPreviousPage: page > 0
-            };
-          })
-        )
-      )
+      switchMap(({ schema, authoring, rows }) => {
+        const mergedSchema = this.mergeSchemaWithAuthoring(schema, authoring);
+        return this.hydrateRows(doctype, mergedSchema, rows).pipe(
+          map(hydratedRows => ({
+            doctype,
+            schema: mergedSchema,
+            columns: buildListColumns(mergedSchema),
+            rows: hydratedRows,
+            page,
+            pageSize,
+            hasNextPage: rows.length === pageSize,
+            hasPreviousPage: page > 0
+          }))
+        );
+      })
     );
   }
 
@@ -84,8 +82,32 @@ export class ListViewFacade {
     };
   }
 
-  private hydrateRows(doctype: string, rows: BaobabDocument[]): Observable<BaobabDocument[]> {
-    if (doctype !== 'File' || rows.length === 0) {
+  private hydrateRows(
+    doctype: string,
+    schema: BaobabResourceDefinition,
+    rows: BaobabDocument[]
+  ): Observable<BaobabDocument[]> {
+    if (rows.length === 0) {
+      return of(rows);
+    }
+
+    return combineLatest([
+      this.hydrateFileRows(doctype, rows),
+      this.hydrateLinkedDisplayRows(schema, rows)
+    ]).pipe(
+      map(([fileRows, displayRows]) =>
+        fileRows.map((row, index) => {
+          const display = (displayRows[index]['__display'] as Record<string, string> | undefined) ?? {};
+          return Object.keys(display).length > 0
+            ? { ...row, __display: display }
+            : row;
+        })
+      )
+    );
+  }
+
+  private hydrateFileRows(doctype: string, rows: BaobabDocument[]): Observable<BaobabDocument[]> {
+    if (doctype !== 'File') {
       return of(rows);
     }
 
@@ -109,5 +131,102 @@ export class ListViewFacade {
         );
       })
     );
+  }
+
+  private hydrateLinkedDisplayRows(
+    schema: BaobabResourceDefinition,
+    rows: BaobabDocument[]
+  ): Observable<BaobabDocument[]> {
+    const linkFields = schema.fields.filter(field =>
+      field.fieldtype?.trim().toLowerCase() === 'link' && !!field.options
+    );
+    if (linkFields.length === 0) {
+      return of(rows);
+    }
+
+    const lookups = linkFields.flatMap(field => {
+      const targetDoctype = field.options?.trim();
+      if (!targetDoctype) {
+        return [];
+      }
+
+      const uniqueNames = [...new Set(
+        rows
+          .map(row => row[field.fieldname])
+          .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      )];
+
+      return uniqueNames.map(name => ({ fieldname: field.fieldname, targetDoctype, name }));
+    });
+
+    if (lookups.length === 0) {
+      return of(rows);
+    }
+
+    return forkJoin(
+      lookups.map(lookup =>
+        combineLatest([
+          this.cache.getSchema(lookup.targetDoctype),
+          this.http.getDocument(lookup.targetDoctype, lookup.name).pipe(catchError(() => of(null)))
+        ]).pipe(
+          map(([targetSchema, targetDocument]) => ({
+            ...lookup,
+            display: this.resolveLinkedDisplayValue(targetSchema, targetDocument, lookup.name)
+          }))
+        )
+      )
+    ).pipe(
+      map(resolved => {
+        const displayMap = new Map(
+          resolved.map(entry => [`${entry.fieldname}:${entry.name}`, entry.display] as const)
+        );
+        return rows.map(row => {
+          const displayEntries = Object.fromEntries(
+            linkFields.flatMap(field => {
+              const raw = row[field.fieldname];
+              if (typeof raw !== 'string' || !raw.trim()) {
+                return [];
+              }
+              const display = displayMap.get(`${field.fieldname}:${raw}`);
+              return display ? [[field.fieldname, display]] : [];
+            })
+          );
+
+          return Object.keys(displayEntries).length > 0
+            ? { ...row, __display: displayEntries }
+            : row;
+        });
+      }),
+      catchError(() => of(rows))
+    );
+  }
+
+  private resolveLinkedDisplayValue(
+    schema: BaobabResourceDefinition,
+    document: BaobabDocument | null,
+    fallbackName: string
+  ): string {
+    if (!document) {
+      return fallbackName;
+    }
+
+    const autoname = schema.autoname?.trim() ?? '';
+    if (autoname.startsWith('field:')) {
+      const fieldname = autoname.slice('field:'.length).trim();
+      const value = document[fieldname];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        return value;
+      }
+    }
+
+    const humanFields = ['title', 'subject', 'display_name', 'project_name', 'name'];
+    for (const fieldname of humanFields) {
+      const value = document[fieldname];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        return value;
+      }
+    }
+
+    return fallbackName;
   }
 }
