@@ -21,6 +21,10 @@ export const CLIENT_SCRIPT_API_SNIPPETS: ClientScriptApiSnippet[] = [
     snippet: "frm.set_filter('project', { status: 'Active' });\nfrm.refresh_link('project');"
   },
   {
+    label: 'Readonly After Save',
+    snippet: "frm.on('refresh', (_value, frm) => {\n  if (!frm.is_new()) {\n    frm.set_readonly(true);\n  }\n});"
+  },
+  {
     label: 'Message',
     snippet: "frm.msgprint('Client script is running.');"
   }

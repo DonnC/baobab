@@ -124,6 +124,7 @@ const FRM_METHOD_COMPLETIONS = [
   { label: 'set_df_property', insertText: "set_df_property('${1:fieldname}', '${2:read_only}', ${3:true})", documentation: 'Change runtime field properties.' },
   { label: 'set_filter', insertText: "set_filter('${1:fieldname}', { ${2:key}: ${3:value} })", documentation: 'Replace a Link field filter set.' },
   { label: 'refresh_link', insertText: "refresh_link('${1:fieldname}')", documentation: 'Force a Link field to reload.' },
+  { label: 'is_new', insertText: 'is_new()', documentation: 'Check whether the form is a brand new unsaved record.' },
   { label: 'set_section_property', insertText: "set_section_property('${1:sectionId}', '${2:hidden}', ${3:true})", documentation: 'Change section runtime properties.' },
   { label: 'set_intro', insertText: "set_intro('${1:message}', '${2:blue}')", documentation: 'Show a top intro banner.' },
   { label: 'msgprint', insertText: "msgprint('${1:message}', '${2:info}')", documentation: 'Show a toast message.' },
@@ -286,6 +287,7 @@ export class ClientScriptStudioComponent {
       items: [
         { label: 'frm.set_value', code: "frm.set_value('fieldname', 'value');" },
         { label: 'frm.get_value', code: "const val = frm.get_value('fieldname');" },
+        { label: 'frm.is_new', code: "if (frm.is_new()) {\n  frm.set_intro('Creating a new record', 'blue');\n}" },
         { label: 'frm.has_field', code: "if (frm.has_field('comment')) {\n  frm.set_df_property('comment', 'reqd', 1);\n}" },
         { label: 'frm.set_readonly', code: 'frm.set_readonly(true);' },
         { label: 'frm.set_df_property', code: "frm.set_df_property('fieldname', 'read_only', 1);" },
@@ -578,6 +580,7 @@ export class ClientScriptStudioComponent {
         set_value(fieldname: string, value: unknown): void;
         set_value(values: Record<string, unknown>): void;
         get_value(fieldname: string): unknown;
+        is_new(): boolean;
         has_field(fieldname: string, childFieldName?: string): boolean;
         has_field(fields: Array<string | VfFieldQuery>, options?: { mode?: 'all' | 'any' }): boolean;
         set_df_property(fieldname: string, property: string, value: unknown): void;

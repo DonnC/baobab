@@ -90,6 +90,14 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 </span>
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="is_child_doctype">
               </label>
+
+              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+                <span>
+                  <span class="block text-xs font-semibold text-foreground">Readonly After Save</span>
+                  <span class="mt-0.5 block text-[11px] text-muted-foreground">Open saved records in readonly mode by default.</span>
+                </span>
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="readonly_after_save">
+              </label>
             </div>
 
             <div class="flex items-center justify-end gap-3 pt-1">
@@ -133,7 +141,8 @@ export class NewDocumentComponent {
     module: ['', Validators.required],
     autoname: [''],
     track_changes: [true],
-    is_child_doctype: [false]
+    is_child_doctype: [false],
+    readonly_after_save: [false]
   });
 
   constructor() {
@@ -156,8 +165,17 @@ export class NewDocumentComponent {
     const autoname = String(this.form.value.autoname ?? '').trim();
     const trackChanges = Boolean(this.form.value.track_changes);
     const isChild = Boolean(this.form.value.is_child_doctype);
+    const readonlyAfterSave = Boolean(this.form.value.readonly_after_save);
     const documentType = this.toDocumentType(resourceLabel);
-    const schema = this.buildInitialSchema(documentType, resourceLabel, moduleId, autoname, trackChanges, isChild);
+    const schema = this.buildInitialSchema(
+      documentType,
+      resourceLabel,
+      moduleId,
+      autoname,
+      trackChanges,
+      isChild,
+      readonlyAfterSave
+    );
     const request: BaobabDocTypeAuthoringRequest = {
       vant_schema: schema,
       extracted_schema: extractBaobabContract(schema),
@@ -206,7 +224,8 @@ export class NewDocumentComponent {
     moduleId: string,
     autoname: string,
     trackChanges: boolean,
-    isChild: boolean
+    isChild: boolean,
+    readonlyAfterSave: boolean
   ): DocumentDefinition {
     const schema = {
       name: documentType,
@@ -215,11 +234,14 @@ export class NewDocumentComponent {
       is_child_doctype: isChild,
       autoname: autoname || null,
       track_changes: trackChanges,
+      readonly_after_save: readonlyAfterSave,
       metadata: {
         resource_type: 'document',
         tenant_scoped: true,
         autoname: autoname || null,
-        track_changes: trackChanges
+        track_changes: trackChanges,
+        is_child_doctype: isChild,
+        readonly_after_save: readonlyAfterSave
       },
       sections: [
         {

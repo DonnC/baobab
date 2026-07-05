@@ -191,7 +191,17 @@ export class DocumentViewComponent {
   protected readonly isClientScriptDesk = computed(() => this.vm()?.doctype === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
-    return !current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED;
+    if (!current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
+      return true;
+    }
+
+    if (current?.builderMode || !current?.documentName) {
+      return false;
+    }
+
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
   });
   protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
     const schema = this.activeSchema();
@@ -219,6 +229,16 @@ export class DocumentViewComponent {
   protected readonly authoringTrackChanges = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     return Boolean(schema?.['track_changes']);
+  });
+  protected readonly authoringReadonlyAfterSave = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
+  });
+  protected readonly authoringIsChildDoctype = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['is_child_doctype'] ?? metadata?.['is_child_doctype']);
   });
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
@@ -363,6 +383,27 @@ export class DocumentViewComponent {
       return;
     }
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_changes: value }));
+  }
+
+  protected updateReadonlyAfterSave(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { readonly_after_save: value }));
+  }
+
+  protected updateChildDoctype(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+
+    if (!value && this.authoringIsChildDoctype()) {
+      return;
+    }
+
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { is_child_doctype: value }));
   }
 
   protected onFormAction(event: VfRendererButtonEvent): void {

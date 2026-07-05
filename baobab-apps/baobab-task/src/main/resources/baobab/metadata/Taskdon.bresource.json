@@ -1,0 +1,31 @@
+{
+  "resource_name" : "Taskdon",
+  "resource_label" : "TaskDon",
+  "module" : "task",
+  "table_name" : "tabTaskdon",
+  "tenant_scoped" : true,
+  "autoname" : "field:user_name",
+  "track_changes" : true,
+  "virtual_document" : false,
+  "fields" : [ {
+    "field_id" : "id_1_bv65f",
+    "fieldname" : "user_name",
+    "label" : "User Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "id_2_lnroh",
+    "fieldname" : "details",
+    "label" : "Details",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true
+}

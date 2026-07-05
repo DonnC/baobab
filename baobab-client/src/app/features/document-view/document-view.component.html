@@ -103,6 +103,11 @@
             (ngModelChange)="updateTrackChanges($event)">
           <span class="text-xs text-muted-foreground">Track changes for this Document</span>
         </label>
+        <label class="flex cursor-pointer items-center gap-2">
+          <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" [ngModel]="authoringReadonlyAfterSave()"
+            (ngModelChange)="updateReadonlyAfterSave($event)">
+          <span class="text-xs text-muted-foreground">Readonly after save</span>
+        </label>
         <div class="ml-auto text-[11px] font-mono text-muted-foreground">builder.json</div>
       </section>
       <section class="mb-6 rounded-lg border border-border bg-card p-4">
@@ -112,6 +117,22 @@
             <input class="w-full rounded border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
               [ngModel]="authoringAutoname()" (ngModelChange)="updateAutoname($event)" placeholder="field:project_name">
           </div>
+          <label class="flex items-start justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
+            <span>
+              <span class="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Child Document</span>
+              <span class="mt-1 block text-xs text-muted-foreground">
+                {{ authoringIsChildDoctype()
+                  ? 'This Document is locked as a child document once enabled.'
+                  : 'Enable only for rows used by ChildTable fields.' }}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+              [ngModel]="authoringIsChildDoctype()"
+              [disabled]="authoringIsChildDoctype()"
+              (ngModelChange)="updateChildDoctype($event)">
+          </label>
         </div>
       </section>
       }
