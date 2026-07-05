@@ -67,9 +67,15 @@ import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
-import { formatVersionChangeValue, normalizeVersionChangesPayload } from '../../utils/helpers/version-changes.helper';
+import {
+  buildCodeDiff,
+  CodeDiffLine,
+  formatVersionChangeValue,
+  normalizeVersionChangesPayload
+} from '../../utils/helpers/version-changes.helper';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../utils/constants/ui-shell.const';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
+import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 
 @Component({
   selector: 'app-document-view',
@@ -589,6 +595,19 @@ export class DocumentViewComponent {
   protected splitDiff(value: unknown): string[] {
     const text = this.formatDiffValue(value);
     return text.split(/\r?\n/);
+  }
+
+  protected isClientScriptCodeChange(change: { field: string }): boolean {
+    return this.versionMetaValueRaw('ref_doctype') === CLIENT_SCRIPT_DOCTYPE
+      && change.field === CLIENT_SCRIPT_SCRIPT_FIELD;
+  }
+
+  protected codeDiffLines(change: { oldValue: unknown; newValue: unknown }): CodeDiffLine[] {
+    return buildCodeDiff(change.oldValue, change.newValue);
+  }
+
+  protected codeDiffPrefix(line: CodeDiffLine): string {
+    return line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ';
   }
 
   private normalizeVersionChanges(value: unknown): Array<{ field: string; oldValue: unknown; newValue: unknown }> {

@@ -8,8 +8,14 @@ import { BaobabHttpService } from '../../../data-access/api/baobab-http.service'
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
+import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../../utils/constants/document-fields.const';
 import { SYSTEM_DATE_TIME_FORMAT } from '../../../utils/constants/ui-shell.const';
-import { formatVersionChangeValue, normalizeVersionChangesPayload } from '../../../utils/helpers/version-changes.helper';
+import {
+  buildCodeDiff,
+  CodeDiffLine,
+  formatVersionChangeValue,
+  normalizeVersionChangesPayload
+} from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
 
 export type ActivityTab = 'trail' | 'comments';
@@ -34,6 +40,7 @@ interface VersionRecord {
     field: string;
     from: string;
     to: string;
+    codeDiff?: CodeDiffLine[];
   }>;
 }
 
@@ -80,6 +87,30 @@ interface VersionRecord {
                   @if (item.changes?.length) {
                     <div class="mt-2 space-y-2 text-[10px] leading-relaxed">
                       @for (change of item.changes ?? []; track change.field) {
+                        @if (change.codeDiff?.length) {
+                        <div class="overflow-hidden rounded-md border border-border/70 bg-[#0f172a]">
+                          <div class="flex items-center justify-between border-b border-white/10 px-2 py-1.5">
+                            <span class="font-semibold uppercase tracking-widest text-slate-300">{{ change.field }}</span>
+                            <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-slate-400">code diff</span>
+                          </div>
+                          <div class="max-h-72 overflow-auto py-1 font-mono text-[10px] leading-4">
+                            @for (line of change.codeDiff; track $index) {
+                            <div class="grid grid-cols-[2.25rem_1rem_minmax(0,1fr)] px-2"
+                              [class.bg-emerald-950]="line.type === 'added'"
+                              [class.text-emerald-200]="line.type === 'added'"
+                              [class.bg-rose-950]="line.type === 'removed'"
+                              [class.text-rose-200]="line.type === 'removed'"
+                              [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
+                              [class.text-slate-400]="line.type === 'unchanged' && line.lineNumber === null"
+                              [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
+                              <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
+                              <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
+                              <code class="whitespace-pre-wrap break-words">{{ line.content || ' ' }}</code>
+                            </div>
+                            }
+                          </div>
+                        </div>
+                        } @else {
                         <div class="rounded-md border border-border/70 bg-muted/40 p-2">
                           <p class="mb-1 font-semibold uppercase text-muted-foreground">{{ change.field }}</p>
                           <div class="space-y-1 font-mono">
@@ -87,6 +118,7 @@ interface VersionRecord {
                             <div class="text-emerald-700">+ {{ change.to }}</div>
                           </div>
                         </div>
+                        }
                       }
                     </div>
                   }
@@ -377,7 +409,7 @@ export class ActivityPanelComponent {
               id: String(record['id'] ?? record['name']),
               changedBy: String(record['changed_by'] ?? 'Unknown'),
               createdAt: this.toDisplayDate(record['created_at']),
-              changes: this.normalizeChanges(record['changes'])
+              changes: this.normalizeChanges(String(record['ref_doctype'] ?? doctype), record['changes'])
             }))
           );
         }
@@ -416,11 +448,18 @@ export class ActivityPanelComponent {
     return doctypeMatches && referenceMatches;
   }
 
-  private normalizeChanges(value: unknown): VersionRecord['changes'] {
+  protected codeDiffPrefix(line: CodeDiffLine): string {
+    return line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ';
+  }
+
+  private normalizeChanges(doctype: string, value: unknown): VersionRecord['changes'] {
     return normalizeVersionChangesPayload(value).map(change => ({
       field: change.field,
       from: formatVersionChangeValue(change.oldValue),
-      to: formatVersionChangeValue(change.newValue)
+      to: formatVersionChangeValue(change.newValue),
+      codeDiff: doctype === CLIENT_SCRIPT_DOCTYPE && change.field === CLIENT_SCRIPT_SCRIPT_FIELD
+        ? buildCodeDiff(change.oldValue, change.newValue)
+        : undefined
     }));
   }
 

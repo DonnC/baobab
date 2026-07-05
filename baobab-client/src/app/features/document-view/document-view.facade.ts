@@ -27,6 +27,11 @@ export interface ActivityItem {
     field: string;
     from: string;
     to: string;
+    codeDiff?: Array<{
+      type: 'added' | 'removed' | 'unchanged';
+      lineNumber: number | null;
+      content: string;
+    }>;
   }>;
 }
 

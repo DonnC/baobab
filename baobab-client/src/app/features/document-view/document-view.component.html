@@ -146,6 +146,32 @@
             <span class="text-rose-700">Previous</span>
           </div>
           @for (change of versionChanges(); track change.field) {
+          @if (isClientScriptCodeChange(change)) {
+          <div class="border-b border-border last:border-b-0">
+            <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-4 py-2">
+              <div class="flex items-center gap-2">
+                <app-icon name="code" [size]="14" class="text-brand"></app-icon>
+                <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
+              </div>
+              <span class="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">code diff</span>
+            </div>
+            <div class="max-h-[34rem] overflow-auto bg-[#0f172a] py-2 font-mono text-[11px] leading-5">
+              @for (line of codeDiffLines(change); track $index) {
+              <div class="grid grid-cols-[3rem_1.5rem_minmax(0,1fr)] px-3"
+                [class.bg-emerald-50]="line.type === 'added'"
+                [class.text-emerald-800]="line.type === 'added'"
+                [class.bg-rose-50]="line.type === 'removed'"
+                [class.text-rose-800]="line.type === 'removed'"
+                [class.bg-muted]="line.type === 'unchanged' && line.lineNumber === null"
+                [class.text-muted-foreground]="line.type === 'unchanged'">
+                <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
+                <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
+                <code class="whitespace-pre-wrap break-words">{{ line.content || ' ' }}</code>
+              </div>
+              }
+            </div>
+          </div>
+          } @else {
           <div class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border last:border-b-0">
             <div class="px-4 py-3">
               <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
@@ -161,6 +187,7 @@
               }
             </div>
           </div>
+          }
           }
         </section>
         } @else {

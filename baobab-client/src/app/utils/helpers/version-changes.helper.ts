@@ -4,6 +4,14 @@ export interface NormalizedVersionChange {
   newValue: unknown;
 }
 
+export type CodeDiffLineType = 'added' | 'removed' | 'unchanged';
+
+export interface CodeDiffLine {
+  type: CodeDiffLineType;
+  lineNumber: number | null;
+  content: string;
+}
+
 const VERSION_COLLECTION_LABEL = 'Table changed';
 
 export function normalizeVersionChangesPayload(value: unknown): NormalizedVersionChange[] {
@@ -74,6 +82,49 @@ export function formatVersionChangeValue(value: unknown): string {
   return String(value);
 }
 
+export function buildCodeDiff(oldValue: unknown, newValue: unknown): CodeDiffLine[] {
+  const oldLines = toCodeLines(oldValue);
+  const newLines = toCodeLines(newValue);
+  const table = buildLcsTable(oldLines, newLines);
+  const lines: CodeDiffLine[] = [];
+  let oldIndex = 0;
+  let newIndex = 0;
+
+  while (oldIndex < oldLines.length || newIndex < newLines.length) {
+    if (oldIndex < oldLines.length && newIndex < newLines.length && oldLines[oldIndex] === newLines[newIndex]) {
+      lines.push({
+        type: 'unchanged',
+        lineNumber: newIndex + 1,
+        content: oldLines[oldIndex]
+      });
+      oldIndex += 1;
+      newIndex += 1;
+      continue;
+    }
+
+    if (newIndex < newLines.length && (oldIndex === oldLines.length || table[oldIndex][newIndex + 1] >= table[oldIndex + 1][newIndex])) {
+      lines.push({
+        type: 'added',
+        lineNumber: newIndex + 1,
+        content: newLines[newIndex]
+      });
+      newIndex += 1;
+      continue;
+    }
+
+    if (oldIndex < oldLines.length) {
+      lines.push({
+        type: 'removed',
+        lineNumber: oldIndex + 1,
+        content: oldLines[oldIndex]
+      });
+      oldIndex += 1;
+    }
+  }
+
+  return compactUnchangedLines(lines);
+}
+
 function parseVersionString(value: string): unknown {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -85,6 +136,65 @@ function parseVersionString(value: string): unknown {
   } catch {
     return parseJavaStyleMap(trimmed);
   }
+}
+
+function toCodeLines(value: unknown): string[] {
+  if (value === null || value === undefined) {
+    return [];
+  }
+
+  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+}
+
+function buildLcsTable(oldLines: string[], newLines: string[]): number[][] {
+  const table = Array.from({ length: oldLines.length + 1 }, () => Array(newLines.length + 1).fill(0));
+
+  for (let oldIndex = oldLines.length - 1; oldIndex >= 0; oldIndex -= 1) {
+    for (let newIndex = newLines.length - 1; newIndex >= 0; newIndex -= 1) {
+      table[oldIndex][newIndex] = oldLines[oldIndex] === newLines[newIndex]
+        ? table[oldIndex + 1][newIndex + 1] + 1
+        : Math.max(table[oldIndex + 1][newIndex], table[oldIndex][newIndex + 1]);
+    }
+  }
+
+  return table;
+}
+
+function compactUnchangedLines(lines: CodeDiffLine[]): CodeDiffLine[] {
+  const changeIndexes = lines
+    .map((line, index) => line.type === 'unchanged' ? -1 : index)
+    .filter(index => index >= 0);
+
+  if (changeIndexes.length === 0 || lines.length <= 12) {
+    return lines;
+  }
+
+  const visibleIndexes = new Set<number>();
+  for (const index of changeIndexes) {
+    for (let offset = -2; offset <= 2; offset += 1) {
+      const candidate = index + offset;
+      if (candidate >= 0 && candidate < lines.length) {
+        visibleIndexes.add(candidate);
+      }
+    }
+  }
+
+  const result: CodeDiffLine[] = [];
+  let previousVisible = -1;
+  for (const index of [...visibleIndexes].sort((left, right) => left - right)) {
+    if (previousVisible >= 0 && index > previousVisible + 1) {
+      result.push({
+        type: 'unchanged',
+        lineNumber: null,
+        content: `... ${index - previousVisible - 1} unchanged line${index - previousVisible - 1 === 1 ? '' : 's'} ...`
+      });
+    }
+    result.push(lines[index]);
+    previousVisible = index;
+  }
+
+  return result;
 }
 
 function looksLikeCollectionPayload(value: string): boolean {
