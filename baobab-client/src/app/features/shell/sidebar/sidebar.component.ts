@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
@@ -33,6 +33,10 @@ export class SidebarComponent {
     { label: 'Version', doctype: 'Version', icon: 'arrow-up-down' },
     { label: 'Background Job', doctype: 'BackgroundJob', icon: 'timer' }
   ] as const;
+  protected readonly visibleCoreLinks = computed(() => {
+    const visibleDocuments = new Set(this.status()?.loaded_doctypes ?? []);
+    return this.coreLinks.filter(link => visibleDocuments.has(link.doctype));
+  });
 
   protected onToggle(): void {
     this.toggle.emit();

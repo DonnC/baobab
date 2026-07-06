@@ -7,11 +7,16 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import java.io.Serializable;
-import java.util.List;
 
 @Component
 @Slf4j
 public class BaobabPermissionEvaluator implements PermissionEvaluator {
+
+    private final BaobabSecurityService securityService;
+
+    public BaobabPermissionEvaluator(BaobabSecurityService securityService) {
+        this.securityService = securityService;
+    }
 
     @Override
     public boolean hasPermission(Authentication authentication, Object targetDomainObject, Object permission) {
@@ -30,24 +35,17 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
     }
 
     private boolean evaluatePermission(String docType, String action) {
-        BaobabLocal.Context ctx = BaobabLocal.get();
-        List<String> roles = ctx.getRoles();
-
-        if (roles == null || roles.isEmpty()) {
-            log.warn("Access Denied: User {} has no roles", ctx.getUserEmail());
-            return false;
-        }
-
-        // 'System Manager' has universal access
-        if (roles.contains("System Manager")) {
+        TenantExecution execution = TenantContext.current().orElse(null);
+        if (execution != null && execution.systemMode()) {
             return true;
         }
 
-        // TODO: Query BaobabDB or Cache for RolePermission evaluation
-        // Role Permission records define if a Role has READ/WRITE/CREATE/DELETE to a
-        // specific DocType.
-        // For now, we deny by default if not System Manager.
-        log.warn("Access Denied: Role permissions not mapped yet for DocType={}, Action={}, User={}", docType, action,
+        BaobabLocal.Context ctx = BaobabLocal.get();
+        if (securityService.hasDocumentPermission(docType, action)) {
+            return true;
+        }
+
+        log.warn("Access Denied: DocType={}, Action={}, User={}", docType, action,
                 ctx.getUserEmail());
         return false;
     }

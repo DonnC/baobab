@@ -54,6 +54,14 @@
                                                                            }
                                                             },
                                                             {
+                                                                "id":  "role-permission-module",
+                                                                "fieldname":  "module",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Module",
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
                                                                 "id":  "role-permission-read",
                                                                 "fieldname":  "has_read",
                                                                 "fieldtype":  "Check",
@@ -79,8 +87,15 @@
                                                                 "fieldname":  "document_type",
                                                                 "fieldtype":  "Data",
                                                                 "label":  "Document Type",
-                                                                "mandatory":  true,
                                                                 "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "role-permission-access",
+                                                                "fieldname":  "has_access",
+                                                                "fieldtype":  "Check",
+                                                                "label":  "Access",
+                                                                "default":  "0",
                                                                 "in_list_view":  true
                                                             },
                                                             {
@@ -88,6 +103,14 @@
                                                                 "fieldname":  "has_write",
                                                                 "fieldtype":  "Check",
                                                                 "label":  "Write",
+                                                                "default":  "0",
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "role-permission-design",
+                                                                "fieldname":  "can_design",
+                                                                "fieldtype":  "Check",
+                                                                "label":  "Design",
                                                                 "default":  "0",
                                                                 "in_list_view":  true
                                                             },

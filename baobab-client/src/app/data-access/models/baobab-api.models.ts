@@ -15,13 +15,50 @@ export interface BaobabAppSummary {
   installed: boolean;
 }
 
+export interface BaobabCurrentUser {
+  actor: string;
+  email: string;
+  display_name: string;
+  enabled: boolean;
+  status: string;
+  roles: string[];
+  primary_role: string | null;
+}
+
+export interface BaobabModulePermission {
+  access: boolean;
+  design: boolean;
+}
+
+export interface BaobabDocumentPermission {
+  access: boolean;
+  read: boolean;
+  create: boolean;
+  write: boolean;
+  delete: boolean;
+  design: boolean;
+}
+
+export interface BaobabSystemCapabilities {
+  authoring_mutation: boolean;
+  core_document_authoring: boolean;
+}
+
+export interface BaobabSecuritySummary {
+  current_user: BaobabCurrentUser;
+  modules: Record<string, BaobabModulePermission>;
+  documents: Record<string, BaobabDocumentPermission>;
+}
+
 export interface BaobabSystemStatus {
   project: string;
   phase: string;
   mode: string;
+  capabilities: BaobabSystemCapabilities;
   loaded_apps: string[];
   loaded_documents: string[];
   loaded_doctypes: string[];
+  security: BaobabSecuritySummary;
 }
 
 export interface BaobabFieldDefinition {
@@ -99,6 +136,7 @@ export interface BaobabDocumentRuntimeDescriptor {
   document_schema: BaobabResourceDefinition;
   client_script: BaobabClientScriptDefinition | null;
   script_editor: BaobabScriptEditorDescriptor;
+  runtime_metadata: Record<string, unknown>;
 }
 
 export interface BaobabStoredMedia {
@@ -122,6 +160,9 @@ export interface WorkspaceDocumentSummary {
   isChild?: boolean;
   canCreate?: boolean;
   canDesign?: boolean;
+  canRead?: boolean;
+  canWrite?: boolean;
+  canDelete?: boolean;
 }
 
 export interface WorkspaceAppSection {

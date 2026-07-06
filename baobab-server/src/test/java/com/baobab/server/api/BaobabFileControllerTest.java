@@ -28,6 +28,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class BaobabFileControllerTest {
 
+    private static final String TENANT = "tenant-alpha";
+    private static final String ACTOR = "developer@baobab.local";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -53,8 +56,8 @@ class BaobabFileControllerTest {
 
         String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
                         .file(attachment)
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("documentType", "Task")
                         .param("attachmentDraftId", "draft-task-001")
                         .param("isPrivate", "true"))
@@ -70,8 +73,8 @@ class BaobabFileControllerTest {
         String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
 
         String saveResponse = mockMvc.perform(post("/api/document/Task")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -96,7 +99,8 @@ class BaobabFileControllerTest {
         org.junit.jupiter.api.Assertions.assertEquals(savedDocumentId, attachedToId);
 
         mockMvc.perform(get("/api/core/files/{fileId}", fileId)
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.metadata.attached_to_id").value(savedDocumentId));
 
@@ -116,8 +120,8 @@ class BaobabFileControllerTest {
 
         String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
                         .file(attachment)
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("documentType", "Task")
                         .param("attachmentDraftId", "draft-task-public")
                         .param("isPrivate", "false"))
@@ -151,8 +155,8 @@ class BaobabFileControllerTest {
 
         String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
                         .file(attachment)
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("documentType", "File")
                         .param("folderPath", "/workspace")
                         .param("isPrivate", "true"))

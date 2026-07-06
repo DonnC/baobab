@@ -4,6 +4,8 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.dto.BaobabAppSummaryResponse;
 import com.baobab.server.api.mapper.BaobabAppSummaryMapper;
@@ -36,9 +38,13 @@ public class BaobabSystemController {
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppSummaryMapper appSummaryMapper;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
+    private final BaobabSecurityService securityService;
 
     @GetMapping("/status")
     public Map<String, Object> status() {
+        BaobabSecuritySnapshot snapshot = securityService.currentSnapshot();
+        List<String> visibleApps = securityService.visibleApps();
+        List<String> visibleDocuments = securityService.visibleDocuments();
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("project", "baobab");
         status.put("phase", "bootstrap");
@@ -48,9 +54,13 @@ public class BaobabSystemController {
                 runtimeModeGuard.mode().allowsAuthoringMutation(),
                 "core_document_authoring",
                 runtimeModeGuard.allowsCoreDocumentAuthoring()));
-        status.put("loaded_apps", appRegistry.listAll().stream().map(BaobabAppManifest::appId).sorted().toList());
-        status.put("loaded_documents", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList());
-        status.put("loaded_doctypes", resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).sorted().toList());
+        status.put("loaded_apps", visibleApps);
+        status.put("loaded_documents", visibleDocuments);
+        status.put("loaded_doctypes", visibleDocuments);
+        status.put("security", Map.of(
+                "current_user", snapshot.currentUser(),
+                "modules", snapshot.modules(),
+                "documents", snapshot.documents()));
         return status;
     }
 
@@ -59,6 +69,7 @@ public class BaobabSystemController {
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "0") int offset) {
         return appRegistry.listAll().stream()
+                .filter(app -> securityService.hasModuleAccess(app.appId()))
                 .map(appSummaryMapper::toResponse)
                 .sorted(Comparator.comparing(BaobabAppSummaryResponse::appId))
                 .skip(Math.max(0, offset))

@@ -1,9 +1,14 @@
 package com.baobab.server.config;
 
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.security.BaobabSecurityContextHolder;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,13 +22,17 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -42,24 +51,64 @@ public class BaobabSecurityConfiguration {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            FastApiAuthFilter fastApiAuthFilter,
+            AuthenticationEntryPoint authenticationEntryPoint,
+            AccessDeniedHandler accessDeniedHandler) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**", "/baobab-ws/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new FastApiAuthFilter(), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(fastApiAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
-    /**
-     * Placeholder filter for communicating with the FastAPI Org AD service.
-     */
+    @Bean
+    public AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper objectMapper) {
+        return (request, response, authException) -> writeError(
+                objectMapper,
+                request,
+                response,
+                401,
+                "Unauthorized",
+                "Authentication is required for this request.",
+                "ERR-AUTH-001");
+    }
+
+    @Bean
+    public AccessDeniedHandler accessDeniedHandler(ObjectMapper objectMapper) {
+        return (request, response, accessDeniedException) -> writeError(
+                objectMapper,
+                request,
+                response,
+                403,
+                "Forbidden",
+                accessDeniedException.getMessage() != null && !accessDeniedException.getMessage().isBlank()
+                        ? accessDeniedException.getMessage()
+                        : new BaobabPermissionDeniedException("You are not allowed to perform this action.").getMessage(),
+                "ERR-AUTH-002");
+    }
+
+    @Bean
+    public FastApiAuthFilter fastApiAuthFilter(BaobabSecurityService securityService) {
+        return new FastApiAuthFilter(securityService);
+    }
+
     public static class FastApiAuthFilter extends OncePerRequestFilter {
         private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
+        private final BaobabSecurityService securityService;
+
+        public FastApiAuthFilter(BaobabSecurityService securityService) {
+            this.securityService = securityService;
+        }
 
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -70,9 +119,6 @@ public class BaobabSecurityConfiguration {
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                 FilterChain filterChain)
                 throws ServletException, IOException {
-
-            // TODO: In Milestone B, this will call the FastAPI service to verify the token.
-            // For now, we populate a dummy context so the app remains functional.
 
             String requestedTenant = request.getHeader(BaobabConstants.HEADER_TENANT);
             if (requestedTenant == null || requestedTenant.isBlank()) {
@@ -87,11 +133,13 @@ public class BaobabSecurityConfiguration {
                     ? requestedActor
                     : BaobabConstants.DEFAULT_ACTOR;
 
-            List<String> roles = List.of("System Manager");
+            BaobabSecuritySnapshot snapshot = securityService.resolveSnapshot(effectiveTenant, effectiveActor, false);
+            List<String> roles = snapshot.roles();
+
             BaobabLocal.setContext(BaobabLocal.Context.builder()
                     .userId(1001L)
-                    .userName(effectiveActor)
-                    .userEmail(effectiveActor + "@baobab.io")
+                    .userName(snapshot.currentUser().displayName())
+                    .userEmail(snapshot.currentUser().email())
                     .branch("Head Office")
                     .manager("Senior Architect")
                     .tenantId(effectiveTenant)
@@ -103,6 +151,7 @@ public class BaobabSecurityConfiguration {
                     effectiveActor,
                     Set.copyOf(roles),
                     false));
+            BaobabSecurityContextHolder.set(snapshot);
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
                             effectiveActor,
@@ -112,10 +161,30 @@ public class BaobabSecurityConfiguration {
             try {
                 filterChain.doFilter(request, response);
             } finally {
+                BaobabSecurityContextHolder.clear();
                 TenantContext.clear();
                 BaobabLocal.clear();
                 SecurityContextHolder.clearContext();
             }
         }
+    }
+
+    private static void writeError(
+            ObjectMapper objectMapper,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            int status,
+            String error,
+            String message,
+            String code) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        objectMapper.writeValue(response.getWriter(), Map.of(
+                "timestamp", Instant.now().toString(),
+                "status", status,
+                "error", error,
+                "message", message,
+                "path", request.getRequestURI(),
+                "code", code));
     }
 }

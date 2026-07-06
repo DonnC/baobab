@@ -21,12 +21,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class BaobabRuntimeModeControllerTest {
 
+    private static final String TENANT = "tenant-alpha";
+    private static final String ACTOR = "developer@baobab.local";
+
     @Autowired
     private MockMvc mockMvc;
 
     @Test
     void shouldExposeLiveModeCapabilities() throws Exception {
-        mockMvc.perform(get("/api/system/status"))
+        mockMvc.perform(get("/api/system/status")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mode").value("live"))
                 .andExpect(jsonPath("$.capabilities.authoring_mutation").value(false));
@@ -35,8 +40,8 @@ class BaobabRuntimeModeControllerTest {
     @Test
     void shouldBlockAuthoringMutationsInLiveMode() throws Exception {
         mockMvc.perform(put("/api/core/document/Task/client-script")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {

@@ -17,6 +17,7 @@
 
     </div>
 
+    @if (viewModel.canDesignModule) {
     <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
       class="group mb-6 flex w-full items-center gap-3 rounded-lg border border-dashed border-amber-300 bg-amber-50 px-4 py-3 text-left transition-all hover:border-amber-400 hover:bg-amber-50">
       <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-amber-100">
@@ -29,6 +30,7 @@
       <span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-amber-700">DEV</span>
       <app-icon name="arrow-right" [size]="14" class="text-amber-600 opacity-60"></app-icon>
     </a>
+    }
 
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
     @for (document of viewModel.documents; track document.doctype) {

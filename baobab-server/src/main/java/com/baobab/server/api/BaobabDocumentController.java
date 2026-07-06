@@ -3,13 +3,10 @@ package com.baobab.server.api;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabNotFoundException;
-import com.baobab.core.security.TenantContext;
-import com.baobab.core.security.TenantExecution;
-import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.files.BaobabFileService;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -133,27 +130,7 @@ public class BaobabDocumentController {
     }
 
     private <T> T withTenant(String documentType, String action, Supplier<T> operation) {
-        HttpServletRequest request = currentRequest();
-        String tenantId = request != null ? request.getHeader(BaobabConstants.HEADER_TENANT) : null;
-        String actor = request != null ? request.getHeader(BaobabConstants.HEADER_ACTOR) : null;
-        TenantContext.setCurrent(new TenantExecution(
-                tenantId != null && !tenantId.isBlank() ? tenantId : BaobabConstants.DEFAULT_TENANT,
-                actor != null && !actor.isBlank() ? actor : BaobabConstants.DEFAULT_ACTOR,
-                Set.of(),
-                false));
-        try {
-            return operation.get();
-        } finally {
-            TenantContext.clear();
-        }
-    }
-
-    private HttpServletRequest currentRequest() {
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servletAttributes) {
-            return servletAttributes.getRequest();
-        }
-        return null;
+        return operation.get();
     }
 
     private List<FilterCriterion> parseFilters(String filtersJson) {

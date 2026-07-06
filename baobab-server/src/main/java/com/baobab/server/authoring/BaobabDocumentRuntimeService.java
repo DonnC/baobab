@@ -1,6 +1,7 @@
 package com.baobab.server.authoring;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.security.BaobabSecurityService;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -8,12 +9,15 @@ public class BaobabDocumentRuntimeService {
 
     private final BaobabDocumentDefinitionService documentDefinitionService;
     private final BaobabClientScriptService clientScriptService;
+    private final BaobabSecurityService securityService;
 
     public BaobabDocumentRuntimeService(
             BaobabDocumentDefinitionService documentDefinitionService,
-            BaobabClientScriptService clientScriptService) {
+            BaobabClientScriptService clientScriptService,
+            BaobabSecurityService securityService) {
         this.documentDefinitionService = documentDefinitionService;
         this.clientScriptService = clientScriptService;
+        this.securityService = securityService;
     }
 
     public BaobabDocumentRuntimeDescriptor runtimeDescriptor(String documentType) {
@@ -29,7 +33,8 @@ public class BaobabDocumentRuntimeService {
                             com.baobab.core.utils.BaobabConstants.ClientScriptEditor.LANGUAGE,
                             com.baobab.core.utils.BaobabConstants.ClientScriptEditor.RUNTIME_API,
                             true,
-                            true));
+                            true),
+                    securityService.buildRuntimeMetadata(documentType));
         } catch (IllegalArgumentException exception) {
             throw new BaobabConfigurationException(exception.getMessage());
         }

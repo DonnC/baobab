@@ -6,6 +6,8 @@ import com.baobab.core.exception.BaobabValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -54,6 +56,19 @@ public class BaobabApiExceptionHandler {
                 exception.getMessage(),
                 request,
                 "ERR-HTTP-404");
+    }
+
+    @ExceptionHandler({ AccessDeniedException.class, AuthorizationDeniedException.class })
+    public ResponseEntity<BaobabErrorResponse> handleAccessDenied(Exception exception, WebRequest request) {
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : "You are not allowed to perform this action.";
+        return buildResponse(
+                HttpStatus.FORBIDDEN,
+                HttpStatus.FORBIDDEN.getReasonPhrase(),
+                message,
+                request,
+                "ERR-AUTH-002");
     }
 
     @ExceptionHandler(Exception.class)

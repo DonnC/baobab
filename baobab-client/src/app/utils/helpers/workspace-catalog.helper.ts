@@ -1,5 +1,7 @@
 import {
   BaobabAppSummary,
+  BaobabDocumentPermission,
+  BaobabModulePermission,
   BaobabResourceDefinition,
   BaobabSystemStatus,
   WorkspaceAppSection,
@@ -68,20 +70,68 @@ const SYSTEM_DOCUMENT_NAMES = new Set([
   'WorkflowAction'
 ]);
 
-const toSystemDocumentSummary = (resourceName: string): WorkspaceDocumentSummary => ({
-  doctype: resourceName,
-  label: resourceName,
-  module: 'core',
-  description: 'Framework-managed document.',
-  icon: resolveIcon(resourceName, 'database'),
-  accent: resolveAccent(resourceName, 'slate'),
-  isSystem: true,
-  canCreate: false,
-  canDesign: EDITABLE_CORE_DOCUMENTS.has(resourceName)
+const emptyModulePermission = (): BaobabModulePermission => ({
+  access: false,
+  design: false
 });
 
-export const canManageDocument = (doctype: string, module: string): boolean =>
-  module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(doctype);
+const emptyDocumentPermission = (): BaobabDocumentPermission => ({
+  access: false,
+  read: false,
+  create: false,
+  write: false,
+  delete: false,
+  design: false
+});
+
+export const resolveModulePermission = (
+  status: BaobabSystemStatus | null | undefined,
+  moduleId: string
+): BaobabModulePermission =>
+  status?.security?.modules?.[moduleId] ?? emptyModulePermission();
+
+export const resolveDocumentPermission = (
+  status: BaobabSystemStatus | null | undefined,
+  doctype: string
+): BaobabDocumentPermission =>
+  status?.security?.documents?.[doctype] ?? emptyDocumentPermission();
+
+export const canManageDocument = (
+  doctype: string,
+  module: string,
+  status?: BaobabSystemStatus | null
+): boolean => {
+  const documentPermission = resolveDocumentPermission(status, doctype);
+  if (documentPermission.design) {
+    return true;
+  }
+
+  const modulePermission = resolveModulePermission(status, module);
+  return modulePermission.design || (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(doctype));
+};
+
+const toDocumentSummary = (
+  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module'>,
+  status: BaobabSystemStatus,
+  description: string,
+  isSystem: boolean
+): WorkspaceDocumentSummary => {
+  const permission = resolveDocumentPermission(status, schema.resource_name);
+  return {
+    doctype: schema.resource_name,
+    label: schema.resource_label,
+    module: schema.module,
+    description,
+    icon: resolveIcon(schema.resource_name, isSystem ? 'database' : 'folder'),
+    accent: resolveAccent(schema.resource_name, isSystem ? 'slate' : APP_ACCENT_BY_ID[schema.module] ?? 'slate'),
+    isSystem,
+    canCreate: permission.create,
+    canDesign: permission.design || (isSystem && EDITABLE_CORE_DOCUMENTS.has(schema.resource_name)),
+    canRead: permission.read,
+    canWrite: permission.write,
+    canDelete: permission.delete
+  };
+};
 
 export const buildWorkspaceCatalog = (
   status: BaobabSystemStatus,
@@ -98,7 +148,18 @@ export const buildWorkspaceCatalog = (
   })),
   systemDocuments: status.loaded_doctypes
     .filter(doctype => SYSTEM_DOCUMENT_NAMES.has(doctype))
-    .map(toSystemDocumentSummary)
+    .map(doctype =>
+      toDocumentSummary(
+        {
+          resource_name: doctype,
+          resource_label: doctype,
+          module: 'core'
+        },
+        status,
+        'Framework-managed document.',
+        true
+      )
+    )
     .sort(sortDocuments),
   totalDocuments: status.loaded_doctypes.length,
   totalApps: apps.length
@@ -106,19 +167,17 @@ export const buildWorkspaceCatalog = (
 
 export const buildModuleDocumentSummaries = (
   appId: string,
-  schemas: BaobabResourceDefinition[]
+  schemas: BaobabResourceDefinition[],
+  status: BaobabSystemStatus
 ): WorkspaceDocumentSummary[] =>
   schemas
     .filter(schema => schema.module === appId)
-    .map(schema => ({
-      doctype: schema.resource_name,
-      label: schema.resource_label,
-      module: schema.module,
-      description: 'Open the list view, create records, or continue form authoring.',
-      icon: resolveIcon(schema.resource_name, 'folder'),
-      accent: resolveAccent(schema.resource_name, APP_ACCENT_BY_ID[appId] ?? 'slate'),
-      isSystem: schema.module === 'core',
-      canCreate: schema.module !== 'core',
-      canDesign: canManageDocument(schema.resource_name, schema.module)
-    }))
+    .map(schema =>
+      toDocumentSummary(
+        schema,
+        status,
+        'Open the list view, create records, or continue form authoring.',
+        schema.module === 'core'
+      )
+    )
     .sort(sortDocuments);

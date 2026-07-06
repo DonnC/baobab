@@ -136,6 +136,22 @@ export class DocumentViewFacade {
     const detachedClientScript = this.resolveClientScript(
       authoring?.client_script ?? runtime?.client_script ?? null
     );
+    const runtimeMetadata = { ...(runtime?.runtime_metadata ?? {}) } as Record<string, unknown>;
+    const lifecycle = {
+      ...((runtimeMetadata['lifecycle'] as Record<string, unknown> | null) ?? {}),
+      is_new: !record?.['id'] && (!name || name === NEW_DOCUMENT_KEY),
+      readonly: false
+    };
+    const metadata = {
+      ...runtimeMetadata,
+      currentUser: runtimeMetadata['currentUser'] ?? { name: this.context.actor() },
+      tenant: runtimeMetadata['tenant'] ?? { id: this.context.tenantId() },
+      document_type: runtimeMetadata['document_type'] ?? doctype,
+      document_name: runtimeMetadata['document_name'] ?? name,
+      document_id: record?.['id'] ?? runtimeMetadata['document_id'] ?? null,
+      module: runtimeMetadata['module'] ?? schema.module,
+      lifecycle
+    };
 
     return {
       doctype,
@@ -147,13 +163,7 @@ export class DocumentViewFacade {
       resourceLabel: schema.resource_label,
       record,
       activity: this.buildActivity(record),
-      metadata: {
-        currentUser: { name: this.context.actor() },
-        tenant: { id: this.context.tenantId() },
-        document_type: doctype,
-        document_name: name,
-        document_id: record?.['id'] ?? null
-      },
+      metadata,
       scriptEditor: runtime?.script_editor ?? null
     };
   }

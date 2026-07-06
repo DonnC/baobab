@@ -61,7 +61,7 @@
     }
 
     <div class="space-y-0.5">
-      @for (link of coreLinks; track link.doctype) {
+      @for (link of visibleCoreLinks(); track link.doctype) {
       <a [routerLink]="['/', deskRoute, appRoute, link.doctype]"
         class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
         [class.justify-center]="collapsed()" [attr.title]="link.label">

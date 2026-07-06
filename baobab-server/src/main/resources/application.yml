@@ -28,7 +28,7 @@ logging:
 baobab:
   runtime:
     mode: "builder"
-    allow-core-document-authoring: false
+    allow-core-document-authoring: true
   request-logging:
     enabled: true
     slow-request-threshold-ms: 1000

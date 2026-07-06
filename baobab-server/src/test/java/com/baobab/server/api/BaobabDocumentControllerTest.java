@@ -28,6 +28,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class BaobabDocumentControllerTest {
 
+    private static final String TENANT = "tenant-alpha";
+    private static final String ACTOR = "developer@baobab.local";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -46,8 +49,8 @@ class BaobabDocumentControllerTest {
     @Test
     void shouldCreateAndRetrieveTaskThroughGenericDocumentApi() throws Exception {
         String userResponse = mockMvc.perform(post("/api/document/User")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -63,8 +66,8 @@ class BaobabDocumentControllerTest {
         String assignedUserId = com.jayway.jsonpath.JsonPath.read(userResponse, "$.id");
 
         String responseBody = mockMvc.perform(post("/api/document/Task")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -87,7 +90,8 @@ class BaobabDocumentControllerTest {
         String name = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
 
         mockMvc.perform(get("/api/document/Task/{name}", name)
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(name))
                 .andExpect(jsonPath("$.created_at").exists())
@@ -99,10 +103,11 @@ class BaobabDocumentControllerTest {
     @Test
     void shouldListOnlyTenantOwnedDocumentsThroughGenericDocumentApi() throws Exception {
         createTask("tenant-alpha", "Alpha 1");
-        createTask("tenant-beta", "Beta 1");
+        createTask("default", "Default 1");
 
         mockMvc.perform(get("/api/document/Task")
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].created_at").exists())
@@ -122,7 +127,7 @@ class BaobabDocumentControllerTest {
                                 "text/plain",
                                 "attachment A".getBytes(StandardCharsets.UTF_8)))
                         .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("documentType", "Comment")
                         .param("documentId", firstCommentId)
                         .param("isPrivate", "true"))
@@ -135,14 +140,15 @@ class BaobabDocumentControllerTest {
                                 "text/plain",
                                 "attachment B".getBytes(StandardCharsets.UTF_8)))
                         .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("documentType", "Comment")
                         .param("documentId", secondCommentId)
                         .param("isPrivate", "true"))
                 .andExpect(status().isCreated());
 
                 mockMvc.perform(get("/api/document/File")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("attached_to_doctype", "Comment")
                         .param("attached_to_id", firstCommentId))
                 .andExpect(status().isOk())
@@ -155,8 +161,8 @@ class BaobabDocumentControllerTest {
     @Test
     void shouldKeepLegacyResourceAliasWorkingDuringRename() throws Exception {
         mockMvc.perform(post("/api/resource/Task")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -171,8 +177,8 @@ class BaobabDocumentControllerTest {
     @Test
     void shouldListProjectDocumentsAfterPersistingDateBackedFields() throws Exception {
         mockMvc.perform(post("/api/document/Project")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -187,7 +193,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.project_name").value("Core Platform Refresh"));
 
         mockMvc.perform(get("/api/document/Project")
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].project_name").value("Core Platform Refresh"))
@@ -198,7 +205,7 @@ class BaobabDocumentControllerTest {
     void shouldCreateAndListCustomDocumentImmediatelyAfterAuthoringSave() throws Exception {
         mockMvc.perform(put("/api/core/document/TaskerRuntime/authoring")
                         .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -284,8 +291,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/document/TaskerRuntime")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -298,7 +305,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.attended_to").value(true));
 
         mockMvc.perform(get("/api/document/TaskerRuntime")
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].task_name").value("Follow up tenant onboarding"))
@@ -308,8 +316,8 @@ class BaobabDocumentControllerTest {
     @Test
     void shouldUpdateTaskWithChildTableRowsThroughGenericDocumentApi() throws Exception {
         String responseBody = mockMvc.perform(post("/api/document/Task")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -327,8 +335,8 @@ class BaobabDocumentControllerTest {
         String taskName = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
 
         mockMvc.perform(put("/api/document/Task/{name}", taskName)
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -350,7 +358,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.sub_task_items[0].status").value("Todo"));
 
         mockMvc.perform(get("/api/document/Task/{name}", taskName)
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sub_task_items", hasSize(1)))
                 .andExpect(jsonPath("$.sub_task_items[0].title").value("Review loan checklist"));
@@ -359,8 +368,8 @@ class BaobabDocumentControllerTest {
     @Test
     void shouldSurfaceChildTableValidationMessageWhenSubTaskDueDateExceedsParentTask() throws Exception {
         String responseBody = mockMvc.perform(post("/api/document/Task")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -379,8 +388,8 @@ class BaobabDocumentControllerTest {
         String taskName = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
 
         mockMvc.perform(put("/api/document/Task/{name}", taskName)
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -414,7 +423,7 @@ class BaobabDocumentControllerTest {
         String uploadResponse = mockMvc.perform(multipart("/api/core/files/upload")
                         .file(attachment)
                         .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Actor", ACTOR)
                         .param("documentType", "Project")
                         .param("attachmentDraftId", "draft-project-001")
                         .param("isPrivate", "true"))
@@ -427,8 +436,8 @@ class BaobabDocumentControllerTest {
         String uploadFileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
 
         mockMvc.perform(post("/api/document/Project")
-                        .header("X-Baobab-Tenant", "tenant-alpha")
-                        .header("X-Baobab-Actor", "alice")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
@@ -453,7 +462,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.brd.downloadUrl", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/download\\?tenant=tenant-alpha.*")));
 
         mockMvc.perform(get("/api/document/Project/{name}", "FileProject")
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sign_off", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
                 .andExpect(jsonPath("$.brd", hasKey("fileId")))
@@ -461,7 +471,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.brd.downloadUrl", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/download\\?tenant=tenant-alpha.*")));
 
         mockMvc.perform(get("/api/document/Project")
-                        .header("X-Baobab-Tenant", "tenant-alpha"))
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].sign_off", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/content\\?tenant=tenant-alpha.*")))
@@ -477,7 +488,7 @@ class BaobabDocumentControllerTest {
     private void createTask(String tenantId, String subject) throws Exception {
         mockMvc.perform(post("/api/document/Task")
                         .header("X-Baobab-Tenant", tenantId)
-                        .header("X-Baobab-Actor", "seed")
+                        .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {

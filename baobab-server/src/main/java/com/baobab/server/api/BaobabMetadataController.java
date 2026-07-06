@@ -11,6 +11,7 @@ import com.baobab.server.authoring.BaobabDocumentRuntimeService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeDescriptor;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,6 +43,7 @@ public class BaobabMetadataController {
     }
 
     @GetMapping("/{documentType}/schema")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<BResourceDefinition> getSchema(@PathVariable String documentType) {
         return resourceRegistry.find(documentType)
                 .map(ResponseEntity::ok)
@@ -49,6 +51,7 @@ public class BaobabMetadataController {
     }
 
     @PutMapping("/{documentType}/authoring")
+    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocTypeAuthoringRecord> saveAuthoring(
             @PathVariable String documentType,
             @RequestBody BaobabDocTypeAuthoringRequest request) {
@@ -62,6 +65,7 @@ public class BaobabMetadataController {
     }
 
     @GetMapping("/{documentType}/authoring")
+    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocTypeAuthoringRecord> getAuthoring(@PathVariable String documentType) {
         return authoringService.find(documentType)
                 .map(ResponseEntity::ok)
@@ -69,6 +73,7 @@ public class BaobabMetadataController {
     }
 
     @GetMapping("/{documentType}/client-script")
+    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabClientScriptDefinition> getClientScript(@PathVariable String documentType) {
         return clientScriptService.find(documentType)
                 .map(ResponseEntity::ok)
@@ -76,6 +81,7 @@ public class BaobabMetadataController {
     }
 
     @PutMapping("/{documentType}/client-script")
+    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabClientScriptDefinition> saveClientScript(
             @PathVariable String documentType,
             @RequestBody BaobabClientScriptDefinition definition) {
@@ -85,6 +91,7 @@ public class BaobabMetadataController {
     }
 
     @GetMapping("/{documentType}/form-runtime")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<BaobabDocumentRuntimeDescriptor> getFormRuntime(@PathVariable String documentType) {
         return resourceRegistry.find(documentType)
                 .map(ignored -> ResponseEntity.ok(documentRuntimeService.runtimeDescriptor(documentType)))

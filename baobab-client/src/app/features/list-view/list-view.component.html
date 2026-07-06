@@ -65,7 +65,7 @@
           </div>
           }
         </div>
-        @if (canManageCurrentDocument()) {
+        @if (canDesignCurrentDocument()) {
         <a
           [routerLink]="['/', deskRoute, appRoute, viewModel.doctype, 'new']"
           [queryParams]="builderQuery"
@@ -73,6 +73,8 @@
           <app-icon name="hammer" [size]="14"></app-icon>
           Builder
         </a>
+        }
+        @if (canCreateCurrentDocument()) {
         <a
           [routerLink]="['/', deskRoute, appRoute, viewModel.doctype, 'new']"
           class="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90">

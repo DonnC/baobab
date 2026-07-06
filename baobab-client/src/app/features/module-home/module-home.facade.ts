@@ -6,14 +6,16 @@ import { SchemaCacheService } from '../../data-access/cache/schema-cache.service
 import {
   BaobabAppSummary,
   BaobabResourceDefinition,
+  BaobabSystemStatus,
   WorkspaceDocumentSummary
 } from '../../data-access/models/baobab-api.models';
-import { buildModuleDocumentSummaries } from '../../utils/helpers/workspace-catalog.helper';
+import { buildModuleDocumentSummaries, resolveModulePermission } from '../../utils/helpers/workspace-catalog.helper';
 
 export interface ModuleHomeVm {
   appId: string;
   appLabel: string;
   documents: WorkspaceDocumentSummary[];
+  canDesignModule: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -31,13 +33,14 @@ export class ModuleHomeFacade {
           status.loaded_doctypes.map(doctype =>
             this.cache.getSchema(doctype).pipe(catchError(() => of(null)))
           )
-        ).pipe(map(schemas => this.toVm(appId, apps, schemas.filter(this.isSchema))))
+        ).pipe(map(schemas => this.toVm(appId, status, apps, schemas.filter(this.isSchema))))
       )
     );
   }
 
   private toVm(
     appId: string,
+    status: BaobabSystemStatus,
     apps: BaobabAppSummary[],
     schemas: BaobabResourceDefinition[]
   ): ModuleHomeVm {
@@ -45,7 +48,8 @@ export class ModuleHomeFacade {
     return {
       appId,
       appLabel: app?.appLabel ?? appId,
-      documents: buildModuleDocumentSummaries(appId, schemas)
+      documents: buildModuleDocumentSummaries(appId, schemas, status),
+      canDesignModule: resolveModulePermission(status, appId).design
     };
   }
 

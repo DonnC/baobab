@@ -16,9 +16,26 @@ const EMPTY_STATUS: BaobabSystemStatus = {
   project: 'baobab',
   phase: 'bootstrap',
   mode: 'backend-first-v1',
+  capabilities: {
+    authoring_mutation: false,
+    core_document_authoring: false
+  },
   loaded_apps: [],
   loaded_documents: [],
-  loaded_doctypes: []
+  loaded_doctypes: [],
+  security: {
+    current_user: {
+      actor: 'developer@baobab.local',
+      email: 'developer@baobab.local',
+      display_name: 'developer@baobab.local',
+      enabled: true,
+      status: 'Unknown',
+      roles: [],
+      primary_role: null
+    },
+    modules: {},
+    documents: {}
+  }
 };
 
 @Injectable({ providedIn: 'root' })

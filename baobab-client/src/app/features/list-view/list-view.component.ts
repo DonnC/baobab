@@ -9,9 +9,10 @@ import { IconName } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { ListViewColumn } from '../../utils/helpers/list-view.helper';
 import { buildCellDisplay, compareCellValue, isExportableListField, readCellValue } from '../../utils/helpers/list-view.helper';
-import { canManageDocument } from '../../utils/helpers/workspace-catalog.helper';
+import { canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
 import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
+import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './file-browser.component';
 import { ListViewFacade } from './list-view.facade';
 
@@ -26,6 +27,7 @@ export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly facade = inject(ListViewFacade);
   private readonly overlay = inject(OverlayManagerService);
+  private readonly shellState = inject(ShellStateService);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly page = signal(0);
   private readonly refreshKey = signal(0);
@@ -45,6 +47,7 @@ export class ListViewComponent {
     ),
     { initialValue: null }
   );
+  private readonly status = toSignal(this.shellState.status$, { initialValue: null });
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
@@ -68,9 +71,13 @@ export class ListViewComponent {
     const end = current.page * current.pageSize + current.rows.length;
     return `${start}-${end}`;
   });
-  protected readonly canManageCurrentDocument = computed(() => {
+  protected readonly canDesignCurrentDocument = computed(() => {
     const current = this.vm();
-    return current ? canManageDocument(current.doctype, current.schema.module) : false;
+    return current ? canManageDocument(current.doctype, current.schema.module, this.status()) : false;
+  });
+  protected readonly canCreateCurrentDocument = computed(() => {
+    const current = this.vm();
+    return current ? resolveDocumentPermission(this.status(), current.doctype).create : false;
   });
   protected readonly isFileView = computed(() => this.vm()?.doctype === 'File');
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {

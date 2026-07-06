@@ -1,144 +1,151 @@
 {
-  "name": "User",
-  "module": "core",
-  "description": "User",
-  "version": "1",
-  "is_child_doctype": false,
-  "is_stepper": false,
-  "show_section_navigator": false,
-  "intro_color": "blue",
-  "metadata": {
-    "resource_type": "document",
-    "tenant_scoped": true,
-    "track_changes": false,
-    "table_name": "tabUser",
-    "autoname": "field:email"
+  "name" : "User",
+  "module" : "core",
+  "description" : "User",
+  "version" : "1",
+  "is_child_doctype" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabUser",
+    "autoname" : "field:email"
   },
-  "sections": [
-    {
-      "id": "generated_main",
-      "label": "Main",
-      "description": "Generated from Baobab metadata.",
-      "columns_count": 2,
-      "columns": [
-        {
-          "id": "generated_left",
-          "fields": [
-            {
-              "id": "user-email",
-              "fieldname": "email",
-              "fieldtype": "Data",
-              "label": "Email",
-              "mandatory": true,
-              "indexed": true,
-              "in_list_view": true
-            },
-            {
-              "id": "user-first-name",
-              "fieldname": "first_name",
-              "fieldtype": "Data",
-              "label": "First Name",
-              "mandatory": true,
-              "indexed": true,
-              "in_list_view": true
-            },
-            {
-              "id": "user-enabled",
-              "fieldname": "enabled",
-              "fieldtype": "Check",
-              "label": "Enabled",
-              "mandatory": true,
-              "default": true,
-              "indexed": true,
-              "in_list_view": true
-            },
-            {
-              "id": "user-display-name",
-              "fieldname": "display_name",
-              "fieldtype": "Data",
-              "label": "Display Name",
-              "virtual": true
-            }
-          ]
+  "sections" : [ {
+    "id" : "generated_main",
+    "label" : "Main",
+    "description" : "",
+    "columns_count" : 3,
+    "columns" : [ {
+      "id" : "generated_left",
+      "fields" : [ {
+        "id" : "user-email",
+        "fieldname" : "email",
+        "fieldtype" : "Data",
+        "label" : "Email",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true,
+        "unique" : true,
+        "regex" : "Email"
+      }, {
+        "id" : "user-display-name",
+        "fieldname" : "display_name",
+        "fieldtype" : "Data",
+        "label" : "Display Name",
+        "virtual" : true
+      } ]
+    }, {
+      "id" : "generated_right",
+      "fields" : [ {
+        "id" : "user-first-name",
+        "fieldname" : "first_name",
+        "fieldtype" : "Data",
+        "label" : "First Name",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "user-phone",
+        "fieldname" : "phone",
+        "fieldtype" : "Data",
+        "label" : "Phone",
+        "virtual" : true,
+        "regex" : "Phone",
+        "unique" : true
+      } ]
+    }, {
+      "id" : "id_6_wrd7d",
+      "fields" : [ {
+        "id" : "user-last-name",
+        "fieldname" : "last_name",
+        "fieldtype" : "Data",
+        "label" : "Last Name",
+        "in_list_view" : true
+      }, {
+        "id" : "user-last-login-at",
+        "fieldname" : "last_login_at",
+        "fieldtype" : "Datetime",
+        "label" : "Last Login At",
+        "virtual" : true,
+        "read_only" : true
+      } ]
+    } ]
+  }, {
+    "id" : "id_7_mdjj9",
+    "label" : "Section",
+    "columns" : [ {
+      "id" : "id_8_d6bus",
+      "fields" : [ {
+        "id" : "user-role",
+        "fieldname" : "primary_role",
+        "fieldtype" : "Link",
+        "label" : "Primary Role",
+        "options" : "Role",
+        "indexed" : true,
+        "in_list_view" : true,
+        "link_config" : {
+          "data_source" : "baobab://document/Role",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "method" : "GET",
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "results_path" : "items",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20
         },
-        {
-          "id": "generated_right",
-          "fields": [
-            {
-              "id": "user-last-name",
-              "fieldname": "last_name",
-              "fieldtype": "Data",
-              "label": "Last Name",
-              "in_list_view": true
-            },
-            {
-              "id": "user-status",
-              "fieldname": "status",
-              "fieldtype": "Select",
-              "label": "Status",
-              "mandatory": true,
-              "default": "Active",
-              "indexed": true,
-              "in_list_view": true,
-              "options": "Active\nDisabled"
-            },
-            {
-              "id": "user-role",
-              "fieldname": "primary_role",
-              "fieldtype": "Link",
-              "label": "Primary Role",
-              "options": "Role",
-              "indexed": true,
-              "in_list_view": true,
-              "link_config": {
-                "data_source": "/api/core/document/Role/options",
-                "mapping": {
-                  "id": "id",
-                  "title": "title",
-                  "description": "description"
-                },
-                "method": "GET",
-                "search_param": "q",
-                "limit_param": "limit",
-                "results_path": "items",
-                "cache": true,
-                "min_query_length": 0,
-                "page_size": 20
-              },
-              "baobab": {
-                "virtual": false,
-                "index": true
-              }
-            },
-            {
-              "id": "user-phone",
-              "fieldname": "phone",
-              "fieldtype": "Data",
-              "label": "Phone",
-              "virtual": true
-            },
-            {
-              "id": "user-last-login-at",
-              "fieldname": "last_login_at",
-              "fieldtype": "Datetime",
-              "label": "Last Login At",
-              "virtual": true
-            }
-          ]
+        "baobab" : {
+          "virtual" : false,
+          "index" : true
         }
-      ]
-    }
-  ],
-  "actions": {
-    "save": {
-      "label": "Save Draft",
-      "visible": true,
-      "type": "secondary"
+      } ]
+    }, {
+      "id" : "id_9_kwx5l",
+      "fields" : [ {
+        "id" : "user-status",
+        "fieldname" : "status",
+        "fieldtype" : "Select",
+        "label" : "Status",
+        "mandatory" : false,
+        "default" : "Active",
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Active\nDisabled"
+      } ]
+    }, {
+      "id" : "id_11_3l3qp",
+      "fields" : [ {
+        "id" : "user-enabled",
+        "fieldname" : "enabled",
+        "fieldtype" : "Check",
+        "label" : "Enabled",
+        "mandatory" : false,
+        "default" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      } ]
+    } ],
+    "columns_count" : 3
+  } ],
+  "actions" : {
+    "save" : {
+      "label" : "Save Draft",
+      "visible" : true,
+      "type" : "secondary"
     },
-    "submit": {
-      "label": "Save",
-      "visible": true,
-      "type": "primary"
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
     }
-  }
+  },
+  "track_changes" : true
 }

@@ -1,103 +1,98 @@
 {
-  "resource_name": "User",
-  "resource_label": "User",
-  "module": "core",
-  "table_name": "tabUser",
-  "tenant_scoped": true,
-  "autoname": "field:email",
-  "fields": [
-    {
-      "field_id": "user-email",
-      "fieldname": "email",
-      "label": "Email",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "indexed": true,
-      "in_list_view": true
-    },
-    {
-      "field_id": "user-first-name",
-      "fieldname": "first_name",
-      "label": "First Name",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "indexed": true,
-      "in_list_view": true
-    },
-    {
-      "field_id": "user-last-name",
-      "fieldname": "last_name",
-      "label": "Last Name",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": true
-    },
-    {
-      "field_id": "user-enabled",
-      "fieldname": "enabled",
-      "label": "Enabled",
-      "fieldtype": "boolean",
-      "storage": "physical",
-      "required": true,
-      "default_value": true,
-      "indexed": true,
-      "in_list_view": true
-    },
-    {
-      "field_id": "user-status",
-      "fieldname": "status",
-      "label": "Status",
-      "fieldtype": "select",
-      "storage": "physical",
-      "required": true,
-      "default_value": "Active",
-      "indexed": true,
-      "in_list_view": true
-    },
-    {
-      "field_id": "user-role",
-      "fieldname": "primary_role",
-      "label": "Primary Role",
-      "fieldtype": "link",
-      "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": true,
-      "options": "Role"
-    },
-    {
-      "field_id": "user-display-name",
-      "fieldname": "display_name",
-      "label": "Display Name",
-      "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
-    },
-    {
-      "field_id": "user-phone",
-      "fieldname": "phone",
-      "label": "Phone",
-      "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
-    },
-    {
-      "field_id": "user-last-login-at",
-      "fieldname": "last_login_at",
-      "label": "Last Login At",
-      "fieldtype": "datetime",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
-    }
-  ]
+  "resource_name" : "User",
+  "resource_label" : "User",
+  "module" : "core",
+  "table_name" : "tabUser",
+  "tenant_scoped" : true,
+  "autoname" : "field:email",
+  "track_changes" : true,
+  "virtual_document" : false,
+  "fields" : [ {
+    "field_id" : "user-email",
+    "fieldname" : "email",
+    "label" : "Email",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-display-name",
+    "fieldname" : "display_name",
+    "label" : "Display Name",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-first-name",
+    "fieldname" : "first_name",
+    "label" : "First Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-phone",
+    "fieldname" : "phone",
+    "label" : "Phone",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-last-name",
+    "fieldname" : "last_name",
+    "label" : "Last Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-last-login-at",
+    "fieldname" : "last_login_at",
+    "label" : "Last Login At",
+    "fieldtype" : "datetime",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-role",
+    "fieldname" : "primary_role",
+    "label" : "Primary Role",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Role"
+  }, {
+    "field_id" : "user-status",
+    "fieldname" : "status",
+    "label" : "Status",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : "Active",
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Active\nDisabled"
+  }, {
+    "field_id" : "user-enabled",
+    "fieldname" : "enabled",
+    "label" : "Enabled",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  } ],
+  "authoring_editable" : false,
+  "core_document" : true
 }
