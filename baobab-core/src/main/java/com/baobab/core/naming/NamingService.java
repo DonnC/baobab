@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Generates business-readable document names from metadata-defined naming series.
@@ -21,9 +22,16 @@ public class NamingService {
     private final Clock clock;
 
     public String nextName(BResourceDefinition definition, String tenantId) {
+        return nextName(definition, tenantId, fieldname -> null);
+    }
+
+    public String nextName(
+            BResourceDefinition definition,
+            String tenantId,
+            Function<String, Object> fieldValueResolver) {
         NamingPattern pattern = NamingPattern.parse(definition.autoname());
         LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-        String literalPrefix = pattern.resolveLiteral(today);
+        String literalPrefix = pattern.resolveLiteral(today, fieldValueResolver);
         long nextValue = sequenceValueStore.nextValue(SequenceScope.builder()
                 .tenantId(tenantId)
                 .resourceName(definition.resourceName())
@@ -87,42 +95,53 @@ public class NamingService {
                     if (token.chars().allMatch(ch -> ch == '#')) {
                         yield new SequenceSegment(token.length());
                     }
-                    throw new BaobabConfigurationException("Unsupported naming token {" + token + "}");
+                    yield new FieldSegment(token);
                 }
             };
         }
 
-        private String resolveLiteral(LocalDate date) {
+        private String resolveLiteral(LocalDate date, Function<String, Object> fieldValueResolver) {
             StringBuilder builder = new StringBuilder();
             for (Segment segment : segments) {
-                builder.append(segment.render(date));
+                builder.append(segment.render(date, fieldValueResolver));
             }
             return builder.toString();
         }
     }
 
-    private sealed interface Segment permits LiteralSegment, DateSegment, SequenceSegment {
-        String render(LocalDate date);
+    private sealed interface Segment permits LiteralSegment, DateSegment, SequenceSegment, FieldSegment {
+        String render(LocalDate date, Function<String, Object> fieldValueResolver);
     }
 
     private record LiteralSegment(String value) implements Segment {
         @Override
-        public String render(LocalDate date) {
+        public String render(LocalDate date, Function<String, Object> fieldValueResolver) {
             return value;
         }
     }
 
     private record DateSegment(DateTimeFormatter formatter) implements Segment {
         @Override
-        public String render(LocalDate date) {
+        public String render(LocalDate date, Function<String, Object> fieldValueResolver) {
             return formatter.format(date);
         }
     }
 
     private record SequenceSegment(int digits) implements Segment {
         @Override
-        public String render(LocalDate date) {
+        public String render(LocalDate date, Function<String, Object> fieldValueResolver) {
             return "";
+        }
+    }
+
+    private record FieldSegment(String fieldname) implements Segment {
+        @Override
+        public String render(LocalDate date, Function<String, Object> fieldValueResolver) {
+            Object value = fieldValueResolver.apply(fieldname);
+            if (value == null || value.toString().isBlank()) {
+                throw new BaobabConfigurationException("Naming series field {" + fieldname + "} is blank");
+            }
+            return value.toString();
         }
     }
 }

@@ -79,6 +79,39 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
+    void shouldExposeModuleAndDocumentOptionSourcesForDeskLinkFields() throws Exception {
+        mockMvc.perform(get("/api/core/document/Module/options")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .param("q", "task"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value("task"))
+                .andExpect(jsonPath("$.items[0].title").value("Task"));
+
+        mockMvc.perform(get("/api/core/document/Document/options")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .param("q", "Role Permission"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value("RolePermission"))
+                .andExpect(jsonPath("$.items[0].title").value("Role Permission"));
+    }
+
+    @Test
+    void shouldExposeRolePermissionAuthoringAsUrlLookupFields() throws Exception {
+        mockMvc.perform(get("/api/core/document/RolePermission/authoring")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[1].fieldtype").value("Url"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[1].link_config.data_source")
+                        .value("/api/core/document/Module/options"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].fieldtype").value("Url"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].link_config.data_source")
+                        .value("/api/core/document/Document/options"));
+    }
+
+    @Test
     void shouldPaginateAppsList() throws Exception {
         mockMvc.perform(get("/api/system/apps")
                         .header("X-Baobab-Tenant", TENANT)

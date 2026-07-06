@@ -65,7 +65,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 
             <div>
               <label class="mb-1.5 block text-xs font-semibold text-foreground">Auto Name Series</label>
-              <p class="mb-2 text-[11px] text-muted-foreground">Optional naming rule, for example <code>field:project_name</code>, <code>UUID</code>, or <code>DOC.&#123;YYYY&#125;-&#123;MM&#125;-&#123;DD&#125;-&#123;###&#125;</code>.</p>
+              <p class="mb-2 text-[11px] text-muted-foreground">Optional naming rule. Supported examples include <code>field:project_name</code>, <code>UUID</code>, <code>autoincrement</code>, <code>DOC.&#123;YYYY&#125;-&#123;MM&#125;-&#123;DD&#125;-&#123;###&#125;</code>, and <code>DOC.&#123;customer&#125;.&#123;title&#125;-&#123;###&#125;</code>.</p>
               <input
                 type="text"
                 formControlName="autoname"
@@ -140,9 +140,9 @@ export class NewDocumentComponent {
     resource_label: ['', Validators.required],
     module: ['', Validators.required],
     autoname: [''],
-    track_changes: [true],
+    track_changes: [false],
     is_child_doctype: [false],
-    readonly_after_save: [false]
+    readonly_after_save: [true]
   });
 
   constructor() {

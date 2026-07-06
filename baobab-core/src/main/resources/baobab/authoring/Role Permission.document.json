@@ -56,10 +56,26 @@
                                                             {
                                                                 "id":  "role-permission-module",
                                                                 "fieldname":  "module",
-                                                                "fieldtype":  "Data",
+                                                                "fieldtype":  "Url",
                                                                 "label":  "Module",
                                                                 "indexed":  true,
-                                                                "in_list_view":  true
+                                                                "in_list_view":  true,
+                                                                "options":  "Module",
+                                                                "link_config":  {
+                                                                                    "data_source":  "/api/core/document/Module/options",
+                                                                                    "mapping":  {
+                                                                                                    "id":  "id",
+                                                                                                    "title":  "title",
+                                                                                                    "description":  "description"
+                                                                                                },
+                                                                                    "method":  "GET",
+                                                                                    "search_param":  "q",
+                                                                                    "limit_param":  "limit",
+                                                                                    "results_path":  "items",
+                                                                                    "cache":  true,
+                                                                                    "min_query_length":  0,
+                                                                                    "page_size":  20
+                                                                                }
                                                             },
                                                             {
                                                                 "id":  "role-permission-read",
@@ -85,10 +101,26 @@
                                                             {
                                                                 "id":  "role-permission-doctype",
                                                                 "fieldname":  "document_type",
-                                                                "fieldtype":  "Data",
+                                                                "fieldtype":  "Url",
                                                                 "label":  "Document Type",
                                                                 "indexed":  true,
-                                                                "in_list_view":  true
+                                                                "in_list_view":  true,
+                                                                "options":  "Document",
+                                                                "link_config":  {
+                                                                                    "data_source":  "/api/core/document/Document/options",
+                                                                                    "mapping":  {
+                                                                                                    "id":  "id",
+                                                                                                    "title":  "title",
+                                                                                                    "description":  "description"
+                                                                                                },
+                                                                                    "method":  "GET",
+                                                                                    "search_param":  "q",
+                                                                                    "limit_param":  "limit",
+                                                                                    "results_path":  "items",
+                                                                                    "cache":  true,
+                                                                                    "min_query_length":  0,
+                                                                                    "page_size":  20
+                                                                                }
                                                             },
                                                             {
                                                                 "id":  "role-permission-access",

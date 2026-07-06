@@ -1,5 +1,5 @@
 @if (vm(); as viewModel) {
-  <section class="flex h-full flex-col overflow-hidden">
+  <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
     <div class="flex-shrink-0 border-b border-border bg-card px-8 pb-4 pt-5">
     <div class="flex items-end justify-between gap-4">
       <div>
@@ -98,7 +98,7 @@
     @if (isFileView()) {
     <app-file-browser [rows]="viewModel.rows" [doctype]="viewModel.doctype" (changed)="refresh()"></app-file-browser>
     } @else {
-    <div class="flex-1 overflow-auto bg-card">
+    <div class="min-h-0 flex-1 overflow-auto bg-card">
         <table class="min-w-full text-xs">
           <thead class="sticky top-0 z-10">
             <tr class="border-b border-border bg-card">
@@ -160,6 +160,12 @@
                         [label]="readValue(row, column.key)"
                         [tone]="badgeTone(readValue(row, column.key))">
                       </app-status-badge>
+                    } @else if (isBooleanColumn(column.fieldtype)) {
+                      <input
+                        type="checkbox"
+                        class="h-4 w-4 rounded border-border accent-emerald-600"
+                        [checked]="booleanValue(row, column.key)"
+                        disabled>
                     } @else {
                       @if (cellDisplay(row, column.key, column.fieldtype); as cell) {
                         <span class="inline-flex items-center gap-1.5"
@@ -190,7 +196,7 @@
         </table>
     </div>
 
-      <div class="flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-8 py-3">
+      <div class="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-8 py-3">
         <span class="text-xs text-muted-foreground">
           Showing <span class="font-medium text-foreground">{{ filteredRange() }}</span>
         </span>

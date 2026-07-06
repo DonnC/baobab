@@ -21,7 +21,10 @@ type SortDirection = 'asc' | 'desc';
   selector: 'app-list-view',
   imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './list-view.component.html'
+  templateUrl: './list-view.component.html',
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden'
+  }
 })
 export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
@@ -150,6 +153,14 @@ export class ListViewComponent {
   protected readValue = readCellValue;
   protected cellDisplay = buildCellDisplay;
   protected isStatusColumn = (key: string): boolean => key === 'docstatus' || key === 'status';
+  protected isBooleanColumn = (fieldtype?: string | null): boolean => {
+    const normalized = fieldtype?.trim().toLowerCase() ?? '';
+    return normalized === 'boolean' || normalized === 'check';
+  };
+  protected booleanValue = (row: Record<string, unknown>, key: string): boolean => {
+    const value = row[key];
+    return value === true || value === 1 || value === '1' || value === 'true';
+  };
   protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' | 'danger' =>
     /done|complete|approved|success|active|yes|true|closed|resolved/i.test(value)
       ? 'success'

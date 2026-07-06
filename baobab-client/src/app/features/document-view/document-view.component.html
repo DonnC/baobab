@@ -261,7 +261,7 @@
           <label class="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Auto Name</label>
           <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
             [ngModel]="authoringAutoname()" (ngModelChange)="updateAutoname($event)" placeholder="field:project_name">
-          <p class="mt-1 text-[11px] text-muted-foreground">Try <code class="font-mono">field:name</code> or <code class="font-mono">DOC.YYYY-###</code>.</p>
+          <p class="mt-1 text-[11px] text-muted-foreground">Try <code class="font-mono">field:name</code>, <code class="font-mono">DOC.&#123;YYYY&#125;-&#123;###&#125;</code>, or <code class="font-mono">DOC.&#123;customer&#125;.&#123;title&#125;-&#123;###&#125;</code>.</p>
         </div>
 
         <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">

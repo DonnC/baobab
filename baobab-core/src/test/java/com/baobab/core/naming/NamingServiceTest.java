@@ -103,4 +103,32 @@ class NamingServiceTest {
 
         assertThat(generated).isEqualTo("ST-260527-01");
     }
+
+    @Test
+    void shouldSupportFieldTokensInsideNamingSeries() {
+        NamingService namingService = new NamingService(
+                new InMemorySequenceValueStore(),
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+        BResourceDefinition definition = new BResourceDefinition(
+                "Project",
+                "Project",
+                "task",
+                "tabProject",
+                true,
+                "DOC.{customer}.{title}-{###}",
+                List.of(
+                        new BFieldDefinition("project-customer", "customer", "Customer", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("project-title", "title", "Title", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)
+                )
+        );
+
+        String generated = namingService.nextName(definition, "tenant-a", fieldname -> switch (fieldname) {
+            case "customer" -> "ACME";
+            case "title" -> "Alpha";
+            default -> null;
+        });
+
+        assertThat(generated).isEqualTo("DOC.ACME.Alpha-001");
+    }
 }

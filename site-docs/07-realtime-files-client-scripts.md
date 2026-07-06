@@ -88,7 +88,30 @@ Current behavior:
 
 - script is stored as document metadata/runtime content
 - script can be enabled or disabled
+- `ClientScript` itself is a core document with `track_changes: true`
+- script edits therefore participate in Version history
 - runtime descriptor exposes it to the desk
 - the desk later injects it into its form runtime
 
 This gives a Baobab equivalent of "client script" customization without moving the source of truth into the frontend repo.
+
+### Runtime context inside client scripts
+
+Client scripts do not run blind.
+
+The desk injects runtime context through `frm.metadata`, including:
+
+- current user
+- tenant
+- module
+- document permission map
+- module permission map
+- lifecycle flags like `is_new` and `readonly`
+
+That lets developers write practical desk logic such as:
+
+- hide a field for non-developers
+- lock a form when the user cannot write
+- change behavior depending on module access
+
+See [14-security-permissions-and-frm-metadata.md](./14-security-permissions-and-frm-metadata.md) for the full contract and examples.

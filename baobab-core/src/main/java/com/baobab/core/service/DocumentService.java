@@ -557,7 +557,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return namingService.nextName(synthetic, tenantIdForNaming(definition, doc));
         }
         if (namingService != null && namingService.hasPattern(definition)) {
-            return namingService.nextName(definition, tenantIdForNaming(definition, doc));
+            return namingService.nextName(
+                    definition,
+                    tenantIdForNaming(definition, doc),
+                    fieldname -> readDocumentFieldValue(doc, fieldname));
         }
         return doc.getId().toString();
     }

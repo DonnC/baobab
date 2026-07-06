@@ -32,6 +32,7 @@ The desk-ready bundle for a document view, typically including:
 - authoring schema
 - optional client script
 - runtime flags
+- runtime metadata for the active user, tenant, and permission context
 
 ## Important rule
 
@@ -48,6 +49,57 @@ Desk presentation can show document names or labels.
 Submission should send the stable selected document id.
 
 That avoids fragile backend guesswork on save.
+
+## `runtime_metadata` and `frm.metadata`
+
+The runtime descriptor returned by:
+
+`GET /api/core/document/{documentType}/form-runtime`
+
+includes `runtime_metadata`.
+
+That payload is passed into Vant as:
+
+`frm.metadata`
+
+The main current fields are:
+
+- `currentUser`
+- `tenant`
+- `module`
+- `document_type`
+- `document_name`
+- `document_id`
+- `permissions.modules`
+- `permissions.documents`
+- `lifecycle.is_new`
+- `lifecycle.readonly`
+
+This is the primary way desk scripts can react to the current user and permission context without hardcoding frontend-only assumptions.
+
+Example:
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const canWrite = frm.metadata?.permissions?.documents?.Project?.write ?? false;
+  if (!canWrite) {
+    frm.set_readonly(true);
+  }
+});
+```
+
+Another example:
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const roles = frm.metadata?.currentUser?.roles ?? [];
+  if (!roles.includes('Developer')) {
+    frm.set_df_property('sign_off', 'hidden', true);
+  }
+});
+```
+
+For the complete security-oriented contract and real-world use cases, see [14-security-permissions-and-frm-metadata.md](./14-security-permissions-and-frm-metadata.md).
 
 ## Tenancy headers
 
@@ -117,3 +169,15 @@ Typical endpoints include:
 - runtime form bundle
 - link options and search endpoints
 - WebSocket destinations for realtime updates
+
+## Current runtime notes
+
+Current local desk development is still header-driven.
+
+That means:
+
+- tenant is usually supplied with `X-Baobab-Tenant`
+- actor is usually supplied with `X-Baobab-Actor`
+- missing tenant falls back to `default`
+
+The runtime metadata contract reflects the resolved user and tenant so client scripts can make informed UI decisions without inventing their own auth state.

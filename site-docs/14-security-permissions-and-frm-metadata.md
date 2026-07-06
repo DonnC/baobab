@@ -1,0 +1,351 @@
+# Security, Permissions, and `frm.metadata`
+
+This page documents the current Baobab v1 security model as it actually behaves today.
+
+It should be read together with:
+
+- [08-desk-vant-client-api.md](./08-desk-vant-client-api.md)
+- [07-realtime-files-client-scripts.md](./07-realtime-files-client-scripts.md)
+- [../docs/SECURITY.md](../docs/SECURITY.md)
+
+## What ships by default
+
+On a fresh runtime bootstrap, Baobab ensures two default users exist per seeded tenant:
+
+- `admin@baobab.local`
+- `developer@baobab.local`
+
+Default seeded tenants currently include:
+
+- `default`
+- `tenant-alpha`
+
+Default roles currently include:
+
+- `System Manager`
+- `Developer`
+
+The default developer user is meant for local desk authoring and framework development. It is not special forever. It can later be edited, reassigned, or deleted through normal document flows.
+
+## Current enforcement layers
+
+Baobab v1 currently enforces permissions in these places:
+
+- request authentication via Spring Security
+- request tenant and actor resolution via headers
+- method-level authorization via `@PreAuthorize("hasPermission(...)")`
+- generic document CRUD enforcement on `/api/document/**`
+- authoring and client-script enforcement on `/api/core/document/**`
+- runtime visibility filtering for apps and documents exposed to the desk
+
+In practice this means the same permission model is used for:
+
+- desk list and form access
+- generic REST CRUD
+- authoring fetch and save
+- runtime form bundle access
+
+## Permission model in v1
+
+Baobab currently resolves permissions from the `RolePermission` core document.
+
+The active v1 actions are:
+
+- `access`
+- `read`
+- `create`
+- `write`
+- `delete`
+- `design`
+
+The model supports two scopes:
+
+- module or app scope
+- document scope
+
+### Module permissions
+
+Module permissions answer questions like:
+
+- can this user see the `task` module at all
+- can this user see the `loan-manager` module at all
+- can this user use desk authoring flows inside this module
+
+Current module flags are:
+
+- `access`
+- `design`
+
+### Document permissions
+
+Document permissions answer questions like:
+
+- can this user read `Project`
+- can this user create `Task`
+- can this user edit `ClientScript`
+- can this user open document builder for `Loan`
+
+Current document flags are:
+
+- `access`
+- `read`
+- `create`
+- `write`
+- `delete`
+- `design`
+
+## Important v1 rule: permissions are allow-based
+
+Current v1 behavior is allow-based, not deny-based.
+
+That means:
+
+- a permission row grants capabilities
+- absence of a permission means no access
+- there is not yet a first-class explicit deny rule with deny precedence
+
+### Real example: hide `loan-manager` from the developer user
+
+If you do not want `developer@baobab.local` to access the `loan-manager` app, you should remove or avoid granting:
+
+- the `RolePermission` row for module `loan-manager`
+- and the `RolePermission` rows for `Loan` or any other document inside that module
+
+Why both matter:
+
+- module access controls whether the workspace can appear
+- document access can still make a module visible if one of its documents is granted
+
+So in v1, to fully hide a module from a role, do not leave any granted document permissions for documents inside that module.
+
+## Core documents and authoring
+
+Core documents live in module `core`.
+
+Examples:
+
+- `User`
+- `Role`
+- `RolePermission`
+- `ClientScript`
+- `File`
+- `Version`
+
+Some core documents are framework-owned, but the desk can still expose editable ones when runtime policy allows it.
+
+The important distinction is:
+
+- normal users may have read access without design access
+- builders and framework contributors may have `design` access
+
+## `Role` and `RolePermission`
+
+`Role` defines the named security group.
+
+`RolePermission` attaches the actual grants.
+
+Practical authoring guidance:
+
+- use one `RolePermission` row for module visibility when needed
+- use document-level rows for per-document actions
+- prefer explicit document grants rather than assuming module access is enough
+
+For example:
+
+- give `task` module `access`
+- give `Project` read and create
+- give `Task` read, create, and write
+- leave `Loan` ungranted
+
+That produces:
+
+- task workspace visible
+- project and task usable
+- loan-manager hidden if no granted loan-manager document remains
+
+## `frm.metadata`
+
+When the desk fetches a runtime descriptor from:
+
+`GET /api/core/document/{documentType}/form-runtime`
+
+Baobab includes a `runtime_metadata` object.
+
+That object is mounted into Vant as:
+
+`frm.metadata`
+
+This is the stable bridge between server-side security context and client-side form behavior.
+
+## Current `frm.metadata` shape
+
+Typical shape:
+
+```json
+{
+  "document_type": "Project",
+  "document_name": "Project 2",
+  "document_id": "2ad0b028-79f6-44a4-836e-fff965b5a59a",
+  "module": "task",
+  "tenant": {
+    "id": "tenant-alpha"
+  },
+  "currentUser": {
+    "actor": "developer@baobab.local",
+    "email": "developer@baobab.local",
+    "display_name": "Developer User",
+    "enabled": true,
+    "status": "Active",
+    "roles": ["Developer"],
+    "primary_role": "Developer"
+  },
+  "permissions": {
+    "modules": {
+      "task": {
+        "access": true,
+        "design": true
+      }
+    },
+    "documents": {
+      "Project": {
+        "access": true,
+        "read": true,
+        "create": true,
+        "write": true,
+        "delete": true,
+        "design": true
+      }
+    }
+  },
+  "lifecycle": {
+    "is_new": false,
+    "readonly": false
+  }
+}
+```
+
+## What `frm.metadata` is for
+
+`frm.metadata` is intended for client-side decisions such as:
+
+- hiding fields
+- toggling readonly behavior
+- disabling sections
+- restricting client-side actions
+- changing form intro or messaging for different roles
+
+It is not a replacement for server-side authorization.
+
+Use it for presentation and interaction rules.
+
+Keep hard enforcement on the backend.
+
+## Real-world `frm.metadata` examples
+
+### 1. Hide a field for non-developers
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const roles = frm.metadata?.currentUser?.roles ?? [];
+  if (!roles.includes('Developer')) {
+    frm.set_df_property('sign_off', 'hidden', true);
+  }
+});
+```
+
+### 2. Lock a form when the user lacks write permission
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const canWrite = frm.metadata?.permissions?.documents?.Project?.write ?? false;
+  if (!canWrite) {
+    frm.set_readonly(true);
+  }
+});
+```
+
+### 3. Show a module-specific warning
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const canAccessLoans = frm.metadata?.permissions?.modules?.['loan-manager']?.access ?? false;
+  if (!canAccessLoans) {
+    frm.set_intro('Loan operations access is not enabled for this user.', 'orange');
+  }
+});
+```
+
+### 4. Read new-record state
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  if (frm.is_new() || frm.metadata?.lifecycle?.is_new) {
+    frm.set_intro('You are creating a new record.', 'blue');
+  }
+});
+```
+
+### 5. Respect readonly-after-save behavior
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  if (frm.metadata?.lifecycle?.readonly) {
+    frm.set_readonly(true);
+  }
+});
+```
+
+## Field-level security in v1
+
+Field-level security is not yet a first-class server policy layer.
+
+For now, the practical split is:
+
+- module and document access are enforced on the server
+- field visibility and field editability can be shaped with client scripts using `frm.metadata`
+
+This is intentional for v1 because:
+
+- server-side CRUD still stays protected
+- desk behavior remains flexible
+- advanced field security can evolve later without blocking current work
+
+## What is not fully implemented yet
+
+These are still future-facing or partial:
+
+- explicit deny precedence
+- owner-based record filtering
+- docstatus-aware policy branching
+- field-level enforcement on raw API responses
+- richer workflow action permissions such as submit, cancel, amend, execute
+
+The model is designed to grow into those, but v1 should be documented honestly as it stands today.
+
+## Naming and security-adjacent runtime notes
+
+When security or client scripts need stable readable names, current document naming supports:
+
+- `UUID`
+- `field:<fieldname>`
+- `autoincrement`
+- date and counter patterns like `DOC.{YYYY}-{MM}-{DD}-{###}`
+
+Current notes:
+
+- `autoincrement` resolves to a zero-padded numeric sequence using the same sequence engine as `{#####}`
+- `field:<fieldname>` uses one source field directly
+- pattern tokens support date parts and `#` sequences
+- patterns like `DOC.{fieldname1}.{fieldname2}-{###}` are not supported yet
+
+## Recommended v1 practice
+
+For a clean permission setup:
+
+1. give module access only where the user should see the workspace
+2. grant document actions only for the exact documents the role should touch
+3. use client scripts plus `frm.metadata` for field-level presentation rules
+4. keep business-critical enforcement on the backend
+5. treat missing permissions as denial
+
+That matches Baobab's current architecture cleanly and keeps future security expansion possible without rewriting the desk contract.

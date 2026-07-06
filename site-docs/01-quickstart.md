@@ -89,3 +89,23 @@ On every server start, Baobab:
 6. prepares runtime schema from current metadata
 7. boots REST, WebSocket, hooks, files, and desk-facing runtime services
 
+## 7. Default seeded users and tenants
+
+Current development bootstrap also ensures baseline security state exists.
+
+Seeded tenants currently include:
+
+- `default`
+- `tenant-alpha`
+
+Seeded users currently include:
+
+- `admin@baobab.local`
+- `developer@baobab.local`
+
+Seeded roles currently include:
+
+- `System Manager`
+- `Developer`
+
+The developer user is intended for local desk authoring and testing. It can later be edited or deleted like a normal user document.

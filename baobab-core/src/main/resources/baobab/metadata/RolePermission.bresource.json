@@ -21,20 +21,22 @@
     "field_id" : "role-permission-doctype",
     "fieldname" : "document_type",
     "label" : "Document Type",
-    "fieldtype" : "data",
+    "fieldtype" : "link",
     "storage" : "physical",
     "required" : false,
     "indexed" : true,
-    "in_list_view" : true
+    "in_list_view" : true,
+    "options" : "Document"
   }, {
     "field_id" : "role-permission-module",
     "fieldname" : "module",
     "label" : "Module",
-    "fieldtype" : "data",
+    "fieldtype" : "link",
     "storage" : "physical",
     "required" : false,
     "indexed" : true,
-    "in_list_view" : true
+    "in_list_view" : true,
+    "options" : "Module"
   }, {
     "field_id" : "role-permission-create",
     "fieldname" : "has_create",
