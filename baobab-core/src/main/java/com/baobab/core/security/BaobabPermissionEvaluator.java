@@ -1,6 +1,7 @@
 package com.baobab.core.security;
 
 import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.metadata.BResourceRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.core.Authentication;
@@ -13,9 +14,11 @@ import java.io.Serializable;
 public class BaobabPermissionEvaluator implements PermissionEvaluator {
 
     private final BaobabSecurityService securityService;
+    private final BResourceRegistry resourceRegistry;
 
-    public BaobabPermissionEvaluator(BaobabSecurityService securityService) {
+    public BaobabPermissionEvaluator(BaobabSecurityService securityService, BResourceRegistry resourceRegistry) {
         this.securityService = securityService;
+        this.resourceRegistry = resourceRegistry;
     }
 
     @Override
@@ -42,6 +45,11 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
 
         BaobabLocal.Context ctx = BaobabLocal.get();
         if (securityService.hasDocumentPermission(docType, action)) {
+            return true;
+        }
+        if (securityService.hasAuthoringAccess()
+                && ("DESIGN".equalsIgnoreCase(action) || "READ".equalsIgnoreCase(action))
+                && (resourceRegistry.find(docType).isPresent() || "DESIGN".equalsIgnoreCase(action))) {
             return true;
         }
 

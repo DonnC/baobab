@@ -1,23 +1,31 @@
 package com.baobab.core.service;
 
 import com.baobab.core.document.User;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @Slf4j
 public class UserService extends DocumentService<User> {
 
     private static final Set<String> ALLOWED_STATUSES = Set.of("Active", "Disabled", "Invited", "Locked");
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
+    public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder) {
         super(baobabDB, resourceRegistry, User.class);
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -34,6 +42,8 @@ public class UserService extends DocumentService<User> {
         if (!ALLOWED_STATUSES.contains(status)) {
             throw new BaobabValidationException("Invalid user status: " + status);
         }
+        doc.setRoleAssignments(normalizeRoleAssignments(doc));
+        applyMachineClientCredentials(doc);
     }
 
     private String normalizeEmail(String email) {
@@ -74,5 +84,79 @@ public class UserService extends DocumentService<User> {
             case "locked" -> "Locked";
             default -> status.trim();
         };
+    }
+
+    private ArrayList<GenericDocument> normalizeRoleAssignments(User doc) {
+        java.util.List<GenericDocument> roleAssignments = doc.getRoleAssignments();
+        if (roleAssignments == null || roleAssignments.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        ArrayList<GenericDocument> normalized = new ArrayList<>();
+        LinkedHashSet<UUID> seenRoles = new LinkedHashSet<>();
+        UUID primaryRole = doc.getPrimaryRole();
+        for (GenericDocument row : roleAssignments) {
+            if (row == null) {
+                continue;
+            }
+            Object roleValue = row.getData().get("role");
+            if (roleValue == null || roleValue.toString().isBlank()) {
+                continue;
+            }
+            UUID roleId;
+            try {
+                roleId = UUID.fromString(roleValue.toString().trim());
+            } catch (IllegalArgumentException ex) {
+                throw new BaobabValidationException("Additional Roles contains an invalid Role reference: " + roleValue);
+            }
+            if (!seenRoles.add(roleId) || (primaryRole != null && primaryRole.equals(roleId))) {
+                continue;
+            }
+            GenericDocument normalizedRow = new GenericDocument();
+            normalizedRow.setResourceType("UserRoleAssignment");
+            normalizedRow.getData().put("role", roleId.toString());
+            normalized.add(normalizedRow);
+        }
+        return normalized;
+    }
+
+    private void applyMachineClientCredentials(User doc) {
+        doc.setClientId(normalizeOptional(doc.getClientId()));
+        doc.setClientLabel(normalizeOptional(doc.getClientLabel()));
+
+        boolean machineClientEnabled = Boolean.TRUE.equals(doc.getClientAuthEnabled());
+        String rawSecret = normalizeOptional(doc.getClientSecret());
+        String secretHash = normalizeOptional(doc.getClientSecretHash());
+
+        if (!machineClientEnabled) {
+            doc.setClientId(null);
+            doc.setClientLabel(null);
+            doc.setClientSecretHash(null);
+            doc.setClientSecretRotatedAt(null);
+            doc.setClientLastUsedAt(null);
+            doc.setClientSecret(null);
+            return;
+        }
+
+        if (doc.getClientId() == null) {
+            throw new BaobabValidationException("Client ID is required when Machine Client is enabled.");
+        }
+
+        if (rawSecret != null) {
+            doc.setClientSecretHash(passwordEncoder.encode(rawSecret));
+            doc.setClientSecretRotatedAt(LocalDateTime.now());
+        } else if (secretHash == null) {
+            throw new BaobabValidationException("Client secret is required when Machine Client is enabled.");
+        }
+
+        doc.setClientSecret(null);
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        return normalized.isBlank() ? null : normalized;
     }
 }

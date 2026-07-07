@@ -55,19 +55,39 @@ const toTableField = (field: BaobabFieldDefinition): TableColumnDef => ({
 }) as TableColumnDef;
 
 const buildLinkConfig = (targetDocument: string, existing?: DocumentField['link_config']) => ({
-  ...existing,
-  data_source: `baobab://document/${targetDocument}`,
   method: 'GET' as const,
   cache: true,
   min_query_length: 0,
   page_size: 20,
   search_param: 'q',
   limit_param: 'limit',
+  ...existing,
+  data_source: `baobab://document/${targetDocument}`,
   mapping: {
     ...DEFAULT_LINK_MAPPING,
     ...(existing?.mapping ?? {})
   }
 });
+
+const normalizeLookupConfig = (existing?: DocumentField['link_config']) => {
+  if (!existing?.data_source) {
+    return existing;
+  }
+
+  return {
+    method: 'GET' as const,
+    cache: true,
+    min_query_length: 0,
+    page_size: 20,
+    search_param: 'q',
+    limit_param: 'limit',
+    ...existing,
+    mapping: {
+      ...DEFAULT_LINK_MAPPING,
+      ...(existing.mapping ?? {})
+    }
+  };
+};
 
 const cloneField = (
   field: DocumentField,
@@ -78,6 +98,10 @@ const cloneField = (
 
   if (cloned.fieldtype === 'Link' && targetDocument) {
     cloned.link_config = buildLinkConfig(targetDocument, cloned.link_config);
+  }
+
+  if (cloned.fieldtype === 'Url') {
+    cloned.link_config = normalizeLookupConfig(cloned.link_config);
   }
 
   if (cloned.fieldtype === 'ChildTable' && targetDocument && (!cloned.table_fields || cloned.table_fields.length === 0)) {

@@ -12,7 +12,11 @@ import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,14 +40,17 @@ public class BaobabSecurityService {
     private final DocumentService<BaobabDocument> documentService;
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;
+    private final PasswordEncoder passwordEncoder;
 
     public BaobabSecurityService(
             DocumentService<BaobabDocument> documentService,
             BResourceRegistry resourceRegistry,
-            BaobabAppRegistry appRegistry) {
+            BaobabAppRegistry appRegistry,
+            PasswordEncoder passwordEncoder) {
         this.documentService = documentService;
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public BaobabSecuritySnapshot currentSnapshot() {
@@ -70,14 +77,15 @@ public class BaobabSecurityService {
             }
 
             Optional<BaobabDocument> user = resolveUser(effectiveActor);
-            List<String> roles = resolveRoleNames(user.orElse(null));
-            if (roles.contains(ROLE_SYSTEM_MANAGER) || roles.contains(ROLE_DEVELOPER)) {
+            List<ResolvedRole> resolvedRoles = resolveRoles(user.orElse(null));
+            List<String> roles = resolvedRoles.stream().map(ResolvedRole::name).toList();
+            if (roles.contains(ROLE_SYSTEM_MANAGER)) {
                 return buildSuperuserSnapshot(effectiveTenant, effectiveActor, user.orElse(null), roles);
             }
 
             Map<String, BaobabModulePermission> modulePermissions = new LinkedHashMap<>();
             Map<String, BaobabDocumentPermission> documentPermissions = new LinkedHashMap<>();
-            mergeRolePermissions(user.orElse(null), roles, modulePermissions, documentPermissions);
+            mergeRolePermissions(resolvedRoles, modulePermissions, documentPermissions);
             ensureModuleVisibilityForDocumentPermissions(documentPermissions, modulePermissions);
 
             BaobabCurrentUser currentUser = buildCurrentUser(effectiveActor, user.orElse(null), roles);
@@ -158,6 +166,46 @@ public class BaobabSecurityService {
                 .toList();
     }
 
+    public boolean hasAuthoringAccess() {
+        BaobabSecuritySnapshot snapshot = currentSnapshot();
+        if (snapshot.systemMode()) {
+            return true;
+        }
+        if (snapshot.roles().contains(ROLE_SYSTEM_MANAGER) || snapshot.roles().contains(ROLE_DEVELOPER)) {
+            return true;
+        }
+        return snapshot.modules().values().stream().anyMatch(BaobabModulePermission::design)
+                || snapshot.documents().values().stream().anyMatch(BaobabDocumentPermission::design);
+    }
+
+    public Optional<BaobabSecuritySnapshot> resolveMachineClientSnapshot(String tenantId, String clientId, String clientSecret) {
+        if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()) {
+            return Optional.empty();
+        }
+
+        String effectiveTenant = tenantId == null || tenantId.isBlank() ? BaobabConstants.DEFAULT_TENANT : tenantId;
+        TenantExecution previous = TenantContext.current().orElse(null);
+        TenantContext.setCurrent(new TenantExecution(effectiveTenant, BaobabConstants.DEFAULT_ACTOR, Set.of(), true));
+        try {
+            Optional<BaobabDocument> user = resolveMachineClientUser(clientId.trim(), clientSecret.trim());
+            if (user.isEmpty()) {
+                return Optional.empty();
+            }
+            String actor = stringValue(user.get(), "email");
+            if (actor.isBlank()) {
+                return Optional.empty();
+            }
+            touchMachineClientLastUsed(user.get());
+            return Optional.of(resolveSnapshot(effectiveTenant, actor, false));
+        } finally {
+            if (previous != null) {
+                TenantContext.setCurrent(previous);
+            } else {
+                TenantContext.clear();
+            }
+        }
+    }
+
     private BaobabSecuritySnapshot buildSystemSnapshot(String tenantId, String actor) {
         return buildSuperuserSnapshot(tenantId, actor, null, List.of(ROLE_SYSTEM_MANAGER));
     }
@@ -200,17 +248,26 @@ public class BaobabSecurityService {
         return matches.stream().findFirst();
     }
 
-    private List<String> resolveRoleNames(BaobabDocument user) {
+    private List<ResolvedRole> resolveRoles(BaobabDocument user) {
         if (user == null) {
             return List.of();
         }
-        Object primaryRoleValue = user.getData().get("primary_role");
-        if (primaryRoleValue == null) {
-            return List.of();
+
+        Map<UUID, ResolvedRole> resolved = new LinkedHashMap<>();
+        addResolvedRole(resolved, readDocumentFieldValue(user, "primary_role"));
+        for (Map<String, Object> row : readTableRows(user, "role_assignments")) {
+            addResolvedRole(resolved, row.get("role"));
         }
-        return resolveRoleName(primaryRoleValue)
-                .map(List::of)
-                .orElseGet(List::of);
+        return List.copyOf(resolved.values());
+    }
+
+    private void addResolvedRole(Map<UUID, ResolvedRole> resolved, Object roleValue) {
+        Optional<UUID> roleId = BaobabUuidUtils.parseUuid(roleValue);
+        if (roleId.isEmpty()) {
+            return;
+        }
+        resolveRoleName(roleId.get()).ifPresent(roleName ->
+                resolved.putIfAbsent(roleId.get(), new ResolvedRole(roleId.get(), roleName)));
     }
 
     private Optional<String> resolveRoleName(Object roleValue) {
@@ -224,55 +281,46 @@ public class BaobabSecurityService {
     }
 
     private void mergeRolePermissions(
-            BaobabDocument user,
-            List<String> roles,
+            List<ResolvedRole> roles,
             Map<String, BaobabModulePermission> modulePermissions,
             Map<String, BaobabDocumentPermission> documentPermissions) {
-        if (user == null || roles.isEmpty()) {
+        if (roles.isEmpty()) {
             return;
         }
 
-        Object primaryRoleValue = user.getData().get("primary_role");
-        if (primaryRoleValue == null) {
-            return;
-        }
+        for (ResolvedRole role : roles) {
+            List<BaobabDocument> permissionRows = documentService.getList(
+                    BaobabConstants.Resources.ROLE_PERMISSION,
+                    List.of(new FilterCriterion("role", SqlFilterOperator.EQ, role.id())),
+                    1000,
+                    0);
 
-        UUID roleId = BaobabUuidUtils.parseUuid(primaryRoleValue).orElse(null);
-        if (roleId == null) {
-            return;
-        }
+            for (BaobabDocument permissionRow : permissionRows) {
+                String module = stringValue(permissionRow, "module");
+                String documentType = stringValue(permissionRow, "document_type");
+                boolean hasAccess = booleanValue(permissionRow, "has_access");
+                boolean hasRead = booleanValue(permissionRow, "has_read");
+                boolean hasCreate = booleanValue(permissionRow, "has_create");
+                boolean hasWrite = booleanValue(permissionRow, "has_write");
+                boolean hasDelete = booleanValue(permissionRow, "has_delete");
+                boolean canDesign = booleanValue(permissionRow, "can_design");
 
-        List<BaobabDocument> permissionRows = documentService.getList(
-                BaobabConstants.Resources.ROLE_PERMISSION,
-                List.of(new FilterCriterion("role", SqlFilterOperator.EQ, roleId)),
-                1000,
-                0);
-
-        for (BaobabDocument permissionRow : permissionRows) {
-            String module = stringValue(permissionRow, "module");
-            String documentType = stringValue(permissionRow, "document_type");
-            boolean hasAccess = booleanValue(permissionRow, "has_access");
-            boolean hasRead = booleanValue(permissionRow, "has_read");
-            boolean hasCreate = booleanValue(permissionRow, "has_create");
-            boolean hasWrite = booleanValue(permissionRow, "has_write");
-            boolean hasDelete = booleanValue(permissionRow, "has_delete");
-            boolean canDesign = booleanValue(permissionRow, "can_design");
-
-            if (!module.isBlank()) {
-                modulePermissions.merge(
-                        module,
-                        new BaobabModulePermission(hasAccess, canDesign),
-                        BaobabModulePermission::merge);
-            }
-            if (!documentType.isBlank()) {
-                BaobabDocumentPermission nextPermission = new BaobabDocumentPermission(
-                        hasAccess || hasRead || hasCreate || hasWrite || hasDelete || canDesign,
-                        hasRead,
-                        hasCreate,
-                        hasWrite,
-                        hasDelete,
-                        canDesign);
-                documentPermissions.merge(documentType, nextPermission, BaobabDocumentPermission::merge);
+                if (!module.isBlank()) {
+                    modulePermissions.merge(
+                            module,
+                            new BaobabModulePermission(hasAccess, canDesign),
+                            BaobabModulePermission::merge);
+                }
+                if (!documentType.isBlank()) {
+                    BaobabDocumentPermission nextPermission = new BaobabDocumentPermission(
+                            hasAccess || hasRead || hasCreate || hasWrite || hasDelete || canDesign,
+                            hasRead,
+                            hasCreate,
+                            hasWrite,
+                            hasDelete,
+                            canDesign);
+                    documentPermissions.merge(documentType, nextPermission, BaobabDocumentPermission::merge);
+                }
             }
         }
     }
@@ -320,12 +368,12 @@ public class BaobabSecurityService {
     }
 
     private String stringValue(BaobabDocument document, String fieldname) {
-        Object value = document.getData().get(fieldname);
+        Object value = readDocumentFieldValue(document, fieldname);
         return value == null ? "" : value.toString().trim();
     }
 
     private boolean booleanValue(BaobabDocument document, String fieldname) {
-        Object value = document.getData().get(fieldname);
+        Object value = readDocumentFieldValue(document, fieldname);
         if (value instanceof Boolean bool) {
             return bool;
         }
@@ -337,6 +385,106 @@ public class BaobabSecurityService {
         }
         String text = value.toString().trim().toLowerCase(Locale.ROOT);
         return "1".equals(text) || "true".equals(text) || "yes".equals(text);
+    }
+
+    private Optional<BaobabDocument> resolveMachineClientUser(String clientId, String clientSecret) {
+        Optional<BaobabDocument> directMatch = documentService.getList(
+                        BaobabConstants.Resources.USER,
+                        List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, clientId)),
+                        20,
+                        0).stream()
+                .filter(candidate -> booleanValue(candidate, "enabled"))
+                .filter(candidate -> booleanValue(candidate, "client_auth_enabled"))
+                .filter(candidate -> matchesClientSecret(candidate, clientSecret))
+                .findFirst();
+        if (directMatch.isPresent()) {
+            return directMatch;
+        }
+
+        return documentService.getList(
+                        BaobabConstants.Resources.USER,
+                        List.of(),
+                        500,
+                        0).stream()
+                .filter(candidate -> clientId.equals(stringValue(candidate, "client_id")))
+                .filter(candidate -> booleanValue(candidate, "enabled"))
+                .filter(candidate -> booleanValue(candidate, "client_auth_enabled"))
+                .filter(candidate -> matchesClientSecret(candidate, clientSecret))
+                .findFirst();
+    }
+
+    private Object readDocumentFieldValue(BaobabDocument document, String fieldname) {
+        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
+        String propertyName = toCamelCase(fieldname);
+        if (wrapper.isReadableProperty(propertyName)) {
+            Object propertyValue = wrapper.getPropertyValue(propertyName);
+            if (propertyValue != null) {
+                return propertyValue;
+            }
+        }
+        return document.getData().get(fieldname);
+    }
+
+    private void touchMachineClientLastUsed(BaobabDocument user) {
+        if (!(user instanceof com.baobab.core.document.User typedUser)) {
+            return;
+        }
+        typedUser.setClientLastUsedAt(LocalDateTime.now());
+        documentService.save(typedUser);
+    }
+
+    private boolean matchesClientSecret(BaobabDocument user, String providedSecret) {
+        String storedHash = stringValue(user, "client_secret_hash");
+        if (storedHash.isBlank()) {
+            return false;
+        }
+        return passwordEncoder.matches(providedSecret, storedHash);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> readTableRows(BaobabDocument document, String fieldname) {
+        Object value = readDocumentFieldValue(document, fieldname);
+        if (!(value instanceof List<?> rows)) {
+            return List.of();
+        }
+
+        List<Map<String, Object>> normalized = new ArrayList<>(rows.size());
+        for (Object row : rows) {
+            if (row instanceof Map<?, ?> rawRow) {
+                Map<String, Object> map = new LinkedHashMap<>();
+                rawRow.forEach((key, rowValue) -> map.put(String.valueOf(key), rowValue));
+                normalized.add(map);
+                continue;
+            }
+            if (row instanceof BaobabDocument childDocument) {
+                normalized.add(new LinkedHashMap<>(childDocument.getData()));
+            }
+        }
+        return normalized;
+    }
+
+    private String toCamelCase(String value) {
+        StringBuilder builder = new StringBuilder();
+        boolean capitalizeNext = false;
+        for (int index = 0; index < value.length(); index++) {
+            char current = value.charAt(index);
+            if (current == '_') {
+                capitalizeNext = true;
+                continue;
+            }
+            if (builder.isEmpty()) {
+                builder.append(Character.toLowerCase(current));
+            } else if (capitalizeNext) {
+                builder.append(Character.toUpperCase(current));
+                capitalizeNext = false;
+            } else {
+                builder.append(current);
+            }
+        }
+        return builder.toString();
+    }
+
+    private record ResolvedRole(UUID id, String name) {
     }
 
 }

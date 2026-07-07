@@ -70,3 +70,30 @@ When shipping an app to another server:
 4. restart the server
 5. let startup apply changelogs and runtime preparation
 
+## First-class `WebPage` documents
+
+Baobab now also has a framework `WebPage` document contract.
+
+This is the authored source of truth for custom framework pages that belong to an app or module.
+
+At the document level, `WebPage` carries:
+
+- `module`
+- `route_path`
+- `page_type`
+- `enabled`
+- `is_public`
+- `component_name`
+- `template`
+- `script`
+- `styles`
+
+This means a packaged app can ship not only:
+
+- document metadata
+- desk authoring schemas
+- migrations
+
+but also framework page definitions as installable runtime assets.
+
+The current implementation establishes `WebPage` as a first-class framework document and persistence contract so the runtime can grow into seamless route registration and hosted custom Angular pages without inventing a second parallel storage model later.

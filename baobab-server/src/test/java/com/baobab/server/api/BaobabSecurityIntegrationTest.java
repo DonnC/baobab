@@ -10,11 +10,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -145,6 +149,176 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ERR-AUTH-002"));
+    }
+
+    @Test
+    void shouldHideModuleWhenDeveloperRolePermissionIsRemoved() throws Exception {
+        String developerRoleResponse = mockMvc.perform(get("/api/document/Role")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .param("role_name", "Developer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].role_name").value("Developer"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String developerRoleId = JsonPath.read(developerRoleResponse, "$[0].id");
+
+        String permissionRowsResponse = mockMvc.perform(get("/api/document/RolePermission")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .param("role", developerRoleId)
+                        .param("module", "loan-manager"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].module").value("loan-manager"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        List<String> permissionNames = JsonPath.read(permissionRowsResponse, "$[*].name");
+        for (String permissionName : permissionNames) {
+            mockMvc.perform(delete("/api/document/RolePermission/{name}", permissionName)
+                            .header("X-Baobab-Tenant", TENANT)
+                            .header("X-Baobab-Actor", ACTOR))
+                    .andExpect(status().isNoContent());
+        }
+
+        mockMvc.perform(get("/api/system/apps")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].appId", contains("task")));
+
+        mockMvc.perform(get("/api/system/status")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loaded_apps", contains("task")))
+                .andExpect(jsonPath("$.security.modules['loan-manager']").doesNotExist());
+    }
+
+    @Test
+    void shouldMergePermissionsFromPrimaryAndAdditionalRoles() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String taskRoleId = createRole("Task Role " + suffix, "Task access");
+        String loanRoleId = createRole("Loan Role " + suffix, "Loan access");
+        String userEmail = "multi-role-" + suffix + "@baobab.local";
+
+        createRolePermission(taskRoleId, """
+                  "module": "task",
+                  "has_access": true
+                """);
+        createRolePermission(taskRoleId, """
+                  "document_type": "Task",
+                  "has_access": true,
+                  "has_read": true
+                """);
+
+        createRolePermission(loanRoleId, """
+                  "module": "loan-manager",
+                  "has_access": true
+                """);
+        createRolePermission(loanRoleId, """
+                  "document_type": "Loan",
+                  "has_access": true,
+                  "has_read": true
+                """);
+
+        mockMvc.perform(post("/api/document/User")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "%s",
+                                  "first_name": "Multi",
+                                  "last_name": "Role",
+                                  "primary_role": "%s",
+                                  "role_assignments": [
+                                    {
+                                      "role": "%s"
+                                    }
+                                  ]
+                                }
+                                """.formatted(userEmail, taskRoleId, loanRoleId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value(userEmail));
+
+        mockMvc.perform(get("/api/system/status")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", userEmail))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loaded_apps", contains("loan-manager", "task")))
+                .andExpect(jsonPath("$.loaded_documents", contains("Loan", "Task")))
+                .andExpect(jsonPath("$.security.modules.task.access").value(true))
+                .andExpect(jsonPath("$.security.modules['loan-manager'].access").value(true))
+                .andExpect(jsonPath("$.security.documents.Task.read").value(true))
+                .andExpect(jsonPath("$.security.documents.Loan.read").value(true));
+    }
+
+    @Test
+    void shouldAuthenticateMachineClientAgainstUserCredentials() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String roleId = createRole("Machine Role " + suffix, "API access");
+        String userEmail = "machine-" + suffix + "@baobab.local";
+        String clientId = "machine-client-" + suffix;
+        String clientSecret = "secret-" + suffix;
+        String basicToken = Base64.getEncoder()
+                .encodeToString((clientId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
+
+        createRolePermission(roleId, """
+                  "module": "task",
+                  "has_access": true
+                """);
+        createRolePermission(roleId, """
+                  "document_type": "Task",
+                  "has_access": true,
+                  "has_read": true
+                """);
+
+        mockMvc.perform(post("/api/document/User")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "%s",
+                                  "first_name": "Machine",
+                                  "last_name": "Client",
+                                  "primary_role": "%s",
+                                  "client_auth_enabled": true,
+                                  "client_id": "%s",
+                                  "client_secret": "%s"
+                                }
+                                """.formatted(userEmail, roleId, clientId, clientSecret)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value(userEmail));
+
+        mockMvc.perform(get("/api/system/status")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("Authorization", "Basic " + basicToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.security.current_user.email").value(userEmail))
+                .andExpect(jsonPath("$.loaded_apps", contains("task")))
+                .andExpect(jsonPath("$.security.modules.task.access").value(true))
+                .andExpect(jsonPath("$.security.documents.Task.read").value(true));
+    }
+
+    private String createRole(String roleName, String description) throws Exception {
+        String roleResponse = mockMvc.perform(post("/api/document/Role")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "role_name": "%s",
+                                  "description": "%s"
+                                }
+                                """.formatted(roleName, description)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return JsonPath.read(roleResponse, "$.id");
     }
 
     private void createRolePermission(String roleId, String payloadFragment) throws Exception {

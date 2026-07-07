@@ -24,17 +24,29 @@ export class BaobabLinkDataSourceService {
   readonly dataSource: VfLinkDataSource = request => this.load(request);
 
   private async load(request: VfLinkDataSourceRequest): Promise<LinkOptionRecord[]> {
-    const doctype = this.resolveDocumentType(request);
-    if (!doctype) {
-      return [];
+    const endpoint = this.resolveEndpointDataSource(request);
+    if (endpoint) {
+      return this.loadEndpointOptions(request, endpoint);
     }
 
+    const doctype = this.resolveDocumentType(request);
+    if (doctype) {
+      return this.loadDocumentOptions(request, doctype);
+    }
+
+    return [];
+  }
+
+  private async loadDocumentOptions(
+    request: VfLinkDataSourceRequest,
+    doctype: string
+  ): Promise<LinkOptionRecord[]> {
     const [schema, rows] = await Promise.all([
       firstValueFrom(this.schemaCache.getSchema(doctype)),
       firstValueFrom(this.http.getListPage(doctype, 50, 0))
     ]);
 
-    const query = request.query.trim().toLowerCase();
+    const query = (request.query ?? '').trim().toLowerCase();
     const titleFields = schema.fields
       .filter(field => field.in_list_view || ['label', 'title', 'name', 'subject'].includes(field.fieldname))
       .map(field => field.fieldname);
@@ -48,8 +60,36 @@ export class BaobabLinkDataSourceService {
     );
   }
 
+  private async loadEndpointOptions(
+    request: VfLinkDataSourceRequest,
+    endpoint: string
+  ): Promise<LinkOptionRecord[]> {
+    const response = await firstValueFrom(
+      this.http.getLookupOptions(
+        endpoint,
+        (request.query ?? '').trim(),
+        request.config?.page_size ?? 20,
+        this.normalizeFilters(request.filters)
+      )
+    );
+    const items = Array.isArray(response?.items) ? response.items : [];
+
+    return items.map(item => ({
+      id: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
+      name: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
+      title: String(item[request.config?.mapping?.title ?? 'title'] ?? item['title'] ?? ''),
+      description: String(item[request.config?.mapping?.description ?? 'description'] ?? item['description'] ?? ''),
+      _baobab_name: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
+      _baobab_doctype: typeof request.field.options === 'string' ? request.field.options.trim() : ''
+    }));
+  }
+
   private resolveDocumentType(request: VfLinkDataSourceRequest): string | null {
-    if (request.field.fieldtype === 'Link' && typeof request.field.options === 'string' && request.field.options.trim()) {
+    if (
+      ['Link', 'Url'].includes(request.field.fieldtype) &&
+      typeof request.field.options === 'string' &&
+      request.field.options.trim()
+    ) {
       return request.field.options.trim();
     }
 
@@ -59,6 +99,17 @@ export class BaobabLinkDataSourceService {
     }
 
     return decodeURIComponent(dataSource.replace('baobab://document/', '').trim());
+  }
+
+  private resolveEndpointDataSource(request: VfLinkDataSourceRequest): string | null {
+    const dataSource = request.config?.data_source?.trim();
+    if (!dataSource || dataSource.startsWith('baobab://document/')) {
+      return null;
+    }
+    if (!dataSource.startsWith('/api/')) {
+      return null;
+    }
+    return dataSource;
   }
 
   private matchesQuery(row: BaobabDocument, query: string): boolean {
@@ -98,5 +149,19 @@ export class BaobabLinkDataSourceService {
     }
 
     return null;
+  }
+
+  private normalizeFilters(filters: VfLinkDataSourceRequest['filters'] | undefined): Record<string, string | number> {
+    if (!filters) {
+      return {};
+    }
+
+    const normalized: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(filters)) {
+      if (typeof value === 'string' || typeof value === 'number') {
+        normalized[key] = value;
+      }
+    }
+    return normalized;
   }
 }

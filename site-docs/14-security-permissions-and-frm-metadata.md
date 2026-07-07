@@ -144,6 +144,17 @@ The important distinction is:
 
 `RolePermission` attaches the actual grants.
 
+`User` now supports both:
+
+- one `primary_role`
+- a table of `role_assignments` for additional roles
+
+At runtime, Baobab merges permissions across all assigned roles.
+The effective permission set is the union of all granted module and document capabilities from:
+
+- the primary role
+- every additional role row
+
 Practical authoring guidance:
 
 - use one `RolePermission` row for module visibility when needed
@@ -162,6 +173,53 @@ That produces:
 - task workspace visible
 - project and task usable
 - loan-manager hidden if no granted loan-manager document remains
+
+## `RolePermission` desk lookups
+
+The `RolePermission` desk form uses Baobab-backed option endpoints so builders do not type module or document names manually.
+
+Current lookup sources are:
+
+- `GET /api/core/document/Module/options`
+- `GET /api/core/document/Document/options`
+
+These power the `Module` and `Document Type` Url-style lookup fields on the desk.
+
+Security still applies to the returned choices:
+
+- module options are filtered by visible module access
+- document options are filtered by readable document access
+
+This means a role editor only sees modules and documents the current actor is allowed to discover.
+
+## Machine-client auth on `User`
+
+`User` now also carries a machine-client auth model for external system clients.
+
+Current fields are:
+
+- `client_auth_enabled`
+- `client_id`
+- `client_label`
+- `client_secret`
+- `client_secret_hash`
+- `client_secret_rotated_at`
+- `client_last_used_at`
+
+Behavior:
+
+- `client_secret` is a transient write-only input from the desk or API
+- Baobab stores only the hashed secret
+- machine-client credentials authenticate as that user
+- the resolved request still uses the same merged role and permission model as normal desk access
+
+Supported request styles:
+
+- `Authorization: Basic <base64(client_id:client_secret)>`
+- `X-Baobab-Client-Id`
+- `X-Baobab-Client-Secret`
+
+This keeps external clients inside the same server-side RBAC rules as human users instead of creating a separate ad hoc integration permission model.
 
 ## `frm.metadata`
 
@@ -196,7 +254,7 @@ Typical shape:
     "display_name": "Developer User",
     "enabled": true,
     "status": "Active",
-    "roles": ["Developer"],
+    "roles": ["Developer", "Task Reviewer"],
     "primary_role": "Developer"
   },
   "permissions": {
@@ -239,6 +297,16 @@ It is not a replacement for server-side authorization.
 Use it for presentation and interaction rules.
 
 Keep hard enforcement on the backend.
+
+Useful current security-oriented values inside `frm.metadata` are:
+
+- `currentUser.roles`
+- `currentUser.primary_role`
+- `permissions.modules`
+- `permissions.documents`
+- `tenant.id`
+- `lifecycle.is_new`
+- `lifecycle.readonly`
 
 ## Real-world `frm.metadata` examples
 
@@ -336,7 +404,7 @@ Current notes:
 - `autoincrement` resolves to a zero-padded numeric sequence using the same sequence engine as `{#####}`
 - `field:<fieldname>` uses one source field directly
 - pattern tokens support date parts and `#` sequences
-- patterns like `DOC.{fieldname1}.{fieldname2}-{###}` are not supported yet
+- inline field tokens inside a pattern are supported, so values like `DOC.{customer_code}.{branch_code}-{###}` are valid when those field names resolve during naming
 
 ## Recommended v1 practice
 

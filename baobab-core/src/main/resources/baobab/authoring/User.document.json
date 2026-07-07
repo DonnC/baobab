@@ -134,6 +134,80 @@
       } ]
     } ],
     "columns_count" : 3
+  }, {
+    "id" : "user-roles",
+    "label" : "Roles",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "user-roles-left",
+      "fields" : [ {
+        "id" : "user-role-assignments",
+        "fieldname" : "role_assignments",
+        "fieldtype" : "ChildTable",
+        "label" : "Additional Roles",
+        "options" : "UserRoleAssignment"
+      } ]
+    }, {
+      "id" : "user-roles-right",
+      "fields" : [ ]
+    } ]
+  }, {
+    "id" : "user-machine-auth",
+    "label" : "Machine Auth",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "user-machine-auth-left",
+      "fields" : [ {
+        "id" : "user-client-auth-enabled",
+        "fieldname" : "client_auth_enabled",
+        "fieldtype" : "Check",
+        "label" : "Machine Client Enabled",
+        "default" : false
+      }, {
+        "id" : "user-client-id",
+        "fieldname" : "client_id",
+        "fieldtype" : "Data",
+        "label" : "Client ID",
+        "indexed" : true,
+        "unique" : true
+      }, {
+        "id" : "user-client-label",
+        "fieldname" : "client_label",
+        "fieldtype" : "Data",
+        "label" : "Client Label"
+      } ]
+    }, {
+      "id" : "user-machine-auth-right",
+      "fields" : [ {
+        "id" : "user-client-secret-hash",
+        "fieldname" : "client_secret_hash",
+        "fieldtype" : "Text",
+        "label" : "Client Secret Hash",
+        "read_only" : true,
+        "virtual" : true
+      }, {
+        "id" : "user-client-secret",
+        "fieldname" : "client_secret",
+        "fieldtype" : "Password",
+        "label" : "Client Secret",
+        "description" : "Set a new secret to rotate machine-client access.",
+        "virtual" : true
+      }, {
+        "id" : "user-client-secret-rotated-at",
+        "fieldname" : "client_secret_rotated_at",
+        "fieldtype" : "Datetime",
+        "label" : "Secret Rotated At",
+        "read_only" : true,
+        "virtual" : true
+      }, {
+        "id" : "user-client-last-used-at",
+        "fieldname" : "client_last_used_at",
+        "fieldtype" : "Datetime",
+        "label" : "Client Last Used At",
+        "read_only" : true,
+        "virtual" : true
+      } ]
+    } ]
   } ],
   "actions" : {
     "save" : {

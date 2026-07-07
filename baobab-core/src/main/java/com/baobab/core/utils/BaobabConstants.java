@@ -34,6 +34,8 @@ public final class BaobabConstants {
     public static final String DEFAULT_ACTOR = "baobab";
     public static final String HEADER_TENANT = "X-Baobab-Tenant";
     public static final String HEADER_ACTOR = "X-Baobab-Actor";
+    public static final String HEADER_CLIENT_ID = "X-Baobab-Client-Id";
+    public static final String HEADER_CLIENT_SECRET = "X-Baobab-Client-Secret";
     public static final String HEADER_REQUEST_ID = "X-Baobab-Request-Id";
 
     public static final class Resources {
@@ -48,6 +50,8 @@ public final class BaobabConstants {
         public static final String INSTALLED_APP_EVENT = "InstalledAppEvent";
         public static final String ROLE = "Role";
         public static final String ROLE_PERMISSION = "RolePermission";
+        public static final String USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
+        public static final String WEB_PAGE = "WebPage";
 
         private Resources() {
         }

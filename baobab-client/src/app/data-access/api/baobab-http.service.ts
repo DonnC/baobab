@@ -42,6 +42,26 @@ import {
 export class BaobabHttpService {
   private readonly http = inject(HttpClient);
 
+  getLookupOptions(
+    path: string,
+    query: string,
+    limit: number,
+    filters: Record<string, string | number> = {}
+  ): Observable<{ items?: Array<Record<string, unknown>> }> {
+    let params = new HttpParams()
+      .set('q', query)
+      .set('limit', limit);
+
+    for (const [key, value] of Object.entries(filters)) {
+      if (value === null || value === undefined || value === '') {
+        continue;
+      }
+      params = params.set(`filters.${key}`, value);
+    }
+
+    return this.http.get<{ items?: Array<Record<string, unknown>> }>(this.toUrl(path), { params });
+  }
+
   getSystemStatus(): Observable<BaobabSystemStatus> {
     return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH), {
       context: silentHttpContext()

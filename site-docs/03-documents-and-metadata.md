@@ -10,6 +10,7 @@ Examples:
 - `Loan`
 - `Comment`
 - `File`
+- `WebPage`
 
 ## What defines a document
 
@@ -100,9 +101,48 @@ Core services should also carry framework business logic where that logic is int
 Current examples:
 
 - `UserService` normalizes email, display name, enabled state, and user status
+- `UserService` also merges additional role assignments and prepares machine-client credentials
 - `CommentService` validates reference and content fields
 - `FileService` validates attachment metadata and storage fields
 - `ClientScriptService` validates target document, script body, and default version/enabled state
+- `WebPageService` validates route path, module binding, public/private visibility, and page type
+
+## `User` as a security document
+
+`User` is no longer only a simple profile document.
+
+It now carries first-class framework security state, including:
+
+- one primary role
+- multiple additional role assignments
+- machine-client credentials for external system access
+
+That makes `User` one of the documents that directly influences runtime access resolution on:
+
+- desk UI
+- generic REST CRUD
+- metadata and builder access
+- external system integrations
+
+## `WebPage` as a framework document
+
+`WebPage` now exists as a first-class framework document rather than a loose future concept.
+
+Its document contract is intended to hold the authored page definition that Baobab can later route and host.
+
+Current `WebPage` metadata covers:
+
+- page title
+- module binding
+- route path
+- enabled state
+- public or secured visibility
+- component name
+- template
+- script
+- styles
+
+This gives Baobab a stable document-level contract for custom framework pages, dashboards, portals, or other Angular-backed surfaces authored from the desk or shipped inside an app.
 
 ## Virtual documents
 

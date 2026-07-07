@@ -26,11 +26,15 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -102,6 +106,11 @@ public class BaobabSecurityConfiguration {
         return new FastApiAuthFilter(securityService);
     }
 
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
     public static class FastApiAuthFilter extends OncePerRequestFilter {
         private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
         private final BaobabSecurityService securityService;
@@ -126,14 +135,40 @@ public class BaobabSecurityConfiguration {
             }
             String requestedActor = request.getHeader(BaobabConstants.HEADER_ACTOR);
             String authHeader = request.getHeader("Authorization");
+            String clientIdHeader = request.getHeader(BaobabConstants.HEADER_CLIENT_ID);
+            String clientSecretHeader = request.getHeader(BaobabConstants.HEADER_CLIENT_SECRET);
             String effectiveTenant = requestedTenant != null && !requestedTenant.isBlank()
                     ? requestedTenant
                     : BaobabConstants.DEFAULT_TENANT;
-            String effectiveActor = requestedActor != null && !requestedActor.isBlank()
-                    ? requestedActor
-                    : BaobabConstants.DEFAULT_ACTOR;
 
-            BaobabSecuritySnapshot snapshot = securityService.resolveSnapshot(effectiveTenant, effectiveActor, false);
+            MachineClientCredentials machineClient = resolveMachineClientCredentials(authHeader, clientIdHeader, clientSecretHeader);
+            BaobabSecuritySnapshot snapshot;
+            String effectiveActor;
+            if (machineClient != null) {
+                snapshot = securityService.resolveMachineClientSnapshot(
+                                effectiveTenant,
+                                machineClient.clientId(),
+                                machineClient.clientSecret())
+                        .orElse(null);
+                if (snapshot == null) {
+                    writeError(
+                            new ObjectMapper(),
+                            request,
+                            response,
+                            401,
+                            "Unauthorized",
+                            "Machine-client credentials are invalid.",
+                            "ERR-AUTH-001");
+                    return;
+                }
+                effectiveActor = snapshot.currentUser().email();
+            } else {
+                effectiveActor = requestedActor != null && !requestedActor.isBlank()
+                        ? requestedActor
+                        : BaobabConstants.DEFAULT_ACTOR;
+                snapshot = securityService.resolveSnapshot(effectiveTenant, effectiveActor, false);
+            }
+
             List<String> roles = snapshot.roles();
 
             BaobabLocal.setContext(BaobabLocal.Context.builder()
@@ -155,7 +190,7 @@ public class BaobabSecurityConfiguration {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
                             effectiveActor,
-                            authHeader,
+                            machineClient == null ? authHeader : machineClient.clientId(),
                             roles.stream().map(SimpleGrantedAuthority::new).toList()));
 
             try {
@@ -166,6 +201,36 @@ public class BaobabSecurityConfiguration {
                 BaobabLocal.clear();
                 SecurityContextHolder.clearContext();
             }
+        }
+
+        private MachineClientCredentials resolveMachineClientCredentials(
+                String authorizationHeader,
+                String clientIdHeader,
+                String clientSecretHeader) {
+            if (clientIdHeader != null && !clientIdHeader.isBlank()
+                    && clientSecretHeader != null && !clientSecretHeader.isBlank()) {
+                return new MachineClientCredentials(clientIdHeader.trim(), clientSecretHeader.trim());
+            }
+            if (authorizationHeader == null || !authorizationHeader.startsWith("Basic ")) {
+                return null;
+            }
+            try {
+                String decoded = new String(
+                        Base64.getDecoder().decode(authorizationHeader.substring("Basic ".length()).trim()),
+                        StandardCharsets.UTF_8);
+                int separator = decoded.indexOf(':');
+                if (separator <= 0 || separator == decoded.length() - 1) {
+                    return null;
+                }
+                return new MachineClientCredentials(
+                        decoded.substring(0, separator).trim(),
+                        decoded.substring(separator + 1).trim());
+            } catch (IllegalArgumentException ex) {
+                return null;
+            }
+        }
+
+        private record MachineClientCredentials(String clientId, String clientSecret) {
         }
     }
 

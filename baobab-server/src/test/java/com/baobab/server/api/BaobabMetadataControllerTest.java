@@ -111,6 +111,25 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
+    void shouldExposeUserAndWebPageFrameworkMetadata() throws Exception {
+        mockMvc.perform(get("/api/core/document/User/schema")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fields[?(@.fieldname=='role_assignments')].options").value("UserRoleAssignment"))
+                .andExpect(jsonPath("$.fields[?(@.fieldname=='client_auth_enabled')].fieldtype").value("boolean"))
+                .andExpect(jsonPath("$.fields[?(@.fieldname=='client_id')].fieldtype").value("data"));
+
+        mockMvc.perform(get("/api/core/document/WebPage/schema")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resource_name").value("WebPage"))
+                .andExpect(jsonPath("$.fields[?(@.fieldname=='route_path')].fieldtype").value("data"))
+                .andExpect(jsonPath("$.fields[?(@.fieldname=='module')].options").value("Module"));
+    }
+
+    @Test
     void shouldPaginateAppsList() throws Exception {
         mockMvc.perform(get("/api/system/apps")
                         .header("X-Baobab-Tenant", TENANT)
