@@ -7,6 +7,7 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.Task;
 import org.springframework.stereotype.Service;
@@ -74,20 +75,10 @@ public class ProjectService extends DocumentService<Project> {
     }
 
     public Optional<Project> getProjectWorkspace(String key) {
-        Project hydrated = parseUuid(key)
+
+        Project hydrated = BaobabUuidUtils.parseUuid(key)
                 .map(uuid -> baobabDB.getById(Project.class, uuid, Fetch.link("task")))
                 .orElseGet(() -> baobabDB.get(Project.class, key, Fetch.link("task")));
         return Optional.ofNullable(hydrated);
-    }
-
-    private Optional<UUID> parseUuid(String value) {
-        if (value == null || value.isBlank()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(UUID.fromString(value));
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
     }
 }

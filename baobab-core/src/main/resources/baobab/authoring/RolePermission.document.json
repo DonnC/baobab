@@ -10,15 +10,15 @@
   "metadata" : {
     "resource_type" : "document",
     "tenant_scoped" : true,
-    "track_changes" : true,
+    "track_changes" : false,
     "table_name" : "tabRolePermission",
     "autoname" : "autoincrement"
   },
   "sections" : [ {
     "id" : "generated_main",
     "label" : "Main",
-    "description" : "",
-    "columns_count" : 3,
+    "description" : "Generated from Baobab metadata.",
+    "columns_count" : 2,
     "columns" : [ {
       "id" : "generated_left",
       "fields" : [ {
@@ -31,7 +31,7 @@
         "in_list_view" : true,
         "options" : "Role",
         "link_config" : {
-          "data_source" : "baobab://document/Role",
+          "data_source" : "/api/core/document/Role/options",
           "mapping" : {
             "id" : "id",
             "title" : "title",
@@ -49,40 +49,29 @@
           "virtual" : false,
           "index" : true
         }
-      } ]
-    }, {
-      "id" : "generated_right",
-      "fields" : [ {
-        "id" : "role-permission-doctype",
-        "fieldname" : "document_type",
-        "fieldtype" : "Data",
-        "label" : "Document Type",
-        "indexed" : true,
-        "in_list_view" : true
-      } ]
-    }, {
-      "id" : "id_4_bwhhp",
-      "fields" : [ {
+      }, {
         "id" : "role-permission-module",
         "fieldname" : "module",
-        "fieldtype" : "Data",
+        "fieldtype" : "Url",
         "label" : "Module",
         "indexed" : true,
-        "in_list_view" : true
-      } ]
-    } ]
-  }, {
-    "id" : "id_1_k4ja7",
-    "label" : "Access Control",
-    "columns" : [ {
-      "id" : "id_2_6443i",
-      "fields" : [ {
-        "id" : "role-permission-create",
-        "fieldname" : "has_create",
-        "fieldtype" : "Check",
-        "label" : "Create",
-        "default" : "0",
-        "in_list_view" : true
+        "in_list_view" : true,
+        "options" : "Module",
+        "link_config" : {
+          "data_source" : "/api/core/document/Module/options",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "method" : "GET",
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "results_path" : "items",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20
+        }
       }, {
         "id" : "role-permission-read",
         "fieldname" : "has_read",
@@ -90,16 +79,39 @@
         "label" : "Read",
         "default" : "0",
         "in_list_view" : true
-      } ]
-    }, {
-      "id" : "id_3_gv80v",
-      "fields" : [ {
-        "id" : "role-permission-write",
-        "fieldname" : "has_write",
+      }, {
+        "id" : "role-permission-create",
+        "fieldname" : "has_create",
         "fieldtype" : "Check",
-        "label" : "Write",
+        "label" : "Create",
         "default" : "0",
         "in_list_view" : true
+      } ]
+    }, {
+      "id" : "generated_right",
+      "fields" : [ {
+        "id" : "role-permission-doctype",
+        "fieldname" : "document_type",
+        "fieldtype" : "Url",
+        "label" : "Document Type",
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Document",
+        "link_config" : {
+          "data_source" : "/api/core/document/Document/options",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "method" : "GET",
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "results_path" : "items",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20
+        }
       }, {
         "id" : "role-permission-access",
         "fieldname" : "has_access",
@@ -107,16 +119,20 @@
         "label" : "Access",
         "default" : "0",
         "in_list_view" : true
-      } ]
-    }, {
-      "id" : "id_5_51svy",
-      "fields" : [ {
+      }, {
+        "id" : "role-permission-write",
+        "fieldname" : "has_write",
+        "fieldtype" : "Check",
+        "label" : "Write",
+        "default" : "0",
+        "in_list_view" : true
+      }, {
         "id" : "role-permission-design",
         "fieldname" : "can_design",
         "fieldtype" : "Check",
         "label" : "Design",
         "default" : "0",
-        "in_list_view" : false
+        "in_list_view" : true
       }, {
         "id" : "role-permission-delete",
         "fieldname" : "has_delete",
@@ -125,8 +141,7 @@
         "default" : "0",
         "in_list_view" : true
       } ]
-    } ],
-    "columns_count" : 3
+    } ]
   } ],
   "actions" : {
     "save" : {

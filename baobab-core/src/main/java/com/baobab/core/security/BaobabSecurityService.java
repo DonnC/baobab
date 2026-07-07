@@ -10,6 +10,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUuidUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -101,6 +102,10 @@ public class BaobabSecurityService {
             return true;
         }
         return currentSnapshot().canAccessDocument(documentType, action);
+    }
+
+    public boolean hasDocumentReadAccess(String documentType) {
+        return hasDocumentPermission(documentType, "READ");
     }
 
     public boolean hasModuleAccess(String moduleId) {
@@ -232,7 +237,7 @@ public class BaobabSecurityService {
             return;
         }
 
-        UUID roleId = parseUuid(primaryRoleValue).orElse(null);
+        UUID roleId = BaobabUuidUtils.parseUuid(primaryRoleValue).orElse(null);
         if (roleId == null) {
             return;
         }
@@ -334,17 +339,4 @@ public class BaobabSecurityService {
         return "1".equals(text) || "true".equals(text) || "yes".equals(text);
     }
 
-    private Optional<UUID> parseUuid(Object value) {
-        if (value == null) {
-            return Optional.empty();
-        }
-        if (value instanceof UUID uuid) {
-            return Optional.of(uuid);
-        }
-        try {
-            return Optional.of(UUID.fromString(value.toString()));
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
-    }
 }

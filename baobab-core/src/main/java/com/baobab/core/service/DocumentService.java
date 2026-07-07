@@ -27,6 +27,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -245,7 +246,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     @Transactional(readOnly = true)
     public Optional<T> findById(Object id) {
-        UUID parsedId = parseUuid(id)
+        UUID parsedId = BaobabUuidUtils.parseUuid(id)
                 .orElseThrow(() -> new BaobabValidationException("Document id must be a valid UUID"));
         if (docClass == BaobabDocument.class) {
             throw new BaobabConfigurationException("findById(Object) requires a typed DocumentService");
@@ -577,7 +578,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     private Optional<T> loadByNameOrId(BResourceDefinition definition, String documentType, Class<T> type, String key) {
         Optional<T> loaded = resolvePersistenceAdapter(definition, null).getDocument(definition, type, key);
         if (loaded.isEmpty()) {
-            Optional<UUID> parsedId = parseUuid(key);
+            Optional<UUID> parsedId = BaobabUuidUtils.parseUuid(key);
             if (parsedId.isPresent()) {
                 loaded = resolvePersistenceAdapter(definition, null).findById(definition, type, parsedId.get());
             }
@@ -587,20 +588,6 @@ public abstract class DocumentService<T extends BaobabDocument> {
             cacheDocument(definition, documentType, document);
         });
         return loaded;
-    }
-
-    private Optional<UUID> parseUuid(Object value) {
-        if (value == null) {
-            return Optional.empty();
-        }
-        if (value instanceof UUID uuid) {
-            return Optional.of(uuid);
-        }
-        try {
-            return Optional.of(UUID.fromString(value.toString()));
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
     }
 
     private Class<? extends BaobabDocument> cacheDocumentType() {
@@ -746,7 +733,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             };
         }
         if (field.fieldtype() == BFieldType.LINK) {
-            return parseUuid(value).map(uuid -> (Object) uuid).orElse(value);
+            return BaobabUuidUtils.parseUuid(value).map(uuid -> (Object) uuid).orElse(value);
         }
         return value;
     }
@@ -761,7 +748,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (value instanceof String textValue && textValue.isBlank()) {
             return null;
         }
-        Optional<UUID> parsedId = parseUuid(value);
+        Optional<UUID> parsedId = BaobabUuidUtils.parseUuid(value);
         if (parsedId.isPresent()) {
             return parsedId.get();
         }
@@ -790,7 +777,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (document.isPresent()) {
             return document;
         }
-        return parseUuid(lookupKey)
+        return BaobabUuidUtils.parseUuid(lookupKey)
                 .flatMap(uuid -> baobabDB.getDocumentById(definition, uuid));
     }
 
@@ -842,7 +829,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     private void setSystemField(BaobabDocument document, String fieldname, Object value) {
         switch (fieldname) {
-            case BaobabConstants.FIELD_ID -> document.setId(parseUuid(value).orElse(null));
+            case BaobabConstants.FIELD_ID -> document.setId(BaobabUuidUtils.parseUuid(value).orElse(null));
             case BaobabConstants.FIELD_NAME -> document.setName(value == null ? null : value.toString());
             case BaobabConstants.FIELD_TENANT_ID -> document.setTenantId(value == null ? null : value.toString());
             case BaobabConstants.FIELD_OWNER -> document.setOwner(value == null ? null : value.toString());

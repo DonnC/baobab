@@ -5,6 +5,7 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.SubTaskItem;
 import com.baobab.task.document.Task;
@@ -27,7 +28,7 @@ public class TaskService extends DocumentService<Task> {
     }
 
     public Task createPrimaryTask(Project project, String actor) {
-        UUID assignedUserId = parseUuid(actor).orElse(null);
+        UUID assignedUserId = BaobabUuidUtils.parseUuid(actor).orElse(null);
         Task task = new Task();
         task.setSubject(project.getProjectName() + " kickoff and delivery plan");
         task.setProject(project.getId());
@@ -78,14 +79,4 @@ public class TaskService extends DocumentService<Task> {
         return getDocument("Task", key);
     }
 
-    private Optional<UUID> parseUuid(String value) {
-        if (value == null || value.isBlank()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(UUID.fromString(value));
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
-    }
 }

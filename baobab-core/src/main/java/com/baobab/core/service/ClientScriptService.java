@@ -23,7 +23,7 @@ public class ClientScriptService extends DocumentService<ClientScript> {
             doc.setEnabled(Boolean.TRUE);
         }
         if (doc.getScriptVersion() == null || doc.getScriptVersion().isBlank()) {
-            doc.setScriptVersion("1");
+            doc.setScriptVersion("1.0.0");
         } else {
             doc.setScriptVersion(doc.getScriptVersion().trim());
         }

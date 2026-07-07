@@ -218,7 +218,7 @@ public class BaobabMetadataController {
             if (field.label() == null) {
                 continue;
             }
-            String normalizedFieldtype = field.fieldtype() == null ? "" : field.fieldtype().trim().toLowerCase(Locale.ROOT);
+            String normalizedFieldtype = field.fieldtype() == null ? "" : field.fieldtype().toValue();
             if (!normalizedFieldtype.equals("data") && !normalizedFieldtype.equals("text")) {
                 continue;
             }

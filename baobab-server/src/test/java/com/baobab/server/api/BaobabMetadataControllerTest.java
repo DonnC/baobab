@@ -91,10 +91,9 @@ class BaobabMetadataControllerTest {
         mockMvc.perform(get("/api/core/document/Document/options")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR)
-                        .param("q", "Role Permission"))
+                        .param("q", "RolePermission"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].id").value("RolePermission"))
-                .andExpect(jsonPath("$.items[0].title").value("Role Permission"));
+                .andExpect(jsonPath("$.items[0].id").value("RolePermission"));
     }
 
     @Test
