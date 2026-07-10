@@ -3,6 +3,8 @@ package com.baobab.server.api;
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.service.BaobabExceptionLogger;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +20,12 @@ import java.time.Instant;
 @RestControllerAdvice
 @Slf4j
 public class BaobabApiExceptionHandler {
+
+    private final BaobabExceptionLogger exceptionLogger;
+
+    public BaobabApiExceptionHandler(BaobabExceptionLogger exceptionLogger) {
+        this.exceptionLogger = exceptionLogger;
+    }
 
     @ExceptionHandler(BaobabException.class)
     public ResponseEntity<BaobabErrorResponse> handleBaobabException(BaobabException exception, WebRequest request) {
@@ -72,8 +80,40 @@ public class BaobabApiExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<BaobabErrorResponse> handleUnexpected(Exception exception, WebRequest request) {
+    public ResponseEntity<BaobabErrorResponse> handleUnexpected(
+            Exception exception,
+            WebRequest request,
+            HttpServletRequest servletRequest) {
         log.error("Unhandled API exception for {}", request.getDescription(false), exception);
+        try {
+            exceptionLogger.log(new BaobabExceptionLogger.ExceptionLogCommand(
+                    "Unhandled API Exception",
+                    "ERROR",
+                    "api",
+                    "ERR-SYS-999",
+                    exception.getClass().getName(),
+                    null,
+                    null,
+                    servletRequest.getMethod(),
+                    servletRequest.getRequestURI(),
+                    exception.getMessage(),
+                    stackTraceOf(exception),
+                    java.util.Map.of(
+                            "uri", servletRequest.getRequestURI(),
+                            "query", servletRequest.getQueryString()),
+                    java.util.Map.of(
+                            "method", servletRequest.getMethod(),
+                            "path", servletRequest.getRequestURI(),
+                            "query", servletRequest.getQueryString(),
+                            "headers", java.util.Collections.list(servletRequest.getHeaderNames()).stream()
+                                    .collect(java.util.stream.Collectors.toMap(
+                                            header -> header,
+                                            servletRequest::getHeader,
+                                            (left, right) -> left,
+                                            java.util.LinkedHashMap::new)))));
+        } catch (Exception loggingFailure) {
+            log.warn("Failed to persist ExceptionLog entry: {}", loggingFailure.getMessage());
+        }
         String message = exception.getMessage() != null && !exception.getMessage().isBlank()
                 ? exception.getMessage()
                 : "An unexpected server error occurred. Please check logs.";
@@ -98,5 +138,11 @@ public class BaobabApiExceptionHandler {
                 message,
                 request.getDescription(false).replace("uri=", ""),
                 code));
+    }
+
+    private String stackTraceOf(Throwable throwable) {
+        java.io.StringWriter writer = new java.io.StringWriter();
+        throwable.printStackTrace(new java.io.PrintWriter(writer));
+        return writer.toString();
     }
 }

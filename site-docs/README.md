@@ -19,10 +19,11 @@ Recommended reading order:
 13. [12-performance-scalability.md](./12-performance-scalability.md)
 14. [13-task-and-loan-examples.md](./13-task-and-loan-examples.md)
 15. [14-security-permissions-and-frm-metadata.md](./14-security-permissions-and-frm-metadata.md)
+16. [15-web-pages-external-clients-and-exception-log.md](./15-web-pages-external-clients-and-exception-log.md)
 
 Audience split:
 
 - Product and technical leads: start with `00`, `02`, `12`
 - Backend developers: start with `01`, `03`, `04`, `05`
 - Frontend and desk developers: start with `08`, `14`
-- Operators and DevOps: start with `09`, `10`, `11`
+- Operators and DevOps: start with `09`, `10`, `11`, `15`

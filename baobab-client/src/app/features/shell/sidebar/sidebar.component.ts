@@ -26,6 +26,8 @@ export class SidebarComponent {
     { label: 'User', doctype: 'User', icon: 'users' },
     { label: 'Files', doctype: 'File', icon: 'hard-drive' },
     { label: 'Client Script', doctype: 'ClientScript', icon: 'file-code-2' },
+    { label: 'Web Pages', doctype: 'WebPage', icon: 'layout-grid' },
+    { label: 'Exception Log', doctype: 'ExceptionLog', icon: 'file-text' },
     { label: 'Apps', doctype: 'InstalledApp', icon: 'app-window' },
     { label: 'App Events', doctype: 'InstalledAppEvent', icon: 'zap' },
     { label: 'Role', doctype: 'Role', icon: 'shield-check' },

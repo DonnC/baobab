@@ -81,7 +81,6 @@ public class BaobabMetadataController {
 
         if ("Document".equalsIgnoreCase(normalizedType)) {
             List<BaobabOptionItemResponse> items = resourceRegistry.listAll().stream()
-                    .filter(definition -> securityService.hasDocumentReadAccess(definition.resourceName()))
                     .sorted(Comparator.comparing(BResourceDefinition::resourceLabel, String.CASE_INSENSITIVE_ORDER))
                     .map(definition -> new BaobabOptionItemResponse(
                             definition.resourceName(),
@@ -106,7 +105,6 @@ public class BaobabMetadataController {
                     new BaobabOptionItemResponse(manifest.appId(), manifest.appLabel(), manifest.appName())));
 
             List<BaobabOptionItemResponse> items = itemsById.values().stream()
-                    .filter(item -> securityService.hasModuleAccess(item.id()))
                     .sorted(Comparator.comparing(BaobabOptionItemResponse::title, String.CASE_INSENSITIVE_ORDER))
                     .filter(item -> matchesQuery(query, item.id(), item.title(), item.description()))
                     .limit(pageSize)

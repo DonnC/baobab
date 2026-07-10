@@ -133,6 +133,14 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         payload.put("enabled", true);
         payload.put("status", "Active");
         payload.put("primary_role", primaryRoleId);
+        if (BaobabSecurityService.DEVELOPER_EMAIL.equalsIgnoreCase(email)) {
+            payload.put("client_auth_enabled", true);
+            payload.put("client_id", "developer-client");
+            payload.put("client_label", "Developer API Client");
+            if (existing.isEmpty() || stringValue(existing.get(), "client_secret_hash").isBlank()) {
+                payload.put("client_secret", "developer-secret");
+            }
+        }
         documentService.hydrateDocument(BaobabConstants.Resources.USER, user, payload);
         BaobabDocument saved = existing.isPresent()
                 ? documentService.save(user)

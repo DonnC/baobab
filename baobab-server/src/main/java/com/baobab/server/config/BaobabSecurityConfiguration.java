@@ -64,7 +64,7 @@ public class BaobabSecurityConfiguration {
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/baobab-ws/**", "/h2-console/**", "/files/public/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/api/web-pages/public/**", "/baobab-ws/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)

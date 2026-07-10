@@ -17,6 +17,8 @@ import {
   FILE_UPLOAD_PATH,
   SYSTEM_APPS_PATH,
   SYSTEM_STATUS_PATH,
+  WEB_PAGE_PUBLIC_RESOLVE_PATH,
+  WEB_PAGE_RESOLVE_PATH,
   buildFileMetadataPath,
   buildDocumentAuthoringPath,
   buildDocumentClientScriptPath,
@@ -35,7 +37,8 @@ import {
   BaobabDocTypeAuthoringRecord,
   BaobabResourceDefinition,
   BaobabStoredMedia,
-  BaobabSystemStatus
+  BaobabSystemStatus,
+  BaobabWebPageRuntime
 } from '../models/baobab-api.models';
 
 @Injectable({ providedIn: 'root' })
@@ -222,6 +225,12 @@ export class BaobabHttpService {
   getFileContent(fileId: string): Observable<Blob> {
     return this.http.get(this.toUrl(buildFileContentPath(fileId)), {
       responseType: 'blob'
+    });
+  }
+
+  resolveWebPage(path: string, isPublic = false): Observable<BaobabWebPageRuntime> {
+    return this.http.get<BaobabWebPageRuntime>(this.toUrl(isPublic ? WEB_PAGE_PUBLIC_RESOLVE_PATH : WEB_PAGE_RESOLVE_PATH), {
+      params: new HttpParams().set('path', path)
     });
   }
 

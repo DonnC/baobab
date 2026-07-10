@@ -60,6 +60,7 @@ const SYSTEM_DOCUMENT_NAMES = new Set([
   'BackgroundJob',
   'ClientScript',
   'Comment',
+  'ExceptionLog',
   'File',
   'InstalledApp',
   'InstalledAppEvent',
@@ -67,6 +68,7 @@ const SYSTEM_DOCUMENT_NAMES = new Set([
   'RolePermission',
   'User',
   'Version',
+  'WebPage',
   'WorkflowAction'
 ]);
 

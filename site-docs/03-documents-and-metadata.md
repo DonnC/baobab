@@ -31,6 +31,14 @@ This defines:
 - storage strategy per field
 - relation options
 
+Current naming strategies include:
+
+- `UUID`
+- `field:project_name`
+- `autoincrement`
+- token patterns such as `DOC.{YYYY}-{MM}-{DD}-{###}`
+- mixed field and sequence patterns such as `DOC.{customer}.{title}-{###}`
+
 Example:
 
 ```json
@@ -91,6 +99,7 @@ Examples include:
 - `Comment`
 - `Version`
 - `File`
+- `ExceptionLog`
 - `InstalledApp`
 - `BackgroundJob`
 
@@ -106,6 +115,7 @@ Current examples:
 - `FileService` validates attachment metadata and storage fields
 - `ClientScriptService` validates target document, script body, and default version/enabled state
 - `WebPageService` validates route path, module binding, public/private visibility, and page type
+- `ExceptionLogService` validates log titles, severity, message payloads, and normalized debug snapshots
 
 ## `User` as a security document
 

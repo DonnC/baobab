@@ -9,6 +9,7 @@ The task app demonstrates:
 - `Project` document
 - `Task` document
 - `SubTaskItem` child rows
+- `Task Operations Overview` WebPage
 - project-to-task linking
 - task-to-subtask one-to-many handling
 - sync listeners
@@ -69,3 +70,21 @@ When a task app `Project` named `Loan Collections Phase 1` moves from `Planning`
 
 That is decoupled inter-app behavior done the Baobab way.
 
+## Task WebPage example
+
+Baobab now seeds a meaningful `WebPage` example for the task app:
+
+- route: `/task/operations-overview`
+- title: `Task Operations Overview`
+- page type: `Dashboard`
+- module: `task`
+
+The seeded example shows the intended pattern for real app pages:
+
+- fetch multiple documents through the Baobab client runtime API
+- compute dashboard totals in page script
+- render the page from the stored template and styles
+- navigate back into desk list views when the page needs deeper operational drill-down
+
+In other words, the task app no longer demonstrates only forms and lists.
+It also demonstrates how an installed app can ship a custom runtime page as part of the same framework contract.

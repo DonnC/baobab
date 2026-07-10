@@ -48,7 +48,7 @@ public class BaobabExtractedSchemaMapper {
     private BFieldType mapFieldType(String fieldtype) {
         return switch (normalized(fieldtype)) {
             case "data", "password", "attach", "signature", "url" -> BFieldType.DATA;
-            case "text", "text editor", "jsontable" -> BFieldType.TEXT;
+            case "text", "text editor", "texteditor", "json table", "jsontable" -> BFieldType.TEXT;
             case "select" -> BFieldType.SELECT;
             case "int" -> BFieldType.INT;
             case "float" -> BFieldType.FLOAT;

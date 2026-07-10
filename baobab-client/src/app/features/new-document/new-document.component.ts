@@ -188,6 +188,7 @@ export class NewDocumentComponent {
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: () => {
+          this.shellState.refreshWorkspace();
           this.overlay.showSuccess('Document Created', `${resourceLabel || documentType} was initialized successfully.`);
           this.router.navigate(['/', DESK_ROUTE, APP_ROUTE, documentType, 'new'], {
             queryParams: { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE }

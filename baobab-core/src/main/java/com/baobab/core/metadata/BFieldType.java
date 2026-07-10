@@ -15,6 +15,7 @@ public enum BFieldType {
     TABLE,
     CURRENCY,
     BOOLEAN,
+    TEXTEDITOR,
     CHECK;
 
     @JsonCreator

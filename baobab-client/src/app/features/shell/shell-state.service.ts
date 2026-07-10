@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, combineLatest, of, shareReplay, map } from 'rxjs';
+import { Observable, catchError, combineLatest, of, shareReplay, map, switchMap, startWith, Subject } from 'rxjs';
 
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -44,14 +44,19 @@ export class ShellStateService {
   private readonly requestContext = inject(RequestContextService);
   private readonly realtime = inject(RealtimeService);
   private readonly sidebarState = signal(false);
+  private readonly refreshTrigger = new Subject<void>();
 
-  readonly status$: Observable<BaobabSystemStatus> = this.http
-    .getSystemStatus()
-    .pipe(catchError(() => of(EMPTY_STATUS)), shareReplay(1));
+  readonly status$: Observable<BaobabSystemStatus> = this.refreshTrigger.pipe(
+    startWith(void 0),
+    switchMap(() => this.http.getSystemStatus().pipe(catchError(() => of(EMPTY_STATUS)))),
+    shareReplay(1)
+  );
 
-  readonly apps$: Observable<BaobabAppSummary[]> = this.http
-    .getApps()
-    .pipe(catchError(() => of([])), shareReplay(1));
+  readonly apps$: Observable<BaobabAppSummary[]> = this.refreshTrigger.pipe(
+    startWith(void 0),
+    switchMap(() => this.http.getApps().pipe(catchError(() => of([])))),
+    shareReplay(1)
+  );
 
   readonly workspace$: Observable<WorkspaceCatalog> = combineLatest({
     status: this.status$,
@@ -65,6 +70,10 @@ export class ShellStateService {
 
   connectRealtime(): void {
     this.realtime.connect();
+  }
+
+  refreshWorkspace(): void {
+    this.refreshTrigger.next();
   }
 
   toggleSidebar(): void {

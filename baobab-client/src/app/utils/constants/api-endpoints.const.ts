@@ -10,6 +10,8 @@ export const DOCUMENT_AUTHORING_SUFFIX = 'authoring';
 export const DOCUMENT_CLIENT_SCRIPT_SUFFIX = 'client-script';
 export const DOCUMENT_FORM_RUNTIME_SUFFIX = 'form-runtime';
 export const FILE_UPLOAD_PATH = '/api/core/files/upload';
+export const WEB_PAGE_RESOLVE_PATH = '/api/web-pages/resolve';
+export const WEB_PAGE_PUBLIC_RESOLVE_PATH = '/api/web-pages/public/resolve';
 export const buildFileMetadataPath = (fileId: string): string => `/api/core/files/${encodeURIComponent(fileId)}`;
 export const buildFileContentPath = (fileId: string): string =>
   `/api/core/files/${encodeURIComponent(fileId)}/content`;

@@ -174,6 +174,28 @@ That produces:
 - project and task usable
 - loan-manager hidden if no granted loan-manager document remains
 
+## What should visibly happen when a permission is toggled
+
+Baobab now refreshes the desk workspace after security-sensitive saves and deletes, especially for:
+
+- `RolePermission`
+- `Role`
+- `User`
+- `WebPage`
+- `InstalledApp`
+
+So the expected visible effect is:
+
+- remove `loan-manager` module and document grants from a role:
+  - the workspace should stop showing `loan-manager`
+  - `Loan` document routes should stop opening for that actor
+- remove `read` from `Project`:
+  - `Project` list and form requests should start returning forbidden responses
+- remove `design` from a document:
+  - builder or authoring flows should stop being available
+- grant a module or document back:
+  - the workspace should reflect it again after the same save-driven refresh
+
 ## `RolePermission` desk lookups
 
 The `RolePermission` desk form uses Baobab-backed option endpoints so builders do not type module or document names manually.
@@ -185,12 +207,12 @@ Current lookup sources are:
 
 These power the `Module` and `Document Type` Url-style lookup fields on the desk.
 
-Security still applies to the returned choices:
+These special permission-authoring lookups intentionally return the full registered system surface so a role editor can grant access back to a module or document even if the current actor does not presently see it in the workspace.
 
-- module options are filtered by visible module access
-- document options are filtered by readable document access
+That means:
 
-This means a role editor only sees modules and documents the current actor is allowed to discover.
+- `Module` lookup returns all registered modules or apps
+- `Document` lookup returns all registered framework and app documents
 
 ## Machine-client auth on `User`
 

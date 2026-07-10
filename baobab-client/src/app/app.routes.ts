@@ -5,6 +5,7 @@ import { ListViewComponent } from './features/list-view/list-view.component';
 import { ModuleHomeComponent } from './features/module-home/module-home.component';
 import { NewDocumentComponent } from './features/new-document/new-document.component';
 import { ShellComponent } from './features/shell/shell.component';
+import { WebPageRuntimeComponent } from './features/web-page/web-page-runtime.component';
 import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from './utils/constants/routes.const';
 
 export const routes: Routes = [
@@ -20,6 +21,13 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/:doctype`, component: ListViewComponent },
       { path: `${APP_ROUTE}/:doctype/:name`, component: DocumentViewComponent }
     ]
+  },
+  {
+    matcher: url =>
+      url.length > 0 && url[0]?.path !== DESK_ROUTE
+        ? { consumed: url }
+        : null,
+    component: WebPageRuntimeComponent
   },
   { path: '**', redirectTo: `${DESK_ROUTE}/${DEV_ROUTE}` }
 ];

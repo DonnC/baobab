@@ -61,7 +61,8 @@ import java.util.List;
         BaobabFileStorageProperties.class,
         BaobabRuntimeProperties.class,
         BaobabRequestLoggingProperties.class,
-        BaobabBootstrapProperties.class
+        BaobabBootstrapProperties.class,
+        BaobabExceptionLogProperties.class
 })
 public class BaobabCoreConfiguration {
 

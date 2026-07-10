@@ -1,0 +1,186 @@
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { formatDate } from '@angular/common';
+
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { BaobabWebPageRuntime } from '../../data-access/models/baobab-api.models';
+import { RequestContextService } from '../../core/auth/request-context.service';
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
+import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
+
+interface RuntimePageState {
+  page: BaobabWebPageRuntime | null;
+  error: string | null;
+}
+
+@Component({
+  selector: 'app-web-page-runtime',
+  standalone: true,
+  imports: [EmptyStateComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex min-h-screen flex-col bg-background text-foreground' },
+  template: `
+    @if (pageState(); as state) {
+      @if (state.page; as page) {
+        <section class="flex min-h-screen flex-col">
+          <div class="border-b border-border bg-card/80 px-6 py-4 backdrop-blur">
+            <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-muted-foreground">Web Page</p>
+                <h1 class="mt-1 text-2xl font-semibold tracking-tight text-foreground">{{ page.title }}</h1>
+              </div>
+              <button
+                type="button"
+                (click)="openDesk(page.module)"
+                class="rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground transition hover:bg-accent">
+                Open Desk
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 px-6 py-6">
+            <div #pageHost class="mx-auto min-h-[70vh] w-full max-w-6xl rounded-xl border border-border bg-card shadow-sm"></div>
+          </div>
+        </section>
+      } @else if (state.error) {
+        <section class="flex flex-1 items-center justify-center px-6">
+          <app-empty-state
+            title="Web Page Unavailable"
+            [message]="state.error">
+          </app-empty-state>
+        </section>
+      }
+    }
+  `
+})
+export class WebPageRuntimeComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly http = inject(BaobabHttpService);
+  private readonly overlay = inject(OverlayManagerService);
+  private readonly requestContext = inject(RequestContextService);
+
+  private readonly hostRef = viewChild<ElementRef<HTMLDivElement>>('pageHost');
+  private readonly styleElement = signal<HTMLStyleElement | null>(null);
+
+  protected readonly pagePath = toSignal(
+    this.route.url.pipe(
+      map(segments => {
+        const rawPath = segments.map(segment => segment.path).join('/');
+        return rawPath ? `/${rawPath}` : '/';
+      })
+    ),
+    { initialValue: '/' }
+  );
+
+  protected readonly pageState = toSignal(
+    this.route.url.pipe(
+      map(segments => {
+        const rawPath = segments.map(segment => segment.path).join('/');
+        return rawPath ? `/${rawPath}` : '/';
+      }),
+      switchMap(path =>
+        this.http.resolveWebPage(path).pipe(
+          map(page => ({ page, error: null } as RuntimePageState)),
+          catchError(() =>
+            this.http.resolveWebPage(path, true).pipe(
+              map(page => ({ page, error: null } as RuntimePageState)),
+              catchError(() =>
+                of<RuntimePageState>({
+                  page: null,
+                  error: `No registered WebPage was found for ${path}.`
+                })
+              )
+            )
+          )
+        )
+      )
+    ),
+    { initialValue: { page: null, error: null } as RuntimePageState }
+  );
+
+  protected readonly activePage = computed(() => this.pageState()?.page ?? null);
+
+  constructor() {
+    effect(() => {
+      const page = this.activePage();
+      const host = this.hostRef()?.nativeElement;
+      if (!page || !host) {
+        return;
+      }
+
+      this.renderPage(host, page);
+    });
+  }
+
+  protected openDesk(module: string): void {
+    void this.router.navigate(['/', 'desk', 'module', module]);
+  }
+
+  private renderPage(host: HTMLDivElement, page: BaobabWebPageRuntime): void {
+    this.detachStyles();
+    host.innerHTML = page.template?.trim() || this.defaultTemplate(page);
+    if (page.styles?.trim()) {
+      const style = document.createElement('style');
+      style.textContent = page.styles;
+      host.prepend(style);
+      this.styleElement.set(style);
+    }
+
+    document.title = page.title || 'Baobab';
+    this.executePageScript(host, page);
+  }
+
+  private executePageScript(host: HTMLDivElement, page: BaobabWebPageRuntime): void {
+    const source = page.script?.trim();
+    if (!source) {
+      return;
+    }
+
+    const runtimeApi = {
+      context: () => this.requestContext.context(),
+      get_doc: (doctype: string, name: string) => firstValueFrom(this.http.getDocument(doctype, name)),
+      list: (doctype: string, limit = 20, offset = 0, filters: Record<string, string | number> = {}) =>
+        firstValueFrom(this.http.getListPage(doctype, limit, offset, filters)),
+      create_doc: (doctype: string, payload: Record<string, unknown>) =>
+        firstValueFrom(this.http.createDocument(doctype, payload)),
+      update_doc: (doctype: string, name: string, payload: Record<string, unknown>) =>
+        firstValueFrom(this.http.updateDocument(doctype, name, payload)),
+      delete_doc: (doctype: string, name: string) =>
+        firstValueFrom(this.http.deleteDocument(doctype, name)),
+      navigate: (path: string) => this.router.navigateByUrl(path),
+      msgprint: (message: string, title = 'Baobab') => this.overlay.showInfo(title, message),
+      notify: (message: string, title = 'Baobab') => this.overlay.showSuccess(title, message),
+      today: () => formatDate(new Date(), 'yyyy-MM-dd', 'en-US'),
+      now: () => new Date().toISOString()
+    };
+
+    try {
+      const runner = new Function('baobab', 'host', 'page', 'metadata', `"use strict";\n${source}`);
+      runner(runtimeApi, host, page, page.metadata ?? {});
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Web page script execution failed.';
+      this.overlay.showError('Web Page Error', message);
+    }
+  }
+
+  private defaultTemplate(page: BaobabWebPageRuntime): string {
+    return `
+      <section class="p-8">
+        <div class="rounded-xl border border-border bg-background p-6">
+          <p class="text-xs font-semibold uppercase tracking-[0.32em] text-muted-foreground">${page.page_type}</p>
+          <h2 class="mt-2 text-2xl font-semibold text-foreground">${page.title}</h2>
+          <p class="mt-2 text-sm text-muted-foreground">Route ${page.route_path}</p>
+        </div>
+      </section>
+    `;
+  }
+
+  private detachStyles(): void {
+    const style = this.styleElement();
+    style?.remove();
+    this.styleElement.set(null);
+  }
+}

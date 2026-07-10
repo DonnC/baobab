@@ -1,0 +1,158 @@
+{
+  "name" : "ExceptionLog",
+  "module" : "core",
+  "description" : "Exception Log",
+  "version" : "1",
+  "is_child_doctype" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "red",
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : false,
+    "table_name" : "tabExceptionLog",
+    "autoname" : "UUID",
+    "readonly_after_save" : true
+  },
+  "sections" : [ {
+    "id" : "exception-log-main",
+    "label" : "Main",
+    "description" : "Structured exception information for debugging and support.",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "exception-log-left",
+      "fields" : [ {
+        "id" : "exception-log-title",
+        "fieldname" : "title",
+        "fieldtype" : "Data",
+        "label" : "Title",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "exception-log-level",
+        "fieldname" : "level",
+        "fieldtype" : "Select",
+        "label" : "Level",
+        "mandatory" : true,
+        "default" : "ERROR",
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "TRACE\nDEBUG\nINFO\nWARN\nERROR\nFATAL"
+      }, {
+        "id" : "exception-log-source",
+        "fieldname" : "source",
+        "fieldtype" : "Data",
+        "label" : "Source",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "exception-log-error-code",
+        "fieldname" : "error_code",
+        "fieldtype" : "Data",
+        "label" : "Error Code",
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "exception-log-reference-doctype",
+        "fieldname" : "reference_doctype",
+        "fieldtype" : "Url",
+        "label" : "Reference Document",
+        "options" : "Document",
+        "link_config" : {
+          "data_source" : "/api/core/document/Document/options",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "method" : "GET",
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "results_path" : "items",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20
+        }
+      }, {
+        "id" : "exception-log-reference-id",
+        "fieldname" : "reference_id",
+        "fieldtype" : "Data",
+        "label" : "Reference ID",
+        "indexed" : true
+      } ]
+    }, {
+      "id" : "exception-log-right",
+      "fields" : [ {
+        "id" : "exception-log-class",
+        "fieldname" : "exception_class",
+        "fieldtype" : "Data",
+        "label" : "Exception Class",
+        "indexed" : true
+      }, {
+        "id" : "exception-log-request-method",
+        "fieldname" : "request_method",
+        "fieldtype" : "Data",
+        "label" : "Request Method",
+        "indexed" : true
+      }, {
+        "id" : "exception-log-request-path",
+        "fieldname" : "request_path",
+        "fieldtype" : "Data",
+        "label" : "Request Path",
+        "indexed" : true
+      }, {
+        "id" : "exception-log-message",
+        "fieldname" : "message",
+        "fieldtype" : "Text",
+        "label" : "Message",
+        "mandatory" : true
+      } ]
+    } ]
+  }, {
+    "id" : "exception-log-details",
+    "label" : "Details",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "exception-log-details-left",
+      "fields" : [ {
+        "id" : "exception-log-stack-trace",
+        "fieldname" : "stack_trace",
+        "fieldtype" : "TextEditor",
+        "label" : "Stack Trace",
+        "read_only" : true
+      } ]
+    }, {
+      "id" : "exception-log-details-right",
+      "fields" : [ {
+        "id" : "exception-log-snapshot",
+        "fieldname" : "snapshot",
+        "fieldtype" : "TextEditor",
+        "label" : "Snapshot",
+        "read_only" : true
+      }, {
+        "id" : "exception-log-request-details",
+        "fieldname" : "request_details",
+        "fieldtype" : "TextEditor",
+        "label" : "Request Details",
+        "read_only" : true
+      } ]
+    } ]
+  } ],
+  "actions" : {
+    "save" : {
+      "label" : "Save Draft",
+      "visible" : false,
+      "type" : "secondary"
+    },
+    "submit" : {
+      "label" : "Save",
+      "visible" : false,
+      "type" : "primary"
+    }
+  },
+  "track_changes" : false,
+  "readonly_after_save" : true
+}

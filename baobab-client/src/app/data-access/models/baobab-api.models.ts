@@ -204,6 +204,22 @@ export interface BaobabDocTypeAuthoringRequest {
   client_script: BaobabClientScriptDefinition | null;
 }
 
+export interface BaobabWebPageRuntime {
+  name: string;
+  title: string;
+  module: string;
+  route_path: string;
+  page_type: string;
+  enabled: boolean;
+  is_public: boolean;
+  icon?: string | null;
+  component_name?: string | null;
+  template?: string | null;
+  script?: string | null;
+  styles?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
 export interface BaobabErrorResponse {
   timestamp: string;
   status: number;

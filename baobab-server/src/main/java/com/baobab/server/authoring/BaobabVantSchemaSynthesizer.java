@@ -136,7 +136,8 @@ public class BaobabVantSchemaSynthesizer {
             case LINK -> "Link";
             case BOOLEAN, CHECK -> "Check";
             case TABLE -> "ChildTable";
-            case TEXT -> "Text";
+            case TEXT, TEXTEDITOR -> "Text";
+            default -> "Data";
         };
     }
 

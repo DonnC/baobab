@@ -369,6 +369,7 @@ export class DocumentViewComponent {
 
       this.http.deleteDocument(current.doctype, documentName).subscribe({
         next: () => {
+          this.refreshWorkspaceForSecuritySensitiveChange(current.doctype);
           this.overlay.showSuccess('Record Deleted', `${current.resourceLabel} was deleted.`);
           this.router.navigate(this.listRouteLink());
         }
@@ -435,6 +436,7 @@ export class DocumentViewComponent {
         this.saving.set(false);
         this.attachmentDraftId.set(null);
         this.facade.primeDocument(current.doctype, saved);
+        this.refreshWorkspaceForSecuritySensitiveChange(current.doctype);
         const fingerprint = buildDocumentRecordFingerprint(saved);
         this.savedFormFingerprint.set(fingerprint);
         this.currentFormFingerprint.set(fingerprint);
@@ -473,6 +475,7 @@ export class DocumentViewComponent {
       next: () => {
         this.facade.invalidate(current.doctype);
         this.saving.set(false);
+        this.refreshWorkspaceForSecuritySensitiveChange(current.doctype);
         this.overlay.showSuccess('Authoring Saved', 'Baobab refreshed the runtime schema.');
       },
       error: () => this.saving.set(false)
@@ -516,6 +519,12 @@ export class DocumentViewComponent {
 
   protected moduleRouteLink(): string[] {
     return ['/', this.deskRoute, 'module', this.vm()?.extractedContract.module ?? 'core'];
+  }
+
+  private refreshWorkspaceForSecuritySensitiveChange(doctype: string): void {
+    if (['RolePermission', 'Role', 'User', 'WebPage', 'InstalledApp'].includes(doctype)) {
+      this.shellState.refreshWorkspace();
+    }
   }
 
   protected listRouteLink(): string[] {
