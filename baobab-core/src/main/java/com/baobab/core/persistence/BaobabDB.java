@@ -129,7 +129,7 @@ public class BaobabDB {
 
         String sql = "INSERT INTO " + definition.tableName() +
                 " (" + String.join(", ", columns) + ") VALUES (" + placeholders(columns.size()) + ")";
-        return new PreparedInsertStatement(sql, Collections.unmodifiableList(new ArrayList<>(parameters)));
+        return new PreparedInsertStatement(sql, List.copyOf(parameters));
     }
 
     public BaobabDocument save(BResourceDefinition definition, BaobabDocument resource) {
