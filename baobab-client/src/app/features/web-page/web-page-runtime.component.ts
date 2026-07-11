@@ -139,10 +139,10 @@ export class WebPageRuntimeComponent {
     }
 
     document.title = page.title || 'Baobab';
-    this.executePageScript(host, page);
+    void this.executePageScript(host, page);
   }
 
-  private executePageScript(host: HTMLDivElement, page: BaobabWebPageRuntime): void {
+  private async executePageScript(host: HTMLDivElement, page: BaobabWebPageRuntime): Promise<void> {
     const source = page.script?.trim();
     if (!source) {
       return;
@@ -197,8 +197,14 @@ export class WebPageRuntimeComponent {
     };
 
     try {
-      const runner = new Function('baobab', 'host', 'page', 'metadata', `"use strict";\n${source}`);
-      runner(runtimeApi, host, pageApi, page.metadata ?? {});
+      const runner = new Function(
+        'baobab',
+        'host',
+        'page',
+        'metadata',
+        `"use strict"; return (async () => {\n${source}\n})();`
+      );
+      await runner(runtimeApi, host, pageApi, page.metadata ?? {});
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Web page script execution failed.';
       this.overlay.showError('Web Page Error', message);

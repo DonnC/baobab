@@ -19,8 +19,10 @@ type WebPageSourceTab = 'template' | 'script' | 'styles';
   styles: [`
     :host {
       display: flex;
+      height: 100%;
       min-height: 0;
       flex: 1 1 auto;
+      width: 100%;
     }
 
     :host ::ng-deep ngx-monaco-editor,
@@ -38,6 +40,9 @@ export class WebPageStudioComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly overlay = inject(OverlayManagerService);
   private readonly router = inject(Router);
+  private editorInstance: {
+    layout: () => void;
+  } | null = null;
 
   readonly initialRecord = input<BaobabDocument | null>(null);
   readonly documentName = input<string | null>(null);
@@ -111,6 +116,7 @@ export class WebPageStudioComponent {
 
   protected selectTab(tab: WebPageSourceTab): void {
     this.activeTab.set(tab);
+    this.queueEditorLayout();
   }
 
   protected currentSource(): string {
@@ -138,11 +144,17 @@ export class WebPageStudioComponent {
     if (!path) {
       return;
     }
-    window.open(path.startsWith('/') ? path : `/${path}`, '_blank', 'noopener');
+    void this.router.navigateByUrl(path.startsWith('/') ? path : `/${path}`);
   }
 
   protected togglePanel(): void {
     this.panelCollapsed.update(current => !current);
+    this.queueEditorLayout();
+  }
+
+  protected onEditorInit(editor: { layout: () => void }): void {
+    this.editorInstance = editor;
+    this.queueEditorLayout();
   }
 
   protected save(): void {
@@ -185,6 +197,12 @@ export class WebPageStudioComponent {
       error: () => {
         this.saving.set(false);
       }
+    });
+  }
+
+  private queueEditorLayout(): void {
+    requestAnimationFrame(() => {
+      this.editorInstance?.layout();
     });
   }
 }

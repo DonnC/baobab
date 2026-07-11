@@ -351,7 +351,7 @@ export class DocumentViewComponent {
     if (!path) {
       return;
     }
-    window.open(path, '_blank', 'noopener');
+    void this.router.navigateByUrl(path);
   }
 
   protected createNewRecord(): void {

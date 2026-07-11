@@ -24,6 +24,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_METADATA_DIRECTORY = "baobab/metadata";
     private static final String AUTHORING_DIRECTORY = "src/main/resources/baobab/authoring";
     private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
+    private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
+    private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
     private static final String DEPLOYED_CHANGELOG_DIRECTORY = "db/changelog/updates";
 
@@ -71,6 +73,14 @@ public class WorkspaceAppResourceLoader {
                 .flatMap(module -> resourceFiles(authoringDirectory(module.moduleDir()), ".document.json").stream())
                 .map(this::readJson)
                 .sorted(Comparator.comparing(schema -> schema.path("name").asText("")))
+                .toList();
+    }
+
+    public List<JsonNode> loadInstalledAppWebPageSeeds() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(webPageDirectory(module.moduleDir()), ".webpage.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(schema -> schema.path("route_path").asText("")))
                 .toList();
     }
 
@@ -196,6 +206,12 @@ public class WorkspaceAppResourceLoader {
         return firstExistingDirectory(
                 moduleDir.resolve(CHANGELOG_DIRECTORY),
                 moduleDir.resolve(DEPLOYED_CHANGELOG_DIRECTORY));
+    }
+
+    private Path webPageDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(WEB_PAGE_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_WEB_PAGE_DIRECTORY));
     }
 
     private Path firstExistingDirectory(Path primary, Path fallback) {
