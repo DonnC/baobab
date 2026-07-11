@@ -80,13 +80,14 @@
       }
     </div>
 
-    <div class="flex items-center gap-2 border-l border-border pl-2">
+    <div class="relative border-l border-border pl-2 group">
       <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand">
         <span class="text-[11px] font-bold text-brand-foreground">{{ actorInitials() }}</span>
       </div>
-      <div class="hidden leading-tight lg:block">
+      <div class="pointer-events-none absolute right-0 top-9 z-20 hidden min-w-52 rounded-lg border border-border bg-card px-3 py-2 shadow-lg group-hover:block">
         <p class="text-xs font-semibold text-foreground">{{ context().actor }}</p>
-        <p class="text-[10px] text-muted-foreground">Current Actor</p>
+        <p class="mt-0.5 text-[10px] text-muted-foreground">Current Actor</p>
+        <p class="mt-2 text-[10px] uppercase tracking-widest text-muted-foreground opacity-60">{{ context().tenantId }}</p>
       </div>
     </div>
   </div>

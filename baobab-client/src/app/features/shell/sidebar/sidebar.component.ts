@@ -3,7 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-sidebar',
@@ -20,14 +20,16 @@ export class SidebarComponent {
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
+  protected readonly coreDocumentsRoute = CORE_DOCUMENTS_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly coreLinks = [
+    { label: 'Documents', route: ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE], icon: 'book-open' },
     { label: 'User', doctype: 'User', icon: 'users' },
     { label: 'Files', doctype: 'File', icon: 'hard-drive' },
     { label: 'Client Script', doctype: 'ClientScript', icon: 'file-code-2' },
-    { label: 'Web Pages', doctype: 'WebPage', icon: 'layout-grid' },
-    { label: 'Exception Log', doctype: 'ExceptionLog', icon: 'file-text' },
+    { label: 'Web Pages', doctype: 'WebPage', icon: 'app-window' },
+    { label: 'Exception Log', doctype: 'ExceptionLog', icon: 'file-archive' },
     { label: 'Apps', doctype: 'InstalledApp', icon: 'app-window' },
     { label: 'App Events', doctype: 'InstalledAppEvent', icon: 'zap' },
     { label: 'Role', doctype: 'Role', icon: 'shield-check' },
@@ -37,7 +39,7 @@ export class SidebarComponent {
   ] as const;
   protected readonly visibleCoreLinks = computed(() => {
     const visibleDocuments = new Set(this.status()?.loaded_doctypes ?? []);
-    return this.coreLinks.filter(link => visibleDocuments.has(link.doctype));
+    return this.coreLinks.filter(link => !('doctype' in link) || visibleDocuments.has(link.doctype));
   });
 
   protected onToggle(): void {
@@ -58,5 +60,9 @@ export class SidebarComponent {
       rose: 'bg-[#412130] text-[#ff9ebe] ring-1 ring-white/6',
       slate: 'bg-white/5 text-slate-300 ring-1 ring-white/6'
     }[accent] ?? 'bg-white/5 text-slate-300 ring-1 ring-white/6';
+  }
+
+  protected coreLinkRoute(link: (typeof this.coreLinks)[number]): readonly string[] {
+    return 'route' in link ? link.route : ['/', DESK_ROUTE, APP_ROUTE, link.doctype];
   }
 }

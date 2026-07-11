@@ -56,6 +56,7 @@ export class WebPageStudioComponent {
   protected readonly styles = signal('');
   protected readonly activeTab = signal<WebPageSourceTab>('template');
   protected readonly saving = signal(false);
+  protected readonly panelCollapsed = signal(false);
 
   protected readonly hasUnsavedChanges = computed(() => {
     const source = this.initialRecord();
@@ -138,6 +139,10 @@ export class WebPageStudioComponent {
       return;
     }
     window.open(path.startsWith('/') ? path : `/${path}`, '_blank', 'noopener');
+  }
+
+  protected togglePanel(): void {
+    this.panelCollapsed.update(current => !current);
   }
 
   protected save(): void {

@@ -220,4 +220,22 @@
       </div>
     }
   </section>
+} @else {
+  <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div class="flex-shrink-0 border-b border-border bg-card px-8 pb-4 pt-5">
+      <div class="h-6 w-52 rounded bg-muted"></div>
+      <div class="mt-2 h-3 w-28 rounded bg-muted/70"></div>
+    </div>
+    <div class="flex-1 bg-card px-8 py-6">
+      <div class="space-y-3">
+        @for (_row of [1, 2, 3, 4, 5]; track _row) {
+        <div class="grid grid-cols-6 gap-3">
+          @for (_cell of [1, 2, 3, 4, 5, 6]; track _cell) {
+          <div class="h-9 rounded bg-muted/70"></div>
+          }
+        </div>
+        }
+      </div>
+    </div>
+  </section>
 }

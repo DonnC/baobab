@@ -16,10 +16,9 @@
 
       @if (webPageOpenPath(); as pagePath) {
       <button type="button" (click)="openWebPage()"
-        class="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         title="Open webpage">
-        <app-icon name="layout-grid" [size]="14"></app-icon>
-        Open Web Page
+        <app-icon name="app-window" [size]="14"></app-icon>
       </button>
       }
 
@@ -323,6 +322,28 @@
       </div>
     </aside>
     }
+  </div>
+</section>
+} @else {
+<section class="flex min-h-0 flex-1 flex-col overflow-hidden">
+  <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
+    <div class="h-7 w-7 rounded bg-muted"></div>
+    <div class="h-3 w-56 rounded bg-muted"></div>
+  </div>
+  <div class="flex-1 overflow-y-auto bg-background px-4 py-4 sm:px-6 lg:px-8">
+    <div class="rounded-lg border border-border bg-card p-5">
+      <div class="space-y-4">
+        <div class="h-5 w-40 rounded bg-muted"></div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          @for (_field of [1, 2, 3, 4, 5, 6]; track _field) {
+          <div class="space-y-2">
+            <div class="h-3 w-24 rounded bg-muted/70"></div>
+            <div class="h-10 rounded bg-muted/70"></div>
+          </div>
+          }
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 }

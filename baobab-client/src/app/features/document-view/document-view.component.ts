@@ -136,9 +136,10 @@ export class DocumentViewComponent {
     { initialValue: null }
   );
   protected readonly documentChoices = toSignal(
-    this.shellState.status$.pipe(
-      switchMap(status => {
-        if (status.loaded_doctypes.length === 0) {
+    combineLatest([this.shellState.status$, this.routeState$]).pipe(
+      switchMap(([status, routeState]) => {
+        const needsDocumentChoices = routeState.mode === DEV_MODE_VALUE || routeState.doctype === CLIENT_SCRIPT_DOCTYPE;
+        if (!needsDocumentChoices || status.loaded_doctypes.length === 0) {
           return of([]);
         }
 
