@@ -179,7 +179,7 @@ public class WebPageBootstrapper implements ApplicationRunner {
             } else {
                 documentService.insert(BaobabConstants.Resources.WEB_PAGE, page);
             }
-            log.info("Ensured task overview WebPage for tenant {}", tenantId);
+            log.debug("Ensured task overview WebPage for tenant {}", tenantId);
         } finally {
             if (previous != null) {
                 TenantContext.setCurrent(previous);

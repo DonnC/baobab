@@ -67,6 +67,7 @@ import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
+import { WebPageStudioComponent } from './web-page-studio.component';
 import {
   buildCodeDiff,
   CodeDiffLine,
@@ -87,6 +88,7 @@ import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/c
     StatusBadgeComponent,
     VantWrapperComponent,
     ClientScriptStudioComponent,
+    WebPageStudioComponent,
     ActivityPanelComponent,
     EmptyStateComponent,
     LucideAngularModule
@@ -196,6 +198,7 @@ export class DocumentViewComponent {
     normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
   );
   protected readonly isClientScriptDesk = computed(() => this.vm()?.doctype === 'ClientScript' && !this.vm()?.builderMode);
+  protected readonly isWebPageDesk = computed(() => this.vm()?.doctype === 'WebPage' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
     if (!current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
@@ -277,6 +280,16 @@ export class DocumentViewComponent {
 
     return this.hasUnsavedChanges() ? 'Unsaved' : null;
   });
+  protected readonly webPageOpenPath = computed(() => {
+    if (!this.isWebPageDesk()) {
+      return null;
+    }
+    const routePath = this.vm()?.record?.['route_path'];
+    if (typeof routePath !== 'string' || !routePath.trim()) {
+      return null;
+    }
+    return routePath.startsWith('/') ? routePath : `/${routePath}`;
+  });
 
   constructor() {
     effect(() => {
@@ -330,6 +343,14 @@ export class DocumentViewComponent {
     this.optionsMenuOpen.set(false);
     void navigator.clipboard?.writeText(globalThis.location.href);
     this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
+  }
+
+  protected openWebPage(): void {
+    const path = this.webPageOpenPath();
+    if (!path) {
+      return;
+    }
+    window.open(path, '_blank', 'noopener');
   }
 
   protected createNewRecord(): void {

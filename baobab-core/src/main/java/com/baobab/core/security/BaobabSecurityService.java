@@ -337,6 +337,30 @@ public class BaobabSecurityService {
                         BaobabModulePermission::merge);
             }
         }
+        propagateChildDocumentPermissions(documentPermissions);
+    }
+
+    private void propagateChildDocumentPermissions(Map<String, BaobabDocumentPermission> documentPermissions) {
+        for (BResourceDefinition definition : resourceRegistry.listAll()) {
+            BaobabDocumentPermission parentPermission = documentPermissions.get(definition.resourceName());
+            if (parentPermission == null || !parentPermission.access()) {
+                continue;
+            }
+            definition.fields().stream()
+                    .filter(field -> field.fieldtype() != null && field.fieldtype().toValue().equals("table"))
+                    .map(field -> field.options())
+                    .filter(option -> option != null && !option.isBlank())
+                    .forEach(childDoctype -> documentPermissions.merge(
+                            childDoctype,
+                            new BaobabDocumentPermission(
+                                    parentPermission.access(),
+                                    parentPermission.read(),
+                                    parentPermission.create(),
+                                    parentPermission.write(),
+                                    parentPermission.delete(),
+                                    false),
+                            BaobabDocumentPermission::merge));
+        }
     }
 
     private BaobabCurrentUser buildCurrentUser(String actor, BaobabDocument user, List<String> roles) {

@@ -149,15 +149,6 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     }
 
     private void upsertDeveloperPermissions(UUID developerRoleId) {
-        boolean alreadyInitialized = !documentService.getList(
-                BaobabConstants.Resources.ROLE_PERMISSION,
-                List.of(new FilterCriterion("role", SqlFilterOperator.EQ, developerRoleId)),
-                1,
-                0).isEmpty();
-        if (alreadyInitialized) {
-            return;
-        }
-
         for (BaobabAppManifest appManifest : appRegistry.listAll()) {
             upsertRolePermission(
                     developerRoleId,

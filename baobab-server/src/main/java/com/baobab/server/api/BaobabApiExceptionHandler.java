@@ -86,7 +86,7 @@ public class BaobabApiExceptionHandler {
             HttpServletRequest servletRequest) {
         log.error("Unhandled API exception for {}", request.getDescription(false), exception);
         try {
-            exceptionLogger.log(new BaobabExceptionLogger.ExceptionLogCommand(
+            exceptionLogger.logAsync(new BaobabExceptionLogger.ExceptionLogCommand(
                     "Unhandled API Exception",
                     "ERROR",
                     "api",
@@ -112,7 +112,7 @@ public class BaobabApiExceptionHandler {
                                             (left, right) -> left,
                                             java.util.LinkedHashMap::new)))));
         } catch (Exception loggingFailure) {
-            log.warn("Failed to persist ExceptionLog entry: {}", loggingFailure.getMessage());
+            log.warn("Failed to queue ExceptionLog entry: {}", loggingFailure.getMessage());
         }
         String message = exception.getMessage() != null && !exception.getMessage().isBlank()
                 ? exception.getMessage()

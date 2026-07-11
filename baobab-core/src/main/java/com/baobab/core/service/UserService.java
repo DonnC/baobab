@@ -145,8 +145,6 @@ public class UserService extends DocumentService<User> {
         if (rawSecret != null) {
             doc.setClientSecretHash(passwordEncoder.encode(rawSecret));
             doc.setClientSecretRotatedAt(LocalDateTime.now());
-        } else if (secretHash == null) {
-            throw new BaobabValidationException("Client secret is required when Machine Client is enabled.");
         }
 
         doc.setClientSecret(null);

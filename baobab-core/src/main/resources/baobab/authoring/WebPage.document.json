@@ -39,19 +39,19 @@
         "in_list_view" : true,
         "options" : "Module",
         "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
           "data_source" : "/api/core/document/Module/options",
           "mapping" : {
             "id" : "id",
             "title" : "title",
             "description" : "description"
           },
-          "method" : "GET",
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "results_path" : "items",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20
+          "results_path" : "items"
         }
       }, {
         "id" : "web-page-route-path",
@@ -136,5 +136,6 @@
       "visible" : true,
       "type" : "primary"
     }
-  }
+  },
+  "track_changes" : true
 }

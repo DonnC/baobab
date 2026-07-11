@@ -82,7 +82,7 @@ public class BaobabGeneratorService {
         Objects.requireNonNull(bootstrapRoot, "bootstrapRoot must not be null");
         Objects.requireNonNull(options, "options must not be null");
         if (definition.virtualDocument()) {
-            log.info("Skipping runtime schema sync for virtual document {}", definition.resourceName());
+            log.debug("Skipping runtime schema sync for virtual document {}", definition.resourceName());
             return;
         }
         try {
@@ -338,7 +338,7 @@ public class BaobabGeneratorService {
         try (Writer writer = new FileWriter(targetPath.toFile())) {
             template.process(model, writer);
         }
-        log.info("Generated: {}", targetPath);
+        log.debug("Generated: {}", targetPath);
     }
 
     private String packageToPath(String basePackage) {

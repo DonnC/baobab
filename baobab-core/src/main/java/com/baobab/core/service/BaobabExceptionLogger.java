@@ -5,6 +5,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.io.PrintWriter;
@@ -18,10 +19,15 @@ public class BaobabExceptionLogger {
 
     private final ExceptionLogService exceptionLogService;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public BaobabExceptionLogger(ExceptionLogService exceptionLogService, ObjectMapper objectMapper) {
+    public BaobabExceptionLogger(
+            ExceptionLogService exceptionLogService,
+            ObjectMapper objectMapper,
+            ApplicationEventPublisher eventPublisher) {
         this.exceptionLogService = exceptionLogService;
         this.objectMapper = objectMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     public ExceptionLog log(ExceptionLogCommand command) {
@@ -62,6 +68,10 @@ public class BaobabExceptionLogger {
                 stackTraceOf(throwable),
                 snapshot,
                 requestDetails));
+    }
+
+    public void logAsync(ExceptionLogCommand command) {
+        eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command));
     }
 
     private String resolveMessage(ExceptionLogCommand command) {
@@ -128,5 +138,8 @@ public class BaobabExceptionLogger {
             String stackTrace,
             Map<String, Object> snapshot,
             Map<String, Object> requestDetails) {
+    }
+
+    public record ExceptionLogRequestedEvent(ExceptionLogCommand command) {
     }
 }

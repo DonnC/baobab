@@ -15,6 +15,15 @@ interface RuntimePageState {
   error: string | null;
 }
 
+interface ListOptions {
+  limit?: number;
+  offset?: number;
+  filters?: Record<string, string | number>;
+}
+
+const isListOptions = (value: ListOptions | Record<string, string | number>): value is ListOptions =>
+  'limit' in value || 'offset' in value || 'filters' in value;
+
 @Component({
   selector: 'app-web-page-runtime',
   standalone: true,
@@ -139,11 +148,41 @@ export class WebPageRuntimeComponent {
       return;
     }
 
+    const pageApi = {
+      root: host,
+      data: page,
+      query: <T extends Element = Element>(selector: string) => host.querySelector<T>(selector),
+      queryAll: <T extends Element = Element>(selector: string) => Array.from(host.querySelectorAll<T>(selector)),
+      html: (value: string) => {
+        host.innerHTML = value;
+      }
+    };
+
     const runtimeApi = {
       context: () => this.requestContext.context(),
       get_doc: (doctype: string, name: string) => firstValueFrom(this.http.getDocument(doctype, name)),
-      list: (doctype: string, limit = 20, offset = 0, filters: Record<string, string | number> = {}) =>
-        firstValueFrom(this.http.getListPage(doctype, limit, offset, filters)),
+      list: (
+        doctype: string,
+        limitOrOptions: number | ListOptions | Record<string, string | number> = 20,
+        offset = 0,
+        filters: Record<string, string | number> = {}
+      ) => {
+        if (typeof limitOrOptions === 'number') {
+          return firstValueFrom(this.http.getListPage(doctype, limitOrOptions, offset, filters));
+        }
+
+        const options: ListOptions = isListOptions(limitOrOptions)
+          ? limitOrOptions
+          : { filters: limitOrOptions };
+        return firstValueFrom(
+          this.http.getListPage(
+            doctype,
+            options.limit ?? 20,
+            options.offset ?? 0,
+            options.filters ?? {}
+          )
+        );
+      },
       create_doc: (doctype: string, payload: Record<string, unknown>) =>
         firstValueFrom(this.http.createDocument(doctype, payload)),
       update_doc: (doctype: string, name: string, payload: Record<string, unknown>) =>
@@ -159,7 +198,7 @@ export class WebPageRuntimeComponent {
 
     try {
       const runner = new Function('baobab', 'host', 'page', 'metadata', `"use strict";\n${source}`);
-      runner(runtimeApi, host, page, page.metadata ?? {});
+      runner(runtimeApi, host, pageApi, page.metadata ?? {});
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Web page script execution failed.';
       this.overlay.showError('Web Page Error', message);

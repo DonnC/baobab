@@ -29,18 +29,27 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        int processed = 0;
         workspaceAppResourceLoader.installedAppModules().forEach(appModule -> {
             Path changelogDirectory = appModule.moduleDir().resolve(CHANGELOG_DIRECTORY);
             if (!Files.isDirectory(changelogDirectory)) {
                 return;
             }
             appModule.changelogFiles().forEach(changelog -> {
-                log.info(
-                        "Processing app changelog app={} file={}",
-                        appModule.manifest().appName(),
-                        changelog.getFileName());
                 migrationService.executeMigration(changelog.toString());
             });
         });
+        for (var appModule : workspaceAppResourceLoader.installedAppModules()) {
+            Path changelogDirectory = appModule.moduleDir().resolve(CHANGELOG_DIRECTORY);
+            if (!Files.isDirectory(changelogDirectory)) {
+                continue;
+            }
+            processed += appModule.changelogFiles().size();
+        }
+        if (processed > 0) {
+            log.info("Processed {} installed app changelog file(s)", processed);
+        } else {
+            log.info("No installed app changelog files were processed.");
+        }
     }
 }

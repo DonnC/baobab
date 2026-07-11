@@ -20,7 +20,7 @@
     "field_id" : "web-page-module",
     "fieldname" : "module",
     "label" : "Module",
-    "fieldtype" : "link",
+    "fieldtype" : "data",
     "storage" : "physical",
     "required" : true,
     "indexed" : true,
@@ -43,8 +43,8 @@
     "storage" : "physical",
     "required" : true,
     "default_value" : "Angular",
-    "indexed" : true,
-    "in_list_view" : true,
+    "indexed" : false,
+    "in_list_view" : false,
     "options" : "Angular\nDashboard\nPortal\nStatic"
   }, {
     "field_id" : "web-page-enabled",
@@ -54,7 +54,7 @@
     "storage" : "physical",
     "required" : false,
     "default_value" : true,
-    "indexed" : true,
+    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "web-page-is-public",
@@ -64,14 +64,14 @@
     "storage" : "physical",
     "required" : false,
     "default_value" : false,
-    "indexed" : true,
+    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "web-page-icon",
     "fieldname" : "icon",
     "label" : "Icon",
     "fieldtype" : "data",
-    "storage" : "jsonb",
+    "storage" : "physical",
     "required" : false,
     "indexed" : false,
     "in_list_view" : false
@@ -80,7 +80,7 @@
     "fieldname" : "component_name",
     "label" : "Component Name",
     "fieldtype" : "data",
-    "storage" : "jsonb",
+    "storage" : "physical",
     "required" : false,
     "indexed" : false,
     "in_list_view" : false
