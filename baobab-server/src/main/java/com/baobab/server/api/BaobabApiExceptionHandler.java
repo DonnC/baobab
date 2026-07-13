@@ -16,6 +16,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
 @Slf4j
@@ -84,33 +88,23 @@ public class BaobabApiExceptionHandler {
             Exception exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
-        log.error("Unhandled API exception for {}", request.getDescription(false), exception);
         try {
-            exceptionLogger.logAsync(new BaobabExceptionLogger.ExceptionLogCommand(
-                    "Unhandled API Exception",
-                    "ERROR",
-                    "api",
-                    "ERR-SYS-999",
-                    exception.getClass().getName(),
-                    null,
-                    null,
-                    servletRequest.getMethod(),
-                    servletRequest.getRequestURI(),
-                    exception.getMessage(),
-                    stackTraceOf(exception),
-                    java.util.Map.of(
-                            "uri", servletRequest.getRequestURI(),
-                            "query", servletRequest.getQueryString()),
-                    java.util.Map.of(
-                            "method", servletRequest.getMethod(),
-                            "path", servletRequest.getRequestURI(),
-                            "query", servletRequest.getQueryString(),
-                            "headers", java.util.Collections.list(servletRequest.getHeaderNames()).stream()
-                                    .collect(java.util.stream.Collectors.toMap(
+            exceptionLogger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
+                    .source("api")
+                    .errorCode("ERR-SYS-999")
+                    .throwable(exception)
+                    .requestContext(
+                            servletRequest.getMethod(),
+                            servletRequest.getRequestURI(),
+                            servletRequest.getQueryString(),
+                            Collections.list(servletRequest.getHeaderNames()).stream()
+                                    .collect(Collectors.toMap(
                                             header -> header,
                                             servletRequest::getHeader,
                                             (left, right) -> left,
-                                            java.util.LinkedHashMap::new)))));
+                                            LinkedHashMap::new)))
+                    .snapshot(snapshotOf(servletRequest))
+                    .build());
         } catch (Exception loggingFailure) {
             log.warn("Failed to queue ExceptionLog entry: {}", loggingFailure.getMessage());
         }
@@ -140,9 +134,10 @@ public class BaobabApiExceptionHandler {
                 code));
     }
 
-    private String stackTraceOf(Throwable throwable) {
-        java.io.StringWriter writer = new java.io.StringWriter();
-        throwable.printStackTrace(new java.io.PrintWriter(writer));
-        return writer.toString();
+    private Map<String, Object> snapshotOf(HttpServletRequest request) {
+        LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("uri", request.getRequestURI());
+        snapshot.put("query", request.getQueryString());
+        return snapshot;
     }
 }

@@ -13,8 +13,8 @@
     "label" : "Project Name",
     "fieldtype" : "data",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
+    "required" : true,
+    "indexed" : true,
     "in_list_view" : true
   }, {
     "field_id" : "project-description",
@@ -32,7 +32,7 @@
     "fieldtype" : "date",
     "storage" : "physical",
     "required" : false,
-    "indexed" : false,
+    "indexed" : true,
     "in_list_view" : true
   }, {
     "field_id" : "project-status",
@@ -40,8 +40,9 @@
     "label" : "Status",
     "fieldtype" : "select",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
+    "required" : true,
+    "default_value" : "Planning",
+    "indexed" : true,
     "in_list_view" : true,
     "options" : "Planning\nDone"
   }, {
@@ -50,8 +51,8 @@
     "label" : "Start Date",
     "fieldtype" : "date",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
+    "required" : true,
+    "indexed" : true,
     "in_list_view" : true
   }, {
     "field_id" : "project-task",
@@ -60,7 +61,7 @@
     "fieldtype" : "link",
     "storage" : "physical",
     "required" : false,
-    "indexed" : false,
+    "indexed" : true,
     "in_list_view" : true,
     "options" : "Task"
   }, {
@@ -68,7 +69,7 @@
     "fieldname" : "sign_off",
     "label" : "Sign Off",
     "fieldtype" : "data",
-    "storage" : "physical",
+    "storage" : "jsonb",
     "required" : false,
     "indexed" : false,
     "in_list_view" : false
@@ -77,7 +78,16 @@
     "fieldname" : "brd",
     "label" : "BRD",
     "fieldtype" : "data",
-    "storage" : "physical",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "id_4_q1ydw",
+    "fieldname" : "ops_terminal",
+    "label" : "Ops Terminal",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
     "required" : false,
     "indexed" : false,
     "in_list_view" : false

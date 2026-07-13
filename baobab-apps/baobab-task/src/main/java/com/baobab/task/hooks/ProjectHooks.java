@@ -6,8 +6,10 @@ import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookExecutionMode;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
+import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.task.document.Project;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;

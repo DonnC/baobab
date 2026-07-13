@@ -109,8 +109,17 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabRequestLoggingFilter baobabRequestLoggingFilter(BaobabRequestLoggingProperties properties) {
-        return new BaobabRequestLoggingFilter(properties);
+    public BaobabLogOriginResolver baobabLogOriginResolver(
+            BResourceRegistry resourceRegistry,
+            BaobabAppRegistry appRegistry) {
+        return new BaobabLogOriginResolver(resourceRegistry, appRegistry);
+    }
+
+    @Bean
+    public BaobabRequestLoggingFilter baobabRequestLoggingFilter(
+            BaobabRequestLoggingProperties properties,
+            BaobabLogOriginResolver logOriginResolver) {
+        return new BaobabRequestLoggingFilter(properties, logOriginResolver);
     }
 
     @Bean

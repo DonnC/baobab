@@ -35,6 +35,8 @@ class BaobabExtractedSchemaMapperTest {
                                 0, false, true, false, false, null),
                         new BaobabExtractedFieldContract("checklist", "checklist", "Checklist", "JSONTable", false,
                                 null, false, false, false, false, null),
+                        new BaobabExtractedFieldContract("terminal", "terminal", "Terminal", "Html", false,
+                                null, false, false, false, true, null),
                         new BaobabExtractedFieldContract("items", "items", "Items", "ChildTable", false,
                                 null, false, true, false, false, "Inspection Item"),
                         new BaobabExtractedFieldContract("computed_status", "computed_status", "Computed Status", "Data",
@@ -64,6 +66,10 @@ class BaobabExtractedSchemaMapperTest {
                 .containsExactly(BFieldType.FLOAT, FieldStorage.PHYSICAL, 0);
 
         assertThat(definition.getRequiredField("checklist"))
+                .extracting("fieldtype", "storage")
+                .containsExactly(BFieldType.TEXT, FieldStorage.JSONB);
+
+        assertThat(definition.getRequiredField("terminal"))
                 .extracting("fieldtype", "storage")
                 .containsExactly(BFieldType.TEXT, FieldStorage.JSONB);
 

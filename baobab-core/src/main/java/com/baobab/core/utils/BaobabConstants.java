@@ -137,6 +137,18 @@ public final class BaobabConstants {
         }
     }
 
+    public static final class Logging {
+        public static final String MDC_REQUEST_ID = "requestId";
+        public static final String MDC_TENANT = "tenant";
+        public static final String MDC_ACTOR = "actor";
+        public static final String MDC_ORIGIN = "baobabOrigin";
+        public static final String ORIGIN_SERVER = "baobab-server";
+        public static final String ORIGIN_CORE = "baobab-core";
+
+        private Logging() {
+        }
+    }
+
     public static final class RealtimeDestinations {
         public static final String USER_NOTIFICATIONS = "/queue/notifications";
         public static final String DOCUMENT_EVENTS = "/topic/documents";

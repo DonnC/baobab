@@ -142,6 +142,12 @@ class BaobabDocTypeAuthoringServiceTest {
                                               }
                                             },
                                             {
+                                              "id": "work-order-terminal",
+                                              "fieldname": "terminal_widget",
+                                              "fieldtype": "Html",
+                                              "label": "Terminal Widget"
+                                            },
+                                            {
                                               "id": "work-order-json",
                                               "fieldname": "checklist_json",
                                               "fieldtype": "Table",
@@ -169,6 +175,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 .containsExactly(
                         "subject:Data",
                         "assigned_technician:Link",
+                        "terminal_widget:Html",
                         "checklist_json:JSONTable");
     }
 

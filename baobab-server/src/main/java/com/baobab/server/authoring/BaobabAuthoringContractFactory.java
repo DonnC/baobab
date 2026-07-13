@@ -20,6 +20,7 @@ public class BaobabAuthoringContractFactory {
     private static final Set<String> VIRTUAL_BY_DEFAULT = Set.of(
             "table",
             "jsontable",
+            "html",
             "text editor",
             "attach",
             "signature");

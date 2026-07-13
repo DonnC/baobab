@@ -26,6 +26,6 @@
     "indexed" : false,
     "in_list_view" : false
   } ],
-  "authoring_editable" : false,
-  "core_document" : true
+  "core_document" : true,
+  "authoring_editable" : false
 }

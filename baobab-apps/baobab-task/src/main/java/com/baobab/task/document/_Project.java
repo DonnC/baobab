@@ -29,8 +29,6 @@ public abstract class _Project extends BaobabDocument {
     private java.time.LocalDate startDate;
     private UUID task;
     private Task taskDoc;
-    private String signOff;
-    private String brd;
 
     public String getDescription() {
         return readDataValue("description", String.class);
@@ -38,6 +36,27 @@ public abstract class _Project extends BaobabDocument {
 
     public void setDescription(String description) {
         putDataValue("description", description);
+    }
+    public String getSignOff() {
+        return readDataValue("sign_off", String.class);
+    }
+
+    public void setSignOff(String signOff) {
+        putDataValue("sign_off", signOff);
+    }
+    public String getBrd() {
+        return readDataValue("brd", String.class);
+    }
+
+    public void setBrd(String brd) {
+        putDataValue("brd", brd);
+    }
+    public String getOpsTerminal() {
+        return readDataValue("ops_terminal", String.class);
+    }
+
+    public void setOpsTerminal(String opsTerminal) {
+        putDataValue("ops_terminal", opsTerminal);
     }
 
 }

@@ -26,6 +26,8 @@ logging:
     liquibase: warn
 
 baobab:
+  logging:
+    root-path: ".baobab/logs"
   runtime:
     mode: "builder"
     allow-core-document-authoring: true

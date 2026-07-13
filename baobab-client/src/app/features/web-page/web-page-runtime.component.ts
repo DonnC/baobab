@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { catchError, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
 import { formatDate } from '@angular/common';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -74,13 +74,16 @@ export class WebPageRuntimeComponent {
 
   private readonly hostRef = viewChild<ElementRef<HTMLDivElement>>('pageHost');
   private readonly styleElement = signal<HTMLStyleElement | null>(null);
+  private readonly renderedPageKey = signal<string | null>(null);
+  private readonly renderedHost = signal<HTMLDivElement | null>(null);
 
   protected readonly pagePath = toSignal(
     this.route.url.pipe(
       map(segments => {
         const rawPath = segments.map(segment => segment.path).join('/');
         return rawPath ? `/${rawPath}` : '/';
-      })
+      }),
+      distinctUntilChanged()
     ),
     { initialValue: '/' }
   );
@@ -91,6 +94,7 @@ export class WebPageRuntimeComponent {
         const rawPath = segments.map(segment => segment.path).join('/');
         return rawPath ? `/${rawPath}` : '/';
       }),
+      distinctUntilChanged(),
       switchMap(path => this.resolvePageState(path))
     ),
     { initialValue: { page: null, error: null } as RuntimePageState }
@@ -105,8 +109,14 @@ export class WebPageRuntimeComponent {
       if (!page || !host) {
         return;
       }
+      const renderKey = this.buildRenderKey(page);
+      if (this.renderedPageKey() === renderKey && this.renderedHost() === host) {
+        return;
+      }
 
       this.renderPage(host, page);
+      this.renderedPageKey.set(renderKey);
+      this.renderedHost.set(host);
     });
   }
 
@@ -126,6 +136,16 @@ export class WebPageRuntimeComponent {
 
     document.title = page.title || 'Baobab';
     void this.executePageScript(host, page);
+  }
+
+  private buildRenderKey(page: BaobabWebPageRuntime): string {
+    return [
+      page.name ?? '',
+      page.route_path ?? '',
+      page.template ?? '',
+      page.styles ?? '',
+      page.script ?? ''
+    ].join('::');
   }
 
   private resolvePageState(path: string) {
