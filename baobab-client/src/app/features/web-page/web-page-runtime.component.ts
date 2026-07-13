@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -90,22 +91,7 @@ export class WebPageRuntimeComponent {
         const rawPath = segments.map(segment => segment.path).join('/');
         return rawPath ? `/${rawPath}` : '/';
       }),
-      switchMap(path =>
-        this.http.resolveWebPage(path).pipe(
-          map(page => ({ page, error: null } as RuntimePageState)),
-          catchError(() =>
-            this.http.resolveWebPage(path, true).pipe(
-              map(page => ({ page, error: null } as RuntimePageState)),
-              catchError(() =>
-                of<RuntimePageState>({
-                  page: null,
-                  error: `No registered WebPage was found for ${path}.`
-                })
-              )
-            )
-          )
-        )
-      )
+      switchMap(path => this.resolvePageState(path))
     ),
     { initialValue: { page: null, error: null } as RuntimePageState }
   );
@@ -140,6 +126,22 @@ export class WebPageRuntimeComponent {
 
     document.title = page.title || 'Baobab';
     void this.executePageScript(host, page);
+  }
+
+  private resolvePageState(path: string) {
+    return this.http.resolveWebPage(path).pipe(
+      map(page => ({ page, error: null } as RuntimePageState)),
+      catchError(error => {
+        if (error instanceof HttpErrorResponse && error.status === 404) {
+          return this.http.resolveWebPage(path, true).pipe(
+            map(page => ({ page, error: null } as RuntimePageState)),
+            catchError(publicError => of<RuntimePageState>(this.buildResolveErrorState(path, publicError)))
+          );
+        }
+
+        return of<RuntimePageState>(this.buildResolveErrorState(path, error));
+      })
+    );
   }
 
   private async executePageScript(host: HTMLDivElement, page: BaobabWebPageRuntime): Promise<void> {
@@ -221,6 +223,36 @@ export class WebPageRuntimeComponent {
         </div>
       </section>
     `;
+  }
+
+  private buildResolveErrorState(path: string, error: unknown): RuntimePageState {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 404) {
+        return {
+          page: null,
+          error: `No registered WebPage was found for ${path}.`
+        };
+      }
+
+      if (error.status === 403) {
+        return {
+          page: null,
+          error: `You do not have access to open ${path}.`
+        };
+      }
+
+      if (error.status >= 500 || error.status === 0) {
+        return {
+          page: null,
+          error: 'The Baobab backend is unavailable or failed while resolving this WebPage.'
+        };
+      }
+    }
+
+    return {
+      page: null,
+      error: `Unable to load ${path} right now.`
+    };
   }
 
   private detachStyles(): void {
