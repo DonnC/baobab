@@ -2,11 +2,14 @@ package com.baobab.server.config;
 
 import com.baobab.core.module.BaobabAppManifest;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.context.EnvironmentAware;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
+import org.springframework.core.env.Environment;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.slf4j.Logger;
@@ -26,18 +29,19 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 @Component
-public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPostProcessor, Ordered {
+public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPostProcessor, Ordered, EnvironmentAware {
 
     private static final String INSTALLED_APPS_FILE = ".baobab/installed-apps.json";
-    private static final String DEFAULT_APPS_DIRECTORY = "baobab-apps";
     private static final String APP_MANIFEST_FILE = "src/main/resources/baobab-app.json";
     private static final String DEPLOYED_APP_MANIFEST_FILE = "baobab-app.json";
     private static final String WORKSPACE_PROPERTY = "baobab.bootstrap.workspaceRoot";
+    private static final String WORKSPACE_PROPERTY_ALT = "baobab.bootstrap.workspace-root";
     private static final String WORKSPACE_ENV = "BAOBAB_WORKSPACE_ROOT";
     private static final Logger log = LoggerFactory.getLogger(InstalledAppComponentRegistrar.class);
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private ClassLoader installedAppClassLoader;
+    private Environment environment;
 
     @Override
     public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException {
@@ -77,7 +81,13 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         return Ordered.HIGHEST_PRECEDENCE;
     }
 
+    @Override
+    public void setEnvironment(Environment environment) {
+        this.environment = environment;
+    }
+
     private List<DiscoveredAppModule> discoverInstalledApps() {
+        BaobabBootstrapProperties bootstrapProperties = bootstrapProperties();
         Path workspaceRoot = resolveWorkspaceRoot();
         if (workspaceRoot == null) {
             log.info("Skipping installed app component registration because no Baobab workspace root was found.");
@@ -90,7 +100,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
             return List.of();
         }
 
-        Path appsRoot = workspaceRoot.resolve(DEFAULT_APPS_DIRECTORY).normalize();
+        Path appsRoot = workspaceRoot.resolve(bootstrapProperties.getAppsDirectory()).normalize();
         if (!Files.isDirectory(appsRoot)) {
             log.info("Skipping installed app component registration because {} is missing.", appsRoot);
             return List.of();
@@ -147,31 +157,33 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     }
 
     private Path resolveWorkspaceRoot() {
+        try {
+            return new BaobabWorkspaceLocator(bootstrapProperties()).workspaceRoot();
+        } catch (Exception exception) {
+            log.warn("Unable to resolve Baobab workspace root for installed app component registration: {}",
+                    exception.getMessage());
+            return null;
+        }
+    }
+
+    private BaobabBootstrapProperties bootstrapProperties() {
+        BaobabBootstrapProperties properties = environment == null
+                ? new BaobabBootstrapProperties()
+                : Binder.get(environment)
+                        .bind("baobab.bootstrap", BaobabBootstrapProperties.class)
+                        .orElseGet(BaobabBootstrapProperties::new);
+
         String configuredRoot = System.getProperty(WORKSPACE_PROPERTY);
+        if (configuredRoot == null || configuredRoot.isBlank()) {
+            configuredRoot = System.getProperty(WORKSPACE_PROPERTY_ALT);
+        }
         if (configuredRoot == null || configuredRoot.isBlank()) {
             configuredRoot = System.getenv(WORKSPACE_ENV);
         }
         if (configuredRoot != null && !configuredRoot.isBlank()) {
-            Path candidate = Path.of(configuredRoot).toAbsolutePath().normalize();
-            return isWorkspaceRoot(candidate) ? candidate : null;
+            properties.setWorkspaceRoot(configuredRoot);
         }
-
-        Path current = Path.of("").toAbsolutePath().normalize();
-        while (current != null) {
-            if (isWorkspaceRoot(current)) {
-                return current;
-            }
-            current = current.getParent();
-        }
-        return null;
-    }
-
-    private boolean isWorkspaceRoot(Path candidate) {
-        return (Files.isDirectory(candidate.resolve(DEFAULT_APPS_DIRECTORY))
-                && Files.isDirectory(candidate.resolve("baobab-core"))
-                && Files.isDirectory(candidate.resolve("baobab-server")))
-                || (Files.isDirectory(candidate.resolve(DEFAULT_APPS_DIRECTORY))
-                && Files.isDirectory(candidate.resolve(".baobab")));
+        return properties;
     }
 
     private List<URL> resolveClasspathEntries(List<DiscoveredAppModule> installedApps) {

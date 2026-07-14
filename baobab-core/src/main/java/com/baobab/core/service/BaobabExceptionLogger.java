@@ -1,6 +1,7 @@
 package com.baobab.core.service;
 
 import com.baobab.core.document.ExceptionLog;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -13,6 +14,7 @@ import java.io.StringWriter;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -32,6 +34,9 @@ public class BaobabExceptionLogger {
     }
 
     public ExceptionLog log(ExceptionLogCommand command) {
+        TenantExecution execution = TenantContext.current()
+                .orElseGet(this::defaultExecution);
+        TenantExecution previous = TenantContext.current().orElse(null);
         ExceptionLog entry = new ExceptionLog();
         entry.setTitle(command.title());
         entry.setLevel(command.level() == null || command.level().isBlank() ? "ERROR" : command.level());
@@ -46,7 +51,20 @@ public class BaobabExceptionLogger {
         entry.setStackTrace(command.stackTrace());
         entry.setSnapshot(writeJson(command.snapshot()));
         entry.setRequestDetails(writeJson(maskRequestDetails(command.requestDetails())));
-        return exceptionLogService.insert(BaobabConstants.Resources.EXCEPTION_LOG, entry);
+        entry.setTenantId(execution.tenantId());
+        entry.setOwner(execution.userId());
+        entry.setCreatedBy(execution.userId());
+        entry.setModifiedBy(execution.userId());
+        try {
+            TenantContext.setCurrent(execution);
+            return exceptionLogService.insert(BaobabConstants.Resources.EXCEPTION_LOG, entry);
+        } finally {
+            if (previous != null) {
+                TenantContext.setCurrent(previous);
+            } else {
+                TenantContext.clear();
+            }
+        }
     }
 
     public ExceptionLog logException(
@@ -64,7 +82,17 @@ public class BaobabExceptionLogger {
     }
 
     public void logAsync(ExceptionLogCommand command) {
-        eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command));
+        TenantExecution execution = TenantContext.current()
+                .orElseGet(this::defaultExecution);
+        eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));
+    }
+
+    private TenantExecution defaultExecution() {
+        return new TenantExecution(
+                BaobabConstants.DEFAULT_TENANT,
+                BaobabConstants.DEFAULT_ACTOR,
+                Set.of(),
+                false);
     }
 
     private String resolveMessage(ExceptionLogCommand command) {
@@ -349,6 +377,6 @@ public class BaobabExceptionLogger {
         }
     }
 
-    public record ExceptionLogRequestedEvent(ExceptionLogCommand command) {
+    public record ExceptionLogRequestedEvent(ExceptionLogCommand command, TenantExecution execution) {
     }
 }

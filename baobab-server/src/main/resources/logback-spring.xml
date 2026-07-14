@@ -10,14 +10,16 @@
     <jmxConfigurator/>
 
     <property name="LOG_FILE" value="${logRoot}/${appName}.log"/>
-    <property name="LOG_PATTERN"
-              value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] %-5level [%X{baobabOrigin:-baobab-server}] %cyan(%30.30(%logger{30})) [requestId=%X{requestId:-NONE}, tenant=%X{tenant:-default}, actor=%X{actor:-baobab}] - %msg%n"/>
+    <property name="FILE_LOG_PATTERN"
+              value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] %-5level [%X{baobabOrigin:-baobab-server}] %logger{30} [requestId=%X{requestId:-NONE}, tenant=%X{tenant:-default}, actor=%X{actor:-baobab}] - %msg%n"/>
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%yellow([%d{yyyy-MM-dd HH:mm:ss.SSS}]) %highlight(%-5level) %magenta([%X{baobabOrigin:-baobab-server}]) %cyan(%30.30(%logger{30})) [requestId=%red(%X{requestId:-NONE}), tenant=%green(%X{tenant:-default}), actor=%blue(%X{actor:-baobab})] - %msg%n"/>
 
     <appender name="FILE_HUMAN" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>${LOG_FILE}</file>
         <append>true</append>
         <encoder>
-            <pattern>${LOG_PATTERN}</pattern>
+            <pattern>${FILE_LOG_PATTERN}</pattern>
         </encoder>
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
             <fileNamePattern>${logRoot}/${appName}.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
@@ -28,7 +30,7 @@
 
     <appender name="CONSOLE_HUMAN" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>${LOG_PATTERN}</pattern>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
         </encoder>
     </appender>
 

@@ -49,6 +49,13 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
 
         catch (BaobabValidationException e) {
             exceptionLogger.logAsync(
+                    BaobabExceptionLogger.ExceptionLogCommand.builder("Project manual hook failed")
+                            .source("task")
+                            .throwable(e)
+                            .build()
+            );
+
+            exceptionLogger.logAsync(
                     BaobabExceptionLogger.ExceptionLogCommand.builder("Project before-save failed")
                             .source("task")
                             .errorCode("ERR-PROJECT-001")
