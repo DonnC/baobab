@@ -1,12 +1,5 @@
 import { Routes } from '@angular/router';
-import { CoreDocumentsComponent } from './features/core-documents/core-documents.component';
-import { DocumentViewComponent } from './features/document-view/document-view.component';
-import { DevHomeComponent } from './features/dev-mode/dev-home.component';
-import { ListViewComponent } from './features/list-view/list-view.component';
-import { ModuleHomeComponent } from './features/module-home/module-home.component';
-import { NewDocumentComponent } from './features/new-document/new-document.component';
 import { ShellComponent } from './features/shell/shell.component';
-import { WebPageRuntimeComponent } from './features/web-page/web-page-runtime.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from './utils/constants/routes.const';
 
 export const routes: Routes = [
@@ -16,12 +9,14 @@ export const routes: Routes = [
     component: ShellComponent,
     children: [
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
-      { path: DEV_ROUTE, component: DevHomeComponent },
-      { path: CORE_DOCUMENTS_ROUTE, component: CoreDocumentsComponent },
-      { path: 'new-document', component: NewDocumentComponent },
-      { path: `${MODULE_ROUTE}/:appId`, component: ModuleHomeComponent },
-      { path: `${APP_ROUTE}/:doctype`, component: ListViewComponent },
-      { path: `${APP_ROUTE}/:doctype/:name`, component: DocumentViewComponent }
+      { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },
+      { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
+      { path: 'new-document', loadComponent: () => import('./features/new-document/new-document.component').then(m => m.NewDocumentComponent) },
+      { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
+      { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
+      { path: `${APP_ROUTE}/RolePermission/list`, data: { doctype: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:doctype`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:doctype/:name`, loadComponent: () => import('./features/document-view/document-view.component').then(m => m.DocumentViewComponent) }
     ]
   },
   {
@@ -29,7 +24,7 @@ export const routes: Routes = [
       url.length > 0 && url[0]?.path !== DESK_ROUTE
         ? { consumed: url }
         : null,
-    component: WebPageRuntimeComponent
+    loadComponent: () => import('./features/web-page/web-page-runtime.component').then(m => m.WebPageRuntimeComponent)
   },
   { path: '**', redirectTo: `${DESK_ROUTE}/${DEV_ROUTE}` }
 ];

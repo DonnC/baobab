@@ -25,8 +25,8 @@ export class ModuleHomeFacade {
 
   load(appId: string): Observable<ModuleHomeVm> {
     return combineLatest({
-      status: this.http.getSystemStatus(),
-      apps: this.http.getApps()
+      status: this.cache.getSystemStatus(),
+      apps: this.cache.getApps()
     }).pipe(
       switchMap(({ status, apps }) =>
         forkJoin(

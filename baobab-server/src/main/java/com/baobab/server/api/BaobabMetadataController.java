@@ -25,6 +25,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCacheRegion;
+import com.baobab.core.cache.CacheScope;
+import java.time.Duration;
+
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,7 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 
 @RestController
-@RequestMapping({"/api/core/document", "/api/core/doctype"})
+@RequestMapping({ "/api/core/document", "/api/core/doctype" })
 public class BaobabMetadataController {
 
     private final BResourceRegistry resourceRegistry;
@@ -43,6 +48,7 @@ public class BaobabMetadataController {
     private final BaobabClientScriptService clientScriptService;
     private final BaobabDocumentRuntimeService documentRuntimeService;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
+    private final BaobabCacheManager cacheManager;
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
@@ -52,7 +58,8 @@ public class BaobabMetadataController {
             BaobabDocTypeAuthoringService authoringService,
             BaobabClientScriptService clientScriptService,
             BaobabDocumentRuntimeService documentRuntimeService,
-            BaobabRuntimeModeGuard runtimeModeGuard) {
+            BaobabRuntimeModeGuard runtimeModeGuard,
+            BaobabCacheManager cacheManager) {
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
         this.securityService = securityService;
@@ -61,13 +68,23 @@ public class BaobabMetadataController {
         this.clientScriptService = clientScriptService;
         this.documentRuntimeService = documentRuntimeService;
         this.runtimeModeGuard = runtimeModeGuard;
+        this.cacheManager = cacheManager;
     }
 
     @GetMapping("/{documentType}/schema")
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<BResourceDefinition> getSchema(@PathVariable String documentType) {
+        BaobabCacheRegion cache = cacheManager.region("metadata.schema", CacheScope.GLOBAL);
+        Object cached = cache.get(documentType).orElse(null);
+        if (cached != null) {
+            return ResponseEntity.ok((BResourceDefinition) cached);
+        }
+
         return resourceRegistry.find(documentType)
-                .map(ResponseEntity::ok)
+                .map(schema -> {
+                    cache.put(documentType, schema, Duration.ofMinutes(10));
+                    return ResponseEntity.ok(schema);
+                })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -144,14 +161,28 @@ public class BaobabMetadataController {
         if (record.clientScript() != null) {
             clientScriptService.save(documentType, record.clientScript());
         }
+
+        cacheManager.region("metadata.schema", CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region("metadata.authoring", CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region("metadata.form-runtime", CacheScope.GLOBAL).evict(documentType);
+
         return ResponseEntity.ok(record);
     }
 
     @GetMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocTypeAuthoringRecord> getAuthoring(@PathVariable String documentType) {
+        BaobabCacheRegion cache = cacheManager.region("metadata.authoring", CacheScope.GLOBAL);
+        Object cached = cache.get(documentType).orElse(null);
+        if (cached != null) {
+            return ResponseEntity.ok((BaobabDocTypeAuthoringRecord) cached);
+        }
+
         return authoringService.find(documentType)
-                .map(ResponseEntity::ok)
+                .map(record -> {
+                    cache.put(documentType, record, Duration.ofMinutes(10));
+                    return ResponseEntity.ok(record);
+                })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -170,14 +201,27 @@ public class BaobabMetadataController {
             @RequestBody BaobabClientScriptDefinition definition) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
+
+        cacheManager.region("metadata.form-runtime", CacheScope.TENANT).evict(documentType);
+
         return ResponseEntity.ok(clientScriptService.save(documentType, definition));
     }
 
     @GetMapping("/{documentType}/form-runtime")
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<BaobabDocumentRuntimeDescriptor> getFormRuntime(@PathVariable String documentType) {
+        BaobabCacheRegion cache = cacheManager.region("metadata.form-runtime", CacheScope.TENANT);
+        Object cached = cache.get(documentType).orElse(null);
+        if (cached != null) {
+            return ResponseEntity.ok((BaobabDocumentRuntimeDescriptor) cached);
+        }
+
         return resourceRegistry.find(documentType)
-                .map(ignored -> ResponseEntity.ok(documentRuntimeService.runtimeDescriptor(documentType)))
+                .map(ignored -> {
+                    BaobabDocumentRuntimeDescriptor descriptor = documentRuntimeService.runtimeDescriptor(documentType);
+                    cache.put(documentType, descriptor, Duration.ofMinutes(10));
+                    return ResponseEntity.ok(descriptor);
+                })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 

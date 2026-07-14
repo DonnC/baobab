@@ -42,7 +42,9 @@ export class ListViewComponent {
   protected readonly columnMenuOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);
 
-  private readonly doctype$ = this.route.paramMap.pipe(map(params => params.get('doctype') ?? 'Task'));
+  private readonly doctype$ = this.route.paramMap.pipe(
+    map(params => params.get('doctype') ?? this.route.snapshot.data['doctype'] ?? 'Task')
+  );
 
   protected readonly vm = toSignal(
     combineLatest([this.doctype$, toObservable(this.page), toObservable(this.refreshKey)]).pipe(
@@ -168,9 +170,9 @@ export class ListViewComponent {
         ? 'warning'
         : /open/i.test(value)
           ? 'neutral'
-        : /fail|failed|error|reject|rejected|cancel|false|no/i.test(value)
-          ? 'danger'
-          : 'neutral';
+          : /fail|failed|error|reject|rejected|cancel|false|no/i.test(value)
+            ? 'danger'
+            : 'neutral';
 
   constructor() {
     effect(() => {

@@ -167,7 +167,7 @@ export class ListViewFacade {
       lookups.map(lookup =>
         combineLatest([
           this.cache.getSchema(lookup.targetDoctype),
-          this.http.getDocument(lookup.targetDoctype, lookup.name).pipe(catchError(() => of(null)))
+          this.cache.getDocument(lookup.targetDoctype, lookup.name).pipe(catchError(() => of(null)))
         ]).pipe(
           map(([targetSchema, targetDocument]) => ({
             ...lookup,
