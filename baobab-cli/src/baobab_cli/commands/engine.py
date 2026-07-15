@@ -2,7 +2,9 @@ import typer
 from rich.console import Console
 from rich.panel import Panel
 
+from baobab_cli.services.engine_runtime import is_process_running, restart_engine, start_engine, stop_engine
 from baobab_cli.services.engine_state import load_engine_state
+from baobab_cli.services.maven import build_modules
 from baobab_cli.services.runtime_mode import get_runtime_mode, set_runtime_mode
 from baobab_cli.services.workspace import resolve_workspace
 
@@ -26,7 +28,10 @@ def engine_status() -> None:
     console.print(
         Panel.fit(
             f"PID: {state.pid or 'unknown'}\n"
+            f"Running: {'yes' if is_process_running(state.pid) else 'no'}\n"
             f"Command: {state.command}\n"
+            f"Jar: {state.jar_path or 'unknown'}\n"
+            f"Logs: {state.log_path or 'unknown'}\n"
             f"Workspace: {workspace.root}\n"
             f"Runtime mode: {runtime_mode.mode}",
             title="Baobab Engine",
@@ -34,19 +39,55 @@ def engine_status() -> None:
     )
 
 
+@app.command("build")
+def engine_build(skip_tests: bool = typer.Option(True, "--skip-tests/--with-tests")) -> None:
+    workspace = resolve_workspace()
+    build_modules(workspace, ["baobab-server"], skip_tests=skip_tests)
+    console.print("[green]Built Baobab server[/green]")
+
+
 @app.command("start")
-def engine_start() -> None:
-    console.print("[yellow]TODO:[/yellow] local engine start orchestration is scaffolded but not wired yet.")
+def engine_start(build: bool = typer.Option(False, "--build", help="Build the server before starting it.")) -> None:
+    workspace = resolve_workspace()
+    state = load_engine_state(workspace)
+    if state and is_process_running(state.pid):
+        console.print(f"[yellow]Baobab engine is already running[/yellow] (PID {state.pid})")
+        return
+    if build:
+        build_modules(workspace, ["baobab-server"])
+    launched = start_engine(workspace)
+    console.print(
+        "[green]Started Baobab engine[/green]\n"
+        f"PID: {launched.pid}\n"
+        f"Jar: {launched.jar_path}\n"
+        f"Logs: {launched.log_path}"
+    )
 
 
 @app.command("stop")
 def engine_stop() -> None:
-    console.print("[yellow]TODO:[/yellow] local engine stop orchestration is scaffolded but not wired yet.")
+    workspace = resolve_workspace()
+    state = load_engine_state(workspace)
+    stopped = stop_engine(workspace, state.pid if state else None)
+    if stopped:
+        console.print("[green]Stopped Baobab engine[/green]")
+    else:
+        console.print("[yellow]No running Baobab engine was tracked[/yellow]")
 
 
 @app.command("restart")
-def engine_restart() -> None:
-    console.print("[yellow]TODO:[/yellow] local engine restart orchestration is scaffolded but not wired yet.")
+def engine_restart(build: bool = typer.Option(False, "--build", help="Build the server before restarting it.")) -> None:
+    workspace = resolve_workspace()
+    state = load_engine_state(workspace)
+    if build:
+        build_modules(workspace, ["baobab-server"])
+    launched = restart_engine(workspace, state.pid if state else None)
+    console.print(
+        "[green]Restarted Baobab engine[/green]\n"
+        f"PID: {launched.pid}\n"
+        f"Jar: {launched.jar_path}\n"
+        f"Logs: {launched.log_path}"
+    )
 
 
 @app.command("mode")

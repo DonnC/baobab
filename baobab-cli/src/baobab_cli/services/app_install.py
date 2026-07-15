@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from baobab_cli.services.app_manifest import AppManifest
-from baobab_cli.services.installed_apps_state import uninstall_installed_app, upsert_installed_app
+from baobab_cli.services.installed_apps_state import remove_installed_app, uninstall_installed_app, upsert_installed_app
 from baobab_cli.services.workspace import Workspace
 
 
@@ -72,6 +72,16 @@ def uninstall_app(workspace: Workspace, app_name: str) -> AppManifest:
     manifest = find_app_manifest(workspace, app_name)
     uninstall_installed_app(workspace, manifest.app_id)
     update_manifest_install_state(manifest.manifest_path.parents[3], installed=False, enabled=False)
+    return manifest
+
+
+def delete_app(workspace: Workspace, app_name: str) -> AppManifest:
+    manifest = find_app_manifest(workspace, app_name)
+    module_dir = manifest.manifest_path.parents[3]
+    verify_managed_app_path(workspace, module_dir)
+    remove_installed_app(workspace, manifest.app_id)
+    remove_root_module(workspace.root / "pom.xml", f"baobab-apps/{manifest.artifact_id}")
+    shutil.rmtree(module_dir)
     return manifest
 
 
@@ -144,3 +154,21 @@ def ensure_root_module(pom_path: Path, module_name: str) -> None:
         raise ValueError(f"Root pom does not contain <modules>: {pom_path}")
     updated = source.replace(modules_close, insertion + "    " + modules_close, 1)
     pom_path.write_text(updated, encoding="utf-8")
+
+
+def remove_root_module(pom_path: Path, module_name: str) -> None:
+    source = pom_path.read_text(encoding="utf-8")
+    marker = f"        <module>{module_name}</module>\n"
+    if marker in source:
+        pom_path.write_text(source.replace(marker, "", 1), encoding="utf-8")
+        return
+    compact_marker = f"<module>{module_name}</module>"
+    if compact_marker in source:
+        pom_path.write_text(source.replace(compact_marker, "", 1), encoding="utf-8")
+
+
+def verify_managed_app_path(workspace: Workspace, module_dir: Path) -> None:
+    resolved_module_dir = module_dir.resolve()
+    resolved_apps_dir = workspace.apps_dir.resolve()
+    if resolved_apps_dir not in resolved_module_dir.parents:
+        raise ValueError(f"Refusing to remove unmanaged app path: {module_dir}")

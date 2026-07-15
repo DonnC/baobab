@@ -10,6 +10,8 @@ from baobab_cli.services.workspace import Workspace
 class EngineState:
     pid: int | None
     command: str
+    jar_path: str | None = None
+    log_path: str | None = None
 
 
 def load_engine_state(workspace: Workspace) -> EngineState | None:
@@ -21,4 +23,6 @@ def load_engine_state(workspace: Workspace) -> EngineState | None:
     return EngineState(
         pid=payload.get("pid"),
         command=payload.get("command", "unknown"),
+        jar_path=payload.get("jar_path"),
+        log_path=payload.get("log_path"),
     )

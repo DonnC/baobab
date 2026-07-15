@@ -16,6 +16,7 @@ class AppManifest:
     artifact_id: str
     version: str
     enabled: bool
+    installed: bool
     package_name: str
     description: str
     notes: str
@@ -37,6 +38,7 @@ def discover_apps(workspace: Workspace) -> list[AppManifest]:
                 artifact_id=payload["artifact_id"],
                 version=payload["version"],
                 enabled=bool(state_entry.enabled if state_entry else payload.get("enabled", False)),
+                installed=bool(state_entry.installed if state_entry else payload.get("installed", False)),
                 package_name=payload.get("package_name", ""),
                 description=payload.get("description", ""),
                 notes=payload.get("notes", ""),

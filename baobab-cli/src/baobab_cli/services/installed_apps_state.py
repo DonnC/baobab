@@ -107,3 +107,11 @@ def uninstall_installed_app(workspace: Workspace, app_id: str) -> InstalledAppsS
     state = InstalledAppsState(version=STATE_VERSION, apps=updated)
     save_installed_apps_state(workspace, state)
     return state
+
+
+def remove_installed_app(workspace: Workspace, app_id: str) -> InstalledAppsState:
+    current = load_installed_apps_state(workspace)
+    updated = [app for app in current.apps if app.app_id != app_id]
+    state = InstalledAppsState(version=STATE_VERSION, apps=updated)
+    save_installed_apps_state(workspace, state)
+    return state

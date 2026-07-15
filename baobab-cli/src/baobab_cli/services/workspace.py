@@ -22,7 +22,7 @@ def resolve_workspace() -> Workspace:
     apps_dir = root / "baobab-apps"
     core_dir = root / "baobab-core"
     server_dir = root / "baobab-server"
-    maven_wrapper = root / "mvnw.cmd"
+    maven_wrapper = resolve_maven_wrapper(root)
     config_dir = root / ".baobab"
     state_dir = root / ".baobab" / "state"
     backups_dir = root / ".baobab" / "backups"
@@ -46,3 +46,14 @@ def resolve_workspace() -> Workspace:
         backups_dir=backups_dir,
         files_dir=files_dir,
     )
+
+
+def resolve_maven_wrapper(root: Path) -> Path:
+    candidates = [
+        root / "mvnw.cmd",
+        root / "mvnw",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]

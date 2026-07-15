@@ -7,13 +7,6 @@
       "enabled": true,
       "installed": true,
       "install_order": 10
-    },
-    {
-      "app_id": "loan-manager",
-      "artifact_id": "baobab-loan-manager",
-      "enabled": true,
-      "installed": true,
-      "install_order": 20
     }
   ]
 }

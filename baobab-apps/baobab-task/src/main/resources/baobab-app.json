@@ -6,10 +6,11 @@
   "artifact_id": "baobab-task",
   "version": "0.1.0",
   "manifest_version": "1",
-  "dependencies": ["baobab-core"],
+  "dependencies": [
+    "baobab-core"
+  ],
   "installed": true,
   "enabled": true,
   "author": "Baobab Team",
   "description": "Task proof-of-concept app used to validate the Baobab kernel."
 }
-

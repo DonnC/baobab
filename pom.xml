@@ -22,7 +22,6 @@
     <modules>
         <module>baobab-core</module>
         <module>baobab-apps/baobab-task</module>
-        <module>baobab-apps/baobab-loan-manager</module>
         <module>baobab-server</module>
     </modules>
 

@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from baobab_cli.services.database_config import DatabaseConfig, is_h2_file_url, is_postgres_url
+from baobab_cli.services.java_runtime import resolve_java
 from baobab_cli.services.workspace import Workspace
 
 
@@ -134,18 +135,6 @@ def run_psql(command: list[str], password: str) -> None:
             f"stdout:\n{completed.stdout}\n"
             f"stderr:\n{completed.stderr}"
         )
-
-
-def resolve_java() -> str:
-    java_home = os.getenv("JAVA_HOME")
-    if java_home:
-        candidate = Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java")
-        if candidate.exists():
-            return str(candidate)
-    executable = shutil.which("java")
-    if executable is None:
-        raise ValueError("java was not found on PATH and JAVA_HOME is not set.")
-    return executable
 
 
 def resolve_h2_jar() -> Path:
