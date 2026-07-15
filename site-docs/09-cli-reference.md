@@ -89,3 +89,31 @@ Useful future commands include:
 - `baobab config show`
 - `baobab desk open`
 
+## Tenant and site direction
+
+Baobab already has tenant-aware runtime execution, but the CLI does not yet expose the full site-style experience that Frappe users expect.
+
+The practical current model is:
+
+- apps are installed into the shared Baobab runtime workspace
+- tenants isolate tenant-scoped document data
+- the active tenant is selected in request context rather than through a first-class CLI "site use" command
+
+So today, tenant is the closest equivalent to a Frappe site, but the operator UX is still incomplete.
+
+The natural CLI roadmap is:
+
+- `baobab tenant create`
+- `baobab tenant list`
+- `baobab tenant use`
+- `baobab tenant install-app`
+- `baobab tenant set-default`
+
+That would let operators think in a much more direct:
+
+- create tenant
+- install apps on tenant
+- switch active tenant
+- run desk against that tenant
+
+style, while keeping the underlying multi-tenant engine Baobab already uses.

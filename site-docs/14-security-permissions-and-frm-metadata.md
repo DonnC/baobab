@@ -6,7 +6,7 @@ It should be read together with:
 
 - [08-desk-vant-client-api.md](./08-desk-vant-client-api.md)
 - [07-realtime-files-client-scripts.md](./07-realtime-files-client-scripts.md)
-- [../docs/SECURITY.md](../docs/SECURITY.md)
+- [10-apps-migrations-runtime-workspace.md](./10-apps-migrations-runtime-workspace.md)
 
 ## What ships by default
 
@@ -104,6 +104,12 @@ That means:
 - absence of a permission means no access
 - there is not yet a first-class explicit deny rule with deny precedence
 
+The safe mental model is still:
+
+- default deny unless a role grants something
+- but current grants merge by union
+- and there is no explicit `deny` row that overrides a previously granted role
+
 ### Real example: hide `loan-manager` from the developer user
 
 If you do not want `developer@baobab.local` to access the `loan-manager` app, you should remove or avoid granting:
@@ -117,6 +123,62 @@ Why both matter:
 - document access can still make a module visible if one of its documents is granted
 
 So in v1, to fully hide a module from a role, do not leave any granted document permissions for documents inside that module.
+
+## Important current caveat: the `Developer` role has an authoring bypass
+
+Baobab v1 currently treats the built-in `Developer` role as having broad authoring access.
+
+Today this means:
+
+- if a user still has the `Developer` role
+- `READ` and `DESIGN` checks are effectively allowed for framework documents that exist
+- even when a normal `RolePermission` row would otherwise not grant them
+
+So if you ask:
+
+- can I let `developer@baobab.local` access `Version` but not read it
+
+The honest current answer is:
+
+- not while that user still carries the built-in `Developer` role
+
+Why:
+
+- list and form runtime endpoints are guarded by `READ`
+- the generic permission model would let you model `access = true` and `read = false`
+- but the current `Developer` authoring bypass upgrades effective `READ` and `DESIGN`
+
+So today there are two different cases.
+
+### Case 1: ordinary business role
+
+For a non-developer role, if you want a document to be known but not readable:
+
+- set module `access = true` if you want the parent module visible
+- set document `has_access = true`
+- leave document `has_read = false`
+
+That means:
+
+- the document can appear in runtime visibility calculations
+- but `/api/document/{Document}` and `/api/core/document/{Document}/form-runtime` should still be forbidden
+
+### Case 2: user still has the built-in `Developer` role
+
+For a user who still has `Developer`:
+
+- `has_access = true`
+- `has_read = false`
+
+does not reliably produce “visible but unreadable” behavior because the built-in developer bypass still grants effective `READ`.
+
+If you truly want that user blocked from reading `Version`, the current v1-safe approach is:
+
+- remove the `Developer` role from that user
+- give them a custom builder role instead
+- grant only the specific module and document permissions they should have
+
+This is important enough that it should be treated as a documented v1 limitation, not hidden.
 
 ## Core documents and authoring
 
@@ -195,6 +257,29 @@ So the expected visible effect is:
   - builder or authoring flows should stop being available
 - grant a module or document back:
   - the workspace should reflect it again after the same save-driven refresh
+
+## Practical answer: `access` vs `read`
+
+The current meaning is:
+
+- `access`: the document is part of the user’s visible security surface
+- `read`: the user may open list, record, schema runtime, and normal read APIs
+
+So:
+
+- `access = false`, `read = false`
+  - fully hidden
+- `access = true`, `read = false`
+  - visible in theory, but not readable through normal record APIs
+- `access = true`, `read = true`
+  - normal readable document
+
+Because `access` is also synthesized from any stronger document action, these also imply access:
+
+- `create = true`
+- `write = true`
+- `delete = true`
+- `design = true`
 
 ## `RolePermission` desk lookups
 
@@ -330,6 +415,12 @@ Useful current security-oriented values inside `frm.metadata` are:
 - `lifecycle.is_new`
 - `lifecycle.readonly`
 
+There is also a nested Baobab convenience object:
+
+- `frm.metadata.baobab`
+
+That mirrors the same security and runtime context in a grouped shape for scripts that prefer a single framework namespace.
+
 ## Real-world `frm.metadata` examples
 
 ### 1. Hide a field for non-developers
@@ -439,3 +530,24 @@ For a clean permission setup:
 5. treat missing permissions as denial
 
 That matches Baobab's current architecture cleanly and keeps future security expansion possible without rewriting the desk contract.
+
+## Short answer: can someone access `Version` but not read it
+
+Yes for an ordinary custom role, no for the built-in developer role.
+
+If the user is not carrying the built-in `Developer` role, the practical pair is:
+
+- module `access = true` only if you want the parent module visible
+- document `access = true`
+- document `read = false`
+
+That means:
+
+- the document remains part of the granted surface
+- normal list and record reads should still be blocked
+
+If the user still has the built-in `Developer` role, the current v1 authoring bypass still grants effective `READ` and `DESIGN` on existing framework documents, so the safe answer is:
+
+- remove `Developer`
+- assign a normal custom role
+- grant only the exact module and document actions you want

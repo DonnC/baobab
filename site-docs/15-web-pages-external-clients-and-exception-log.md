@@ -15,11 +15,8 @@ This page ties together three framework capabilities that now work as first-clas
 - `title`
 - `module`
 - `route_path`
-- `page_type`
 - `enabled`
 - `is_public`
-- `icon`
-- `component_name`
 - `template`
 - `script`
 - `styles`
@@ -40,13 +37,27 @@ This page ties together three framework capabilities that now work as first-clas
 - secured pages still require normal module or framework-document access
 - because the page belongs to a module, its visibility still follows installed-app and role-permission rules
 
+### App-shipped vs runtime-authored pages
+
+In Baobab v1, a `WebPage` can come from either:
+
+- a page definition seeded by an installed app
+- a page authored or edited from the desk and saved to the runtime database
+
+That means the current runtime is very good at:
+
+- resolving live page definitions
+- letting the desk edit them
+- serving them immediately
+
+But it does not yet automatically round-trip a desk-edited page back into an app source directory on disk.
+
 ## Real example: task operations overview
 
 Baobab now seeds an example page for the task app:
 
 - route: `/task/operations-overview`
 - title: `Task Operations Overview`
-- type: `Dashboard`
 
 The example script demonstrates:
 
@@ -62,6 +73,8 @@ That makes `WebPage` suitable for:
 - custom portals
 - custom review screens
 - public landing or self-service pages
+
+Because there is no longer a separate stored `page_type`, these use cases are driven by the page's content and route intent rather than a hard framework page subtype.
 
 ## External machine-client REST access
 
