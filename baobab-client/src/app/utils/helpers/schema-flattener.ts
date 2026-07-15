@@ -80,6 +80,7 @@ export const extractBaobabContract = (
     tenant_scoped: source['tenant_scoped'] !== false && metadata['tenant_scoped'] !== false,
     autoname: toNullableString(source['autoname'] ?? metadata['autoname']),
     track_changes: toBoolean(source['track_changes'] ?? metadata['track_changes']),
+    user_cannot_create: toBoolean(source['user_cannot_create'] ?? metadata['user_cannot_create']),
     virtual_document: toBoolean(source['virtual_document'] ?? metadata['virtual_document']),
     persistence_adapter: toNullableString(source['persistence_adapter'] ?? metadata['persistence_adapter']),
     is_child_doctype: toBoolean(source['is_child_doctype'] ?? metadata['is_child_doctype']),

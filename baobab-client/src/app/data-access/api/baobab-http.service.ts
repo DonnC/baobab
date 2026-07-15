@@ -21,6 +21,7 @@ import {
   WEB_PAGE_RESOLVE_PATH,
   buildFileMetadataPath,
   buildDocumentAuthoringPath,
+  buildDocumentDefinitionPath,
   buildDocumentClientScriptPath,
   buildDocumentCollectionPath,
   buildDocumentFormRuntimePath,
@@ -104,6 +105,10 @@ export class BaobabHttpService {
       this.toUrl(buildDocumentAuthoringPath(doctype)),
       payload
     );
+  }
+
+  deleteDocumentDefinition(doctype: string): Observable<void> {
+    return this.http.delete<void>(this.toUrl(buildDocumentDefinitionPath(doctype)));
   }
 
   getClientScript(doctype: string, silent = false): Observable<BaobabClientScriptDefinition> {

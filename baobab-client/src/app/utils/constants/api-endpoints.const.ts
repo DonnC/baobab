@@ -28,6 +28,9 @@ export const buildDocumentSchemaPath = (doctype: string): string =>
 export const buildDocumentAuthoringPath = (doctype: string): string =>
   `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_AUTHORING_SUFFIX}`;
 
+export const buildDocumentDefinitionPath = (doctype: string): string =>
+  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_AUTHORING_SUFFIX}`;
+
 export const buildDocumentClientScriptPath = (doctype: string): string =>
   `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_CLIENT_SCRIPT_SUFFIX}`;
 

@@ -61,11 +61,13 @@
         </button>
         @if (optionsMenuOpen()) {
         <div class="absolute right-0 top-10 z-20 w-44 rounded-lg border border-border bg-card p-2 shadow-lg">
+          @if (canCreateNewRecord()) {
           <button type="button" (click)="createNewRecord()"
             class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
             <app-icon name="plus" [size]="14"></app-icon>
             New Record
           </button>
+          }
           @if (viewModel.documentName) {
           <button type="button" (click)="copyCurrentRecord()"
             class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
@@ -324,6 +326,16 @@
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
             [ngModel]="authoringReadonlyAfterSave()" (ngModelChange)="updateReadonlyAfterSave($event)">
+        </label>
+
+        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+          <span>
+            <span class="block text-xs font-medium text-foreground">User cannot create</span>
+            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Hides create actions for this
+              Document in Desk.</span>
+          </span>
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+            [ngModel]="authoringUserCannotCreate()" (ngModelChange)="updateUserCannotCreate($event)">
         </label>
 
         <label class="flex items-start justify-between gap-3 border-t border-border pt-4"

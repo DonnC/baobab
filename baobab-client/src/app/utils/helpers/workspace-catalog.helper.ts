@@ -113,12 +113,13 @@ export const canManageDocument = (
 };
 
 const toDocumentSummary = (
-  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module'>,
+  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module' | 'user_cannot_create'>,
   status: BaobabSystemStatus,
   description: string,
   isSystem: boolean
 ): WorkspaceDocumentSummary => {
   const permission = resolveDocumentPermission(status, schema.resource_name);
+  const userCannotCreate = Boolean(schema.user_cannot_create);
   return {
     doctype: schema.resource_name,
     label: schema.resource_label,
@@ -127,7 +128,7 @@ const toDocumentSummary = (
     icon: resolveIcon(schema.resource_name, isSystem ? 'database' : 'folder'),
     accent: resolveAccent(schema.resource_name, isSystem ? 'slate' : APP_ACCENT_BY_ID[schema.module] ?? 'slate'),
     isSystem,
-    canCreate: permission.create,
+    canCreate: permission.create && !userCannotCreate,
     canDesign: permission.design || (isSystem && EDITABLE_CORE_DOCUMENTS.has(schema.resource_name)),
     canRead: permission.read,
     canWrite: permission.write,

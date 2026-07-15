@@ -5,6 +5,7 @@
   "table_name": "tabVersion",
   "tenant_scoped": true,
   "autoname": "UUID",
+  "user_cannot_create": true,
   "fields": [
     {
       "field_id": "version-ref-doctype",

@@ -49,6 +49,7 @@ public class BaobabAuthoringContractFactory {
                 resolveTenantScoped(metadata, requestedContract),
                 resolveAutoname(metadata, requestedContract),
                 resolveTrackChanges(metadata, requestedContract),
+                resolveUserCannotCreate(metadata, requestedContract),
                 resolveVirtualDocument(metadata, requestedContract),
                 resolvePersistenceAdapter(metadata, requestedContract),
                 resolveIsChildDoctype(vantSchema, requestedContract),
@@ -277,6 +278,13 @@ public class BaobabAuthoringContractFactory {
             return true;
         }
         return metadata != null && metadata.path("virtual_document").asBoolean(false);
+    }
+
+    private boolean resolveUserCannotCreate(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.userCannotCreate()) {
+            return true;
+        }
+        return metadata != null && metadata.path("user_cannot_create").asBoolean(false);
     }
 
     private String resolvePersistenceAdapter(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {

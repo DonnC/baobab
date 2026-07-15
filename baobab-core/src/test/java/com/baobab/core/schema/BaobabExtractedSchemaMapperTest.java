@@ -22,6 +22,7 @@ class BaobabExtractedSchemaMapperTest {
                 "QI-{#####}",
                 true,
                 false,
+                false,
                 null,
                 false,
                 List.of(
@@ -93,8 +94,8 @@ class BaobabExtractedSchemaMapperTest {
                 null,
                 false,
                 false,
-                null,
                 false,
+                null,
                 List.of());
 
         BResourceDefinition definition = new BaobabExtractedSchemaMapper().map(contract);

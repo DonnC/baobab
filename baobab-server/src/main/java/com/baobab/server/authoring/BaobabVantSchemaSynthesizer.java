@@ -51,6 +51,7 @@ public class BaobabVantSchemaSynthesizer {
         metadata.put("resource_type", DEFAULT_RESOURCE_TYPE);
         metadata.put("tenant_scoped", definition.tenantScoped());
         metadata.put("track_changes", definition.trackChanges());
+        metadata.put("user_cannot_create", definition.userCannotCreate());
         metadata.put("virtual_document", definition.virtualDocument());
         if (hasText(definition.autoname())) {
             metadata.put("autoname", definition.autoname());

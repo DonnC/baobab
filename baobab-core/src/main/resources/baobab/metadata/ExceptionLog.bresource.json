@@ -6,6 +6,7 @@
   "tenant_scoped" : true,
   "autoname" : "UUID",
   "track_changes" : false,
+  "user_cannot_create" : true,
   "virtual_document" : false,
   "fields" : [ {
     "field_id" : "exception-log-title",
@@ -16,17 +17,6 @@
     "required" : true,
     "indexed" : true,
     "in_list_view" : true
-  }, {
-    "field_id" : "exception-log-level",
-    "fieldname" : "level",
-    "label" : "Level",
-    "fieldtype" : "select",
-    "storage" : "physical",
-    "required" : true,
-    "default_value" : "ERROR",
-    "indexed" : true,
-    "in_list_view" : true,
-    "options" : "TRACE\nDEBUG\nINFO\nWARN\nERROR\nFATAL"
   }, {
     "field_id" : "exception-log-source",
     "fieldname" : "source",
@@ -46,6 +36,27 @@
     "indexed" : true,
     "in_list_view" : true
   }, {
+    "field_id" : "exception-log-reference-doctype",
+    "fieldname" : "reference_doctype",
+    "label" : "Reference Document",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "options" : "Document"
+  }, {
+    "field_id" : "exception-log-level",
+    "fieldname" : "level",
+    "label" : "Level",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : true,
+    "default_value" : "ERROR",
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "TRACE\nDEBUG\nINFO\nWARN\nERROR\nFATAL"
+  }, {
     "field_id" : "exception-log-class",
     "fieldname" : "exception_class",
     "label" : "Exception Class",
@@ -55,37 +66,9 @@
     "indexed" : true,
     "in_list_view" : false
   }, {
-    "field_id" : "exception-log-reference-doctype",
-    "fieldname" : "reference_doctype",
-    "label" : "Reference Document",
-    "fieldtype" : "link",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : false,
-    "options" : "Document"
-  }, {
     "field_id" : "exception-log-reference-id",
     "fieldname" : "reference_id",
     "label" : "Reference ID",
-    "fieldtype" : "link",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : false
-  }, {
-    "field_id" : "exception-log-request-method",
-    "fieldname" : "request_method",
-    "label" : "Request Method",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : false
-  }, {
-    "field_id" : "exception-log-request-path",
-    "fieldname" : "request_path",
-    "label" : "Request Path",
     "fieldtype" : "data",
     "storage" : "physical",
     "required" : false,
@@ -101,6 +84,42 @@
     "indexed" : false,
     "in_list_view" : false
   }, {
+    "field_id" : "exception-log-request-method",
+    "fieldname" : "request_method",
+    "label" : "Request Method",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-request-details",
+    "fieldname" : "request_details",
+    "label" : "Request Details",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-request-path",
+    "fieldname" : "request_path",
+    "label" : "Request Path",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-snapshot",
+    "fieldname" : "snapshot",
+    "label" : "Snapshot",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
     "field_id" : "exception-log-stack-trace",
     "fieldname" : "stack_trace",
     "label" : "Stack Trace",
@@ -109,25 +128,7 @@
     "required" : false,
     "indexed" : false,
     "in_list_view" : false
-  }, {
-    "field_id" : "exception-log-snapshot",
-    "fieldname" : "snapshot",
-    "label" : "Snapshot",
-    "fieldtype" : "texteditor",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
-  }, {
-    "field_id" : "exception-log-request-details",
-    "fieldname" : "request_details",
-    "label" : "Request Details",
-    "fieldtype" : "texteditor",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
   } ],
-  "authoring_editable" : false,
-  "core_document" : true
+  "core_document" : true,
+  "authoring_editable" : false
 }

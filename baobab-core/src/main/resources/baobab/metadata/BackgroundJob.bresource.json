@@ -5,6 +5,7 @@
   "table_name": "tabBackgroundJob",
   "tenant_scoped": true,
   "autoname": "UUID",
+  "user_cannot_create": true,
   "fields": [
     {
       "field_id": "job-status",

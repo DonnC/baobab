@@ -237,7 +237,6 @@ export class WebPageRuntimeComponent {
     return `
       <section class="p-8">
         <div class="rounded-xl border border-border bg-background p-6">
-          <p class="text-xs font-semibold uppercase tracking-[0.32em] text-muted-foreground">${page.page_type}</p>
           <h2 class="mt-2 text-2xl font-semibold text-foreground">${page.title}</h2>
           <p class="mt-2 text-sm text-muted-foreground">Route ${page.route_path}</p>
         </div>

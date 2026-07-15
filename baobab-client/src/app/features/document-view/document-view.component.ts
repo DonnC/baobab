@@ -246,6 +246,11 @@ export class DocumentViewComponent {
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
   });
+  protected readonly authoringUserCannotCreate = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
+  });
   protected readonly authoringIsChildDoctype = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
@@ -290,6 +295,13 @@ export class DocumentViewComponent {
       return null;
     }
     return routePath.startsWith('/') ? routePath : `/${routePath}`;
+  });
+  protected readonly canCreateNewRecord = computed(() => {
+    const current = this.vm();
+    if (!current) {
+      return false;
+    }
+    return !Boolean(current.extractedContract.user_cannot_create);
   });
 
   constructor() {
@@ -425,6 +437,14 @@ export class DocumentViewComponent {
       return;
     }
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { readonly_after_save: value }));
+  }
+
+  protected updateUserCannotCreate(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { user_cannot_create: value }));
   }
 
   protected updateChildDoctype(value: boolean): void {

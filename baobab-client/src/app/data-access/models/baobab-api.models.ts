@@ -82,6 +82,7 @@ export interface BaobabResourceDefinition {
   tenant_scoped: boolean;
   autoname: string | null;
   track_changes: boolean;
+  user_cannot_create?: boolean;
   virtual_document?: boolean;
   persistence_adapter?: string | null;
   fields: BaobabFieldDefinition[];
@@ -109,6 +110,7 @@ export interface BaobabExtractedSchemaContract {
   tenant_scoped: boolean;
   autoname: string | null;
   track_changes: boolean;
+  user_cannot_create?: boolean;
   virtual_document: boolean;
   persistence_adapter: string | null;
   is_child_doctype: boolean;
@@ -209,7 +211,6 @@ export interface BaobabWebPageRuntime {
   title: string;
   module: string;
   route_path: string;
-  page_type: string;
   enabled: boolean;
   is_public: boolean;
   icon?: string | null;

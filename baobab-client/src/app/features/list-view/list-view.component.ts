@@ -82,7 +82,9 @@ export class ListViewComponent {
   });
   protected readonly canCreateCurrentDocument = computed(() => {
     const current = this.vm();
-    return current ? resolveDocumentPermission(this.status(), current.doctype).create : false;
+    return current
+      ? resolveDocumentPermission(this.status(), current.doctype).create && !Boolean(current.schema.user_cannot_create)
+      : false;
   });
   protected readonly isFileView = computed(() => this.vm()?.doctype === 'File');
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {

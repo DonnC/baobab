@@ -2,10 +2,14 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
@@ -17,6 +21,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -32,6 +38,7 @@ public class BaobabDocTypeAuthoringService {
     private final WorkspaceAppResourceLoader appResourceLoader;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
     private final Path runtimeSchemaWorkspace;
+    private final BaobabDB baobabDB;
 
     public BaobabDocTypeAuthoringService(
             BaobabDocTypeAuthoringStore store,
@@ -42,6 +49,7 @@ public class BaobabDocTypeAuthoringService {
             WorkspaceBaobabDocumentBlueprintWriter blueprintWriter,
             WorkspaceAppResourceLoader appResourceLoader,
             BaobabRuntimeModeGuard runtimeModeGuard,
+            BaobabDB baobabDB,
             BaobabWorkspaceLocator workspaceLocator,
             @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String runtimeSchemaWorkspace) {
         this.store = store;
@@ -52,6 +60,7 @@ public class BaobabDocTypeAuthoringService {
         this.blueprintWriter = blueprintWriter;
         this.appResourceLoader = appResourceLoader;
         this.runtimeModeGuard = runtimeModeGuard;
+        this.baobabDB = baobabDB;
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
@@ -154,6 +163,38 @@ public class BaobabDocTypeAuthoringService {
         return find(documentType).map(BaobabDocTypeAuthoringRecord::clientScript);
     }
 
+    public void delete(String documentType) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (definition.coreDocument()) {
+            throw new BaobabPermissionDeniedException(
+                    "Core document definitions cannot be deleted from the desk workspace.");
+        }
+
+        long existingRecords = baobabDB.count(definition, List.of());
+        if (existingRecords > 0) {
+            throw new BaobabValidationException(
+                    "Document " + documentType + " cannot be deleted because it still has " + existingRecords + " record(s).");
+        }
+
+        List<String> references = resourceRegistry.listAll().stream()
+                .filter(candidate -> !candidate.resourceName().equals(documentType))
+                .flatMap(candidate -> candidate.fields().stream()
+                        .filter(field -> referencesDocument(field, documentType))
+                        .map(field -> candidate.resourceName() + "." + field.fieldname()))
+                .sorted()
+                .toList();
+        if (!references.isEmpty()) {
+            throw new BaobabValidationException(
+                    "Document " + documentType + " cannot be deleted because it is still referenced by "
+                            + String.join(", ", references) + ".");
+        }
+
+        cleanupGeneratedArtifacts(definition);
+        blueprintWriter.deleteBlueprint(definition);
+        store.delete(documentType);
+        resourceRegistry.unregister(documentType);
+    }
+
     private void assertAuthoringEditable(String documentType, BResourceDefinition definition) {
         if (definition.coreDocument()) {
             runtimeModeGuard.requireCoreDocumentAuthoringAllowed();
@@ -163,5 +204,33 @@ public class BaobabDocTypeAuthoringService {
                 .ifPresent(existing -> {
                     runtimeModeGuard.requireCoreDocumentAuthoringAllowed();
                 });
+    }
+
+    private boolean referencesDocument(BFieldDefinition field, String documentType) {
+        if (field.fieldtype() != BFieldType.LINK && field.fieldtype() != BFieldType.TABLE) {
+            return false;
+        }
+        return documentType.equals(field.options());
+    }
+
+    private void cleanupGeneratedArtifacts(BResourceDefinition definition) {
+        appResourceLoader.findConfiguredAppModule(definition.module()).ifPresent(configured -> {
+            String packagePath = configured.manifest().packageName().replace('.', '/');
+            Path javaRoot = configured.moduleDir().resolve("src/main/java").resolve(packagePath);
+            deleteIfExists(javaRoot.resolve("document").resolve("_" + definition.resourceName() + ".java"));
+            deleteIfExists(javaRoot.resolve("document").resolve(definition.resourceName() + ".java"));
+            deleteIfExists(javaRoot.resolve("service").resolve(definition.resourceName() + "Service.java"));
+        });
+
+        deleteIfExists(runtimeSchemaWorkspace.resolve("prepare").resolve("runtime_prepare_" + definition.resourceName().toLowerCase() + ".xml"));
+        deleteIfExists(runtimeSchemaWorkspace.resolve("relations").resolve("runtime_relations_" + definition.resourceName().toLowerCase() + ".xml"));
+    }
+
+    private void deleteIfExists(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (Exception exception) {
+            throw new BaobabConfigurationException("Failed to delete generated artifact " + path, exception);
+        }
     }
 }

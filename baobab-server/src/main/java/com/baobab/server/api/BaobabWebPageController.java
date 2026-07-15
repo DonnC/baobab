@@ -70,7 +70,6 @@ public class BaobabWebPageController {
         payload.put("title", stringValue(page, "title"));
         payload.put("module", module);
         payload.put("route_path", stringValue(page, "route_path"));
-        payload.put("page_type", stringValue(page, "page_type"));
         payload.put("enabled", booleanValue(page, "enabled"));
         payload.put("is_public", isPublic);
         payload.put("icon", stringValue(page, "icon"));

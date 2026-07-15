@@ -51,7 +51,6 @@ export class WebPageStudioComponent {
   protected readonly title = signal('');
   protected readonly module = signal('');
   protected readonly routePath = signal('');
-  protected readonly pageType = signal('Angular');
   protected readonly enabled = signal(true);
   protected readonly isPublic = signal(false);
   protected readonly icon = signal('');
@@ -68,13 +67,12 @@ export class WebPageStudioComponent {
     if (!source) {
       return this.title().trim().length > 0 || this.template().trim().length > 0 || this.script().trim().length > 0 || this.styles().trim().length > 0;
     }
-    return (
-      this.title() !== String(source['title'] ?? '') ||
-      this.module() !== String(source['module'] ?? '') ||
-      this.routePath() !== String(source['route_path'] ?? '') ||
-      this.pageType() !== String(source['page_type'] ?? 'Angular') ||
-      this.enabled() !== (source['enabled'] !== false) ||
-      this.isPublic() !== Boolean(source['is_public']) ||
+      return (
+        this.title() !== String(source['title'] ?? '') ||
+        this.module() !== String(source['module'] ?? '') ||
+        this.routePath() !== String(source['route_path'] ?? '') ||
+        this.enabled() !== (source['enabled'] !== false) ||
+        this.isPublic() !== Boolean(source['is_public']) ||
       this.icon() !== String(source['icon'] ?? '') ||
       this.componentName() !== String(source['component_name'] ?? '') ||
       this.template() !== String(source['template'] ?? '') ||
@@ -103,7 +101,6 @@ export class WebPageStudioComponent {
       this.title.set(String(source?.['title'] ?? ''));
       this.module.set(String(source?.['module'] ?? ''));
       this.routePath.set(String(source?.['route_path'] ?? ''));
-      this.pageType.set(String(source?.['page_type'] ?? 'Angular'));
       this.enabled.set(source?.['enabled'] !== false);
       this.isPublic.set(Boolean(source?.['is_public']));
       this.icon.set(String(source?.['icon'] ?? ''));
@@ -167,7 +164,6 @@ export class WebPageStudioComponent {
       title: this.title().trim(),
       module: this.module().trim(),
       route_path: this.routePath().trim(),
-      page_type: this.pageType(),
       enabled: this.enabled(),
       is_public: this.isPublic(),
       icon: this.icon().trim(),
@@ -181,7 +177,6 @@ export class WebPageStudioComponent {
         this.title.set(String(saved['title'] ?? ''));
         this.module.set(String(saved['module'] ?? ''));
         this.routePath.set(String(saved['route_path'] ?? ''));
-        this.pageType.set(String(saved['page_type'] ?? 'Angular'));
         this.enabled.set(saved['enabled'] !== false);
         this.isPublic.set(Boolean(saved['is_public']));
         this.icon.set(String(saved['icon'] ?? ''));

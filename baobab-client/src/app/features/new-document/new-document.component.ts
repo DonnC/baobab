@@ -98,6 +98,14 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 </span>
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="readonly_after_save">
               </label>
+
+              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+                <span>
+                  <span class="block text-xs font-semibold text-foreground">User Cannot Create</span>
+                  <span class="mt-0.5 block text-[11px] text-muted-foreground">Hide create actions for this Document in Desk.</span>
+                </span>
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="user_cannot_create">
+              </label>
             </div>
 
             <div class="flex items-center justify-end gap-3 pt-1">
@@ -142,7 +150,8 @@ export class NewDocumentComponent {
     autoname: [''],
     track_changes: [false],
     is_child_doctype: [false],
-    readonly_after_save: [true]
+    readonly_after_save: [true],
+    user_cannot_create: [false]
   });
 
   constructor() {
@@ -166,6 +175,7 @@ export class NewDocumentComponent {
     const trackChanges = Boolean(this.form.value.track_changes);
     const isChild = Boolean(this.form.value.is_child_doctype);
     const readonlyAfterSave = Boolean(this.form.value.readonly_after_save);
+    const userCannotCreate = Boolean(this.form.value.user_cannot_create);
     const documentType = this.toDocumentType(resourceLabel);
     const schema = this.buildInitialSchema(
       documentType,
@@ -174,7 +184,8 @@ export class NewDocumentComponent {
       autoname,
       trackChanges,
       isChild,
-      readonlyAfterSave
+      readonlyAfterSave,
+      userCannotCreate
     );
     const request: BaobabDocTypeAuthoringRequest = {
       vant_schema: schema,
@@ -226,7 +237,8 @@ export class NewDocumentComponent {
     autoname: string,
     trackChanges: boolean,
     isChild: boolean,
-    readonlyAfterSave: boolean
+    readonlyAfterSave: boolean,
+    userCannotCreate: boolean
   ): DocumentDefinition {
     const schema = {
       name: documentType,
@@ -236,13 +248,15 @@ export class NewDocumentComponent {
       autoname: autoname || null,
       track_changes: trackChanges,
       readonly_after_save: readonlyAfterSave,
+      user_cannot_create: userCannotCreate,
       metadata: {
         resource_type: 'document',
         tenant_scoped: true,
         autoname: autoname || null,
         track_changes: trackChanges,
         is_child_doctype: isChild,
-        readonly_after_save: readonlyAfterSave
+        readonly_after_save: readonlyAfterSave,
+        user_cannot_create: userCannotCreate
       },
       sections: [
         {

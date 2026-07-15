@@ -18,4 +18,9 @@ public class InMemoryBaobabDocTypeAuthoringStore implements BaobabDocTypeAuthori
     public Optional<BaobabDocTypeAuthoringRecord> find(String documentType) {
         return Optional.ofNullable(records.get(documentType));
     }
+
+    @Override
+    public void delete(String documentType) {
+        records.remove(documentType);
+    }
 }

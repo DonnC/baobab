@@ -176,7 +176,7 @@ export const applyBaobabRuntimeHints = (
 
 export const updateSchemaDocumentMetadata = (
   schema: DocumentDefinition,
-  patch: Partial<Record<'autoname' | 'track_changes' | 'is_child_doctype' | 'readonly_after_save', unknown>>
+  patch: Partial<Record<'autoname' | 'track_changes' | 'is_child_doctype' | 'readonly_after_save' | 'user_cannot_create', unknown>>
 ): DocumentDefinition => {
   const cloned = structuredClone(schema) as DocumentDefinition & Record<string, unknown> & {
     metadata?: Record<string, unknown>;

@@ -83,7 +83,7 @@ export class ListViewFacade {
   }
 
   private hydrateRows(
-    doctype: string,
+    _doctype: string,
     schema: BaobabResourceDefinition,
     rows: BaobabDocument[]
   ): Observable<BaobabDocument[]> {
@@ -91,45 +91,15 @@ export class ListViewFacade {
       return of(rows);
     }
 
-    return combineLatest([
-      this.hydrateFileRows(doctype, rows),
-      this.hydrateLinkedDisplayRows(schema, rows)
-    ]).pipe(
-      map(([fileRows, displayRows]) =>
-        fileRows.map((row, index) => {
+    return this.hydrateLinkedDisplayRows(schema, rows).pipe(
+      map(displayRows =>
+        rows.map((row, index) => {
           const display = (displayRows[index]['__display'] as Record<string, string> | undefined) ?? {};
           return Object.keys(display).length > 0
             ? { ...row, __display: display }
             : row;
         })
       )
-    );
-  }
-
-  private hydrateFileRows(doctype: string, rows: BaobabDocument[]): Observable<BaobabDocument[]> {
-    if (doctype !== 'File') {
-      return of(rows);
-    }
-
-    return forkJoin(
-      rows.map(row => {
-        const name = typeof row['name'] === 'string' ? row['name'] : null;
-        if (!name) {
-          return of(row);
-        }
-
-        return this.http.getFile(name).pipe(
-          map(file => ({
-            ...row,
-            file_name: file.name ?? row['file_name'],
-            file_url: file.url ?? row['file_url'],
-            content_type: file.type ?? row['content_type'],
-            file_size: file.size ?? row['file_size'],
-            ...(file.metadata ?? {})
-          })),
-          catchError(() => of(row))
-        );
-      })
     );
   }
 

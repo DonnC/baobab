@@ -33,7 +33,6 @@ class BaobabWebPageControllerTest {
                 .andExpect(jsonPath("$.title").value("Task Operations Overview"))
                 .andExpect(jsonPath("$.module").value("task"))
                 .andExpect(jsonPath("$.route_path").value("/task/operations-overview"))
-                .andExpect(jsonPath("$.page_type").value("Dashboard"))
                 .andExpect(jsonPath("$.script").isString())
                 .andExpect(jsonPath("$.template").isString());
     }

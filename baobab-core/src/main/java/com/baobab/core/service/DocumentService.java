@@ -552,6 +552,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     definition.tenantScoped(),
                     "{#####}",
                     definition.trackChanges(),
+                    definition.userCannotCreate(),
                     definition.virtualDocument(),
                     definition.persistenceAdapter(),
                     definition.fields());

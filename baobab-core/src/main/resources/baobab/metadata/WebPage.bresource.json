@@ -6,6 +6,7 @@
   "tenant_scoped" : true,
   "autoname" : "UUID",
   "track_changes" : true,
+  "user_cannot_create" : false,
   "virtual_document" : false,
   "fields" : [ {
     "field_id" : "web-page-title",
@@ -35,17 +36,6 @@
     "required" : true,
     "indexed" : true,
     "in_list_view" : true
-  }, {
-    "field_id" : "web-page-page-type",
-    "fieldname" : "page_type",
-    "label" : "Page Type",
-    "fieldtype" : "select",
-    "storage" : "physical",
-    "required" : true,
-    "default_value" : "Angular",
-    "indexed" : false,
-    "in_list_view" : false,
-    "options" : "Angular\nDashboard\nPortal\nStatic"
   }, {
     "field_id" : "web-page-enabled",
     "fieldname" : "enabled",

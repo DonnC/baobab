@@ -9,6 +9,8 @@ public interface BResourceRegistry {
 
     void register(BResourceDefinition definition);
 
+    void unregister(String resourceName);
+
     Optional<BResourceDefinition> find(String resourceName);
 
     Collection<BResourceDefinition> listAll();

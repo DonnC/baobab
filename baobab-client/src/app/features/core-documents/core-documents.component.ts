@@ -54,7 +54,7 @@ export class CoreDocumentsComponent {
                   icon: this.resolveIcon(schema),
                   isChild: this.isChildDoctype(schema),
                   canRead: permission.read,
-                  canCreate: permission.create,
+                  canCreate: permission.create && !Boolean(schema.user_cannot_create),
                   canDesign: permission.design
                 } satisfies CoreDocumentCard;
               })

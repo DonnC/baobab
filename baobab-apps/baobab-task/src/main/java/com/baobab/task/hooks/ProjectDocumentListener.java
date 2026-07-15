@@ -60,6 +60,8 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
                             .source("task")
                             .errorCode("ERR-PROJECT-001")
                             .message("Testing out system exception log in ui")
+                            .referenceDoctype("Project")
+                            .referenceId(project.getId())
                             .throwable(e)
                             .snapshot(Map.of(
                                     "projectName", project.getProjectName(),
@@ -100,9 +102,6 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
         }
 
         log.info("Project before-save completed {}", context);
-
-
-        // TODO: fire an exception log and check it in UI
     }
 
     @Override

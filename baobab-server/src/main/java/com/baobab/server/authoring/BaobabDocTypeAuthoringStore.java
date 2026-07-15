@@ -7,4 +7,6 @@ public interface BaobabDocTypeAuthoringStore {
     BaobabDocTypeAuthoringRecord save(BaobabDocTypeAuthoringRecord record);
 
     Optional<BaobabDocTypeAuthoringRecord> find(String documentType);
+
+    void delete(String documentType);
 }

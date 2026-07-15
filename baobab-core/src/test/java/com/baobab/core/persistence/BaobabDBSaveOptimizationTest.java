@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -59,5 +60,45 @@ class BaobabDBSaveOptimizationTest {
 
         assertThat(saved).isSameAs(document);
         verify(jdbcTemplate, never()).query(any(String.class), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class));
+    }
+
+    @Test
+    void shouldPrepareInsertWhenOptionalPhysicalFieldsAreNull() {
+        BaobabDB baobabDB = new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner());
+        BResourceDefinition definition = new BResourceDefinition(
+                "ExceptionLog",
+                "Exception Log",
+                "core",
+                "tabExceptionLog",
+                true,
+                "UUID",
+                false,
+                true,
+                false,
+                null,
+                List.of(
+                        new BFieldDefinition("exception-title", "title", "Title", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("exception-error-code", "error_code", "Error Code", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, false),
+                        new BFieldDefinition("exception-path", "request_path", "Request Path", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, false, false)
+                ));
+
+        GenericDocument document = new GenericDocument();
+        document.setResourceType("ExceptionLog");
+        document.setId(UUID.randomUUID());
+        document.setName(UUID.randomUUID().toString());
+        document.setTenantId("tenant-alpha");
+        document.setOwner("developer@baobab.local");
+        document.setCreatedAt(Instant.parse("2026-07-14T12:00:00Z"));
+        document.setModifiedAt(Instant.parse("2026-07-14T12:00:00Z"));
+        document.setCreatedBy("developer@baobab.local");
+        document.setModifiedBy("developer@baobab.local");
+        document.setDocstatus(0);
+        document.setVersion(1);
+        document.getData().put("title", "Async log failed");
+        document.getData().put("error_code", null);
+        document.getData().put("request_path", null);
+
+        assertThatCode(() -> baobabDB.prepareInsert(definition, document))
+                .doesNotThrowAnyException();
     }
 }

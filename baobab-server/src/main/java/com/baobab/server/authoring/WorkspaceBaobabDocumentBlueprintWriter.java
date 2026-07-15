@@ -49,6 +49,26 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         }
     }
 
+    public void deleteBlueprint(BResourceDefinition definition) {
+        Path resourceRoot = resolveResourceRoot(definition);
+        Path metadataPath = resourceRoot.resolve(METADATA_DIRECTORY)
+                .resolve(definition.resourceName() + ".bresource.json");
+        Path authoringPath = resourceRoot.resolve(AUTHORING_DIRECTORY)
+                .resolve(definition.resourceName() + ".document.json");
+        deleteIfExists(metadataPath);
+        deleteIfExists(authoringPath);
+    }
+
+    private void deleteIfExists(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            throw new BaobabConfigurationException(
+                    "Failed to delete persisted document blueprint " + path.getFileName(),
+                    exception);
+        }
+    }
+
     private Path resolveResourceRoot(BResourceDefinition definition) {
         if (definition.coreDocument()) {
             return workspaceLocator.workspaceRoot()

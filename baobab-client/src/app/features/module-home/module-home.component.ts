@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { map, switchMap } from 'rxjs';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { combineLatest, map, switchMap } from 'rxjs';
 
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
   APP_ROUTE,
@@ -20,10 +23,17 @@ import { ModuleHomeFacade } from './module-home.facade';
 export class ModuleHomeComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly facade = inject(ModuleHomeFacade);
+  private readonly http = inject(BaobabHttpService);
+  private readonly cache = inject(SchemaCacheService);
+  private readonly overlay = inject(OverlayManagerService);
+  private readonly refreshTick = signal(0);
 
   protected readonly vm = toSignal(
-    this.route.paramMap.pipe(
-      map(params => params.get('appId') ?? 'task'),
+    combineLatest([
+      this.route.paramMap,
+      toObservable(this.refreshTick)
+    ]).pipe(
+      map(([params]) => params.get('appId') ?? 'task'),
       switchMap(appId => this.facade.load(appId))
     ),
     { initialValue: null }
@@ -48,5 +58,24 @@ export class ModuleHomeComponent {
       rose: 'bg-[#fff1f4] text-[#ed4666] border-[#ffc2cf]',
       slate: 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]'
     }[accent] ?? 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]';
+  }
+
+  protected deleteDocumentDefinition(doctype: string, label: string): void {
+    this.overlay.confirm(
+      `Delete the ${label} Document definition? This only works when it has no saved records and no other Documents still link to it.`,
+      'Delete Document'
+    ).subscribe(confirmed => {
+      if (!confirmed) {
+        return;
+      }
+
+      this.http.deleteDocumentDefinition(doctype).subscribe({
+        next: () => {
+          this.cache.invalidate(doctype);
+          this.overlay.showSuccess('Document Deleted', `${label} was removed from this module.`);
+          this.refreshTick.update(value => value + 1);
+        }
+      });
+    });
   }
 }

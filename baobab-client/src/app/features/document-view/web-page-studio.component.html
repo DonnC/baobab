@@ -31,22 +31,10 @@
             [ngModel]="title()" (ngModelChange)="title.set($event)" [disabled]="readonly()">
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Module</label>
-            <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-              [ngModel]="module()" (ngModelChange)="module.set($event)" [disabled]="readonly()">
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Type</label>
-            <select class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-              [ngModel]="pageType()" (ngModelChange)="pageType.set($event)" [disabled]="readonly()">
-              <option value="Angular">Angular</option>
-              <option value="Dashboard">Dashboard</option>
-              <option value="Portal">Portal</option>
-              <option value="Static">Static</option>
-            </select>
-          </div>
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Module</label>
+          <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+            [ngModel]="module()" (ngModelChange)="module.set($event)" [disabled]="readonly()">
         </div>
 
         <div class="space-y-1.5">

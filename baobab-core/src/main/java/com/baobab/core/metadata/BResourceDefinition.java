@@ -17,6 +17,7 @@ public record BResourceDefinition(
         @JsonProperty("tenant_scoped") boolean tenantScoped,
         @JsonProperty("autoname") String autoname,
         @JsonProperty("track_changes") boolean trackChanges,
+        @JsonProperty("user_cannot_create") boolean userCannotCreate,
         @JsonProperty("virtual_document") boolean virtualDocument,
         @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("fields") List<BFieldDefinition> fields) {
@@ -46,7 +47,7 @@ public record BResourceDefinition(
             boolean tenantScoped,
             String autoname,
             List<BFieldDefinition> fields) {
-        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, false, false, null, fields);
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, false, false, false, null, fields);
     }
 
     public BResourceDefinition(
@@ -58,7 +59,20 @@ public record BResourceDefinition(
             String autoname,
             boolean trackChanges,
             List<BFieldDefinition> fields) {
-        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, false, null, fields);
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, false, false, null, fields);
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            boolean userCannotCreate,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate, false, null, fields);
     }
 
     public List<BFieldDefinition> physicalFields() {

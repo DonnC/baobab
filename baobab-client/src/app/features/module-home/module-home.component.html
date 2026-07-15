@@ -66,6 +66,13 @@
             <span>Script</span>
           </a>
           }
+          @if (document.canDesign && !document.isSystem) {
+          <button type="button" (click)="deleteDocumentDefinition(document.doctype, document.label)"
+            title="Delete Document"
+            class="ml-auto flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-rose-500 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600">
+            <app-icon name="trash" [size]="14"></app-icon>
+          </button>
+          }
       </div>
     </article>
     } @empty {

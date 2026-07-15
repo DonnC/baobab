@@ -11,6 +11,7 @@
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : true,
+    "user_cannot_create" : false,
     "table_name" : "tabWebPage",
     "autoname" : "UUID"
   },
@@ -61,14 +62,6 @@
         "mandatory" : true,
         "indexed" : true,
         "in_list_view" : true
-      }, {
-        "id" : "web-page-page-type",
-        "fieldname" : "page_type",
-        "fieldtype" : "Select",
-        "label" : "Page Type",
-        "mandatory" : true,
-        "default" : "Angular",
-        "options" : "Angular\nDashboard\nPortal\nStatic"
       } ]
     }, {
       "id" : "web-page-main-right",

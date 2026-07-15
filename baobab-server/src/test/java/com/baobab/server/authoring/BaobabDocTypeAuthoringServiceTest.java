@@ -2,11 +2,13 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
@@ -26,6 +28,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BaobabDocTypeAuthoringServiceTest {
@@ -46,6 +49,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(WorkspaceBaobabDocumentBlueprintWriter.class),
                 emptyAppResourceLoader(objectMapper),
                 runtimeModeGuard(true),
+                mock(BaobabDB.class),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -61,6 +65,7 @@ class BaobabDocTypeAuthoringServiceTest {
                                 true,
                                 "INSP-{#####}",
                                 true,
+                                false,
                                 false,
                                 null,
                                 false,
@@ -97,6 +102,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(WorkspaceBaobabDocumentBlueprintWriter.class),
                 emptyAppResourceLoader(objectMapper),
                 runtimeModeGuard(true),
+                mock(BaobabDB.class),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -210,6 +216,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(WorkspaceBaobabDocumentBlueprintWriter.class),
                 emptyAppResourceLoader(objectMapper),
                 runtimeModeGuard(false),
+                mock(BaobabDB.class),
                 workspaceLocator(),
                 ".baobab/test-runtime-schema");
 
@@ -221,6 +228,99 @@ class BaobabDocTypeAuthoringServiceTest {
                         null)))
                 .isInstanceOf(BaobabPermissionDeniedException.class)
                 .hasMessageContaining("Core document authoring is locked");
+    }
+
+    @Test
+    void shouldDeleteWorkspaceDocumentDefinitionWhenUnused() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        BResourceDefinition project = new BResourceDefinition(
+                "Project",
+                "Project",
+                "task",
+                "tabProject",
+                true,
+                "UUID",
+                false,
+                List.of(new BFieldDefinition(
+                        "project-name",
+                        "project_name",
+                        "Project Name",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+        registry.register(project);
+        InMemoryBaobabDocTypeAuthoringStore store = new InMemoryBaobabDocTypeAuthoringStore();
+        ObjectMapper objectMapper = new ObjectMapper();
+        store.save(new BaobabDocTypeAuthoringRecord("Project", objectMapper.createObjectNode(), null, null));
+        WorkspaceBaobabDocumentBlueprintWriter writer = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        when(baobabDB.count(project, List.of())).thenReturn(0L);
+
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                store,
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                writer,
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                baobabDB,
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        service.delete("Project");
+
+        assertThat(registry.find("Project")).isEmpty();
+        assertThat(store.find("Project")).isEmpty();
+        verify(writer).deleteBlueprint(project);
+    }
+
+    @Test
+    void shouldBlockDeletingDocumentDefinitionWithRecords() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        BResourceDefinition project = new BResourceDefinition(
+                "Project",
+                "Project",
+                "task",
+                "tabProject",
+                true,
+                "UUID",
+                false,
+                List.of(new BFieldDefinition(
+                        "project-name",
+                        "project_name",
+                        "Project Name",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+        registry.register(project);
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        when(baobabDB.count(project, List.of())).thenReturn(2L);
+
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                baobabDB,
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        assertThatThrownBy(() -> service.delete("Project"))
+                .isInstanceOf(BaobabValidationException.class)
+                .hasMessageContaining("still has 2 record");
     }
 
     private BaobabWorkspaceLocator workspaceLocator() throws Exception {

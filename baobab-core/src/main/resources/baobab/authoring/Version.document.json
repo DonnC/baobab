@@ -11,6 +11,7 @@
                      "resource_type":  "document",
                      "tenant_scoped":  true,
                      "track_changes":  false,
+                     "user_cannot_create":  true,
                      "table_name":  "tabVersion",
                      "autoname":  "UUID"
                  },
