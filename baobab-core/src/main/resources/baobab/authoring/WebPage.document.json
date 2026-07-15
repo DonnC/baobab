@@ -79,16 +79,6 @@
         "label" : "Public",
         "default" : false,
         "in_list_view" : true
-      }, {
-        "id" : "web-page-icon",
-        "fieldname" : "icon",
-        "fieldtype" : "Data",
-        "label" : "Icon"
-      }, {
-        "id" : "web-page-component-name",
-        "fieldname" : "component_name",
-        "fieldtype" : "Data",
-        "label" : "Component Name"
       } ]
     } ]
   }, {

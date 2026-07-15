@@ -7,12 +7,9 @@ import com.baobab.core.persistence.BaobabDB;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
-import java.util.Set;
 
 @Service
 public class WebPageService extends DocumentService<WebPage> {
-
-    private static final Set<String> ALLOWED_PAGE_TYPES = Set.of("Angular", "Dashboard", "Portal", "Static");
 
     public WebPageService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
         super(baobabDB, resourceRegistry, WebPage.class);
@@ -23,7 +20,6 @@ public class WebPageService extends DocumentService<WebPage> {
         doc.setTitle(requireText(doc.getTitle(), "Title"));
         doc.setModule(requireText(doc.getModule(), "Module").toLowerCase(Locale.ROOT));
         doc.setRoutePath(normalizeRoutePath(doc.getRoutePath()));
-        doc.setPageType(normalizePageType(doc.getPageType()));
         doc.setEnabled(doc.getEnabled() == null ? Boolean.TRUE : doc.getEnabled());
         doc.setIsPublic(doc.getIsPublic() == null ? Boolean.FALSE : doc.getIsPublic());
     }
@@ -44,15 +40,5 @@ public class WebPageService extends DocumentService<WebPage> {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         return normalized;
-    }
-
-    private String normalizePageType(String pageType) {
-        String normalized = pageType == null || pageType.isBlank() ? "Angular" : pageType.trim();
-        for (String candidate : ALLOWED_PAGE_TYPES) {
-            if (candidate.equalsIgnoreCase(normalized)) {
-                return candidate;
-            }
-        }
-        throw new BaobabValidationException("Unsupported Web Page type: " + normalized);
     }
 }

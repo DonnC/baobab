@@ -17,6 +17,7 @@ import { buildDocumentDefinitionFromSchema } from '../../utils/helpers/document-
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { applyBaobabRuntimeHints, collectChildRuntimeTargets } from '../../utils/helpers/vant-schema-runtime.helper';
 import { NEW_DOCUMENT_KEY } from '../../utils/constants/routes.const';
+import { formatExceptionLogRecordForDisplay } from '../../utils/helpers/exception-log-display.helper';
 import { BaobabMediaService } from './baobab-media.service';
 
 export interface ActivityItem {
@@ -88,6 +89,7 @@ export class DocumentViewFacade {
           switchMap(childSchemas => {
             const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas);
             return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
+              map(hydratedRecord => formatExceptionLogRecordForDisplay(doctype, hydratedRecord)),
               map(hydratedRecord => this.toVm(doctype, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
             );
           })

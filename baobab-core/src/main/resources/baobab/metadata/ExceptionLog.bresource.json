@@ -27,15 +27,6 @@
     "indexed" : true,
     "in_list_view" : true
   }, {
-    "field_id" : "exception-log-error-code",
-    "fieldname" : "error_code",
-    "label" : "Error Code",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : true
-  }, {
     "field_id" : "exception-log-reference-doctype",
     "fieldname" : "reference_doctype",
     "label" : "Reference Document",
@@ -45,6 +36,24 @@
     "indexed" : false,
     "in_list_view" : false,
     "options" : "Document"
+  }, {
+    "field_id" : "exception-log-reference-id",
+    "fieldname" : "reference_id",
+    "label" : "Reference ID",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-error-code",
+    "fieldname" : "error_code",
+    "label" : "Error Code",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true
   }, {
     "field_id" : "exception-log-level",
     "fieldname" : "level",
@@ -60,17 +69,8 @@
     "field_id" : "exception-log-class",
     "fieldname" : "exception_class",
     "label" : "Exception Class",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : false
-  }, {
-    "field_id" : "exception-log-reference-id",
-    "fieldname" : "reference_id",
-    "label" : "Reference ID",
-    "fieldtype" : "data",
-    "storage" : "physical",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
     "required" : false,
     "indexed" : true,
     "in_list_view" : false
@@ -129,6 +129,6 @@
     "indexed" : false,
     "in_list_view" : false
   } ],
-  "core_document" : true,
-  "authoring_editable" : false
+  "authoring_editable" : false,
+  "core_document" : true
 }

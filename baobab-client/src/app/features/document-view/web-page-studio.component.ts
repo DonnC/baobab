@@ -11,6 +11,11 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 
 type WebPageSourceTab = 'template' | 'script' | 'styles';
 
+interface WebPageModuleOption {
+  id: string;
+  title: string;
+}
+
 @Component({
   selector: 'app-web-page-studio',
   imports: [FormsModule, EditorComponent, IconComponent],
@@ -42,6 +47,7 @@ export class WebPageStudioComponent {
   private readonly router = inject(Router);
   private editorInstance: {
     layout: () => void;
+    getAction?: (id: string) => { run: () => Promise<void> } | null;
   } | null = null;
 
   readonly initialRecord = input<BaobabDocument | null>(null);
@@ -53,14 +59,13 @@ export class WebPageStudioComponent {
   protected readonly routePath = signal('');
   protected readonly enabled = signal(true);
   protected readonly isPublic = signal(false);
-  protected readonly icon = signal('');
-  protected readonly componentName = signal('');
   protected readonly template = signal('');
   protected readonly script = signal('');
   protected readonly styles = signal('');
   protected readonly activeTab = signal<WebPageSourceTab>('template');
   protected readonly saving = signal(false);
   protected readonly panelCollapsed = signal(false);
+  protected readonly moduleOptions = signal<WebPageModuleOption[]>([]);
 
   protected readonly hasUnsavedChanges = computed(() => {
     const source = this.initialRecord();
@@ -73,8 +78,6 @@ export class WebPageStudioComponent {
         this.routePath() !== String(source['route_path'] ?? '') ||
         this.enabled() !== (source['enabled'] !== false) ||
         this.isPublic() !== Boolean(source['is_public']) ||
-      this.icon() !== String(source['icon'] ?? '') ||
-      this.componentName() !== String(source['component_name'] ?? '') ||
       this.template() !== String(source['template'] ?? '') ||
       this.script() !== String(source['script'] ?? '') ||
       this.styles() !== String(source['styles'] ?? '')
@@ -90,6 +93,8 @@ export class WebPageStudioComponent {
     lineHeight: 22,
     fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
     wordWrap: 'on',
+    formatOnPaste: true,
+    formatOnType: true,
     scrollBeyondLastLine: false,
     padding: { top: 16, bottom: 24 },
     readOnly: this.readonly()
@@ -103,11 +108,26 @@ export class WebPageStudioComponent {
       this.routePath.set(String(source?.['route_path'] ?? ''));
       this.enabled.set(source?.['enabled'] !== false);
       this.isPublic.set(Boolean(source?.['is_public']));
-      this.icon.set(String(source?.['icon'] ?? ''));
-      this.componentName.set(String(source?.['component_name'] ?? ''));
       this.template.set(String(source?.['template'] ?? ''));
       this.script.set(String(source?.['script'] ?? ''));
       this.styles.set(String(source?.['styles'] ?? ''));
+    });
+
+    this.http.getLookupOptions('/api/core/document/Module/options', '', 100).subscribe({
+      next: response => {
+        const items = Array.isArray(response.items) ? response.items : [];
+        this.moduleOptions.set(
+          items
+            .map(item => ({
+              id: String(item['id'] ?? ''),
+              title: String(item['title'] ?? item['id'] ?? '')
+            }))
+            .filter(item => item.id.length > 0)
+        );
+      },
+      error: () => {
+        this.moduleOptions.set([]);
+      }
     });
   }
 
@@ -149,6 +169,10 @@ export class WebPageStudioComponent {
     this.queueEditorLayout();
   }
 
+  protected formatCurrentSource(): void {
+    void this.editorInstance?.getAction?.('editor.action.formatDocument')?.run();
+  }
+
   protected onEditorInit(editor: { layout: () => void }): void {
     this.editorInstance = editor;
     this.queueEditorLayout();
@@ -166,8 +190,6 @@ export class WebPageStudioComponent {
       route_path: this.routePath().trim(),
       enabled: this.enabled(),
       is_public: this.isPublic(),
-      icon: this.icon().trim(),
-      component_name: this.componentName().trim(),
       template: this.template(),
       script: this.script(),
       styles: this.styles()
@@ -179,8 +201,6 @@ export class WebPageStudioComponent {
         this.routePath.set(String(saved['route_path'] ?? ''));
         this.enabled.set(saved['enabled'] !== false);
         this.isPublic.set(Boolean(saved['is_public']));
-        this.icon.set(String(saved['icon'] ?? ''));
-        this.componentName.set(String(saved['component_name'] ?? ''));
         this.template.set(String(saved['template'] ?? ''));
         this.script.set(String(saved['script'] ?? ''));
         this.styles.set(String(saved['styles'] ?? ''));

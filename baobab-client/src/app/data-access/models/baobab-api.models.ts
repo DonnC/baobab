@@ -213,8 +213,6 @@ export interface BaobabWebPageRuntime {
   route_path: string;
   enabled: boolean;
   is_public: boolean;
-  icon?: string | null;
-  component_name?: string | null;
   template?: string | null;
   script?: string | null;
   styles?: string | null;

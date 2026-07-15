@@ -40,13 +40,6 @@
         "indexed" : true,
         "in_list_view" : true
       }, {
-        "id" : "exception-log-error-code",
-        "fieldname" : "error_code",
-        "fieldtype" : "Data",
-        "label" : "Error Code",
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
         "id" : "exception-log-reference-doctype",
         "fieldname" : "reference_doctype",
         "fieldtype" : "Url",
@@ -67,6 +60,19 @@
           },
           "results_path" : "items"
         }
+      }, {
+        "id" : "exception-log-reference-id",
+        "fieldname" : "reference_id",
+        "fieldtype" : "Data",
+        "label" : "Reference ID",
+        "indexed" : true
+      }, {
+        "id" : "exception-log-error-code",
+        "fieldname" : "error_code",
+        "fieldtype" : "Data",
+        "label" : "Error Code",
+        "indexed" : true,
+        "in_list_view" : true
       } ]
     }, {
       "id" : "exception-log-right",
@@ -83,14 +89,8 @@
       }, {
         "id" : "exception-log-class",
         "fieldname" : "exception_class",
-        "fieldtype" : "Data",
+        "fieldtype" : "Text",
         "label" : "Exception Class",
-        "indexed" : true
-      }, {
-        "id" : "exception-log-reference-id",
-        "fieldname" : "reference_id",
-        "fieldtype" : "Data",
-        "label" : "Reference ID",
         "indexed" : true
       }, {
         "id" : "exception-log-message",

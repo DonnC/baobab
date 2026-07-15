@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { finalize } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -59,6 +60,17 @@ export class FileBrowserComponent {
   protected readonly search = signal('');
   protected readonly viewMode = signal<FileViewMode>('list');
   protected readonly dragActive = signal(false);
+  private readonly folderMarkerRows = signal<BaobabDocument[]>([]);
+  private readonly folderSourceRows = computed(() => {
+    const merged = new Map<string, BaobabDocument>();
+    for (const row of this.rows()) {
+      merged.set(String(row['name'] ?? crypto.randomUUID()), row);
+    }
+    for (const row of this.folderMarkerRows()) {
+      merged.set(String(row['name'] ?? crypto.randomUUID()), row);
+    }
+    return [...merged.values()];
+  });
   protected readonly folderNodes = computed(() => this.buildFolderNodes());
   protected readonly folderTree = computed(() => this.buildFolderTree());
   protected readonly visibleFolderTree = computed(() => this.flattenFolderTree(this.folderTree()));
@@ -78,6 +90,28 @@ export class FileBrowserComponent {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const doctype = this.doctype();
+      this.rows();
+
+      if (doctype !== 'File') {
+        this.folderMarkerRows.set([]);
+        return;
+      }
+
+      const subscription = this.http.getList('File', {
+        file_name: FOLDER_MARKER_FILENAME,
+        limit: 500,
+        offset: 0
+      }).pipe(
+        catchError(() => of<BaobabDocument[]>([]))
+      ).subscribe(rows => {
+        this.folderMarkerRows.set(rows);
+      });
+
+      onCleanup(() => subscription.unsubscribe());
+    });
+
     effect(() => {
       const activeFolder = this.activeFolder();
       const tree = this.folderTree();
@@ -283,7 +317,7 @@ export class FileBrowserComponent {
 
   private buildFolderNodes(): FolderNode[] {
     const folders = new Set<string>(['/']);
-    for (const row of this.rows()) {
+    for (const row of this.folderSourceRows()) {
       const folder = this.resolveFolderNodePath(row);
       folders.add(folder);
       for (const ancestor of this.ancestors(folder)) {

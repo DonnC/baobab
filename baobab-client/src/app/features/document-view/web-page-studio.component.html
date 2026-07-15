@@ -33,27 +33,19 @@
 
         <div class="space-y-1.5">
           <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Module</label>
-          <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+          <select class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
             [ngModel]="module()" (ngModelChange)="module.set($event)" [disabled]="readonly()">
+            <option value="">Select module</option>
+            @for (option of moduleOptions(); track option.id) {
+            <option [value]="option.id">{{ option.title }}</option>
+            }
+          </select>
         </div>
 
         <div class="space-y-1.5">
           <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Route Path</label>
           <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
             [ngModel]="routePath()" (ngModelChange)="routePath.set($event)" [disabled]="readonly()">
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Icon</label>
-            <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-              [ngModel]="icon()" (ngModelChange)="icon.set($event)" [disabled]="readonly()">
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Component</label>
-            <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-              [ngModel]="componentName()" (ngModelChange)="componentName.set($event)" [disabled]="readonly()">
-          </div>
         </div>
 
         <label class="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
@@ -89,6 +81,10 @@
           Styles
         </button>
         <div class="flex-1"></div>
+        <button type="button" (click)="formatCurrentSource()"
+          class="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+          Format
+        </button>
         <span class="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">
           {{ activeTab() === 'template' ? 'HTML' : activeTab() === 'script' ? 'JS' : 'CSS' }}
         </span>

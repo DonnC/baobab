@@ -57,24 +57,6 @@
     "indexed" : false,
     "in_list_view" : true
   }, {
-    "field_id" : "web-page-icon",
-    "fieldname" : "icon",
-    "label" : "Icon",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
-  }, {
-    "field_id" : "web-page-component-name",
-    "fieldname" : "component_name",
-    "label" : "Component Name",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
-  }, {
     "field_id" : "web-page-template",
     "fieldname" : "template",
     "label" : "Template",
