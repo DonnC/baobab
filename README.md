@@ -44,53 +44,80 @@ flowchart LR
 
 The complete Vant Flow schema remains the UI source of truth. Baobab extracts only the smaller contract needed by the backend.
 
-For example, the reference `Project` document produces metadata like this (trimmed to the fields that matter here):
+The reference `Project` document shows the full path from schema to working API. Examples are trimmed to keep the contract visible.
 
-```json
-{
-  "resource_name": "Project",
-  "autoname": "field:project_name",
-  "tenant_scoped": true,
-  "fields": [
-    {
-      "fieldname": "project_name",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "indexed": true
-    },
-    {
-      "fieldname": "description",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    },
-    {
-      "fieldname": "task",
-      "fieldtype": "link",
-      "storage": "physical",
-      "options": "Task"
-    }
-  ]
-}
-```
-
-Baobab generates the plumbing while leaving business code under developer control:
-
-```java
-// Generated: safe to regenerate
-public abstract class _Project extends BaobabDocument {
+<table>
+  <thead>
+    <tr>
+      <th width="18%">Artifact</th>
+      <th width="32%">Handled by Baobab</th>
+      <th width="50%">Minimal example</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Vant Flow JSON</strong></td>
+      <td>Persisted as the authoring source of truth. Baobab extracts field, storage, relation, and generation metadata from it.</td>
+      <td><pre><code>{
+  "name": "Project",
+  "sections": [{
+    "label": "Main",
+    "columns": [{
+      "fields": [
+        {
+          "fieldname": "project_name",
+          "fieldtype": "Data",
+          "mandatory": true,
+          "indexed": true
+        },
+        {
+          "fieldname": "status",
+          "fieldtype": "Select",
+          "options": "Planning\nDone"
+        }
+      ]
+    }]
+  }]
+}</code></pre></td>
+    </tr>
+    <tr>
+      <td><strong>Generated framework class</strong></td>
+      <td>The private/framework-owned side of the generation gap. It can be regenerated safely as the schema changes.</td>
+      <td><pre><code>public abstract class _Project
+        extends BaobabDocument {
     private String projectName;
-    private UUID task;
+    private String status;
 
     public String getDescription() {
-        return readDataValue("description", String.class);
+        return readDataValue(
+            "description", String.class);
     }
-}
+}</code></pre></td>
+    </tr>
+    <tr>
+      <td><strong>Developer class</strong></td>
+      <td>The public extension point remains developer-owned and is never overwritten by regeneration.</td>
+      <td><pre><code>public class Project extends _Project {
+    // Domain behavior stays here.
+}</code></pre></td>
+    </tr>
+    <tr>
+      <td><strong>Generic API</strong></td>
+      <td>CRUD endpoints are available without writing a document-specific controller.</td>
+      <td><pre><code>curl -u developer-client:developer-secret \
+  -H "X-Baobab-Tenant: tenant-alpha" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_name": "Core Platform",
+    "status": "Planning",
+    "start_date": "2026-07-21"
+  }' \
+  http://localhost:8080/api/document/Project</code></pre></td>
+    </tr>
+  </tbody>
+</table>
 
-// Developer-owned: never overwritten by generation
-public class Project extends _Project {
-}
-```
+A `ProjectService` class is scaffolded as well, ready for document-specific business methods while the generic CRUD path remains available.
 
 ## Runtime Proof
 
@@ -147,7 +174,7 @@ public void publishProjectActivity(Project project, HookContext context) {
 
 ### 1. Clone Baobab and Vant Flow
 
-The client currently links Vant Flow from a sibling checkout. Keep both repositories in the following layout:
+The client currently links the Baobab integration branch of Vant Flow from a sibling checkout. Keep both repositories in the following layout:
 
 ```text
 baobab-workspace/
@@ -159,7 +186,7 @@ baobab-workspace/
 mkdir baobab-workspace
 cd baobab-workspace
 git clone https://github.com/DonnC/baobab-erp.git
-git clone https://github.com/DonnC/vant-flow.git
+git clone --branch feat/baobab-vant --single-branch https://github.com/DonnC/vant-flow.git
 cd baobab-erp
 ```
 
