@@ -87,6 +87,52 @@ class DocumentServiceOptimizationTest {
     }
 
     @Test
+    void shouldSkipOldDocumentFetchForNewTrackedDocumentsWithGeneratedIdentity() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        BResourceDefinition definition = new BResourceDefinition(
+                "Task",
+                "Task",
+                "task",
+                "tabTask",
+                true,
+                "TASK-{#####}",
+                true,
+                List.of(new BFieldDefinition(
+                        "task-title",
+                        "title",
+                        "Title",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        TaskService service = new TaskService(baobabDB, registry);
+        service.hookManager = new HookManager();
+        service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
+        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.objectMapper = new ObjectMapper().findAndRegisterModules();
+
+        when(registry.getRequired("Task")).thenReturn(definition);
+
+        Task incoming = new Task();
+        incoming.setTitle("Fresh tracked document");
+
+        when(baobabDB.save(org.mockito.ArgumentMatchers.eq(definition), org.mockito.ArgumentMatchers.any(BaobabDocument.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+        Task saved = service.save(incoming);
+
+        assertThat(saved.getTitle()).isEqualTo("Fresh tracked document");
+        verify(baobabDB, never()).get(org.mockito.ArgumentMatchers.eq(Task.class), org.mockito.ArgumentMatchers.anyString());
+        verify(baobabDB, never()).getById(org.mockito.ArgumentMatchers.eq(Task.class), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void shouldUseCustomPersistenceAdapterAndCacheTypedFetches() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 

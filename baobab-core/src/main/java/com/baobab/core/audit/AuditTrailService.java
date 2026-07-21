@@ -42,7 +42,7 @@ public class AuditTrailService {
         this.baobabDB = baobabDB;
         this.metrics = metrics;
         hookManager.registerSystemHook(HookEvent.BEFORE_SAVE, this::injectSystemMetadata);
-        hookManager.registerSystemHook(HookEvent.AFTER_SAVE, this::captureVersionIfEnabled);
+        hookManager.registerSystemAsyncHook(HookEvent.AFTER_SAVE, this::captureVersionIfEnabled);
     }
 
     private void injectSystemMetadata(Document doc, HookContext ctx) {

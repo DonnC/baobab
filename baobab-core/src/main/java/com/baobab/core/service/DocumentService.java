@@ -56,6 +56,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     protected final BaobabDB baobabDB;
     protected final BResourceRegistry resourceRegistry;
+    private final DocumentPersistenceAdapter defaultPersistenceAdapter;
 
     @Getter
     protected final Class<T> docClass;
@@ -85,6 +86,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
         this.docClass = docClass;
+        this.defaultPersistenceAdapter = new com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter(baobabDB);
     }
 
     @PostConstruct
@@ -127,9 +129,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
         long startedAt = System.nanoTime();
         doc.setResourceType(documentType);
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        boolean hadDocumentIdentityBeforeSave = hadDocumentIdentity(doc);
         hydrateDocument(documentType, doc, doc.getData());
         prepareForSave(definition, doc);
-        T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc);
+        T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc, hadDocumentIdentityBeforeSave);
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
 
         beforeValidate(doc);
@@ -185,9 +188,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @SuppressWarnings("unchecked")
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {
         long startedAt = System.nanoTime();
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
-            List<T> results = resolvePersistenceAdapter(resourceRegistry.getRequired(documentType), null).getList(
-                    resourceRegistry.getRequired(documentType),
+            List<T> results = resolvePersistenceAdapter(definition, null).getList(
+                    definition,
                     docClass,
                     filters,
                     limit,
@@ -204,7 +208,6 @@ public abstract class DocumentService<T extends BaobabDocument> {
                         .toList();
             }
         }
-        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         List<T> results = (List<T>) resolvePersistenceAdapter(definition, null).getList(definition, docClass, filters, limit, offset);
         results.forEach(document -> document.setResourceType(documentType));
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_LIST, startedAt, documentType);
@@ -329,6 +332,17 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private T loadExistingDocumentForHooks(BResourceDefinition definition, String documentType, T doc) {
+        return loadExistingDocumentForHooks(definition, documentType, doc, true);
+    }
+
+    private T loadExistingDocumentForHooks(
+            BResourceDefinition definition,
+            String documentType,
+            T doc,
+            boolean hadDocumentIdentityBeforeSave) {
+        if (!hadDocumentIdentityBeforeSave) {
+            return null;
+        }
         if (!shouldLoadOldDocument(definition, documentType, doc)) {
             return null;
         }
@@ -339,6 +353,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId()).orElse(null);
         }
         return null;
+    }
+
+    private boolean hadDocumentIdentity(T doc) {
+        return (doc.getName() != null && !doc.getName().isBlank()) || doc.getId() != null;
     }
 
     protected String persistenceAdapterKey() {
@@ -399,7 +417,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                             + " using key "
                             + adapterKey);
         }
-        return new com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter(baobabDB);
+        return defaultPersistenceAdapter;
     }
 
     private Optional<T> getCachedDocument(BResourceDefinition definition, String documentType, String key) {
@@ -577,11 +595,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private Optional<T> loadByNameOrId(BResourceDefinition definition, String documentType, Class<T> type, String key) {
-        Optional<T> loaded = resolvePersistenceAdapter(definition, null).getDocument(definition, type, key);
+        DocumentPersistenceAdapter adapter = resolvePersistenceAdapter(definition, null);
+        Optional<T> loaded = adapter.getDocument(definition, type, key);
         if (loaded.isEmpty()) {
             Optional<UUID> parsedId = BaobabUuidUtils.parseUuid(key);
             if (parsedId.isPresent()) {
-                loaded = resolvePersistenceAdapter(definition, null).findById(definition, type, parsedId.get());
+                loaded = adapter.findById(definition, type, parsedId.get());
             }
         }
         loaded.ifPresent(document -> {

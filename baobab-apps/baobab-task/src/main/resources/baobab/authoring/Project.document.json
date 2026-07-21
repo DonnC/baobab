@@ -30,18 +30,18 @@
         "indexed" : true,
         "in_list_view" : true
       }, {
-        "id" : "project-description",
-        "fieldname" : "description",
-        "fieldtype" : "Text",
-        "label" : "Description",
-        "virtual" : true
-      }, {
         "id" : "project-end-date",
         "fieldname" : "end_date",
         "fieldtype" : "Date",
         "label" : "End Date",
         "indexed" : true,
         "in_list_view" : true
+      }, {
+        "id" : "project-description",
+        "fieldname" : "description",
+        "fieldtype" : "Text",
+        "label" : "Description",
+        "virtual" : true
       } ]
     }, {
       "id" : "generated_right",
@@ -126,7 +126,8 @@
         "unique" : false
       } ]
     } ],
-    "description" : ""
+    "description" : "",
+    "collapsible" : true
   }, {
     "id" : "id_1_61mik",
     "label" : "HTML Sample",

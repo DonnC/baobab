@@ -226,9 +226,9 @@ public class BaobabDB {
         long startedAt = System.nanoTime();
         BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
-
+        Fetch[] mergedFetches = mergeDefaultFetches(definition, fetches, false);
         for (T doc : results) {
-            hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, false));
+            hydrateFetches(doc, definition, type.getPackageName(), mergedFetches);
         }
         recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
         return results;
@@ -247,8 +247,9 @@ public class BaobabDB {
         long startedAt = System.nanoTime();
         BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
+        Fetch[] mergedFetches = mergeDefaultFetches(definition, fetches, false);
         for (T doc : results) {
-            hydrateFetches(doc, definition, type.getPackageName(), mergeDefaultFetches(definition, fetches, false));
+            hydrateFetches(doc, definition, type.getPackageName(), mergedFetches);
         }
         recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
         return results;

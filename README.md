@@ -1,296 +1,345 @@
 # Baobab
 
-Baobab is a metadata-driven enterprise application framework for Java 17 and Spring Boot.
-It is built for teams that want Frappe-like document ergonomics, hooks, dynamic fields, and app modularity while staying inside a Java-first stack that fits regulated environments such as banking, insurance, health, and public sector systems.
+**Build document-centric business applications from metadata with Java, Spring Boot, Angular, and [Vant Flow](https://github.com/DonnC/vant-flow).**
 
-Baobab treats a business object as a `Document`, not just a table row.
-Metadata defines the document shape, storage model, lifecycle behavior, and runtime contract.
-The framework then turns that into generated Java classes, persistence behavior, list/query planning, hooks, realtime events, and application bootstrap.
+[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/17/)
+[![Spring Boot 3.3](https://img.shields.io/badge/Spring_Boot-3.3-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Angular 20](https://img.shields.io/badge/Angular-20-DD0031?logo=angular&logoColor=white)](https://angular.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-## Why Baobab
+Baobab turns a document definition into the repeated infrastructure an internal system normally needs: storage, generated Java models, generic APIs, lifecycle hooks, migrations, and a runtime Angular desk.
 
-- Metadata-first development instead of repetitive CRUD plumbing
-- Hybrid storage with physical columns plus JSON payloads
-- Strongly typed generated Java document classes
-- Hook-driven business logic with sync and async execution
-- Multi-app modular monolith architecture
-- Tenant-aware runtime foundation
-- Realtime publish/observe support for desk activity and backend workflows
+It is a focused, Frappe-inspired framework for Java-first teams—not a full ERP clone.
 
-## Core Ideas
+![A Project document rendered in Baobab Desk with version activity and a custom HTML field](./screenshots/document-view.png)
 
-### 1. Magic Morph
+## What You Get
 
-Baobab separates the document object from the translator.
-`BaobabDB` is responsible for morphing database rows into strongly typed Java documents and back again.
+| Capability | What Baobab provides |
+|---|---|
+| Document contract | Metadata for fields, naming, tenancy, relations, list views, and storage |
+| Angular UI | Visual authoring and runtime rendering through Vant Flow |
+| Java model | Generated framework-owned base class plus a developer-owned extension class |
+| Persistence | Physical columns for query-heavy fields and JSON for evolving fields |
+| Runtime | Generic CRUD APIs, files, permissions, realtime events, and WebSocket support |
+| Lifecycle | Ordered synchronous and asynchronous hooks around validation and persistence |
+| App delivery | CLI scaffolding, packaging, installation, migrations, backup, and engine control |
+| AI contract | Optional Vant Flow MCP tooling works with explicit form schemas instead of UI guesswork |
 
-- Physical fields map to real table columns
-- Dynamic fields live in `additional_data`
-- Managed `Link` relations are persisted on immutable document `id`
-- `Table` relations use framework-managed child rows keyed by `parent_id`
+## How It Works
 
-### 2. Generation Gap
-
-Generated framework-owned classes stay separate from developer-owned extension classes.
-
-- `_Task`, `_Project`, `_Timesheet` are framework-owned generated models
-- `Task`, `Project`, `Timesheet` are developer-facing extension points
-
-### 3. Hooks As a First-Class Runtime
-
-Baobab supports:
-
-- Structured document listeners via `BaobabDocumentListener<T>`
-- Annotated hooks via `@BaobabHook`
-- Sync hooks that can stop the lifecycle
-- Async hooks for fire-and-forget work
-- Deterministic ordering
-- Shared state across lifecycle phases through `HookContext`
-
-### 4. Realtime As a Platform Service
-
-Developers can publish realtime events through `RealtimeService`.
-They can also observe those published events on the backend:
-
-- Directly with Spring `@EventListener`
-- Or through Baobab’s `BaobabRealtimeListener`
-
-This lets a module react to published events without coupling that logic to the original service or hook.
-
-## Repository Layout
-
-```text
-baobab/
-├── baobab-core/              # Framework kernel
-├── baobab-server/            # Spring Boot runtime host
-├── baobab-apps/
-│   └── baobab-task/          # Example Baobab app
-├── docs/                     # Architecture, implementation notes, milestones
-└── pom.xml                   # Multi-module Maven parent
+```mermaid
+flowchart LR
+    A["Vant Flow builder"] --> B["DocumentDefinition JSON"]
+    B --> C["Baobab authoring save"]
+    C --> D["Persist authoring schema"]
+    C --> E["Extract backend metadata"]
+    E --> F["Generate Java + Liquibase"]
+    D --> G["Angular runtime form"]
+    E --> H["BaobabDB + generic APIs"]
+    F --> H
+    H --> G
+    I["Optional AI / MCP tools"] --> B
 ```
 
-## Modules
+The complete Vant Flow schema remains the UI source of truth. Baobab extracts only the smaller contract needed by the backend.
 
-### `baobab-core`
+For example, the reference `Project` document produces metadata like this (trimmed to the fields that matter here):
 
-Framework primitives and runtime behavior:
+```json
+{
+  "resource_name": "Project",
+  "autoname": "field:project_name",
+  "tenant_scoped": true,
+  "fields": [
+    {
+      "fieldname": "project_name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true
+    },
+    {
+      "fieldname": "description",
+      "fieldtype": "text",
+      "storage": "jsonb"
+    },
+    {
+      "fieldname": "task",
+      "fieldtype": "link",
+      "storage": "physical",
+      "options": "Task"
+    }
+  ]
+}
+```
 
-- document model
-- metadata registry
-- naming service
-- hybrid persistence engine
-- generator and migration support
-- hooks
-- cache contracts
-- metrics
-- realtime contracts
+Baobab generates the plumbing while leaving business code under developer control:
 
-### `baobab-server`
+```java
+// Generated: safe to regenerate
+public abstract class _Project extends BaobabDocument {
+    private String projectName;
+    private UUID task;
 
-Spring Boot host application:
+    public String getDescription() {
+        return readDataValue("description", String.class);
+    }
+}
 
-- metadata bootstrap from classpath
-- app manifest bootstrap
-- REST endpoints
-- websocket/realtime wiring
-- H2/PostgreSQL datasource wiring
+// Developer-owned: never overwritten by generation
+public class Project extends _Project {
+}
+```
 
-### `baobab-task`
+## Runtime Proof
 
-Reference app used to prove the framework behavior:
+<table>
+  <tr>
+    <td width="50%"><img src="./screenshots/module-doc-list.png" alt="Metadata-driven Project list view with filters and configurable columns"></td>
+    <td width="50%"><img src="./screenshots/client-script.png" alt="Baobab client-script editor with document fields and version diffs"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Generated list experience</strong></td>
+    <td align="center"><strong>Runtime form scripting</strong></td>
+  </tr>
+</table>
 
-- `Project -> Task` managed link relation
-- `Task -> SubTaskItem[]` managed child table relation
-- document listeners
-- annotated hooks
-- realtime publishing
-- realtime listener example
+The same document contract supports authored forms, list views, files, links, audit history, client scripts, and runtime APIs.
 
-## Current Status
+## Lifecycle Hooks
 
-What is working now:
+The save path is deterministic:
 
-- metadata bootstrap from app jars
-- app bootstrap
-- generated link/table contract direction
-- id-based managed relations in the core query/persistence path
-- document save/get/list flows
-- sync and async hooks
-- backend realtime publish and local observation
-- document lookup by name or UUID through `DocumentService`
-- naming sequence persistence support
-- test suite for `baobab-core` and `baobab-task`
+```mermaid
+flowchart LR
+    A["BEFORE_VALIDATE"] --> B["Validation"]
+    B --> C["BEFORE_SAVE"]
+    C --> D["Persistence"]
+    D --> E["AFTER_SAVE"]
+    E --> F["Async side effects"]
+```
 
-What is not fully automatic yet:
+Use synchronous hooks to protect the transaction and asynchronous hooks for notifications, realtime updates, and other side effects.
 
-- business document tables are not auto-created on server startup yet
-- the running server currently boots metadata and Liquibase bookkeeping, but it does not yet auto-apply generated business schema at runtime
-
-That means the runtime host is up, the metadata APIs are live, and the framework logic is active, but schema bootstrap still needs a final startup orchestration pass.
+```java
+@BaobabHook(
+    resource = "Project",
+    event = HookEvent.AFTER_SAVE,
+    mode = HookExecutionMode.ASYNC,
+    order = 50
+)
+public void publishProjectActivity(Project project, HookContext context) {
+    realtimeService.publish(/* project.saved event */);
+}
+```
 
 ## Quick Start
 
-### Requirements
+### Prerequisites
 
-- Java 17
-- Maven Wrapper
+| Tool | Version | Used for |
+|---|---:|---|
+| JDK | 17 | Baobab core and Spring Boot server |
+| Node.js + npm | Node 20.19+ or 22.12+ | Angular desk and Vant Flow |
+| Python | 3.11+ | Baobab CLI |
+| Git | Current | Source checkout |
 
-### Run Tests
+### 1. Clone Baobab and Vant Flow
 
-http://localhost:8080/swagger-ui/index.html
+The client currently links Vant Flow from a sibling checkout. Keep both repositories in the following layout:
 
-```powershell
-$env:JAVA_HOME='C:\Users\DEVELOPER\.jdks\corretto-17.0.5'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-.\mvnw.cmd -pl baobab-apps/baobab-task -am test
+```text
+baobab-workspace/
+├── baobab-erp/
+└── vant-flow/
 ```
 
-### Build Everything
-
-```powershell
-$env:JAVA_HOME='C:\Users\DEVELOPER\.jdks\corretto-17.0.5'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-.\mvnw.cmd -pl baobab-server -am -DskipTests install
+```bash
+mkdir baobab-workspace
+cd baobab-workspace
+git clone https://github.com/DonnC/baobab-erp.git
+git clone https://github.com/DonnC/vant-flow.git
+cd baobab-erp
 ```
 
-### Run The Server
+### 2. Build and run the backend
 
-```powershell
-$env:JAVA_HOME='C:\Users\DEVELOPER\.jdks\corretto-17.0.5'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-cd baobab-server
-..\mvnw.cmd spring-boot:run
+macOS / Linux:
+
+```bash
+./mvnw -pl baobab-server -am package -Dmaven.test.skip=true
+java -jar baobab-server/target/baobab-server-0.1.0-SNAPSHOT.jar
 ```
 
-Or run the packaged jar:
+Windows PowerShell:
 
 ```powershell
-$env:JAVA_HOME='C:\Users\DEVELOPER\.jdks\corretto-17.0.5'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
+.\mvnw.cmd -pl baobab-server -am package '-Dmaven.test.skip=true'
 java -jar .\baobab-server\target\baobab-server-0.1.0-SNAPSHOT.jar
 ```
 
-## Verified Runtime Endpoints
+The local profile uses file-backed H2 in PostgreSQL compatibility mode.
 
-These endpoints were verified against a real local server run:
+- Health: <http://localhost:8080/actuator/health>
+- API docs: <http://localhost:8080/swagger-ui/index.html>
+- H2 console: <http://localhost:8080/h2-console>
 
-- `GET /api/system/status`
-- `GET /api/system/apps`
-- `GET /api/core/document/Task/schema`
+### 3. Run the Angular desk
 
-Example runtime status currently reports:
+From `baobab-erp`:
 
-- loaded app: `task`
-- loaded documents: `BackgroundJob`, `Comment`, `File`, `Project`, `Role`, `Role Permission`, `SubTaskItem`, `Task`, `Timesheet`, `Version`, `WorkflowAction`
-
-## Example App Highlights
-
-The task app demonstrates the intended Baobab flow.
-
-### Relations
-
-- `Project.task` is a managed link stored on `Task.id`
-- `Task.sub_task_items` is a managed child table stored on `parent_id`
-
-### Hooks
-
-- `ProjectDocumentListener`
-- `TaskDocumentListener`
-- `ProjectHooks`
-- `TimesheetHooks`
-
-### Realtime
-
-- services publish through `RealtimeService`
-- `TaskRealtimeActivityListener` shows backend observation of published realtime events
-
-## Persistence Model
-
-Baobab uses a hybrid persistence model:
-
-- real columns for query-critical fields
-- `additional_data` for flexible/dynamic fields
-
-Managed relations follow these rules:
-
-- `Link` fields reference immutable document `id`
-- `Table` child rows carry `parent_id`, `parenttype`, `parentfield`, `idx`
-- related helper documents such as `Comment`, `File`, `WorkflowAction`, and `Version` reference parent document `id`
-
-## Hook Order
-
-The current lifecycle precedence is:
-
-1. framework/system lifecycle logic
-2. `BaobabDocumentListener<T>`
-3. annotated `@BaobabHook`
-
-Within each layer, explicit order values are honored.
-Sync hooks can block the lifecycle.
-Async hooks are dispatched without holding the main lifecycle hostage.
-
-## Realtime Observation
-
-Developers can react to published realtime events in two ways:
-
-### Spring-native
-
-```java
-@EventListener
-public void onRealtime(BaobabRealtimePublishedEvent event) {
-    // custom logic
-}
+```bash
+npm --prefix ../vant-flow install
+npm --prefix ../vant-flow run lib:build
+npm --prefix baobab-client install
+npm --prefix baobab-client start
 ```
 
-### Baobab-native
+Open <http://localhost:4200>. The Angular development server proxies API and WebSocket traffic to the Spring Boot server.
 
-```java
-@Component
-public class MyRealtimeListener implements BaobabRealtimeListener {
-    @Override
-    public boolean supports(BaobabRealtimePublishedEvent event) {
-        return "task.completed".equals(event.message().category());
-    }
+## Use the CLI
 
-    @Override
-    public void onPublished(BaobabRealtimePublishedEvent event) {
-        // custom logic
-    }
-}
+Install the CLI in an isolated virtual environment from the repository root.
+
+macOS / Linux:
+
+```bash
+python3 -m venv baobab-cli/.venv
+baobab-cli/.venv/bin/python -m pip install -e baobab-cli
+baobab-cli/.venv/bin/baobab doctor
 ```
+
+Windows PowerShell:
+
+```powershell
+python -m venv baobab-cli\.venv
+.\baobab-cli\.venv\Scripts\python.exe -m pip install -e .\baobab-cli
+.\baobab-cli\.venv\Scripts\baobab.exe doctor
+```
+
+Common workflows:
+
+The examples below use `baobab` for readability. Activate the virtual environment first, or replace `baobab` with the platform-specific executable path shown above.
+
+```bash
+baobab app list
+baobab app create
+baobab app package baobab-task
+baobab app install path/to/app.zip
+
+baobab engine build
+baobab engine start
+baobab engine status
+baobab engine mode builder
+baobab engine stop
+
+baobab backup create
+baobab backup restore path/to/backup.zip
+```
+
+See the [CLI reference](./baobab-cli/README.md) for command details.
+
+## Build an App
+
+```mermaid
+flowchart TD
+    A["baobab app create"] --> B["App module + manifest"]
+    C["Vant Flow builder"] --> D["Authoring JSON"]
+    D --> E["Authoring save"]
+    E --> F["Backend metadata"]
+    E --> G["Generated Java"]
+    E --> H["Liquibase changelog"]
+    B --> I["Server startup"]
+    D --> I
+    F --> I
+    G --> I
+    H --> I
+    I --> J["REST + WebSocket + Desk runtime"]
+```
+
+An installed app keeps its portable source contract together:
+
+```text
+baobab-apps/my-app/
+└── src/main/
+    ├── java/com/example/myapp/
+    │   ├── document/
+    │   ├── hooks/
+    │   └── service/
+    └── resources/
+        ├── baobab-app.json
+        ├── baobab/metadata/*.bresource.json
+        ├── baobab/authoring/*.document.json
+        └── db/changelog/updates/*.xml
+```
+
+On startup, Baobab reads `.baobab/installed-apps.json`, loads apps in install order, runs changelogs, prepares the runtime schema, registers hooks, and exposes the desk and API contracts.
+
+The included [`baobab-task`](./baobab-apps/baobab-task) app is the executable reference for links, child tables, hooks, migrations, realtime activity, client scripts, and authored forms.
+
+## Modules
+
+| Module | Responsibility |
+|---|---|
+| [`baobab-core`](./baobab-core) | Documents, metadata, persistence, relations, naming, hooks, security, and runtime contracts |
+| [`baobab-server`](./baobab-server) | Spring Boot host, APIs, bootstrap, authoring persistence, files, and WebSocket wiring |
+| [`baobab-client`](./baobab-client) | Angular desk consuming Baobab runtime descriptors and Vant Flow schemas |
+| [`baobab-task`](./baobab-apps/baobab-task) | Reference application |
+| [`baobab-cli`](./baobab-cli) | Workspace, app, engine, packaging, and backup operations |
+
+## Packaging and Deployment
+
+Package an app for another Baobab workspace:
+
+```bash
+baobab app package baobab-task
+baobab app install path/to/baobab-task-0.1.0.zip --build
+```
+
+Build the server JAR:
+
+macOS / Linux:
+
+```bash
+./mvnw -pl baobab-server -am package -Dmaven.test.skip=true
+```
+
+Windows PowerShell:
+
+```powershell
+.\mvnw.cmd -pl baobab-server -am package '-Dmaven.test.skip=true'
+```
+
+Run the JAR against a Baobab workspace:
+
+```bash
+java -Dbaobab.bootstrap.workspaceRoot=/srv/baobab-workspace \
+  -jar baobab-server/target/baobab-server-0.1.0-SNAPSHOT.jar
+```
+
+For a production deployment, provide environment-specific Spring configuration and PostgreSQL credentials, persist the workspace and file storage, and run the JAR under your normal process supervisor. Container templates are not yet included.
+
+## Project Status
+
+Baobab is under active development. Its document runtime, app bootstrap, generic APIs, authoring persistence, hooks, realtime support, CLI, and reference app are working; production deployment templates and broader operational hardening are still in progress.
+
+Use it today to evaluate the architecture, build prototypes, and contribute to the framework. Do not treat it as a finished ERP distribution.
 
 ## Documentation
 
-Important project references live under `docs/`, especially:
-
-- `docs/impl/baobab-db-relations.md`
-- `docs/impl/db-relations-2.md`
-- `docs/impl/dynamic-class-gen.md`
-- `docs/hooks-101.md`
-- `docs/code-samples/hook-management.md`
-- `docs/gemini-jot/milestones/realtime-websocket.md`
-
-## Roadmap Direction
-
-Near-term work that still matters:
-
-- runtime schema application on startup
-- richer CRUD/API surface on the server
-- frontend-facing client contracts and SDK guidance
-- Baobab CLI for app scaffolding, runtime operations, and backups
-- broader persistence-adapter examples beyond framework JDBC
+- [Quickstart](./site-docs/01-quickstart.md)
+- [Core architecture](./site-docs/02-core-architecture.md)
+- [Documents and metadata](./site-docs/03-documents-and-metadata.md)
+- [Hooks](./site-docs/05-hooks.md)
+- [Desk, Vant Flow, and client APIs](./site-docs/08-desk-vant-client-api.md)
+- [Apps, migrations, and runtime workspace](./site-docs/10-apps-migrations-runtime-workspace.md)
+- [Security and permissions](./site-docs/14-security-permissions-and-frm-metadata.md)
 
 ## Contributing
 
-Baobab is still in the building stage.
-The project is moving quickly, so the right contribution style is:
-
-- keep changes metadata-aware
-- prefer framework-level correctness over shortcuts
-- keep generated and developer-owned code separate
-- preserve tenant safety
-- test changes as part of the same delivery
+Issues and pull requests are welcome. Please preserve metadata as the source of truth, keep generated and developer-owned code separate, respect module boundaries, and include tests for changed behavior.
 
 ## License
 
-License details have not been finalized yet.
+[MIT](./LICENSE) © Donald Chinhuru

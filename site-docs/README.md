@@ -20,6 +20,7 @@ Recommended reading order:
 14. [13-task-and-loan-examples.md](./13-task-and-loan-examples.md)
 15. [14-security-permissions-and-frm-metadata.md](./14-security-permissions-and-frm-metadata.md)
 16. [15-web-pages-external-clients-and-exception-log.md](./15-web-pages-external-clients-and-exception-log.md)
+17. [16-external-persistence-and-app-dependencies.md](./16-external-persistence-and-app-dependencies.md)
 
 Audience split:
 

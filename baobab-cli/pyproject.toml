@@ -8,9 +8,9 @@ version = "0.1.0"
 description = "Python CLI for operating a Baobab workspace and local engine."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 authors = [
-  { name = "Baobab Team" }
+  { name = "Donald Chinhuru" }
 ]
 dependencies = [
   "typer>=0.16,<1.0",

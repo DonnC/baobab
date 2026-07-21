@@ -1,47 +1,45 @@
 # baobab-cli
 
-`baobab-cli` is the Python operator CLI for a Baobab workspace. It is meant to own the local developer and admin workflows that are predictable from the terminal, while richer day-to-day work can move into the Baobab desk UI.
+`baobab-cli` is the Python operator CLI for a Baobab workspace. It owns terminal-friendly workflows such as workspace inspection, app creation, app packaging, local engine control, and backup/restore.
+
+The richer day-to-day authoring experience can live in the Baobab desk UI, but the CLI keeps repeatable operations scriptable.
 
 ## Why Python
 
-This CLI is intentionally Python-first:
+The CLI is intentionally Python-first:
 
 - predictable local scripting
 - fast iteration
 - easy packaging inside a virtual environment
-- good cross-platform support for filesystem, process, and subprocess work
-- strong modern CLI tooling with typed command definitions
+- cross-platform filesystem and subprocess support
+- typed commands with `Typer` and readable terminal output with `Rich`
 
-The initial implementation uses `Typer`, with a command tree grouped by domain such as `app`, `engine`, and `doctor`.
+## Current Commands
 
-## Status
+```bash
+baobab doctor
+baobab app list
+baobab app create
+baobab app install path/to/app-or-package.zip
+baobab app package baobab-task
+baobab app uninstall baobab-task
+baobab app delete baobab-task
+baobab engine build
+baobab engine start
+baobab engine stop
+baobab engine restart
+baobab engine status
+baobab engine mode builder
+baobab engine mode live
+baobab backup create
+baobab backup restore path/to/backup.zip
+```
 
-Implemented now:
+Previewed future command families are exposed through:
 
-- `baobab doctor`
-- `baobab app list`
-- `baobab app create`
-- `baobab backup create`
-- `baobab engine status`
-
-Scaffolded for next implementation:
-
-- `baobab app install`
-- `baobab app delete`
-- `baobab engine start`
-- `baobab engine stop`
-- `baobab engine restart`
-
-Planned later:
-
-- `baobab app enable`
-- `baobab app disable`
-- `baobab app update`
-- `baobab desk open`
-- `baobab migrate run`
-- `baobab logs tail`
-- `baobab config show`
-- `baobab plugin list`
+```bash
+baobab future
+```
 
 ## Project Layout
 
@@ -54,7 +52,7 @@ baobab-cli/
     main.py
 ```
 
-## venv Setup
+## Virtual Environment Setup
 
 Windows PowerShell:
 
@@ -100,7 +98,7 @@ The CLI is split into three tiers:
 - local orchestration commands that mutate the workspace or manage the engine
 - future privileged/admin commands for deeper maintenance
 
-See [docs/COMMAND-DESIGN.md](/C:/Users/DEVELOPER/Documents/Personal/Personal/Projects/baobab/baobab-cli/docs/COMMAND-DESIGN.md) for the detailed research notes and roadmap.
+See [docs/COMMAND-DESIGN.md](./docs/COMMAND-DESIGN.md) for the detailed research notes and roadmap.
 
 ## Current Command Notes
 
@@ -124,6 +122,45 @@ The scaffold currently creates:
 - `src/main/resources/baobab-app.json`
 - `src/main/resources/baobab/metadata/`
 - starter Java package roots for `document` and `service`
+
+### `baobab app install`
+
+Installs an app from a local module path or packaged zip into the current Baobab workspace.
+
+The install flow:
+
+- materializes the app under `baobab-apps/`
+- updates `.baobab/installed-apps.json`
+- updates the app manifest install state
+- ensures the root Maven reactor includes the app module
+- can build the installed module with `--build`
+
+### `baobab app package`
+
+Packages an app into a portable zip that can be installed into another Baobab workspace.
+
+```bash
+baobab app package baobab-task
+```
+
+### `baobab engine build/start/stop/restart/status`
+
+Controls the local Baobab engine. `engine build` packages the Spring Boot server, and `engine start` launches the built jar with the current workspace root passed to the runtime.
+
+```bash
+baobab engine build
+baobab engine start
+baobab engine status
+```
+
+### `baobab engine mode`
+
+Switches the local runtime mode between `builder` and `live`.
+
+```bash
+baobab engine mode builder
+baobab engine mode live
+```
 
 ### `baobab backup create`
 
@@ -150,3 +187,11 @@ Current requirements:
 - `pg_dump` available on `PATH`
 
 This is intentionally a full-platform snapshot for now, not a per-app export.
+
+### `baobab backup restore`
+
+Restores a backup created by `baobab backup create`.
+
+```bash
+baobab backup restore path/to/backup.zip
+```

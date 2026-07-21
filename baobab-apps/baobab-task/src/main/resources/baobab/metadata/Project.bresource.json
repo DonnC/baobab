@@ -6,6 +6,7 @@
   "tenant_scoped" : true,
   "autoname" : "field:project_name",
   "track_changes" : true,
+  "user_cannot_create" : false,
   "virtual_document" : false,
   "fields" : [ {
     "field_id" : "project-name",
@@ -17,15 +18,6 @@
     "indexed" : true,
     "in_list_view" : true
   }, {
-    "field_id" : "project-description",
-    "fieldname" : "description",
-    "label" : "Description",
-    "fieldtype" : "text",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
-  }, {
     "field_id" : "project-end-date",
     "fieldname" : "end_date",
     "label" : "End Date",
@@ -34,6 +26,15 @@
     "required" : false,
     "indexed" : true,
     "in_list_view" : true
+  }, {
+    "field_id" : "project-description",
+    "fieldname" : "description",
+    "label" : "Description",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
   }, {
     "field_id" : "project-status",
     "fieldname" : "status",

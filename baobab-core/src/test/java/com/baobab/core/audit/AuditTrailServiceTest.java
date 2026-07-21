@@ -15,12 +15,14 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,7 +42,7 @@ class AuditTrailServiceTest {
     void shouldPersistVersionDocumentForTrackedChanges() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 
-        HookManager hookManager = new HookManager();
+        HookManager hookManager = new HookManager(new com.baobab.core.hooks.AsyncHookDispatcher(Runnable::run));
         BResourceRegistry registry = mock(BResourceRegistry.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
         BResourceDefinition invoiceDefinition = new BResourceDefinition(
@@ -119,10 +121,84 @@ class AuditTrailServiceTest {
     }
 
     @Test
+    @Timeout(2)
+    void shouldPreserveTenantContextWhenVersioningRunsAsync() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
+
+        HookManager hookManager = new HookManager(new com.baobab.core.hooks.AsyncHookDispatcher(Runnable::run));
+        BResourceRegistry registry = mock(BResourceRegistry.class);
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        AtomicReference<String> seenTenant = new AtomicReference<>();
+        AtomicReference<String> seenActor = new AtomicReference<>();
+
+        BResourceDefinition invoiceDefinition = new BResourceDefinition(
+                "SalesInvoice",
+                "Sales Invoice",
+                "core",
+                "tabSalesInvoice",
+                true,
+                "SINV-{#####}",
+                true,
+                List.of(new BFieldDefinition(
+                        "customer",
+                        "customer",
+                        "Customer",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+        BResourceDefinition versionDefinition = new BResourceDefinition(
+                "Version",
+                "Version",
+                "core",
+                "tabVersion",
+                true,
+                "UUID",
+                List.of());
+
+        when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
+        when(registry.getRequired("Version")).thenReturn(versionDefinition);
+        when(baobabDB.save(eq(versionDefinition), org.mockito.ArgumentMatchers.any(GenericDocument.class), eq(SaveOptions.appendOnlyInsert())))
+                .thenAnswer(invocation -> {
+                    seenTenant.set(TenantContext.requireTenantId());
+                    seenActor.set(TenantContext.requireCurrent().userId());
+                    return invocation.getArgument(1);
+                });
+
+        new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
+
+        GenericDocument oldDoc = new GenericDocument();
+        UUID documentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        oldDoc.setId(documentId);
+        oldDoc.setName("SINV-0001");
+        oldDoc.setTenantId("tenant-a");
+        oldDoc.getData().put("customer", "Acme");
+
+        GenericDocument newDoc = new GenericDocument();
+        newDoc.setId(documentId);
+        newDoc.setName("SINV-0001");
+        newDoc.setTenantId("tenant-a");
+        newDoc.getData().put("customer", "Globex");
+
+        HookContext context = HookContext.fromTenantContext(
+                newDoc,
+                oldDoc,
+                HookEvent.AFTER_SAVE,
+                Map.of("documentType", "SalesInvoice"));
+
+        hookManager.fire("SalesInvoice", HookEvent.AFTER_SAVE, newDoc, context);
+
+        assertThat(seenTenant.get()).isEqualTo("tenant-a");
+        assertThat(seenActor.get()).isEqualTo("alice");
+    }
+
+    @Test
     void shouldSkipAuditWhenTrackingDisabledOrNoOldDocument() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 
-        HookManager hookManager = new HookManager();
+        HookManager hookManager = new HookManager(new com.baobab.core.hooks.AsyncHookDispatcher(Runnable::run));
         BResourceRegistry registry = mock(BResourceRegistry.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
         BResourceDefinition invoiceDefinition = new BResourceDefinition(
