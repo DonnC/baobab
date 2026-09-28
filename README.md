@@ -2,14 +2,16 @@
 
 **Build document-centric business applications from metadata with Java, Spring Boot, Angular, and [Vant Flow](https://github.com/DonnC/vant-flow).**
 
-[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/17/)
-[![Spring Boot 3.3](https://img.shields.io/badge/Spring_Boot-3.3-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Angular 20](https://img.shields.io/badge/Angular-20-DD0031?logo=angular&logoColor=white)](https://angular.dev/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+<p align="center">
+  <a href="https://openjdk.org/projects/jdk/17/"><img alt="Java 17" src="https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white"></a>
+  <a href="https://spring.io/projects/spring-boot"><img alt="Spring Boot 3.3" src="https://img.shields.io/badge/Spring_Boot-3.3-6DB33F?logo=springboot&logoColor=white"></a>
+  <a href="https://angular.dev/"><img alt="Angular 20" src="https://img.shields.io/badge/Angular-20-DD0031?logo=angular&logoColor=white"></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
+</p>
 
-Baobab turns a document definition into the repeated infrastructure an internal system normally needs: storage, generated Java models, generic APIs, lifecycle hooks, migrations, and a runtime Angular desk.
+Baobab turns a document definition into the infrastructure an internal system usually repeats by hand: storage, generated Java classes, generic APIs, lifecycle hooks, migrations, and a runtime Angular desk.
 
-It is a focused, Frappe-inspired framework for Java-first teams—not a full ERP clone.
+It is a focused, Frappe-inspired framework for Java-first teams, not a full ERP clone.
 
 ![A Project document rendered in Baobab Desk with version activity and a custom HTML field](./screenshots/document-view.png)
 
@@ -25,6 +27,84 @@ It is a focused, Frappe-inspired framework for Java-first teams—not a full ERP
 | Lifecycle | Ordered synchronous and asynchronous hooks around validation and persistence |
 | App delivery | CLI scaffolding, packaging, installation, migrations, backup, and engine control |
 | AI contract | Optional Vant Flow MCP tooling works with explicit form schemas instead of UI guesswork |
+
+## Everything Is a Document
+
+In Baobab, `Project`, `Task`, `User`, `File`, and `Comment` are all documents.
+
+A document is the framework contract for a business object. It defines the fields, naming rules, storage strategy, lifecycle hooks, generated Java model, runtime form, and default REST surface.
+
+The `Project` document from the reference Task app shows the core idea.
+
+<table>
+  <thead>
+    <tr>
+      <th width="16%">Baobab artifact</th>
+      <th width="20%">What it is</th>
+      <th width="28%">What Baobab handles</th>
+      <th width="36%">Project document example</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Document JSON schema</strong></td>
+      <td>The authored contract for the document.</td>
+      <td>Baobab persists the full Vant Flow definition, extracts backend metadata, and keeps it as the source of truth.</td>
+      <td><pre><code>{
+  "name": "Project",
+  "module": "Task",
+  "sections": [{
+    "label": "Main",
+    "columns": [{
+      "fields": [
+        { "fieldname": "project_name", "fieldtype": "Data", "mandatory": true },
+        { "fieldname": "status", "fieldtype": "Select" },
+        { "fieldname": "start_date", "fieldtype": "Date" }
+      ]
+    }]
+  }]
+}</code></pre></td>
+    </tr>
+    <tr>
+      <td><strong>Generated private class</strong></td>
+      <td>The framework-owned Java base class.</td>
+      <td>Baobab regenerates it safely when the schema changes, including field accessors and JSON-backed reads.</td>
+      <td><pre><code>public abstract class _Project
+        extends BaobabDocument {
+    private String projectName;
+    private String status;
+
+    public LocalDate getStartDate() {
+        return readDataValue("start_date", LocalDate.class);
+    }
+}</code></pre></td>
+    </tr>
+    <tr>
+      <td><strong>Developer public class</strong></td>
+      <td>The extension point for domain behavior.</td>
+      <td>Baobab keeps this class developer-owned so regeneration does not overwrite custom logic.</td>
+      <td><pre><code>public class Project extends _Project {
+    // Domain rules live here.
+}</code></pre></td>
+    </tr>
+    <tr>
+      <td><strong>Default REST API</strong></td>
+      <td>The generic runtime API exposed for every document.</td>
+      <td>Baobab gives the document a default CRUD surface without a document-specific controller.</td>
+      <td><pre><code>curl -u developer-client:developer-secret \
+  -H "X-Baobab-Tenant: tenant-alpha" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_name": "Core Platform",
+    "status": "Planning",
+    "start_date": "2026-07-21"
+  }' \
+  http://localhost:8080/api/document/Project</code></pre></td>
+    </tr>
+  </tbody>
+</table>
+
+Baobab also scaffolds a `ProjectService` class for document-specific business methods while the generic document API remains available.
 
 ## How It Works
 
@@ -43,81 +123,6 @@ flowchart LR
 ```
 
 The complete Vant Flow schema remains the UI source of truth. Baobab extracts only the smaller contract needed by the backend.
-
-The reference `Project` document shows the full path from schema to working API. Examples are trimmed to keep the contract visible.
-
-<table>
-  <thead>
-    <tr>
-      <th width="18%">Artifact</th>
-      <th width="32%">Handled by Baobab</th>
-      <th width="50%">Minimal example</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>Vant Flow JSON</strong></td>
-      <td>Persisted as the authoring source of truth. Baobab extracts field, storage, relation, and generation metadata from it.</td>
-      <td><pre><code>{
-  "name": "Project",
-  "sections": [{
-    "label": "Main",
-    "columns": [{
-      "fields": [
-        {
-          "fieldname": "project_name",
-          "fieldtype": "Data",
-          "mandatory": true,
-          "indexed": true
-        },
-        {
-          "fieldname": "status",
-          "fieldtype": "Select",
-          "options": "Planning\nDone"
-        }
-      ]
-    }]
-  }]
-}</code></pre></td>
-    </tr>
-    <tr>
-      <td><strong>Generated framework class</strong></td>
-      <td>The private/framework-owned side of the generation gap. It can be regenerated safely as the schema changes.</td>
-      <td><pre><code>public abstract class _Project
-        extends BaobabDocument {
-    private String projectName;
-    private String status;
-
-    public String getDescription() {
-        return readDataValue(
-            "description", String.class);
-    }
-}</code></pre></td>
-    </tr>
-    <tr>
-      <td><strong>Developer class</strong></td>
-      <td>The public extension point remains developer-owned and is never overwritten by regeneration.</td>
-      <td><pre><code>public class Project extends _Project {
-    // Domain behavior stays here.
-}</code></pre></td>
-    </tr>
-    <tr>
-      <td><strong>Generic API</strong></td>
-      <td>CRUD endpoints are available without writing a document-specific controller.</td>
-      <td><pre><code>curl -u developer-client:developer-secret \
-  -H "X-Baobab-Tenant: tenant-alpha" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "project_name": "Core Platform",
-    "status": "Planning",
-    "start_date": "2026-07-21"
-  }' \
-  http://localhost:8080/api/document/Project</code></pre></td>
-    </tr>
-  </tbody>
-</table>
-
-A `ProjectService` class is scaffolded as well, ready for document-specific business methods while the generic CRUD path remains available.
 
 ## Runtime Proof
 
@@ -172,38 +177,60 @@ public void publishProjectActivity(Project project, HookContext context) {
 | Python | 3.11+ | Baobab CLI |
 | Git | Current | Source checkout |
 
-### 1. Clone Baobab and Vant Flow
-
-The client currently links the Baobab integration branch of Vant Flow from a sibling checkout. Keep both repositories in the following layout:
-
-```text
-baobab-workspace/
-├── baobab-erp/
-└── vant-flow/
-```
+### 1. Clone Baobab
 
 ```bash
 mkdir baobab-workspace
 cd baobab-workspace
 git clone https://github.com/DonnC/baobab-erp.git
-git clone --branch feat/baobab-vant --single-branch https://github.com/DonnC/vant-flow.git
 cd baobab-erp
 ```
 
-### 2. Build and run the backend
+### 2. Run one local setup command
+
+Install the CLI in a virtual environment, then let it prepare the workspace.
 
 macOS / Linux:
 
 ```bash
-./mvnw -pl baobab-server -am package -Dmaven.test.skip=true
-java -jar baobab-server/target/baobab-server-0.1.0-SNAPSHOT.jar
+python3 -m venv baobab-cli/.venv
+baobab-cli/.venv/bin/python -m pip install -e baobab-cli
+baobab-cli/.venv/bin/baobab setup local
 ```
 
 Windows PowerShell:
 
 ```powershell
-.\mvnw.cmd -pl baobab-server -am package '-Dmaven.test.skip=true'
-java -jar .\baobab-server\target\baobab-server-0.1.0-SNAPSHOT.jar
+python -m venv baobab-cli\.venv
+.\baobab-cli\.venv\Scripts\python.exe -m pip install -e .\baobab-cli
+.\baobab-cli\.venv\Scripts\baobab.exe setup local
+```
+
+`baobab setup local` does the current local bootstrap path:
+
+- pulls the latest workspace changes when the git worktree is clean
+- skips `git pull` safely when the workspace has uncommitted changes
+- ensures the reference `baobab-task` app is installed in `.baobab/installed-apps.json`
+- builds the Spring Boot server
+- installs the latest published `vant-flow@baobab`
+- installs `baobab-client` dependencies
+
+### 3. Start the backend and desk
+
+macOS / Linux:
+
+```bash
+baobab-cli/.venv/bin/baobab engine start
+cd baobab-client
+npm start
+```
+
+Windows PowerShell:
+
+```powershell
+.\baobab-cli\.venv\Scripts\baobab.exe engine start
+Set-Location .\baobab-client
+npm start
 ```
 
 The local profile uses file-backed H2 in PostgreSQL compatibility mode.
@@ -211,17 +238,6 @@ The local profile uses file-backed H2 in PostgreSQL compatibility mode.
 - Health: <http://localhost:8080/actuator/health>
 - API docs: <http://localhost:8080/swagger-ui/index.html>
 - H2 console: <http://localhost:8080/h2-console>
-
-### 3. Run the Angular desk
-
-From `baobab-erp`:
-
-```bash
-npm --prefix ../vant-flow install
-npm --prefix ../vant-flow run lib:build
-npm --prefix baobab-client install
-npm --prefix baobab-client start
-```
 
 Open <http://localhost:4200>. The Angular development server proxies API and WebSocket traffic to the Spring Boot server.
 
@@ -250,6 +266,8 @@ Common workflows:
 The examples below use `baobab` for readability. Activate the virtual environment first, or replace `baobab` with the platform-specific executable path shown above.
 
 ```bash
+baobab setup local
+
 baobab app list
 baobab app create
 baobab app package baobab-task
@@ -289,16 +307,16 @@ An installed app keeps its portable source contract together:
 
 ```text
 baobab-apps/my-app/
-└── src/main/
-    ├── java/com/example/myapp/
-    │   ├── document/
-    │   ├── hooks/
-    │   └── service/
-    └── resources/
-        ├── baobab-app.json
-        ├── baobab/metadata/*.bresource.json
-        ├── baobab/authoring/*.document.json
-        └── db/changelog/updates/*.xml
+`-- src/main/
+    |-- java/com/example/myapp/
+    |   |-- document/
+    |   |-- hooks/
+    |   `-- service/
+    `-- resources/
+        |-- baobab-app.json
+        |-- baobab/metadata/*.bresource.json
+        |-- baobab/authoring/*.document.json
+        `-- db/changelog/updates/*.xml
 ```
 
 On startup, Baobab reads `.baobab/installed-apps.json`, loads apps in install order, runs changelogs, prepares the runtime schema, registers hooks, and exposes the desk and API contracts.
@@ -369,4 +387,4 @@ Issues and pull requests are welcome. Please preserve metadata as the source of 
 
 ## License
 
-[MIT](./LICENSE) © Donald Chinhuru
+[MIT](./LICENSE) Copyright Donald Chinhuru

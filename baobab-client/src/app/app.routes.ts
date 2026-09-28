@@ -1,9 +1,25 @@
 import { Routes } from '@angular/router';
 import { ShellComponent } from './features/shell/shell.component';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from './utils/constants/routes.const';
+import {
+  APP_ROUTE,
+  CORE_DOCUMENTS_ROUTE,
+  DESK_ROUTE,
+  DEV_ROUTE,
+  LOGIN_ROUTE,
+  MODULE_ROUTE,
+  SIGNUP_ROUTE
+} from './utils/constants/routes.const';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: `${DESK_ROUTE}/${DEV_ROUTE}` },
+  { path: '', pathMatch: 'full', redirectTo: LOGIN_ROUTE },
+  {
+    path: LOGIN_ROUTE,
+    loadComponent: () => import('./features/auth/login.component').then(m => m.LoginComponent)
+  },
+  {
+    path: SIGNUP_ROUTE,
+    loadComponent: () => import('./features/auth/signup.component').then(m => m.SignupComponent)
+  },
   {
     path: DESK_ROUTE,
     component: ShellComponent,
@@ -21,10 +37,10 @@ export const routes: Routes = [
   },
   {
     matcher: url =>
-      url.length > 0 && url[0]?.path !== DESK_ROUTE
+      url.length > 0 && ![DESK_ROUTE, LOGIN_ROUTE, SIGNUP_ROUTE].includes(url[0]?.path ?? '')
         ? { consumed: url }
         : null,
     loadComponent: () => import('./features/web-page/web-page-runtime.component').then(m => m.WebPageRuntimeComponent)
   },
-  { path: '**', redirectTo: `${DESK_ROUTE}/${DEV_ROUTE}` }
+  { path: '**', redirectTo: LOGIN_ROUTE }
 ];

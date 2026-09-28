@@ -7,9 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "vant:sync": "npm install vant-flow@file:../../vant-flow/dist/vant-flow",
-    "vant:build": "npm --prefix ../../vant-flow run lib:build",
-    "vant:refresh": "npm run vant:build && npm run vant:sync"
+    "vant:sync": "npm install vant-flow@baobab",
+    "vant:refresh": "npm run vant:sync"
   },
   "prettier": {
     "printWidth": 100,
@@ -42,7 +41,7 @@
     "quill-table-better": "^1.2.3",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
-    "vant-flow": "file:../../vant-flow/dist/vant-flow",
+    "vant-flow": "baobab",
     "zone.js": "~0.15.0"
   },
   "devDependencies": {

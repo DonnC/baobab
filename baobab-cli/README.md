@@ -18,6 +18,7 @@ The CLI is intentionally Python-first:
 
 ```bash
 baobab doctor
+baobab setup local
 baobab app list
 baobab app create
 baobab app install path/to/app-or-package.zip
@@ -101,6 +102,21 @@ The CLI is split into three tiers:
 See [docs/COMMAND-DESIGN.md](./docs/COMMAND-DESIGN.md) for the detailed research notes and roadmap.
 
 ## Current Command Notes
+
+### `baobab setup local`
+
+Bootstraps the current workspace for local development using the same conventions as the main README.
+
+The setup flow currently:
+
+- pulls the latest workspace changes when the worktree is clean
+- skips `git pull` when the workspace has uncommitted changes
+- ensures the reference `baobab-task` app is registered in `.baobab/installed-apps.json`
+- builds the Spring Boot server with tests skipped
+- installs the latest published `vant-flow@baobab`
+- installs `baobab-client` dependencies
+
+This command prepares the workspace. It does not start the backend or Angular dev server.
 
 ### `baobab app create`
 

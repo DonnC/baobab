@@ -1,0 +1,63 @@
+<section class="flex min-h-screen items-center justify-center bg-[#f4f7fb] px-6 py-10">
+  <div class="w-full max-w-[288px]">
+    <div class="mb-6 flex items-center justify-center gap-3">
+      <span class="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#0d7a3d] text-sm font-bold text-white">
+        B
+      </span>
+      <span class="text-[15px] font-medium tracking-[-0.01em] text-[#0b1324]">Baobab Desk</span>
+    </div>
+
+    <div class="rounded-[8px] border border-[#dce3eb] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+      <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-[#0b1324]">Sign in to your workspace</h1>
+      <p class="mt-1 text-[11px] text-[#7b8798]">Enter your credentials to continue.</p>
+
+      <form class="mt-5 space-y-4" (ngSubmit)="signIn()">
+        <div>
+          <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#536173]">
+            Email Address
+          </label>
+          <input
+            class="ui-input h-9 border-[#d9e1ea] px-3 text-[12px] text-[#172033] placeholder:text-[#b3bcc9]"
+            type="email"
+            [ngModel]="email()"
+            (ngModelChange)="updateEmail($event)"
+            name="email"
+            placeholder="you@company.com"
+            autocomplete="email" />
+        </div>
+
+        <div>
+          <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#536173]">
+            Password
+          </label>
+          <div class="relative">
+            <input
+              class="ui-input h-9 border-[#d9e1ea] px-3 pr-9 text-[12px] text-[#172033] placeholder:text-[#b3bcc9]"
+              [type]="showPassword() ? 'text' : 'password'"
+              [ngModel]="password()"
+              (ngModelChange)="updatePassword($event)"
+              name="password"
+              placeholder="••••••••"
+              autocomplete="current-password" />
+            <button
+              type="button"
+              (click)="togglePasswordVisibility()"
+              class="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-[#8692a3] transition-colors hover:text-[#0b1324]"
+              [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+              <app-icon name="eye" [size]="14"></app-icon>
+            </button>
+          </div>
+        </div>
+
+        <button class="ui-btn-primary h-9 w-full rounded-[4px] px-4 py-0 text-[12px] font-semibold" type="submit">
+          Sign in
+        </button>
+      </form>
+    </div>
+
+    <p class="mt-4 text-center text-[11px] text-[#7b8798]">
+      Don’t have an account?
+      <a [routerLink]="signupRoute" class="font-medium text-[#0d7a3d] hover:text-[#0a6532]">Sign up</a>
+    </p>
+  </div>
+</section>

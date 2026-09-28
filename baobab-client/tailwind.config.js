@@ -2,7 +2,7 @@
 module.exports = {
   content: [
     './src/**/*.{html,ts}',
-    '../../vant-flow/projects/vant-flow/**/*.{html,ts}'
+    './node_modules/vant-flow/**/*.{js,mjs}'
   ],
   theme: {
     extend: {
