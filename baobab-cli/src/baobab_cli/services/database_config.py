@@ -18,16 +18,16 @@ class DatabaseConfig:
 
     @property
     def database_name(self) -> str:
-        parsed = urlparse(self.url)
+        parsed = urlparse(self.url.removeprefix("jdbc:"))
         return parsed.path.lstrip("/")
 
     @property
     def host(self) -> str:
-        return urlparse(self.url).hostname or "localhost"
+        return urlparse(self.url.removeprefix("jdbc:")).hostname or "localhost"
 
     @property
     def port(self) -> int:
-        parsed = urlparse(self.url)
+        parsed = urlparse(self.url.removeprefix("jdbc:"))
         return parsed.port or 5432
 
 

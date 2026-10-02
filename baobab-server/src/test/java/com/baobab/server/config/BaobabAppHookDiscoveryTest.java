@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = BaobabServerApplication.class)
+@org.springframework.test.context.ActiveProfiles("test")
 class BaobabAppHookDiscoveryTest {
 
     @Autowired

@@ -72,7 +72,7 @@ class BaobabExceptionLoggerTest {
             TenantContext.clear();
         }
 
-        verify(eventPublisher).publishEvent(argThat(event ->
+        verify(eventPublisher).publishEvent(argThat((Object event) ->
                 event instanceof BaobabExceptionLogger.ExceptionLogRequestedEvent requested
                         && "Task hook failed".equals(requested.command().title())
                         && requested.execution() != null
@@ -92,7 +92,7 @@ class BaobabExceptionLoggerTest {
                 .source("system")
                 .build());
 
-        verify(eventPublisher).publishEvent(argThat(event ->
+        verify(eventPublisher).publishEvent(argThat((Object event) ->
                 event instanceof BaobabExceptionLogger.ExceptionLogRequestedEvent requested
                         && requested.execution() != null
                         && BaobabConstants.DEFAULT_TENANT.equals(requested.execution().tenantId())

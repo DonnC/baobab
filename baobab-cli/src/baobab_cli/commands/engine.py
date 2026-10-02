@@ -40,7 +40,7 @@ def engine_status() -> None:
 
 
 @app.command("build")
-def engine_build(skip_tests: bool = typer.Option(True, "--skip-tests/--with-tests")) -> None:
+def engine_build(skip_tests: bool = typer.Option(False, "--skip-tests/--with-tests")) -> None:
     workspace = resolve_workspace()
     build_modules(workspace, ["baobab-server"], skip_tests=skip_tests)
     console.print("[green]Built Baobab server[/green]")

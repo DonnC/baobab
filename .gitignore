@@ -4,6 +4,9 @@ target/
 .tools/
 *.log
 *.db
+.venv/
+__pycache__/
+*.egg-info/
 .baobab/*
 baobab-server/.baobab/*
 !.baobab/installed-apps.json

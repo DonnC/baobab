@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import subprocess
+import os
 from pathlib import Path
 
-from baobab_cli.services.java_runtime import resolve_java
+from baobab_cli.services.java_runtime import resolve_java, workspace_java_args
 from baobab_cli.services.workspace import Workspace
 
 
@@ -11,12 +12,20 @@ def build_modules(
     workspace: Workspace,
     modules: list[str],
     *,
-    skip_tests: bool = True,
+    skip_tests: bool = False,
 ) -> None:
     command = maven_command_prefix(workspace)
     command.extend(["-pl", ",".join(modules), "-am", "package"])
+    java_args = workspace_java_args(workspace.root)
+    if java_args:
+        # Surefire forks a separate JVM; quote paths containing spaces there.
+        command.append('-Dbaobab.test.jvm.args=' + ' '.join(f'"{arg}"' for arg in java_args))
     if skip_tests:
         command.append("-Dmaven.test.skip=true")
+
+    log_path = workspace.config_dir / "logs" / "build.out.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    environment = dict(os.environ, JAVA_HOME=str(Path(resolve_java()).resolve().parent.parent))
 
     completed = subprocess.run(
         command,
@@ -25,12 +34,13 @@ def build_modules(
         capture_output=True,
         check=False,
         shell=False,
+        env=environment,
     )
+    log_path.write_text((completed.stdout or "") + "\n" + (completed.stderr or ""), encoding="utf-8")
     if completed.returncode != 0:
         raise ValueError(
-            "Maven build failed.\n"
-            f"stdout:\n{completed.stdout}\n"
-            f"stderr:\n{completed.stderr}"
+            f"Maven build failed. Full output: {log_path}\n"
+            + "\n".join((completed.stdout or "").splitlines()[-45:])
         )
 
 
@@ -38,7 +48,7 @@ def maven_command_prefix(workspace: Workspace) -> list[str]:
     mvn_command = str(Path(resolve_maven_command(workspace)))
     if Path(mvn_command).suffix.lower() == ".cmd":
         return java_maven_command(Path(mvn_command), workspace)
-    return [mvn_command]
+    return ["sh", mvn_command]
 
 
 def resolve_maven_command(workspace: Workspace) -> str:
@@ -88,6 +98,7 @@ def java_maven_command(mvn_command: Path, workspace: Workspace) -> list[str]:
     java = resolve_java()
     return [
         java,
+        *workspace_java_args(workspace.root),
         "-classpath",
         str(classworlds),
         f"-Dclassworlds.conf={maven_home / 'bin' / 'm2.conf'}",

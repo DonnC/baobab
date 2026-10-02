@@ -11,7 +11,9 @@
 
 Baobab turns a document definition into the infrastructure an internal system usually repeats by hand: storage, generated Java classes, generic APIs, lifecycle hooks, migrations, and a runtime Angular desk.
 
-It is a focused, Frappe-inspired framework for Java-first teams, not a full ERP clone.
+It is a foundation for internal business applications, not an ERP product or a port of Frappe. It borrows useful document-driven ideas while taking its own Java-first direction. Python powers the operator CLI; Angular powers the desk.
+
+Status: active development. The local desk uses trusted development identities, not a completed production login system. See [the framework assessment and release gates](./docs/FRAMEWORK-REVIEW.md) before deploying.
 
 ![A Project document rendered in Baobab Desk with version activity and a custom HTML field](./screenshots/document-view.png)
 
@@ -172,7 +174,7 @@ public void publishProjectActivity(Project project, HookContext context) {
 
 | Tool | Version | Used for |
 |---|---:|---|
-| JDK | 17 | Baobab core and Spring Boot server |
+| JDK | 17, currently patched build preferred | Baobab core and Spring Boot server |
 | Node.js + npm | Node 20.19+ or 22.12+ | Angular desk and Vant Flow |
 | Python | 3.11+ | Baobab CLI |
 | Git | Current | Source checkout |
@@ -188,62 +190,66 @@ cd baobab-erp
 
 ### 2. Run one local setup command
 
-Install the CLI in a virtual environment, then let it prepare the workspace.
+From the repository root, one command prepares and starts the local stack. Python must be 3.11+ on a fresh checkout; JDK and Node remain prerequisites, not silently installed system-wide.
 
 macOS / Linux:
 
 ```bash
-python3 -m venv baobab-cli/.venv
-baobab-cli/.venv/bin/python -m pip install -e baobab-cli
-baobab-cli/.venv/bin/baobab setup local
+python3 baobab.py
 ```
 
 Windows PowerShell:
 
 ```powershell
-python -m venv baobab-cli\.venv
-.\baobab-cli\.venv\Scripts\python.exe -m pip install -e .\baobab-cli
-.\baobab-cli\.venv\Scripts\baobab.exe setup local
+python baobab.py
 ```
 
-`baobab setup local` does the current local bootstrap path:
+The default command is `up`. It:
 
-- pulls the latest workspace changes when the git worktree is clean
-- skips `git pull` safely when the workspace has uncommitted changes
+- creates an isolated CLI environment under `baobab-cli/.venv` and installs the editable CLI
+- checks JDK, Node/npm and the Maven wrapper; refuses occupied ports owned by untracked processes
+- leaves Git checkout/version selection to you (no automatic pull)
 - ensures the reference `baobab-task` app is installed in `.baobab/installed-apps.json`
-- builds the Spring Boot server
-- installs the latest published `vant-flow@baobab`
-- installs `baobab-client` dependencies
+- builds the Spring Boot server with backend tests enabled
+- installs client dependencies, including Vant Flow, using `npm ci` and the committed lockfile
+- verifies the development desk build, starts the backend and desk, and checks HTTP readiness
+- records managed process identities and logs under `.baobab`; a failed launch stops only processes it started
 
-### 3. Start the backend and desk
+### 3. Open, inspect and stop
 
 macOS / Linux:
 
 ```bash
-baobab-cli/.venv/bin/baobab engine start
-cd baobab-client
-npm start
+python3 baobab.py status
+python3 baobab.py down
 ```
 
 Windows PowerShell:
 
 ```powershell
-.\baobab-cli\.venv\Scripts\baobab.exe engine start
-Set-Location .\baobab-client
-npm start
+python baobab.py status
+python baobab.py down
 ```
 
-The local profile uses file-backed H2 in PostgreSQL compatibility mode.
+The explicit `local` profile binds both services to loopback and uses file-backed H2 at `.baobab/local-db/baobab` in PostgreSQL compatibility mode. Existing `baobabDb` files are not migrated or overwritten. `down` preserves databases, apps and uploaded files.
+
+This profile trusts actor headers and enables demo users and the H2 console. Do not expose it through a proxy, tunnel or public interface. Default server settings disable those development conveniences and core-document authoring; they are **not** a complete production security solution.
+
+Repeat `up` while both services are healthy to reuse them. After stopping, `up --no-setup` reuses built artifacts. `setup local` prepares without starting and refuses to rebuild tracked running services; `up --skip-tests` is an explicit escape hatch, not the default. Ports 8080/4200 match the desk proxy configuration. Readiness allows five minutes per service and can be adjusted with `up --timeout`. First setup needs network access to Python, Maven and npm registries; later setup still needs dependencies cached or registry access.
+
+Windows local shutdown force-stops the validated process tree; it is not a production graceful-drain mechanism. Use a service manager and a tested shutdown/recovery procedure for real deployments.
+
+An optional workspace-local JDK under `.tools/jdk/<distribution>/bin` is preferred when present; otherwise the CLI resolves system Java. No system-wide Java settings are changed. On Windows, the launcher places JVM selector sockets in `.baobab/ipc`, avoiding problematic redirected temporary directories; the same setting is passed to backend tests.
 
 - Health: <http://localhost:8080/actuator/health>
 - API docs: <http://localhost:8080/swagger-ui/index.html>
 - H2 console: <http://localhost:8080/h2-console>
 
-Open <http://localhost:4200>. The Angular development server proxies API and WebSocket traffic to the Spring Boot server.
+Open <http://127.0.0.1:4200>. The Angular development server proxies API and WebSocket traffic to the Spring Boot server. Logs: `.baobab/logs/engine.out.log` and `.baobab/logs/desk.out.log`. See [load-test guidance](./tests/load/README.md) for JMeter scenarios and acceptance criteria.
 
 ## Use the CLI
 
-Install the CLI in an isolated virtual environment from the repository root.
+The root launcher already installs the CLI in an isolated environment. The following direct-install commands are optional alternatives.
 
 macOS / Linux:
 

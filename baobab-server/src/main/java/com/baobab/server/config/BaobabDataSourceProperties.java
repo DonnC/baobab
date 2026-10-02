@@ -20,4 +20,7 @@ public class BaobabDataSourceProperties {
     private String username;
     private String password;
     private String driverClassName;
+    private int maximumPoolSize = 10;
+    private int minimumIdle = 2;
+    private long connectionTimeoutMs = 30000;
 }

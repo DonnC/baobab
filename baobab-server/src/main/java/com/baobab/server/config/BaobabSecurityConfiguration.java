@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -64,7 +65,7 @@ public class BaobabSecurityConfiguration {
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/api/web-pages/public/**", "/baobab-ws/**", "/h2-console/**", "/files/public/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/**", "/api/web-pages/public/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
@@ -102,8 +103,9 @@ public class BaobabSecurityConfiguration {
     }
 
     @Bean
-    public FastApiAuthFilter fastApiAuthFilter(BaobabSecurityService securityService) {
-        return new FastApiAuthFilter(securityService);
+    public FastApiAuthFilter fastApiAuthFilter(BaobabSecurityService securityService,
+            @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorAuthEnabled) {
+        return new FastApiAuthFilter(securityService, developmentActorAuthEnabled);
     }
 
     @Bean
@@ -114,14 +116,21 @@ public class BaobabSecurityConfiguration {
     public static class FastApiAuthFilter extends OncePerRequestFilter {
         private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
         private final BaobabSecurityService securityService;
+        private final boolean developmentActorAuthEnabled;
 
         public FastApiAuthFilter(BaobabSecurityService securityService) {
+            this(securityService, false);
+        }
+
+        public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled) {
             this.securityService = securityService;
+            this.developmentActorAuthEnabled = developmentActorAuthEnabled;
         }
 
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
-            return H2_CONSOLE_MATCHER.matches(request);
+            return H2_CONSOLE_MATCHER.matches(request) || request.getRequestURI().equals("/actuator/health")
+                    || request.getRequestURI().startsWith("/actuator/health/");
         }
 
         @Override
@@ -142,6 +151,25 @@ public class BaobabSecurityConfiguration {
                     : BaobabConstants.DEFAULT_TENANT;
 
             MachineClientCredentials machineClient = resolveMachineClientCredentials(authHeader, clientIdHeader, clientSecretHeader);
+            boolean credentialsSupplied = authHeader != null || clientIdHeader != null || clientSecretHeader != null;
+            if (credentialsSupplied && machineClient == null) {
+                writeError(new ObjectMapper(), request, response, 401, "Unauthorized",
+                        "Credentials are incomplete, malformed or unsupported.", "ERR-AUTH-001");
+                return;
+            }
+            if (machineClient == null && !developmentActorAuthEnabled) {
+                // Public endpoints remain anonymous; actor headers are never proof of identity.
+                TenantContext.setCurrent(new TenantExecution(effectiveTenant, "anonymous", Set.of(), false));
+                try {
+                    filterChain.doFilter(request, response);
+                } finally {
+                    BaobabSecurityContextHolder.clear();
+                    TenantContext.clear();
+                    BaobabLocal.clear();
+                    SecurityContextHolder.clearContext();
+                }
+                return;
+            }
             BaobabSecuritySnapshot snapshot;
             String effectiveActor;
             if (machineClient != null) {

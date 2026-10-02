@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from baobab_cli.services.java_runtime import resolve_java
+from baobab_cli.services.java_runtime import resolve_java, workspace_java_args
 from baobab_cli.services.maven import server_jar_path
 from baobab_cli.services.workspace import Workspace
 
@@ -46,17 +46,20 @@ def clear_engine_state(workspace: Workspace) -> None:
     state_file(workspace).unlink(missing_ok=True)
 
 
-def start_engine(workspace: Workspace) -> EngineLaunchResult:
+def start_engine(workspace: Workspace, *, profile: str | None = None) -> EngineLaunchResult:
     jar_path = server_jar_path(workspace.server_dir)
     log_path = workspace.config_dir / "logs" / "engine.out.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     java = resolve_java()
     command = [
         java,
+        *workspace_java_args(workspace.root),
         f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}",
         "-jar",
         str(jar_path),
     ]
+    if profile:
+        command.append(f"--spring.profiles.active={profile}")
 
     with log_path.open("ab") as output:
         process = subprocess.Popen(
@@ -65,7 +68,8 @@ def start_engine(workspace: Workspace) -> EngineLaunchResult:
             stdout=output,
             stderr=subprocess.STDOUT,
             shell=False,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+            creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW) if os.name == "nt" else 0,
+            start_new_session=os.name != "nt",
         )
 
     result = EngineLaunchResult(
@@ -103,6 +107,8 @@ def stop_engine(workspace: Workspace, pid: int | None) -> bool:
     else:
         os.kill(pid, signal.SIGTERM)
     wait_for_exit(pid)
+    if is_process_running(pid):
+        raise ValueError(f"Process {pid} did not stop; preserving its state file for inspection.")
     clear_engine_state(workspace)
     return True
 

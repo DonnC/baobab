@@ -47,7 +47,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import javax.sql.DataSource;
@@ -175,9 +175,14 @@ public class BaobabCoreConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "baobab.datasource", name = "url")
+    @ConditionalOnMissingBean(DataSource.class)
     public DataSource baobabDataSource(BaobabDataSourceProperties properties, BaobabWorkspaceLocator workspaceLocator) {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource();
-        dataSource.setUrl(workspaceLocator.resolveJdbcUrl(properties.getUrl()));
+        HikariDataSource dataSource = new HikariDataSource();
+        dataSource.setPoolName("BaobabPool");
+        dataSource.setJdbcUrl(workspaceLocator.resolveJdbcUrl(properties.getUrl()));
+        dataSource.setMaximumPoolSize(properties.getMaximumPoolSize());
+        dataSource.setMinimumIdle(properties.getMinimumIdle());
+        dataSource.setConnectionTimeout(properties.getConnectionTimeoutMs());
         dataSource.setUsername(properties.getUsername());
         dataSource.setPassword(properties.getPassword());
         if (properties.getDriverClassName() != null && !properties.getDriverClassName().isBlank()) {
@@ -237,7 +242,8 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public DocumentService<BaobabDocument> documentService(
+    @ConditionalOnMissingBean(GenericDocumentService.class)
+    public GenericDocumentService documentService(
             BaobabDB baobabDB,
             BResourceRegistry resourceRegistry) {
         return new GenericDocumentService(baobabDB, resourceRegistry);

@@ -42,7 +42,7 @@ public class AuditTrailService {
         this.baobabDB = baobabDB;
         this.metrics = metrics;
         hookManager.registerSystemHook(HookEvent.BEFORE_SAVE, this::injectSystemMetadata);
-        hookManager.registerSystemAsyncHook(HookEvent.AFTER_SAVE, this::captureVersionIfEnabled);
+        hookManager.registerSystemHook(HookEvent.AFTER_SAVE, this::captureVersionIfEnabled);
     }
 
     private void injectSystemMetadata(Document doc, HookContext ctx) {
@@ -102,7 +102,8 @@ public class AuditTrailService {
                         Map.of("documentType", documentType));
             }
         } catch (Exception exception) {
-            log.warn("Failed to audit document {}: {}", doc.getName(), exception.getMessage());
+            throw new com.baobab.core.exception.BaobabPersistenceException(
+                    "Failed to audit document " + doc.getName(), exception);
         }
     }
 
@@ -116,9 +117,10 @@ public class AuditTrailService {
             Object oldValue = readFieldValue(oldDocument, field);
             Object newValue = readFieldValue(newDocument, field);
             if (!Objects.equals(oldValue, newValue)) {
-                changes.put(field.fieldname(), Map.of(
-                        BaobabConstants.VersionFields.DIFF_OLD, oldValue,
-                        BaobabConstants.VersionFields.DIFF_NEW, newValue));
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put(BaobabConstants.VersionFields.DIFF_OLD, oldValue);
+                values.put(BaobabConstants.VersionFields.DIFF_NEW, newValue);
+                changes.put(field.fieldname(), values);
             }
         }
 

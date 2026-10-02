@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from baobab_cli.services.installed_apps_state import load_installed_apps_state
-from baobab_cli.services.git_runtime import GitSyncResult
 from baobab_cli.services.local_setup import run_local_setup
 from baobab_cli.services.workspace import Workspace
 
@@ -21,29 +20,31 @@ class LocalSetupServiceTest(unittest.TestCase):
             create_task_app_module(workspace)
 
             with (
-                patch("baobab_cli.services.local_setup.sync_workspace_repo") as sync_workspace_repo_mock,
+                patch("baobab_cli.services.local_setup.check_prerequisites"),
                 patch("baobab_cli.services.local_setup.build_modules") as build_modules_mock,
                 patch("baobab_cli.services.local_setup.run_npm") as run_npm_mock,
             ):
-                sync_workspace_repo_mock.return_value = GitSyncResult(
-                    attempted=True,
-                    updated=False,
-                    skipped_reason=None,
-                )
+                (workspace.root / "baobab-client" / "package-lock.json").write_text("{}", encoding="utf-8")
                 result = run_local_setup(workspace)
 
             state = load_installed_apps_state(workspace)
             self.assertTrue(any(app.app_id == "task" and app.installed for app in state.apps))
-            self.assertIsNotNone(result.git_sync)
-            build_modules_mock.assert_called_once_with(workspace, ["baobab-server"], skip_tests=True)
+            build_modules_mock.assert_called_once_with(workspace, ["baobab-apps/baobab-task", "baobab-server"], skip_tests=False)
             self.assertEqual(
                 [
-                    (("install",), workspace.root / "baobab-client"),
-                    (("install", "vant-flow@baobab"), workspace.root / "baobab-client"),
+                    (("ci",), workspace.root / "baobab-client"),
+                    (("run", "build", "--", "--configuration", "development"), workspace.root / "baobab-client"),
                 ],
                 [(tuple(call.args[0]), call.kwargs["cwd"]) for call in run_npm_mock.call_args_list],
             )
-            sync_workspace_repo_mock.assert_called_once_with(workspace.root)
+
+    def test_missing_lockfile_fails_before_installing_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            workspace = build_workspace(Path(temp_dir))
+            with patch("baobab_cli.services.local_setup.check_prerequisites"):
+                with self.assertRaisesRegex(ValueError, "package-lock"):
+                    run_local_setup(workspace)
+            self.assertFalse(load_installed_apps_state(workspace).apps)
 
 
 def build_workspace(root: Path) -> Workspace:

@@ -96,6 +96,7 @@ class BaobabExtractedSchemaMapperTest {
                 false,
                 false,
                 null,
+                false,
                 List.of());
 
         BResourceDefinition definition = new BaobabExtractedSchemaMapper().map(contract);

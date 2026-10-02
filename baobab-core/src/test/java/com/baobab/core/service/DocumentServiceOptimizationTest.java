@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -201,6 +202,7 @@ class DocumentServiceOptimizationTest {
                 true,
                 "TASK-{#####}",
                 false,
+                false,
                 true,
                 "mongo-like",
                 List.of(new BFieldDefinition(
@@ -338,13 +340,16 @@ class DocumentServiceOptimizationTest {
 
         BaobabDocument saved = genericService.insert("Task", incoming);
 
-        assertThat(saved).isInstanceOf(Task.class);
-        Task task = (Task) saved;
-        assertThat(task.getTitle()).isEqualTo("Prepare collections report");
-        assertThat(task.getStatus()).isEqualTo("Open");
-        assertThat(task.getPriority()).isEqualTo("Medium");
-        assertThat(task.getAssignedTo()).isEqualTo("manager@example.com");
-        assertThat(task.getTenantId()).isEqualTo("tenant-a");
+        // Generic callers retain the generic representation after typed-service execution.
+        assertThat(saved).isInstanceOf(GenericDocument.class);
+        var persisted = org.mockito.ArgumentCaptor.forClass(BaobabDocument.class);
+        verify(baobabDB).save(eq(definition), persisted.capture());
+        assertThat(persisted.getValue()).isInstanceOf(Task.class);
+        assertThat(((Task) persisted.getValue()).getTitle()).isEqualTo("Prepare collections report");
+        assertThat(saved.getData()).containsEntry("subject", "Prepare collections report")
+                .containsEntry("status", "Open").containsEntry("priority", "Medium")
+                .containsEntry("assigned_to", "manager@example.com");
+        assertThat(saved.getTenantId()).isEqualTo("tenant-a");
     }
 
     private static class TaskService extends DocumentService<Task> {
@@ -376,6 +381,10 @@ class DocumentServiceOptimizationTest {
 
         public void setSubject(String subject) {
             this.title = subject;
+        }
+
+        public String getSubject() {
+            return this.title;
         }
 
         public String getStatus() {

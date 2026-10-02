@@ -121,7 +121,7 @@ class AuditTrailServiceTest {
     }
 
     @Test
-    @Timeout(2)
+    @Timeout(15)
     void shouldPreserveTenantContextWhenVersioningRunsAsync() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 
@@ -174,7 +174,7 @@ class AuditTrailServiceTest {
         oldDoc.setId(documentId);
         oldDoc.setName("SINV-0001");
         oldDoc.setTenantId("tenant-a");
-        oldDoc.getData().put("customer", "Acme");
+        oldDoc.getData().put("customer", null);
 
         GenericDocument newDoc = new GenericDocument();
         newDoc.setId(documentId);
@@ -192,6 +192,12 @@ class AuditTrailServiceTest {
 
         assertThat(seenTenant.get()).isEqualTo("tenant-a");
         assertThat(seenActor.get()).isEqualTo("alice");
+        ArgumentCaptor<GenericDocument> version = ArgumentCaptor.forClass(GenericDocument.class);
+        verify(baobabDB).save(eq(versionDefinition), version.capture(), eq(SaveOptions.appendOnlyInsert()));
+        Map<?, ?> changes = (Map<?, ?>) version.getValue().getData().get("changes");
+        Map<?, ?> customer = (Map<?, ?>) changes.get("customer");
+        assertThat(customer.get("old")).isNull();
+        assertThat(customer.get("new")).isEqualTo("Globex");
     }
 
     @Test

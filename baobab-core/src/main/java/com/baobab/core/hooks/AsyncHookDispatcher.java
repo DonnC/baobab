@@ -5,6 +5,7 @@ import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.CommittedEffects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -36,11 +37,12 @@ public class AsyncHookDispatcher {
         }
 
         for (HookRegistration registration : registrations) {
-            executor.execute(() -> runRegistration(registration, document, context));
+            CommittedEffects.run(() -> executor.execute(() -> runRegistration(registration, document, context)));
         }
     }
 
     private void runRegistration(HookRegistration registration, BaobabDocument document, HookContext context) {
+        TenantExecution previous = TenantContext.current().orElse(null);
         TenantExecution execution = new TenantExecution(
                 context.tenantId(),
                 context.userId(),
@@ -77,7 +79,11 @@ public class AsyncHookDispatcher {
                                 "event", registration.event().name(),
                                 "mode", registration.executionMode().name()));
             }
-            TenantContext.clear();
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.setCurrent(previous);
+            }
         }
     }
 }

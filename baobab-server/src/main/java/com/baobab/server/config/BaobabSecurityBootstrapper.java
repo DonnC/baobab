@@ -27,6 +27,8 @@ import java.util.Set;
 import java.util.UUID;
 
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        prefix = "baobab.security", name = "seed-demo-users", havingValue = "true")
 @Order(225)
 @Slf4j
 public class BaobabSecurityBootstrapper implements ApplicationRunner {
@@ -122,6 +124,9 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         GenericDocument user = new GenericDocument();
         user.setResourceType(BaobabConstants.Resources.USER);
         existing.ifPresent(current -> {
+            // An upsert must not erase fields omitted from the seed payload (notably hashes).
+            documentService.hydrateDocument(BaobabConstants.Resources.USER, user,
+                    documentService.toDocumentMap(BaobabConstants.Resources.USER, current));
             user.setId(current.getId());
             user.setName(current.getName());
         });

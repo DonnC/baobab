@@ -6,6 +6,7 @@ from baobab_cli.commands import doctor as doctor_commands
 from baobab_cli.commands import engine as engine_commands
 from baobab_cli.commands import future as future_commands
 from baobab_cli.commands import setup as setup_commands
+from baobab_cli.commands import local as local_commands
 
 app = typer.Typer(help="Operate a Baobab workspace and local engine.")
 
@@ -15,3 +16,4 @@ app.add_typer(engine_commands.app, name="engine")
 app.add_typer(doctor_commands.app, name="doctor")
 app.add_typer(future_commands.app, name="future")
 app.add_typer(setup_commands.app, name="setup")
+local_commands.register(app)

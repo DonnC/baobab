@@ -77,6 +77,19 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
+    void typedReadsUseInjectedMetadataWithoutAGlobalSpringContext() {
+        seedSalesInvoice("tenant-alpha", "SINV-TYPED-001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+        var isolatedDatabase = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(), resourceRegistry);
+        assertThat(isolatedDatabase.getList(SalesInvoice.class, List.of(), 20, 0)).hasSize(1);
+        assertThat(isolatedDatabase.get(SalesInvoice.class, "SINV-TYPED-001").getName()).isEqualTo("SINV-TYPED-001");
+    }
+
+    public static class SalesInvoice extends BaobabDocument {
+        public SalesInvoice() {}
+    }
+
+    @Test
     void shouldPersistAndHydrateHybridSalesInvoiceDocument() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
         GenericDocument resource = new GenericDocument();

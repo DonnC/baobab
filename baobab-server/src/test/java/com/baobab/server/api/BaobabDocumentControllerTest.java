@@ -1,17 +1,24 @@
 package com.baobab.server.api;
 
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.hasKey;
@@ -28,6 +35,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class BaobabDocumentControllerTest {
 
+    // Filesystem generation is covered separately with disposable workspaces.
+    @MockBean
+    private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+
+    @SpyBean
+    private BaobabGeneratorService generatorService;
+
     private static final String TENANT = "tenant-alpha";
     private static final String ACTOR = "developer@baobab.local";
 
@@ -38,7 +52,8 @@ class BaobabDocumentControllerTest {
     private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
+        doNothing().when(generatorService).generate(any(), anyString(), anyString());
         jdbcTemplate.execute("DELETE FROM tabFile");
         jdbcTemplate.execute("DELETE FROM tabTimesheet");
         jdbcTemplate.execute("DELETE FROM tabSubTaskItem");

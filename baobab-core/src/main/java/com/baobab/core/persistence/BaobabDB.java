@@ -168,7 +168,7 @@ public class BaobabDB {
     public <T extends BaobabDocument> T get(Class<T> type, String id, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
-        BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
+        BResourceDefinition definition = metadata().getRequired(resourceName);
 
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
                 .append(definition.tableName())
@@ -192,7 +192,7 @@ public class BaobabDB {
     public <T extends BaobabDocument> T getById(Class<T> type, UUID id, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
-        BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
+        BResourceDefinition definition = metadata().getRequired(resourceName);
 
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
                 .append(definition.tableName())
@@ -215,7 +215,7 @@ public class BaobabDB {
     public <T extends BaobabDocument> List<T> getList(Class<T> type, Map<String, Object> filters, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
-        BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
+        BResourceDefinition definition = metadata().getRequired(resourceName);
 
         List<FilterCriterion> queryFilters = new ArrayList<>();
         if (filters != null) {
@@ -242,7 +242,7 @@ public class BaobabDB {
             int offset, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
-        BResourceDefinition definition = com.baobab.core.Baobab.meta().getRequired(resourceName);
+        BResourceDefinition definition = metadata().getRequired(resourceName);
         ListQueryPlan plan = planList(definition, filters, limit, offset, currentTenantId(definition));
         long startedAt = System.nanoTime();
         BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);

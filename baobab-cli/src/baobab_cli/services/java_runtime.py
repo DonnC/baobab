@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 from shutil import which
 
@@ -11,11 +12,14 @@ MINIMUM_JAVA_MAJOR = 17
 
 def resolve_java() -> str:
     candidates: list[Path] = []
+    # Optional workspace-local JDK; never modifies system-wide JAVA_HOME.
+    workspace_root = Path(__file__).resolve().parents[4]
+    candidates.extend(sorted((workspace_root / ".tools" / "jdk").glob(f"*/bin/{java_executable_name()}"), reverse=True))
 
     for env_name in ("JAVA_HOME", "JDK_HOME"):
         env_value = os.getenv(env_name)
         if env_value:
-            candidates.append(Path(env_value) / "bin" / java_executable_name())
+            candidates.append(Path(env_value.strip().strip('"')) / "bin" / java_executable_name())
 
     if os.name == "nt":
         candidates.extend(
@@ -82,3 +86,12 @@ def java_major_version(java_executable: str) -> int | None:
 
 def java_executable_name() -> str:
     return "java.exe" if os.name == "nt" else "java"
+
+
+def workspace_java_args(workspace_root: Path) -> list[str]:
+    """Keep Windows selector sockets in a normal, workspace-local directory."""
+    if sys.platform != "win32":
+        return []
+    ipc_dir = workspace_root.resolve() / ".baobab" / "ipc"
+    ipc_dir.mkdir(parents=True, exist_ok=True)
+    return [f"-Djdk.net.unixdomain.tmpdir={ipc_dir.as_posix()}"]

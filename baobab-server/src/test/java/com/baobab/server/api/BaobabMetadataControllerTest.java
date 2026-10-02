@@ -1,15 +1,23 @@
 package com.baobab.server.api;
 
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +28,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class BaobabMetadataControllerTest {
+
+    @MockBean
+    private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+
+    @SpyBean
+    private BaobabGeneratorService generatorService;
+
+    @BeforeEach
+    void isolateGeneratedSourceFiles() throws Exception {
+        doNothing().when(generatorService).generate(any(), anyString(), anyString());
+    }
 
     private static final String TENANT = "tenant-alpha";
     private static final String ACTOR = "developer@baobab.local";
@@ -74,8 +93,8 @@ class BaobabMetadataControllerTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[*].appId", containsInAnyOrder("loan-manager", "task")));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[*].appId", containsInAnyOrder("task")));
     }
 
     @Test

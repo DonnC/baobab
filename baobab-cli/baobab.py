@@ -8,7 +8,7 @@ MINIMUM_PYTHON = (3, 11)
 
 
 def local_venv_python() -> Path:
-    return Path(__file__).resolve().parent / ".venv" / "Scripts" / "python.exe"
+    return Path(__file__).resolve().parent / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def ensure_local_venv_python() -> None:

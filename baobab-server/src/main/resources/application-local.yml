@@ -1,0 +1,21 @@
+# Trusted local development ONLY. Do not expose these ports through a proxy/tunnel.
+server:
+  address: 127.0.0.1
+
+spring:
+  h2:
+    console:
+      enabled: true
+
+baobab:
+  security:
+    development-actor-auth-enabled: true
+    seed-demo-users: true
+  runtime:
+    mode: builder
+    allow-core-document-authoring: true
+  datasource:
+    url: "jdbc:h2:file:./.baobab/local-db/baobab;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver

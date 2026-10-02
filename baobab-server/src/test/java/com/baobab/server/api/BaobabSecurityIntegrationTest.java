@@ -25,7 +25,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = BaobabServerApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 class BaobabSecurityIntegrationTest {
+    @Autowired private com.baobab.core.module.BaobabAppRegistry appRegistry;
+    @Autowired private com.baobab.core.metadata.BResourceRegistry resources;
+    @Autowired private com.baobab.server.config.BaobabSecurityBootstrapper bootstrap;
+
+    // The second module is a self-contained permission fixture, not an installed third-party app.
+    @org.junit.jupiter.api.BeforeEach
+    void preparePermissionFixture() {
+        appRegistry.register(new com.baobab.core.module.BaobabAppManifest(
+                "loan-manager", "loan-manager", "Loan Manager fixture", "com.baobab.test", "loan-manager",
+                "0.1.0", "1", List.of(), true, true, "Tests", "Permission isolation fixture"));
+        resources.register(new com.baobab.core.metadata.BResourceDefinition(
+                "Loan", "Loan", "loan-manager", "tabLoan", true, "UUID", List.of()));
+        bootstrap.run(null);
+    }
 
     private static final String TENANT = "tenant-alpha";
     private static final String ACTOR = "developer@baobab.local";
@@ -111,7 +126,7 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loaded_apps", contains("task")))
-                .andExpect(jsonPath("$.loaded_documents", contains("Task")))
+                .andExpect(jsonPath("$.loaded_documents", contains("SubTaskItem", "Task")))
                 .andExpect(jsonPath("$.security.current_user.email").value(userEmail))
                 .andExpect(jsonPath("$.security.modules.task.access").value(true))
                 .andExpect(jsonPath("$.security.modules.task.design").value(false))
@@ -248,11 +263,28 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loaded_apps", contains("loan-manager", "task")))
-                .andExpect(jsonPath("$.loaded_documents", contains("Loan", "Task")))
+                .andExpect(jsonPath("$.loaded_documents", contains("Loan", "SubTaskItem", "Task")))
                 .andExpect(jsonPath("$.security.modules.task.access").value(true))
                 .andExpect(jsonPath("$.security.modules['loan-manager'].access").value(true))
                 .andExpect(jsonPath("$.security.documents.Task.read").value(true))
                 .andExpect(jsonPath("$.security.documents.Loan.read").value(true));
+    }
+
+    @Test
+    void shouldKeepDemoMachineClientsValidWhenBootstrapRepeats() throws Exception {
+        String token = Base64.getEncoder().encodeToString(
+                "developer-client:developer-secret".getBytes(StandardCharsets.UTF_8));
+        // Bootstrap must preserve credentials, including across repeated startup.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            bootstrap.run(null);
+            for (String tenant : List.of("default", "tenant-alpha")) {
+                mockMvc.perform(get("/api/system/status")
+                                .header("X-Baobab-Tenant", tenant)
+                                .header("Authorization", "Basic " + token))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.security.current_user.email").value(ACTOR));
+            }
+        }
     }
 
     @Test

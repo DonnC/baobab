@@ -27,6 +27,8 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.CommittedEffects;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -145,10 +147,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
-        cacheDocument(definition, documentType, saved);
-
         afterSave(saved);
         fireHook(documentType, HookEvent.AFTER_SAVE, saved, lifecycleContext);
+        cacheDocument(definition, documentType, saved);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_SAVE, startedAt, documentType);
         return saved;
     }
@@ -421,6 +422,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private Optional<T> getCachedDocument(BResourceDefinition definition, String documentType, String key) {
+        // A write transaction must read its own database changes, never a shared snapshot.
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            return Optional.empty();
+        }
         if (documentCacheManager == null || objectMapper == null || key == null || key.isBlank()) {
             return Optional.empty();
         }
@@ -444,10 +450,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
         try {
             String snapshot = objectMapper.writeValueAsString(toDocumentMap(documentType, document));
-            region.put(documentCacheKey(documentType, document.getName()), snapshot, Duration.ofMinutes(5));
-            if (document.getId() != null && !document.getId().toString().equals(document.getName())) {
-                region.put(documentCacheKey(documentType, document.getId().toString()), snapshot, Duration.ofMinutes(5));
-            }
+            String name = document.getName();
+            String id = document.getId() == null ? null : document.getId().toString();
+            CommittedEffects.run(() -> {
+                region.put(documentCacheKey(documentType, name), snapshot, Duration.ofMinutes(5));
+                if (id != null && !id.equals(name)) {
+                    region.put(documentCacheKey(documentType, id), snapshot, Duration.ofMinutes(5));
+                }
+            });
         } catch (JsonProcessingException exception) {
             log.debug("Failed to cache document snapshot for {}: {}", document.getName(), exception.getMessage());
         }
@@ -460,10 +470,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
         BaobabCacheRegion region = documentCacheManager.region(
                 BaobabConstants.CacheRegions.DOCUMENTS,
                 definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
-        region.evict(documentCacheKey(documentType, document.getName()));
-        if (document.getId() != null && !document.getId().toString().equals(document.getName())) {
-            region.evict(documentCacheKey(documentType, document.getId().toString()));
-        }
+        String name = document.getName();
+        String id = document.getId() == null ? null : document.getId().toString();
+        CommittedEffects.run(() -> {
+            region.evict(documentCacheKey(documentType, name));
+            if (id != null && !id.equals(name)) {
+                region.evict(documentCacheKey(documentType, id));
+            }
+        });
     }
 
     @SuppressWarnings("unchecked")

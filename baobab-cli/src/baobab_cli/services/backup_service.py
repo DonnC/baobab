@@ -56,6 +56,7 @@ def backup_snapshot(
             command = [
                 pg_dump,
                 f"--dbname={normalized_connection_url(db_config)}",
+                f"--username={db_config.username}",
                 "--format=plain",
                 "--no-owner",
                 "--no-privileges",
@@ -245,6 +246,9 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
             command = [
                 psql,
                 normalized_connection_url(db_config),
+                f"--username={db_config.username}",
+                "--set=ON_ERROR_STOP=1",
+                "--single-transaction",
                 "--file",
                 str(sql_files[0]),
             ]

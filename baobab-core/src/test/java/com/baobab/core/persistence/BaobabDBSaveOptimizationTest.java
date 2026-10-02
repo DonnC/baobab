@@ -93,7 +93,7 @@ class BaobabDBSaveOptimizationTest {
         document.setCreatedBy("developer@baobab.local");
         document.setModifiedBy("developer@baobab.local");
         document.setDocstatus(0);
-        document.setVersion(1);
+        document.setVersion(1L);
         document.getData().put("title", "Async log failed");
         document.getData().put("error_code", null);
         document.getData().put("request_path", null);

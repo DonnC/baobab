@@ -16,7 +16,13 @@ The CLI is intentionally Python-first:
 
 ## Current Commands
 
+Recommended repository entry point: `python baobab.py` (or `python3 baobab.py`) from the repository root. It bootstraps the workspace-local CLI and defaults to `up`. Use `python baobab.py --help` to discover all command families.
+
 ```bash
+baobab up
+baobab up --no-setup
+baobab down
+baobab status
 baobab doctor
 baobab setup local
 baobab app list
@@ -109,14 +115,17 @@ Bootstraps the current workspace for local development using the same convention
 
 The setup flow currently:
 
-- pulls the latest workspace changes when the worktree is clean
-- skips `git pull` when the workspace has uncommitted changes
+- checks JDK 17+, supported Node LTS/npm and the Maven wrapper without changing Git versions
 - ensures the reference `baobab-task` app is registered in `.baobab/installed-apps.json`
-- builds the Spring Boot server with tests skipped
-- installs the latest published `vant-flow@baobab`
-- installs `baobab-client` dependencies
+- builds the Spring Boot server with tests enabled (explicit `--skip-tests` escape hatch)
+- installs exact client dependencies with `npm ci`, including the lockfile's Vant Flow version
+- verifies the development desk build
 
 This command prepares the workspace. It does not start the backend or Angular dev server.
+
+`up` prepares and launches both services in explicit, loopback-only local development mode, with readiness checks. `--no-setup` resumes existing artifacts. A repeated `up` reuses two tracked healthy services. Partial stacks require `up --no-setup` or `down` before rebuilding. Occupied untracked ports and mismatched process identities are errors, not an invitation to kill another service.
+
+`status` reports process and readiness separately. `down` stops tracked processes and retains workspace data. Logs are under `.baobab/logs`. Windows launches background processes without visible helper windows. Default server settings do not trust development actor headers; only the explicit local/test profiles do. Do not expose local mode over the network.
 
 ### `baobab app create`
 

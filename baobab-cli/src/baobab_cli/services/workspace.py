@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import os
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,7 @@ class Workspace:
 
 
 def resolve_workspace() -> Workspace:
+    # Editable/source installation remains the supported workspace distribution.
     root = Path(__file__).resolve().parents[4]
     apps_dir = root / "baobab-apps"
     core_dir = root / "baobab-core"
@@ -49,10 +51,7 @@ def resolve_workspace() -> Workspace:
 
 
 def resolve_maven_wrapper(root: Path) -> Path:
-    candidates = [
-        root / "mvnw.cmd",
-        root / "mvnw",
-    ]
+    candidates = [root / ("mvnw.cmd" if os.name == "nt" else "mvnw")]
     for candidate in candidates:
         if candidate.exists():
             return candidate
