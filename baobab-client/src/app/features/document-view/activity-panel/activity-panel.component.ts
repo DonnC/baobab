@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
@@ -6,10 +5,10 @@ import { finalize, forkJoin } from 'rxjs';
 import { RequestContextService } from '../../../core/auth/request-context.service';
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
+import { Datetime } from '../../../shared/ui/datetime/datetime';
 import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
 import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../../utils/constants/document-fields.const';
-import { SYSTEM_DATE_TIME_FORMAT } from '../../../utils/constants/ui-shell.const';
 import {
   buildCodeDiff,
   CodeDiffLine,
@@ -47,7 +46,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IconComponent],
+  imports: [FormsModule, IconComponent, Datetime],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
@@ -84,7 +83,7 @@ interface VersionRecord {
                     <div class="min-w-0 flex-1">
                       <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
                         <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
-                        <span class="text-[10px] text-muted-foreground">&middot; {{ item.timestamp }}</span>
+                        <span class="text-[10px] text-muted-foreground">&middot; <app-datetime [value]="item.timestamp" /></span>
                       </div>
                       @if (item.detail) {
                       <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
@@ -147,7 +146,7 @@ interface VersionRecord {
                   <div class="flex-1">
                     <div class="mb-1 flex items-baseline gap-2">
                       <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
-                      <span class="text-[10px] text-muted-foreground">{{ comment.createdAt }}</span>
+                      <span class="text-[10px] text-muted-foreground"><app-datetime [value]="comment.createdAt" /></span>
                     </div>
                     <p class="text-xs leading-relaxed text-foreground">{{ comment.content }}</p>
                     @if (comment.attachments.length > 0) {
@@ -332,7 +331,7 @@ export class ActivityPanelComponent {
               id: commentId,
               content,
               createdBy: this.context.actor(),
-              createdAt: 'Just now',
+              createdAt: String(saved['created_at'] ?? new Date().toISOString()),
               attachments: pendingAttachments
             },
             ...current
@@ -391,7 +390,7 @@ export class ActivityPanelComponent {
                   id: String(record['id'] ?? record['name']),
                   content: String(record['content'] ?? ''),
                   createdBy: String(record['comment_by'] ?? 'Unknown'),
-                  createdAt: this.toDisplayDate(record['created_at']),
+                  createdAt: String(record['created_at'] ?? ''),
                   attachments: attachmentGroups[index].map(file => ({
                     id: String(file['name'] ?? ''),
                     label: String(file['original_file_name'] ?? file['file_name'] ?? file['name'] ?? 'Attachment'),
@@ -406,7 +405,7 @@ export class ActivityPanelComponent {
                   id: String(record['id'] ?? record['name']),
                   content: String(record['content'] ?? ''),
                   createdBy: String(record['comment_by'] ?? 'Unknown'),
-                  createdAt: this.toDisplayDate(record['created_at']),
+                  createdAt: String(record['created_at'] ?? ''),
                   attachments: []
                 }))
               );
@@ -434,7 +433,7 @@ export class ActivityPanelComponent {
               .map(record => ({
               id: String(record['id'] ?? record['name']),
               changedBy: String(record['changed_by'] ?? 'Unknown'),
-              createdAt: this.toDisplayDate(record['created_at']),
+              createdAt: String(record['created_at'] ?? ''),
               changes: this.normalizeChanges(String(record['ref_doctype'] ?? doctype), record['changes'])
             }))
           );
@@ -497,14 +496,6 @@ export class ActivityPanelComponent {
     }
 
     return buildFileContentPath(String(file['name'] ?? ''));
-  }
-
-  private toDisplayDate(value: unknown): string {
-    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
-      return String(value ?? '');
-    }
-
-    return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
   }
 
   private uploadPendingFiles(commentId: string, target: string, doctype: string): void {

@@ -161,7 +161,7 @@
           </div>
 
           <div class="flex items-center gap-4">
-            <span class="hidden text-[11px] text-muted-foreground md:inline">{{ fileModified(file) }}</span>
+            <span class="hidden text-[11px] text-muted-foreground md:inline"><app-datetime [value]="fileModified(file)" /></span>
             <span class="flex h-6 w-6 items-center justify-center rounded-full"
               [class.bg-amber-50]="isPrivateFile(file)" [class.text-amber-700]="isPrivateFile(file)"
               [class.bg-muted]="!isPrivateFile(file)" [class.text-muted-foreground]="!isPrivateFile(file)"

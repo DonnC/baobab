@@ -5,6 +5,7 @@ import { combineLatest, map, switchMap } from 'rxjs';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { Datetime } from '../../shared/ui/datetime/datetime';
 import { IconName } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { ListViewColumn } from '../../utils/helpers/list-view.helper';
@@ -19,7 +20,7 @@ import { ListViewFacade } from './list-view.facade';
 type SortDirection = 'asc' | 'desc';
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent],
+  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {

@@ -7,6 +7,7 @@ import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { Datetime } from '../../shared/ui/datetime/datetime';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 interface FolderNode {
@@ -36,7 +37,7 @@ type FileViewMode = 'list' | 'grid';
 
 @Component({
   selector: 'app-file-browser',
-  imports: [RouterLink, IconComponent],
+  imports: [RouterLink, IconComponent, Datetime],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './file-browser.component.html'
 })
@@ -250,23 +251,7 @@ export class FileBrowserComponent {
   }
 
   protected fileModified(row: BaobabDocument): string {
-    const value = row['modified_at'] ?? row['created_at'] ?? row['creation'];
-    if (typeof value !== 'string' || !value.trim()) {
-      return '--';
-    }
-
-    const parsed = Date.parse(value);
-    if (Number.isNaN(parsed)) {
-      return value;
-    }
-
-    return new Intl.DateTimeFormat('en-GB', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(new Date(parsed)).replace(',', '');
+    return String(row['modified_at'] ?? row['created_at'] ?? row['creation'] ?? '');
   }
 
   protected fileIcon(row: BaobabDocument): string {

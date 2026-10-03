@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -74,7 +73,7 @@ import {
   formatVersionChangeValue,
   normalizeVersionChangesPayload
 } from '../../utils/helpers/version-changes.helper';
-import { SYSTEM_DATE_TIME_FORMAT } from '../../utils/constants/ui-shell.const';
+import { Datetime } from '../../shared/ui/datetime/datetime';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 
@@ -90,6 +89,7 @@ import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/c
     ClientScriptStudioComponent,
     WebPageStudioComponent,
     ActivityPanelComponent,
+    Datetime,
     EmptyStateComponent,
     LucideAngularModule
   ],
@@ -591,11 +591,7 @@ export class DocumentViewComponent {
   protected versionTimestamp(): string {
     const record = this.vm()?.record;
     const value = record?.['created_at'] ?? record?.['createdAt'] ?? record?.['created_on'] ?? record?.['creation'] ?? record?.['modified_at'] ?? record?.['updated_at'];
-    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
-      return value === null || value === undefined || value === '' ? 'Not set' : String(value);
-    }
-
-    return formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB');
+    return String(value ?? '');
   }
 
   protected versionDocumentLink(): string[] | null {

@@ -25,7 +25,7 @@
         </span>
         <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">{{ item.title }}</p>
         <p class="mt-2 text-sm leading-6 text-slate-600">{{ item.detail }}</p>
-        <p class="mt-2 text-sm text-slate-400">{{ item.timestamp }}</p>
+        <p class="mt-2 text-sm text-slate-400"><app-datetime [value]="item.timestamp" /></p>
       </article>
     }
   </div>

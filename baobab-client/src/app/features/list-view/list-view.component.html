@@ -161,6 +161,8 @@
             } @else if (isStatusColumn(column.key)) {
             <app-status-badge [label]="readValue(row, column.key)" [tone]="badgeTone(readValue(row, column.key))">
             </app-status-badge>
+            } @else if (column.fieldtype?.toLowerCase() === 'datetime' || column.key === 'created_at' || column.key === 'modified_at') {
+            <app-datetime [value]="row[column.key]" />
             } @else if (isBooleanColumn(column.fieldtype)) {
             <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600"
               [checked]="booleanValue(row, column.key)" disabled>
@@ -178,7 +180,7 @@
           </td>
           }
           <td class="whitespace-nowrap px-3 py-2.5 text-right text-xs text-muted-foreground opacity-70">
-            {{ readValue(row, 'modified_at') }}
+            <app-datetime [value]="row['modified_at']" />
           </td>
         </tr>
         } @empty {

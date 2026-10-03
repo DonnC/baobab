@@ -149,7 +149,7 @@
                 {{ versionMetaValue('ref_doctype') }} / {{ versionMetaValue('ref_id') }}
               </h2>
               <p class="mt-1 text-xs text-muted-foreground">
-                Changed by {{ versionAuthor() }} · {{ versionTimestamp() }}
+                Changed by {{ versionAuthor() }} · <app-datetime [value]="versionTimestamp()" />
               </p>
             </div>
             <div class="flex items-center gap-2">
