@@ -127,8 +127,9 @@ public class BaobabDB {
         columns.add("additional_data");
         parameters.add(writeJson(jsonbPayload));
 
-        String sql = "INSERT INTO " + definition.tableName() +
-                " (" + String.join(", ", columns) + ") VALUES (" + placeholders(columns.size()) + ")";
+        String sql = "INSERT INTO " + sqlDialect.tableName(definition.tableName()) +
+                " (" + String.join(", ", columns) + ") VALUES (" + placeholders(columns.size() - 1) + ", " + sqlDialect.jsonParameter() + ")";
+        parameters.replaceAll(sqlDialect::jdbcValue);
         return new PreparedInsertStatement(sql, Collections.unmodifiableList(new ArrayList<>(parameters)));
     }
 
@@ -171,7 +172,7 @@ public class BaobabDB {
         BResourceDefinition definition = metadata().getRequired(resourceName);
 
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(id));
         appendTenantPredicate(definition, sql, parameters);
@@ -195,7 +196,7 @@ public class BaobabDB {
         BResourceDefinition definition = metadata().getRequired(resourceName);
 
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE id = ?");
         List<Object> parameters = new ArrayList<>(List.of(id));
         appendTenantPredicate(definition, sql, parameters);
@@ -268,7 +269,7 @@ public class BaobabDB {
                 if (childResourceType == null)
                     continue;
                 BResourceDefinition childDef = metadata().getRequired(childResourceType);
-                String childSql = "SELECT * FROM " + childDef.tableName()
+                String childSql = "SELECT * FROM " + sqlDialect.tableName(childDef.tableName())
                         + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
                 try {
@@ -360,7 +361,7 @@ public class BaobabDB {
     public Optional<BaobabDocument> getDocument(BResourceDefinition definition, String name) {
         requireJdbcTemplate();
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(name));
         appendTenantPredicate(definition, sql, parameters);
@@ -375,7 +376,7 @@ public class BaobabDB {
     public Optional<BaobabDocument> getDocumentById(BResourceDefinition definition, UUID id) {
         requireJdbcTemplate();
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE id = ?");
         List<Object> parameters = new ArrayList<>(List.of(id));
         appendTenantPredicate(definition, sql, parameters);
@@ -394,7 +395,7 @@ public class BaobabDB {
         Objects.requireNonNull(mode, "mode must not be null");
 
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(name));
         appendRawModePredicate(definition, sql, parameters, mode);
@@ -445,7 +446,7 @@ public class BaobabDB {
         } else {
             sql.append(field.fieldname());
         }
-        sql.append(" FROM ").append(definition.tableName()).append(" WHERE name = ?");
+        sql.append(" FROM ").append(sqlDialect.tableName(definition.tableName())).append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(name));
         appendTenantPredicate(definition, sql, parameters);
         Object value = jdbcTemplate.queryForObject(sql.toString(), Object.class, parameters.toArray());
@@ -470,7 +471,7 @@ public class BaobabDB {
     public long count(BResourceDefinition definition, List<FilterCriterion> filters) {
         requireJdbcTemplate();
         QueryParts queryParts = buildFilterQuery(definition, filters, currentTenantId(definition));
-        String sql = "SELECT COUNT(*) FROM " + definition.tableName() + queryParts.whereClause();
+        String sql = "SELECT COUNT(*) FROM " + sqlDialect.tableName(definition.tableName()) + queryParts.whereClause();
         Long result = jdbcTemplate.queryForObject(sql, Long.class, queryParts.parameters().toArray());
         return result == null ? 0 : result;
     }
@@ -478,7 +479,7 @@ public class BaobabDB {
     public void delete(BResourceDefinition definition, String name) {
         requireJdbcTemplate();
         StringBuilder sql = new StringBuilder("DELETE FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(name));
         appendTenantPredicate(definition, sql, parameters);
@@ -532,12 +533,12 @@ public class BaobabDB {
                 jsonbPayload.remove(field.fieldname());
             }
         }
-        assignments.add("additional_data = ?");
+        assignments.add("additional_data = " + sqlDialect.jsonParameter());
         parameters.add(writeJson(jsonbPayload));
         parameters.add(resource.getId());
 
         StringBuilder sql = new StringBuilder("UPDATE ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" SET ")
                 .append(String.join(", ", assignments))
                 .append(" WHERE id = ?");
@@ -546,7 +547,7 @@ public class BaobabDB {
             sql.append(" AND tenant_id = ?");
             parameters.add(TenantContext.requireTenantId());
         }
-        return jdbcTemplate.update(sql.toString(), parameters.toArray());
+        return jdbcTemplate.update(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toArray());
     }
 
     @SuppressWarnings("unchecked")
@@ -569,7 +570,7 @@ public class BaobabDB {
                     incomingChildren = (List<BaobabDocument>) resource.getAdditionalData().get(field.fieldname());
                 }
                 if (incomingChildren != null) {
-                    String idSql = "SELECT id FROM " + childDef.tableName()
+                    String idSql = "SELECT id FROM " + sqlDialect.tableName(childDef.tableName())
                             + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ?";
                     List<UUID> existingIds = jdbcTemplate.query(
                             idSql,
@@ -632,7 +633,7 @@ public class BaobabDB {
 
     private int executeBatchDelete(BResourceDefinition def, List<UUID> ids) {
         String placeholders = String.join(", ", java.util.Collections.nCopies(ids.size(), "?"));
-        jdbcTemplate.update("DELETE FROM " + def.tableName() + " WHERE id IN (" + placeholders + ")",
+        jdbcTemplate.update("DELETE FROM " + sqlDialect.tableName(def.tableName()) + " WHERE id IN (" + placeholders + ")",
                 ids.toArray());
         return 1;
     }
@@ -703,14 +704,14 @@ public class BaobabDB {
                 assignments.add(field.fieldname() + " = ?");
             }
         }
-        assignments.add("additional_data = ?");
-        String sql = "UPDATE " + def.tableName() + " SET " + String.join(", ", assignments)
+        assignments.add("additional_data = " + sqlDialect.jsonParameter());
+        String sql = "UPDATE " + sqlDialect.tableName(def.tableName()) + " SET " + String.join(", ", assignments)
                 + " WHERE id = ?" + (def.tenantScoped() ? " AND tenant_id = ?" : "");
 
         jdbcTemplate.batchUpdate(sql, docs, docs.size(), (preparedStatement, doc) -> {
             int index = 1;
             preparedStatement.setObject(index++, doc.getOwner());
-            preparedStatement.setObject(index++, doc.getModifiedAt());
+            preparedStatement.setObject(index++, sqlDialect.jdbcValue(doc.getModifiedAt()));
             preparedStatement.setObject(index++, doc.getCreatedBy());
             preparedStatement.setObject(index++, doc.getModifiedBy());
             preparedStatement.setObject(index++, doc.getDocstatus());
@@ -722,7 +723,7 @@ public class BaobabDB {
             }
             for (BFieldDefinition field : def.fields()) {
                 if (isColumnBackedField(field)) {
-                    preparedStatement.setObject(index++, readFieldValue(doc, field));
+                    preparedStatement.setObject(index++, sqlDialect.jdbcValue(readFieldValue(doc, field)));
                     jsonbPayload.remove(field.fieldname());
                 }
             }

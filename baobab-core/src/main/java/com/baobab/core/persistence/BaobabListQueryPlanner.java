@@ -72,7 +72,7 @@ public class BaobabListQueryPlanner {
         }
 
         StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(definition.tableName())
+                .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE 1 = 1");
         List<Object> parameters = new ArrayList<>();
 
@@ -137,9 +137,9 @@ public class BaobabListQueryPlanner {
 
         if (relationField.fieldtype() == BFieldType.LINK) {
             sql.append(" AND EXISTS (SELECT 1 FROM ")
-                    .append(relatedDefinition.tableName())
+                    .append(sqlDialect.tableName(relatedDefinition.tableName()))
                     .append(" rel WHERE rel.id = ")
-                    .append(definition.tableName())
+                    .append(sqlDialect.tableName(definition.tableName()))
                     .append(".")
                     .append(relationField.fieldname());
             appendTenantScope(sql, parameters, relatedDefinition, tenantId, "rel");
@@ -150,9 +150,9 @@ public class BaobabListQueryPlanner {
 
         if (relationField.fieldtype() == BFieldType.TABLE) {
             sql.append(" AND EXISTS (SELECT 1 FROM ")
-                    .append(relatedDefinition.tableName())
+                    .append(sqlDialect.tableName(relatedDefinition.tableName()))
                     .append(" child WHERE child.parent_id = ")
-                    .append(definition.tableName())
+                    .append(sqlDialect.tableName(definition.tableName()))
                     .append(".id AND child.parentfield = ?");
             parameters.add(relationField.fieldname());
             if (relatedDefinition.tenantScoped()) {

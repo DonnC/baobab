@@ -25,6 +25,12 @@ export class RealtimeService {
   readonly connection$: Observable<'idle' | 'connecting' | 'connected'> = this.connectionSubject.asObservable();
 
   connect(): void {
+    // Native browser WebSockets cannot attach the REST Bearer header. Never downgrade a
+    // signed-in human session to the old trusted-actor socket until a STOMP auth boundary exists.
+    if (this.context.accessToken() || !this.context.actor()) {
+      this.disconnect();
+      return;
+    }
     const tenantId = this.context.tenantId();
     if (this.client?.active && this.connectedTenant === tenantId) {
       return;
@@ -64,6 +70,7 @@ export class RealtimeService {
     this.connectedTenant = null;
     this.client?.deactivate();
     this.client = null;
+    this.notificationsSubject.next([]);
     this.connectionSubject.next('idle');
   }
 

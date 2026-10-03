@@ -44,7 +44,7 @@
             <column name="name"/>
         </createIndex>
         <sql dbms="postgresql">
-            CREATE INDEX IF NOT EXISTS idx_${name?lower_case}_add_data ON ${tableName} USING GIN (additional_data);
+            CREATE INDEX IF NOT EXISTS idx_${name?lower_case}_add_data ON "${tableName}" USING GIN (additional_data);
         </sql>
     </changeSet>
     </#if>

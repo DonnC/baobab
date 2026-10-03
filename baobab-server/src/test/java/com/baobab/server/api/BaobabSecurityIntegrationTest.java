@@ -19,6 +19,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,6 +48,44 @@ class BaobabSecurityIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Test
+    void administratorAndSystemManagerRoleAreProtectedThroughGenericApi() throws Exception {
+        String adminPath = "/api/document/User/admin@baobab.local";
+        for (String payload : List.of("{\"enabled\":false}", "{\"status\":\"Locked\"}",
+                "{\"email\":\"renamed@example.org\"}", "{\"primary_role\":\"" + UUID.randomUUID() + "\"}")) {
+            mockMvc.perform(put(adminPath).header("X-Baobab-Tenant", TENANT)
+                    .header("X-Baobab-Actor", ACTOR).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(delete(adminPath).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/document/Role/System Manager").header("X-Baobab-Tenant", TENANT)
+                .header("X-Baobab-Actor", ACTOR)).andExpect(status().isBadRequest());
+        mockMvc.perform(get(adminPath).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true));
+    }
+
+    @Test
+    void exampleUserProfileChangesSurviveBootstrapReplay() throws Exception {
+        String path = "/api/document/User/" + ACTOR;
+        String response = mockMvc.perform(get(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String original = JsonPath.read(response, "$.display_name");
+        try {
+            mockMvc.perform(put(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"display_name\":\"Edited example account\"}"))
+                    .andExpect(status().isOk());
+            bootstrap.run(null);
+            mockMvc.perform(get(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.display_name").value("Edited example account"));
+        } finally {
+            mockMvc.perform(put(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                    .contentType(MediaType.APPLICATION_JSON).content(new com.fasterxml.jackson.databind.ObjectMapper()
+                            .writeValueAsString(java.util.Map.of("display_name", original))))
+                    .andExpect(status().isOk());
+        }
+    }
 
     @Test
     void shouldSeedDefaultAdminAndDeveloperUsers() throws Exception {

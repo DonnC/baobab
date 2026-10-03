@@ -5,6 +5,8 @@ import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.security.BaobabSecurityContextHolder;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabSecuritySnapshot;
+import com.baobab.core.security.BaobabAuthenticatedUser;
+import com.baobab.server.auth.BaobabSessionStore;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
@@ -59,6 +61,7 @@ public class BaobabSecurityConfiguration {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             FastApiAuthFilter fastApiAuthFilter,
+            com.baobab.server.auth.LoginRateLimiter loginRateLimiter,
             AuthenticationEntryPoint authenticationEntryPoint,
             AccessDeniedHandler accessDeniedHandler) throws Exception {
         http
@@ -71,7 +74,8 @@ public class BaobabSecurityConfiguration {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(fastApiAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(fastApiAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new com.baobab.server.auth.LoginRateLimitFilter(loginRateLimiter), FastApiAuthFilter.class);
 
         return http.build();
     }
@@ -104,8 +108,9 @@ public class BaobabSecurityConfiguration {
 
     @Bean
     public FastApiAuthFilter fastApiAuthFilter(BaobabSecurityService securityService,
+            BaobabSessionStore sessions,
             @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorAuthEnabled) {
-        return new FastApiAuthFilter(securityService, developmentActorAuthEnabled);
+        return new FastApiAuthFilter(securityService, developmentActorAuthEnabled, sessions);
     }
 
     @Bean
@@ -117,14 +122,20 @@ public class BaobabSecurityConfiguration {
         private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
         private final BaobabSecurityService securityService;
         private final boolean developmentActorAuthEnabled;
+        private final BaobabSessionStore sessions;
 
         public FastApiAuthFilter(BaobabSecurityService securityService) {
             this(securityService, false);
         }
 
         public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled) {
+            this(securityService, developmentActorAuthEnabled, null);
+        }
+
+        public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled, BaobabSessionStore sessions) {
             this.securityService = securityService;
             this.developmentActorAuthEnabled = developmentActorAuthEnabled;
+            this.sessions = sessions;
         }
 
         @Override
@@ -150,14 +161,35 @@ public class BaobabSecurityConfiguration {
                     ? requestedTenant
                     : BaobabConstants.DEFAULT_TENANT;
 
+            // Login is anonymous, never a trusted development actor. Tenant remains framework-managed.
+            if (request.getServletPath().equals("/api/auth/login")
+                    || request.getRequestURI().equals(request.getContextPath() + "/api/auth/login")) {
+                TenantContext.setCurrent(new TenantExecution(effectiveTenant, "anonymous", Set.of(), false));
+                try { filterChain.doFilter(request, response); }
+                finally { BaobabSecurityContextHolder.clear(); TenantContext.clear(); BaobabLocal.clear(); SecurityContextHolder.clearContext(); }
+                return;
+            }
+            BaobabAuthenticatedUser identity = null;
+            boolean bearer = authHeader != null && authHeader.startsWith("Bearer ");
+            if (bearer && sessions != null && clientIdHeader == null && clientSecretHeader == null) {
+                try { identity = sessions.resolve(authHeader.substring(7), effectiveTenant).orElse(null); }
+                catch (RuntimeException exception) {
+                    writeError(new ObjectMapper(), request, response, 503, "Service Unavailable", "Authentication is temporarily unavailable", "ERR-AUTH-003");
+                    return;
+                }
+            }
+            if (bearer && identity == null) {
+                writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                return;
+            }
             MachineClientCredentials machineClient = resolveMachineClientCredentials(authHeader, clientIdHeader, clientSecretHeader);
             boolean credentialsSupplied = authHeader != null || clientIdHeader != null || clientSecretHeader != null;
-            if (credentialsSupplied && machineClient == null) {
+            if (credentialsSupplied && machineClient == null && identity == null) {
                 writeError(new ObjectMapper(), request, response, 401, "Unauthorized",
                         "Credentials are incomplete, malformed or unsupported.", "ERR-AUTH-001");
                 return;
             }
-            if (machineClient == null && !developmentActorAuthEnabled) {
+            if (machineClient == null && identity == null && !developmentActorAuthEnabled) {
                 // Public endpoints remain anonymous; actor headers are never proof of identity.
                 TenantContext.setCurrent(new TenantExecution(effectiveTenant, "anonymous", Set.of(), false));
                 try {
@@ -172,7 +204,10 @@ public class BaobabSecurityConfiguration {
             }
             BaobabSecuritySnapshot snapshot;
             String effectiveActor;
-            if (machineClient != null) {
+            if (identity != null) {
+                snapshot = securityService.resolveAuthenticatedUserSnapshot(identity);
+                effectiveActor = identity.username();
+            } else if (machineClient != null) {
                 snapshot = securityService.resolveMachineClientSnapshot(
                                 effectiveTenant,
                                 machineClient.clientId(),
@@ -217,8 +252,8 @@ public class BaobabSecurityConfiguration {
             BaobabSecurityContextHolder.set(snapshot);
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
-                            effectiveActor,
-                            machineClient == null ? authHeader : machineClient.clientId(),
+                            identity == null ? effectiveActor : identity,
+                            null,
                             roles.stream().map(SimpleGrantedAuthority::new).toList()));
 
             try {

@@ -1,0 +1,80 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { Router } from '@angular/router';
+import { BrowserAuth } from './browser-auth';
+import { RequestContextService } from './request-context.service';
+import { authInterceptor } from '../interceptors/auth.interceptor';
+import { tenantInterceptor } from '../interceptors/tenant.interceptor';
+import { STORAGE_CONTEXT_KEY } from '../../utils/constants/local-storage.const';
+
+describe('Browser authentication', () => {
+  let auth: BrowserAuth;
+  let http: HttpTestingController;
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({ providers: [
+      provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor])), provideHttpClientTesting(),
+      { provide: Router, useValue: { navigateByUrl: jasmine.createSpy().and.resolveTo(true) } }
+    ] });
+    auth = TestBed.inject(BrowserAuth);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => { http.verify(); localStorage.clear(); });
+  it('authenticates against the selected tenant and keeps tokens out of storage', async () => {
+    const pending = auth.login('alice', ' password ', 'tenant-a');
+    const request = http.expectOne('/api/auth/login');
+    expect(request.request.body.password).toBe(' password ');
+    expect(request.request.headers.get('X-Baobab-Tenant')).toBe('tenant-a');
+    expect(request.request.headers.has('X-Baobab-Actor')).toBeFalse();
+    request.flush({ accessToken: 'opaque-token', expiresAt: new Date(Date.now() + 60000).toISOString(),
+      user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: { department: 'Ops' } } });
+    await pending;
+    expect(auth.hasSession()).toBeTrue();
+    expect(TestBed.inject(RequestContextService).accessToken()).toBe('opaque-token');
+    expect(localStorage.getItem(STORAGE_CONTEXT_KEY)).not.toContain('opaque-token');
+  });
+  it('does not grant a session or change tenant on failed login', async () => {
+    const pending = auth.login('alice', 'wrong', 'tenant-a');
+    http.expectOne('/api/auth/login').flush({ message: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
+    await expectAsync(pending).toBeRejected();
+    expect(auth.hasSession()).toBeFalse();
+    expect(TestBed.inject(RequestContextService).tenantId()).toBe('default');
+  });
+  it('revokes the server token on logout and clears local authentication', async () => {
+    const pending = auth.login('alice', 'password', 'default');
+    http.expectOne('/api/auth/login').flush({ accessToken: 'opaque-token', expiresAt: new Date(Date.now() + 60000).toISOString(),
+      user: { id: 'id', username: 'alice', tenantId: 'default', roles: [], metadata: {} } });
+    await pending;
+    const logout = auth.logout();
+    const request = http.expectOne('/api/auth/logout');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer opaque-token');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await logout;
+    expect(auth.hasSession()).toBeFalse();
+    expect(TestBed.inject(RequestContextService).accessToken()).toBeNull();
+  });
+  it('discards historical storage tokens rather than silently trusting them', () => {
+    localStorage.setItem(STORAGE_CONTEXT_KEY, JSON.stringify({ tenantId: 'default', actor: 'admin@baobab.local', accessToken: 'old-token' }));
+    const context = new RequestContextService();
+    expect(context.accessToken()).toBeNull();
+    expect(context.actor()).toBe('');
+    expect(context.tenantId()).toBe('default');
+  });
+  it('never sends session or tenant headers to an external API', () => {
+    TestBed.inject(RequestContextService).updateContext({ accessToken: 'private-token', actor: 'alice' });
+    TestBed.inject(HttpClient).get('https://external.example/api/data').subscribe();
+    const request = http.expectOne('https://external.example/api/data');
+    expect(request.request.headers.has('Authorization')).toBeFalse();
+    expect(request.request.headers.has('X-Baobab-Tenant')).toBeFalse();
+    request.flush({});
+  });
+  it('clears the browser even when server logout fails', async () => {
+    TestBed.inject(RequestContextService).updateContext({ accessToken: 'private-token' });
+    const pending = auth.logout();
+    http.expectOne('/api/auth/logout').flush({}, { status: 503, statusText: 'Unavailable' });
+    await expectAsync(pending).toBeRejected();
+    expect(auth.hasSession()).toBeFalse();
+    expect(TestBed.inject(RequestContextService).accessToken()).toBeNull();
+  });
+});

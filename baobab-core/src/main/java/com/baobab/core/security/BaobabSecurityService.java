@@ -248,6 +248,35 @@ public class BaobabSecurityService {
         return matches.stream().findFirst();
     }
 
+    /** Resolve authorization from trusted provider roles, without requiring a local User mirror. */
+    public BaobabSecuritySnapshot resolveAuthenticatedUserSnapshot(BaobabAuthenticatedUser identity) {
+        TenantExecution previous = TenantContext.current().orElse(null);
+        TenantContext.setCurrent(new TenantExecution(identity.tenantId(), identity.username(), Set.of(), true));
+        try {
+            List<String> roles = identity.roles().stream().sorted().toList();
+            BaobabCurrentUser current = new BaobabCurrentUser(identity.username(), identity.email(),
+                    identity.displayName(), true, "Active", roles, roles.isEmpty() ? null : roles.get(0));
+            if (identity.roles().contains(ROLE_SYSTEM_MANAGER)) {
+                var full = buildSuperuserSnapshot(identity.tenantId(), identity.username(), null, roles);
+                return new BaobabSecuritySnapshot(identity.tenantId(), full.systemMode(), current, full.modules(), full.documents());
+            }
+            List<ResolvedRole> resolved = new ArrayList<>();
+            for (String role : roles) {
+                for (BaobabDocument document : documentService.getList(BaobabConstants.Resources.ROLE,
+                        List.of(new FilterCriterion("role_name", SqlFilterOperator.EQ, role)), 1, 0)) {
+                    resolved.add(new ResolvedRole(document.getId(), role));
+                }
+            }
+            Map<String, BaobabModulePermission> modules = new LinkedHashMap<>();
+            Map<String, BaobabDocumentPermission> documents = new LinkedHashMap<>();
+            mergeRolePermissions(resolved, modules, documents);
+            ensureModuleVisibilityForDocumentPermissions(documents, modules);
+            return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents));
+        } finally {
+            if (previous == null) TenantContext.clear(); else TenantContext.setCurrent(previous);
+        }
+    }
+
     private List<ResolvedRole> resolveRoles(BaobabDocument user) {
         if (user == null) {
             return List.of();

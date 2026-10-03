@@ -73,7 +73,7 @@ class GenericDocumentServiceTest {
                 doc.setDocstatus(0);
 
                 var stmt = offlineDb.prepareInsert(def, doc);
-                assertThat(stmt.sql()).contains("INSERT INTO tabSalesInvoice");
+                assertThat(stmt.sql()).contains("INSERT INTO \"tabSalesInvoice\"");
                 assertThat(stmt.parameters()).contains("Acme Corp");
                 assertThat(doc.getTenantId()).isEqualTo("tenant-a");
                 assertThat(doc.getName()).isEqualTo("SINV-2026-00001");

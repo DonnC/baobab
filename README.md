@@ -13,7 +13,7 @@ Baobab turns a document definition into the infrastructure an internal system us
 
 It is a foundation for internal business applications, not an ERP product or a port of Frappe. It borrows useful document-driven ideas while taking its own Java-first direction. Python powers the operator CLI; Angular powers the desk.
 
-Status: active development. The local desk uses trusted development identities, not a completed production login system. See [the framework assessment and release gates](./docs/FRAMEWORK-REVIEW.md) before deploying.
+Status: active development. The desk now uses API-backed login with configurable authentication providers, rate limiting and optional shared JDBC sessions. Local onboarding provides an example-user fallback, not production credentials. See [authentication](./docs/AUTHENTICATION.md) and [the framework assessment and release gates](./docs/FRAMEWORK-REVIEW.md) before deploying.
 
 ![A Project document rendered in Baobab Desk with version activity and a custom HTML field](./screenshots/document-view.png)
 
@@ -233,7 +233,9 @@ python baobab.py down
 
 The explicit `local` profile binds both services to loopback and uses file-backed H2 at `.baobab/local-db/baobab` in PostgreSQL compatibility mode. Existing `baobabDb` files are not migrated or overwritten. `down` preserves databases, apps and uploaded files.
 
-This profile trusts actor headers and enables demo users and the H2 console. Do not expose it through a proxy, tunnel or public interface. Default server settings disable those development conveniences and core-document authoring; they are **not** a complete production security solution.
+This profile trusts actor headers and enables demo machine credentials and the H2 console. Do not expose it through a proxy, tunnel or public interface. Default server settings disable those development conveniences and core-document authoring; they are **not** a complete production security solution.
+
+Startup always ensures `admin@baobab.local` and the editable example/test account `developer@baobab.local` in the default tenant. Local/test profiles also prepare the compatibility tenant `tenant-alpha`. The admin identity remains active with the protected System Manager role; normal lifecycle/API operations cannot delete, rename, disable or demote it. Existing test-user edits and credentials survive startup. No default human password or production demo machine secret is created. The Task app is an onboarding example installed by local setup, not a mandatory business module. See [seed and authentication policy](./docs/AUTHENTICATION.md#seeded-system-and-example-users).
 
 Repeat `up` while both services are healthy to reuse them. After stopping, `up --no-setup` reuses built artifacts. `setup local` prepares without starting and refuses to rebuild tracked running services; `up --skip-tests` is an explicit escape hatch, not the default. Ports 8080/4200 match the desk proxy configuration. Readiness allows five minutes per service and can be adjusted with `up --timeout`. First setup needs network access to Python, Maven and npm registries; later setup still needs dependencies cached or registry access.
 
@@ -245,7 +247,26 @@ An optional workspace-local JDK under `.tools/jdk/<distribution>/bin` is preferr
 - API docs: <http://localhost:8080/swagger-ui/index.html>
 - H2 console: <http://localhost:8080/h2-console>
 
-Open <http://127.0.0.1:4200>. The Angular development server proxies API and WebSocket traffic to the Spring Boot server. Logs: `.baobab/logs/engine.out.log` and `.baobab/logs/desk.out.log`. See [load-test guidance](./tests/load/README.md) for JMeter scenarios and acceptance criteria.
+Open <http://127.0.0.1:4200>. The Angular development server proxies API and WebSocket traffic to the Spring Boot server. Logs: `.baobab/logs/engine.out.log` and `.baobab/logs/desk.out.log`. See [load-test guidance](./tests/load/README.md) for isolated CLI-driven Locust scenarios and acceptance criteria.
+
+On a fresh local setup, sign in with tenant `default`, username `developer@baobab.local` and password `developer-secret`. This local-only fallback verifies the example account's machine credential; existing account edits are preserved and may change those credentials. Admin has no default login password. Browser tokens stay in memory, so reload requires sign-in. Configure your own identity provider for non-local use.
+
+### Isolated tests and pluggable authentication
+
+```bash
+python baobab.py test run
+python baobab.py test load --users 5 --spawn-rate 2 --duration 30
+python baobab.py test load --database postgres --users 2 --spawn-rate 2 --duration 15
+python baobab.py test load --no-build --scenario security --duration 30
+python baobab.py test benchmark --levels 5
+python baobab.py test report
+```
+
+Load tests start a separate server with a new H2 memory database and isolated files/schema; `--database postgres` owns a fresh Docker container instead and verifies authentication across two nodes before load. They never reuse the normal engine or its database. Locust is installed on first use. Every started server run gets `benchmark.md`, including failures, and a shared comparison table under `.baobab/test-runs`. Use `--label` to identify baseline/candidate builds. See [testing safety, benchmark levels and comparison limits](./tests/load/README.md).
+
+`test benchmark` compares lifecycle saves, metadata persistence, known-new append, direct SQL/batching, reads and notification dispatch with a fresh database per cell. The [call-path contract guide](./tests/load/CALL-PATHS.md) explains which guarantees each approach skips; [measured results](./tests/load/RESULTS-2026-10-03.md) include failed/incomplete stress runs. Faster reduced-guarantee SQL is not an equivalent replacement for lifecycle save.
+
+For human login, supply a `BaobabAuthenticationProvider` bean for a custom identity API, configure the built-in HTTP adapter or provide a Spring `AuthenticationManager`/`UserDetailsService`. Providers return a uniform identity with tenant, roles and extensible metadata. No default human password is created. See [authentication configuration](./docs/AUTHENTICATION.md).
 
 ## Use the CLI
 

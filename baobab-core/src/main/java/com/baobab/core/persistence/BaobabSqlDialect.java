@@ -9,6 +9,21 @@ public enum BaobabSqlDialect {
     POSTGRESQL,
     H2;
 
+    /** Liquibase quotes mixed-case PostgreSQL document tables; H2 uses its existing folding rules. */
+    public String tableName(String name) {
+        if (name == null || !name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new com.baobab.core.exception.BaobabConfigurationException("Invalid document table identifier");
+        }
+        return this == POSTGRESQL ? "\"" + name + "\"" : name;
+    }
+
+    public String jsonParameter() { return this == POSTGRESQL ? "CAST(? AS jsonb)" : "?"; }
+
+    public Object jdbcValue(Object value) {
+        return this == POSTGRESQL && value instanceof java.time.Instant instant
+                ? instant.atOffset(java.time.ZoneOffset.UTC) : value;
+    }
+
     public static BaobabSqlDialect fromShortName(String shortName) {
         if (shortName == null || shortName.isBlank()) {
             return POSTGRESQL;

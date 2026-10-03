@@ -44,7 +44,7 @@ class BaobabDBIntegrationTest {
         dataSource.setPassword("");
 
         jdbcTemplate = new JdbcTemplate(dataSource);
-        baobabDB = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner());
+        baobabDB = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(BaobabSqlDialect.H2));
         salesInvoiceDefinition = createSalesInvoiceDefinition();
         resourceRegistry.register(salesInvoiceDefinition);
 
@@ -80,7 +80,7 @@ class BaobabDBIntegrationTest {
     void typedReadsUseInjectedMetadataWithoutAGlobalSpringContext() {
         seedSalesInvoice("tenant-alpha", "SINV-TYPED-001", "Acme Corp", "Draft");
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
-        var isolatedDatabase = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(), resourceRegistry);
+        var isolatedDatabase = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(BaobabSqlDialect.H2), resourceRegistry);
         assertThat(isolatedDatabase.getList(SalesInvoice.class, List.of(), 20, 0)).hasSize(1);
         assertThat(isolatedDatabase.get(SalesInvoice.class, "SINV-TYPED-001").getName()).isEqualTo("SINV-TYPED-001");
     }
@@ -304,7 +304,7 @@ class BaobabDBIntegrationTest {
         resourceRegistry.register(commentDefinition);
         resourceRegistry.register(fileDefinition);
         resourceRegistry.register(workflowDefinition);
-        baobabDB = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(), resourceRegistry);
+        baobabDB = new BaobabDB(jdbcTemplate, objectMapper, new BaobabListQueryPlanner(BaobabSqlDialect.H2), resourceRegistry);
 
         jdbcTemplate.execute("DROP TABLE IF EXISTS tabComment");
         jdbcTemplate.execute("""

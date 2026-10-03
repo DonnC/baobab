@@ -35,6 +35,7 @@ logging:
 baobab:
   security:
     development-actor-auth-enabled: false
+    # User identities are always seeded; this controls known demo machine credentials only.
     seed-demo-users: false
   logging:
     root-path: ".baobab/logs"

@@ -8,10 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Slf4j
@@ -38,9 +36,6 @@ public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        ContentCachingRequestWrapper wrappedRequest = new ContentCachingRequestWrapper(request);
-
-
         String requestId = request.getHeader(BaobabConstants.HEADER_REQUEST_ID);
         if (requestId == null || requestId.isBlank()) {
             requestId = UUID.randomUUID().toString();
@@ -48,21 +43,19 @@ public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
         response.setHeader(BaobabConstants.HEADER_REQUEST_ID, requestId);
         String tenant = valueOrDefault(request.getHeader(BaobabConstants.HEADER_TENANT), BaobabConstants.DEFAULT_TENANT);
         String actor = valueOrDefault(request.getHeader(BaobabConstants.HEADER_ACTOR), BaobabConstants.DEFAULT_ACTOR);
-        String origin = logOriginResolver.resolve(wrappedRequest.getRequestURI());
+        String origin = logOriginResolver.resolve(request.getRequestURI());
         long startedAt = System.nanoTime();
         putMdc(requestId, tenant, actor, origin);
         try {
-            filterChain.doFilter(wrappedRequest, response);
+            filterChain.doFilter(request, response);
         } finally {
-            String charset = wrappedRequest.getCharacterEncoding() == null
-                    ? StandardCharsets.UTF_8.name()
-                    : wrappedRequest.getCharacterEncoding();
-            String body = new String(wrappedRequest.getContentAsByteArray(), charset);
+            // Arbitrary app payloads may contain credentials/PII. Never cache or log raw bodies.
+            String body = "[REQUEST BODY OMITTED]";
             String incomingMessage = "INCOMING REQ: requestId={} method={} path={} data={}";
             Object[] incomingArgs = {
                     requestId,
-                    wrappedRequest.getMethod(),
-                    wrappedRequest.getRequestURI(),
+                    request.getMethod(),
+                    request.getRequestURI(),
                     body.isBlank() ? "[EMPTY]" : body
             };
             log.info(incomingMessage, incomingArgs);

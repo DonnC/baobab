@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { ShellComponent } from './features/shell/shell.component';
+import { sessionGuard } from './core/auth/session-guard';
 import {
   APP_ROUTE,
   CORE_DOCUMENTS_ROUTE,
@@ -23,6 +24,8 @@ export const routes: Routes = [
   {
     path: DESK_ROUTE,
     component: ShellComponent,
+    canActivate: [sessionGuard],
+    canActivateChild: [sessionGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },

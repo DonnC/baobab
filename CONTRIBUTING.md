@@ -20,3 +20,9 @@ Run CLI tests with the environment's interpreter: `baobab-cli/.venv/Scripts/pyth
 For behavior changes, add a failing regression test, implement the smallest reusable change and verify the affected path end to end. Security changes need negative tests, tenant isolation checks and explicit local/default configuration coverage. Setup changes need failure cleanup, repeated-run and occupied-port checks. Document intentional API changes and compatibility consequences.
 
 Keep pull requests focused. Include the problem, scope, test commands/results, remaining limitations and screenshots only where they help review UI behavior. Read [the framework assessment](docs/FRAMEWORK-REVIEW.md) for unresolved release gates; do not describe a feature as production-safe solely because its happy-path test passes.
+
+## Benchmark evidence
+
+Always document benchmark runs, including failures and unreached concurrency targets. Use the isolated CLI runner: it writes per-run Markdown evidence and a comparison table automatically. Keep raw reports as local/CI artifacts, and publish sanitized measured summaries and reproducible commands in the load-test guide. Never turn a planned 500, 1,000–5,000 or 10,000-user level into a capacity claim without actual results.
+
+Performance changes need comparable baseline/candidate builds, unchanged workload and security guarantees, per-operation latency/throughput, successful API write counts and correctness checks. Direct DB/notification paths must explicitly disclose omitted lifecycle, authorization, tenant, audit, transaction or delivery guarantees; enqueue timing is not completed-delivery timing. See [the benchmark protocol](tests/load/README.md#benchmark-levels-and-comparison-protocol). Missing instrumentation must remain clearly labelled, not guessed.

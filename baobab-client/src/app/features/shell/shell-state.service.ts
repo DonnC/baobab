@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { Observable, catchError, combineLatest, of, shareReplay, map, switchMap, startWith, Subject } from 'rxjs';
 
 import { RealtimeService } from '../../core/realtime/realtime.service';
@@ -45,16 +46,15 @@ export class ShellStateService {
   private readonly realtime = inject(RealtimeService);
   private readonly sidebarState = signal(false);
   private readonly refreshTrigger = new Subject<void>();
+  private readonly changes$ = combineLatest([toObservable(this.requestContext.context), this.refreshTrigger.pipe(startWith(void 0))]);
 
-  readonly status$: Observable<BaobabSystemStatus> = this.refreshTrigger.pipe(
-    startWith(void 0),
-    switchMap(() => this.http.getSystemStatus().pipe(catchError(() => of(EMPTY_STATUS)))),
+  readonly status$: Observable<BaobabSystemStatus> = this.changes$.pipe(
+    switchMap(() => this.http.getSystemStatus().pipe(catchError(() => of(EMPTY_STATUS)), startWith(EMPTY_STATUS))),
     shareReplay(1)
   );
 
-  readonly apps$: Observable<BaobabAppSummary[]> = this.refreshTrigger.pipe(
-    startWith(void 0),
-    switchMap(() => this.http.getApps().pipe(catchError(() => of([])))),
+  readonly apps$: Observable<BaobabAppSummary[]> = this.changes$.pipe(
+    switchMap(() => this.http.getApps().pipe(catchError(() => of([])), startWith([]))),
     shareReplay(1)
   );
 

@@ -1,6 +1,6 @@
 # Baobab framework assessment and release gates
 
-Assessment date: 2 October 2026. Scope: repository implementation, automated tests, local setup and the current Frappe v16 reference. This is an engineering review, not a penetration test or a production capacity certification. Findings below distinguish code evidence from recommendations and work completed in this change.
+Assessment date: 2 October 2026; benchmark and seed verification updated 3 October 2026. Scope: repository implementation, automated tests, local setup and the Frappe v16 reference reviewed on the assessment date. This is an engineering review, not a penetration test or a production capacity certification. Findings below distinguish code evidence from recommendations and work completed in this change.
 
 ## What Baobab is
 
@@ -41,7 +41,7 @@ The main weakness is not missing ERP features. It is the gap between a convincin
 
 | Area | Evidence and consequence | Next release gate |
 |---|---|---|
-| Authentication | The original filter trusted `X-Baobab-Actor`; the desk login navigates without a completed verified identity flow. Malformed credentials could fall back to a development actor. | Default trust and fallback are disabled in this change. Complete verified browser authentication, logout/revocation and secure initial administrator provisioning before exposure. |
+| Authentication | Custom identity API/providers and Spring user stores return a uniform identity with metadata. The desk uses API-backed login and guarded routes. Bounded rate limiting and optional JDBC sessions provide shared expiry/revocation across replicas. | Configure TLS, trusted proxies and secure administrator provisioning; choose MFA/reset/SSO policy. Verify authentication contention, failover and abuse behavior under sustained load. Browser tokens are memory-only; authenticated STOMP remains a separate gate. |
 | Authorization | Document/module roles and machine identities exist, but file attachment access and realtime subscriptions need authorization against their associated tenant/document, not just an authenticated connection. | Negative tests for cross-user, cross-tenant, disabled-user, hidden-document, file and subscription access. |
 | Third-party apps | CLI scaffolds, packages and installs source modules and persists install state. Manifest dependencies are not a compatibility resolver; packages can include build/test output; artifact identifiers require stronger validation. | Treat apps as trusted executable code. Add allowlisted packaging, safe identifiers, archive limits, version compatibility, dependency ordering, migration preflight and upgrade recovery. No sandbox claim. |
 | REST | Generic CRUD aliases and whitelisted methods are useful. `BaobabDocumentController.parseFilters` currently returns no filters; list size has no explicit public upper bound. | Implement and validate the filter contract, field/operator allowlists, paging limits, stable errors and API contract tests. Never silently ignore a supplied filter. |
@@ -89,11 +89,13 @@ On this Windows host, Java NIO selectors failed with both the existing JDK and a
 
 ### Verification completed on this host
 
-- 156 Java tests passed across core, the reference app and server, with zero failures, errors or skips. The repeat-bootstrap authentication regression was demonstrated failing before its fix.
-- 14 CLI regression tests passed. Locked npm installation and the Angular development build passed.
+- 187 Java tests passed across core, the reference app and server, with zero failures, errors or skips. Authentication tests cover custom providers without a local User mirror, Spring user stores, remote API mapping, tenant mismatch, expiry, revocation, nullable metadata and safe logging. Added checks cover protected admin/role lifecycle behavior and preserving example-user edits during bootstrap replay. The repeat-bootstrap authentication regression was demonstrated failing before its fix.
+- 25 CLI regression tests passed, including isolated load-test configuration, failure cleanup, final-summary validation and automatic benchmark reports with honest missing-measurement handling. Previously verified locked npm installation and the Angular development build remain unchanged by this backend/CLI work.
 - The root `up` workflow completed preparation and launched both services. Repeated `up` reused healthy processes; `down` stopped the tracked stack and retained data; `up --no-setup` restarted built artifacts.
 - Live machine-client checks authenticated both seeded tenants, exercised Project create/update/read/delete through the desk proxy and API, denied an authenticated cross-tenant read and rejected malformed authentication despite an actor header. Project values and both tenants' credentials survived restart. Temporary test records were removed and both services were left stopped.
-- The JMeter plan was parsed as XML, not executed: JMeter is not installed here. No stress/soak, real PostgreSQL restore, penetration test, browser usability certification or remote CI run is claimed.
+- The original load-test baseline is now replaced by isolated CLI-driven Locust scenarios. See [current coverage](../tests/load/README.md). No production capacity, real PostgreSQL restore, penetration test, browser usability certification or remote CI run is claimed.
+- Locust read, mixed and security scenarios passed at five users. A 20-user mixed run completed 1,122 requests and 118 CRUD cycles with zero failures/user exceptions. A final rebuilt two-user smoke completed 204 requests with zero failures. Test servers stopped afterward; hashes of normal H2 database files remained unchanged. These short H2 runs are correctness/concurrency checks, not a production capacity claim.
+- The earlier benchmark-reporting smoke completed 303 requests, 32 CRUD cycles and 106 successful API writes at five observed users. The later [call-path suite and measured results](../tests/load/RESULTS-2026-10-03.md) compare fifteen lifecycle, metadata, SQL, scalar-read and notification-dispatch paths at 500 users, ten-row SQL at 500/1,000 users, and a batch stress ladder at 2,000/5,000/10,000. The 5,000-user cell failed row reconciliation; 10,000 users had unfinished tasks forcibly stopped. Historical runs lacked individual completion coverage. These measurements expose contract/queueing investigation targets, not production capacity or universal speedups. New runs reject incomplete client coverage and explicit forced stops.
 
 ### Best next implementation order
 
@@ -101,7 +103,7 @@ On this Windows host, Java NIO selectors failed with both the existing JDK and a
 2. Finish authentication and authorization before any non-local deployment. Prefer a standard Spring Security identity integration and keep machine clients separate from human login. Add rate limits and sensitive-data redaction.
 3. Make writes and authoring trustworthy: validation/constraints, optimistic concurrency, no destructive treatment of developer-owned code, staged authoring and an outbox for durable side effects.
 4. Make third-party app upgrades recoverable, versioned and explicit. Apps remain trusted code; installation must not imply isolation.
-5. Finish server query semantics and measure representative workloads with JMeter, database metrics and correctness checks. Optimize only measured bottlenecks.
+5. Finish server query semantics and measure representative workloads with Locust, database metrics and correctness checks. Optimize only measured bottlenecks.
 6. Prove recovery in a fresh target and document support, compatibility, releases and contribution expectations. Then decide whether wider desk/report features are justified.
 
 Keep ordinary Java services/controllers and custom Angular features usable. Offer a convenient default path, clearly labelled advanced escape hatches and explicit guarantees that no longer apply when developers bypass the document lifecycle. That balance preserves flexibility without making the framework unpredictable.

@@ -60,6 +60,13 @@ public class BaobabApiExceptionHandler {
                 new BaobabValidationException(exception.getMessage()).getErrorCode());
     }
 
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<BaobabErrorResponse> handleUnreadableBody(WebRequest request) {
+        // Parser diagnostics can echo credential-bearing input. Never persist or return them.
+        return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", "Request body must contain valid JSON.",
+                request, "ERR-HTTP-400");
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<BaobabErrorResponse> handleNotFound(NoResourceFoundException exception, WebRequest request) {
         return buildResponse(

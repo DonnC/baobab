@@ -1,0 +1,16 @@
+# No datasource default: CLI must supply a run-specific database and paths.
+server:
+  address: 127.0.0.1
+spring:
+  h2:
+    console:
+      enabled: false
+baobab:
+  security:
+    development-actor-auth-enabled: false
+    seed-demo-users: true
+  runtime:
+    mode: live
+    allow-core-document-authoring: false
+  request-logging:
+    enabled: false

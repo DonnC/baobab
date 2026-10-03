@@ -9,6 +9,8 @@ import {
   HTTP_STATUS_UNAUTHORIZED
 } from '../../utils/constants/http-status.const';
 import { SILENT_HTTP_ERROR } from './http-context-tokens';
+import { BrowserAuth } from '../auth/browser-auth';
+import { Router } from '@angular/router';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
   if (typeof error.error?.message === 'string') {
@@ -29,9 +31,17 @@ const resolveMessage = (error: HttpErrorResponse): string => {
 
 export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
   const overlay = inject(OverlayManagerService);
+  const auth = inject(BrowserAuth);
+  const router = inject(Router);
 
   return next(request).pipe(
     catchError((error: HttpErrorResponse) => {
+      const url = new URL(request.url, location.origin);
+      if (error.status === 401 && url.origin === location.origin && url.pathname.startsWith('/api/')
+          && url.pathname !== '/api/auth/login' && auth.hasSession()) {
+        auth.clear();
+        void router.navigateByUrl('/login');
+      }
       if (!request.context.get(SILENT_HTTP_ERROR)) {
         overlay.showError('Request Failed', resolveMessage(error));
       }

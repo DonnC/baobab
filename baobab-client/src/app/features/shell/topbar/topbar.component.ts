@@ -1,21 +1,27 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { BrowserAuth } from '../../../core/auth/browser-auth';
 
 import { RealtimeMessage, RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
+import { Datetime } from '../../../shared/ui/datetime/datetime';
 import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 
 type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
 
 @Component({
   selector: 'app-topbar',
-  imports: [DatePipe, IconComponent],
+  imports: [Datetime, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './topbar.component.html'
 })
 export class TopbarComponent {
   private readonly router = inject(Router);
+  private readonly auth = inject(BrowserAuth);
+  protected async signOut(): Promise<void> {
+    try { await this.auth.logout(); }
+    catch { window.alert('Local sign-out completed, but the server could not revoke the session. It expires automatically.'); }
+  }
   private readonly host = inject(ElementRef<HTMLElement>);
 
   readonly context = input.required<RequestContext>();

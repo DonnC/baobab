@@ -5,6 +5,7 @@ import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.security.BaobabSecurityService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,6 +45,38 @@ public class UserService extends DocumentService<User> {
         }
         doc.setRoleAssignments(normalizeRoleAssignments(doc));
         applyMachineClientCredentials(doc);
+    }
+
+    @Override
+    protected void beforeSave(User doc) {
+        if (!isSystemAdministrator(doc)) {
+            return;
+        }
+        UUID administratorRole = baobabDB.getDocument(resourceRegistry.getRequired("Role"),
+                BaobabSecurityService.ROLE_SYSTEM_MANAGER).map(row -> row.getId()).orElse(null);
+        if (!BaobabSecurityService.ADMIN_EMAIL.equals(doc.getName())
+                || !BaobabSecurityService.ADMIN_EMAIL.equals(doc.getEmail())
+                || !Boolean.TRUE.equals(doc.getEnabled()) || !"Active".equals(doc.getStatus())
+                || administratorRole == null || !administratorRole.equals(doc.getPrimaryRole())) {
+            throw new BaobabValidationException("The system administrator must retain its identity, active status and System Manager role.");
+        }
+    }
+
+    @Override
+    protected void beforeDelete(User doc) {
+        if (isSystemAdministrator(doc)) {
+            throw new BaobabValidationException("The system administrator cannot be deleted.");
+        }
+    }
+
+    private boolean isSystemAdministrator(User doc) {
+        if (BaobabSecurityService.ADMIN_EMAIL.equals(doc.getName())
+                || BaobabSecurityService.ADMIN_EMAIL.equalsIgnoreCase(doc.getEmail())) {
+            return true;
+        }
+        // Look up the persisted identity, so changing the incoming name/email cannot evade the policy.
+        return doc.getId() != null && baobabDB.getDocumentById(resourceRegistry.getRequired("User"), doc.getId())
+                .map(row -> BaobabSecurityService.ADMIN_EMAIL.equals(row.getName())).orElse(false);
     }
 
     private String normalizeEmail(String email) {

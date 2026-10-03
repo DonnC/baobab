@@ -12,6 +12,20 @@ import static org.mockito.Mockito.*;
 
 class FastApiAuthFilterTest {
     @Test
+    void loginIsAnonymousWithAServletContextPathAndStaleAuthorization() throws Exception {
+        var service = mock(BaobabSecurityService.class);
+        var request = new MockHttpServletRequest("POST", "/business/api/auth/login");
+        request.setContextPath("/business");
+        request.addHeader("Authorization", "Bearer expired-session");
+        request.addHeader("X-Baobab-Actor", "developer@baobab.local");
+        FilterChain chain = mock(FilterChain.class);
+        var response = new MockHttpServletResponse();
+        new BaobabSecurityConfiguration.FastApiAuthFilter(service, true).doFilter(request, response, chain);
+        verify(chain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        verifyNoInteractions(service);
+    }
+    @Test
     void actorHeaderDoesNotAuthenticateOutsideDevelopmentMode() throws Exception {
         BaobabSecurityService service = mock(BaobabSecurityService.class);
         var request = new MockHttpServletRequest("GET", "/api/document/Project");

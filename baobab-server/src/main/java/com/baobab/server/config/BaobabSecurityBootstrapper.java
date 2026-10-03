@@ -18,6 +18,9 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,8 +30,6 @@ import java.util.Set;
 import java.util.UUID;
 
 @Component
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
-        prefix = "baobab.security", name = "seed-demo-users", havingValue = "true")
 @Order(225)
 @Slf4j
 public class BaobabSecurityBootstrapper implements ApplicationRunner {
@@ -36,19 +37,29 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     private final DocumentService<BaobabDocument> documentService;
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;
+    private final boolean seedDemoCredentials;
+    private final Environment environment;
 
     public BaobabSecurityBootstrapper(
             DocumentService<BaobabDocument> documentService,
             BResourceRegistry resourceRegistry,
-            BaobabAppRegistry appRegistry) {
+            BaobabAppRegistry appRegistry,
+            @Value("${baobab.security.seed-demo-users:false}") boolean seedDemoCredentials,
+            Environment environment) {
         this.documentService = documentService;
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
+        this.seedDemoCredentials = seedDemoCredentials;
+        this.environment = environment;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        for (String tenantId : BaobabSecurityService.COMPATIBILITY_SEED_TENANTS) {
+        if (seedDemoCredentials && !environment.acceptsProfiles(Profiles.of("local", "test", "load-test"))) {
+            throw new IllegalStateException("Demo credentials require a local or isolated test profile.");
+        }
+        List<String> tenants = seedDemoCredentials ? BaobabSecurityService.COMPATIBILITY_SEED_TENANTS : List.of("default");
+        for (String tenantId : tenants) {
             seedTenantSecurity(tenantId);
         }
     }
@@ -82,7 +93,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
                     BaobabSecurityService.DEVELOPER_EMAIL,
                     "Developer",
                     "User",
-                    "Developer User",
+                    "Example Test User",
                     developerRoleId);
 
             upsertDeveloperPermissions(developerRoleId);
@@ -98,6 +109,9 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
 
     private UUID upsertRole(String tenantId, String roleName, String description) {
         Optional<BaobabDocument> existing = documentService.getDocument(BaobabConstants.Resources.ROLE, roleName);
+        if (existing.isPresent()) {
+            return existing.get().getId();
+        }
         GenericDocument role = new GenericDocument();
         role.setResourceType(BaobabConstants.Resources.ROLE);
         existing.ifPresent(current -> {
@@ -121,6 +135,11 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
             String displayName,
             UUID primaryRoleId) {
         Optional<BaobabDocument> existing = documentService.getDocument(BaobabConstants.Resources.USER, email);
+        // The example account is user-owned after its first creation. Never reactivate, re-grant
+        // privileges or reset machine credentials/profile fields on a normal restart.
+        if (existing.isPresent() && BaobabSecurityService.DEVELOPER_EMAIL.equals(email)) {
+            return existing.get().getId();
+        }
         GenericDocument user = new GenericDocument();
         user.setResourceType(BaobabConstants.Resources.USER);
         existing.ifPresent(current -> {
@@ -132,13 +151,15 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         });
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("email", email);
-        payload.put("first_name", firstName);
-        payload.put("last_name", lastName);
-        payload.put("display_name", displayName);
+        if (existing.isEmpty()) {
+            payload.put("first_name", firstName);
+            payload.put("last_name", lastName);
+            payload.put("display_name", displayName);
+        }
         payload.put("enabled", true);
         payload.put("status", "Active");
         payload.put("primary_role", primaryRoleId);
-        if (BaobabSecurityService.DEVELOPER_EMAIL.equalsIgnoreCase(email)) {
+        if (seedDemoCredentials && BaobabSecurityService.DEVELOPER_EMAIL.equalsIgnoreCase(email)) {
             payload.put("client_auth_enabled", true);
             payload.put("client_id", "developer-client");
             payload.put("client_label", "Developer API Client");
@@ -202,6 +223,9 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
             boolean hasDelete,
             boolean canDesign) {
         Optional<BaobabDocument> existing = findRolePermission(roleId, module, documentType);
+        if (existing.isPresent()) {
+            return; // Preserve administrator-edited permissions; seed only missing definitions.
+        }
         GenericDocument permission = new GenericDocument();
         permission.setResourceType(BaobabConstants.Resources.ROLE_PERMISSION);
         existing.ifPresent(current -> {

@@ -6,6 +6,8 @@ import { HEADER_TENANT } from '../../utils/constants/http-headers.const';
 
 export const tenantInterceptor: HttpInterceptorFn = (request, next) => {
   const context = inject(RequestContextService);
+  const url = new URL(request.url, location.origin);
+  if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return next(request);
   const tenantId = context.tenantId();
 
   if (request.headers.has(HEADER_TENANT) || !tenantId) {

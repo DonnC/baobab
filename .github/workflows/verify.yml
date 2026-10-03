@@ -36,8 +36,21 @@ jobs:
           else
             baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -v
           fi
+      - name: Isolated Locust correctness smoke
+        run: python baobab.py test load --no-build --users 2 --spawn-rate 2 --duration 15
+      - name: Isolated call path correctness matrix
+        run: python baobab.py test benchmark --no-build --levels 2 --duration 10 --paths service-update,db-append,sql-batch,read-value,notify-service,notify-direct
+      - name: Browser authentication regressions
+        working-directory: baobab-client
+        run: npm test -- --watch=false --include=src/app/core/auth/browser-auth.spec.ts --include=src/app/features/auth/login.component.spec.ts
+      - name: Owned PostgreSQL and shared authentication smoke
+        if: runner.os == 'Linux'
+        run: python baobab.py test load --no-build --database postgres --users 2 --spawn-rate 2 --duration 15 --label ci-postgres
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-reports-${{ matrix.os }}
-          path: '**/target/surefire-reports/'
+          path: |
+            **/target/surefire-reports/
+            .baobab/test-runs/
+          include-hidden-files: true

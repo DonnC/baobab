@@ -35,6 +35,11 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
             if (!Files.isDirectory(changelogDirectory)) {
                 return;
             }
+            // Optional app-owned compatibility prelude; historical files retain their order/checksums.
+            Path postgresPrelude = changelogDirectory.getParent().resolve("postgresql-bootstrap.xml");
+            if (Files.isRegularFile(postgresPrelude)) {
+                migrationService.executeMigration(postgresPrelude.toString());
+            }
             appModule.changelogFiles().forEach(changelog -> {
                 migrationService.executeMigration(changelog.toString());
             });

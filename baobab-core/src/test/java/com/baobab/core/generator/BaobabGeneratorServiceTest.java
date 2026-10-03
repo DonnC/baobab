@@ -115,6 +115,7 @@ public class BaobabGeneratorServiceTest {
         Path changelog = latestChangelog(tempDir.resolve("baobab-fleet/src/main/resources/db/changelog/updates"));
         String changelogSource = Files.readString(changelog);
         assertThat(changelogSource)
+                .contains("ON \"tabVehicle\" USING GIN")
                 .contains("addColumn tableName=\"tabVehicle\"")
                 .contains("column name=\"merchant\" type=\"uuid\"")
                 .contains("addForeignKeyConstraint")

@@ -17,6 +17,9 @@ dependencies = [
   "rich>=14.0,<15.0",
 ]
 
+[project.optional-dependencies]
+load-test = ["locust==2.46.6"]
+
 [project.scripts]
 baobab = "baobab_cli.main:run"
 

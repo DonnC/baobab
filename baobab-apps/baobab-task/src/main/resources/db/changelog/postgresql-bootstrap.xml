@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.4.xsd">
+    <!-- Compatibility prelude for fresh PostgreSQL installations. Historical changelogs and
+         their checksums remain unchanged; their existing tableExists guards skip legacy init. -->
+    <changeSet id="20261003-task-postgresql-bootstrap" author="baobab-engine" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+DO $bootstrap$
+DECLARE document_table text;
+BEGIN
+    FOREACH document_table IN ARRAY ARRAY['tabProject', 'tabSubTaskItem', 'tabTask', 'tabTimesheet', 'tabTasker', 'tabTaskdon']
+    LOOP
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I (
+            id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL,
+            owner varchar(140), created_at timestamp with time zone NOT NULL,
+            modified_at timestamp with time zone NOT NULL, created_by varchar(140), modified_by varchar(140),
+            docstatus integer NOT NULL, version integer NOT NULL, additional_data jsonb NOT NULL)', document_table);
+        EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS %I ON %I (tenant_id, name)',
+            'idx_' || lower(substring(document_table from 4)) || '_tenant_name', document_table);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I USING GIN ((additional_data::jsonb))',
+            'idx_' || lower(substring(document_table from 4)) || '_add_data', document_table);
+    END LOOP;
+END
+$bootstrap$;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>
