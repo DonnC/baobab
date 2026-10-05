@@ -1,6 +1,6 @@
 # Task Operations — an app-shipped Angular portal
 
-A focused delivery workspace demonstrating a **separate Angular application** shipped with the Baobab Task app. It is not a Desk theme, iframe, public Web Form, or a customer-isolation/security certification.
+A focused delivery workspace demonstrating a **separate Angular + Tailwind application** shipped with the Baobab Task app and hosted by Baobab's main Spring server. It is not a Desk theme, iframe, public Web Form, or a customer-isolation/security certification. Deployment requires no additional Angular/Node portal process.
 
 ## Run
 
@@ -51,6 +51,7 @@ python baobab.py portal install task operations   # npm ci, own lockfile
 python baobab.py portal dev task operations       # Angular + API proxy, port 4300
 python baobab.py portal format task operations
 python baobab.py portal test task operations      # isolated browser unit tests, no DB
+python baobab.py portal sdk-test                  # single framework-owned package tests
 python baobab.py engine stop                      # Windows: release a running server JAR
 python baobab.py test run                         # build portals + H2 backend + CLI + portal tests
 python baobab.py portal e2e task operations       # real browser workflow, fresh owned H2 server
@@ -64,6 +65,8 @@ On Linux/CI install a headless Chromium browser and set `CHROME_BIN`; Windows ch
 
 `portal e2e` uses the already-built server JAR and the portal's locked Playwright dependency. It starts its own loopback server with a new in-memory database, verifies the test-run identity before adding synthetic fixtures, and stops that server in `finally`. Login, search, checklist-preserving updates, task creation, logout and mobile layout are exercised in an actual browser. Logs, screenshots and JSON results (including failed attempts) are retained in `.baobab/test-runs/<run-id>/`. It never targets the normal workspace database; the server must be rebuilt through `test run` after Java changes.
 
-Angular 20 has its own `package.json` and lockfile, independent of Desk. Source is in `src/`; the reusable framework-independent API client is `src/baobab-api.ts`; application UI is `src/app/`; the read model/controller are in the owning Task Java module. `src/main/resources/baobab/portals.json` registers the prefix and compiled assets are staged beside it under `portals/operations`.
+Angular 20 and Tailwind v4 have their own `package.json` and lockfile, independent of Desk. The portal imports `@baobab/portal-sdk`, a linked framework-owned package at repository-root `baobab-portal-sdk`, rather than maintaining an API client copy. Fix the SDK once and rebuild installed portals to ship the change; already-deployed bundles do not change automatically. Source is in `src/`; application UI is `src/app/`; the read model/controller are in the owning Task Java module. `src/main/resources/baobab/portals.json` registers the prefix and compiled assets are staged beside it under `portals/operations`.
+
+Tailwind is compiled through `.postcssrc.json`, not loaded from a CDN. Responsive workspace/overview/project grids use utilities directly in the templates. Reusable panels/buttons use `@apply`; brand tokens are declared in `@theme` and app-specific styling is in the components layer so utilities remain overridable. Developers own this UI and can add libraries or their own domain components without altering the SDK or Desk.
 
 Tests cover accurate tenant totals, bounded pages, literal wildcard search, permissions, login boundary, safe interpolation, lifecycle API writes, read-only behaviour, relative timestamps and repeatable CLI seeding. HTTP integration also verifies public assets versus protected APIs and denied read access. Functional browser verification and actual measured results are recorded in `docs/TASK-PORTAL-VERIFICATION.md` at repository root.

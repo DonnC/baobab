@@ -44,6 +44,8 @@ try {
   await page.getByRole('button',{name:'Enter workspace'}).click();
   await page.getByRole('heading',{name:'Delivery overview'}).waitFor();
   await page.waitForFunction(n => Number(document.querySelector('.metrics article strong')?.textContent) === n, before.active);
+  assert.equal(await page.locator('.metrics').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 4,
+    'Compiled Tailwind responsive grid must have four desktop columns');
   checks.push('Login and all-tenant overview totals');
   await page.getByRole('button',{name:/Work queue/}).click();
   await page.getByRole('textbox',{name:'Search task title or reference'}).fill('Review customer onboarding evidence');
@@ -98,6 +100,8 @@ try {
   await page.getByRole('heading',{name:'Delivery overview'}).waitFor();
   await page.waitForFunction(n => Number(document.querySelector('.metrics article strong')?.textContent) === n, after.active);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Mobile page must not overflow horizontally');
+  assert.equal(await page.locator('.metrics').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2,
+    'Compiled Tailwind responsive grid must have two mobile columns');
   assert(await page.getByRole('button',{name:'Sign out of workspace',exact:true}).isVisible());
   await page.screenshot({path:join(root,'portal-mobile.png'),fullPage:true});
   checks.push('Logout clears record data; mobile login and overview with usable sign-out');

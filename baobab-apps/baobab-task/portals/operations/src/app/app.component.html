@@ -60,8 +60,8 @@
           {{ loading() ? "Signing in…" : "Enter workspace" }} <span>→</span>
         </button>
         <p class="login-note">
-          An Angular + Tailwind portal hosted by Baobab.<br />No
-          browser-stored token. No separate user database.
+          An Angular + Tailwind portal hosted by Baobab.<br />No browser-stored
+          token. No separate user database.
         </p>
       </form>
     </section>
@@ -206,7 +206,10 @@
           }
         </div>
         @if (view() === "overview") {
-          <section class="metrics grid grid-cols-2 min-[851px]:grid-cols-4" aria-label="Delivery totals">
+          <section
+            class="metrics grid grid-cols-2 min-[851px]:grid-cols-4"
+            aria-label="Delivery totals"
+          >
             <article>
               <div>Active work<span class="metric-icon">☑</span></div>
               <strong>{{ summary()?.active ?? "—" }}</strong
@@ -232,7 +235,9 @@
               ><small>{{ completion() }}% of all tasks complete</small>
             </article>
           </section>
-          <div class="overview-grid grid grid-cols-1 min-[851px]:grid-cols-[minmax(0,1.6fr)_minmax(250px,1fr)]">
+          <div
+            class="overview-grid grid grid-cols-1 min-[851px]:grid-cols-[minmax(0,1.6fr)_minmax(250px,1fr)]"
+          >
             <section class="panel">
               <header class="panel-heading">
                 <div>
@@ -479,7 +484,9 @@
           </section>
         }
         @if (view() === "projects") {
-          <section class="project-grid grid grid-cols-1 min-[851px]:grid-cols-2 min-[1101px]:grid-cols-3">
+          <section
+            class="project-grid grid grid-cols-1 min-[851px]:grid-cols-2 min-[1101px]:grid-cols-3"
+          >
             @for (p of projects(); track p.id) {
               <article class="panel project-card">
                 <div>
@@ -576,9 +583,10 @@
               <span class="step-number">03 / IDENTITY</span>
               <h2>One account. Consistent access.</h2>
               <p>
-                The portal uses Baobab’s login API and uniform user object,
-                including its metadata map. Bearer tokens stay in memory.
-                Refreshing the page requires signing in again.
+                The shared @baobab/portal-sdk package handles Baobab’s login API
+                and uniform user object, including its metadata map. Bearer
+                tokens stay in memory. Refreshing the page requires signing in
+                again.
               </p>
               <code>POST /api/auth/login<br />GET /api/system/status</code>
               <p class="muted">
@@ -590,9 +598,10 @@
               <span class="step-number">04 / SHIP</span>
               <h2>Develop locally. Package with the app.</h2>
               <p>
-                This workspace lives under the Task app, with its own Angular
-                dependencies. Develop through the CLI proxy; build with the
-                hosted base URL; package source and browser assets with the app.
+                This Angular + Tailwind workspace lives under the Task app.
+                Baobab serves its compiled assets at /task-portal/ on the same
+                server as the API. No separate portal process is needed when
+                deployed; the CLI proxy is only an optional development tool.
               </p>
               <code
                 >python baobab.py portal dev task operations<br />python

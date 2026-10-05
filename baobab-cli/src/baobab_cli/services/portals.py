@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from urllib.request import urlopen
 from pathlib import Path
 
 from baobab_cli.services.app_install import find_app_manifest
@@ -155,6 +156,14 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
         index.write_text(index.read_text(encoding='utf-8').replace('<base href="/">',
                          f'<base href="{validate_prefix(prefix)}/">'), encoding='utf-8')
     register_portal(workspace, app, name, prefix, source)
+    guide = source / 'README.md'
+    existing_guide = guide.read_text(encoding='utf-8') if guide.is_file() else ''
+    guide.write_text(existing_guide + '\n\n## Baobab portal integration\n\n'
+                     'Import `BaobabApi` from `@baobab/portal-sdk`; shared transport is maintained in the framework, not copied here. '
+                     'Tailwind v4 is configured through `.postcssrc.json` and `src/styles.css`. '
+                     'The CLI builds/stages this app for hosting by the main Baobab server at `' + validate_prefix(prefix) + '/`. '
+                     'Run `python baobab.py up` from the framework root. '
+                     'The optional `portal dev` command is hot-reload tooling, not a deployed portal server.\n', encoding='utf-8')
     if install:
         install_portal(workspace, app, name, update_lock=True)
     return source
@@ -162,7 +171,8 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
 
 def configure_angular_portal(workspace: Workspace, source: Path) -> None:
     """Link the framework package and configure Tailwind; never copy framework implementation."""
-    sdk = workspace.root / 'baobab-portal-sdk'
+    source = source.resolve()
+    sdk = (workspace.root / 'baobab-portal-sdk').resolve()
     if not (sdk / 'package.json').is_file():
         raise ValueError('Framework portal SDK is missing: restore baobab-portal-sdk in the Baobab workspace.')
     package_path = source / 'package.json'
@@ -172,11 +182,11 @@ def configure_angular_portal(workspace: Workspace, source: Path) -> None:
     development = package.setdefault('devDependencies', {})
     for dependency, version in [('tailwindcss', '^4.1.0'), ('@tailwindcss/postcss', '^4.1.0'), ('postcss', '^8.5.0')]:
         development.setdefault(dependency, version)
-    package_path.write_text(json.dumps(package, indent=2) + '\n', encoding='utf-8')
     postcss_path = source / '.postcssrc.json'
     postcss = json.loads(postcss_path.read_text(encoding='utf-8')) if postcss_path.is_file() else {'plugins': {}}
     if not isinstance(postcss.get('plugins'), dict):
         raise ValueError('PostCSS plugins must be an object; configure Tailwind manually for this custom workspace.')
+    package_path.write_text(json.dumps(package, indent=2) + '\n', encoding='utf-8')
     postcss['plugins'].setdefault('@tailwindcss/postcss', {})
     postcss_path.write_text(json.dumps(postcss, indent=2) + '\n', encoding='utf-8')
     styles = source / 'src/styles.css'
@@ -242,6 +252,12 @@ def serve_portal(workspace: Workspace, app: str, name: str, port: int, backend: 
         raise ValueError('Backend must be an HTTP(S) URL.')
     if not 1024 <= port <= 65535:
         raise ValueError('Choose a local development port between 1024 and 65535.')
+    try:
+        with urlopen(backend.rstrip('/') + '/actuator/health/readiness', timeout=5) as response:
+            if response.status != 200 or json.load(response).get('status') != 'UP':
+                raise ValueError('Backend is not ready')
+    except (OSError, ValueError) as error:
+        raise ValueError('The portal needs a running Baobab backend. Run python baobab.py up first, then portal dev.') from error
     proxy = source / '.baobab-proxy.json'
     proxy.write_text(json.dumps({'/api/**': {'target': backend, 'secure': backend.startswith('https://')},
                                  '/files/**': {'target': backend, 'secure': backend.startswith('https://')}}), encoding='utf-8')

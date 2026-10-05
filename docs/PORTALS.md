@@ -25,7 +25,11 @@ python baobab.py portal create task customer /customer
 python baobab.py portal dev task customer --port 4300 --backend http://127.0.0.1:8080
 ```
 
-`create` invokes an explicitly installed global Angular CLI, creates a normal standalone workspace under `baobab-apps/baobab-task/portals/customer`, installs frontend dependencies by default, adds `src/baobab-api.ts`, and records the prefix. Use `--no-install` when you want to install dependencies yourself. If a global CLI is absent, it uses npx with the exact installed desk CLI version (which may require network access). Subsequent build/dev commands prefer the portal's own installed CLI. Baobab does not silently upgrade the desk's Angular version.
+`create` invokes an explicitly installed global Angular CLI, creates a normal standalone workspace under `baobab-apps/baobab-task/portals/customer`, configures a linked dependency on the framework-owned `@baobab/portal-sdk` package and Tailwind v4/PostCSS, installs frontend dependencies by default, and records the prefix. It does **not** copy an API client into the portal. Use `--no-install` when you want to install dependencies yourself. If a global CLI is absent, it uses npx with the exact installed desk CLI version (which may require network access). Subsequent build/dev commands prefer the portal's own installed CLI. Baobab does not silently upgrade the desk's Angular version.
+
+The SDK source lives once in [baobab-portal-sdk](../baobab-portal-sdk/README.md); portals import `@baobab/portal-sdk`. Transport changes are made centrally, then enabled installed portals are rebuilt through `test run` or setup. Already-compiled deployments do not hot-update: ship a newly built compatible release. An app archive contains its frontend source, dependency declaration and compiled assets, not another SDK source copy.
+
+The deployed portal is served by the **main Baobab Spring server** at `<baobab-host>/<suffix>/`, alongside the protected APIs. Stop Baobab and that origin stops serving the portal. No extra portal server is required. `portal dev` is optional hot-reload development tooling, not the production hosting model. Cached browser content is not an offline operating mode; data calls still need a running Baobab backend.
 
 Open `http://127.0.0.1:4300/customer/`. Development runs in the foreground; Ctrl+C stops it. `/api/**` and `/files/**` proxy to the selected backend. Run the backend separately using the existing Baobab CLI. Use an isolated test backend/database for destructive test scenarios, not production accounts and data.
 
@@ -84,7 +88,7 @@ The Task example now escapes record text, distinguishes overdue tasks from futur
 The generated frontend includes a small framework-independent fetch client:
 
 ```typescript
-import { BaobabApi } from './baobab-api';
+import { BaobabApi } from '@baobab/portal-sdk';
 const api = new BaobabApi('your-tenant');
 await api.login(email, password);
 const summary = await api.request('/api/customer/summary'); // Implement this scoped endpoint in your app.

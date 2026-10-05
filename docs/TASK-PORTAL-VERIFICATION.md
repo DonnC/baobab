@@ -4,7 +4,7 @@ Verified on 2026-10-05 through the Baobab Python CLI, on Windows with JDK 17, No
 
 ## What a user gets
 
-An independent Angular 20 application shipped inside the Task app and hosted at `http://127.0.0.1:8080/task-portal/`. It has a delivery overview, searchable/filterable work queue, project views, related checklist context, editable tasks and task creation. It uses the same Baobab accounts and document permissions as the backend; it is not a Desk customization or an iframe.
+An independent Angular 20 + Tailwind v4 application shipped inside the Task app and hosted at `http://127.0.0.1:8080/task-portal/`. It imports the framework-owned `@baobab/portal-sdk` package rather than a copied API client. It has a delivery overview, searchable/filterable work queue, project views, related checklist context, editable tasks and task creation. It uses the same Baobab accounts and document permissions as the backend; it is not a Desk customization or an iframe. The main Spring server serves the portal; no separate portal process is needed in deployment.
 
 Three demo projects and eighteen tasks were added to the normal local workspace through the opt-in CLI seeder. Existing records were preserved. Regression tests do **not** use that workspace database.
 
@@ -27,11 +27,27 @@ python baobab.py status
 
 The seeder prompts for a password. A fresh local example account is `developer@baobab.local` / `developer-secret`, tenant `default`; configured or changed credentials take precedence. Seeding adds demo data and is not itself a test. Repeating it preserves edits and avoids duplicate demo projects/tasks.
 
-`test run` builds/stages installed portals, runs Java tests with disposable H2 databases, runs CLI regressions, then runs the Angular browser unit tests. `portal e2e` uses the verified server JAR, starts a separate loopback server on a random port with a new in-memory H2 database, checks its unique test-run identity before writing synthetic records, exercises the UI in a real headless browser, and always stops its owned server. It never points at port 8080 or `.baobab/local-db`.
+`test run` builds/stages installed portals, runs Java tests with disposable H2 databases, runs CLI and shared SDK regressions, then runs the Angular browser unit tests. `portal e2e` uses the verified server JAR, starts a separate loopback server on a random port with a new in-memory H2 database, checks its unique test-run identity before writing synthetic records, exercises the UI in a real headless browser, and always stops its owned server. It never points at port 8080 or `.baobab/local-db`.
 
 Results, build provenance, server/browser logs and screenshots are retained in `.baobab/test-runs/<run-id>/`, including failures. `portal-e2e.json` records server cleanup; `browser-results.json` records successful browser checks and observed request durations.
 
-## Recorded regression results
+## Shared SDK, Tailwind and main-server hosting verification
+
+The updated `python baobab.py test run` passed on 2026-10-05: **227 Java**, **48 CLI**, **4 browser-client/compatibility** and **9 Angular** checks. The CLI suite also passed separately after adding the generated developer-guide assertions. New-portal checks confirm a shared SDK dependency, Tailwind/PostCSS setup and no API-client source copy. Reconfiguration preserves app scripts, other dependencies, custom PostCSS plugins and CSS, without duplicate imports.
+
+The Task portal imports `@baobab/portal-sdk` version 0.1.0 from the single framework package. Inspection confirmed its installed npm dependency is a junction to repository-root `baobab-portal-sdk`, and the lockfile records `link: true`. Tailwind **4.3.3** is lockfile-resolved and compiled locally. Current initial bundle: **347.37 kB raw / 93.03 kB estimated transfer**, not network throughput. The new JS entry is `main-RALVBJKK.js`; CSS is `styles-6FRQ5HMW.css`.
+
+Main-server hosting was explicitly checked: after `python baobab.py engine stop`, `http://127.0.0.1:8080/task-portal/` no longer served the portal. `python baobab.py portal dev task operations` refused to start with a clear “running Baobab backend” message. This does not prevent a developer from using Angular tooling independently; it makes the supported workflow and deployed hosting model explicit. No separate portal process runs in deployment; the Angular Desk on local port 4200 is development tooling.
+
+Updated browser run **`8dce4ac5-8f23-4ba6-8800-f4db4f0323af`** passed using its own fresh H2 database. It repeated login/search/checklist-preserving update/create/logout/mobile checks, and verified the compiled responsive Tailwind grid has four desktop columns and two mobile columns. Desktop/mobile screenshots were visually inspected. The owned test server stopped (`server_stopped: true`); normal workspace data was not used by the tests.
+
+The CLI-created `.baobab/packages/task-portal-shared-sdk-tailwind.zip` was inspected: **107 entries**, Tailwind PostCSS configuration included, a dependency declaration for the framework SDK, **zero copied API clients/SDK source directories and zero dependency caches**. `python baobab.py up --no-setup` then restored the normal engine and Desk successfully. The hosted portal is again available on the main server's port 8080; no portal dev server was started.
+
+Observed HTTP durations for this one synthetic session: overview **14–43 ms** (six reads), queue **16–50 ms** (six reads), full task fetches **16 ms / 43 ms**, lifecycle status update **74 ms** (one request), lifecycle task creation **30 ms** (one request). The footer reported 43 ms refresh / 79 ms save including client-side handling. These are not controlled comparisons with the earlier run, p95 measurements, or high-load capacity evidence. Full request records, screenshots and provenance are retained in `.baobab/test-runs/8dce4ac5-8f23-4ba6-8800-f4db4f0323af/`.
+
+## Initial example verification (before shared SDK/Tailwind migration)
+
+The historical results below are retained for comparison; their build-size and archive-entry counts do not describe the newer bundle.
 
 `python baobab.py test run` completed successfully on 2026-10-05:
 

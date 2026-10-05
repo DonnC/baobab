@@ -8,12 +8,47 @@ from unittest.mock import patch
 from pathlib import Path
 
 from tests.test_app_install import build_workspace, create_app_module
-from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals
+from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals, configure_angular_portal, serve_portal
 from baobab_cli.services.installed_apps_state import upsert_installed_app
 from baobab_cli.services.app_install import package_app
 
 
 class PortalTest(unittest.TestCase):
+    def test_dev_requires_running_backend_before_starting_a_frontend_process(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = build_workspace(Path(temporary))
+            module = create_app_module(workspace, 'task', 'baobab-task')
+            source = module / 'portals/custom'
+            source.mkdir(parents=True)
+            register_portal(workspace, 'task', 'custom', '/custom', source)
+            with patch('baobab_cli.services.portals.urlopen', side_effect=OSError('offline')), \
+                 patch('baobab_cli.services.portals.subprocess.run') as launch:
+                with self.assertRaisesRegex(ValueError, 'running Baobab backend'):
+                    serve_portal(workspace, 'task', 'custom', 4300, 'http://127.0.0.1:8080')
+                launch.assert_not_called()
+                self.assertFalse((source / '.baobab-proxy.json').exists())
+
+    def test_configure_preserves_app_extensions_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = build_workspace(Path(temporary))
+            sdk = workspace.root / 'baobab-portal-sdk'
+            sdk.mkdir()
+            (sdk / 'package.json').write_text('{"name":"@baobab/portal-sdk"}')
+            source = workspace.apps_dir / 'baobab-task/portals/custom'
+            (source / 'src').mkdir(parents=True)
+            (source / 'package.json').write_text('{"dependencies":{"custom-module":"1.2.3"},"scripts":{"start":"custom-start"}}')
+            (source / '.postcssrc.json').write_text('{"plugins":{"custom-postcss":{}}}')
+            (source / 'src/styles.css').write_text('.app-brand { color: green; }')
+            configure_angular_portal(workspace, source)
+            configure_angular_portal(workspace, source)
+            package = json.loads((source / 'package.json').read_text())
+            self.assertEqual('1.2.3', package['dependencies']['custom-module'])
+            self.assertEqual('custom-start', package['scripts']['start'])
+            self.assertIn('custom-postcss', json.loads((source / '.postcssrc.json').read_text())['plugins'])
+            css = (source / 'src/styles.css').read_text()
+            self.assertEqual(1, css.count('@import "tailwindcss"'))
+            self.assertIn('.app-brand', css)
+
     def test_setup_builds_only_installed_enabled_portals(self):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = build_workspace(Path(temporary))
@@ -54,6 +89,8 @@ class PortalTest(unittest.TestCase):
             self.assertIn('@tailwindcss/postcss', json.loads((source / '.postcssrc.json').read_text())['plugins'])
             self.assertIn('@import "tailwindcss"', (source / 'src/styles.css').read_text())
             self.assertIn('/customer/', (source / 'src/index.html').read_text())
+            self.assertIn('@baobab/portal-sdk', (source / 'README.md').read_text())
+            self.assertIn('main Baobab server', (source / 'README.md').read_text())
 
     def test_package_keeps_bundle_and_source_but_not_dependencies(self):
         with tempfile.TemporaryDirectory() as temporary:
