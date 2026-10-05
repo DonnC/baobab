@@ -20,6 +20,25 @@ assert.equal(login.status, 200);
 const auth = await login.json();
 assert.equal(auth.user.tenantId, 'default');
 assert(auth.user.metadata && typeof auth.user.metadata === 'object');
+// Exercise actual generated URLs, not only mocked servlet-context formatting.
+for (const privateFile of [true, false]) {
+  const form = new FormData();
+  form.set('file', new Blob(['prefix media check'], {type:'text/plain'}), 'prefix.txt');
+  form.set('documentType', 'Task'); form.set('attachmentDraftId', 'prefix-media-check');
+  form.set('isPrivate', String(privateFile));
+  const uploaded = await fetch(host + '/api/core/files/upload', {method:'POST', body:form,
+    headers:{Authorization:'Bearer '+auth.accessToken, 'X-Baobab-Tenant':'default'}});
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const file = await uploaded.json();
+  const mount = new URL(host).pathname.replace(/\/$/, '');
+  assert(file.url.startsWith(mount + (privateFile ? '/api/core/files/' : '/files/public/')));
+  assert(file.downloadUrl.startsWith(mount + '/api/core/files/'));
+  const content = await fetch(new URL(file.url, host), {headers: privateFile ?
+    {Authorization:'Bearer '+auth.accessToken, 'X-Baobab-Tenant':'default'} : {}});
+  assert.equal(content.status, 200);
+  assert.equal(await content.text(), 'prefix media check');
+  if (privateFile) assert.equal((await fetch(new URL(file.url, host))).status, 401);
+}
 const api = async (path) => {
   const response = await fetch(host + path, {headers:{Authorization:'Bearer '+auth.accessToken,'X-Baobab-Tenant':'default'}});
   assert.equal(response.status, 200, path);
@@ -107,7 +126,7 @@ try {
   checks.push('Logout clears record data; mobile login and overview with usable sign-out');
   if (process.env.BAOBAB_PORTAL_TEST_DESK === 'true') {
     await page.setViewportSize({width:1360,height:980});
-    assert.equal(await page.getByRole('link', {name:'Open Desk ↗',exact:true}).getAttribute('href'), '/desk-ui/desk');
+    assert.equal(await page.getByRole('link', {name:'Open Desk ↗',exact:true}).getAttribute('href'), new URL(host).pathname.replace(/\/$/, '') + '/desk-ui/desk');
     await page.goto(host+'/desk-ui/desk/app/Task/'+encodeURIComponent(createdRef),{waitUntil:'networkidle'});
     await page.waitForURL('**/desk-ui/login**');
     await page.getByLabel('Username or email',{exact:true}).fill('developer@baobab.local');

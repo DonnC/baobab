@@ -31,6 +31,7 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
             ResourceHttpRequestHandler handler = new ResourceHttpRequestHandler();
             handler.setLocations(java.util.List.of(new FileSystemResource(portal.root().toString() + "/")));
             handler.setResourceResolvers(java.util.List.of(new SpaResolver(portal.root())));
+            handler.setResourceTransformers(java.util.List.of(new PortalIndexTransformer(portal.prefix())));
             handler.setCacheControl(CacheControl.noCache());
             handler.afterPropertiesSet();
             HttpRequestHandler root = (request, response) -> {
@@ -53,7 +54,35 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
                     // Revalidate the entry point on releases; an edge/CDN can cache hashed assets separately.
                     .setCacheControl(CacheControl.noCache())
                     .resourceChain(false)
-                    .addResolver(new SpaResolver(portal.root()));
+                    .addResolver(new SpaResolver(portal.root()))
+                    .addTransformer(new PortalIndexTransformer(portal.prefix()));
+        }
+    }
+
+    static final class PortalIndexTransformer implements org.springframework.web.servlet.resource.ResourceTransformer {
+        private final String prefix;
+        PortalIndexTransformer(String prefix) { this.prefix = prefix; }
+
+        @Override public Resource transform(HttpServletRequest request, Resource resource,
+                org.springframework.web.servlet.resource.ResourceTransformerChain chain) throws IOException {
+            Resource resolved = chain.transform(request, resource);
+            if (!"index.html".equals(resolved.getFilename())) return resolved;
+            String context = request.getContextPath();
+            String html;
+            try (var stream = resolved.getInputStream()) {
+                html = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            String base = "<base href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(context + prefix + "/") + "\">";
+            if (java.util.regex.Pattern.compile("(?i)<base\\b[^>]*>").matcher(html).find()) {
+                html = html.replaceFirst("(?i)<base\\b[^>]*>", java.util.regex.Matcher.quoteReplacement(base));
+            } else {
+                html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + java.util.regex.Matcher.quoteReplacement(base));
+            }
+            String meta = "<meta name=\"baobab-base-path\" content=\""
+                    + org.springframework.web.util.HtmlUtils.htmlEscape(context) + "\">";
+            html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + java.util.regex.Matcher.quoteReplacement(meta));
+            return new org.springframework.web.servlet.resource.TransformedResource(resolved,
+                    html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
 

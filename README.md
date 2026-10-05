@@ -114,23 +114,98 @@ The `Project` document from the reference Task app shows the core idea.
 
 Baobab also scaffolds a `ProjectService` class for document-specific business methods while the generic document API remains available.
 
-## How It Works
+## Architecture: From Definition to Running Application
 
 ```mermaid
-flowchart LR
-    A["Vant Flow builder"] --> B["DocumentDefinition JSON"]
-    B --> C["Baobab authoring save"]
-    C --> D["Persist authoring schema"]
-    C --> E["Extract backend metadata"]
-    E --> F["Generate Java + Liquibase"]
-    D --> G["Angular runtime form"]
-    E --> H["BaobabDB + generic APIs"]
-    F --> H
-    H --> G
-    I["Optional AI / MCP tools"] --> B
+flowchart TB
+    subgraph DEV["Development workspace - source controlled in Git"]
+        CLI["Python CLI: scaffold app and register portals"] --> APP["App manifest and document definitions"]
+        VANT["Desk / Vant Flow authoring"] --> AUTHOR["Authoring save"]
+        APP --> AUTHOR
+        AUTHOR --> UI["Persist full Vant form schema"]
+        AUTHOR --> META["Extract backend document metadata"]
+        META --> JAVA["Generate Java base models and service scaffold"]
+        META --> DDL["Generate new Liquibase migrations"]
+        AUTHOR --> SYNC["Synchronize development runtime schema"]
+        CUSTOM["Developer-owned Java rules, hooks and APIs"] --> BUILD
+        PORTAL["Custom Angular + Tailwind portal source"] --> FRONT["Build portal with shared portal SDK"]
+        UI --> BUILD["CLI release build: frontend and Maven"]
+        META --> BUILD
+        JAVA --> BUILD
+        DDL --> BUILD
+        FRONT --> BUILD
+    end
+
+    subgraph DELIVERY["Compiled delivery - no source checkout on production"]
+        BUILD --> PKG["Per-app release: app JAR, optional dependency JARs,<br/>compiled portals, manifests, metadata and migrations"]
+        FRAME["Framework release: server JAR and compiled Desk"] --> INSTALL["CLI: verify inventory and checksums, install, restart"]
+        PKG --> INSTALL
+        INSTALL --> STATE["Installed-app state and separate app directories"]
+    end
+
+    subgraph HOST["One Baobab Spring Boot host - multiple trusted apps"]
+        STATE --> BOOT["Startup: discover apps and register Spring components"]
+        BOOT --> SCHEMA["Prepare framework schema and replay app migrations in install order"]
+        BOOT --> REG["Register document metadata, services and hooks"]
+        BOOT --> STATIC["Serve compiled Desk and app portal prefixes"]
+        SCHEMA --> DB[("H2 for evaluation / PostgreSQL for deployment")]
+        REG --> CORE["Baobab core: document lifecycle, relations, naming and persistence"]
+        CORE --> DB
+        CORE --> EFFECTS["Configured audit/version listeners, async hooks and realtime"]
+    end
+
+    BROWSER["Desk and custom portal users"] --> STATIC
+    STATIC --> CALLS["Portal SDK / Desk API calls"]
+    EXTERNAL["External REST clients"] --> SECURITY
+    CALLS --> SECURITY["Spring Security: authentication, tenant context,<br/>roles and document permissions"]
+    SECURITY --> API["Generic document REST APIs / app-specific endpoints"]
+    API --> CORE
+    SERVICES["Internal app services"] --> CORE
 ```
 
-The complete Vant Flow schema remains the UI source of truth. Baobab extracts only the smaller contract needed by the backend.
+The framework connects three distinct concerns: **define and build in development, install compiled releases, execute through a shared runtime**. It does not require every application to use generated screens or every operation to use generic CRUD.
+
+### How the pieces connect
+
+| Process | What happens | Important boundary |
+|---|---|---|
+| Document and form generation | Authoring persists the complete Vant schema and extracts backend metadata for fields, storage, naming and relations. Java generation separates framework-owned base models from developer-owned extensions. | A form layout and a database contract are related, but not interchangeable. Custom portal screens need not use Vant. |
+| Automatic database preparation | Development authoring synchronizes runtime schema and writes new Liquibase changes. Startup prepares framework-managed schema and replays installed app migrations in install order. | Schema changes must be reviewed and shipped; production is not an unrestricted live database designer. Restoring an older JAR does not reverse executed migrations. |
+| Portal generation and hosting | The CLI scaffolds an independent Angular + Tailwind app, connects the shared SDK, builds it, and registers its URL prefix. Spring serves the compiled assets alongside the API. | Scaffolding is not automatic generation of a complete business portal. No Angular dev server or Node runtime is needed in production. |
+| Security and access | Human authentication can use Spring, a custom provider or the built-in identity-API adapter. Providers return a uniform user with extensible metadata. Request wiring resolves actor/tenant; protected document endpoints enforce permissions. External clients use configured API credentials. | Public portal assets do not make business APIs public. Custom endpoints and internal/raw persistence code must explicitly preserve the appropriate security guarantees. |
+| App installation and upgrades | The CLI validates compiled release inventories/checksums, installs apps in separate directories, records install order, and restarts the runtime. Startup registers app components and rediscovers resources. | Apps share the JVM and framework services; they are trusted code, not sandboxed plugins or independent microservices. Installation is restart-based, not zero-downtime hot replacement. |
+| Document execution | Framework saves prepare identity and naming, load prior state when needed, validate, run ordered hooks, persist through the document adapter, and update caches. Audit/version and notification behavior comes from configured listeners and hooks. | Direct SQL can be faster because it skips framework work. It does not automatically retain permissions, hooks, validation, versioning or cache consistency. |
+
+Authentication includes login rate limiting and optional shared JDBC session storage; this is not a claim of blanket rate limiting for every app API. The portal SDK keeps browser bearer credentials in memory and attaches the tenant header, but the backend remains the authority. See [authentication](./docs/AUTHENTICATION.md) and [call-path tradeoffs](./tests/load/CALL-PATHS.md).
+
+### Many custom apps, one runtime
+
+Each app brings its own business classes, document contracts, migrations and optional portals. The installed-app registrar loads compiled app JARs and their `lib/` dependencies and registers eligible Spring components. Resource loaders read deployed metadata and authoring descriptors; migration bootstrap uses the recorded install order. The portal registry mounts each app's built frontend under its registered prefix, with `/desk-ui/` reserved for the framework Desk.
+
+An illustrative production layout is:
+
+```text
+BaobabRuntime/
+|-- runtime/
+|   |-- server.jar
+|   `-- desk/                        # compiled framework Angular UI
+|-- baobab-apps/
+|   |-- task/                        # illustrative app directory
+|   |   |-- app.jar
+|   |   |-- lib/                     # optional runtime dependencies
+|   |   |-- baobab-app.json
+|   |   |-- baobab/                  # metadata, authoring, portal registry/assets
+|   |   `-- db/changelog/updates/
+|   `-- another-app/                 # same compiled release contract
+`-- .baobab/
+    |-- installed-apps.json
+    |-- production.properties
+    `-- releases/                    # retained previous artifacts
+```
+
+App directories use their artifact IDs; the tree illustrates the structure rather than exact names. Database, uploaded files and configuration survive app installation. Checksums detect package corruption, not publisher authenticity. Shared JVM/classpath and database resources mean dependency compatibility, naming collisions, slow hooks and expensive queries can affect other apps: **multiple-app support is not process isolation or proof of capacity**. Keep independent services external when separate scaling or failure isolation matters, and integrate through APIs.
+
+Vant builder/renderer components are reusable Angular library components, but the Desk's Baobab-specific wrapper is not yet a supported portal UI package. The shared portal SDK is reusable today; extending it requires rebuilding deployed portal bundles. See [portal integration](./docs/PORTALS.md), [the SDK](./baobab-portal-sdk/README.md) and [compiled production releases](./docs/PRODUCTION-RELEASES.md).
 
 ## Runtime Proof
 
@@ -182,7 +257,7 @@ public void publishProjectActivity(Project project, HookContext context) {
 |---|---:|---|
 | JDK | 17, currently patched build preferred | Baobab core and Spring Boot server |
 | Node.js + npm | Node 20.19+ or 22.12+ | Angular desk and Vant Flow |
-| Python | 3.11+ | Baobab CLI |
+| Python | 3.10+ | Baobab CLI |
 | Git | Current | Source checkout |
 
 ### 1. Clone Baobab
@@ -196,7 +271,7 @@ cd baobab-erp
 
 ### 2. Run one local setup command
 
-From the repository root, one command prepares and starts the local stack. Python must be 3.11+ on a fresh checkout; JDK and Node remain prerequisites, not silently installed system-wide.
+From the repository root, one command prepares and starts the local stack. Python must be 3.10+ on a fresh checkout; JDK and Node remain prerequisites, not silently installed system-wide.
 
 macOS / Linux:
 
@@ -275,6 +350,25 @@ Load tests start a separate server with a new H2 memory database and isolated fi
 For human login, supply a `BaobabAuthenticationProvider` bean for a custom identity API, configure the built-in HTTP adapter or provide a Spring `AuthenticationManager`/`UserDetailsService`. Providers return a uniform identity with tenant, roles and extensible metadata. No default human password is created. See [authentication configuration](./docs/AUTHENTICATION.md).
 
 ## Use the CLI
+
+The installed CLI detects a development workspace or compiled runtime from the
+current directory. On a deployed server, put its entry point on PATH once, then:
+
+```bash
+cd /srv/baobab
+baobab start
+baobab status
+baobab restart
+baobab logs
+baobab app install /srv/releases/task-release.zip
+baobab stop
+```
+
+Runtime port and process-owner defaults are saved; `--target` remains available
+for automation. Configure a systemd-owned runtime with `baobab runtime configure
+--manager systemd --service baobab.service --port 8081` while stopped; the CLI then
+uses that unit instead of launching another Java process. See the
+[Linux deployment guide](./docs/LINUX-TEST-DEPLOYMENT.md) for PATH setup and permissions.
 
 The root launcher already installs the CLI in an isolated environment. The following direct-install commands are optional alternatives.
 
@@ -365,38 +459,36 @@ The included [`baobab-task`](./baobab-apps/baobab-task) app is the executable re
 | [`baobab-client`](./baobab-client) | Angular desk consuming Baobab runtime descriptors and Vant Flow schemas |
 | [`baobab-task`](./baobab-apps/baobab-task) | Reference application |
 | [`baobab-cli`](./baobab-cli) | Workspace, app, engine, packaging, and backup operations |
+| [`baobab-portal-sdk`](./baobab-portal-sdk) | Shared, UI-independent browser transport for custom portals |
 
 ## Packaging and Deployment
 
-Package an app for another Baobab workspace:
+For a Linux test server, follow the [deployment and external configuration guide](./docs/LINUX-TEST-DEPLOYMENT.md), including PostgreSQL, authentication, CLI operations and optional systemd supervision.
+
+Build compiled releases on the development machine (tests run by default):
 
 ```bash
-baobab app package baobab-task
-baobab app install path/to/baobab-task-0.1.0.zip --build
+python baobab.py release server --output .baobab/packages/server-release.zip
+python baobab.py release app task --output .baobab/packages/task-release.zip
+python baobab.py release cli --output .baobab/packages/cli
 ```
 
-Build the server JAR:
-
-macOS / Linux:
-
-```bash
-./mvnw -pl baobab-server -am package -Dmaven.test.skip=true
-```
-
-Windows PowerShell:
+Install the CLI wheel on the runtime host, then install only packaged builds:
 
 ```powershell
-.\mvnw.cmd -pl baobab-server -am package '-Dmaven.test.skip=true'
+pip install baobab_cli-0.1.2-py3-none-any.whl
+baobab release setup server-release.zip --target C:/BaobabRuntime
+# Configure .baobab/production.properties: database and real authentication provider.
+baobab release start --target C:/BaobabRuntime --port 8081
+baobab release install task-release.zip --target C:/BaobabRuntime --port 8081
+baobab release status --target C:/BaobabRuntime --port 8081
 ```
 
-Run the JAR against a Baobab workspace:
+Use your own runtime target path on Linux/macOS. Java 17 and Python 3.10+ are runtime prerequisites; Git, Maven, Node and Angular tooling stay on the build machine. `app package` creates developer source distributions; `app install` installs sources in a development workspace and compiled releases in a production runtime.
 
-```bash
-java -Dbaobab.bootstrap.workspaceRoot=/srv/baobab-workspace \
-  -jar baobab-server/target/baobab-server-0.1.0-SNAPSHOT.jar
-```
+For an IP/port URL under `/baobab`, follow the [Nginx prefix deployment guide](./docs/NGINX-PREFIX-DEPLOYMENT.md). CLI 0.1.2 includes `baobab --version`, `runtime configure` and directory-aware `start`, `stop`, `restart` and `status` commands.
 
-For a production deployment, provide environment-specific Spring configuration and PostgreSQL credentials, persist the workspace and file storage, and run the JAR under your normal process supervisor. Container templates are not yet included.
+For a real deployment, configure PostgreSQL, a real authentication provider, TLS/reverse proxy, persistent file storage, backup/restore procedures and process supervision. Container templates are not yet included. See the [production release guide](./docs/PRODUCTION-RELEASES.md) and [recorded end-to-end verification](./docs/PRODUCTION-RELEASE-VERIFICATION.md); functional verification does not certify production capacity.
 
 ## Project Status
 

@@ -109,7 +109,7 @@ export class AppComponent implements OnDestroy {
     ['8080', '4300'].includes(location.port) &&
     (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
       ? 'http://127.0.0.1:4200/desk'
-      : '/desk-ui/desk';
+      : this.api.baseUrl + '/desk-ui/desk';
   username = 'developer@baobab.local';
   password = '';
   tenant = 'default';

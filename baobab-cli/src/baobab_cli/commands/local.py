@@ -36,7 +36,7 @@ def register(app: typer.Typer) -> None:
             raise typer.BadParameter(str(error)) from error
         console.print("Baobab local services stopped; workspace data retained.")
 
-    @app.command()
+    @app.command('local-status')
     def status() -> None:
         """Report tracked process identities and HTTP readiness."""
         try:

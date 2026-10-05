@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import os
+import re
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -31,8 +32,9 @@ def seed_task_portal(owner: str, name: str, backend: str, tenant: str, username:
     if (owner, name) != ('task', 'operations'):
         raise ValueError('This seed is only for the Task operations example.')
     parsed = urlparse(backend)
-    if parsed.scheme not in ('http', 'https') or parsed.hostname not in ('127.0.0.1', 'localhost', '::1') or parsed.path not in ('', '/') or parsed.query or parsed.fragment or parsed.username:
-        raise ValueError('Example seeding only accepts a loopback backend origin.')
+    safe_mount = parsed.path in ('', '/') or re.fullmatch(r'(?:/[A-Za-z0-9_-]+)+', parsed.path)
+    if parsed.scheme not in ('http', 'https') or parsed.hostname not in ('127.0.0.1', 'localhost', '::1') or not safe_mount or parsed.query or parsed.fragment or parsed.username:
+        raise ValueError('Example seeding only accepts a loopback backend origin with an optional safe mount path.')
     if not tenant.strip() or not password:
         raise ValueError('Tenant and password are required.')
     headers = {'Content-Type': 'application/json', 'X-Baobab-Tenant': tenant}

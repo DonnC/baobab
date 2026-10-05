@@ -3,6 +3,20 @@ const assert = require('node:assert/strict');
 let BaobabApi, BaobabApiError;
 before(async () => ({ BaobabApi, BaobabApiError } = await import('../baobab-portal-sdk/index.js')));
 
+test('shared SDK inherits the deployment mount but permits an explicit override', async () => {
+  global.document = {querySelector: () => ({getAttribute: () => '/baobab'})};
+  try {
+    const api = new BaobabApi('default');
+    assert.equal(api.baseUrl, '/baobab');
+    assert.equal(new BaobabApi('default', '').baseUrl, '');
+    global.fetch = async (url) => {
+      assert.equal(url, '/baobab/api/document/Task');
+      return new Response('{}');
+    };
+    await api.request('/api/document/Task');
+  } finally { delete global.document; }
+});
+
 test('example page escapes record text and distinguishes overdue from future tasks', async () => {
   const fs = require('node:fs');
   const definition = JSON.parse(fs.readFileSync(require('node:path').join(__dirname,

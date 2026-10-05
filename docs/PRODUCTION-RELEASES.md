@@ -5,6 +5,10 @@ SDK imports, lockfiles and build configuration in Git on the development machine
 Production installs compiled packages only. It does not compile an app, run npm,
 or require the developer's source tree.
 
+See [Linux test-server deployment](./LINUX-TEST-DEPLOYMENT.md) for transfer, installation,
+external YAML/property configuration, environment secrets, restart behavior and
+systemd examples. Do not modify configuration embedded in verified release JARs.
+
 ## Build on the development machine
 
 Use the CLI, with Java/Maven and the frontend toolchain available:
@@ -44,12 +48,12 @@ installation rejects it.
 
 ## Install on a production host
 
-Install Java 17+ and Python 3.11+, then the CLI wheel and its Python dependencies.
+Install a patched Java 17 JDK and Python 3.10+, then the CLI wheel and its Python dependencies.
 Neither Node, Angular, Maven nor a Git checkout is required for runtime operations.
 Use an empty target directory, separate from any source workspace:
 
 ```powershell
-pip install baobab_cli-0.1.0-py3-none-any.whl
+pip install baobab_cli-0.1.1-py3-none-any.whl
 baobab release setup server-release.zip --target C:/BaobabRuntime
 baobab release start --target C:/BaobabRuntime --port 8081
 baobab release install task-release.zip --target C:/BaobabRuntime --port 8081
@@ -63,6 +67,12 @@ This is restart-based deployment, not live Java hot replacement or zero downtime
 Use `--no-restart` only when the runtime is already stopped. Server upgrades also
 require a stop before `release setup` replaces the framework JAR.
 
+Once installed, the directory-aware CLI provides `baobab start`, `stop`, `restart`,
+`status`, `logs`, `app list` and `app install` from the runtime directory. Configure
+the saved port/process owner with `runtime configure`; systemd-owned installations
+delegate to their verified unit. Advanced `release` commands remain available and
+honor the same settings. See the Linux guide for one-time PATH setup.
+
 Previous app/server artifacts are retained under `.baobab/releases`. App installation
 does not replace the database, uploaded files, runtime configuration or backups.
 Before a schema-changing release, take and verify a database backup: restoring an
@@ -75,7 +85,10 @@ failure requires inspection and an explicit recovery decision.
 Edit `.baobab/production.properties` before operating the runtime. Configure the
 database and a real authentication provider (a custom app provider, Spring user
 store, or `baobab.security.authentication.api-url`). Two framework identities are
-still seeded, but production does not seed known demo credentials or provide a
+always seeded on a fresh database at server startup in both test and production:
+`admin@baobab.local` (protected superadmin) and `developer@baobab.local` (editable
+example/test user). `seed-demo-users=false` disables demo credentials, not those
+identity records. Production does not seed known demo credentials or provide a
 default admin password. Without an authentication provider, browser login cannot
 succeed; this is deliberate, not a hidden fallback account.
 

@@ -18,9 +18,22 @@ class Workspace:
     files_dir: Path
 
 
-def resolve_workspace() -> Workspace:
-    # Editable/source installation remains the supported workspace distribution.
-    root = Path(__file__).resolve().parents[4]
+def find_root(target: Path | None = None) -> tuple[Path, bool]:
+    """Resolve the nearest workspace boundary; never fall back to the CLI install path."""
+    start = (target or Path.cwd()).expanduser().resolve()
+    candidates = [start] if target is not None else [start, *start.parents]
+    for root in candidates:
+        if (root / '.baobab/production-runtime.json').is_file():
+            return root, True
+        if (root / 'baobab-core').is_dir() and (root / 'baobab-server').is_dir() and (root / 'pom.xml').is_file():
+            return root, False
+    raise ValueError('Not inside a Baobab workspace/runtime. Change directory or supply --target.')
+
+
+def resolve_workspace(target: Path | None = None) -> Workspace:
+    root, production = find_root(target)
+    if production:
+        raise ValueError('This is a compiled runtime; use runtime commands, not source/development operations.')
     apps_dir = root / "baobab-apps"
     core_dir = root / "baobab-core"
     server_dir = root / "baobab-server"

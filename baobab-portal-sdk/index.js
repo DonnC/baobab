@@ -13,7 +13,8 @@ export class BaobabApi {
   #expiresAt = 0;
   #identity = null;
 
-  constructor(tenant, baseUrl = '') {
+  constructor(tenant, baseUrl = typeof document === 'undefined' ? '' :
+      (document.querySelector('meta[name="baobab-base-path"]')?.getAttribute('content') ?? '')) {
     this.tenant = tenant;
     this.baseUrl = baseUrl;
   }

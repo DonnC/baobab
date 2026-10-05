@@ -29,7 +29,7 @@ def doctor() -> None:
     table.add_column("Details")
 
     table.add_row("Workspace root", "ok", str(workspace.root))
-    table.add_row("Python", "ok" if sys.version_info >= (3, 11) else "warn", python_version)
+    table.add_row("Python", "ok" if sys.version_info >= (3, 10) else "warn", python_version)
     table.add_row("CLI venv", venv_status, venv_details)
     table.add_row(
         "Java",
@@ -101,7 +101,7 @@ def detect_venv_status(venv_python: Path) -> tuple[str, str]:
         check=False,
     )
     pip_ready = pip_completed.returncode == 0
-    version_ok = tuple(int(part) for part in version.split(".")) >= (3, 11, 0)
+    version_ok = tuple(int(part) for part in version.split(".")) >= (3, 10, 0)
     result = "ok" if pip_ready and version_ok else "warn"
     pip_status = "pip ok" if pip_ready else "pip missing"
     return result, f"{venv_python} | version={version} | {pip_status}"

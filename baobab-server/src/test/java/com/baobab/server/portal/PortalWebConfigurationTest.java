@@ -9,6 +9,19 @@ import static org.assertj.core.api.Assertions.*;
 
 class PortalWebConfigurationTest {
     @TempDir Path temporary;
+    @Test void transformsEntryPointForContextPathWithoutChangingAssets() throws Exception {
+        Files.writeString(temporary.resolve("index.html"), "<html><head><base href=\"/task-portal/\"></head><body></body></html>");
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setContextPath("/baobab");
+        var index = new FileSystemResource(temporary.resolve("index.html"));
+        var chain = org.mockito.Mockito.mock(org.springframework.web.servlet.resource.ResourceTransformerChain.class);
+        org.mockito.Mockito.when(chain.transform(request, index)).thenReturn(index);
+        var transformed = new PortalWebConfiguration.PortalIndexTransformer("/task-portal").transform(request, index, chain);
+        String html = new String(transformed.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(html).contains("<base href=\"/baobab/task-portal/\">");
+        assertThat(html).contains("name=\"baobab-base-path\" content=\"/baobab\"");
+        assertThat(Files.readString(index.getFile().toPath())).doesNotContain("/baobab/");
+    }
     @Test void resolvesDeepLinksButNotMissingAssetsOrTraversal() throws Exception {
         Files.writeString(temporary.resolve("index.html"), "<app-root></app-root>");
         Files.writeString(temporary.resolve("main.js"), "console.log('ok')");

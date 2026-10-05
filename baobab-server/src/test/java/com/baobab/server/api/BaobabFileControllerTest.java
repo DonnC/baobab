@@ -47,6 +47,20 @@ class BaobabFileControllerTest {
     }
 
     @Test
+    void shouldPrefixPrivateAndPublicMediaUrlsWithServletContext() throws Exception {
+        for (boolean privateFile : new boolean[] { true, false }) {
+            var file = new MockMultipartFile("file", "prefix.txt", "text/plain", "prefix media".getBytes(StandardCharsets.UTF_8));
+            mockMvc.perform(multipart("/baobab/api/core/files/upload").file(file).contextPath("/baobab")
+                    .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                    .param("documentType", "Task").param("attachmentDraftId", "prefix-test")
+                    .param("isPrivate", Boolean.toString(privateFile)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.url", containsString(privateFile ? "/baobab/api/core/files/" : "/baobab/files/public/")))
+                .andExpect(jsonPath("$.downloadUrl", containsString("/baobab/api/core/files/")));
+        }
+    }
+
+    @Test
     void shouldUploadAgainstDraftAndRebindAfterDocumentSave() throws Exception {
         MockMultipartFile attachment = new MockMultipartFile(
                 "file",

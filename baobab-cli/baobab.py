@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-MINIMUM_PYTHON = (3, 11)
+MINIMUM_PYTHON = (3, 10)
 
 
 def local_venv_python() -> Path:

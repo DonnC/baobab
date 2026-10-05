@@ -14,10 +14,10 @@ def main() -> int:
     cli = root / "baobab-cli"
     environment = cli / ".venv"
     interpreter = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if sys.version_info < (3, 11):
+    if sys.version_info < (3, 10):
         if interpreter.exists() and Path(sys.executable).resolve() != interpreter.resolve():
             return subprocess.call([str(interpreter), str(root / "baobab.py"), *sys.argv[1:]], cwd=root)
-        print("Baobab requires Python 3.11 or newer.", file=sys.stderr)
+        print("Baobab requires Python 3.10 or newer.", file=sys.stderr)
         return 1
     digest = hashlib.sha256((cli / "pyproject.toml").read_bytes()).hexdigest()
     stamp = environment / ".baobab-bootstrap"

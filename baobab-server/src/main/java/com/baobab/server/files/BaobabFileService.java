@@ -241,7 +241,7 @@ public class BaobabFileService {
     }
 
     private String resolvePrivateContentUrl(UUID fileId, String tenantId) {
-        return BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX
+        return contextPath() + BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX
                 + "/"
                 + fileId
                 + "/content?"
@@ -252,7 +252,7 @@ public class BaobabFileService {
 
     private String resolveDownloadUrl(UUID fileId) {
         GenericDocument document = requireDescriptor(fileId).document();
-        return BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX
+        return contextPath() + BaobabConstants.FileStorage.PRIVATE_CONTENT_ROUTE_PREFIX
                 + "/"
                 + fileId
                 + "/download?"
@@ -263,9 +263,15 @@ public class BaobabFileService {
 
     private String qualifyPublicUrl(String relativePath) {
         if (properties.getPublicBaseUrl() == null || properties.getPublicBaseUrl().isBlank()) {
-            return relativePath;
+            return contextPath() + relativePath;
         }
         return properties.getPublicBaseUrl().replaceAll("/+$", "") + relativePath;
+    }
+
+    private String contextPath() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                ? servlet.getRequest().getContextPath() : "";
     }
 
     private String urlEncode(String value) {

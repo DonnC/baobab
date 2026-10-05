@@ -12,6 +12,7 @@ from rich.console import Console
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.operation_lock import workspace_operation
 from baobab_cli.services import release
+from baobab_cli.services import operator
 
 app = typer.Typer(help='Build compiled releases and operate a source-free production runtime.')
 console = Console()
@@ -66,38 +67,37 @@ def setup(package: Path, target: Path = typer.Option(...)):
 @app.command('install')
 @command_errors
 def install(package: Path, target: Path = typer.Option(...), restart: bool = typer.Option(True, '--restart/--no-restart'),
-            port: int = typer.Option(8081, min=1024, max=65535)):
+            port: int | None = typer.Option(None, min=1024, max=65535)):
     workspace = release.runtime_workspace(target)
     # Validate before stopping a working runtime.
     release.read_bundle(package, 'app')
     with workspace_operation(workspace):
-        if restart: release.stop_runtime(workspace)
-        console.print(release.install_compiled_app(workspace, package))
-        if restart: console.print(release.start_runtime(workspace, port))
+        console.print(operator.install(workspace, package, restart, port))
 
 
 @app.command('start')
 @command_errors
-def start(target: Path = typer.Option(...), port: int = typer.Option(8081, min=1024, max=65535)):
+def start(target: Path = typer.Option(...), port: int | None = typer.Option(None, min=1024, max=65535)):
     workspace = release.runtime_workspace(target)
-    with workspace_operation(workspace): console.print(release.start_runtime(workspace, port))
+    with workspace_operation(workspace): console.print(operator.lifecycle(workspace, 'start', port))
 
 
 @app.command('stop')
 @command_errors
 def stop(target: Path = typer.Option(...)):
     workspace = release.runtime_workspace(target)
-    with workspace_operation(workspace): release.stop_runtime(workspace)
+    with workspace_operation(workspace): operator.lifecycle(workspace, 'stop')
     console.print('Runtime stopped.')
 
 
 @app.command('status')
 @command_errors
-def status(target: Path = typer.Option(...), port: int = typer.Option(8081, min=1024, max=65535)):
+def status(target: Path = typer.Option(...), port: int | None = typer.Option(None, min=1024, max=65535)):
     """Check installed artifacts and public routes without credentials or record writes."""
     workspace = release.runtime_workspace(target)
     release.validate_runtime(workspace)
-    host = f'http://127.0.0.1:{port}'
+    settings = operator.settings(workspace)
+    host = f'http://127.0.0.1:{port or settings["port"]}{settings["context_path"]}'
     paths = ['/actuator/health/readiness']
     if (workspace.server_dir / 'desk/index.html').is_file(): paths.append('/desk-ui/login')
     for manifest in sorted(workspace.apps_dir.glob('*/baobab/portals.json')):
@@ -119,11 +119,11 @@ def status(target: Path = typer.Option(...), port: int = typer.Option(8081, min=
 
 @app.command('verify')
 @command_errors
-def verify(target: Path = typer.Option(...)):
+def verify(target: Path = typer.Option(...), context_path: str = typer.Option('', help='Verify a URL mount such as /baobab.')):
     """Test deployed JARs/portals with a separate database, never production records."""
     from baobab_cli.services.portal_e2e import run_portal_e2e
     runtime = release.runtime_workspace(target)
     release.validate_runtime(runtime)
     workspace = resolve_workspace()
     with workspace_operation(runtime):
-        console.print(run_portal_e2e(workspace, 'task', 'operations', runtime=runtime))
+        console.print(run_portal_e2e(workspace, 'task', 'operations', runtime=runtime, context_path=context_path))

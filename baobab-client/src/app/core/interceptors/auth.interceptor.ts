@@ -1,5 +1,6 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { apiPath } from './deployment.interceptor';
 
 import { RequestContextService } from '../auth/request-context.service';
 import {
@@ -10,7 +11,7 @@ import {
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const context = inject(RequestContextService);
   const url = new URL(request.url, location.origin);
-  if (url.origin !== location.origin || !url.pathname.startsWith('/api/') || url.pathname === '/api/auth/login') return next(request);
+  if (url.origin !== location.origin || !apiPath(url.pathname).startsWith('/api/') || apiPath(url.pathname) === '/api/auth/login') return next(request);
   const token = context.accessToken();
   const headers: Record<string, string> = {};
 

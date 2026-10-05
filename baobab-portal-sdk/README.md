@@ -37,3 +37,11 @@ Change the app's old relative client import to `@baobab/portal-sdk` once during 
 After build, the package is bundled into each portal's compiled frontend. Baobab serves those assets at the installed app's registered URL prefix, on its Spring server, alongside the API. There is **no SDK Node server and no portal Angular process in deployment**. The optional `portal dev` process is an Angular hot-reload tool that proxies to an already-running backend; it is not the deployed portal.
 
 Tests: `python baobab.py portal sdk-test` (no business database), `python baobab.py test run`, and the Task example's isolated `portal e2e task operations` workflow.
+# Deployment mounts
+
+When `baseUrl` is omitted, the SDK reads the framework's `baobab-base-path`
+meta tag from the served portal entry point. A portal mounted through Nginx at
+`/baobab/task-portal/` therefore calls `/baobab/api/...` automatically. Pass an
+explicit `baseUrl` only when deliberately overriding that deployment default.
+SDK changes still require rebuilding dependent portals; the SDK is shared source,
+not JavaScript injected dynamically into arbitrary third-party bundles.

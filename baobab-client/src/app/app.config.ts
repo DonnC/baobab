@@ -14,6 +14,7 @@ import { GlobalErrorHandler } from './core/errors/global-error-handler';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { httpErrorInterceptor } from './core/interceptors/http-error.interceptor';
 import { tenantInterceptor } from './core/interceptors/tenant.interceptor';
+import { deploymentInterceptor } from './core/interceptors/deployment.interceptor';
 import { routes } from './app.routes';
 
 const MONACO_BASE_URL =
@@ -32,7 +33,7 @@ export const appConfig: ApplicationConfig = {
         paths: { vs: MONACO_BASE_URL }
       }
     }),
-    provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor])),
+    provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
     provideVfFlow(),
     { provide: ErrorHandler, useClass: GlobalErrorHandler }

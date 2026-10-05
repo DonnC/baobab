@@ -11,6 +11,7 @@ import {
 import { SILENT_HTTP_ERROR } from './http-context-tokens';
 import { BrowserAuth } from '../auth/browser-auth';
 import { Router } from '@angular/router';
+import { apiPath } from './deployment.interceptor';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
   if (typeof error.error?.message === 'string') {
@@ -37,8 +38,8 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
   return next(request).pipe(
     catchError((error: HttpErrorResponse) => {
       const url = new URL(request.url, location.origin);
-      if (error.status === 401 && url.origin === location.origin && url.pathname.startsWith('/api/')
-          && url.pathname !== '/api/auth/login' && auth.hasSession()) {
+      if (error.status === 401 && url.origin === location.origin && apiPath(url.pathname).startsWith('/api/')
+          && apiPath(url.pathname) !== '/api/auth/login' && auth.hasSession()) {
         auth.clear();
         void router.navigateByUrl('/login');
       }

@@ -19,7 +19,10 @@ from baobab_cli.services.prerequisites import resolve_node
 from baobab_cli.services.workspace import Workspace
 
 
-def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 180, *, runtime: Workspace | None = None) -> Path:
+def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 180, *, runtime: Workspace | None = None, context_path: str = '') -> Path:
+    import re
+    if context_path and not re.fullmatch(r'(?:/[A-Za-z0-9_-]+)+', context_path):
+        raise ValueError('Context path must be empty or slash-prefixed segments without a trailing slash.')
     if (owner, name) != ('task', 'operations'):
         raise ValueError('This end-to-end workflow is for the Task operations example only.')
     source, portal = portal_source(workspace, owner, name)
@@ -39,7 +42,9 @@ def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 1
     run_id = str(uuid4())
     root, settings = isolated_settings(boot_workspace, run_id, port)
     root.mkdir(parents=True, exist_ok=False)
-    host = f'http://127.0.0.1:{port}'
+    if context_path:
+        settings['server.servlet.context-path'] = context_path
+    host = f'http://127.0.0.1:{port}{context_path}'
     manifest = {'run_id':run_id, 'status':'starting', 'database':'owned disposable H2 memory',
                 'started_at_utc':datetime.now(timezone.utc).isoformat(), 'host':host, 'portal_prefix':portal['prefix'],
                 'runtime_root': str(boot_workspace.root), 'compiled_only': runtime is not None,

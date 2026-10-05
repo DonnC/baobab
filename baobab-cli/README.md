@@ -16,6 +16,40 @@ The CLI is intentionally Python-first:
 
 ## Current Commands
 
+### Everyday runtime commands
+
+With the wheel installed and `baobab` on PATH, change into the deployed runtime:
+
+```bash
+cd /srv/baobab
+baobab start
+baobab status
+baobab restart
+baobab logs --lines 50
+baobab app list
+baobab app install /srv/releases/task-release.zip
+baobab stop
+```
+
+No source checkout or activation is needed when using the installed entry point.
+The nearest parent workspace/runtime is detected; `--target` is available for
+scripts. A successful `start --port 8082` remembers that port. Use
+`runtime configure --port 8081` while stopped to set defaults. Operator settings
+live in `.baobab/operator.json`; business configuration remains external Spring
+properties/YAML. Unknown directories fail instead of selecting the CLI's own
+installation directory.
+
+For a configured systemd unit, use
+`baobab runtime configure --manager systemd --service baobab.service --port 8081`.
+Commands then control that unit and use journal logs, never launch a second JVM.
+Unit/runtime ownership is verified; denied service permissions fail without a
+Java fallback. Delegate systemd permissions explicitly. Development workspaces
+use the local backend/Desk stack instead. Source-only operations remain source-only.
+Low-level `release` commands remain available and also respect saved runtime
+ownership and port settings. See [Linux installation and PATH setup](../docs/LINUX-TEST-DEPLOYMENT.md).
+
+### Development and advanced operations
+
 Recommended repository entry point: `python baobab.py` (or `python3 baobab.py`) from the repository root. It bootstraps the workspace-local CLI and defaults to `up`. Use `python baobab.py --help` to discover all command families.
 
 ```bash
@@ -262,3 +296,15 @@ Restores a backup created by `baobab backup create`.
 ```bash
 baobab backup restore path/to/backup.zip
 ```
+# Release 0.1.2 deployment
+
+Minimum Python version is 3.10. Use `baobab --version` to identify the installed
+CLI and its interpreter when a command appears missing. Update the wheel in the
+same venv that owns your `baobab` entry point.
+
+For an IP/port deployment through existing Nginx, see
+[the prefix deployment guide](../docs/NGINX-PREFIX-DEPLOYMENT.md).
+In a stopped compiled runtime, `baobab runtime configure --context-path /baobab`
+sets the CLI-managed URL mount. Systemd must also read the matching external
+`server.servlet.context-path` property. No frontend rebuild is needed to choose
+the mount.

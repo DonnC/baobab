@@ -6,6 +6,7 @@ import { BrowserAuth } from './browser-auth';
 import { RequestContextService } from './request-context.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
 import { tenantInterceptor } from '../interceptors/tenant.interceptor';
+import { deploymentInterceptor } from '../interceptors/deployment.interceptor';
 import { STORAGE_CONTEXT_KEY } from '../../utils/constants/local-storage.const';
 
 describe('Browser authentication', () => {
@@ -14,13 +15,25 @@ describe('Browser authentication', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({ providers: [
-      provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor])), provideHttpClientTesting(),
+      provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, deploymentInterceptor])), provideHttpClientTesting(),
       { provide: Router, useValue: { navigateByUrl: jasmine.createSpy().and.resolveTo(true) } }
     ] });
     auth = TestBed.inject(BrowserAuth);
     http = TestBed.inject(HttpTestingController);
   });
-  afterEach(() => { http.verify(); localStorage.clear(); });
+  afterEach(() => { http.verify(); localStorage.clear(); document.querySelector('meta[name="baobab-base-path"]')?.remove(); });
+  it('prefixes local API calls without losing authentication or prefixing twice', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'baobab-base-path'; meta.content = '/baobab'; document.head.appendChild(meta);
+    TestBed.inject(RequestContextService).updateContext({ accessToken: 'private-token', tenantId: 'tenant-a' });
+    for (const path of ['/api/document/Task', '/baobab/api/document/Task']) {
+      TestBed.inject(HttpClient).get(path).subscribe();
+      const request = http.expectOne('/baobab/api/document/Task');
+      expect(request.request.headers.get('Authorization')).toBe('Bearer private-token');
+      expect(request.request.headers.get('X-Baobab-Tenant')).toBe('tenant-a');
+      request.flush({});
+    }
+  });
   it('authenticates against the selected tenant and keeps tokens out of storage', async () => {
     const pending = auth.login('alice', ' password ', 'tenant-a');
     const request = http.expectOne('/api/auth/login');

@@ -166,6 +166,10 @@ def runtime_workspace(root: Path, *, create: bool = False) -> Workspace:
 
 def install_compiled_app(workspace: Workspace, package: Path) -> Path:
     from baobab_cli.services.local_runtime import load_state
+    from baobab_cli.services import operator
+    config = operator.settings(workspace)
+    if config['manager'] == 'systemd' and operator.systemctl(workspace, config, 'is-active') != 'inactive':
+        raise ValueError('Stop the systemd service before changing installed apps')
     if load_state(workspace, 'engine'): raise ValueError('Stop the runtime before changing installed apps')
     manifest, files = read_bundle(package, 'app')
     artifact = manifest.get('artifact_id', '')
@@ -202,6 +206,10 @@ def install_compiled_app(workspace: Workspace, package: Path) -> Path:
 def setup_runtime(package: Path, root: Path) -> Workspace:
     manifest, files = read_bundle(package, 'server')
     workspace = runtime_workspace(root, create=True)
+    from baobab_cli.services import operator
+    config = operator.settings(workspace)
+    if config['manager'] == 'systemd' and operator.systemctl(workspace, config, 'is-active') != 'inactive':
+        raise ValueError('Stop the systemd service before upgrading the server')
     from baobab_cli.services.local_runtime import load_state
     if load_state(workspace, 'engine'): raise ValueError('Stop the runtime before upgrading the server')
     target = workspace.server_dir / 'server.jar'
@@ -251,9 +259,11 @@ def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) ->
     validate_runtime(workspace)
     config = workspace.config_dir / 'production.properties'
     log = workspace.config_dir / 'logs/engine.out.log'; log.parent.mkdir(parents=True, exist_ok=True)
+    from baobab_cli.services import operator
+    prefix = operator.settings(workspace)['context_path']
     command = [resolve_java(), *workspace_java_args(workspace.root), f'-Dbaobab.bootstrap.workspaceRoot={workspace.root}',
                '-jar', str(jar), f'--spring.config.additional-location={config.as_uri()}',
-               '--server.address=127.0.0.1', f'--server.port={port}', '--baobab.runtime.mode=live',
+               '--server.address=127.0.0.1', f'--server.port={port}', f'--server.servlet.context-path={prefix}', '--baobab.runtime.mode=live',
                '--baobab.runtime.allow-core-document-authoring=false',
                '--baobab.security.development-actor-auth-enabled=false', '--baobab.security.seed-demo-users=false',
                '--spring.h2.console.enabled=false']
@@ -262,7 +272,7 @@ def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) ->
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
                                    start_new_session=os.name != 'nt')
     write_engine_state(workspace, pid=process.pid, command=' '.join(command), jar_path=jar, log_path=log)
-    host = f'http://127.0.0.1:{port}'
+    host = f'http://127.0.0.1:{port}{prefix}'
     try: wait_until_ready(host + '/actuator/health/readiness', log, timeout=timeout, health=True, pid=process.pid)
     except BaseException:
         stop_engine(workspace, process.pid); raise

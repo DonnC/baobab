@@ -10,15 +10,24 @@ from baobab_cli.services.maven import build_modules
 from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
 from baobab_cli.commands.backup import build_database_config
 from baobab_cli.services.backup_service import backup_snapshot
-from baobab_cli.services.workspace import resolve_workspace
+from baobab_cli.services.workspace import resolve_workspace, find_root
+from baobab_cli.services import operator
+from baobab_cli.services.operation_lock import workspace_operation
+from baobab_cli.commands.release import command_errors
 
 app = typer.Typer(help="Manage Baobab apps in the current workspace.")
 console = Console()
 
 
 @app.command("list")
-def list_apps() -> None:
-    workspace = resolve_workspace()
+@command_errors
+def list_apps(target: Path | None = typer.Option(None)) -> None:
+    _, production = find_root(target)
+    if production:
+        workspace = operator.runtime(target)
+        console.print_json((workspace.config_dir / 'installed-apps.json').read_text(encoding='utf-8'))
+        return
+    workspace = resolve_workspace(target)
     manifests = discover_apps(workspace)
 
     table = Table(title="Baobab Apps")
@@ -81,15 +90,24 @@ def create_app(
 
 
 @app.command("install")
+@command_errors
 def install_app(
     source: str,
     build: bool = typer.Option(
         True,
         "--build/--no-build",
-        help="Build the installed app module so a standalone server can load its compiled classes.",
+        help="Source workspace only: build the installed module. Compiled runtimes never build sources.",
     ),
+    target: Path | None = typer.Option(None),
+    restart: bool = typer.Option(True, '--restart/--no-restart'),
 ) -> None:
-    workspace = resolve_workspace()
+    _, production = find_root(target)
+    if production:
+        workspace = operator.runtime(target)
+        with workspace_operation(workspace):
+            console.print(operator.install(workspace, Path(source).expanduser().resolve(), restart=restart))
+        return
+    workspace = resolve_workspace(target)
     installed = install_app_from_path(workspace, source)
     if build:
         build_modules(workspace, [f"baobab-apps/{installed.artifact_id}"])
