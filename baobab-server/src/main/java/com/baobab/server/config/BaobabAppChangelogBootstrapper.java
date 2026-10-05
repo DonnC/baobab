@@ -31,7 +31,7 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         int processed = 0;
         workspaceAppResourceLoader.installedAppModules().forEach(appModule -> {
-            Path changelogDirectory = appModule.moduleDir().resolve(CHANGELOG_DIRECTORY);
+            Path changelogDirectory = changelogDirectory(appModule.moduleDir());
             if (!Files.isDirectory(changelogDirectory)) {
                 return;
             }
@@ -45,7 +45,7 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
             });
         });
         for (var appModule : workspaceAppResourceLoader.installedAppModules()) {
-            Path changelogDirectory = appModule.moduleDir().resolve(CHANGELOG_DIRECTORY);
+            Path changelogDirectory = changelogDirectory(appModule.moduleDir());
             if (!Files.isDirectory(changelogDirectory)) {
                 continue;
             }
@@ -56,5 +56,10 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
         } else {
             log.info("No installed app changelog files were processed.");
         }
+    }
+
+    private Path changelogDirectory(Path moduleDir) {
+        Path source = moduleDir.resolve(CHANGELOG_DIRECTORY);
+        return Files.isDirectory(source) ? source : moduleDir.resolve("db/changelog/updates");
     }
 }

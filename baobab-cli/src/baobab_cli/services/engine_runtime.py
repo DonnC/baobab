@@ -129,6 +129,8 @@ def is_process_running(pid: int | None) -> bool:
             check=False,
             shell=False,
         )
+        if completed.returncode != 0:
+            raise ValueError('Unable to inspect process state; refusing to treat the tracked engine as stopped.')
         return str(pid) in completed.stdout
     try:
         os.kill(pid, 0)

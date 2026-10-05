@@ -65,10 +65,14 @@ def engine_start(build: bool = typer.Option(False, "--build", help="Build the se
 
 
 @app.command("stop")
-def engine_stop() -> None:
+def engine_stop(pid: int | None = typer.Option(None, min=1, help='Recover an untracked local engine only after verifying its command line.')) -> None:
     workspace = resolve_workspace()
     state = load_engine_state(workspace)
-    stopped = stop_engine(workspace, state.pid if state else None)
+    if pid is not None:
+        from baobab_cli.services.local_runtime import assert_owned
+        from baobab_cli.services.maven import server_jar_path
+        assert_owned({'pid': pid}, str(server_jar_path(workspace.server_dir)))
+    stopped = stop_engine(workspace, pid if pid is not None else (state.pid if state else None))
     if stopped:
         console.print("[green]Stopped Baobab engine[/green]")
     else:

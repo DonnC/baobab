@@ -15,6 +15,8 @@ It is a foundation for internal business applications, not an ERP product or a p
 
 Status: active development. The desk now uses API-backed login with configurable authentication providers, rate limiting and optional shared JDBC sessions. Local onboarding provides an example-user fallback, not production credentials. See [authentication](./docs/AUTHENTICATION.md) and [the framework assessment and release gates](./docs/FRAMEWORK-REVIEW.md) before deploying.
 
+Production deployment uses [compiled releases](./docs/PRODUCTION-RELEASES.md): app JARs, built portals and runtime resources, installed by the CLI without a source checkout or frontend build tools. Developer source packages remain a separate workflow.
+
 ![A Project document rendered in Baobab Desk with version activity and a custom HTML field](./screenshots/document-view.png)
 
 ## What You Get

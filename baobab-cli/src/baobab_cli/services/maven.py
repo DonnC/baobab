@@ -13,9 +13,13 @@ def build_modules(
     modules: list[str],
     *,
     skip_tests: bool = False,
+    runtime_dependencies: bool = False,
 ) -> None:
     command = maven_command_prefix(workspace)
     command.extend(["-pl", ",".join(modules), "-am", "package"])
+    if runtime_dependencies:
+        command.extend(['dependency:copy-dependencies', '-DincludeScope=runtime',
+                        '-DoutputDirectory=${project.build.directory}/runtime-lib'])
     java_args = workspace_java_args(workspace.root)
     if java_args:
         # Surefire forks a separate JVM; quote paths containing spaces there.

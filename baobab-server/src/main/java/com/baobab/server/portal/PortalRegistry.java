@@ -2,6 +2,8 @@ package com.baobab.server.portal;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
+import com.baobab.server.config.BaobabWorkspaceLocator;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
@@ -18,11 +20,38 @@ import java.util.Set;
 @Component
 public class PortalRegistry implements RequestMatcher {
     public static final String MANIFEST = "baobab/portals.json";
-    private static final Set<String> RESERVED = Set.of("api", "desk", "login", "signup", "files", "actuator", "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3");
+    public static final String DESK_PREFIX = "/desk-ui";
+    private static final Set<String> RESERVED = Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator", "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3");
     private final List<Portal> portals;
 
     public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper) {
+        this(loader, mapper, null);
+    }
+
+    @Autowired
+    public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper, BaobabWorkspaceLocator locator) {
         List<Portal> discovered = new ArrayList<>();
+        if (locator != null) {
+            Path workspace = locator.workspaceRoot();
+            Path desk = workspace.resolve("runtime/desk");
+            if (Files.isRegularFile(workspace.resolve(".baobab/production-runtime.json"))
+                    && Files.isRegularFile(desk.resolve("index.html"))) {
+                try {
+                    Path realRoot = desk.toRealPath();
+                    if (!realRoot.startsWith(workspace.toRealPath())) {
+                        throw new BaobabConfigurationException("Desk bundle escapes runtime directory");
+                    }
+                    try (var paths = Files.walk(desk)) {
+                        if (paths.anyMatch(Files::isSymbolicLink)) {
+                            throw new BaobabConfigurationException("Desk bundles must not contain symbolic links");
+                        }
+                    }
+                    discovered.add(new Portal("framework-desk", DESK_PREFIX, realRoot));
+                } catch (IOException exception) {
+                    throw new BaobabConfigurationException("Cannot load compiled Desk", exception);
+                }
+            }
+        }
         for (var module : loader.installedAppModules()) {
             Path source = module.moduleDir().resolve("src/main/resources");
             Path resources = Files.isRegularFile(source.resolve(MANIFEST)) ? source : module.moduleDir();

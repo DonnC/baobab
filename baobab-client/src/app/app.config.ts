@@ -19,7 +19,7 @@ import { routes } from './app.routes';
 const MONACO_BASE_URL =
   typeof window === 'undefined'
     ? '/assets/monaco-editor/vs'
-    : `${window.location.origin}/assets/monaco-editor/vs`;
+    : new URL('assets/monaco-editor/vs', document.baseURI).href;
 
 export const appConfig: ApplicationConfig = {
   providers: [

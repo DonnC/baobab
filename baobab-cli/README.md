@@ -1,6 +1,6 @@
 # baobab-cli
 
-`baobab-cli` is the Python operator CLI for a Baobab workspace. It owns terminal-friendly workflows such as workspace inspection, app creation, app packaging, local engine control, and backup/restore.
+`baobab-cli` is the Python operator CLI for Baobab development workspaces and compiled production runtimes. It owns terminal-friendly workflows such as workspace inspection, app creation, compiled releases, installation, local engine control, and backup/restore.
 
 The richer day-to-day authoring experience can live in the Baobab desk UI, but the CLI keeps repeatable operations scriptable.
 
@@ -41,6 +41,32 @@ baobab engine mode live
 baobab backup create
 baobab backup restore path/to/backup.zip
 ```
+
+### Compiled production deployment
+
+Build on a development host, keeping Java/Angular sources and lockfiles in Git:
+
+```powershell
+python baobab.py release server --output server-release.zip
+python baobab.py release app task --output task-release.zip
+python baobab.py release cli --output cli-wheel
+```
+
+Install the CLI wheel on the runtime host, then use compiled packages only:
+
+```powershell
+baobab release setup server-release.zip --target C:/BaobabRuntime
+baobab release start --target C:/BaobabRuntime
+baobab release install task-release.zip --target C:/BaobabRuntime
+baobab release status --target C:/BaobabRuntime
+```
+
+`install` stops the CLI-owned runtime, installs the compiled app and portal, and
+restarts it without Maven, Node, Angular or a Git checkout. Configure a real
+authentication provider and database in `.baobab/production.properties`; demo
+credentials are disabled. `app package` remains a developer source archive, not
+a production release. See [production releases](../docs/PRODUCTION-RELEASES.md)
+for artifact layout, backup/recovery limits and isolated browser verification.
 
 ### CLI tests
 

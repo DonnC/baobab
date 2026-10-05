@@ -106,9 +106,10 @@ export class AppComponent implements OnDestroy {
       .toUpperCase(),
   );
   deskUrl =
-    location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+    ['8080', '4300'].includes(location.port) &&
+    (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
       ? 'http://127.0.0.1:4200/desk'
-      : '/desk';
+      : '/desk-ui/desk';
   username = 'developer@baobab.local';
   password = '';
   tenant = 'default';

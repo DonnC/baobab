@@ -105,6 +105,22 @@ try {
   assert(await page.getByRole('button',{name:'Sign out of workspace',exact:true}).isVisible());
   await page.screenshot({path:join(root,'portal-mobile.png'),fullPage:true});
   checks.push('Logout clears record data; mobile login and overview with usable sign-out');
+  if (process.env.BAOBAB_PORTAL_TEST_DESK === 'true') {
+    await page.setViewportSize({width:1360,height:980});
+    assert.equal(await page.getByRole('link', {name:'Open Desk ↗',exact:true}).getAttribute('href'), '/desk-ui/desk');
+    await page.goto(host+'/desk-ui/desk/app/Task/'+encodeURIComponent(createdRef),{waitUntil:'networkidle'});
+    await page.waitForURL('**/desk-ui/login**');
+    await page.getByLabel('Username or email',{exact:true}).fill('developer@baobab.local');
+    await page.locator('input[type="password"]').fill('developer-secret');
+    await page.getByRole('button',{name:/Sign in/i}).click();
+    await page.waitForURL('**/desk-ui/desk/app/Task/**');
+    await page.waitForFunction(subject => Array.from(document.querySelectorAll('input,textarea'))
+      .some(field => field.value === subject) || document.body.innerText.includes(subject), 'Portal E2E handover');
+    await page.screenshot({path:join(root,'desk-deployed-task.png'),fullPage:true});
+    const missing = await fetch(host+'/desk-ui/missing-bundle.js');
+    assert.equal(missing.status,404,'Missing Desk assets must not return successful HTML');
+    checks.push('Compiled same-host Desk: deep-link login, portal-created Task visible, missing assets return 404');
+  }
   assert.deepEqual(errors,[], 'Browser must not report JavaScript errors');
   await writeFile(join(root,'browser-results.json'),JSON.stringify({status:'passed',run_id:runId,checks,before,after,durations,footer:readMs,
     note:'One synthetic functional session, not a load/capacity benchmark. Read and write payloads differ.'},null,2));

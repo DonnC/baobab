@@ -10,6 +10,17 @@ import static org.mockito.Mockito.*;
 
 class BaobabAppChangelogPreludeTest {
     @TempDir Path root;
+    @Test void executesCompiledDeploymentMigrationsWithoutSourceDirectory() throws Exception {
+        Path directory = root.resolve("db/changelog/updates");
+        Files.createDirectories(directory);
+        Path history = directory.resolve("001.xml");
+        Files.writeString(history, "history");
+        var loader = mock(WorkspaceAppResourceLoader.class);
+        var migrations = mock(BaobabMigrationService.class);
+        when(loader.installedAppModules()).thenReturn(List.of(new WorkspaceAppResourceLoader.InstalledAppModule(null, root, List.of(history))));
+        new BaobabAppChangelogBootstrapper(loader, migrations).run(null);
+        verify(migrations).executeMigration(history.toString());
+    }
     @Test void executesExplicitCompatibilityPreludeBeforeUnmodifiedHistory() throws Exception {
         Path directory = root.resolve("src/main/resources/db/changelog/updates");
         Files.createDirectories(directory);

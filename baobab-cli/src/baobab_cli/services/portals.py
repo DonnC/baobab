@@ -15,7 +15,7 @@ from baobab_cli.services.workspace import Workspace
 from baobab_cli.services.node_runtime import run_npm
 from baobab_cli.services.installed_apps_state import load_installed_apps_state
 
-RESERVED = {'api', 'desk', 'login', 'signup', 'files', 'actuator', 'h2-console', 'ws', 'baobab-ws', 'error', 'swagger-ui', 'v3'}
+RESERVED = {'api', 'desk', 'desk-ui', 'login', 'signup', 'files', 'actuator', 'h2-console', 'ws', 'baobab-ws', 'error', 'swagger-ui', 'v3'}
 MANIFEST = Path('src/main/resources/baobab/portals.json')
 
 

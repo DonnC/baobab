@@ -2,6 +2,7 @@ package com.baobab.server.portal;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
+import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -16,6 +17,23 @@ import static org.mockito.Mockito.*;
 
 class PortalRegistryTest {
     @TempDir Path temporary;
+
+    @Test void productionDeskIsAStaticBundleNotAnApiPermissionGrant() throws Exception {
+        Files.createDirectories(temporary.resolve(".baobab"));
+        Files.writeString(temporary.resolve(".baobab/production-runtime.json"), "{}");
+        Path desk = temporary.resolve("runtime/desk");
+        Files.createDirectories(desk);
+        Files.writeString(desk.resolve("index.html"), "<base href=\"/desk-ui/\">");
+        var locator = mock(BaobabWorkspaceLocator.class);
+        when(locator.workspaceRoot()).thenReturn(temporary);
+        var loader = mock(WorkspaceAppResourceLoader.class);
+        when(loader.installedAppModules()).thenReturn(List.of());
+        var registry = new PortalRegistry(loader, new ObjectMapper(), locator);
+        assertThat(registry.matches(new MockHttpServletRequest("GET", "/desk-ui/login"))).isTrue();
+        assertThat(registry.matches(new MockHttpServletRequest("POST", "/desk-ui/login"))).isFalse();
+        assertThat(registry.matches(new MockHttpServletRequest("GET", "/api/document/User"))).isFalse();
+        assertThat(PortalRegistry.validPrefix("/desk-ui/custom" )).isFalse();
+    }
 
     @Test void mountsOnlyInstalledResourcesAndRestrictsPublicMatcherToStaticReads() throws Exception {
         PortalRegistry registry = registry("/customer");

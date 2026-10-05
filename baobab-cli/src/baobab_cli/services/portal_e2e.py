@@ -19,7 +19,7 @@ from baobab_cli.services.prerequisites import resolve_node
 from baobab_cli.services.workspace import Workspace
 
 
-def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 180) -> Path:
+def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 180, *, runtime: Workspace | None = None) -> Path:
     if (owner, name) != ('task', 'operations'):
         raise ValueError('This end-to-end workflow is for the Task operations example only.')
     source, portal = portal_source(workspace, owner, name)
@@ -32,23 +32,28 @@ def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 1
             if Path(candidate).is_file(): browser = candidate; break
     if not browser or not Path(browser).is_file():
         raise ValueError('Set CHROME_BIN to an installed Chromium/Chrome/Edge executable for end-to-end tests.')
-    jar = server_jar_path(workspace.server_dir)
+    jar = runtime.server_dir / 'server.jar' if runtime else server_jar_path(workspace.server_dir)
+    boot_workspace = runtime or workspace
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0)); port = listener.getsockname()[1]
     run_id = str(uuid4())
-    root, settings = isolated_settings(workspace, run_id, port)
+    root, settings = isolated_settings(boot_workspace, run_id, port)
     root.mkdir(parents=True, exist_ok=False)
     host = f'http://127.0.0.1:{port}'
     manifest = {'run_id':run_id, 'status':'starting', 'database':'owned disposable H2 memory',
                 'started_at_utc':datetime.now(timezone.utc).isoformat(), 'host':host, 'portal_prefix':portal['prefix'],
+                'runtime_root': str(boot_workspace.root), 'compiled_only': runtime is not None,
                 'test_kind':'functional browser workflow; not a capacity benchmark', **provenance(workspace,jar)}
-    command = [resolve_java(), *workspace_java_args(workspace.root), f'-Dbaobab.bootstrap.workspaceRoot={workspace.root}',
+    if runtime:
+        manifest['app_releases'] = [json.loads(path.read_text(encoding='utf-8'))
+                                   for path in sorted(runtime.apps_dir.glob('*/release.json'))]
+    command = [resolve_java(), *workspace_java_args(boot_workspace.root), f'-Dbaobab.bootstrap.workspaceRoot={boot_workspace.root}',
                '-jar', str(jar), *[f'--{key}={value}' for key,value in settings.items()]]
     environment = {key:value for key,value in os.environ.items() if not key.startswith(('SPRING_', 'BAOBAB_DATASOURCE_'))}
     process = None
     try:
         with (root/'server.log').open('wb') as output:
-            process = subprocess.Popen(command,cwd=workspace.root,env=environment,stdout=output,stderr=subprocess.STDOUT,
+            process = subprocess.Popen(command,cwd=boot_workspace.root,env=environment,stdout=output,stderr=subprocess.STDOUT,
                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0,start_new_session=os.name!='nt')
         print(f'Isolated portal test server: {host}. Results: {root}',flush=True)
         wait_until_ready(host+'/actuator/health/readiness',root/'server.log',timeout=timeout,health=True,pid=process.pid)
@@ -59,6 +64,8 @@ def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 1
         manifest['seed'] = seed_task_portal(owner,name,host,'default','developer@baobab.local','developer-secret')
         environment.update(BAOBAB_PORTAL_TEST_HOST=host, BAOBAB_PORTAL_TEST_RUN_ID=run_id, BAOBAB_PORTAL_TEST_RESULTS=str(root),
                            BAOBAB_PORTAL_PREFIX=portal['prefix'], CHROME_BIN=browser)
+        if runtime and (runtime.server_dir / 'desk/index.html').is_file():
+            environment['BAOBAB_PORTAL_TEST_DESK'] = 'true'
         with (root/'browser.log').open('wb') as output:
             result = subprocess.run([resolve_node(),str(source/'tests/portal.e2e.mjs')],cwd=source,env=environment,
                                     stdout=output,stderr=subprocess.STDOUT,timeout=180,check=False)

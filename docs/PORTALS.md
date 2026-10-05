@@ -27,7 +27,7 @@ python baobab.py portal dev task customer --port 4300 --backend http://127.0.0.1
 
 `create` invokes an explicitly installed global Angular CLI, creates a normal standalone workspace under `baobab-apps/baobab-task/portals/customer`, configures a linked dependency on the framework-owned `@baobab/portal-sdk` package and Tailwind v4/PostCSS, installs frontend dependencies by default, and records the prefix. It does **not** copy an API client into the portal. Use `--no-install` when you want to install dependencies yourself. If a global CLI is absent, it uses npx with the exact installed desk CLI version (which may require network access). Subsequent build/dev commands prefer the portal's own installed CLI. Baobab does not silently upgrade the desk's Angular version.
 
-The SDK source lives once in [baobab-portal-sdk](../baobab-portal-sdk/README.md); portals import `@baobab/portal-sdk`. Transport changes are made centrally, then enabled installed portals are rebuilt through `test run` or setup. Already-compiled deployments do not hot-update: ship a newly built compatible release. An app archive contains its frontend source, dependency declaration and compiled assets, not another SDK source copy.
+The SDK source lives once in [baobab-portal-sdk](../baobab-portal-sdk/README.md); portals import `@baobab/portal-sdk`. Transport changes are made centrally, then enabled installed portals are rebuilt through `test run` or setup. Already-compiled deployments do not hot-update: ship a newly built compatible release. A developer source archive contains its frontend source, dependency declaration and compiled assets, not another SDK source copy. A production release contains compiled artifacts and runtime contracts only.
 
 The deployed portal is served by the **main Baobab Spring server** at `<baobab-host>/<suffix>/`, alongside the protected APIs. Stop Baobab and that origin stops serving the portal. No extra portal server is required. `portal dev` is optional hot-reload development tooling, not the production hosting model. Cached browser content is not an offline operating mode; data calls still need a running Baobab backend.
 
@@ -44,13 +44,14 @@ python baobab.py portal register task customer /customer baobab-apps/baobab-task
 When ready:
 
 ```powershell
-python baobab.py portal build task customer
-python baobab.py app package task
+python baobab.py release app task --output task-release.zip
+# On the destination, using the installed production CLI:
+baobab release install task-release.zip --target C:/BaobabRuntime
 ```
 
-Build sets the correct base href, disables source maps and stages browser files under `src/main/resources/baobab/portals/customer`. Build the owning Java app/server through the normal CLI deployment workflow so its compiled resources are current. Install the app package on the destination workspace and restart Baobab to register its routes. Installation remains code deployment, not an untrusted marketplace upload operation.
+The release command builds registered Angular portals, sets their base href, disables source maps, stages browser files, and packages the owning Java app with runtime resources. Production installation consumes compiled packages only and manages restart; it never rebuilds source. `app package` is still available for developer source distribution. See [production releases](PRODUCTION-RELEASES.md). Installation remains trusted code deployment, not an untrusted marketplace upload operation.
 
-Production `/customer/` and `/customer/requests/123` resolve to the portal entry point. Missing JS/CSS/image assets return 404 rather than HTML. Serve `/customer/**` through the reverse proxy to the Baobab backend (not the Angular desk development server on 4200). Mounts cannot overlap or use reserved roots such as `/api`, `/desk`, `/files` or `/login`.
+Production `/customer/` and `/customer/requests/123` resolve to the portal entry point. Missing JS/CSS/image assets return 404 rather than HTML. Serve `/customer/**` through the reverse proxy to the Baobab backend (not the Angular desk development server on 4200). Mounts cannot overlap or use reserved roots such as `/api`, `/desk`, `/desk-ui`, `/files` or `/login`. The compiled framework Desk uses `/desk-ui/` on that same backend.
 
 For other frontend tools, build with `<base href="/customer/">` and configure the tool's asset base/router basename consistently, then:
 
