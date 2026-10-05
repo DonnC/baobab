@@ -9,6 +9,7 @@ from baobab_cli.services.maven import build_modules
 from baobab_cli.services.node_runtime import run_npm
 from baobab_cli.services.workspace import Workspace
 from baobab_cli.services.prerequisites import check_prerequisites
+from baobab_cli.services.portals import build_installed_portals
 
 
 TASK_APP_ARTIFACT = "baobab-task"
@@ -31,6 +32,7 @@ def run_local_setup(workspace: Workspace, *, skip_tests: bool = False) -> LocalS
         raise ValueError("package-lock.json is required for reproducible client installation.")
     print("Installing the reference app and building the backend...", flush=True)
     ensure_task_app_installed(workspace)
+    build_installed_portals(workspace)
     # Apps are loaded at runtime, not Maven dependencies of the host. Build them first.
     installed_modules = [f"baobab-apps/{app.artifact_id}" for app in load_installed_apps_state(workspace).apps
                          if app.installed and app.enabled]

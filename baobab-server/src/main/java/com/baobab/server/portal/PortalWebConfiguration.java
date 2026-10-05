@@ -1,0 +1,89 @@
+package com.baobab.server.portal;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.CacheControl;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.PathResourceResolver;
+import org.springframework.web.servlet.resource.ResourceResolverChain;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
+import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
+import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.HttpRequestHandler;
+import jakarta.servlet.http.HttpServletRequest;
+
+import java.io.IOException;
+import java.nio.file.Path;
+
+@Configuration
+public class PortalWebConfiguration implements WebMvcConfigurer {
+    private final PortalRegistry registry;
+
+    public PortalWebConfiguration(PortalRegistry registry) { this.registry = registry; }
+
+    @Bean
+    public SimpleUrlHandlerMapping portalRootRoutes() throws Exception {
+        java.util.Map<String, Object> routes = new java.util.LinkedHashMap<>();
+        for (var portal : registry.portals()) {
+            ResourceHttpRequestHandler handler = new ResourceHttpRequestHandler();
+            handler.setLocations(java.util.List.of(new FileSystemResource(portal.root().toString() + "/")));
+            handler.setResourceResolvers(java.util.List.of(new SpaResolver(portal.root())));
+            handler.setCacheControl(CacheControl.noCache());
+            handler.afterPropertiesSet();
+            HttpRequestHandler root = (request, response) -> {
+                // ResourceHttpRequestHandler itself rejects an empty path before resolver invocation.
+                request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE, "index.html");
+                handler.handleRequest(request, response);
+            };
+            routes.put(portal.prefix(), root);
+            routes.put(portal.prefix() + "/", root);
+        }
+        return new SimpleUrlHandlerMapping(routes, 0);
+    }
+
+    @Override public void addResourceHandlers(ResourceHandlerRegistry handlers) {
+        for (var portal : registry.portals()) {
+            String location = portal.root().toUri().toString();
+            if (!location.endsWith("/")) location += "/";
+            handlers.addResourceHandler(portal.prefix() + "/**")
+                    .addResourceLocations(location)
+                    // Revalidate the entry point on releases; an edge/CDN can cache hashed assets separately.
+                    .setCacheControl(CacheControl.noCache())
+                    .resourceChain(false)
+                    .addResolver(new SpaResolver(portal.root()));
+        }
+    }
+
+    static final class SpaResolver extends PathResourceResolver {
+        private final Path root;
+        SpaResolver(Path root) { this.root = root; }
+
+        @Override protected Resource resolveResourceInternal(HttpServletRequest request, String path,
+                java.util.List<? extends Resource> locations, ResourceResolverChain chain) {
+            // PathResourceResolver rejects an empty request before calling getResource.
+            return super.resolveResourceInternal(request, path.isBlank() ? "index.html" : path, locations, chain);
+        }
+
+        @Override protected Resource getResource(String path, Resource location) throws IOException {
+            // Spring supplies a leading slash for exact mappings and some wildcard requests.
+            if (path.startsWith("/")) path = path.substring(1);
+            // Fail closed before SPA fallback, including encoded traversal and Windows separators.
+            if (path.contains("%") || path.contains("\\") || path.startsWith("/")
+                    || java.util.Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith("."))
+                    || path.endsWith(".map") || path.endsWith(".pem") || path.endsWith(".key")) return null;
+            Resource asset = super.getResource(path, location);
+            if (asset != null) {
+                Path real = asset.getFile().toPath().toRealPath();
+                return real.startsWith(root) ? asset : null;
+            }
+            String leaf = path.substring(path.lastIndexOf('/') + 1);
+            // Missing JS/CSS/images must be 404, never HTML with a successful status.
+            if (leaf.contains(".")) return null;
+            Resource index = super.getResource("index.html", location);
+            return index != null && index.getFile().toPath().toRealPath().startsWith(root) ? index : null;
+        }
+    }
+}

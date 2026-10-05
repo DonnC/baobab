@@ -32,6 +32,10 @@ Status: active development. The desk now uses API-backed login with configurable
 
 ## Everything Is a Document
 
+Independent Angular portals can be developed locally and shipped under a chosen URL prefix without using desk forms. The CLI provides `portal create`, `install`, `dev`, `test`, `build`, `register` and `stage`; portal files are public browser assets, while business APIs retain their authorization. Setup builds installed Angular portals before Java packaging. See [portals and production adoption boundaries](./docs/PORTALS.md).
+
+The Task app ships **Task Operations**, a separate Angular delivery workspace at `http://127.0.0.1:8080/task-portal/`: all-tenant delivery totals, server-filtered/paginated work, project context, and real task creation/updates through the document lifecycle. Run `python baobab.py up`, then optionally `python baobab.py portal seed-demo task operations`. See the [example portal guide](./baobab-apps/baobab-task/portals/operations/README.md) for login, development, testing, packaging and limitations.
+
 In Baobab, `Project`, `Task`, `User`, `File`, and `Comment` are all documents.
 
 A document is the framework contract for a business object. It defines the fields, naming rules, storage strategy, lifecycle hooks, generated Java model, runtime form, and default REST surface.

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from test_local_setup import build_workspace
+from tests.test_local_setup import build_workspace
 from baobab_cli.services.database_config import DatabaseConfig
 from baobab_cli.services.backup_service import restore_snapshot
 

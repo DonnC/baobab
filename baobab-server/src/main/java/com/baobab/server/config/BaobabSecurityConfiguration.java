@@ -62,12 +62,14 @@ public class BaobabSecurityConfiguration {
             HttpSecurity http,
             FastApiAuthFilter fastApiAuthFilter,
             com.baobab.server.auth.LoginRateLimiter loginRateLimiter,
+            com.baobab.server.portal.PortalRegistry portals,
             AuthenticationEntryPoint authenticationEntryPoint,
             AccessDeniedHandler accessDeniedHandler) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(portals).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/**", "/api/web-pages/public/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions

@@ -273,12 +273,23 @@ public class BaobabDB {
                         + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
                 try {
-                    List<BaobabDocument> children = queryRelatedDocuments(pkg, childResourceType, childDef, childSql,
-                            doc.getId(), definition.resourceName(), fieldDef.fieldname());
-
                     org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
                     String propertyName = toCamelCase(fetch.field());
+                    Class<? extends BaobabDocument> childClass = resolveRelatedDocumentClass(pkg, childResourceType);
+                    // A TABLE property is the authoritative typed contract. App document classes may
+                    // be loaded outside core's loader; do not assign GenericDocument rows to List<Child>.
+                    if (wrapper.isReadableProperty(propertyName)) {
+                        var getter = wrapper.getPropertyDescriptor(propertyName).getReadMethod();
+                        Class<?> elementClass = org.springframework.core.ResolvableType.forMethodReturnType(getter)
+                                .asCollection().getGeneric(0).resolve();
+                        if (elementClass != null && BaobabDocument.class.isAssignableFrom(elementClass)
+                                && elementClass.getSimpleName().equals(childResourceType)) {
+                            childClass = elementClass.asSubclass(BaobabDocument.class);
+                        }
+                    }
+                    List<BaobabDocument> children = queryRelatedDocuments(childClass, childDef, childSql,
+                            doc.getId(), definition.resourceName(), fieldDef.fieldname());
                     if (wrapper.isWritableProperty(propertyName)) {
                         wrapper.setPropertyValue(propertyName, children);
                     } else {
@@ -332,12 +343,10 @@ public class BaobabDB {
 
     @SuppressWarnings("unchecked")
     private List<BaobabDocument> queryRelatedDocuments(
-            String pkg,
-            String resourceType,
+            Class<? extends BaobabDocument> relatedClass,
             BResourceDefinition definition,
             String sql,
             Object... params) {
-        Class<? extends BaobabDocument> relatedClass = resolveRelatedDocumentClass(pkg, resourceType);
         if (relatedClass == GenericDocument.class) {
             return jdbcTemplate.query(sql, (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition), params);
         }

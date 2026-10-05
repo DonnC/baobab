@@ -56,8 +56,9 @@ public class BaobabWebPageController {
             return ResponseEntity.notFound().build();
         }
 
-        boolean isPublic = booleanValue(page, "is_public");
-        String module = stringValue(page, "module");
+        Map<String, Object> fields = documentService.toDocumentMap(BaobabConstants.Resources.WEB_PAGE, page);
+        boolean isPublic = Boolean.TRUE.equals(fields.get("is_public"));
+        String module = String.valueOf(fields.getOrDefault("module", ""));
         if (publicOnly && !isPublic) {
             return ResponseEntity.status(403).build();
         }
@@ -67,15 +68,16 @@ public class BaobabWebPageController {
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("name", page.getName());
-        payload.put("title", stringValue(page, "title"));
+        payload.put("title", fields.getOrDefault("title", ""));
         payload.put("module", module);
-        payload.put("route_path", stringValue(page, "route_path"));
-        payload.put("enabled", booleanValue(page, "enabled"));
+        payload.put("route_path", fields.getOrDefault("route_path", ""));
+        payload.put("enabled", Boolean.TRUE.equals(fields.get("enabled")));
         payload.put("is_public", isPublic);
-        payload.put("template", stringValue(page, "template"));
-        payload.put("script", stringValue(page, "script"));
-        payload.put("styles", stringValue(page, "styles"));
-        payload.put("metadata", securityService.buildRuntimeMetadata(BaobabConstants.Resources.WEB_PAGE));
+        payload.put("template", fields.getOrDefault("template", ""));
+        payload.put("script", fields.getOrDefault("script", ""));
+        payload.put("styles", fields.getOrDefault("styles", ""));
+        payload.put("metadata", publicOnly ? Map.of("public", true)
+                : securityService.buildRuntimeMetadata(BaobabConstants.Resources.WEB_PAGE));
         return ResponseEntity.ok(payload);
     }
 
@@ -93,16 +95,4 @@ public class BaobabWebPageController {
         return normalized;
     }
 
-    private String stringValue(BaobabDocument document, String fieldname) {
-        Object value = documentService.toDocumentMap(BaobabConstants.Resources.WEB_PAGE, document).get(fieldname);
-        return value == null ? "" : String.valueOf(value);
-    }
-
-    private boolean booleanValue(BaobabDocument document, String fieldname) {
-        Object value = documentService.toDocumentMap(BaobabConstants.Resources.WEB_PAGE, document).get(fieldname);
-        if (value instanceof Boolean bool) {
-            return bool;
-        }
-        return value != null && Boolean.parseBoolean(String.valueOf(value));
-    }
 }

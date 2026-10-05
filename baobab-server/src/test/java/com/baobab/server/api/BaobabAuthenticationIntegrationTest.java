@@ -76,6 +76,17 @@ class BaobabAuthenticationIntegrationTest {
         String token = login("reader");
         mvc.perform(get("/api/document/Project").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/api/task/portal/overview").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+    @Test void taskPortalAssetsArePublicButReadApiRequiresAValidAuthorizedSession() throws Exception {
+        mvc.perform(get("/task-portal/")).andExpect(status().isOk());
+        mvc.perform(get("/api/task/portal/overview")).andExpect(status().isUnauthorized());
+        String token = login("portal-operator");
+        mvc.perform(get("/api/task/portal/overview").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.metadata.writeStrategy").value("document lifecycle"));
+        mvc.perform(get("/api/task/portal/tasks").param("limit", "1000").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
     @Test void rejectsWrongCredentialsAndProviderTenantMismatch() throws Exception {
         for (String body : new String[]{"{\"username\":\"external-alice\",\"password\":\"wrong\"}",

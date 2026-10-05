@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, afterRenderEffect, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
@@ -73,9 +73,10 @@ export class WebPageRuntimeComponent {
   private readonly requestContext = inject(RequestContextService);
 
   private readonly hostRef = viewChild<ElementRef<HTMLDivElement>>('pageHost');
-  private readonly styleElement = signal<HTMLStyleElement | null>(null);
-  private readonly renderedPageKey = signal<string | null>(null);
-  private readonly renderedHost = signal<HTMLDivElement | null>(null);
+  private styleElement: HTMLStyleElement | null = null;
+  private readonly originalTitle = document.title;
+  private pageAbort: AbortController | null = null;
+  private cleanups: Array<() => void> = [];
 
   protected readonly pagePath = toSignal(
     this.route.url.pipe(
@@ -103,20 +104,17 @@ export class WebPageRuntimeComponent {
   protected readonly activePage = computed(() => this.pageState()?.page ?? null);
 
   constructor() {
-    effect(() => {
+    afterRenderEffect(onCleanup => {
       const page = this.activePage();
       const host = this.hostRef()?.nativeElement;
       if (!page || !host) {
         return;
       }
-      const renderKey = this.buildRenderKey(page);
-      if (this.renderedPageKey() === renderKey && this.renderedHost() === host) {
-        return;
-      }
-
       this.renderPage(host, page);
-      this.renderedPageKey.set(renderKey);
-      this.renderedHost.set(host);
+      onCleanup(() => {
+        this.disposePage();
+        document.title = this.originalTitle;
+      });
     });
   }
 
@@ -126,29 +124,27 @@ export class WebPageRuntimeComponent {
 
   private renderPage(host: HTMLDivElement, page: BaobabWebPageRuntime): void {
     this.detachStyles();
+    this.pageAbort = new AbortController();
     host.innerHTML = page.template?.trim() || this.defaultTemplate(page);
     if (page.styles?.trim()) {
       const style = document.createElement('style');
       style.textContent = page.styles;
       host.prepend(style);
-      this.styleElement.set(style);
+      this.styleElement = style;
     }
 
     document.title = page.title || 'Baobab';
     void this.executePageScript(host, page);
   }
 
-  private buildRenderKey(page: BaobabWebPageRuntime): string {
-    return [
-      page.name ?? '',
-      page.route_path ?? '',
-      page.template ?? '',
-      page.styles ?? '',
-      page.script ?? ''
-    ].join('::');
-  }
-
   private resolvePageState(path: string) {
+    // Anonymous visitors must use the guest resolver directly, not wait for a private 401.
+    if (!this.requestContext.accessToken()) {
+      return this.http.resolveWebPage(path, true).pipe(
+        map(page => ({ page, error: null } as RuntimePageState)),
+        catchError(error => of<RuntimePageState>(this.buildResolveErrorState(path, error)))
+      );
+    }
     return this.http.resolveWebPage(path).pipe(
       map(page => ({ page, error: null } as RuntimePageState)),
       catchError(error => {
@@ -166,6 +162,7 @@ export class WebPageRuntimeComponent {
 
   private async executePageScript(host: HTMLDivElement, page: BaobabWebPageRuntime): Promise<void> {
     const source = page.script?.trim();
+    const signal = this.pageAbort?.signal;
     if (!source) {
       return;
     }
@@ -173,6 +170,12 @@ export class WebPageRuntimeComponent {
     const pageApi = {
       root: host,
       data: page,
+      signal,
+      onCleanup: (cleanup: () => void) => {
+        if (typeof cleanup !== 'function') throw new Error('onCleanup requires a function.');
+        if (signal?.aborted) cleanup();
+        else this.cleanups.push(cleanup);
+      },
       query: <T extends Element = Element>(selector: string) => host.querySelector<T>(selector),
       queryAll: <T extends Element = Element>(selector: string) => Array.from(host.querySelectorAll<T>(selector)),
       html: (value: string) => {
@@ -181,7 +184,7 @@ export class WebPageRuntimeComponent {
     };
 
     const runtimeApi = {
-      context: () => this.requestContext.context(),
+      context: () => ({ tenantId: this.requestContext.tenantId(), actor: this.requestContext.actor() }),
       get_doc: (doctype: string, name: string) => firstValueFrom(this.http.getDocument(doctype, name)),
       list: (
         doctype: string,
@@ -228,6 +231,7 @@ export class WebPageRuntimeComponent {
       );
       await runner(runtimeApi, host, pageApi, page.metadata ?? {});
     } catch (error) {
+      if (signal?.aborted) return;
       const message = error instanceof Error ? error.message : 'Web page script execution failed.';
       this.overlay.showError('Web Page Error', message);
     }
@@ -237,8 +241,8 @@ export class WebPageRuntimeComponent {
     return `
       <section class="p-8">
         <div class="rounded-xl border border-border bg-background p-6">
-          <h2 class="mt-2 text-2xl font-semibold text-foreground">${page.title}</h2>
-          <p class="mt-2 text-sm text-muted-foreground">Route ${page.route_path}</p>
+          <h2 class="mt-2 text-2xl font-semibold text-foreground">${this.escapeText(page.title)}</h2>
+          <p class="mt-2 text-sm text-muted-foreground">Route ${this.escapeText(page.route_path)}</p>
         </div>
       </section>
     `;
@@ -275,8 +279,23 @@ export class WebPageRuntimeComponent {
   }
 
   private detachStyles(): void {
-    const style = this.styleElement();
-    style?.remove();
-    this.styleElement.set(null);
+    this.styleElement?.remove();
+    this.styleElement = null;
+  }
+
+  private escapeText(value: string): string {
+    const span = document.createElement('span');
+    span.textContent = value;
+    return span.innerHTML;
+  }
+
+  private disposePage(): void {
+    this.pageAbort?.abort();
+    this.pageAbort = null;
+    const callbacks = this.cleanups.splice(0);
+    for (const cleanup of callbacks) {
+      try { cleanup(); } catch (error) { console.error('Web Page cleanup failed', error); }
+    }
+    this.detachStyles();
   }
 }

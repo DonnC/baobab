@@ -83,19 +83,16 @@ public class WebPageBootstrapper implements ApplicationRunner {
                     List.of(new FilterCriterion("route_path", SqlFilterOperator.EQ, routePath)),
                     1,
                     0).stream().findFirst();
+            // Seeds are onboarding defaults, not a deployment mechanism for overwriting tenant code.
+            if (existing.isPresent()) {
+                log.debug("Retained tenant WebPage {} for tenant {}", routePath, tenantId);
+                return;
+            }
             GenericDocument page = new GenericDocument();
             page.setResourceType(BaobabConstants.Resources.WEB_PAGE);
-            existing.ifPresent(current -> {
-                page.setId(current.getId());
-                page.setName(current.getName());
-            });
             Map<String, Object> payload = new LinkedHashMap<>(objectMapper.convertValue(seed, Map.class));
             documentService.hydrateDocument(BaobabConstants.Resources.WEB_PAGE, page, payload);
-            if (existing.isPresent()) {
-                documentService.save(page);
-            } else {
-                documentService.insert(BaobabConstants.Resources.WEB_PAGE, page);
-            }
+            documentService.insert(BaobabConstants.Resources.WEB_PAGE, page);
             log.debug("Ensured seeded WebPage {} for tenant {}", routePath, tenantId);
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException("Failed to seed WebPage for route " + routePath, exception);

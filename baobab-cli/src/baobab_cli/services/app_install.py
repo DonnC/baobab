@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import tempfile
 import zipfile
@@ -55,11 +56,17 @@ def package_app(workspace: Workspace, app_name: str, output: Path | None = None)
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
     with zipfile.ZipFile(output_file, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(module_dir.rglob("*")):
-            if not path.is_file():
-                continue
-            arcname = Path(manifest.artifact_id) / path.relative_to(module_dir)
-            archive.write(path, arcname=str(arcname).replace("\\", "/"))
+        excluded = {"node_modules", ".angular", "dist", "target", ".git", ".venv", "__pycache__"}
+        for directory, subdirectories, filenames in os.walk(module_dir):
+            # Prune before traversal: don't walk hundreds of thousands of dependency/cache files.
+            subdirectories[:] = sorted(name for name in subdirectories if name not in excluded
+                                       and not (Path(directory) / name).is_symlink())
+            for filename in sorted(filenames):
+                path = Path(directory) / filename
+                if path.is_symlink() or filename == ".baobab-proxy.json" or filename.startswith(".env"):
+                    continue
+                arcname = Path(manifest.artifact_id) / path.relative_to(module_dir)
+                archive.write(path, arcname=str(arcname).replace("\\", "/"))
 
     return PackagedAppResult(
         app_id=manifest.app_id,

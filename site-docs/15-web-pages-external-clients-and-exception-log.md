@@ -1,5 +1,7 @@
 # Web Pages, External Clients, and Exception Log
 
+For independently developed Angular/other SPA portals mounted under a chosen host prefix, see [the portal guide](../docs/PORTALS.md). Portals are app-shipped browser bundles, not Web Page scripts or public document forms. Existing executable Web Page saves now require System Manager or Web Page Publisher as well as normal document write permission; app seeds no longer overwrite tenant edits on restart.
+
 This page ties together three framework capabilities that now work as first-class runtime features:
 
 - custom `WebPage` hosting

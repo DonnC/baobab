@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from test_local_setup import build_workspace
+from tests.test_local_setup import build_workspace
 from baobab_cli.services.operation_lock import workspace_operation
 
 

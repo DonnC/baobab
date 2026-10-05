@@ -1,0 +1,820 @@
+@if (!user()) {
+  <main class="login-layout grid grid-cols-1 min-[601px]:grid-cols-2">
+    <section class="login-story">
+      <a class="brand" href="/task-portal/"
+        ><span class="brand-mark">b.</span
+        ><span>baobab <strong>task</strong></span></a
+      >
+      <div class="story-copy">
+        <span class="eyebrow light">A WORKSPACE, NOT ANOTHER SPREADSHEET</span>
+        <h1>See the work.<br />Move it forward.</h1>
+        <p>
+          A focused home for the projects, dependencies and decisions your team
+          needs to deliver.
+        </p>
+        <div class="story-preview">
+          <div><span class="live-dot"></span> DELIVERY WORKSPACE</div>
+          <hr />
+          <span class="preview-line wide"></span
+          ><span class="preview-line"></span>
+          <div class="preview-cards">
+            <span>Projects<strong>One shared view</strong></span
+            ><span>Work<strong>Clear next steps</strong></span>
+          </div>
+        </div>
+      </div>
+      <p class="story-footer">Your interface. Baobab’s foundation.</p>
+    </section>
+    <section class="login-form-wrap">
+      <form class="login-form" (ngSubmit)="login()">
+        <span class="eyebrow">TASK OPERATIONS</span>
+        <h2>Welcome to your workspace</h2>
+        <p class="muted">
+          Sign in with your Baobab account. The same permissions apply here and
+          in Desk.
+        </p>
+        <label
+          >Email or username<input
+            name="username"
+            [(ngModel)]="username"
+            autocomplete="username"
+            required /></label
+        ><label
+          >Password<input
+            name="password"
+            [(ngModel)]="password"
+            type="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <details class="tenant-option">
+          <summary>Workspace settings</summary>
+          <label
+            >Tenant<input name="tenant" [(ngModel)]="tenant" required
+          /></label>
+        </details>
+        @if (error()) {
+          <p class="alert error" role="alert">{{ error() }}</p>
+        }
+        <button class="primary full" type="submit" [disabled]="loading()">
+          {{ loading() ? "Signing in…" : "Enter workspace" }} <span>→</span>
+        </button>
+        <p class="login-note">
+          An Angular + Tailwind portal hosted by Baobab.<br />No
+          browser-stored token. No separate user database.
+        </p>
+      </form>
+    </section>
+  </main>
+} @else {
+  <div class="workspace block min-[601px]:flex">
+    <aside class="sidebar">
+      <a class="brand" href="/task-portal/"
+        ><span class="brand-mark">b.</span
+        ><span>baobab <strong>task</strong></span></a
+      >
+      <div class="workspace-label">
+        <span class="workspace-avatar">T</span>
+        <div>Task Operations<small>Delivery workspace</small></div>
+      </div>
+      <span class="nav-label">WORKSPACE</span>
+      <nav aria-label="Main navigation">
+        <button
+          [class.active]="view() === 'overview'"
+          (click)="navigate('overview')"
+        >
+          <span>◫</span>Overview</button
+        ><button [class.active]="view() === 'work'" (click)="navigate('work')">
+          <span>☑</span>Work queue<small>{{
+            summary()?.active || 0
+          }}</small></button
+        ><button
+          [class.active]="view() === 'projects'"
+          (click)="navigate('projects')"
+        >
+          <span>▤</span>Projects
+        </button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="portal-note">
+          <span class="live-dot"></span> RUNNING ON BAOBAB
+          <p>A custom frontend.<br />A shared business foundation.</p>
+          <button (click)="navigate('inside')">See how it works ↗</button>
+        </div>
+        <a [href]="deskUrl" target="_blank" rel="noopener" class="desk-link"
+          >Open Desk ↗</a
+        >
+        <div class="identity">
+          <span class="avatar">{{ initials() }}</span>
+          <div>
+            {{ user()?.displayName || user()?.username
+            }}<small>{{ api.tenant }} workspace</small>
+          </div>
+          <button
+            class="sign-out"
+            (click)="logout()"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            ↪
+          </button>
+        </div>
+      </div>
+    </aside>
+    <div class="main-wrap">
+      <header class="topbar">
+        <span
+          >Workspace <span class="slash">/</span>
+          <strong>{{
+            view() === "work"
+              ? "Work queue"
+              : view() === "inside"
+                ? "Inside the portal"
+                : view() === "projects"
+                  ? "Projects"
+                  : "Overview"
+          }}</strong></span
+        >
+        <div>
+          <span class="connection"
+            ><span class="live-dot"></span>Live workspace</span
+          ><button
+            class="icon-button"
+            (click)="refresh()"
+            [disabled]="loading()"
+            aria-label="Refresh workspace"
+          >
+            ↻</button
+          ><span class="avatar small">{{ initials() }}</span>
+          <button
+            class="icon-button"
+            (click)="logout()"
+            aria-label="Sign out of workspace"
+            title="Sign out"
+          >
+            ↪
+          </button>
+        </div>
+      </header>
+      <main class="content" [attr.aria-busy]="loading()">
+        @if (error()) {
+          <p class="alert error" role="alert">{{ error() }}</p>
+        }
+        @if (notice()) {
+          <div class="alert success" role="status">
+            {{ notice()
+            }}<button
+              (click)="notice.set('')"
+              aria-label="Dismiss notification"
+            >
+              ×
+            </button>
+          </div>
+        }
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">{{
+              view() === "inside"
+                ? "AN EXAMPLE YOU CAN EXTEND"
+                : "TASK OPERATIONS"
+            }}</span>
+            <h1>
+              {{
+                view() === "overview"
+                  ? "Delivery overview"
+                  : view() === "work"
+                    ? "The work, in focus"
+                    : view() === "projects"
+                      ? "Projects with a purpose"
+                      : "Your portal. Your rules."
+              }}
+            </h1>
+            <p>
+              {{
+                view() === "overview"
+                  ? "A clear picture of what’s moving, what’s waiting and what needs you."
+                  : view() === "work"
+                    ? "Find the next piece of work. Keep the details and the decision together."
+                    : view() === "projects"
+                      ? "Organise delivery around outcomes, not disconnected task lists."
+                      : "A real Angular application, packaged and served by its owning Baobab app."
+              }}
+            </p>
+          </div>
+          @if (view() !== "inside" && canCreate()) {
+            <button class="primary" (click)="newTask()">＋ New task</button>
+          }
+        </div>
+        @if (view() === "overview") {
+          <section class="metrics grid grid-cols-2 min-[851px]:grid-cols-4" aria-label="Delivery totals">
+            <article>
+              <div>Active work<span class="metric-icon">☑</span></div>
+              <strong>{{ summary()?.active ?? "—" }}</strong
+              ><small>Tasks still to be delivered</small>
+            </article>
+            <article>
+              <div>Past due<span class="metric-icon amber">◷</span></div>
+              <strong>{{ summary()?.overdue ?? "—" }}</strong
+              ><small>Incomplete, past their due date</small>
+            </article>
+            <article>
+              <div>Blocked<span class="metric-icon rose">⊘</span></div>
+              <strong>{{ summary()?.blocked ?? "—" }}</strong
+              ><small>Dependencies to resolve</small>
+            </article>
+            <article>
+              <div>Delivered<span class="metric-icon green">✓</span></div>
+              <strong
+                >{{ summary()?.done ?? "—"
+                }}<span class="metric-suffix">
+                  / {{ summary()?.total ?? "—" }}</span
+                ></strong
+              ><small>{{ completion() }}% of all tasks complete</small>
+            </article>
+          </section>
+          <div class="overview-grid grid grid-cols-1 min-[851px]:grid-cols-[minmax(0,1.6fr)_minmax(250px,1fr)]">
+            <section class="panel">
+              <header class="panel-heading">
+                <div>
+                  <h2>Next in focus</h2>
+                  <p>Unfinished work, ordered by due date</p>
+                </div>
+                <button class="text-button" (click)="navigate('work')">
+                  View all work →
+                </button>
+              </header>
+              @for (task of attention(); track task.id) {
+                <button class="focus-row" (click)="openTask(task.name)">
+                  <span
+                    class="task-check"
+                    [class.blocked]="task.status === 'Blocked'"
+                    >{{ task.status === "Blocked" ? "!" : "○" }}</span
+                  ><span class="task-copy"
+                    ><strong>{{ task.subject }}</strong
+                    ><small
+                      >{{ task.projectName || "Independent task" }} ·
+                      {{ task.name }}</small
+                    ></span
+                  ><span class="focus-meta"
+                    ><span
+                      class="badge"
+                      [class.high]="task.priority === 'High'"
+                      >{{ task.priority }}</span
+                    ><small [class.late]="late(task)">{{
+                      due(task.dueDate)
+                    }}</small></span
+                  ><span class="arrow">↗</span>
+                </button>
+              }
+              @if (!loading() && !attention().length) {
+                <div class="empty">
+                  <span>✓</span>
+                  <h3>Nothing waiting here</h3>
+                  <p>Create a task or explore the work queue.</p>
+                </div>
+              }
+            </section>
+            <section class="panel project-snapshot">
+              <header class="panel-heading">
+                <div>
+                  <h2>Project landscape</h2>
+                  <p>
+                    {{ summary()?.projects ?? 0 }} projects in this workspace
+                  </p>
+                </div>
+              </header>
+              @for (p of projects().slice(0, 3); track p.id) {
+                <button class="project-mini" (click)="projectWork(p)">
+                  <span class="project-symbol">▤</span>
+                  <div>
+                    <strong>{{ p.project_name || p.name }}</strong
+                    ><small>{{ p.status }} · {{ due(p.end_date) }}</small>
+                  </div>
+                  <span class="arrow">→</span>
+                </button>
+              }
+              @if (!projects().length) {
+                <p class="empty">
+                  No projects yet. You can still create independent tasks.
+                </p>
+              }
+              <div class="delivery-meter">
+                <span
+                  >Overall task completion<strong
+                    >{{ completion() }}%</strong
+                  ></span
+                >
+                <div class="meter">
+                  <span [style.width.%]="completion()"></span>
+                </div>
+                <p>Based on all workspace tasks—not a sample of this page.</p>
+              </div>
+              <button class="text-button" (click)="navigate('projects')">
+                Explore projects →
+              </button>
+            </section>
+          </div>
+          <section class="foundation-strip">
+            <span class="foundation-icon">⌘</span>
+            <div>
+              <strong>A different experience. The same source of truth.</strong>
+              <p>
+                These are real Task app records. Changes here are reflected in
+                Baobab Desk.
+              </p>
+            </div>
+            <button class="text-button" (click)="navigate('inside')">
+              Inside the portal ↗
+            </button>
+          </section>
+        }
+        @if (view() === "work") {
+          <section class="panel queue-panel">
+            <form class="filters" (submit)="$event.preventDefault(); filter()">
+              <label class="search-input"
+                ><span>⌕</span
+                ><input
+                  name="query"
+                  [(ngModel)]="query"
+                  (ngModelChange)="searchChanged()"
+                  placeholder="Search task title or reference…"
+                  aria-label="Search task title or reference"
+                  maxlength="120" /></label
+              ><select
+                name="status"
+                [(ngModel)]="status"
+                (change)="filter()"
+                aria-label="Filter by status"
+              >
+                <option value="">All statuses</option>
+                @for (s of statuses; track s) {
+                  <option>{{ s }}</option>
+                }</select
+              ><select
+                name="priority"
+                [(ngModel)]="priority"
+                (change)="filter()"
+                aria-label="Filter by priority"
+              >
+                <option value="">All priorities</option>
+                @for (p of priorities; track p) {
+                  <option>{{ p }}</option>
+                }</select
+              ><select
+                name="project"
+                [(ngModel)]="project"
+                (change)="filter()"
+                aria-label="Filter by project"
+              >
+                <option value="">All projects</option>
+                @for (p of projects(); track p.id) {
+                  <option [value]="p.id">{{ p.project_name || p.name }}</option>
+                }</select
+              ><button
+                type="button"
+                class="text-button"
+                (click)="resetFilters()"
+              >
+                Reset
+              </button>
+            </form>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Task / project</th>
+                    <th>Status</th>
+                    <th>Priority</th>
+                    <th>Due date</th>
+                    <th>Updated</th>
+                    <th><span class="sr-only">Open task</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (task of page().items; track task.id) {
+                    <tr>
+                      <td>
+                        <button
+                          class="task-title"
+                          (click)="openTask(task.name)"
+                        >
+                          {{ task.subject }}</button
+                        ><small class="table-secondary"
+                          >{{ task.projectName || "Independent task" }} ·
+                          {{ task.name }}</small
+                        >
+                      </td>
+                      <td>
+                        <span
+                          class="status-badge"
+                          [class.done]="task.status === 'Done'"
+                          [class.blocked]="task.status === 'Blocked'"
+                          [class.progress]="task.status === 'In Progress'"
+                          >{{ task.status }}</span
+                        >
+                      </td>
+                      <td>
+                        <span
+                          class="priority-dot"
+                          [class.high]="task.priority === 'High'"
+                        ></span
+                        >{{ task.priority }}
+                      </td>
+                      <td [class.late]="late(task)">{{ due(task.dueDate) }}</td>
+                      <td>
+                        <time
+                          [attr.datetime]="task.modifiedAt"
+                          [title]="timestamp(task.modifiedAt)"
+                          >{{ relative(task.modifiedAt) }}</time
+                        >
+                      </td>
+                      <td>
+                        <button
+                          class="icon-button"
+                          (click)="openTask(task.name)"
+                          [attr.aria-label]="'Open ' + task.subject"
+                        >
+                          ↗
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (!loading() && !page().items.length) {
+              <div class="empty">
+                <span>⌕</span>
+                <h3>No matching work</h3>
+                <p>Try changing your filters or create a new task.</p>
+                <button class="secondary" (click)="resetFilters()">
+                  Clear filters
+                </button>
+              </div>
+            }
+            <footer class="pagination">
+              <span
+                >{{ page().total ? offset + 1 : 0 }}–{{
+                  offset + page().items.length
+                }}
+                of {{ page().total }} tasks
+                <small>Server-filtered · 25 per page</small></span
+              >
+              <div>
+                <button
+                  class="secondary"
+                  (click)="pageBy(-1)"
+                  [disabled]="offset === 0 || loading()"
+                >
+                  ← Previous</button
+                ><button
+                  class="secondary"
+                  (click)="pageBy(1)"
+                  [disabled]="offset + 25 >= page().total || loading()"
+                >
+                  Next →
+                </button>
+              </div>
+            </footer>
+          </section>
+        }
+        @if (view() === "projects") {
+          <section class="project-grid grid grid-cols-1 min-[851px]:grid-cols-2 min-[1101px]:grid-cols-3">
+            @for (p of projects(); track p.id) {
+              <article class="panel project-card">
+                <div>
+                  <span class="project-symbol">▤</span
+                  ><span class="status-badge">{{ p.status }}</span>
+                </div>
+                <h2>{{ p.project_name || p.name }}</h2>
+                <p>
+                  {{
+                    p.description ||
+                      "A shared space for the work that delivers this project."
+                  }}
+                </p>
+                <dl>
+                  <div>
+                    <dt>Start</dt>
+                    <dd>{{ due(p.start_date) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Target</dt>
+                    <dd>{{ due(p.end_date) }}</dd>
+                  </div>
+                </dl>
+                <button class="secondary full" (click)="projectWork(p)">
+                  Open project work <span>→</span>
+                </button>
+              </article>
+            }
+          </section>
+          <p class="muted small-print">
+            Showing up to 100 recent projects. Work queues are independently
+            paginated and filtered on the server.
+          </p>
+        }
+        @if (view() === "inside") {
+          <section class="inside-intro panel">
+            <span class="eyebrow">NOT A SKIN OVER DESK</span>
+            <h2>The Task app ships its own workspace.</h2>
+            <p>
+              Its frontend, navigation and presentation are ordinary Angular
+              code. Baobab serves the compiled application at
+              <code>/task-portal/</code> and supplies the business foundation
+              through protected APIs.
+            </p>
+            <div class="architecture-flow">
+              <span
+                >Custom Angular portal<small
+                  >Experience & interaction</small
+                ></span
+              ><b>→</b
+              ><span>Task app API<small>Focused read projections</small></span
+              ><b>→</b
+              ><span
+                >Baobab documents<small>Shared records & lifecycle</small></span
+              >
+            </div>
+          </section>
+          <section class="inside-grid grid grid-cols-1 min-[851px]:grid-cols-2">
+            <article class="panel">
+              <span class="step-number">01 / READ</span>
+              <h2>Fetch what the screen needs</h2>
+              <p>
+                Overview totals and search use a narrow, app-owned SQL read
+                model. It checks Task and Project read permissions, scopes both
+                sides of the project join to the current tenant, and caps pages
+                at 100.
+              </p>
+              <code
+                >GET /api/task/portal/overview<br />GET
+                /api/task/portal/tasks</code
+              >
+              <p class="muted">
+                Fast projections do not run save hooks. There are no raw SQL
+                writes in this portal.
+              </p>
+            </article>
+            <article class="panel">
+              <span class="step-number">02 / WRITE</span>
+              <h2>Keep the document contract</h2>
+              <p>
+                Create and update use Baobab’s existing document API, rather
+                than editing tables directly. The normal save path owns
+                validation, permissions, persistence and configured hooks.
+              </p>
+              <code
+                >POST /api/document/Task<br />PUT /api/document/Task/:name</code
+              >
+              <p class="muted">
+                Change-history records depend on each document’s configuration.
+                This example does not claim every task has version history.
+              </p>
+            </article>
+            <article class="panel">
+              <span class="step-number">03 / IDENTITY</span>
+              <h2>One account. Consistent access.</h2>
+              <p>
+                The portal uses Baobab’s login API and uniform user object,
+                including its metadata map. Bearer tokens stay in memory.
+                Refreshing the page requires signing in again.
+              </p>
+              <code>POST /api/auth/login<br />GET /api/system/status</code>
+              <p class="muted">
+                Public frontend assets do not make business data public. Read
+                and write permissions remain server-enforced.
+              </p>
+            </article>
+            <article class="panel">
+              <span class="step-number">04 / SHIP</span>
+              <h2>Develop locally. Package with the app.</h2>
+              <p>
+                This workspace lives under the Task app, with its own Angular
+                dependencies. Develop through the CLI proxy; build with the
+                hosted base URL; package source and browser assets with the app.
+              </p>
+              <code
+                >python baobab.py portal dev task operations<br />python
+                baobab.py portal build task operations</code
+              >
+              <p class="muted">
+                A starting point for internal portals—not a claim of KYC
+                isolation, production readiness or 10,000-user capacity.
+              </p>
+            </article>
+          </section>
+        }
+        <footer class="workspace-footer">
+          <span>Task app · Independent Angular portal</span
+          ><span>
+            @if (loading()) {
+              Refreshing…
+            } @else {
+              <time [title]="timestamp(summary()?.generatedAt)">{{
+                relative(summary()?.generatedAt)
+              }}</time>
+            }
+            · Read {{ readMs() }} ms
+            @if (writeMs()) {
+              · Last save {{ writeMs() }} ms
+            }
+          </span>
+        </footer>
+      </main>
+    </div>
+  </div>
+}
+<dialog
+  #taskDialog
+  class="detail-dialog"
+  aria-labelledby="task-heading"
+  (cancel)="closeTask()"
+>
+  @if (detail(); as task) {
+    <header class="dialog-header">
+      <span class="eyebrow"
+        >TASK DETAILS <span> / {{ task.name }}</span></span
+      ><button
+        class="icon-button"
+        (click)="closeTask()"
+        aria-label="Close task details"
+      >
+        ×
+      </button>
+    </header>
+    <form (ngSubmit)="saveTask()">
+      <div class="dialog-content">
+        <h2 id="task-heading">{{ task.subject }}</h2>
+        <p class="muted">{{ task.name }} · Due {{ due(task.due_date) }}</p>
+        @if (error()) {
+          <p class="alert error" role="alert">{{ error() }}</p>
+        }
+        <div class="field-row">
+          <label
+            >Status<select
+              name="editStatus"
+              aria-label="Status"
+              [(ngModel)]="editStatus"
+              [disabled]="!canWrite() || saving()"
+            >
+              @for (s of statuses; track s) {
+                <option>{{ s }}</option>
+              }
+            </select></label
+          ><label
+            >Priority<select
+              name="editPriority"
+              aria-label="Priority"
+              [(ngModel)]="editPriority"
+              [disabled]="!canWrite() || saving()"
+            >
+              @for (p of priorities; track p) {
+                <option>{{ p }}</option>
+              }
+            </select></label
+          >
+        </div>
+        <label
+          >Context & handover<textarea
+            name="editDescription"
+            [(ngModel)]="editDescription"
+            rows="5"
+            [readonly]="!canWrite() || saving()"
+            placeholder="What does someone need to know to move this forward?"
+          ></textarea>
+        </label>
+        @if (task.sub_task_items?.length) {
+          <section class="checklist">
+            <h3>Task checklist</h3>
+            @for (item of task.sub_task_items; track $index) {
+              <div>
+                <span>{{ item.status === "Done" ? "✓" : "○" }}</span
+                >{{ item.title || "Checklist item" }}
+              </div>
+            }
+          </section>
+        }
+        <section class="record-context">
+          <h3>Record context</h3>
+          <dl>
+            <div>
+              <dt>Created</dt>
+              <dd>
+                <time [title]="timestamp(task.created_at)">{{
+                  relative(task.created_at)
+                }}</time>
+              </dd>
+            </div>
+            <div>
+              <dt>Last modified</dt>
+              <dd>
+                <time [title]="timestamp(task.modified_at)">{{
+                  relative(task.modified_at)
+                }}</time>
+              </dd>
+            </div>
+            <div>
+              <dt>Modified by</dt>
+              <dd>{{ task.modified_by || task.owner || "Not recorded" }}</dd>
+            </div>
+          </dl>
+        </section>
+        <p class="save-explainer">
+          ⌘ Saved through the document lifecycle—not a direct table update.
+        </p>
+      </div>
+      <footer class="dialog-footer">
+        <button class="secondary" type="button" (click)="closeTask()">
+          Close
+        </button>
+        @if (canWrite()) {
+          <button type="submit" class="primary" [disabled]="saving()">
+            {{ saving() ? "Saving…" : "Save changes" }}
+          </button>
+        } @else {
+          <span class="muted">Read-only access</span>
+        }
+      </footer>
+    </form>
+  }
+</dialog>
+<dialog #createDialog class="create-dialog" aria-labelledby="create-heading">
+  <header class="dialog-header">
+    <span class="eyebrow">NEW WORK</span
+    ><button
+      class="icon-button"
+      (click)="cancelCreate()"
+      aria-label="Close new task"
+    >
+      ×
+    </button>
+  </header>
+  <form (ngSubmit)="createTask()">
+    <div class="dialog-content">
+      <h2 id="create-heading">Give the next step a home.</h2>
+      <p class="muted">
+        Create a real Task app record, available in both experiences.
+      </p>
+      @if (error()) {
+        <p class="alert error" role="alert">{{ error() }}</p>
+      }
+      <label
+        >Task title<input
+          name="subject"
+          [(ngModel)]="draft.subject"
+          required
+          maxlength="200"
+          placeholder="e.g. Review the customer onboarding evidence" /></label
+      ><label
+        >Project<select
+          name="newProject"
+          aria-label="Project"
+          [(ngModel)]="draft.project"
+        >
+          <option value="">Independent task</option>
+          @for (p of projects(); track p.id) {
+            <option [value]="p.id">{{ p.project_name || p.name }}</option>
+          }
+        </select></label
+      >
+      <div class="field-row">
+        <label
+          >Priority<select
+            name="newPriority"
+            aria-label="Priority"
+            [(ngModel)]="draft.priority"
+          >
+            @for (p of priorities; track p) {
+              <option>{{ p }}</option>
+            }
+          </select></label
+        ><label
+          >Due date<input
+            name="dueDate"
+            [(ngModel)]="draft.due_date"
+            type="date"
+        /></label>
+      </div>
+      <label
+        >Context<textarea
+          name="description"
+          [(ngModel)]="draft.description"
+          rows="4"
+          placeholder="Expected outcome, dependencies or handover notes"
+        ></textarea>
+      </label>
+    </div>
+    <footer class="dialog-footer">
+      <button class="secondary" type="button" (click)="cancelCreate()">
+        Cancel</button
+      ><button
+        type="submit"
+        class="primary"
+        [disabled]="saving() || !draft.subject.trim()"
+      >
+        {{ saving() ? "Creating…" : "Create task" }}
+      </button>
+    </footer>
+  </form>
+</dialog>

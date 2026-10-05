@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "portals": [
+    {
+      "id": "operations",
+      "prefix": "/task-portal",
+      "source": "portals/operations",
+      "metadata": {}
+    }
+  ]
+}

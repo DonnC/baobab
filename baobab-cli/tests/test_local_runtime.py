@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from test_local_setup import build_workspace
+from tests.test_local_setup import build_workspace
 from baobab_cli.services.local_runtime import start_local, wait_until_ready
 
 

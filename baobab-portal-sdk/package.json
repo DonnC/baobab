@@ -1,0 +1,12 @@
+{
+  "name": "@baobab/portal-sdk",
+  "version": "0.1.0",
+  "description": "Framework-owned, dependency-free browser client for Baobab portals",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js", "default": "./index.js" }
+  },
+  "types": "./index.d.ts",
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "sideEffects": false
+}

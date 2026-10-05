@@ -71,20 +71,42 @@ def report() -> None:
 
 
 @app.command("run")
-def run() -> None:
+def run(portals: bool = typer.Option(True, '--portals/--no-portals', help='Also run installed Angular portal browser tests.')) -> None:
     """Run Java and CLI regression tests; Java integration tests use isolated H2."""
     import subprocess
     import sys
     from baobab_cli.services.maven import build_modules
     from baobab_cli.services.installed_apps_state import load_installed_apps_state
+    from baobab_cli.services.portals import build_installed_portals, test_portal_sdk
+    from baobab_cli.services.portal_example import test_portal
     workspace = resolve_workspace()
     try:
         with workspace_operation(workspace):
+            built_portals = build_installed_portals(workspace)
             modules = [f"baobab-apps/{entry.artifact_id}" for entry in load_installed_apps_state(workspace).apps
                        if entry.installed and entry.enabled]
             build_modules(workspace, [*modules, "baobab-server"])
-            subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "baobab-cli/tests"],
+            subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "baobab-cli/tests", "-t", "baobab-cli"],
+                           cwd=workspace.root, check=True)
+            test_portal_sdk(workspace)
+            if portals:
+                for owner, name in built_portals:
+                    test_portal(workspace, owner, name)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        raise typer.BadParameter(str(error)) from error
+    console.print("Backend, CLI and requested portal tests passed.")
+
+
+@app.command("cli")
+def cli_tests() -> None:
+    """Run just CLI regressions without rebuilding already-verified Java modules."""
+    import subprocess
+    import sys
+    workspace = resolve_workspace()
+    try:
+        with workspace_operation(workspace):
+            subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "baobab-cli/tests", "-t", "baobab-cli"],
                            cwd=workspace.root, check=True)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         raise typer.BadParameter(str(error)) from error
-    console.print("Backend and CLI tests passed.")
+    console.print("CLI tests passed.")

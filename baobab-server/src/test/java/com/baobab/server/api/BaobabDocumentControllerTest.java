@@ -62,6 +62,31 @@ class BaobabDocumentControllerTest {
     }
 
     @Test
+    void shouldPreserveExistingChecklistWhenPortalUpdatesOnlyStatus() throws Exception {
+        String created = mockMvc.perform(post("/api/document/Task")
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("""
+                    {"subject":"Portal checklist regression","status":"Open","priority":"High",
+                     "due_date":"2026-10-05","sub_task_items":[
+                       {"title":"Verify consent","status":"Todo"},
+                       {"title":"Review evidence","status":"Todo"}]}
+                    """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String name = com.jayway.jsonpath.JsonPath.read(created, "$.name");
+        mockMvc.perform(put("/api/document/Task/{name}", name)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("{\"status\":\"Done\"}"))
+                .andDo(result -> {
+                    if (result.getResponse().getStatus() >= 500) {
+                        throw new AssertionError("Checklist update failed", result.getResolvedException());
+                    }
+                })
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Done"))
+                .andExpect(jsonPath("$.sub_task_items", hasSize(2)));
+    }
+
+    @Test
     void shouldCreateAndRetrieveTaskThroughGenericDocumentApi() throws Exception {
         String userResponse = mockMvc.perform(post("/api/document/User")
                         .header("X-Baobab-Tenant", TENANT)
