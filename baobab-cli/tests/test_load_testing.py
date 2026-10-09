@@ -46,6 +46,7 @@ class LoadTestingTest(unittest.TestCase):
                     patch("baobab_cli.services.load_testing.server_jar_path", return_value=root / "server.jar"), \
                     patch("baobab_cli.services.load_testing.resolve_java", return_value="java"), \
                     patch("baobab_cli.services.load_testing.workspace_java_args", return_value=[]), \
+                    patch("baobab_cli.services.load_testing.platform.platform", return_value="isolated-test-platform"), \
                     patch("baobab_cli.services.load_testing.subprocess.Popen", return_value=process), \
                     patch("baobab_cli.services.load_testing.stop_owned_process") as stop:
                 with self.assertRaisesRegex(ValueError, "exited before readiness"):

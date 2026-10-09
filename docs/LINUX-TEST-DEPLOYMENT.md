@@ -1,5 +1,12 @@
 # Linux test-server deployment
 
+For a fresh installation use the [interactive one-command installer](INSTALLER-AND-UPDATES.md): extract the new compiled release and run `sudo bash deploy/install.sh`. It creates the Linux user and initializes chosen passwords for both initial accounts. The manual steps below remain useful for custom deployments; the wizard's configuration and service launcher supersede their external-auth-only assumptions. Do not run both installation paths on the same runtime.
+
+The linked runbook now starts at **receiving/transferring the ZIP**, including
+extraction, checksums and readable release staging. Use its separate framework,
+app and portal update sections and major/sequential-upgrade rules for operational
+changes; the manual examples here are not a complete migration plan.
+
 For your existing Nginx and an IP/port URL mounted at `/baobab`, also follow the
 [Nginx prefix guide](NGINX-PREFIX-DEPLOYMENT.md). It covers frontend/API routing,
 private media, upload limits and updating the correct CLI executable.

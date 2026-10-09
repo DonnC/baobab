@@ -296,7 +296,7 @@ Restores a backup created by `baobab backup create`.
 ```bash
 baobab backup restore path/to/backup.zip
 ```
-# Release 0.1.2 deployment
+# Release 0.1.3 deployment
 
 Minimum Python version is 3.10. Use `baobab --version` to identify the installed
 CLI and its interpreter when a command appears missing. Update the wheel in the

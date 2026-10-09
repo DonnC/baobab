@@ -1,9 +1,22 @@
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from baobab_cli.services.java_runtime import workspace_java_args
+from baobab_cli.services.java_runtime import workspace_java_args, java_major_version
+
+
+class JavaVersionTest(unittest.TestCase):
+    def test_jvm_options_notice_before_version(self):
+        result = subprocess.CompletedProcess([], 0, stdout='', stderr='Picked up JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true\nopenjdk version "17.0.20.1" 2026-08-18\n')
+        with patch('baobab_cli.services.java_runtime.subprocess.run', return_value=result):
+            self.assertEqual(java_major_version('java'), 17)
+
+    def test_notice_without_version_is_not_a_runtime(self):
+        result = subprocess.CompletedProcess([], 0, stdout='', stderr='Picked up JAVA_TOOL_OPTIONS: -Dsome.option=true\n')
+        with patch('baobab_cli.services.java_runtime.subprocess.run', return_value=result):
+            self.assertIsNone(java_major_version('java'))
 
 
 class WorkspaceJavaArgsTest(unittest.TestCase):

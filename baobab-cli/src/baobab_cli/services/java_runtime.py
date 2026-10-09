@@ -75,8 +75,9 @@ def java_major_version(java_executable: str) -> int | None:
     output = (completed.stderr or completed.stdout).strip().splitlines()
     if completed.returncode != 0 or not output:
         return None
-    first_line = output[0]
-    if '"' not in first_line:
+    first_line = next((line.strip() for line in output
+                       if line.strip().startswith(('openjdk version "', 'java version "'))), '')
+    if not first_line:
         return None
     version = first_line.split('"')[1]
     if version.startswith("1."):

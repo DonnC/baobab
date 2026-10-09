@@ -9,6 +9,13 @@ See [Linux test-server deployment](./LINUX-TEST-DEPLOYMENT.md) for transfer, ins
 external YAML/property configuration, environment secrets, restart behavior and
 systemd examples. Do not modify configuration embedded in verified release JARs.
 
+For the complete procedure **starting with receiving the ZIP**, use
+[installation and updates](INSTALLER-AND-UPDATES.md). It is the primary Linux
+operator runbook: fresh setup, Nginx, matched backups/recovery, separate framework,
+custom-app and portal updates, and major/sequential upgrade paths. The commands
+below describe packaging and alternative manual deployment, not a substitute for
+that runbook's migration and compatibility checks.
+
 ## Build on the development machine
 
 Use the CLI, with Java/Maven and the frontend toolchain available:
@@ -53,7 +60,7 @@ Neither Node, Angular, Maven nor a Git checkout is required for runtime operatio
 Use an empty target directory, separate from any source workspace:
 
 ```powershell
-pip install baobab_cli-0.1.1-py3-none-any.whl
+pip install baobab_cli-0.1.2-py3-none-any.whl
 baobab release setup server-release.zip --target C:/BaobabRuntime
 baobab release start --target C:/BaobabRuntime --port 8081
 baobab release install task-release.zip --target C:/BaobabRuntime --port 8081
@@ -84,12 +91,13 @@ failure requires inspection and an explicit recovery decision.
 
 Edit `.baobab/production.properties` before operating the runtime. Configure the
 database and a real authentication provider (a custom app provider, Spring user
-store, or `baobab.security.authentication.api-url`). Two framework identities are
+store, `baobab.security.authentication.api-url`, or explicitly initialized built-in
+local credentials as described in the installer/authentication guide). Two framework identities are
 always seeded on a fresh database at server startup in both test and production:
 `admin@baobab.local` (protected superadmin) and `developer@baobab.local` (editable
 example/test user). `seed-demo-users=false` disables demo credentials, not those
 identity records. Production does not seed known demo credentials or provide a
-default admin password. Without an authentication provider, browser login cannot
+default admin password. Without a configured authentication store/provider, browser login cannot
 succeed; this is deliberate, not a hidden fallback account.
 
 Runtime launch forces live mode, disables core authoring, development actor-header

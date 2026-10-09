@@ -13,9 +13,13 @@ Baobab turns a document definition into the infrastructure an internal system us
 
 It is a foundation for internal business applications, not an ERP product or a port of Frappe. It borrows useful document-driven ideas while taking its own Java-first direction. Python powers the operator CLI; Angular powers the desk.
 
-Status: active development. The desk now uses API-backed login with configurable authentication providers, rate limiting and optional shared JDBC sessions. Local onboarding provides an example-user fallback, not production credentials. See [authentication](./docs/AUTHENTICATION.md) and [the framework assessment and release gates](./docs/FRAMEWORK-REVIEW.md) before deploying.
+Status: active development. The desk uses API-backed login with configurable authentication providers, rate limiting and optional shared JDBC sessions. The deployment wizard initializes chosen local passwords for the two initial accounts; custom authentication remains supported. See [authentication](./docs/AUTHENTICATION.md) and [the framework assessment and release gates](./docs/FRAMEWORK-REVIEW.md) before deploying.
 
 Production deployment uses [compiled releases](./docs/PRODUCTION-RELEASES.md): app JARs, built portals and runtime resources, installed by the CLI without a source checkout or frontend build tools. Developer source packages remain a separate workflow.
+
+For a fresh Linux server, extract the compiled release and run `sudo bash deploy/install.sh`. The wizard sets up the service account, CLI, compiled framework/Task portal, persistent database configuration and initial local passwords. It starts Baobab under `/baobab` and supplies an Nginx include without overwriting your existing proxy. See [one-command installation, configuration and update/recovery limits](./docs/INSTALLER-AND-UPDATES.md).
+
+To try the packaged release on Ubuntu in WSL first, use [the local Java 17/H2 guide](./docs/WSL-UBUNTU-H2-LOCAL-TESTING.md): no PostgreSQL, Nginx or systemd setup is required for its non-root CLI-managed runtime.
 
 ![A Project document rendered in Baobab Desk with version activity and a custom HTML field](./screenshots/document-view.png)
 
@@ -476,7 +480,7 @@ python baobab.py release cli --output .baobab/packages/cli
 Install the CLI wheel on the runtime host, then install only packaged builds:
 
 ```powershell
-pip install baobab_cli-0.1.2-py3-none-any.whl
+pip install baobab_cli-0.1.3-py3-none-any.whl
 baobab release setup server-release.zip --target C:/BaobabRuntime
 # Configure .baobab/production.properties: database and real authentication provider.
 baobab release start --target C:/BaobabRuntime --port 8081
@@ -486,7 +490,7 @@ baobab release status --target C:/BaobabRuntime --port 8081
 
 Use your own runtime target path on Linux/macOS. Java 17 and Python 3.10+ are runtime prerequisites; Git, Maven, Node and Angular tooling stay on the build machine. `app package` creates developer source distributions; `app install` installs sources in a development workspace and compiled releases in a production runtime.
 
-For an IP/port URL under `/baobab`, follow the [Nginx prefix deployment guide](./docs/NGINX-PREFIX-DEPLOYMENT.md). CLI 0.1.2 includes `baobab --version`, `runtime configure` and directory-aware `start`, `stop`, `restart` and `status` commands.
+For an IP/port URL under `/baobab`, follow the [Nginx prefix deployment guide](./docs/NGINX-PREFIX-DEPLOYMENT.md). CLI 0.1.3 retains `baobab --version`, `runtime configure` and directory-aware `start`, `stop`, `restart` and `status` commands, and fixes Java detection when JVM options emit an informational notice.
 
 For a real deployment, configure PostgreSQL, a real authentication provider, TLS/reverse proxy, persistent file storage, backup/restore procedures and process supervision. Container templates are not yet included. See the [production release guide](./docs/PRODUCTION-RELEASES.md) and [recorded end-to-end verification](./docs/PRODUCTION-RELEASE-VERIFICATION.md); functional verification does not certify production capacity.
 

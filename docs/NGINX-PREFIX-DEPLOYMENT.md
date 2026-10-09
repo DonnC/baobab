@@ -7,15 +7,20 @@ Angular development server or build source on the deployment host.
 
 ## Install or update the correct CLI
 
-Follow [Linux deployment](LINUX-TEST-DEPLOYMENT.md) for the service account,
-database, authentication provider, external config and systemd setup.
-The new transfer bundle is `baobab-linux-prefix-20261005.zip`.
+Start with [the ZIP-to-install/update runbook](INSTALLER-AND-UPDATES.md) for
+receiving, extraction, checksums, service account, authentication and backups.
+Its framework/app/portal and sequential-upgrade sections are the operational
+procedure; this document supplies detailed proxy configuration. The older
+`baobab-linux-prefix-20261005.zip` predates the wizard/local-auth release.
+The CLI example below assumes a verified release has been staged in the readable
+`BAOBAB_RELEASE_DIR` as described in that runbook.
 
 ```bash
-cd /srv/baobab-release
+cd "$BAOBAB_RELEASE_DIR"
 sha256sum --check SHA256SUMS
-sudo -u baobab /opt/baobab-cli/venv/bin/python -m pip install --upgrade \
+sudo /opt/baobab-cli/venv/bin/python -m pip install --upgrade \
   ./cli/baobab_cli-0.1.2-py3-none-any.whl
+sudo chmod -R a+rX /opt/baobab-cli
 /opt/baobab-cli/venv/bin/baobab --version
 command -v baobab
 baobab --version
@@ -40,8 +45,8 @@ release: transfer only the complete release files with matching checksums.
 ```bash
 cd /srv/baobab
 baobab stop
-baobab release setup /srv/baobab-release/server-release.zip --target /srv/baobab
-baobab app install /srv/baobab-release/task-release.zip --no-restart
+baobab release setup "$BAOBAB_RELEASE_DIR/server-release.zip" --target /srv/baobab
+baobab app install "$BAOBAB_RELEASE_DIR/task-release.zip" --no-restart
 baobab runtime configure --port 8081 --context-path /baobab
 ```
 

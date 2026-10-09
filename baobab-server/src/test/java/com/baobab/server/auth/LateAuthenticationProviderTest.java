@@ -15,6 +15,19 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LateAuthenticationProviderTest {
+    @Test void localLoginIsAvailableWithoutReplacingCustomProviders() {
+        var local = org.mockito.Mockito.mock(LocalBaobabCredentials.class);
+        var identity = new BaobabAuthenticatedUser("local", "alice", null, null, "default", Set.of(), Map.of("source", "local"));
+        org.mockito.Mockito.when(local.authenticate("default", "alice", "password")).thenReturn(identity);
+        var runner = new ApplicationContextRunner().withUserConfiguration(BaobabAuthenticationConfiguration.class)
+                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC)
+                .withBean(org.springframework.security.crypto.password.PasswordEncoder.class, BCryptPasswordEncoder::new)
+                .withBean(LocalBaobabCredentials.class, () -> local);
+        runner.run(context -> assertThat(context.getBean(BaobabAuthenticationGateway.class)
+                .authenticate(new BaobabAuthenticationRequest("default", "alice", "password"))).isEqualTo(identity));
+        runner.withUserConfiguration(AppConfiguration.class).run(context -> assertThat(context.getBean(BaobabAuthenticationGateway.class)
+                .authenticate(new BaobabAuthenticationRequest("default", "alice", "password")).metadata()).containsEntry("source", "installed-app"));
+    }
     @Test void localExampleLoginUsesSeededMachineIdentityWithoutEnablingProductionPasswords() {
         var security = org.mockito.Mockito.mock(BaobabSecurityService.class);
         var snapshot = new BaobabSecuritySnapshot("tenant-alpha", false,
