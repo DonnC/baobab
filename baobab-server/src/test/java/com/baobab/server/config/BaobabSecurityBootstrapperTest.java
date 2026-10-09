@@ -68,4 +68,19 @@ class BaobabSecurityBootstrapperTest {
                 .containsEntry("client_secret_hash", "hash").containsEntry("enabled", true)
                 .containsEntry("status", "Active");
     }
+    @Test void healthyAdministratorIsNotSavedOnRestart() {
+        UUID roleId = UUID.randomUUID();
+        GenericDocument role = new GenericDocument();
+        role.setId(roleId);
+        when(documents.getDocument("Role", BaobabSecurityService.ROLE_SYSTEM_MANAGER)).thenReturn(Optional.of(role));
+        GenericDocument admin = new GenericDocument();
+        admin.setId(UUID.randomUUID());
+        admin.setName(BaobabSecurityService.ADMIN_EMAIL);
+        admin.getData().putAll(Map.of("email", admin.getName(), "enabled", true,
+                "status", "Active", "primary_role", roleId.toString()));
+        when(documents.getDocument("User", admin.getName())).thenReturn(Optional.of(admin));
+        when(documents.toDocumentMap("User", admin)).thenReturn(admin.getData());
+        new BaobabSecurityBootstrapper(documents, resources, apps, false, environment).run(null);
+        verify(documents, never()).save(any());
+    }
 }

@@ -17,6 +17,8 @@ Status: active development. The desk uses API-backed login with configurable aut
 
 Production deployment uses [compiled releases](./docs/PRODUCTION-RELEASES.md): app JARs, built portals and runtime resources, installed by the CLI without a source checkout or frontend build tools. Developer source packages remain a separate workflow.
 
+Existing PostgreSQL installations now use [guarded additive upgrades and matched recovery](./docs/DATA-SAFE-UPGRADES.md): exact artifact contracts, verified backup restoration, isolated candidate startup and existing-data comparison before releasing maintenance. Ordinary setup/install cannot overwrite an existing release. H2 upgrades and data-transforming/destructive migrations are intentionally blocked; this is not an arbitrary-version or zero-data-loss guarantee.
+
 For a fresh Linux server, extract the compiled release and run `sudo bash deploy/install.sh`. The wizard sets up the service account, CLI, compiled framework/Task portal, persistent database configuration and initial local passwords. It starts Baobab under `/baobab` and supplies an Nginx include without overwriting your existing proxy. See [one-command installation, configuration and update/recovery limits](./docs/INSTALLER-AND-UPDATES.md).
 
 To try the packaged release on Ubuntu in WSL first, use [the local Java 17/H2 guide](./docs/WSL-UBUNTU-H2-LOCAL-TESTING.md): no PostgreSQL, Nginx or systemd setup is required for its non-root CLI-managed runtime.

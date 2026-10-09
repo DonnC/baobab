@@ -67,6 +67,11 @@ def resolve_maven_command(workspace: Workspace) -> str:
         "Invoke-Command -ScriptBlock ([Scriptblock]::Create((Get-Content -Raw '.\\\\mvnw.cmd'))) -NoNewScope "
         "} -version"
     )
+    # PowerShell 7 runners export their own module search path. Windows
+    # PowerShell must reconstruct its defaults to find Utility/Archive cmdlets
+    # during a cold wrapper download (a warm Maven cache hides this failure).
+    environment = {key: value for key, value in os.environ.items()
+                   if key.lower() != 'psmodulepath'}
     completed = subprocess.run(
         ["powershell.exe", "-NoProfile", "-Command", bootstrap],
         cwd=workspace.root,
@@ -74,6 +79,7 @@ def resolve_maven_command(workspace: Workspace) -> str:
         capture_output=True,
         check=False,
         shell=False,
+        env=environment,
     )
     output = (completed.stdout or "") + "\n" + (completed.stderr or "")
     for line in output.splitlines():

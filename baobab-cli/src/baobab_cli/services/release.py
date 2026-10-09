@@ -174,6 +174,8 @@ def install_compiled_app(workspace: Workspace, package: Path) -> Path:
     manifest, files = read_bundle(package, 'app')
     artifact = manifest.get('artifact_id', '')
     if not re.fullmatch(r'[a-z][a-z0-9-]*', artifact): raise ValueError('Invalid artifact identifier')
+    from baobab_cli.services.upgrade_safety import require_app_install_allowed
+    require_app_install_allowed(workspace, artifact)
     app_manifest = json.loads(files.get('baobab-app.json', b'{}'))
     if any(app_manifest.get(key) != manifest.get(key) for key in ('app_id', 'artifact_id', 'version')):
         raise ValueError('App identity differs from release identity')
@@ -205,6 +207,10 @@ def install_compiled_app(workspace: Workspace, package: Path) -> Path:
 
 def setup_runtime(package: Path, root: Path) -> Workspace:
     manifest, files = read_bundle(package, 'server')
+    # Refuse before creating/re-writing even the runtime marker.
+    if (root.expanduser().resolve() / 'runtime/server.jar').exists():
+        from baobab_cli.services.upgrade_safety import require_mutation_allowed
+        require_mutation_allowed(runtime_workspace(root))
     workspace = runtime_workspace(root, create=True)
     from baobab_cli.services import operator
     config = operator.settings(workspace)
@@ -214,6 +220,8 @@ def setup_runtime(package: Path, root: Path) -> Workspace:
     if load_state(workspace, 'engine'): raise ValueError('Stop the runtime before upgrading the server')
     target = workspace.server_dir / 'server.jar'
     if target.exists():
+        from baobab_cli.services.upgrade_safety import require_mutation_allowed
+        require_mutation_allowed(workspace)
         backup = workspace.config_dir / 'releases' / str(uuid4()); backup.mkdir(parents=True)
         shutil.copytree(workspace.server_dir, backup / 'server')
     temporary = target.with_suffix('.pending'); temporary.write_bytes(files['server.jar']); temporary.replace(target)
@@ -248,7 +256,22 @@ def validate_runtime(workspace: Workspace) -> None:
             raise ValueError(f'Installed release checksum mismatch: {module}')
 
 
+def runtime_environment(workspace: Workspace) -> dict[str, str]:
+    """Resolve the selected runtime's secrets, even when invoked without an installer wrapper."""
+    environment = dict(os.environ)
+    path = workspace.config_dir / 'config/secrets.json'
+    if path.exists():
+        secrets = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(secrets, dict) or any(not isinstance(key, str) or not re.fullmatch('[A-Z][A-Z0-9_]*', key)
+               or not isinstance(value, str) or '\x00' in value for key, value in secrets.items()):
+            raise ValueError('Invalid managed secrets structure; diagnostics redacted.')
+        environment.update(secrets)
+    return environment
+
+
 def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) -> str:
+    from baobab_cli.services.upgrade_safety import require_start_allowed
+    require_start_allowed(workspace)
     from baobab_cli.services.java_runtime import resolve_java, workspace_java_args
     from baobab_cli.services.engine_runtime import write_engine_state, stop_engine
     from baobab_cli.services.local_runtime import load_state, assert_port_free, wait_until_ready
@@ -267,8 +290,13 @@ def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) ->
                '--baobab.runtime.allow-core-document-authoring=false',
                '--baobab.security.development-actor-auth-enabled=false', '--baobab.security.seed-demo-users=false',
                '--spring.h2.console.enabled=false']
+    # From this point even a failed boot may have touched a default/implicit database.
+    from baobab_cli.services.upgrade_safety import save_json
+    save_json(workspace.state_dir / 'runtime-initialized.json', {'started': True})
+    environment = runtime_environment(workspace)
     with log.open('ab') as output:
         process = subprocess.Popen(command, cwd=workspace.root, stdout=output, stderr=subprocess.STDOUT,
+                                   env=environment,
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
                                    start_new_session=os.name != 'nt')
     write_engine_state(workspace, pid=process.pid, command=' '.join(command), jar_path=jar, log_path=log)

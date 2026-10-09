@@ -6,6 +6,7 @@ import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUpgradeMaintenance;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
+import java.nio.file.Path;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -28,6 +31,10 @@ public class JobWorker {
     private final BackgroundJobService jobService;
     private final ApplicationContext context;
     private final ObjectMapper objectMapper;
+    @Value("${baobab.bootstrap.workspaceRoot:}")
+    private String workspaceRoot = "";
+    @Value("${baobab.scheduling.enabled:true}")
+    private boolean schedulingEnabled = true;
 
     /**
      * Polling mechanism to execute asynchronous jobs.
@@ -39,6 +46,9 @@ public class JobWorker {
             fixedDelayString = "${baobab.jobs.poll-interval:5000}",
             initialDelayString = "${baobab.jobs.initial-delay:5000}")
     public void executeQueuedJobs() {
+        if (!schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) {
+            return;
+        }
         try {
             List<BackgroundJob> queued = jobService.getQueuedJobsPrivileged(1);
 

@@ -358,6 +358,11 @@ This is an example to validate on your distribution, not a Linux-tested service 
 
 ## 6. Updates, recovery and verification
 
+**CLI 0.1.4:** use [the current guarded-upgrade runbook](DATA-SAFE-UPGRADES.md).
+The replacement commands below describe the older CLI 0.1.3 procedure and are now
+refused; do not bypass that refusal. Fresh installation elsewhere in this guide is
+unchanged. H2 upgrades and transforming migrations are deliberately unsupported.
+
 Before changes, back up the PostgreSQL DB, uploaded files, installed-app state and
 external configuration, and test restoration. Stop the runtime using its actual
 owner (systemd or CLI). With systemd stopped, install updates as the service account:

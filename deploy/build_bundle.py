@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import sys
 import zipfile
@@ -18,6 +19,7 @@ def main() -> None:
     parser.add_argument('--wheel', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--notes', default='RELEASE-2026-10-09-R2.md')
+    parser.add_argument('--contract', type=Path, help='Reviewed/tested exact-source upgrade contract to include.')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root / 'baobab-cli/src'))
@@ -42,11 +44,21 @@ def main() -> None:
         'deploy/bootstrap.sh': (root / 'deploy/bootstrap.sh').read_bytes().replace(b'\r\n', b'\n'),
         'deploy/resume-20261009.sh': (root / 'deploy/resume-20261009.sh').read_bytes().replace(b'\r\n', b'\n'),
     }
+    if args.contract:
+        from baobab_cli.services.upgrade_safety import validate_contract
+        contract = json.loads(args.contract.read_text())
+        validate_contract(contract, {'fingerprint': contract['source'], 'epoch': contract['from_epoch']})
+        available = {('server', hashlib.sha256(files['server-release.zip']).hexdigest()),
+                     ('app', hashlib.sha256(files['task-release.zip']).hexdigest())}
+        if not {(item['kind'], item['sha256']) for item in contract['targets']}.issubset(available):
+            raise ValueError('Upgrade contract targets do not match the supplied compiled packages.')
+        files['upgrade-contract.json'] = args.contract.read_bytes()
     for name in (
         'INSTALLER-AND-UPDATES.md', 'RELEASE-2026-10-09.md', args.notes,
         'INSTALLER-VERIFICATION-2026-10-05.md', 'WSL-UBUNTU-H2-LOCAL-TESTING.md',
         'LINUX-TEST-DEPLOYMENT.md', 'NGINX-PREFIX-DEPLOYMENT.md',
-        'PRODUCTION-RELEASES.md', 'AUTHENTICATION.md',
+        'PRODUCTION-RELEASES.md', 'AUTHENTICATION.md', 'DATA-SAFE-UPGRADES.md',
+        'DATA-SAFETY-VERIFICATION-2026-10-09.md',
     ):
         files[f'docs/{name}'] = (root / 'docs' / name).read_bytes()
     files['SHA256SUMS'] = ''.join(

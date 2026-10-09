@@ -66,6 +66,9 @@ def systemctl(workspace, config, action):
 
 
 def lifecycle(workspace, action, port=None):
+    if action in ('start', 'restart'):
+        from baobab_cli.services.upgrade_safety import require_start_allowed
+        require_start_allowed(workspace)
     config = settings(workspace)
     selected = config['port'] if port is None else port
     validate_settings(config | {'port': selected})
@@ -85,11 +88,14 @@ def lifecycle(workspace, action, port=None):
 
 def install(workspace, package, restart=True, port=None):
     # Validate before interrupting a working process. Never build sources here.
-    release.read_bundle(package, 'app')
+    bundle = release.read_bundle(package, 'app')
     config = settings(workspace)
     validate_settings(config | {'port': config['port'] if port is None else port})
     if config['manager'] == 'systemd' and port is not None and port != config['port']:
         raise ValueError('systemd owns the port; update the unit and runtime configure together.')
+    manifest, _ = bundle
+    from baobab_cli.services.upgrade_safety import require_app_install_allowed
+    require_app_install_allowed(workspace, manifest['artifact_id'])
     if restart:
         lifecycle(workspace, 'stop')
     elif config['manager'] == 'systemd' and systemctl(workspace, config, 'is-active') != 'inactive':

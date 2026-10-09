@@ -42,6 +42,9 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
     private void persistConfiguredAppState(WorkspaceAppResourceLoader.ConfiguredAppModule configuredApp) {
         Map<String, Object> nextState = toInstalledAppPayload(configuredApp);
         Optional<BaobabDocument> existing = documentService.getDocument(INSTALLED_APP_DOCUMENT, configuredApp.manifest().appId());
+        if (existing.isPresent() && sameState(snapshotAppState(existing.get()), nextState)) {
+            return; // Preserve persisted identity and lifecycle metadata on a no-op restart.
+        }
 
         GenericDocument installedApp = new GenericDocument();
         installedApp.setResourceType(INSTALLED_APP_DOCUMENT);
@@ -122,6 +125,17 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
             return BaobabConstants.InstalledAppEvents.REORDERED;
         }
         return null;
+    }
+
+    private boolean sameState(Map<String, Object> current, Map<String, Object> next) {
+        return next.entrySet().stream().allMatch(entry -> {
+            Object previous = current.get(entry.getKey());
+            Object value = entry.getValue();
+            if (previous instanceof Number && value instanceof Number) {
+                return previous.toString().equals(value.toString());
+            }
+            return Objects.equals(previous, value);
+        });
     }
 
     private String buildEventKey(String appId, String eventType, Map<String, Object> nextState) {

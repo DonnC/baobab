@@ -61,7 +61,8 @@ class CompiledReleaseTest(unittest.TestCase):
             runtime = runtime_workspace(root / 'runtime', create=True)
             install_compiled_app(runtime, package)
             data = runtime.files_dir / 'customer.txt'; data.write_text('keep')
-            install_compiled_app(runtime, package)
+            from baobab_cli.services.upgrade_safety import authorized
+            with authorized(runtime): install_compiled_app(runtime, package)
             self.assertEqual('keep', data.read_text())
             self.assertEqual(1, len(list((runtime.config_dir / 'releases').glob('*/baobab-task/app.jar'))))
 

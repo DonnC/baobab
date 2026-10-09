@@ -8,14 +8,14 @@ For your own Ubuntu/WSL rehearsal with Java 17 and **H2 only**, start with [the 
 
 Receive these **three trusted release files** into the same directory:
 
-- `baobab-linux-wizard-20261009-r2.zip`
-- `baobab-linux-wizard-20261009-r2.zip.sha256`
-- `baobab-install-20261009-r2.sh`
+- `baobab-linux-wizard-20261009-r3.zip`
+- `baobab-linux-wizard-20261009-r3.zip.sha256`
+- `baobab-install-20261009-r3.sh`
 
 From that directory, for a fresh server installation:
 
 ```bash
-sudo bash baobab-install-20261009-r2.sh ./baobab-linux-wizard-20261009-r2.zip
+sudo bash baobab-install-20261009-r3.sh ./baobab-linux-wizard-20261009-r3.zip
 ```
 
 The companion script checks Python 3.10+, the outer ZIP digest, every inner payload
@@ -191,7 +191,20 @@ Your existing listener determines `<ip>:port/baobab/desk-ui/login` and `/baobab/
 
 The entire prefix is proxied without stripping it. Compiled frontend assets and portal deep links are served by Baobab; uploads remain behind the File API so private-file authorization is not bypassed by an Nginx filesystem alias. The example upload limit is 25 MB: align it with Baobab's multipart limits. Forwarded headers come from Nginx, never arbitrary client-supplied chains. See [the detailed prefix guide](NGINX-PREFIX-DEPLOYMENT.md) for proxy/TLS/cache considerations.
 
-## What updates currently do—and do not do
+## Existing-installation updates: current guarded path
+
+With CLI 0.1.4, ordinary `release setup` / `release install` cannot replace an existing
+release. Use [the full guarded-upgrade runbook](DATA-SAFE-UPGRADES.md), which covers
+framework-only, app-only, portal-only and coordinated changes, supported sequential
+contracts, backup/restoration rehearsal, maintenance, application and recovery.
+H2 upgrades and existing-value transformations are refused. App catalog version
+changes currently count as transformations and are therefore also refused.
+
+## Legacy update notes (CLI 0.1.3; do not execute on a current installation)
+
+The following older procedures are retained as historical context, not operational
+commands for CLI 0.1.4. They lacked enforced rehearsal/data-preservation gates and
+are now blocked. Use the complete linked runbook above; do not bypass those guards.
 
 | Change | Supported operation | Restart? | Database effect |
 | --- | --- | --- | --- |

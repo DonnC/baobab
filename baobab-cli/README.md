@@ -16,6 +16,17 @@ The CLI is intentionally Python-first:
 
 ## Current Commands
 
+### Guarded production upgrades (0.1.4)
+
+`release setup` and `release install` are fresh-install commands, not overwrite
+shortcuts. Existing PostgreSQL releases use `release upgrade identity`, `prepare`,
+`rehearse`, `apply`, `accept` and `restore`. See the complete
+[data-safety and recovery runbook](../docs/DATA-SAFE-UPGRADES.md) for required
+contracts, paused writers, separate empty databases, passwords, unsupported changes
+and major/sequential update rules. `test upgrade --baseline OLD.zip --candidate NEW.zip
+--app-package APP.zip` reproduces the real PostgreSQL regression with an owned Docker
+container, never your normal database. It is not a throughput benchmark.
+
 ### Everyday runtime commands
 
 With the wheel installed and `baobab` on PATH, change into the deployed runtime:
@@ -308,3 +319,16 @@ In a stopped compiled runtime, `baobab runtime configure --context-path /baobab`
 sets the CLI-managed URL mount. Systemd must also read the matching external
 `server.servlet.context-path` property. No frontend rebuild is needed to choose
 the mount.
+
+## Continuous integration
+
+Framework verification runs automatically on pushes to `main` only; other branches
+and pull requests do not trigger it. Manual runs remain available. Superseded runs
+on the same ref are cancelled. CLI test discovery must include `-t baobab-cli`
+when run from the repository root so shared `tests.*` fixtures resolve consistently.
+Windows Maven bootstrap clears the inherited PowerShell module search path for
+its child process, allowing Windows PowerShell to find its own Utility/Archive
+cmdlets even when called from a PowerShell 7 runner. Local verification: 100 CLI
+tests passed on Ubuntu and Windows (six Linux-only skips on Windows); a cold
+Maven 3.9.11 download/resolution passed with a deliberately invalid inherited
+module path. Remote GitHub execution still requires committing/pushing the changes.

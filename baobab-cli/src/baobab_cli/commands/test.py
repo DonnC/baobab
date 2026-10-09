@@ -1,5 +1,6 @@
 """Test commands never reuse the normal engine or its database."""
 import typer
+from pathlib import Path
 from rich.console import Console
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.load_testing import run_load_test
@@ -7,6 +8,20 @@ from baobab_cli.services.operation_lock import workspace_operation
 
 app = typer.Typer(help="Run isolated tests with disposable databases.")
 console = Console()
+
+
+@app.command('upgrade')
+def upgrade_test(baseline: Path = typer.Option(...), candidate: Path = typer.Option(...),
+                 app_package: Path | None = typer.Option(None)):
+    """Verify packaged PostgreSQL upgrades/restores using only fresh, owned Docker databases."""
+    from baobab_cli.services.upgrade_testing import run_upgrade_test
+    workspace = resolve_workspace()
+    try:
+        with workspace_operation(workspace):
+            result = run_upgrade_test(workspace, baseline.resolve(), candidate.resolve(), app_package.resolve() if app_package else None)
+    except (ValueError, OSError) as error:
+        raise typer.BadParameter(str(error)) from None
+    console.print(f'Upgrade verification: {result / "verification.md"}')
 
 
 @app.command("benchmark")

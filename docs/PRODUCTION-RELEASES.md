@@ -1,5 +1,9 @@
 # Compiled production releases
 
+Existing installations on CLI 0.1.4 must use [guarded upgrades and matched recovery](DATA-SAFE-UPGRADES.md).
+Setup/install examples below are **fresh-install only**. Existing release replacement
+requires an exact supported contract, PostgreSQL restore rehearsal and data-preservation checks.
+
 Development and deployment are different workflows. Keep Java, Angular, Tailwind,
 SDK imports, lockfiles and build configuration in Git on the development machine.
 Production installs compiled packages only. It does not compile an app, run npm,

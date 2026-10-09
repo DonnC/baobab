@@ -1,0 +1,58 @@
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+from baobab_cli.services.upgrade_postgres import Postgres
+
+
+class UpgradePostgresTest(unittest.TestCase):
+    def database(self):
+        return Postgres('jdbc:postgresql://localhost:5432/dedicated', 'baobab', 'private-password')
+
+    def test_credentials_are_environment_only_and_query_is_read_only(self):
+        with patch('shutil.which', return_value='/usr/bin/psql'), patch('subprocess.run') as run:
+            run.return_value = Mock(returncode=0, stdout='0')
+            self.database().assert_no_other_clients()
+        args, kwargs = run.call_args
+        self.assertNotIn('private-password', ' '.join(args[0]))
+        self.assertEqual(kwargs['env']['PGPASSWORD'], 'private-password')
+        self.assertIn('REPEATABLE READ READ ONLY', args[0][-1])
+
+    def test_client_diagnostics_do_not_leak_record_values(self):
+        with patch('shutil.which', return_value='/usr/bin/psql'), patch('subprocess.run', return_value=Mock(returncode=1, stderr='private-record-value')):
+            with self.assertRaisesRegex(ValueError, 'diagnostics redacted') as raised:
+                self.database().command('psql', [])
+        self.assertNotIn('private-record-value', str(raised.exception))
+
+    def test_unsupported_urls_and_embedded_credentials_are_rejected(self):
+        for url in ('jdbc:h2:file:production', 'jdbc:postgresql://user:password@host/db',
+                    'jdbc:postgresql://host/db%20name', 'jdbc:postgresql://host/db#other',
+                    'jdbc:postgresql://host/', 'jdbc:postgresql://first,second/db',
+                    'jdbc:postgresql://host/a\tb', 'jdbc:postgresql://host:0/db',
+                    'jdbc:postgresql://host/db?options=-c%20search_path%3Dpublic'):
+            with self.subTest(url=url), self.assertRaises(ValueError): Postgres(url, 'user', 'password')
+
+    def test_restore_refuses_nonempty_database_before_pg_restore(self):
+        db = self.database()
+        with patch.object(db, 'query', return_value=1), patch.object(db, 'command') as command:
+            with self.assertRaisesRegex(ValueError, 'not empty'): db.restore_empty(Path('backup.dump'))
+        command.assert_not_called()
+
+    def test_row_hash_projection_is_canonical_after_saved_report_reorders_columns(self):
+        statements = []
+        def query(sql):
+            statements.append(sql)
+            if 'information_schema.columns' in sql:
+                return [{'schema': 'public', 'table': 'fixture', 'column': name, 'descriptor': {'type': 'text'}} for name in ('z', 'a')]
+            if 'c.relkind' in sql: return ['public.fixture']
+            if 'pg_constraint' in sql or 'pg_sequences' in sql: return []
+            return {'hash': 1}
+        db = self.database()
+        with patch.object(db, 'query', side_effect=query):
+            baseline = db.capture()
+            loaded = json.loads(json.dumps(baseline, sort_keys=True))
+            db.capture(loaded)
+        hashes = [sql for sql in statements if 'sha256' in sql]
+        self.assertEqual(len(hashes), 2)
+        self.assertEqual(hashes[0], hashes[1])
+        self.assertIn('jsonb_build_array("a","z")', hashes[0])

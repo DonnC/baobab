@@ -140,6 +140,14 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         if (existing.isPresent() && BaobabSecurityService.DEVELOPER_EMAIL.equals(email)) {
             return existing.get().getId();
         }
+        if (existing.isPresent()) {
+            Map<String, Object> current = documentService.toDocumentMap(BaobabConstants.Resources.USER, existing.get());
+            if (email.equals(current.get("email")) && Boolean.TRUE.equals(current.get("enabled"))
+                    && "Active".equals(current.get("status"))
+                    && primaryRoleId.toString().equals(String.valueOf(current.get("primary_role")))) {
+                return existing.get().getId(); // No write, audit/version churn or timestamp change on a healthy restart.
+            }
+        }
         GenericDocument user = new GenericDocument();
         user.setResourceType(BaobabConstants.Resources.USER);
         existing.ifPresent(current -> {

@@ -38,9 +38,11 @@ service's environment. No dependency on Python 3.11 is intended.
 Stop the current runtime through its actual owner before replacing JARs. Back up
 database, `.baobab`, installed app resources and external config first. For a
 fresh installation, use `release setup` then `release install --no-restart`.
-For an existing compiled installation, use those same commands while stopped;
-they retain runtime data/config. An interrupted *developer build* is not a
-release: transfer only the complete release files with matching checksums.
+For an existing compiled installation on CLI 0.1.4, use
+[guarded additive upgrades](DATA-SAFE-UPGRADES.md), not those fresh-install commands.
+Rehearsal, matched backup and data checks are required before replacing releases.
+An interrupted *developer build* is not a release: transfer only complete files with
+matching checksums. The example below is for a fresh, not-yet-running installation.
 
 ```bash
 cd /srv/baobab

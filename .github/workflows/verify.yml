@@ -1,7 +1,11 @@
 name: Verify framework
 on:
   push:
-  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -32,9 +36,9 @@ jobs:
         shell: bash
         run: |
           if [ -f baobab-cli/.venv/Scripts/python.exe ]; then
-            baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -v
+            baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -t baobab-cli -v
           else
-            baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -v
+            baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v
           fi
       - name: Isolated Locust correctness smoke
         run: python baobab.py test load --no-build --users 2 --spawn-rate 2 --duration 15
