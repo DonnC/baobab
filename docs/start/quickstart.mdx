@@ -1,0 +1,69 @@
+---
+title: Quick local setup
+description: Start the source workspace, log in and open the Task example with the Python CLI.
+---
+
+Use this path to explore Baobab or develop an app. Local setup includes the Task example and uses persistent local H2 storage; PostgreSQL is not required.
+
+## Before starting
+
+Install Git, Java 17, Python 3.10+ with virtual-environment support, and Node/npm compatible with `baobab-client/package.json`. Node 22 is the version used by this repository's CI. Check them in your terminal:
+
+```bash
+git --version
+java -version
+python --version
+node --version
+npm --version
+```
+
+On Linux, use `python3` if that is your Python 3 command. First setup needs access to Python, Maven and npm registries. The CLI prepares its own Python environment; do not activate an unrelated project environment.
+
+## Start from the repository
+
+```bash
+git clone https://github.com/DonnC/baobab-erp.git
+cd baobab-erp
+python baobab.py up
+```
+
+Already have the checkout? Run from its root instead of cloning again. `up` prepares dependencies, builds the backend with tests, installs/builds the Task example portal, and starts the Java backend and Angular Desk. Wait for readiness; do not start another build while preparation runs.
+
+## Sign in
+
+| Interface | Local source URL |
+| --- | --- |
+| Desk | `http://127.0.0.1:4200/login` |
+| Task Operations | `http://127.0.0.1:8080/task-portal/` |
+
+Fresh local development credentials:
+
+| Setting | Value |
+| --- | --- |
+| Workspace or tenant | `default` |
+| Email | `developer@baobab.local` |
+| Password | `developer-secret` |
+
+This is a trusted local-development fallback, not a production password. Existing account edits and credentials survive startup. Admin has no default development password. Do not expose these development services through a public tunnel or proxy.
+
+Packaged installations use the passwords selected in their installer, even when running locally in WSL. Do not substitute the development fallback there.
+
+## Your next few minutes
+
+Open Task Operations, view the project list and work queue, then inspect the same Task app in Desk. Both interfaces use the same backend records and access checks. A Desk login does not automatically sign in the portal; enter the same account details in each.
+
+![Baobab Desk workspace after local example sign-in](/assets/desk-workspace.png)
+
+[Explore the example](/start/task-example) before [building an app](/build).
+
+## Stop and return later
+
+```bash
+python baobab.py status
+python baobab.py down
+python baobab.py up --no-setup
+```
+
+Stopping preserves local data. For changed source, stop first and run `python baobab.py setup local`, then start again. Missing JARs require preparation, not deleting the database.
+
+[Daily startup and troubleshooting](/start/local-testing) covers logs and partial starts.

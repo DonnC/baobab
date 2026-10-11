@@ -21,7 +21,7 @@ The CLI is intentionally Python-first:
 `release setup` and `release install` are fresh-install commands, not overwrite
 shortcuts. Existing PostgreSQL releases use `release upgrade identity`, `prepare`,
 `rehearse`, `apply`, `accept` and `restore`. See the complete
-[data-safety and recovery runbook](../docs/DATA-SAFE-UPGRADES.md) for required
+[data-safety and recovery runbook](../site-docs/docs/DATA-SAFE-UPGRADES.md) for required
 contracts, paused writers, separate empty databases, passwords, unsupported changes
 and major/sequential update rules. `test upgrade --baseline OLD.zip --candidate NEW.zip
 --app-package APP.zip` reproduces the real PostgreSQL regression with an owned Docker
@@ -57,7 +57,7 @@ Unit/runtime ownership is verified; denied service permissions fail without a
 Java fallback. Delegate systemd permissions explicitly. Development workspaces
 use the local backend/Desk stack instead. Source-only operations remain source-only.
 Low-level `release` commands remain available and also respect saved runtime
-ownership and port settings. See [Linux installation and PATH setup](../docs/LINUX-TEST-DEPLOYMENT.md).
+ownership and port settings. See [Linux installation and PATH setup](../site-docs/docs/LINUX-TEST-DEPLOYMENT.md).
 
 ### Development and advanced operations
 
@@ -110,7 +110,7 @@ baobab release status --target C:/BaobabRuntime
 restarts it without Maven, Node, Angular or a Git checkout. Configure a real
 authentication provider and database in `.baobab/production.properties`; demo
 credentials are disabled. `app package` remains a developer source archive, not
-a production release. See [production releases](../docs/PRODUCTION-RELEASES.md)
+a production release. See [production releases](../site-docs/docs/PRODUCTION-RELEASES.md)
 for artifact layout, backup/recovery limits and isolated browser verification.
 
 ### CLI tests
@@ -192,7 +192,7 @@ The CLI is split into three tiers:
 - local orchestration commands that mutate the workspace or manage the engine
 - future privileged/admin commands for deeper maintenance
 
-See [docs/COMMAND-DESIGN.md](./docs/COMMAND-DESIGN.md) for the detailed research notes and roadmap.
+See [docs/COMMAND-DESIGN.md](./site-docs/docs/COMMAND-DESIGN.md) for the detailed research notes and roadmap.
 
 ## Current Command Notes
 
@@ -314,7 +314,7 @@ CLI and its interpreter when a command appears missing. Update the wheel in the
 same venv that owns your `baobab` entry point.
 
 For an IP/port deployment through existing Nginx, see
-[the prefix deployment guide](../docs/NGINX-PREFIX-DEPLOYMENT.md).
+[the prefix deployment guide](../site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md).
 In a stopped compiled runtime, `baobab runtime configure --context-path /baobab`
 sets the CLI-managed URL mount. Systemd must also read the matching external
 `server.servlet.context-path` property. No frontend rebuild is needed to choose

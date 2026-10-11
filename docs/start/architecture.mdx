@@ -1,0 +1,71 @@
+---
+title: How Baobab fits together
+description: Follow an app from document definitions through generation, lifecycle services and compiled deployment.
+---
+
+Baobab separates reusable document infrastructure from the business logic shipped by an app. Spring Boot runs the backend, Angular supplies Desk and custom frontends, and the Python CLI coordinates development and operations.
+
+## Development and packaging
+
+```mermaid
+flowchart TD
+    A[App manifest] --> B[Document metadata and Vant authoring]
+    B --> C[Generated Java fields and Liquibase resources]
+    C --> D[Developer services and hooks]
+    E[Angular portal source and shared SDK] --> F[CLI release build]
+    D --> F
+    F --> G[App JAR and compiled portal assets]
+    G --> H[Verified installation or guarded update]
+    H --> I[Installed app registry]
+```
+
+## Runtime architecture
+
+```mermaid
+flowchart TD
+    D[Angular Desk] --> A[Authenticated HTTP boundary]
+    P[Custom Angular portal] --> A
+    X[External REST client] --> A
+    A --> T[Trusted actor and tenant context]
+    T --> R[Generic document API or app command]
+    R --> S[Document service and hooks]
+    S --> B[Persistence adapter and BaobabDB]
+    B --> DB[(Configured database)]
+    S --> E[Configured committed effects]
+    E --> W[Realtime publisher]
+    W --> D
+    I[Installed apps and metadata] --> R
+    I --> S
+    I --> B
+    H[Spring static resource hosting] --> P
+```
+
+## Definitions and database schemas
+
+Metadata defines document identity, fields, storage and relations. Vant-oriented authoring data describes the form. Generation creates private Java field models and migration resources; public extension classes and services remain places for developer-owned logic.
+
+Schema generation is not permission to rewrite production data automatically. New definitions and migrations need review, and existing installations follow the [guarded update path](/operate/updates).
+
+## A document write
+
+A generic API request establishes authentication and tenant context, then delegates to document services. The lifecycle applies configured naming, defaults, validation, hooks and persistence, with configured tracking and cache effects. Not every document enables every effect, and not every hook is synchronous.
+
+A direct SQL call is a different contract. It does not become equivalent merely because it changes the same row. [Lifecycle tradeoffs](/build/lifecycle) explain the responsibility you retain.
+
+## Apps and portals
+
+Installed and enabled apps contribute trusted backend components and runtime resources. An app can register frontend mounts; compiled portals are served under their registered paths. Each portal imports the shared SDK rather than maintaining its own copied framework API client.
+
+Multiple apps share runtime resources. More apps do not imply independent scaling or isolation. Budget database connections, startup work, background activity and client requests together.
+
+## Read the implementation
+
+| Module | Owns | Does not replace |
+| --- | --- | --- |
+| `baobab-core` | Document contracts, metadata, services, hooks, persistence and generation | Your domain rules |
+| `baobab-server` | Spring hosting, request security, APIs, bootstrap and portal hosting | A deployment isolation boundary between trusted apps |
+| `baobab-client` | Desk, document rendering, authoring and browser bridges | Every custom portal's UI |
+| `baobab-portal-sdk` | Shared browser API transport and authentication integration | The Vant/Desk renderer |
+| `baobab-cli` | Builds, app/portal tooling, runtime control and guarded operations | Operating-system prerequisite installation |
+
+Continue with [generation and migration](/build/generation), [document REST execution](/build/document-api), [persistence](/build/persistence), [realtime](/build/realtime) and [browser scripting](/build/scripts).

@@ -1,0 +1,39 @@
+---
+title: Apps and documents
+description: Understand app manifests, document metadata, generated models and schema migration responsibilities.
+---
+
+A custom app packages related documents, Spring components and optional portals. The Task app is the reference example; it is not a required business module.
+
+From a source workspace:
+
+```bash
+python baobab.py app create --help
+python baobab.py app create
+```
+
+The interactive flow asks for the app identity and module details. Inspect the generated scaffold before adding business documents.
+
+## Document definitions
+
+| Artifact | Purpose |
+| --- | --- |
+| `src/main/resources/baobab/metadata/<Document>.bresource.json` | Identity, fields, storage, naming and relations |
+| `src/main/resources/baobab/authoring/<Document>.document.json` | Vant-oriented form authoring and layout |
+| Generated private Java document class | Generated field accessors |
+| Public Java document class and services | Developer-owned extensions and business rules |
+| App changelogs and generated updates | Database schema migration resources |
+
+Metadata can distinguish physical columns from JSON payload fields. Choose storage for query and integrity requirements, not only authoring convenience. Indexed business queries and constraints still need database design.
+
+## Generation and installation
+
+Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before release.
+
+App installation deploys trusted Java code into the shared runtime. It is not an untrusted plugin sandbox. Review dependencies, startup actions, migrations and portal assets before installation.
+
+For the detailed blueprint, inspect the [Task app source](https://github.com/DonnC/baobab-erp/tree/main/baobab-apps/baobab-task). Existing installations must follow [update safeguards](/operate/updates), not overwrite their files with a fresh install.
+
+[Creation and migration internals](/build/generation) explains the actual authoring-save sequence, template generation, live DDL and startup passes. [Persistence planning](/build/persistence) explains how a registered field becomes either a physical column or a JSON payload value.
+
+> *Media to add: an authoring walkthrough showing a new field, its generated artifacts and the reviewed migration.*

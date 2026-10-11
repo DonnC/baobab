@@ -1,0 +1,41 @@
+---
+title: Contributing to the docs
+description: Preview and validate the docs.page site while keeping archived engineering runbooks intact.
+---
+
+This repository uses root `docs.json` and `docs/**/*.mdx` for docs.page. Existing engineering guides live under `site-docs/`, with moved operational runbooks under `site-docs/docs/`.
+
+## Preview and check
+
+From the repository root, with Node/npm installed:
+
+```bash
+npx @docs.page/cli@2.2.0 preview --no-browser
+npx @docs.page/cli@2.2.0 check
+```
+
+Open the printed preview URL. Preview uses docs.page's browser shell with local content served over a local WebSocket; stop the CLI with Ctrl+C when finished. Do not include private work configuration or customer records.
+
+The commands pin the CLI used to validate this site. Review newer CLI versions before changing the pin. Automated link validation does not verify that a documented command performs the correct business operation. Before moved repository files are pushed, use `check --external-links off` for local rendering, navigation and assets; run the full check after publishing the moves. The initial preview compile can take several seconds; wait for the CLI's `bundled` message before treating the introductory shell as a connection failure.
+
+## Architecture diagrams
+
+Use a fenced block tagged `mermaid` for flow and sequence diagrams. docs.page renders it in the browser; no component import is needed. Keep each diagram focused on one path and explain its transaction, security and deployment boundaries in adjacent prose. Validate it in the browser as well as running `docs check`.
+
+See [docs.page Mermaid support](https://use.docs.page/components/mermaid) for syntax and error behaviour.
+
+## Publishing
+
+Once these files are committed and pushed to the public repository's default branch, the site is expected at `https://docs.page/DonnC/baobab-erp`. A local edit or preview does not publish it.
+
+Keep release-specific instructions on appropriate tags or branches and use docs.page's ref URLs when directing users to them. Do not silently change a dated verification result into a claim about the current version.
+
+## Editorial rules
+
+Lead with the shortest safe path. Identify shell, working directory, prerequisites, expected result and recovery step. Separate source development from packaged operations and WSL local testing from server deployment.
+
+Use fictional data in screenshots and never capture passwords, tokens or private configuration. Where an illustration is still needed, leave an italic block quote describing it rather than a broken image link.
+
+> *Media to add: a specific description of the missing illustration and what it should teach.*
+
+Check behaviour in code before describing a feature as available. Keep app-owned policies and planned features distinct from framework functionality.

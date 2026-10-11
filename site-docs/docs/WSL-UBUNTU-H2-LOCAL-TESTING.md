@@ -1,5 +1,10 @@
 # My local Baobab deployment test: Ubuntu WSL, Java 17 and H2
 
+Already installed? Start with [the everyday Windows/WSL startup guide](LOCAL-STARTUP-WINDOWS-AND-WSL.md).
+Inside Ubuntu: `cd "$HOME/baobab-wsl"`, export
+`PATH="$HOME/baobab-wsl-cli/bin:$PATH"`, then run `baobab status` and, only if
+stopped, `baobab start`. Do not repeat installation to start an existing runtime.
+
 This guide tests the **packaged deployment** locally before moving it to your Linux server. It does not run the source/development stack, install PostgreSQL or require Docker, Maven, Node, Angular CLI, Nginx or systemd.
 
 Use the installer's `--user` mode: Baobab runs as your current Ubuntu user, and the CLI owns its Java process. H2 runs **inside Java** and stores its database on disk. Closing a browser does not stop it; `baobab stop` does. This exercises the compiled framework, Desk, Task app and custom Angular portal together, not PostgreSQL capacity or a complete production disaster-recovery procedure.

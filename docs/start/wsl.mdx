@@ -1,0 +1,54 @@
+---
+title: Optional WSL deployment
+description: Rehearse a compiled Linux installation locally with Ubuntu, Java 17 and H2.
+---
+
+Use WSL to rehearse packaged deployment on your Windows machine. It is optional: the [source quickstart](/start/quickstart) is the shorter path for exploring or developing Baobab.
+
+This path uses Ubuntu, Java 17 and bundled persistent H2. It needs neither PostgreSQL nor Node/Maven on the runtime host, and does not establish production database performance.
+
+## Fresh installation
+
+Open Ubuntu with `wsl -d Ubuntu` from PowerShell. Inside Ubuntu, check Linux Java 17+, Python 3.10+ with venv/ensurepip, and `htpasswd`, `curl` and `ss`. Your OS administrator must install missing prerequisites; the installer reports them rather than installing OS packages.
+
+Receive the trusted release ZIP, digest sidecar and companion installer into a directory in your Ubuntu home. Use their matching actual filenames. From that directory:
+
+```bash
+bash baobab-install-20261009-r3.sh ./baobab-linux-wizard-20261009-r3.zip \
+  --user --prefix "$HOME/baobab-wsl"
+```
+
+The dated filenames identify an existing release example, not an instruction to upgrade an existing installation. Choose H2 and set separate passwords for the two initial users. Keep the runtime in the Linux filesystem, not `/mnt/c`. This user-mode install needs no Nginx or systemd service.
+
+Do not rerun fresh installation over an existing runtime.
+
+## Start an existing installation
+
+Inside Ubuntu, adjust paths if you chose different directories:
+
+```bash
+export PATH="$HOME/baobab-wsl-cli/bin:$PATH"
+cd "$HOME/baobab-wsl"
+baobab status
+```
+
+If stopped, run `baobab start`. If already healthy, open the browser instead of starting a second copy.
+
+- Desk: `http://localhost:8081/baobab/desk-ui/login`
+- Task portal: `http://localhost:8081/baobab/task-portal/`
+- Workspace: `default`
+- Accounts: `admin@baobab.local` or `developer@baobab.local`, with the installer-chosen password.
+
+There is no packaged default password. Desk and portal use the same authentication API but separate frontend sessions.
+
+```bash
+baobab logs --lines 100
+curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
+baobab stop
+```
+
+Closing the browser does not stop Java. User-mode CLI installation does not configure automatic boot startup. After WSL shutdown, start explicitly again. Preserve `.baobab/data/`, uploads and configuration.
+
+If Ubuntu readiness succeeds but Windows cannot connect, investigate port ownership and WSL localhost forwarding. Retain the release launcher's IPv4 compatibility fix; do not delete H2 or expose the service publicly as a workaround.
+
+The [detailed WSL runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/WSL-UBUNTU-H2-LOCAL-TESTING.md) contains prerequisite installation, path selection and connectivity diagnostics.

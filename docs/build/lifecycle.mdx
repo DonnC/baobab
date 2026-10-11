@@ -1,0 +1,76 @@
+---
+title: Lifecycle and business rules
+description: Choose between document services and lower-level persistence with the guarantees made explicit.
+---
+
+Use document services when a write must participate in the framework's document contract. Put critical business authorization and valid-state checks on the server, not only in a client script.
+
+The service lifecycle handles configured naming/defaults, validation stages, hooks, metadata persistence and relevant tracking/cache effects. Which effects occur depends on the document and its configuration; inserting a record is not the same audit workload as updating a tracked record.
+
+## What save executes
+
+`DocumentService` registers typed services by document class. Generic document operations delegate to an applicable typed service instead of losing the app's extension behaviour. The default lifecycle then proceeds as follows:
+
+```mermaid
+flowchart TD
+    D[Hydrate and prepare identity and defaults] --> O[Load previous state when required]
+    O --> BV[beforeValidate and BEFORE_VALIDATE hooks]
+    BV --> V[validate]
+    V --> BS[beforeSave and BEFORE_SAVE hooks]
+    BS --> P[Persistence adapter save]
+    P --> AS[afterSave and AFTER_SAVE hooks]
+    AS --> C[Cache update and operation metric]
+    C --> T[Transaction completes]
+    T --> A[Configured committed async work]
+```
+
+Protected methods such as `validate`, `beforeSave` and `afterSave` are Java extension points. A typed app service receives `BaobabDB` and `BResourceRegistry` and passes its document class to the base service. Keep mandatory business invariants in those server paths or an explicit transactional command, not only in Desk events.
+
+For example, inside the developer-owned `ProjectService`, a validation extension can reject a missing business value:
+
+```java
+@Override
+protected void validate(Project project) {
+    if (project.getProjectName() == null || project.getProjectName().isBlank()) {
+        throw new com.baobab.core.exception.BaobabValidationException(
+                "Project name is required.");
+    }
+}
+```
+
+This is an illustrative extension, not a patch already applied to the Task app. It is enforced when calls reach that typed service through the lifecycle; a caller that writes directly to SQL does not run it. Add a regression test for the invalid case and for the entry paths that must enforce it.
+
+The save methods use Spring `@Transactional`. Calls must pass through the managed transaction boundary; Java self-invocation is not a new Spring transaction. Synchronous hook failures propagate through the save. Database rollback does not undo an external HTTP call or filesystem effect performed by your hook.
+
+## Hook ordering and asynchronous work
+
+`HookManager` combines registered system hooks, document listeners and annotation-driven hooks for an event. Explicit lower order values run first. Synchronous registrations run in the immediate path; asynchronous registrations are collected for dispatch.
+
+The configured `AsyncHookDispatcher` uses `CommittedEffects`: with an active transaction it schedules execution after commit; on rollback that scheduling does not run. It restores captured tenant/actor context around worker execution and logs/counts failures. Without a transaction, scheduling happens immediately. This is non-durable work, not guaranteed delivery.
+
+Do not enforce mandatory approval eligibility in an async hook. Its failure cannot veto a write that has already committed. Avoid assuming asynchronous completion order, even when registration order is deterministic.
+
+Delete has separate `beforeDelete`/`BEFORE_DELETE`, adapter deletion and `afterDelete`/`AFTER_DELETE` stages. Reading a document is not a write lifecycle replay.
+
+Version tracking is configured behaviour; do not assume every insert creates a Version row. Test the tracking and cache effects required by your document.
+
+Implementation: [DocumentService](https://github.com/DonnC/baobab-erp/blob/main/baobab-core/src/main/java/com/baobab/core/service/DocumentService.java), [HookManager](https://github.com/DonnC/baobab-erp/blob/main/baobab-core/src/main/java/com/baobab/core/hooks/HookManager.java) and [AsyncHookDispatcher](https://github.com/DonnC/baobab-erp/blob/main/baobab-core/src/main/java/com/baobab/core/hooks/AsyncHookDispatcher.java).
+
+## Choose a persistence path
+
+| Path | Useful for | Responsibility |
+| --- | --- | --- |
+| Generic REST document API | Desk and external CRUD clients | Framework HTTP and lifecycle checks; add domain-specific ownership rules |
+| Document service | Internal business commands | Preserve the lifecycle and enforce command-specific rules |
+| BaobabDB | Controlled lower-level operations | Service hooks, validation, tracking and cache effects are not automatic |
+| Direct bound SQL | Narrow projections or privileged bulk work | Explicit tenant scope, constraints, timestamps, audit and cache coherence |
+
+Raw SQL can reduce work precisely because it skips work. Compare both time and guarantees before calling it an optimization. [Performance testing](/operate/testing) provides controlled comparisons.
+
+## Approval applications
+
+Represent approval requests, stages and decisions as application documents. A server command should check the current stage, eligible actor, duplicate decisions and required approval count in one concurrency-safe operation. Persist the decision and permitted transition together. Design retries and downstream notification failures explicitly.
+
+Returning a request for correction needs an explicit destination and reason. A group stage must define whether all, any or a quorum may advance it. Those are application policies, not behaviours supplied automatically by a status field or WorkflowAction record.
+
+Client scripts may guide users, hide sections and add interactions. They cannot prevent an API client from bypassing a form. Server response filtering and write checks are required for protected fields.

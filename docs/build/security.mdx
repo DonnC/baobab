@@ -1,0 +1,31 @@
+---
+title: Authentication and access
+description: Integrate local, HTTP or Spring authentication without confusing identity with business authorization.
+---
+
+Baobab keeps authentication providers separate from the identity consumed by the framework. Providers return a uniform user object containing identity, tenant, roles and extensible metadata.
+
+## Choose an authentication provider
+
+- Built-in local username/password authentication for installer-configured accounts.
+- A configured HTTP authentication provider implementing the expected response contract.
+- A custom `BaobabAuthenticationProvider` for an existing API with a different contract.
+- A Spring Security authentication integration using the supported adapter points.
+
+Do not assume an arbitrary corporate API matches the built-in HTTP contract. Adapt it server-side and keep workplace URLs, credentials and private adapter configuration out of a public repository and frontend bundle.
+
+## Initial users
+
+Fresh installations ensure `admin@baobab.local` and `developer@baobab.local` in the default tenant. Admin remains the protected system superadmin. The developer/example account is editable, and startup preserves existing edits and credentials.
+
+The installer asks for initial local passwords; production has no default human password. The `developer-secret` fallback is only for trusted fresh source development.
+
+## Authorization boundaries
+
+Framework roles and document permissions do not automatically express customer ownership, approval eligibility or confidential-field policies. Check these in application services and filter server responses appropriately. A tenant header routes context; it does not grant access to another tenant.
+
+Browser clients must not contain machine-client secrets. External services need distinct, scoped identities with revocation and attribution.
+
+Login rate limiting and optional JDBC-backed shared sessions are available. They do not constitute blanket rate limiting for every custom endpoint or a completed distributed deployment qualification.
+
+The [authentication runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/AUTHENTICATION.md) contains exact properties, provider contracts and verification commands. Review [capability boundaries](/reference/status) before a regulated deployment.

@@ -1,0 +1,54 @@
+---
+title: CLI command guide
+description: Choose source-workspace commands or installed runtime commands and inspect exact options with help.
+---
+
+The root `python baobab.py` command bootstraps the workspace CLI. An installed packaged runtime exposes `baobab`. Run directory-aware commands from the workspace or runtime they should manage.
+
+## Source development
+
+```bash
+python baobab.py up
+python baobab.py status
+python baobab.py down
+python baobab.py setup local
+python baobab.py up --no-setup
+```
+
+`up` prepares and starts; `setup local` only prepares. Stop before rebuilding. `down` stops owned development processes without deleting data.
+
+## Packaged runtime
+
+```bash
+baobab --version
+baobab status
+baobab start
+baobab logs --lines 100
+baobab restart
+baobab stop
+```
+
+Start only a stopped runtime. Service-managed installations use their configured service-management path and permissions.
+
+## Discover options safely
+
+```bash
+python baobab.py --help
+python baobab.py app --help
+python baobab.py portal --help
+python baobab.py release --help
+python baobab.py test --help
+baobab runtime configure --help
+```
+
+Source and runtime capabilities differ. Do not assume development scaffolding is available or appropriate on a compiled production server.
+
+## Build artifacts
+
+```bash
+python baobab.py release server --output server-release.zip
+python baobab.py release app task --output task-release.zip
+python baobab.py release cli --output cli-wheel
+```
+
+Build on the developer host. Use fresh output names and inspect release verification before deployment. Existing runtimes use [guarded updates](/operate/updates), not fresh-install overwrite commands.

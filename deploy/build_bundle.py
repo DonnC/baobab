@@ -22,6 +22,8 @@ def main() -> None:
     parser.add_argument('--contract', type=Path, help='Reviewed/tested exact-source upgrade contract to include.')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
+    # Release runbooks are archived separately from the public docs.page site.
+    release_docs = root / 'site-docs' / 'docs'
     sys.path.insert(0, str(root / 'baobab-cli/src'))
     from baobab_cli.services.release import read_bundle
 
@@ -39,7 +41,7 @@ def main() -> None:
         'server-release.zip': args.server.read_bytes(),
         'task-release.zip': args.app.read_bytes(),
         f'cli/{args.wheel.name}': args.wheel.read_bytes(),
-        'README.md': (root / 'docs' / args.notes).read_bytes().replace(b'](', b'](docs/'),
+        'README.md': (release_docs / args.notes).read_bytes().replace(b'](', b'](docs/'),
         'deploy/install.sh': (root / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n'),
         'deploy/bootstrap.sh': (root / 'deploy/bootstrap.sh').read_bytes().replace(b'\r\n', b'\n'),
         'deploy/resume-20261009.sh': (root / 'deploy/resume-20261009.sh').read_bytes().replace(b'\r\n', b'\n'),
@@ -60,7 +62,7 @@ def main() -> None:
         'PRODUCTION-RELEASES.md', 'AUTHENTICATION.md', 'DATA-SAFE-UPGRADES.md',
         'DATA-SAFETY-VERIFICATION-2026-10-09.md',
     ):
-        files[f'docs/{name}'] = (root / 'docs' / name).read_bytes()
+        files[f'docs/{name}'] = (release_docs / name).read_bytes()
     files['SHA256SUMS'] = ''.join(
         f'{hashlib.sha256(data).hexdigest()}  {name}\n'
         for name, data in sorted(files.items())

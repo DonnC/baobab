@@ -1,6 +1,14 @@
-# Baobab Framework Docs
+# Baobab engineering documentation archive
 
-This folder is the website-ready documentation source for Baobab.
+The public docs.page source is now [../docs/](../docs/index.mdx), configured by
+[../docs.json](../docs.json). Start with its [quick local setup](../docs/start/quickstart.mdx).
+
+This folder preserves earlier architecture guides and, under `docs/`, the moved
+operational runbooks and dated verification records. Some older numbered guides
+contain superseded startup instructions; prefer the public quickstart for a new
+workspace and the release-matched runbook for an existing packaged installation.
+Release packaging reads operational guides from `site-docs/docs/` while retaining
+the `docs/` layout inside transfer bundles.
 
 Recommended reading order:
 

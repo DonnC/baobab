@@ -1,0 +1,52 @@
+---
+title: Daily local startup
+description: Start or stop the development stack and diagnose missing builds without resetting local data.
+---
+
+Run source-development commands from the checkout root. These commands are separate from the packaged runtime CLI used on a server or in an optional WSL deployment.
+
+```bash
+python baobab.py status
+python baobab.py up --no-setup
+python baobab.py down
+```
+
+`up --no-setup` reuses prepared artifacts. If preparation has never completed or the server JAR is missing:
+
+```bash
+python baobab.py setup local
+python baobab.py up --no-setup
+```
+
+Stop tracked services before rebuilding changed code. Starting the engine alone does not start the Angular Desk development server.
+
+## Read the logs
+
+In Windows PowerShell:
+
+```powershell
+Get-Content .baobab/logs/build.out.log -Tail 80
+Get-Content .baobab/logs/engine.out.log -Tail 80
+Get-Content .baobab/logs/desk.out.log -Tail 80
+Invoke-RestMethod http://127.0.0.1:8080/actuator/health/readiness
+```
+
+On Linux, read those files with `tail -n 80` and check readiness with `curl --fail`. A log may not exist until its phase has run. Readiness should report `UP`.
+
+| Symptom | Next check |
+| --- | --- |
+| Missing server JAR | Run preparation; keep the database |
+| Port occupied | Identify its owner and use that application's stop command |
+| Portal login rejected | Check email, password, workspace and whether this is source or packaged mode |
+| CLI bootstrap failure | Check Python version and use the prepared workspace environment if present |
+| Frontend absent | Check Desk readiness and logs, not only engine status |
+
+On an already-prepared Windows checkout, the explicit CLI environment is:
+
+```powershell
+.\baobab-cli\.venv\Scripts\python.exe baobab-cli/baobab.py status
+```
+
+Source-local H2 files live under `.baobab/local-db/`; local uploads live under `.baobab/files/`. `down` preserves them. Do not erase either directory as a startup workaround.
+
+[Optional WSL deployment](/start/wsl) has different commands, storage and URLs.

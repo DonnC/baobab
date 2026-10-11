@@ -1,0 +1,22 @@
+---
+title: Capabilities and limitations
+description: Separate supported building blocks from application responsibilities and remaining release gates.
+---
+
+Baobab is actively developed. Functionality being available does not establish suitability for every production workload.
+
+| Area | Current boundary |
+| --- | --- |
+| Documents and apps | Metadata, generation, lifecycle and trusted app loading; not an untrusted marketplace sandbox |
+| Portals | App-shipped static browser builds and shared SDK; no automatic portal SSO or SSR hosting |
+| Forms and scripts | Desk authoring and client scripting; browser rules are not server authorization |
+| Authentication | Local, HTTP and extension integration; corporate response contracts may need an adapter |
+| Approvals | Framework primitives; application owns transitions, quorum, ownership and concurrency |
+| Guests | Public frontend assets; application owns scoped anonymous submission APIs and abuse controls |
+| Scale | Shared runtime resources; no universal maximum app count or proven 10,000-user capacity |
+| Updates | Guarded exact PostgreSQL additive contracts; H2 production upgrades and data-transforming changes blocked |
+| Recovery | Matched backup/restore procedures; not arbitrary migration reversal or a zero-data-loss promise |
+
+Before regulated or critical use, establish server-side field and row policy, audit retention, encrypted storage/key handling, tested restoration, reliable integrations and workload-specific performance limits.
+
+Benchmark results are evidence for their recorded workload, not a banking-grade certification. Review the [framework assessment](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/FRAMEWORK-REVIEW.md) and the release's own verification record.

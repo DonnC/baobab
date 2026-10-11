@@ -1,0 +1,41 @@
+---
+title: Baobab
+description: A practical foundation for business applications using Spring Boot, Angular and a Python CLI.
+---
+
+Build the business application you need without rebuilding its entire foundation.
+
+Baobab combines a Spring Boot backend, Angular Desk and a Python CLI. Documents, persistence, access controls and extension hooks give your application a shared starting point. Your app owns its business rules and can ship its own Angular portal.
+
+## Try it first
+
+From a source checkout, with Java 17, Python 3.10+ and a Node version compatible with the bundled Angular project:
+
+```bash
+python baobab.py up
+```
+
+First preparation downloads dependencies and builds the backend and example portal. It is not an instant start on an empty machine. Once prepared, `python baobab.py up --no-setup` reuses the builds.
+
+Open Desk at `http://127.0.0.1:4200/login`. On a fresh local development installation, use workspace `default`, email `developer@baobab.local` and password `developer-secret`. This fallback is local-only; existing passwords may differ.
+
+[Follow the quickstart](/start/quickstart) or [explore the Task example](/start/task-example).
+
+![Task Operations overview using local example records](/assets/task-portal-overview.png)
+
+## Choose your path
+
+- **Explore:** start locally and use the example app before learning the internals.
+- **Build:** [create documents, services and a custom portal](/build).
+- **Deploy:** [install compiled packages on Linux](/operate/install), without Maven or Node on the server.
+- **Rehearse:** [optionally test the packaged installation in WSL](/start/wsl).
+
+## A foundation rather than an ERP suite
+
+Baobab takes inspiration from metadata-driven business frameworks, including Frappe, but follows its own direction on the Java and Angular stack. It does not supply an entire ERP or promise to replace your existing services.
+
+The framework handles common infrastructure. An application handles domain decisions: who may approve a request, what constitutes a valid customer submission, and how an external system should be called.
+
+Baobab is in active development. Start with non-critical workloads, review the [current boundaries](/reference/status), and validate your own security, performance and recovery requirements before adopting it for serious operations.
+
+> *Media to add: a short recording from starting Baobab to opening Desk and the Task portal, using fictional records only.*

@@ -1,0 +1,35 @@
+---
+title: Updates and recovery
+description: Separate framework, app and portal updates and respect tested PostgreSQL upgrade boundaries.
+---
+
+Baobab's guarded update path protects a specific tested PostgreSQL upgrade contract. It does not promise arbitrary version jumps or unconditional zero data loss.
+
+Fresh setup/install commands refuse to overwrite existing releases. H2 production upgrades and destructive or existing-data-transforming changes are blocked by the current guarded contract.
+
+## Separate the update types
+
+| Update | Review before activation |
+| --- | --- |
+| Framework | Exact source/target artifacts, migration compatibility, app contracts and rollback evidence |
+| Custom app | Trusted JAR, document/migration changes, dependencies, hooks and data effects |
+| Portal only | Mount, SDK/API compatibility and immutable assets; use the supported compiled release path |
+| CLI | Compatible wheel, Python requirements and runtime-management behaviour; replacing the CLI does not migrate the database |
+
+Portal-only does not mean copy files over a live mount outside the supported release process. Preserve a consistent app/runtime manifest and frontend bundle.
+
+## The guarded sequence
+
+Identify the current release, prepare its reviewed exact-target contract, pause writers, create and restore-check backups, and rehearse against an isolated candidate. Apply only supported changes; compare retained data and health before accepting the candidate and resuming writes.
+
+The CLI exposes `release upgrade identity`, `prepare`, `rehearse`, `apply`, `accept` and `restore`. Their arguments and required safety conditions belong to the [complete upgrade runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/DATA-SAFE-UPGRADES.md); do not abbreviate that procedure into an unattended overwrite command.
+
+## Major and sequential versions
+
+Follow tested transitions in order. If A-to-B and B-to-C are supported, that does not establish A-to-C support. A major release needs an explicit migration path and recovery evidence. If the contract is missing or a change falls outside it, stop rather than inventing a leap.
+
+## Backup and rollback
+
+Recover database, uploaded files, runtime artifacts, manifests and configuration as a matching set. Store backups separately with appropriate access controls and test restoration. Do not copy a live H2 database file as though it were a verified backup.
+
+Restoring an earlier snapshot can discard writes accepted since that snapshot. A binary rollback alone cannot reverse arbitrary data migrations. Define maintenance, recovery point and recovery time expectations before production use.

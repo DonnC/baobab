@@ -391,7 +391,7 @@ python baobab.py release verify --target /path/to/deployed-runtime
 
 This needs the source-side browser runner and launches the deployed artifacts with
 its own H2 test DB/files; it does not write to the operational DB. Locust remains a
-separate isolated benchmark workflow: see [load-test documentation](../tests/load/README.md).
+separate isolated benchmark workflow: see [load-test documentation](../../tests/load/README.md).
 Do not run stress tests against operational records. Windows build/verification is
 not evidence of Linux/PostgreSQL performance; record your Linux smoke tests and
 load-test provenance separately.

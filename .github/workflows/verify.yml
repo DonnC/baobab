@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Documentation rendering and link checks
+        if: runner.os == 'Linux'
+        run: npx --yes @docs.page/cli@2.2.0 check --external-links off
       - name: Verify one-command preparation (backend tests and desk build)
         run: python baobab.py setup local
       - name: CLI regression tests

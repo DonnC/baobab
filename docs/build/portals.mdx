@@ -1,0 +1,69 @@
+---
+title: Custom portals and forms
+description: Ship an Angular and Tailwind frontend with an app and use the shared portal SDK.
+---
+
+A portal is an app-owned frontend served by Baobab under a registered path. Use it for a focused staff workspace, customer self-service or partner interface. The frontend can differ completely from Desk.
+
+With the Task app installed, from the source root:
+
+```bash
+python baobab.py portal create task customer /customer
+python baobab.py portal dev task customer --port 4300 --backend http://127.0.0.1:8080
+```
+
+Use a new portal ID and mount. Scaffolding uses Angular, Tailwind and a linked dependency on `@baobab/portal-sdk`. The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
+
+## Shared API integration
+
+```typescript
+import { BaobabApi } from '@baobab/portal-sdk';
+
+const api = new BaobabApi('default');
+await api.login(email, password);
+```
+
+The framework owns the SDK source. Portals import it rather than copying an API client into every app. Tokens stay in memory. A SDK change still requires rebuilding and shipping each affected compiled frontend; installed bundles do not hot-update themselves.
+
+The SDK is transport infrastructure, not the Desk form renderer. Vant components are reusable Angular components, but the Baobab-specific Desk wrapper and script bridge are not currently a supported drop-in portal UI package.
+
+## Guest submissions
+
+Serving a page publicly does not grant anonymous document access. A guest submission needs a narrow app-owned endpoint with validation, abuse controls and carefully chosen fields. Internal users can then process persisted submissions through authorized services.
+
+Do not make generic CRUD public or rely on hidden fields for authorization. Same-origin frontend code is not a sandbox; untrusted third-party frontends need a separate security boundary.
+
+## Ship the portal
+
+```bash
+python baobab.py release app task --output task-release.zip
+```
+
+The app release contains its Java artifact, runtime resources and compiled portal assets. Source remains in version control. Existing runtime deployment uses the [guarded update process](/operate/updates).
+
+## How hosting works internally
+
+```mermaid
+flowchart TD
+    S[Portal Angular source] --> B[CLI frontend build]
+    B --> A[Staged browser assets]
+    M[App portals manifest] --> R[App compiled release]
+    A --> R
+    J[App JAR and runtime resources] --> R
+    R --> I[Installed enabled app]
+    I --> P[PortalRegistry startup snapshot]
+    P --> H[Spring static resource handlers]
+    H --> C[Browser SPA]
+    C --> SDK[Shared portal SDK]
+    SDK --> API[Authenticated Baobab APIs]
+```
+
+The app declares portal mounts in `src/main/resources/baobab/portals.json`. The registry validates installed/enabled portal resources at startup. Spring's portal handlers serve those files with a SPA entry fallback for suitable deep links, but missing JS/CSS/image assets return 404 rather than HTML.
+
+`PortalIndexTransformer` adjusts the HTML base using the server context and portal prefix and injects `baobab-base-path`. The SDK can therefore resolve the backend context without each portal copying a hardcoded `/baobab` API prefix.
+
+Registry changes take effect on restart. The current resource handlers use revalidation rather than promising a complete CDN cache strategy. Same-origin portals share the trust of the host; app deployment is trusted code installation, not isolation of arbitrary third-party scripts.
+
+Implementation: [portal hosting](https://github.com/DonnC/baobab-erp/blob/main/baobab-server/src/main/java/com/baobab/server/portal/PortalWebConfiguration.java). For a lighter stored page, see [Web Pages](/build/web-pages); for Desk-only form customization, see [client scripts](/build/scripts).
+
+See the [portal runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/PORTALS.md) for registration, staging, mount restrictions and packaging.

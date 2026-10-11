@@ -1,0 +1,60 @@
+---
+title: Web Pages
+description: Use stored HTML, styles and scripts for lightweight pages without confusing them with compiled Angular portals.
+---
+
+A Web Page is a stored document describing a route, HTML template, styles and browser script. It is useful for lightweight operational pages, help screens and small app-specific dashboards. It is not the same artifact as a separately built Angular portal.
+
+## Resolution and rendering
+
+```mermaid
+flowchart TD
+    R[Frontend page route] --> Q[Resolve normalized path]
+    Q --> W[Find enabled WebPage document]
+    W --> A{Private or public resolver}
+    A -->|Private| P[Module access or WebPage read check]
+    A -->|Public| G[Require is_public]
+    P --> J[Return template styles script and metadata]
+    G --> J
+    J --> B[Browser page runtime]
+    B --> E[Execute trusted page script]
+    E --> API[Authorized business API calls]
+```
+
+The controller exposes `/api/web-pages/resolve?path=...` and `/api/web-pages/public/resolve?path=...`. It normalizes leading/trailing slashes and looks up one enabled page. Public resolution requires `is_public`; private resolution checks module access or WebPage read access. The public response uses reduced runtime metadata.
+
+The frontend uses the guest resolver when there is no access token. Public resolution publishes the page shell, not anonymous access to every document API.
+
+## Page script context
+
+The runtime executes the stored script with `baobab`, `host`, `page` and `metadata`. The page helper exposes its root, query helpers, an abort signal and cleanup registration. For a cooperative external fetch:
+
+```javascript
+const response = await fetch('/your-authorized-app-endpoint', {
+  signal: page.signal
+});
+page.onCleanup(() => {
+  // Remove app-owned subscriptions or listeners here.
+});
+```
+
+The endpoint is illustrative and must be implemented by your app; resolve the deployment context instead of hardcoding a root-relative URL in a prefixed deployment. The `baobab` helper supplies document/list/create/update/delete operations, navigation and messages through the normal backend transport.
+
+Stored scripts use `new Function` in the browser. Treat page authors as trusted code publishers: cleanup and omission of a token getter do not make same-origin JavaScript a sandbox. Escape record text when building HTML and keep credentials out of templates and scripts.
+
+## App defaults and tenant edits
+
+App-shipped page definitions are insert-only onboarding defaults. Startup preserves an existing tenant's edits rather than silently replacing its page. Updating the app's bundled template is therefore not an automatic update of every existing saved page.
+
+Decide whether a page is managed source or a tenant fork before designing an explicit upgrade process. Do not overwrite tenant edits just to make a release appear current.
+
+## Pick the appropriate surface
+
+| Need | Prefer |
+| --- | --- |
+| Standard document authoring and CRUD | Desk and Vant |
+| Small trusted HTML/script operational page | Web Page |
+| Larger typed frontend with routing, tooling and releases | Custom Angular portal |
+| Guest submission or approval decision | Scoped server command, with any suitable frontend |
+
+Implementation: [Web Page resolver](https://github.com/DonnC/baobab-erp/blob/main/baobab-server/src/main/java/com/baobab/server/api/BaobabWebPageController.java) and [browser runtime](https://github.com/DonnC/baobab-erp/blob/main/baobab-client/src/app/features/web-page/web-page-runtime.component.ts).

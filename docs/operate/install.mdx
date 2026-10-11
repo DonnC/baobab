@@ -1,0 +1,34 @@
+---
+title: Install on Linux
+description: Start from trusted release files and use the installation wizard for a fresh Linux runtime.
+---
+
+Receive a complete compiled release ZIP, its digest sidecar and matching companion installer through a trusted release channel. A GitHub source ZIP is not the compiled deployment bundle.
+
+## Run the wizard
+
+For the existing R3 release example, place all three files in the same directory on the server, then run:
+
+```bash
+sudo bash baobab-install-20261009-r3.sh ./baobab-linux-wizard-20261009-r3.zip
+```
+
+Substitute the actual matching filenames supplied with your release. This is a fresh-install command, not an update command.
+
+The companion verifies digests and extraction paths, then runs the wizard. Checksums detect corruption, not publisher authenticity. The wizard reports prerequisite status and asks for database settings and initial account passwords.
+
+Java 17+, Python 3.10+ with venv/ensurepip and required host tools must already exist. PostgreSQL selection requires a reachable dedicated database and client tools. The installer does not install Java, PostgreSQL or OS packages; missing items are reported for your administrator to address. Python package dependencies require registry access.
+
+## What it prepares
+
+The server-mode wizard creates the service account, isolated CLI, compiled runtime and example app, persistent configuration and process supervision. It starts the runtime under `/baobab` and checks readiness and frontend routes. It supplies Nginx configuration without taking over your existing proxy.
+
+Fresh installation seeds the protected admin and editable test user. Use your chosen passwords; `developer-secret` is not a packaged login.
+
+## Failures and existing installations
+
+Do not rerun blindly over an existing installation. Caught failures archive resources created by that attempt and report a recovery path. PostgreSQL writes already performed are not undone by filesystem cleanup. Power loss or forced termination may prevent cleanup.
+
+Keep the release and recovery material private: it may include sensitive configuration. The complete [installer runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/INSTALLER-AND-UPDATES.md) documents prerequisites, existing failed-install recovery and cleanup boundaries.
+
+Next, [configure the runtime and proxy](/operate/configuration).

@@ -1,0 +1,31 @@
+---
+title: Explore Task Operations
+description: See a custom Angular portal using Baobab records and document services alongside Desk.
+---
+
+Task Operations is an app-owned Angular and Tailwind portal, served by the Baobab backend. It demonstrates a focused interface without forcing an app to use Desk forms.
+
+After [local setup](/start/quickstart), open `http://127.0.0.1:8080/task-portal/` and sign in with the local example account. In a packaged installation, use its configured host, prefix and chosen credentials instead.
+
+![Task Operations delivery overview](/assets/task-portal-overview.png)
+
+## What to explore
+
+1. **Overview:** view workspace totals, due work and project context.
+2. **Work queue:** search and filter tasks; the server filters and paginates the results.
+3. **Projects:** inspect the project's related work.
+4. **Desk:** open the underlying documents through Baobab's general-purpose interface.
+
+Use a disposable local workspace if you want to create or edit tasks. A portal save is a real document operation, not a separate frontend-only demonstration database.
+
+![Task Operations work queue](/assets/task-portal-work-queue.png)
+
+## What the example demonstrates
+
+The app controls its presentation and business endpoints. The shared portal SDK supplies API transport and login integration. Baobab provides document services, authorization and persistence. The deployed frontend runs on the main server; a separate Angular development server is optional tooling, not a deployment requirement.
+
+Example records vary between installations. The screenshot is a local WSL workspace, not a benchmark or a production customer environment.
+
+> *Media to add: a short recording creating a fictional task in the portal and finding the same record in Desk.*
+
+[Build your own portal](/build/portals) or [understand the architecture](/start/architecture).

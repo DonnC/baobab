@@ -126,7 +126,7 @@ Create p95 was 1,300 ms and invalid-credential denial p95 was 810 ms; these are 
 
 ### PostgreSQL and authentication verification on 3 October 2026
 
-The final rebuilt backend passed 200 Java tests (81 core, 18 Task app, 101 server), and all 29 CLI tests passed. The Angular development build passed. Seven browser authentication tests passed in Chrome headless shell 154.0.8037.92 with a clean command exit; see [browser verification](../../docs/AUTHENTICATION.md#browser-test-command) for setup and scope.
+The final rebuilt backend passed 200 Java tests (81 core, 18 Task app, 101 server), and all 29 CLI tests passed. The Angular development build passed. Seven browser authentication tests passed in Chrome headless shell 154.0.8037.92 with a clean command exit; see [browser verification](../../site-docs/docs/AUTHENTICATION.md#browser-test-command) for setup and scope.
 
 Both mixed scenarios below used two requested/observed users, spawn rate 2/s, requested duration 15 seconds and the same JAR/workload digests. They ran sequentially on the same eight-logical-CPU, approximately 16 GB Windows development host, sharing it with other processes. Machine Basic authentication is included in the measured workload; PostgreSQL Bearer/shared-session checks run separately before load. No warm-up-controlled, repeated or steady-state speed comparison is established.
 

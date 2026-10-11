@@ -1,0 +1,24 @@
+---
+title: APIs and integrations
+description: Connect external clients and internal services while preserving ownership and document guarantees.
+---
+
+The generic REST document API provides an entry point for registered documents. Authentication, tenant context and document permissions still apply. Inspect the running server's API routes and document contracts before building a client; an arbitrary business command is not automatically generated.
+
+Use app-owned command endpoints for operations such as submitting a customer request or approving a document. A command can validate ownership, current state and allowed fields before using document services.
+
+## External clients
+
+Give each integration its own scoped identity. Bound request sizes, paginate reads, define timeouts and retry rules, and design idempotency where a repeated request could create a duplicate business effect. Large imports should have bounded jobs and per-row outcomes rather than one unbounded HTTP transaction.
+
+These app-specific import and idempotency behaviours must be implemented and tested; generic CRUD alone does not provide them.
+
+## Existing services
+
+Adopt Baobab where its lifecycle and shell add value. Do not automatically move every microservice into its process or let every service edit its database directly. Preserve service ownership and stable contracts.
+
+For a read-only dashboard, an authorized aggregate query can avoid repeated document hydration. For a business write, use the lifecycle unless you deliberately own its omitted effects.
+
+Notifications and external calls need failure handling. A hook is not proof of reliable delivery, an outbox or a distributed transaction. Do not let an unavailable downstream service silently corrupt the meaning of a completed business action.
+
+[Compare call paths](/operate/testing) before selecting a faster, reduced-guarantee route.
