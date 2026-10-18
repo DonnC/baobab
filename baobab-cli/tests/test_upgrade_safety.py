@@ -11,6 +11,51 @@ from baobab_cli.services import release
 
 
 class UpgradeSafetyTest(unittest.TestCase):
+    def test_rehearsal_recreates_empty_app_tree_without_controlling_source_service(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runtime, output, baseline = self.snapshot_fixture(Path(temp))
+            for root in (runtime.root, output / 'runtime'):
+                upgrade.save_json(root / '.baobab/operator.json', {'manager': 'systemd', 'service': 'baobab.service', 'port': 8081, 'context_path': '/baobab'})
+                (root / '.baobab/production.properties').write_text('spring.datasource.url=jdbc:postgresql://localhost/source\n')
+            (output / 'runtime/baobab-apps').rmdir()
+            report = json.loads((output / 'upgrade.json').read_text())
+            report.update(phase='prepared', source_files=upgrade.inventory(runtime.root))
+            upgrade.save_json(output / 'upgrade.json', report)
+            database = Mock(); database.url = 'jdbc:postgresql://localhost/source'
+            database.capture.return_value = baseline
+            def install(stage, *_):
+                from baobab_cli.services import operator
+                self.assertTrue(stage.apps_dir.is_dir())
+                self.assertEqual('cli', operator.settings(stage)['manager'])
+            with patch.object(upgrade, 'postgres_config', return_value=database), patch('baobab_cli.services.upgrade_postgres.Postgres', return_value=database), patch.object(upgrade, 'install_candidates', side_effect=install), patch.object(upgrade, 'run_candidate'):
+                upgrade.rehearse(output, 'jdbc:postgresql://localhost/baobab_rehearsal_test', 'test', 'fixture', True)
+            self.assertEqual('rehearsed', upgrade.load_snapshot(output)['phase'])
+
+    def test_first_app_sql_is_only_accepted_for_explicit_new_app_rehearsal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime = release.setup_runtime(release.write_bundle(root / 'server.zip', 'server', {'server.jar': b'fixture'}), root / 'runtime')
+            package = release.write_bundle(root / 'app.zip', 'app',
+                {'db/changelog/001.xml': b'<databaseChangeLog><changeSet id="new" author="test"><sql>CREATE TABLE new_app(id INT)</sql></changeSet></databaseChangeLog>'},
+                artifact_id='example', app_id='example', version='1')
+            identity = upgrade.identity(runtime)
+            contract = root / 'contract.json'
+            upgrade.save_json(contract, {'format': upgrade.FORMAT, 'policy': 'additive-only', 'side_effects': 'isolated',
+                'source': identity['fingerprint'], 'from_epoch': 0, 'to_epoch': 1,
+                'targets': [{'kind': 'app', 'sha256': upgrade.digest(package.read_bytes())}]})
+            database = Mock(spec=['url', 'capture', 'dump', 'assert_no_other_clients']); database.url = 'jdbc:postgresql://localhost/source'
+            database.capture.return_value = self.fixture()
+            database.dump.side_effect = lambda path: path.write_bytes(b'disposable-dump')
+            with patch.object(upgrade, 'postgres_config', return_value=database):
+                with self.assertRaisesRegex(ValueError, 'migration operation'):
+                    upgrade.prepare(runtime, contract, [package], root / 'blocked', True)
+                upgrade.prepare(runtime, contract, [package], root / 'new-app', True, new_app_install=True)
+                self.assertEqual('prepared', upgrade.load_snapshot(root / 'new-app')['phase'])
+                from baobab_cli.services.installed_apps_state import upsert_installed_app
+                upsert_installed_app(runtime, 'example', 'example')
+                with self.assertRaisesRegex(ValueError, 'new app'):
+                    upgrade.prepare(runtime, contract, [package], root / 'replacement', True, new_app_install=True)
+
     def snapshot_fixture(self, root):
         package = release.write_bundle(root / 'old.zip', 'server', {'server.jar': b'old'})
         runtime = release.setup_runtime(package, root / 'runtime')
@@ -80,6 +125,17 @@ class UpgradeSafetyTest(unittest.TestCase):
         after['tables']['public.tabUser']['rows']['new'] = 1
         after['tables']['public.new'] = {'columns': {}, 'constraints': [], 'rows': {}}
         upgrade.assert_preserved(before, after)
+
+    def test_framework_naming_counters_may_only_advance_without_losing_scopes(self):
+        before = self.fixture()
+        before['tables']['public.tabUser']['counters'] = {'scope-hash': 3}
+        after = copy.deepcopy(before)
+        after['tables']['public.tabUser']['counters']['scope-hash'] = 4
+        upgrade.assert_preserved(before, after)
+        for counters in ({}, {'scope-hash': 2}):
+            after['tables']['public.tabUser']['counters'] = counters
+            with self.assertRaisesRegex(ValueError, 'counter'):
+                upgrade.assert_preserved(before, after)
 
     def test_missing_row_duplicate_column_type_or_constraint_fails(self):
         for mutation in ('row', 'duplicate', 'table', 'column', 'type', 'constraint'):

@@ -1,5 +1,7 @@
 # One-command install and updates
 
+> Historical pre-20261015 release procedure. For new releases use [framework-only WSL/Linux installation](FRAMEWORK-ONLY-INSTALLATION.md) and [separate app management](CUSTOM-APP-MANAGEMENT.md). Do not follow older automatic Task installation or overwrite instructions below on a new or booted runtime.
+
 For your own Ubuntu/WSL rehearsal with Java 17 and **H2 only**, start with [the dedicated local-testing guide](WSL-UBUNTU-H2-LOCAL-TESTING.md). It uses a home-directory runtime and the installer's `--user` mode; the server/systemd instructions below are a separate deployment path.
 
 ## Fresh Linux installation

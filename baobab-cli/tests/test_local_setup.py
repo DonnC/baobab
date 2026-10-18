@@ -13,7 +13,7 @@ from baobab_cli.services.workspace import Workspace
 
 class LocalSetupServiceTest(unittest.TestCase):
 
-    def test_run_local_setup_installs_task_app_and_executes_expected_steps(self) -> None:
+    def test_run_local_setup_leaves_example_app_uninstalled(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             parent = Path(temp_dir) / "workspace"
             workspace = build_workspace(parent / "baobab")
@@ -28,8 +28,9 @@ class LocalSetupServiceTest(unittest.TestCase):
                 result = run_local_setup(workspace)
 
             state = load_installed_apps_state(workspace)
-            self.assertTrue(any(app.app_id == "task" and app.installed for app in state.apps))
-            build_modules_mock.assert_called_once_with(workspace, ["baobab-apps/baobab-task", "baobab-server"], skip_tests=False)
+            self.assertFalse(state.apps)
+            build_modules_mock.assert_called_once_with(workspace, ["baobab-server"], skip_tests=False)
+            self.assertEqual((), result.installed_apps)
             self.assertEqual(
                 [
                     (("ci",), workspace.root / "baobab-client"),

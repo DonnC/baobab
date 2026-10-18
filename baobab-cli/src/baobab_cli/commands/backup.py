@@ -7,26 +7,40 @@ from rich.console import Console
 
 from baobab_cli.services.backup_service import backup_snapshot, restore_snapshot
 from baobab_cli.services.database_config import DatabaseConfig, resolve_database_config
-from baobab_cli.services.workspace import resolve_workspace
+from baobab_cli.services.workspace import resolve_workspace, find_root
+from baobab_cli.commands.release import command_errors
 
-app = typer.Typer(help="Create a full Baobab PostgreSQL snapshot as a single zip archive.")
+app = typer.Typer(help="Create database snapshots or matched compiled-runtime recovery snapshots.")
 console = Console()
 
 
 @app.command("create")
+@command_errors
 def create_backup(
     output: Path | None = None,
     db_url: str | None = None,
     db_username: str | None = None,
     db_password: str | None = None,
-    include_files: bool = typer.Option(
-        False,
+    include_files: bool | None = typer.Option(
+        None,
         "--include-files/--no-include-files",
-        prompt="Include files in this backup?",
         help="Include .baobab/files in the snapshot archive.",
     ),
+    target: Path | None = typer.Option(None),
 ) -> None:
+    _, production = find_root(target)
+    if production:
+        if any(value is not None for value in (db_url, db_username, db_password, output)):
+            raise ValueError('Managed snapshots use runtime configuration and owned output paths; datasource/output overrides are refused.')
+        from baobab_cli.services import operator
+        from baobab_cli.services.managed_apps import backup_runtime
+        from baobab_cli.services.operation_lock import workspace_operation
+        workspace = operator.runtime(target)
+        with workspace_operation(workspace):
+            console.print(f'Matched database/runtime/config/files snapshot: {backup_runtime(workspace)}')
+        return
     workspace = resolve_workspace()
+    if include_files is None: include_files = typer.confirm('Include files in this backup?', default=False)
     db_config = build_database_config(workspace, db_url, db_username, db_password)
     result = backup_snapshot(workspace, db_config, output, include_files=include_files)
     console.print(

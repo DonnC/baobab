@@ -95,6 +95,10 @@ def assert_preserved(before, after):
             raise ValueError(f'Data preservation failed: constraint removed/changed: {key}')
         if any(new['rows'].get(row, 0) < count for row, count in old['rows'].items()):
             raise ValueError(f'Data preservation failed: existing row values or duplicate counts changed: {key}')
+        for scope, value in old.get('counters', {}).items():
+            current = new.get('counters', {}).get(scope)
+            if type(value) is not int or type(current) is not int or current < value:
+                raise ValueError(f'Data preservation failed: naming counter lost or moved backwards: {key}')
     sequences = {(s['schema'], s['name']): s['last'] for s in after.get('sequences', [])}
     for seq in before.get('sequences', []):
         value = sequences.get((seq['schema'], seq['name']))
@@ -195,7 +199,7 @@ def inventory(root):
     return result
 
 
-def prepare(workspace, contract_path, packages, output, writers_paused):
+def prepare(workspace, contract_path, packages, output, writers_paused, *, new_app_install=False):
     from baobab_cli.services import release
     if not writers_paused: raise ValueError('Confirm proxy/jobs/external writers are paused with --writers-paused.')
     if (workspace.state_dir / 'upgrade-maintenance.json').exists():
@@ -214,10 +218,22 @@ def prepare(workspace, contract_path, packages, output, writers_paused):
     destinations = []
     for kind, _, _, manifest, files in supplied:
         destination = workspace.server_dir if kind == 'server' else workspace.apps_dir / manifest['artifact_id']
+        if kind == 'app' and not re.fullmatch(r'[a-z][a-z0-9-]*', manifest.get('artifact_id', '')):
+            raise ValueError('Invalid app artifact identifier.')
         if destination in destinations: raise ValueError('Multiple candidate packages target one module.')
         destinations.append(destination)
         old = {n: (destination / n).read_bytes() for n in json.loads((destination / 'release.json').read_text())['sha256']} if (destination / 'release.json').is_file() else {}
-        check_migrations(old, files)
+        if new_app_install:
+            from baobab_cli.services.installed_apps_state import load_installed_apps_state
+            if kind != 'app' or destination.exists() or any(
+                    entry.app_id == manifest.get('app_id') for entry in load_installed_apps_state(workspace).apps):
+                raise ValueError('This operation requires a genuinely new app; replacement must use the upgrade policy.')
+            # A first app can bring historical/vendor-specific SQL. It is trusted
+            # code, like its Java listeners: restore/rehearse/compare must prove
+            # additive effects before live application. Existing release updates
+            # still require append-only, statically allowlisted migrations.
+        else:
+            check_migrations(old, files)
     output = output.resolve()
     if output == workspace.root or workspace.root in output.parents or output.exists():
         raise ValueError('Snapshot output must be a NEW directory outside the runtime.')
@@ -238,6 +254,7 @@ def prepare(workspace, contract_path, packages, output, writers_paused):
     report = {'format': FORMAT, 'run_id': str(uuid4()), 'phase': 'prepared', 'source_root': str(workspace.root),
               'source_database_url': database.url,
               'source_identity': current, 'contract': contract, 'baseline': baseline, 'source_files': source_files,
+              'new_app_install': new_app_install,
               'packages': copied, 'dump_sha256': digest((output / 'database.dump').read_bytes())}
     save_json(output / 'upgrade.json', report)
     return output
@@ -275,7 +292,7 @@ def restore(output, target, recovery_url, recovery_user, recovery_password):
         raise ValueError('Recovery DB integrity differs from matched backup; do not cut over.')
     shutil.copytree(output / 'runtime', target)
     target.chmod(0o700)
-    runtime = runtime_workspace(target)
+    runtime = runtime_workspace(target, create=True)
     properties = runtime.config_dir / 'production.properties'
     relocated = properties.read_text().replace(report['source_root'], target.as_posix()).replace(Path(report['source_root']).as_posix(), target.as_posix())
     lines = [line for line in relocated.splitlines()
@@ -363,7 +380,9 @@ def rehearse(output, scratch_url, scratch_user, scratch_password, side_effects_i
         if restored != report['baseline']: raise ValueError('Restored DB differs from source; backup restoration has not been proved.')
         stage_root = output / 'rehearsal'
         shutil.copytree(output / 'runtime', stage_root)
-        stage = runtime_workspace(stage_root)
+        stage = runtime_workspace(stage_root, create=True)
+        from baobab_cli.services import operator
+        operator.save_settings(stage, {'manager': 'cli'})
         # Relocate framework-owned absolute paths; production DB is always overridden by both namespaces.
         props = stage.config_dir / 'production.properties'
         props.write_text(props.read_text().replace(report['source_root'], stage.root.as_posix()).replace(Path(report['source_root']).as_posix(), stage.root.as_posix()))

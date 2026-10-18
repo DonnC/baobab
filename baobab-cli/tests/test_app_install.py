@@ -5,12 +5,32 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from baobab_cli.services.app_install import delete_app, uninstall_app
+from baobab_cli.services.app_install import delete_app, uninstall_app, install_app_from_path
 from baobab_cli.services.installed_apps_state import load_installed_apps_state
 from baobab_cli.services.workspace import Workspace
 
 
 class AppInstallServiceTest(unittest.TestCase):
+    def test_scaffold_registers_app_without_editing_framework_reactor(self):
+        from baobab_cli.services.app_scaffold import scaffold_app
+        with tempfile.TemporaryDirectory() as temp_dir:
+            workspace = build_workspace(Path(temp_dir))
+            pom = workspace.root / 'pom.xml'
+            original = pom.read_bytes()
+            created = scaffold_app(workspace, 'Independent', 'test fixture', 'com.example.independent')
+            self.assertTrue((created.module_dir / 'pom.xml').is_file())
+            self.assertEqual(original, pom.read_bytes())
+            self.assertTrue(any(entry.app_id == 'independent' for entry in load_installed_apps_state(workspace).apps))
+    def test_install_registers_app_without_editing_framework_reactor(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            workspace = build_workspace(Path(temp_dir))
+            app_dir = create_app_module(workspace, 'task', 'baobab-task')
+            pom = workspace.root / 'pom.xml'
+            pom.write_text('<project><modules><module>baobab-core</module></modules></project>')
+            original = pom.read_bytes()
+            install_app_from_path(workspace, str(app_dir))
+            self.assertTrue(load_installed_apps_state(workspace).apps[0].installed)
+            self.assertEqual(original, pom.read_bytes())
 
     def test_uninstall_marks_app_not_installed_but_keeps_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

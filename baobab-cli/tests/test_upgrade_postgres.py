@@ -6,6 +6,26 @@ from baobab_cli.services.upgrade_postgres import Postgres
 
 
 class UpgradePostgresTest(unittest.TestCase):
+    def test_naming_capture_preserves_scopes_and_reports_values_separately(self):
+        statements = []
+        def query(sql):
+            statements.append(sql)
+            if 'information_schema.columns' in sql:
+                return [{'schema': 'public', 'table': 'tabNamingSequence', 'column': name, 'descriptor': {'type': 'text'}}
+                        for name in ('tenant_id', 'resource_name', 'resolved_prefix', 'digits', 'next_value', 'modified_at')]
+            if 'c.relkind' in sql: return ['public.tabNamingSequence']
+            if 'pg_constraint' in sql or 'pg_sequences' in sql: return []
+            if ', next_value)' in sql: return {'scope': 7}
+            return {'scope': 1}
+        with patch.object(self.database().__class__, 'query', side_effect=query):
+            result = self.database().capture()['tables']['public.tabNamingSequence']
+        self.assertEqual({'scope': 7}, result['counters'])
+        self.assertEqual({'scope': 1}, result['rows'])
+        projection = next(sql for sql in statements if 'GROUP BY 1' in sql)
+        self.assertNotIn('"next_value"', projection)
+        self.assertNotIn('"modified_at"', projection)
+        self.assertIn('"tenant_id"', projection)
+
     def database(self):
         return Postgres('jdbc:postgresql://localhost:5432/dedicated', 'baobab', 'private-password')
 

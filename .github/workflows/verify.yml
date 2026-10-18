@@ -35,6 +35,10 @@ jobs:
         run: npx --yes @docs.page/cli@2.2.0 check --external-links off
       - name: Verify one-command preparation (backend tests and desk build)
         run: python baobab.py setup local
+      - name: Explicitly install the optional Task example for app and load tests
+        run: |
+          python baobab.py app install baobab-apps/baobab-task --no-build
+          python baobab.py release app task --output .baobab/packages/task-ci.zip
       - name: CLI regression tests
         shell: bash
         run: |

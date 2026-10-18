@@ -84,8 +84,8 @@ if $user_mode; then
 else
   [[ $EUID == 0 ]] || fail 'Run with sudo, or use --user --prefix /your/new/runtime.'
 fi
-[[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. For the known 20261009 failure use deploy/resume-20261009.sh, not a reinstall.'
-for artifact in server-release.zip task-release.zip SHA256SUMS; do
+[[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. For the known never-booted 20261009 failure see --retire-failed-20261009 on the companion installer, not a blind reinstall.'
+for artifact in server-release.zip SHA256SUMS; do
   [[ -f "$release_dir/$artifact" ]] || fail "Missing release artifact $artifact"
 done
 mapfile -t wheels < <(find "$release_dir/cli" -maxdepth 1 -name 'baobab_cli-*.whl' -type f)
@@ -128,7 +128,7 @@ $check_only && { complete=true; echo 'Preflight passed. Database authentication 
 read -r -p 'Database: persistent local H2 or existing PostgreSQL? [h2/postgres; default h2] ' database
 database=${database:-h2}
 case "$database" in
- h2) jdbc="jdbc:h2:file:$prefix/.baobab/data/baobab;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_ON_EXIT=FALSE"; db_user=sa; db_password=''; driver=org.h2.Driver;;
+ h2) jdbc="jdbc:h2:file:$prefix/.baobab/data/baobab;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"; db_user=sa; db_password=''; driver=org.h2.Driver;;
  postgres)
   read -r -p 'PostgreSQL host [127.0.0.1]: ' db_host; db_host=${db_host:-127.0.0.1}
   read -r -p 'PostgreSQL port [5432]: ' db_port; db_port=${db_port:-5432}
@@ -136,8 +136,13 @@ case "$database" in
   read -r -p 'Database user [baobab]: ' db_user; db_user=${db_user:-baobab}
   read -r -s -p 'Database password: ' db_password; printf '\n'
   [[ "$db_host" =~ ^[a-zA-Z0-9.-]+$ && "$db_port" =~ ^[0-9]+$ && "$db_name" =~ ^[a-zA-Z0-9_]+$ && "$db_user" =~ ^[a-zA-Z0-9_]+$ ]] || fail 'Invalid PostgreSQL settings.'
-  command -v psql >/dev/null || fail '[MISSING] PostgreSQL client: install postgresql-client yourself, then retry. A local PostgreSQL server is not required for a remote DB.'
+  for command in psql pg_dump pg_restore; do
+    check_command "$command" 'Install PostgreSQL client tools yourself; a local server is not required for a remote DB.'
+  done
+  $missing && fail 'Install the reported PostgreSQL client prerequisites first; no local installation was created.'
   PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=5 psql -X -w -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" -Atqc 'SELECT 1' >/dev/null || fail 'PostgreSQL connection/authentication check failed; no local installation was created.'
+  existing_objects=$(PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=5 psql -X -w -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" -Atqc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','v','m','S')")
+  [[ "$existing_objects" == 0 ]] || fail 'Fresh install requires an empty dedicated PostgreSQL database. Existing data was not modified; use migration/recovery for an existing installation.'
   printf '[OK] PostgreSQL endpoint and authentication\n'
   jdbc="jdbc:postgresql://$db_host:$db_port/$db_name"; driver=org.postgresql.Driver;;
  *) fail 'Choose h2 or postgres.';;
@@ -166,7 +171,6 @@ cli="$cli_home/venv/bin/baobab"
 "$cli" --version
 created_runtime=true
 "$cli" release setup "$release_dir/server-release.zip" --target "$prefix"
-"$cli" release install "$release_dir/task-release.zip" --target "$prefix" --no-restart
 mkdir -p "$prefix/.baobab/config" "$prefix/.baobab/data"
 printf '{"admin":"%s","test":"%s"}\n' "$admin_hash" "$test_hash" > "$prefix/.baobab/config/local-bootstrap.json"
 # stdin, not argv or a shell-evaluated environment file, carries the database secret.
@@ -178,6 +182,10 @@ spring.datasource.url=$jdbc
 spring.datasource.username=$db_user
 spring.datasource.password=\${BAOBAB_DB_PASSWORD}
 spring.datasource.driver-class-name=$driver
+baobab.datasource.url=$jdbc
+baobab.datasource.username=$db_user
+baobab.datasource.password=\${BAOBAB_DB_PASSWORD}
+baobab.datasource.driver-class-name=$driver
 server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
@@ -199,6 +207,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 environment = dict(os.environ)
 environment.update(json.loads((root / '.baobab/config/secrets.json').read_text()))
+os.chdir(root)
 command = sys.argv[2:]
 os.execvpe(command[0], command, environment)
 PY
@@ -284,5 +293,6 @@ PY
 "$entry" release status --target "$prefix"
 complete=true
 printf '\nReady: http://127.0.0.1:8081/baobab/desk-ui/login\nCommands: cd %s && baobab status\n' "$prefix"
+printf 'Framework installed with no custom apps. Install trusted apps separately through baobab app management.\n'
 $user_mode && printf 'Add %s to PATH for this user.\n' "$(dirname "$entry")"
 printf 'Nginx: include %s/.baobab/config/nginx-baobab.locations.conf inside your existing server block; nginx -t before reload. Existing Nginx settings were not changed. Use HTTPS before exposing passwords beyond loopback.\n' "$prefix"

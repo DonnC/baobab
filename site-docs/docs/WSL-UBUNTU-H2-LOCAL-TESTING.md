@@ -1,5 +1,7 @@
 # My local Baobab deployment test: Ubuntu WSL, Java 17 and H2
 
+> Historical release-specific guide. Fresh installations now start with zero apps: use [the current WSL/Linux guide](FRAMEWORK-ONLY-INSTALLATION.md). Retain this document only when inspecting its older installation.
+
 Already installed? Start with [the everyday Windows/WSL startup guide](LOCAL-STARTUP-WINDOWS-AND-WSL.md).
 Inside Ubuntu: `cd "$HOME/baobab-wsl"`, export
 `PATH="$HOME/baobab-wsl-cli/bin:$PATH"`, then run `baobab status` and, only if

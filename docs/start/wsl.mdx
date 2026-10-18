@@ -14,11 +14,11 @@ Open Ubuntu with `wsl -d Ubuntu` from PowerShell. Inside Ubuntu, check Linux Jav
 Receive the trusted release ZIP, digest sidecar and companion installer into a directory in your Ubuntu home. Use their matching actual filenames. From that directory:
 
 ```bash
-bash baobab-install-20261009-r3.sh ./baobab-linux-wizard-20261009-r3.zip \
+bash baobab-install-20261018.sh ./baobab-linux-wizard-20261018.zip \
   --user --prefix "$HOME/baobab-wsl"
 ```
 
-The dated filenames identify an existing release example, not an instruction to upgrade an existing installation. Choose H2 and set separate passwords for the two initial users. Keep the runtime in the Linux filesystem, not `/mnt/c`. This user-mode install needs no Nginx or systemd service.
+Choose H2 and set separate passwords for the two initial users. The result is a running core framework with no custom apps. Keep the runtime in the Linux filesystem, not `/mnt/c`. This user-mode install needs no Nginx or systemd service.
 
 Do not rerun fresh installation over an existing runtime.
 
@@ -35,11 +35,24 @@ baobab status
 If stopped, run `baobab start`. If already healthy, open the browser instead of starting a second copy.
 
 - Desk: `http://localhost:8081/baobab/desk-ui/login`
-- Task portal: `http://localhost:8081/baobab/task-portal/`
+- Task portal, only after separate installation: `http://localhost:8081/baobab/task-portal/`
 - Workspace: `default`
 - Accounts: `admin@baobab.local` or `developer@baobab.local`, with the installer-chosen password.
 
 There is no packaged default password. Desk and portal use the same authentication API but separate frontend sessions.
+
+## Install Task after the core is running
+
+Receive `task-release-20261018.zip` separately, verify its trusted SHA-256 sidecar, then from the runtime directory:
+
+```bash
+baobab app install "$HOME/baobab-downloads/task-release-20261018.zip"
+baobab app list
+```
+
+H2 app installation stops the owned runtime, captures a private matched snapshot, boots the new app on a cloned database, checks preservation of existing rows and constraints, then installs and restarts. An already existing app is refused: replacing it is an update, not a new install. No PostgreSQL or frontend build tools are needed for this local path.
+
+See [app backup and removal](/operate/apps) and the [fresh WSL and Linux runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) for the full received-files procedure and the previous failed-server setup.
 
 ```bash
 baobab logs --lines 100

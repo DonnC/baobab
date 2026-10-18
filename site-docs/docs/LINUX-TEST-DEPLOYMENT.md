@@ -1,5 +1,7 @@
 # Linux test-server deployment
 
+> For current fresh releases use [framework-only installation](FRAMEWORK-ONLY-INSTALLATION.md) and [separate app management](CUSTOM-APP-MANAGEMENT.md). The version-specific examples below are historical; do not overwrite a booted runtime with them.
+
 For a fresh installation use the [interactive one-command installer](INSTALLER-AND-UPDATES.md): extract the new compiled release and run `sudo bash deploy/install.sh`. It creates the Linux user and initializes chosen passwords for both initial accounts. The manual steps below remain useful for custom deployments; the wizard's configuration and service launcher supersede their external-auth-only assumptions. Do not run both installation paths on the same runtime.
 
 The linked runbook now starts at **receiving/transferring the ZIP**, including

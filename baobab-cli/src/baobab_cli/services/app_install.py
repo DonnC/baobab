@@ -126,7 +126,6 @@ def install_materialized_module(
 
     upsert_installed_app(workspace, app_id, artifact_id, enabled=True, installed=True)
     update_manifest_install_state(module_dir, installed=True, enabled=True)
-    ensure_root_module(workspace.root / "pom.xml", f"baobab-apps/{artifact_id}")
     return InstalledAppResult(app_id=app_id, artifact_id=artifact_id, module_dir=module_dir)
 
 
@@ -148,19 +147,6 @@ def ensure_unique_path(path: Path) -> Path:
         if not candidate.exists():
             return candidate
         counter += 1
-
-
-def ensure_root_module(pom_path: Path, module_name: str) -> None:
-    source = pom_path.read_text(encoding="utf-8")
-    marker = f"<module>{module_name}</module>"
-    if marker in source:
-        return
-    insertion = f"        {marker}\n"
-    modules_close = "</modules>"
-    if modules_close not in source:
-        raise ValueError(f"Root pom does not contain <modules>: {pom_path}")
-    updated = source.replace(modules_close, insertion + "    " + modules_close, 1)
-    pom_path.write_text(updated, encoding="utf-8")
 
 
 def remove_root_module(pom_path: Path, module_name: str) -> None:

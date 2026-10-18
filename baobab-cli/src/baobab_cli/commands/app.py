@@ -100,12 +100,21 @@ def install_app(
     ),
     target: Path | None = typer.Option(None),
     restart: bool = typer.Option(True, '--restart/--no-restart'),
+    writers_paused: bool = typer.Option(False, '--writers-paused'),
+    rehearsal_db_url: str | None = typer.Option(None),
+    rehearsal_db_user: str | None = typer.Option(None),
+    side_effects_isolated: bool = typer.Option(False, '--side-effects-isolated'),
 ) -> None:
     _, production = find_root(target)
     if production:
         workspace = operator.runtime(target)
         with workspace_operation(workspace):
-            console.print(operator.install(workspace, Path(source).expanduser().resolve(), restart=restart))
+            from baobab_cli.services import managed_apps
+            password = typer.prompt('Empty rehearsal database password', hide_input=True) if rehearsal_db_url else None
+            snapshot = managed_apps.install_new(workspace, Path(source).expanduser().resolve(), restart=restart,
+                writers_paused=writers_paused, rehearsal_url=rehearsal_db_url,
+                rehearsal_user=rehearsal_db_user, rehearsal_password=password, side_effects_isolated=side_effects_isolated)
+            console.print(f'App installed through the managed workflow. Matched backup and evidence: {snapshot}')
         return
     workspace = resolve_workspace(target)
     installed = install_app_from_path(workspace, source)
@@ -132,7 +141,15 @@ def package_app_command(name: str, output: str | None = None) -> None:
 
 
 @app.command("uninstall")
-def uninstall_app_command(name: str) -> None:
+@command_errors
+def uninstall_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
+    _, production = find_root(target)
+    if production:
+        from baobab_cli.services.managed_apps import deactivate
+        workspace = operator.runtime(target)
+        with workspace_operation(workspace):
+            console.print(f'App deactivated; database rows and artifacts retained. Backup: {deactivate(workspace, name)}')
+        return
     workspace = resolve_workspace()
     manifest = uninstall_app(workspace, name)
     console.print(
@@ -144,6 +161,7 @@ def uninstall_app_command(name: str) -> None:
 
 
 @app.command("delete")
+@command_errors
 def delete_app_command(
     name: str,
     force: bool = typer.Option(False, "--force", help="Skip the confirmation prompt."),
@@ -152,7 +170,18 @@ def delete_app_command(
         "--backup/--no-backup",
         help="Create a full system backup before deleting the app.",
     ),
+    target: Path | None = typer.Option(None),
 ) -> None:
+    _, production = find_root(target)
+    if production:
+        if not backup: raise ValueError('Packaged app removal always requires a matched backup.')
+        if not force and not typer.confirm(f'Archive installed app {name}? Database rows will remain.'):
+            raise typer.Abort()
+        from baobab_cli.services.managed_apps import deactivate
+        workspace = operator.runtime(target)
+        with workspace_operation(workspace):
+            console.print(f'App artifacts archived; database rows retained. Backup: {deactivate(workspace, name, remove=True)}')
+        return
     workspace = resolve_workspace()
     if not force and not typer.confirm(f"Delete app {name} from this workspace?"):
         raise typer.Abort()
@@ -170,3 +199,32 @@ def delete_app_command(
         f"{backup_line}"
         "Mode: hard delete (files removed, install state removed)"
     )
+
+
+@app.command('backup')
+@command_errors
+def backup_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
+    from baobab_cli.services.managed_apps import app_entry, backup_runtime
+    workspace = operator.runtime(target)
+    app_entry(workspace, name)
+    with workspace_operation(workspace):
+        snapshot = backup_runtime(workspace)
+    console.print(f'Matched runtime/database/files backup: {snapshot}. Not an isolated app-row export.')
+
+
+@app.command('enable')
+@command_errors
+def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
+    from baobab_cli.services.managed_apps import enable
+    workspace = operator.runtime(target)
+    with workspace_operation(workspace):
+        console.print(f'Existing verified app re-enabled; start the runtime explicitly. Backup: {enable(workspace, name)}')
+
+
+@app.command('restore')
+@command_errors
+def restore_app_snapshot(snapshot: Path, target: Path = typer.Option(...), recovery_db_url: str | None = typer.Option(None), recovery_db_user: str | None = typer.Option(None)) -> None:
+    from baobab_cli.services.managed_apps import restore_snapshot
+    password = typer.prompt('Recovery database password', hide_input=True) if recovery_db_url else None
+    restored = restore_snapshot(snapshot, target, recovery_db_url, recovery_db_user, password)
+    console.print(f'Matched recovery restored and verified, left stopped: {restored}. Original runtime/database were not overwritten.')

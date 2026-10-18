@@ -10,6 +10,21 @@ from tests.test_local_setup import build_workspace
 
 
 class MavenBootstrapTest(unittest.TestCase):
+    def test_custom_app_reactor_is_temporary_and_does_not_change_framework_pom(self):
+        from baobab_cli.services.maven import reactor_descriptor
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = build_workspace(Path(directory))
+            pom = workspace.root / 'pom.xml'
+            pom.write_text('<project><modules><module>baobab-core</module><module>baobab-server</module></modules></project>')
+            original = pom.read_bytes()
+            with reactor_descriptor(workspace, ['baobab-apps/independent', 'baobab-server']) as descriptor:
+                self.assertIsNotNone(descriptor)
+                self.assertIn('<module>baobab-apps/independent</module>', descriptor.read_text())
+                self.assertEqual(pom.read_bytes(), original)
+            self.assertFalse(descriptor.exists())
+            with reactor_descriptor(workspace, ['baobab-server']) as descriptor:
+                self.assertIsNone(descriptor)
+
     def test_windows_bootstrap_does_not_inherit_powershell_core_module_path(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = build_workspace(Path(directory))

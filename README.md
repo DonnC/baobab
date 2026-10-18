@@ -36,7 +36,7 @@ Production deployment uses [compiled releases](./site-docs/docs/PRODUCTION-RELEA
 
 Existing PostgreSQL installations now use [guarded additive upgrades and matched recovery](./site-docs/docs/DATA-SAFE-UPGRADES.md): exact artifact contracts, verified backup restoration, isolated candidate startup and existing-data comparison before releasing maintenance. Ordinary setup/install cannot overwrite an existing release. H2 upgrades and data-transforming/destructive migrations are intentionally blocked; this is not an arbitrary-version or zero-data-loss guarantee.
 
-For a fresh Linux server, extract the compiled release and run `sudo bash deploy/install.sh`. The wizard sets up the service account, CLI, compiled framework/Task portal, persistent database configuration and initial local passwords. It starts Baobab under `/baobab` and supplies an Nginx include without overwriting your existing proxy. See [one-command installation, configuration and update/recovery limits](./site-docs/docs/INSTALLER-AND-UPDATES.md).
+For a fresh Linux server, run the companion installer against the received framework ZIP. The wizard sets up the service account, CLI, compiled framework and Desk, persistent database configuration and initial local passwords—with **no custom apps**. It starts Baobab under `/baobab` and supplies an Nginx include without overwriting your existing proxy. See [fresh WSL/Linux installation](./site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md), then [separate custom app management](./site-docs/docs/CUSTOM-APP-MANAGEMENT.md).
 
 To try the packaged release on Ubuntu in WSL first, use [the local Java 17/H2 guide](./site-docs/docs/WSL-UBUNTU-H2-LOCAL-TESTING.md): no PostgreSQL, Nginx or systemd setup is required for its non-root CLI-managed runtime.
 
@@ -59,7 +59,7 @@ To try the packaged release on Ubuntu in WSL first, use [the local Java 17/H2 gu
 
 Independent Angular portals can be developed locally and shipped under a chosen URL prefix without using desk forms. New portals use Tailwind v4 and the framework-owned [`@baobab/portal-sdk`](./baobab-portal-sdk/README.md) package, not copied API-client files. The CLI provides `portal create`, `configure`, `install`, `dev`, `test`, `sdk-test`, `build`, `register` and `stage`; portal files are public browser assets, while business APIs retain their authorization. Setup builds installed Angular portals before Java packaging. Deployed portals are served by Baobab's main Spring server; the Angular dev server is optional hot-reload tooling, not another production service. See [portals and production adoption boundaries](./site-docs/docs/PORTALS.md).
 
-The Task app ships **Task Operations**, an independent Angular + Tailwind delivery workspace hosted by Baobab at `http://127.0.0.1:8080/task-portal/`: all-tenant delivery totals, server-filtered/paginated work, project context, and real task creation/updates through the document lifecycle. Run `python baobab.py up`, then optionally `python baobab.py portal seed-demo task operations`. See the [example portal guide](./baobab-apps/baobab-task/portals/operations/README.md) for login, development, testing, packaging and limitations.
+Task is a separately installed custom app. After explicitly installing it, **Task Operations**, its independent Angular + Tailwind delivery workspace, is hosted by Baobab at `http://127.0.0.1:8080/task-portal/`. The core installation does not contain this app or portal. See [custom app management](./docs/operate/apps.mdx) and the [fresh WSL/Linux guide](./site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) for installation, backup, removal and guarded updates.
 
 In Baobab, `Project`, `Task`, `User`, `File`, and `Comment` are all documents.
 
@@ -316,7 +316,7 @@ The default command is `up`. It:
 - creates an isolated CLI environment under `baobab-cli/.venv` and installs the editable CLI
 - checks JDK, Node/npm and the Maven wrapper; refuses occupied ports owned by untracked processes
 - leaves Git checkout/version selection to you (no automatic pull)
-- ensures the reference `baobab-task` app is installed in `.baobab/installed-apps.json`
+- starts with zero custom apps on a fresh workspace; builds only explicitly installed apps
 - builds the Spring Boot server with backend tests enabled
 - installs client dependencies, including Vant Flow, using `npm ci` and the committed lockfile
 - verifies the development desk build, starts the backend and desk, and checks HTTP readiness
@@ -342,7 +342,7 @@ The explicit `local` profile binds both services to loopback and uses file-backe
 
 This profile trusts actor headers and enables demo machine credentials and the H2 console. Do not expose it through a proxy, tunnel or public interface. Default server settings disable those development conveniences and core-document authoring; they are **not** a complete production security solution.
 
-Startup always ensures `admin@baobab.local` and the editable example/test account `developer@baobab.local` in the default tenant. Local/test profiles also prepare the compatibility tenant `tenant-alpha`. The admin identity remains active with the protected System Manager role; normal lifecycle/API operations cannot delete, rename, disable or demote it. Existing test-user edits and credentials survive startup. No default human password or production demo machine secret is created. The Task app is an onboarding example installed by local setup, not a mandatory business module. See [seed and authentication policy](./site-docs/docs/AUTHENTICATION.md#seeded-system-and-example-users).
+Startup always ensures `admin@baobab.local` and the editable example/test account `developer@baobab.local` in the default tenant. Local/test profiles also prepare the compatibility tenant `tenant-alpha`. The admin identity remains active with the protected System Manager role; normal lifecycle/API operations cannot delete, rename, disable or demote it. Existing test-user edits and credentials survive startup. No default human password or production demo machine secret is created. Task is an optional, separately installed custom app; local setup and the production installer never install it automatically. See [seed and authentication policy](./site-docs/docs/AUTHENTICATION.md#seeded-system-and-example-users).
 
 Repeat `up` while both services are healthy to reuse them. After stopping, `up --no-setup` reuses built artifacts. `setup local` prepares without starting and refuses to rebuild tracked running services; `up --skip-tests` is an explicit escape hatch, not the default. Ports 8080/4200 match the desk proxy configuration. Readiness allows five minutes per service and can be adjusted with `up --timeout`. First setup needs network access to Python, Maven and npm registries; later setup still needs dependencies cached or registry access.
 
@@ -502,17 +502,18 @@ python baobab.py release cli --output .baobab/packages/cli
 Install the CLI wheel on the runtime host, then install only packaged builds:
 
 ```powershell
-pip install baobab_cli-0.1.3-py3-none-any.whl
+pip install baobab_cli-0.1.5-py3-none-any.whl
 baobab release setup server-release.zip --target C:/BaobabRuntime
 # Configure .baobab/production.properties: database and real authentication provider.
 baobab release start --target C:/BaobabRuntime --port 8081
-baobab release install task-release.zip --target C:/BaobabRuntime --port 8081
+# Optional NEW app, after core setup (managed H2 example; PostgreSQL requires rehearsal flags).
+baobab app install task-release.zip --target C:/BaobabRuntime
 baobab release status --target C:/BaobabRuntime --port 8081
 ```
 
 Use your own runtime target path on Linux/macOS. Java 17 and Python 3.10+ are runtime prerequisites; Git, Maven, Node and Angular tooling stay on the build machine. `app package` creates developer source distributions; `app install` installs sources in a development workspace and compiled releases in a production runtime.
 
-For an IP/port URL under `/baobab`, follow the [Nginx prefix deployment guide](./site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md). CLI 0.1.3 retains `baobab --version`, `runtime configure` and directory-aware `start`, `stop`, `restart` and `status` commands, and fixes Java detection when JVM options emit an informational notice.
+For an IP/port URL under `/baobab`, follow the [fresh WSL/Linux installation guide](./site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) and [Nginx prefix guide](./site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md). CLI 0.1.5 retains directory-aware lifecycle commands and adds managed separate-app installation, backup, deactivation, archival removal and recovery.
 
 For a real deployment, configure PostgreSQL, a real authentication provider, TLS/reverse proxy, persistent file storage, backup/restore procedures and process supervision. Container templates are not yet included. See the [production release guide](./site-docs/docs/PRODUCTION-RELEASES.md) and [recorded end-to-end verification](./site-docs/docs/PRODUCTION-RELEASE-VERIFICATION.md); functional verification does not certify production capacity.
 

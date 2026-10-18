@@ -36,6 +36,7 @@
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
       {"title": "Install on Linux", "href": "/operate/install"},
+      {"title": "Custom app management", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
       {"title": "Updates and recovery", "href": "/operate/updates"},
       {"title": "Tests and performance", "href": "/operate/testing"}

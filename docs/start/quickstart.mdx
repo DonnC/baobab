@@ -1,9 +1,9 @@
 ---
 title: Quick local setup
-description: Start the source workspace, log in and open the Task example with the Python CLI.
+description: Start the core framework with no custom apps, then optionally install an app yourself.
 ---
 
-Use this path to explore Baobab or develop an app. Local setup includes the Task example and uses persistent local H2 storage; PostgreSQL is not required.
+Use this path to explore Baobab or develop an app. A fresh setup starts the core framework with **zero custom apps** and uses persistent local H2 storage; PostgreSQL is not required. Existing explicitly installed apps are preserved.
 
 ## Before starting
 
@@ -27,14 +27,14 @@ cd baobab-erp
 python baobab.py up
 ```
 
-Already have the checkout? Run from its root instead of cloning again. `up` prepares dependencies, builds the backend with tests, installs/builds the Task example portal, and starts the Java backend and Angular Desk. Wait for readiness; do not start another build while preparation runs.
+Already have the checkout? Run from its root instead of cloning again. `up` prepares dependencies, builds the framework and explicitly installed apps, and starts Java and Angular Desk. It does not install Task. Wait for readiness; do not start another build while preparation runs.
 
 ## Sign in
 
 | Interface | Local source URL |
 | --- | --- |
 | Desk | `http://127.0.0.1:4200/login` |
-| Task Operations | `http://127.0.0.1:8080/task-portal/` |
+| Task Operations, only after separate installation | `http://127.0.0.1:8080/task-portal/` |
 
 Fresh local development credentials:
 
@@ -50,7 +50,22 @@ Packaged installations use the passwords selected in their installer, even when 
 
 ## Your next few minutes
 
-Open Task Operations, view the project list and work queue, then inspect the same Task app in Desk. Both interfaces use the same backend records and access checks. A Desk login does not automatically sign in the portal; enter the same account details in each.
+Open Desk and inspect the core documents and Apps. A new workspace has no business modules. You can keep using the framework without Task or any other custom app.
+
+## Optionally install Task as a custom app
+
+Task is an independent reference app. Obtain its source from a trusted checkout or source package. While the reference source remains in this development repository, you can explicitly install that folder using the same command as any external source folder:
+
+```bash
+python baobab.py down
+python baobab.py app install baobab-apps/baobab-task --no-build
+python baobab.py setup local
+python baobab.py up --no-setup
+```
+
+Replace the source folder with your separate app checkout when distributing it independently. Source installation copies an external folder into the managed apps directory; it does not install from a guessed GitHub URL. Task is not included in the compiled framework release.
+
+Now open the Task portal. Both interfaces use the same backend records and access checks, with separate frontend sessions. [Compiled app management](/operate/apps) is the separate workflow for WSL and Linux runtimes.
 
 ![Baobab Desk workspace after local example sign-in](/assets/desk-workspace.png)
 

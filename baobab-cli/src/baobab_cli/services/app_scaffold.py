@@ -70,7 +70,6 @@ def scaffold_app(
         f"package {package_name};\n",
     )
 
-    ensure_root_module(workspace.root / "pom.xml", f"baobab-apps/{artifact_id}")
     upsert_installed_app(workspace, app_id, artifact_id)
 
     return ScaffoldedApp(
@@ -105,18 +104,6 @@ def normalize_module_path(module_path: str) -> str:
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", segment):
             raise ValueError(f"Invalid module path segment: {segment}")
     return candidate
-
-
-def ensure_root_module(root_pom: Path, module_path: str) -> None:
-    source = root_pom.read_text(encoding="utf-8")
-    module_entry = f"        <module>{module_path}</module>"
-    if module_entry in source:
-        return
-    marker = "    </modules>"
-    if marker not in source:
-        raise ValueError(f"Could not locate </modules> in {root_pom}")
-    updated = source.replace(marker, f"{module_entry}\n{marker}")
-    root_pom.write_text(updated, encoding="utf-8")
 
 
 def write_json(path: Path, payload: dict[str, object]) -> None:

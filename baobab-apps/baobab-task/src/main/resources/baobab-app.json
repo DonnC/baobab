@@ -9,8 +9,8 @@
   "dependencies": [
     "baobab-core"
   ],
-  "installed": true,
-  "enabled": true,
+  "installed": false,
+  "enabled": false,
   "author": "Baobab Team",
   "description": "Task proof-of-concept app used to validate the Baobab kernel."
 }

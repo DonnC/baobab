@@ -100,7 +100,7 @@ class OperatorTest(unittest.TestCase):
         with patch('pathlib.Path.cwd', return_value=self.runtime.files_dir):
             result = self.runner.invoke(app, ['app', 'list'])
             self.assertEqual(0, result.exit_code, result.output)
-            with patch.object(operator, 'install', return_value='installed') as install:
+            with patch('baobab_cli.services.managed_apps.install_new', return_value='snapshot') as install:
                 result = self.runner.invoke(app, ['app', 'install', 'task.zip', '--no-restart'])
                 self.assertEqual(0, result.exit_code, result.output)
                 self.assertFalse(install.call_args.kwargs['restart'])

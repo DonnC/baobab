@@ -1,25 +1,27 @@
 # Nginx deployment at an IP address and `/baobab`
 
-Use the new CLI **0.1.2** (Python **3.10 or newer**, currently patched release
+Use release-matched CLI **0.1.5** (Python **3.10 or newer**, currently patched release
 recommended). No DNS name is required. Java serves the compiled Desk and installed
 custom portals; Nginx proxies them along with the API and files. Do not start an
 Angular development server or build source on the deployment host.
 
 ## Install or update the correct CLI
 
-Start with [the ZIP-to-install/update runbook](INSTALLER-AND-UPDATES.md) for
-receiving, extraction, checksums, service account, authentication and backups.
-Its framework/app/portal and sequential-upgrade sections are the operational
-procedure; this document supplies detailed proxy configuration. The older
-`baobab-linux-prefix-20261005.zip` predates the wizard/local-auth release.
-The CLI example below assumes a verified release has been staged in the readable
-`BAOBAB_RELEASE_DIR` as described in that runbook.
+Start with [fresh framework installation](FRAMEWORK-ONLY-INSTALLATION.md) for
+receiving the ZIP, checksums, prerequisites, service account and authentication.
+Core starts with no custom apps. This document supplies proxy configuration.
+Use [custom app management](CUSTOM-APP-MANAGEMENT.md) for optional apps and
+[guarded updates](DATA-SAFE-UPGRADES.md) for existing runtimes.
+
+For a CLI-only update, stop the managed runtime first and use a trusted,
+release-matched wheel. The following assumes its archive has been verified and
+extracted into `BAOBAB_RELEASE_DIR`; the fresh-install wizard does this automatically.
 
 ```bash
 cd "$BAOBAB_RELEASE_DIR"
 sha256sum --check SHA256SUMS
 sudo /opt/baobab-cli/venv/bin/python -m pip install --upgrade \
-  ./cli/baobab_cli-0.1.2-py3-none-any.whl
+  ./cli/baobab_cli-0.1.5-py3-none-any.whl
 sudo chmod -R a+rX /opt/baobab-cli
 /opt/baobab-cli/venv/bin/baobab --version
 command -v baobab
@@ -28,7 +30,7 @@ baobab runtime --help
 baobab start --help
 ```
 
-Both version commands must show **0.1.2** and the intended interpreter. If they
+Both version commands must show **0.1.5** and the intended interpreter. If they
 disagree, inspect `type -a baobab`, your symlink and PATH, then run `hash -r`.
 Updating an unrelated Python environment does not update the executable in PATH.
 If the old venv uses Python below 3.10, create a new dedicated venv using a
@@ -37,19 +39,17 @@ service's environment. No dependency on Python 3.11 is intended.
 
 Stop the current runtime through its actual owner before replacing JARs. Back up
 database, `.baobab`, installed app resources and external config first. For a
-fresh installation, use `release setup` then `release install --no-restart`.
-For an existing compiled installation on CLI 0.1.4, use
+fresh installation, use the framework-only installer.
+For an existing compiled installation, use
 [guarded additive upgrades](DATA-SAFE-UPGRADES.md), not those fresh-install commands.
 Rehearsal, matched backup and data checks are required before replacing releases.
 An interrupted *developer build* is not a release: transfer only complete files with
-matching checksums. The example below is for a fresh, not-yet-running installation.
+matching checksums. After the wizard has started core, inspect its saved settings:
 
 ```bash
 cd /srv/baobab
-baobab stop
-baobab release setup "$BAOBAB_RELEASE_DIR/server-release.zip" --target /srv/baobab
-baobab app install "$BAOBAB_RELEASE_DIR/task-release.zip" --no-restart
-baobab runtime configure --port 8081 --context-path /baobab
+baobab status
+baobab app list
 ```
 
 Run runtime commands as the account that owns the directory. If using systemd,

@@ -1,7 +1,7 @@
 import typer
 from rich.console import Console
 
-from baobab_cli.services.local_setup import TASK_APP_ARTIFACT, run_local_setup
+from baobab_cli.services.local_setup import run_local_setup
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.operation_lock import workspace_operation
 from baobab_cli.services.local_runtime import load_state
@@ -25,7 +25,7 @@ def setup_local(skip_tests: bool = typer.Option(False, help="Explicitly skip bac
         "[green]Baobab local setup complete[/green]\n"
         f"Workspace: {result.workspace_root}\n"
         "Dependencies: installed from the committed client lockfile; Git checkout unchanged\n"
-        f"Reference app: {TASK_APP_ARTIFACT}\n"
+        "Apps: only explicitly installed apps were built; no example was auto-installed\n"
         "Next steps:\n"
         "- python baobab.py up --no-setup"
     )

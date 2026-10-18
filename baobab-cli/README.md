@@ -101,17 +101,21 @@ Install the CLI wheel on the runtime host, then use compiled packages only:
 
 ```powershell
 baobab release setup server-release.zip --target C:/BaobabRuntime
+# Configure production.properties and local/custom authentication before first start.
 baobab release start --target C:/BaobabRuntime
-baobab release install task-release.zip --target C:/BaobabRuntime
+# Optional separate app, managed H2 example:
+baobab app install task-release.zip --target C:/BaobabRuntime
 baobab release status --target C:/BaobabRuntime
 ```
 
-`install` stops the CLI-owned runtime, installs the compiled app and portal, and
-restarts it without Maven, Node, Angular or a Git checkout. Configure a real
+`app install` stops the owned runtime, snapshots and rehearses a new compiled app
+before activation, without Maven, Node, Angular or a Git checkout. PostgreSQL
+additionally requires paused writers and a separate empty rehearsal database.
+Configure a real
 authentication provider and database in `.baobab/production.properties`; demo
 credentials are disabled. `app package` remains a developer source archive, not
-a production release. See [production releases](../site-docs/docs/PRODUCTION-RELEASES.md)
-for artifact layout, backup/recovery limits and isolated browser verification.
+a production release. See [framework-only installation](../site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md)
+and [app management](../site-docs/docs/CUSTOM-APP-MANAGEMENT.md).
 
 ### CLI tests
 
@@ -203,7 +207,7 @@ Bootstraps the current workspace for local development using the same convention
 The setup flow currently:
 
 - checks JDK 17+, supported Node LTS/npm and the Maven wrapper without changing Git versions
-- ensures the reference `baobab-task` app is registered in `.baobab/installed-apps.json`
+- starts with no custom apps; preserves and builds only explicitly installed apps
 - builds the Spring Boot server with tests enabled (explicit `--skip-tests` escape hatch)
 - installs exact client dependencies with `npm ci`, including the lockfile's Vant Flow version
 - verifies the development desk build
@@ -244,7 +248,7 @@ The install flow:
 - materializes the app under `baobab-apps/`
 - updates `.baobab/installed-apps.json`
 - updates the app manifest install state
-- ensures the root Maven reactor includes the app module
+- builds selected app modules through a temporary reactor, without editing the framework POM
 - can build the installed module with `--build`
 
 ### `baobab app package`

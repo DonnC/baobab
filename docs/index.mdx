@@ -15,7 +15,7 @@ From a source checkout, with Java 17, Python 3.10+ and a Node version compatible
 python baobab.py up
 ```
 
-First preparation downloads dependencies and builds the backend and example portal. It is not an instant start on an empty machine. Once prepared, `python baobab.py up --no-setup` reuses the builds.
+First preparation downloads dependencies and builds the framework. A fresh installation starts with no custom apps; install the optional Task example separately. It is not an instant start on an empty machine. Once prepared, `python baobab.py up --no-setup` reuses the builds.
 
 Open Desk at `http://127.0.0.1:4200/login`. On a fresh local development installation, use workspace `default`, email `developer@baobab.local` and password `developer-secret`. This fallback is local-only; existing passwords may differ.
 
@@ -25,7 +25,7 @@ Open Desk at `http://127.0.0.1:4200/login`. On a fresh local development install
 
 ## Choose your path
 
-- **Explore:** start locally and use the example app before learning the internals.
+- **Explore:** start the core locally, then optionally install the example app before learning the internals.
 - **Build:** [create documents, services and a custom portal](/build).
 - **Deploy:** [install compiled packages on Linux](/operate/install), without Maven or Node on the server.
 - **Rehearse:** [optionally test the packaged installation in WSL](/start/wsl).

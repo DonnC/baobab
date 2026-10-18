@@ -2,10 +2,39 @@ from __future__ import annotations
 
 import subprocess
 import os
+from contextlib import contextmanager
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from baobab_cli.services.java_runtime import resolve_java, workspace_java_args
 from baobab_cli.services.workspace import Workspace
+
+
+@contextmanager
+def reactor_descriptor(workspace: Workspace, modules: list[str]):
+    """Build explicitly selected apps without committing their paths into core's POM."""
+    pom = workspace.root / 'pom.xml'
+    tree = ET.parse(pom)
+    root = tree.getroot()
+    namespace = root.tag.split('}', 1)[0] + '}' if '}' in root.tag else ''
+    entries = root.find(namespace + 'modules')
+    existing = {entry.text for entry in entries} if entries is not None else set()
+    additional = [module for module in modules if module.startswith('baobab-apps/') and module not in existing]
+    if not additional:
+        yield None
+        return
+    if entries is None: entries = ET.SubElement(root, namespace + 'modules')
+    for module in dict.fromkeys(additional):
+        ET.SubElement(entries, namespace + 'module').text = module
+    if namespace: ET.register_namespace('', namespace[1:-1])
+    with tempfile.NamedTemporaryFile(prefix='.baobab-reactor-', suffix='.xml', dir=workspace.root, delete=False) as stream:
+        descriptor = Path(stream.name)
+        tree.write(stream, encoding='utf-8', xml_declaration=True)
+    try:
+        yield descriptor
+    finally:
+        descriptor.unlink(missing_ok=True)
 
 
 def build_modules(
@@ -31,15 +60,17 @@ def build_modules(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     environment = dict(os.environ, JAVA_HOME=str(Path(resolve_java()).resolve().parent.parent))
 
-    completed = subprocess.run(
-        command,
-        cwd=workspace.root,
-        text=True,
-        capture_output=True,
-        check=False,
-        shell=False,
-        env=environment,
-    )
+    with reactor_descriptor(workspace, modules) as descriptor:
+        if descriptor: command.extend(['-f', str(descriptor)])
+        completed = subprocess.run(
+            command,
+            cwd=workspace.root,
+            text=True,
+            capture_output=True,
+            check=False,
+            shell=False,
+            env=environment,
+        )
     log_path.write_text((completed.stdout or "") + "\n" + (completed.stderr or ""), encoding="utf-8")
     if completed.returncode != 0:
         raise ValueError(

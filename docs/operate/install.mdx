@@ -7,10 +7,10 @@ Receive a complete compiled release ZIP, its digest sidecar and matching compani
 
 ## Run the wizard
 
-For the existing R3 release example, place all three files in the same directory on the server, then run:
+For the framework-only release, place all three matching files in the same directory on the server, then run:
 
 ```bash
-sudo bash baobab-install-20261009-r3.sh ./baobab-linux-wizard-20261009-r3.zip
+sudo bash baobab-install-20261018.sh ./baobab-linux-wizard-20261018.zip
 ```
 
 Substitute the actual matching filenames supplied with your release. This is a fresh-install command, not an update command.
@@ -21,7 +21,7 @@ Java 17+, Python 3.10+ with venv/ensurepip and required host tools must already 
 
 ## What it prepares
 
-The server-mode wizard creates the service account, isolated CLI, compiled runtime and example app, persistent configuration and process supervision. It starts the runtime under `/baobab` and checks readiness and frontend routes. It supplies Nginx configuration without taking over your existing proxy.
+The server-mode wizard creates the service account, isolated CLI, compiled framework/Desk, persistent configuration and process supervision. It starts the runtime under `/baobab` with **zero custom apps**. PostgreSQL must be an empty dedicated database for this fresh-install path. It supplies Nginx configuration without taking over your existing proxy.
 
 Fresh installation seeds the protected admin and editable test user. Use your chosen passwords; `developer-secret` is not a packaged login.
 
@@ -32,3 +32,9 @@ Do not rerun blindly over an existing installation. Caught failures archive reso
 Keep the release and recovery material private: it may include sensitive configuration. The complete [installer runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/INSTALLER-AND-UPDATES.md) documents prerequisites, existing failed-install recovery and cleanup boundaries.
 
 Next, [configure the runtime and proxy](/operate/configuration).
+
+## Add apps separately
+
+Task is a separate trusted app release. Install it after core setup through [app management](/operate/apps); it is not an installer payload or a required framework dependency.
+
+For the previous stopped installer failure, follow [the fresh release runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md). Its narrowly scoped retirement command archives recognizable never-booted leftovers; it refuses a running or previously booted installation.

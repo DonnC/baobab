@@ -18,7 +18,7 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.repo = Path(__file__).resolve().parents[2]
         self.release = self.root / 'release'
         (self.release / 'cli').mkdir(parents=True)
-        for name in ('server-release.zip', 'task-release.zip', 'cli/baobab_cli-test.whl'):
+        for name in ('server-release.zip', 'cli/baobab_cli-test.whl'):
             (self.release / name).write_bytes(b'test fixture')
         files = sorted(p for p in self.release.rglob('*') if p.is_file())
         (self.release / 'SHA256SUMS').write_text(''.join(
@@ -45,6 +45,16 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.assertIn('[MISSING] Java 17+', result.stdout)
         self.assertFalse(self.prefix.exists())
         self.assertFalse(list(self.root.glob('baobab-install-failed.*')))
+
+    def test_installer_configures_both_datasource_namespaces(self):
+        script = (self.repo / 'deploy/install.sh').read_text()
+        for namespace in ('spring.datasource', 'baobab.datasource'):
+            self.assertIn(namespace + '.url=$jdbc', script)
+            self.assertIn(namespace + '.username=$db_user', script)
+            self.assertIn(namespace + '.password=\\${BAOBAB_DB_PASSWORD}', script)
+            self.assertIn(namespace + '.driver-class-name=$driver', script)
+        self.assertNotIn('DATABASE_TO_LOWER=TRUE', script)
+        self.assertIn('os.chdir(root)', script)
 
     def test_existing_installation_not_cleaned(self):
         self.prefix.mkdir()

@@ -1,5 +1,7 @@
 # Compiled production releases
 
+> Current fresh deployments: use [framework-only WSL/Linux installation](FRAMEWORK-ONLY-INSTALLATION.md), then [separate custom app management](CUSTOM-APP-MANAGEMENT.md). The release-format details below remain useful; older direct-install examples do not replace the current rehearsal and update safeguards.
+
 Existing installations on CLI 0.1.4 must use [guarded upgrades and matched recovery](DATA-SAFE-UPGRADES.md).
 Setup/install examples below are **fresh-install only**. Existing release replacement
 requires an exact supported contract, PostgreSQL restore rehearsal and data-preservation checks.

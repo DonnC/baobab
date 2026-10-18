@@ -115,10 +115,17 @@ class Postgres:
             if set(columns) - set(table['columns']):
                 table['rows'] = {}; continue  # Integrity comparator reports missing columns first.
             qualified = quote(table['schema']) + '.' + quote(table['name'])
+            naming = table['schema'] == 'public' and table['name'].lower() == 'tabnamingsequence'
+            if naming:
+                if 'next_value' not in columns: raise ValueError('Naming counter column missing.')
+                columns = [column for column in columns if column not in ('next_value', 'modified_at')]
             values = ','.join(quote(column) for column in columns)
             # Multiset hashes preserve duplicate rows; only old columns are projected after additive changes.
             table['rows'] = self.query(f"SELECT coalesce(jsonb_object_agg(h,n),'{{}}') FROM "
                 f"(SELECT encode(sha256(convert_to(jsonb_build_array({values})::text,'UTF8')),'hex') h,count(*) n "
                 f"FROM {qualified} GROUP BY 1) hashes")
+            if naming:
+                table['counters'] = self.query(f"SELECT coalesce(jsonb_object_agg("
+                    f"encode(sha256(convert_to(jsonb_build_array({values})::text,'UTF8')),'hex'), next_value),'{{}}') FROM {qualified}")
         sequences = self.query("SELECT coalesce(jsonb_agg(jsonb_build_object('schema',schemaname,'name',sequencename,'last',last_value)),'[]') FROM pg_sequences WHERE schemaname NOT LIKE 'pg_%'")
         return {'tables': tables, 'sequences': sorted(sequences, key=lambda s: (s['schema'], s['name']))}
