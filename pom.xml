@@ -16,7 +16,7 @@
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>baobab-parent</name>
+    <name>Baobab</name>
     <description>Baobab document-driven business application framework</description>
 
     <modules>

@@ -1,28 +1,48 @@
 # Contributing to Baobab
 
-Baobab is an actively developed foundation for internal business applications, not a complete ERP or a Frappe port. Contributions should improve its document contract and operational reliability without adding unrelated ERP scope.
+Documentation fixes, reproducible bug reports and small, tested changes are welcome.
 
-## Prepare and verify
+## Get started
 
-Use a supported Python 3.11+, JDK 17+ (prefer a currently patched build) and supported Node LTS. From a checkout, run `python baobab.py` or `python3 baobab.py`. The launcher installs the local CLI, builds installed enabled apps and the server with tests, installs the committed desk lockfile and checks service readiness. Use `status` and `down` to inspect/stop; `setup local` prepares without starting.
+Follow the [README](README.md#try-it-locally). Current framework development is on `feat/v1`; use it as the base for contributions until it is merged into `main`. Fork the repository and create a branch for your change. Discuss large changes in an issue first.
 
-Run CLI tests with the environment's interpreter: `baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -v` on Windows or `baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -v` on Linux/macOS. Backend tests use isolated H2 databases; this does not substitute for PostgreSQL integration and recovery tests. The CI workflow covers Windows/Linux preparation and CLI regression tests. Browser behavior still needs dedicated automated coverage.
+## Make a change
 
-## Change ownership
+- Keep reusable document, persistence and lifecycle contracts in `baobab-core`, hosting and HTTP integration in `baobab-server`, and business rules in custom apps.
+- Do not edit generated Java base classes by hand. Keep developer-owned extensions separate.
+- Add migrations instead of changing ones that have already run. Explain schema and API compatibility changes.
+- Add regression tests for changed behavior. Include failure cases, permissions and tenant isolation where relevant.
+- Never commit credentials, customer records, local databases, backups or runtime state.
 
-- Put reusable document, metadata, persistence, naming and lifecycle contracts in `baobab-core`.
-- Put HTTP/security hosting, workspace/bootstrap orchestration and concrete storage/runtime integration in `baobab-server`.
-- Put domain-specific rules and listeners in the app module.
-- Generated `_Document` classes belong to the framework; public document/service classes belong to application developers.
-- Keep metadata and authored UI schemas together. Do not change executed migrations; add new migration files.
-- Do not log real credentials, upload customer data, or commit runtime state/load-test results.
+## Verify
 
-For behavior changes, add a failing regression test, implement the smallest reusable change and verify the affected path end to end. Security changes need negative tests, tenant isolation checks and explicit local/default configuration coverage. Setup changes need failure cleanup, repeated-run and occupied-port checks. Document intentional API changes and compatibility consequences.
+Stop local services before rebuilding. From the repository root:
 
-Keep pull requests focused. Include the problem, scope, test commands/results, remaining limitations and screenshots only where they help review UI behavior. Read [the framework assessment](docs/FRAMEWORK-REVIEW.md) for unresolved release gates; do not describe a feature as production-safe solely because its happy-path test passes.
+```sh
+python baobab.py down
+python baobab.py setup local
+```
 
-## Benchmark evidence
+This runs backend tests and prepares Desk. Use `python3` where required. Run CLI regression tests with the workspace interpreter:
 
-Always document benchmark runs, including failures and unreached concurrency targets. Use the isolated CLI runner: it writes per-run Markdown evidence and a comparison table automatically. Keep raw reports as local/CI artifacts, and publish sanitized measured summaries and reproducible commands in the load-test guide. Never turn a planned 500, 1,000–5,000 or 10,000-user level into a capacity claim without actual results.
+```powershell
+# Windows PowerShell
+baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -t baobab-cli -v
+```
 
-Performance changes need comparable baseline/candidate builds, unchanged workload and security guarantees, per-operation latency/throughput, successful API write counts and correctness checks. Direct DB/notification paths must explicitly disclose omitted lifecycle, authorization, tenant, audit, transaction or delivery guarantees; enqueue timing is not completed-delivery timing. See [the benchmark protocol](tests/load/README.md#benchmark-levels-and-comparison-protocol). Missing instrumentation must remain clearly labelled, not guessed.
+```sh
+# Linux or macOS
+baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v
+```
+
+For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. For load tests, use the [isolated CLI test runner](tests/load/README.md). Record the workload, environment, failures and actual results; planned concurrency is not demonstrated capacity. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
+
+## Submit a pull request
+
+Explain the problem, what changed, how you tested it and any compatibility implications. Include screenshots for visible changes and add a short entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). Follow the [code of conduct](CODE_OF_CONDUCT.md). Disclose vulnerabilities through [SECURITY.md](SECURITY.md), not a public issue.
+
+## Documentation and releases
+
+`docs/` is the reader-facing docs.page site. Keep setup instructions there rather than adding another guide. `site-docs/` holds detailed engineering runbooks and dated verification records; use the public guides as the starting point.
+
+Maintainers record user-visible changes in the root changelog and keep dated test evidence separate. A release must identify an exact source commit, package checksums, installation instructions, compatibility limits and verification results. Framework, CLI and app versions are independent: do not infer one from another. Mark evaluation builds as prereleases. Never overwrite published assets or promise arbitrary-version database rollback.

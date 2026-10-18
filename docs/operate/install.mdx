@@ -29,7 +29,7 @@ Fresh installation seeds the protected admin and editable test user. Use your ch
 
 Do not rerun blindly over an existing installation. Caught failures archive resources created by that attempt and report a recovery path. PostgreSQL writes already performed are not undone by filesystem cleanup. Power loss or forced termination may prevent cleanup.
 
-Keep the release and recovery material private: it may include sensitive configuration. The complete [installer runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/INSTALLER-AND-UPDATES.md) documents prerequisites, existing failed-install recovery and cleanup boundaries.
+Keep the release and recovery material private: it may include sensitive configuration. The complete [installer runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/INSTALLER-AND-UPDATES.md) documents prerequisites, existing failed-install recovery and cleanup boundaries.
 
 Next, [configure the runtime and proxy](/operate/configuration).
 
@@ -37,4 +37,4 @@ Next, [configure the runtime and proxy](/operate/configuration).
 
 Task is a separate trusted app release. Install it after core setup through [app management](/operate/apps); it is not an installer payload or a required framework dependency.
 
-For the previous stopped installer failure, follow [the fresh release runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md). Its narrowly scoped retirement command archives recognizable never-booted leftovers; it refuses a running or previously booted installation.
+For the previous stopped installer failure, follow [the fresh release runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md). Its narrowly scoped retirement command archives recognizable never-booted leftovers; it refuses a running or previously booted installation.

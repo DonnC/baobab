@@ -52,7 +52,7 @@ baobab app list
 
 H2 app installation stops the owned runtime, captures a private matched snapshot, boots the new app on a cloned database, checks preservation of existing rows and constraints, then installs and restarts. An already existing app is refused: replacing it is an update, not a new install. No PostgreSQL or frontend build tools are needed for this local path.
 
-See [app backup and removal](/operate/apps) and the [fresh WSL and Linux runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) for the full received-files procedure and the previous failed-server setup.
+See [app backup and removal](/operate/apps) and the [fresh WSL and Linux runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) for the full received-files procedure and the previous failed-server setup.
 
 ```bash
 baobab logs --lines 100
@@ -64,4 +64,4 @@ Closing the browser does not stop Java. User-mode CLI installation does not conf
 
 If Ubuntu readiness succeeds but Windows cannot connect, investigate port ownership and WSL localhost forwarding. Retain the release launcher's IPv4 compatibility fix; do not delete H2 or expose the service publicly as a workaround.
 
-The [detailed WSL runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/WSL-UBUNTU-H2-LOCAL-TESTING.md) contains prerequisite installation, path selection and connectivity diagnostics.
+The [detailed WSL runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/WSL-UBUNTU-H2-LOCAL-TESTING.md) contains prerequisite installation, path selection and connectivity diagnostics.

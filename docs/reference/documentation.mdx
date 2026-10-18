@@ -10,8 +10,8 @@ This repository uses root `docs.json` and `docs/**/*.mdx` for docs.page. Existin
 From the repository root, with Node/npm installed:
 
 ```bash
-npx @docs.page/cli@2.2.0 preview --no-browser
-npx @docs.page/cli@2.2.0 check
+npx '@docs.page/cli@2.2.0' preview --no-browser
+npx '@docs.page/cli@2.2.0' check
 ```
 
 Open the printed preview URL. Preview uses docs.page's browser shell with local content served over a local WebSocket; stop the CLI with Ctrl+C when finished. Do not include private work configuration or customer records.
@@ -26,7 +26,7 @@ See [docs.page Mermaid support](https://use.docs.page/components/mermaid) for sy
 
 ## Publishing
 
-Once these files are committed and pushed to the public repository's default branch, the site is expected at `https://docs.page/DonnC/baobab-erp`. A local edit or preview does not publish it.
+The intended public site is `https://docs.page/DonnC/baobab` once the documentation is on the public repository's default branch. Current development is on `feat/v1`; until it is merged, use the local preview above. A local edit or preview does not publish it.
 
 Keep release-specific instructions on appropriate tags or branches and use docs.page's ref URLs when directing users to them. Do not silently change a dated verification result into a claim about the current version.
 

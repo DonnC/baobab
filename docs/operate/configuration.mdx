@@ -16,7 +16,7 @@ baobab logs --lines 100
 baobab restart
 ```
 
-Use the configured service manager for service-managed runtimes; do not start a competing user-mode Java process. The [Linux runbook](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/LINUX-TEST-DEPLOYMENT.md) explains supervision and permissions.
+Use the configured service manager for service-managed runtimes; do not start a competing user-mode Java process. The [Linux runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/LINUX-TEST-DEPLOYMENT.md) explains supervision and permissions.
 
 ## Proxy a path prefix
 
@@ -24,7 +24,7 @@ The packaged Desk uses `/baobab/desk-ui/` and the Task example uses `/baobab/tas
 
 Do not map protected uploads to an unauthenticated static directory. Route file access through its intended authorization path. Review upload body limits, proxy timeouts, WebSocket handling and TLS. Apply cache policy separately for entry HTML and content-hashed frontend assets.
 
-Use the [tested Nginx prefix guide](https://github.com/DonnC/baobab-erp/blob/main/site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md) rather than a generic Angular fallback: missing scripts must not receive the login HTML as a successful asset response.
+Use the [tested Nginx prefix guide](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md) rather than a generic Angular fallback: missing scripts must not receive the login HTML as a successful asset response.
 
 ## Custom app settings
 

@@ -7,7 +7,9 @@ Use this path to explore Baobab or develop an app. A fresh setup starts the core
 
 ## Before starting
 
-Install Git, Java 17, Python 3.10+ with virtual-environment support, and Node/npm compatible with `baobab-client/package.json`. Node 22 is the version used by this repository's CI. Check them in your terminal:
+Install [Git](https://git-scm.com/downloads), [Java JDK 17](https://adoptium.net/temurin/releases/?version=17), [Python 3.10+](https://www.python.org/downloads/) with pip and virtual-environment support, and [Node.js 22.12+ in the 22.x series](https://nodejs.org/en/download). npm is included with Node.js. Node 22 is used by this repository's CI.
+
+Open PowerShell on Windows or Terminal on macOS/Linux. Close and reopen it after installing tools so new commands are available. Check:
 
 ```bash
 git --version
@@ -17,17 +19,19 @@ node --version
 npm --version
 ```
 
-On Linux, use `python3` if that is your Python 3 command. First setup needs access to Python, Maven and npm registries. The CLI prepares its own Python environment; do not activate an unrelated project environment.
+On macOS/Linux, use `python3` if that is your Python 3 command. First setup needs access to Python, Maven and npm registries. The CLI prepares its own Python environment; do not activate an unrelated project environment. You do not need to install Maven, H2, PostgreSQL or Docker for this path.
+
+If a command is missing, return to its installer and ensure it is available on your PATH (the folders your terminal searches). On Windows, if `python` opens the Microsoft Store, install Python and enable its PATH option, or use `py -3` in place of `python`. On Ubuntu, a missing `venv`/`ensurepip` error requires your Python version's virtual-environment package, commonly `python3-venv`; install it through your distribution's package manager before retrying. The CLI does not install system packages for you.
 
 ## Start from the repository
 
 ```bash
-git clone https://github.com/DonnC/baobab-erp.git
-cd baobab-erp
+git clone --branch feat/v1 https://github.com/DonnC/baobab.git
+cd baobab
 python baobab.py up
 ```
 
-Already have the checkout? Run from its root instead of cloning again. `up` prepares dependencies, builds the framework and explicitly installed apps, and starts Java and Angular Desk. It does not install Task. Wait for readiness; do not start another build while preparation runs.
+The current framework is on `feat/v1`; the default `main` branch does not yet contain this setup. Already have the checkout? Run from its root instead of cloning again. `up` prepares dependencies, builds the framework and explicitly installed apps, and starts Java and Angular Desk. It does not install Task. Wait for readiness; do not start another build while preparation runs.
 
 ## Sign in
 
