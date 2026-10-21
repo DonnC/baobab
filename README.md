@@ -6,6 +6,8 @@ Define your documents, then add your business logic. Baobab provides database sc
 
 Baobab is a framework, not a finished ERP. It takes inspiration from document-driven systems without trying to reproduce them. It is under active development; start with local evaluation and review the [current limitations](docs/reference/status.mdx) before using real business data.
 
+Core and the optional Task app have been deployed successfully on an Ubuntu 22.04 server with PostgreSQL, systemd and Nginx. See the [installation guide](docs/operate/install.mdx) for the verified setup and its limits.
+
 ## Try it locally
 
 Install [Git](https://git-scm.com/downloads), [Java JDK 17](https://adoptium.net/temurin/releases/?version=17), [Python 3.10 or newer](https://www.python.org/downloads/) and [Node.js 22.12 or newer in the 22.x series](https://nodejs.org/en/download). npm comes with Node.js. Python needs pip and virtual-environment support.

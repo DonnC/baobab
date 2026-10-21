@@ -10,14 +10,14 @@ existing WSL runtime, or delete a database to fix startup.
 | Existing WSL packaged installation | Ubuntu, `~/baobab-wsl` | http://localhost:8081/baobab/desk-ui/login | http://localhost:8081/baobab/task-portal/ |
 
 These ports are distinct, so both may run together. A browser tab does not start
-Baobab. The private Orbit adapter is not required to start either installation.
+Baobab. A corporate authentication adapter is not required to start either installation.
 
 ## 1. Windows: start the development stack
 
 Open **PowerShell** and enter the source checkout:
 
 ```powershell
-cd C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\baobab
+cd C:\path\to\baobab
 python baobab.py status
 python baobab.py up --no-setup
 ```

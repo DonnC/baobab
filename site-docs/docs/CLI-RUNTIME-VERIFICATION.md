@@ -74,5 +74,5 @@ These are functional operator checks, not load/capacity benchmarks. The existing
 runtime on port 8081 was not restarted or altered by this check. Temporary test
 services were stopped; databases/files and previous release bundles were preserved.
 
-See [Linux deployment](./LINUX-TEST-DEPLOYMENT.md) for PATH setup, service-account
+See [Linux deployment](./FRAMEWORK-ONLY-INSTALLATION.md) for PATH setup, service-account
 creation, configuration, systemd permissions and operational acceptance checks.

@@ -1,6 +1,6 @@
 # Nginx deployment at an IP address and `/baobab`
 
-Use release-matched CLI **0.1.5** (Python **3.10 or newer**, currently patched release
+Use release-matched CLI **0.1.7 or newer** (Python **3.10 or newer**, currently patched release
 recommended). No DNS name is required. Java serves the compiled Desk and installed
 custom portals; Nginx proxies them along with the API and files. Do not start an
 Angular development server or build source on the deployment host.
@@ -13,29 +13,7 @@ Core starts with no custom apps. This document supplies proxy configuration.
 Use [custom app management](CUSTOM-APP-MANAGEMENT.md) for optional apps and
 [guarded updates](DATA-SAFE-UPGRADES.md) for existing runtimes.
 
-For a CLI-only update, stop the managed runtime first and use a trusted,
-release-matched wheel. The following assumes its archive has been verified and
-extracted into `BAOBAB_RELEASE_DIR`; the fresh-install wizard does this automatically.
-
-```bash
-cd "$BAOBAB_RELEASE_DIR"
-sha256sum --check SHA256SUMS
-sudo /opt/baobab-cli/venv/bin/python -m pip install --upgrade \
-  ./cli/baobab_cli-0.1.5-py3-none-any.whl
-sudo chmod -R a+rX /opt/baobab-cli
-/opt/baobab-cli/venv/bin/baobab --version
-command -v baobab
-baobab --version
-baobab runtime --help
-baobab start --help
-```
-
-Both version commands must show **0.1.5** and the intended interpreter. If they
-disagree, inspect `type -a baobab`, your symlink and PATH, then run `hash -r`.
-Updating an unrelated Python environment does not update the executable in PATH.
-If the old venv uses Python below 3.10, create a new dedicated venv using a
-supported interpreter and install the wheel there; do not overwrite a running
-service's environment. No dependency on Python 3.11 is intended.
+For an existing CLI 0.1.6 installation, follow the [CLI-only update](FRAMEWORK-ONLY-INSTALLATION.md#update-cli-016-after-the-postgresql-14-probe-failure) before PostgreSQL app installation. The original 20261020 bundle contains 0.1.6; obtain the separate corrected wheel rather than expecting it inside that older ZIP. Updating the CLI does not require replacing the JAR, database or Nginx configuration. Inspect `baobab --version`; if PATH selects an unexpected CLI, use `type -a baobab` and `hash -r` before changing anything.
 
 Stop the current runtime through its actual owner before replacing JARs. Back up
 database, `.baobab`, installed app resources and external config first. For a
@@ -77,7 +55,17 @@ and backend ports with the host firewall.
 Example external listener is **8088**; retain your actual listener and other
 locations. Replace `8081` if using a different Java port.
 
+Keep **one** server block matching your IP and listener. Merge Baobab's locations into it; do not append a duplicate full server block. Nginx can report `conflicting server name ... ignored` even when its syntax check succeeds, leaving the old block to return 404.
+
+For the existing port 7000 deployment, retain `listen 7000` and all non-Baobab locations. The 8088 listener below is only a standalone example, not an instruction to change your existing listener. Do not also include the installer's generated locations file when adding these locations manually.
+
 ```nginx
+# Define once in http context, outside server {}.
+map $http_upgrade $baobab_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
     listen 8088;
     server_name _;
@@ -101,7 +89,8 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-Prefix "";
         proxy_set_header Forwarded "";
-        proxy_set_header Connection "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $baobab_connection_upgrade;
         client_max_body_size 22m;
         proxy_connect_timeout 10s;
         proxy_read_timeout 90s;
@@ -144,13 +133,11 @@ your actual requirements; Nginx can reject an upload before Java sees it.
 Leave API, HTML entry points and private responses uncached. Hashed frontend
 assets may later get explicit immutable caching, but do not blanket-cache this
 location or all media. Standard HTTP downloads/range handling remain delegated
-to Baobab. This HTTP config does not claim authenticated WebSocket support.
+to Baobab. Upgrade headers enable WebSocket transport; application authentication and real-time acceptance still require separate tests.
 
 ## Verify before inviting users
 
 ```bash
-cd /srv/baobab
-baobab start
 baobab status
 baobab release status --target /srv/baobab
 curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
@@ -162,11 +149,14 @@ Anonymous document API calls must return 401. In a browser check login, deep-lin
 refresh, JS/CSS loading, Task creation/editing, and both public/private uploads
 and downloads. API and asset requests must stay under `/baobab`, with no doubled
 prefix. The two initial users are seeded on every fresh installation; this does
-not enable known demo passwords in production. Configure your authentication
-provider before expecting login to work.
+not enable known demo passwords in production. The wizard configures local authentication; use your chosen passwords or your explicitly configured custom provider.
 
 Use TLS, even with an IP address (an appropriate IP certificate/private CA is an
 option), or a trusted encrypted tunnel/VPN. Plain HTTP exposes passwords/tokens;
 do not send real credentials or sensitive KYC/customer data over it.
 Server-side build verification is functional verification, not a new performance
 benchmark or production-capacity certification.
+
+## Operator verification on Ubuntu 22.04
+
+On 2026-10-20 the operator confirmed core access through an existing Nginx 1.18.0 port 7000 listener after replacing two conflicting server blocks with one. Other application locations were preserved. Local core readiness/Desk and anonymous API protection had already passed. This is a functional deployment result, not proof of Task installation, authenticated WebSockets, media flows or production capacity. See the [deployment record and PostgreSQL CLI correction](FRAMEWORK-ONLY-INSTALLATION.md#server-deployment-verified-by-the-operator).

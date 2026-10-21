@@ -49,9 +49,9 @@ The core seam is `DocumentPersistenceAdapter`.
 
 Relevant runtime contracts:
 
-- [DocumentPersistenceAdapter.java](C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\baobab\baobab-core\src\main\java\com\baobab\core\persistence\DocumentPersistenceAdapter.java)
-- [DocumentPersistenceAdapterRegistry.java](C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\baobab\baobab-core\src\main\java\com\baobab\core\persistence\DocumentPersistenceAdapterRegistry.java)
-- [DocumentService.java](C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\baobab\baobab-core\src\main\java\com\baobab\core\service\DocumentService.java)
+- [DocumentPersistenceAdapter.java](../baobab-core/src/main/java/com/baobab/core/persistence/DocumentPersistenceAdapter.java)
+- [DocumentPersistenceAdapterRegistry.java](../baobab-core/src/main/java/com/baobab/core/persistence/DocumentPersistenceAdapterRegistry.java)
+- [DocumentService.java](../baobab-core/src/main/java/com/baobab/core/service/DocumentService.java)
 
 ## 2. The document definition you need
 
@@ -350,7 +350,7 @@ Each custom app is a Maven module with its own `pom.xml`.
 
 Example:
 
-- [baobab-apps/baobab-task/pom.xml](C:\Users\DEVELOPER\Documents\Personal\Personal\Projects\baobab\baobab-apps\baobab-task\pom.xml)
+- [baobab-apps/baobab-task/pom.xml](../baobab-apps/baobab-task/pom.xml)
 
 That means a custom app can declare its own:
 

@@ -8,6 +8,28 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
 - Added issue and pull-request templates, community conduct guidance and this changelog.
+- Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
+
+### CLI 0.1.7
+
+- Fixed PostgreSQL 14 integrity probes by sending transaction control and SELECT as separate `psql -c` requests on one connection. Empty or malformed results now produce a redacted, actionable error.
+- Rehearsal and recovery copies clear live systemd sudo authorization when switching to CLI process ownership.
+- Invalid app directories are rejected before stopping the live runtime. Downloaded ZIPs belong under `.baobab/releases`; installed apps remain under `baobab-apps`.
+- Documented the operator-confirmed Ubuntu 22.04 core installation, existing Nginx port 7000 prefix deployment and successful separate Task installation on 21 October 2026.
+- Verified integrity probes and dump/restore on matching PostgreSQL 14–18 clients/servers, plus 15 packaged Task lifecycle checks each on PostgreSQL 14 and 16. See the [release verification scope](site-docs/docs/RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction).
+
+## Installer build 2026-10-20
+
+Includes CLI 0.1.6; reuses the compiled framework/Desk and separate Task package from 2026-10-18. Fresh-install evaluation bundle, not a database upgrade.
+
+### Fixed
+
+- Replaced installer Polkit JavaScript rules with three exact service-control sudo permissions, validated before startup. This removes the Ubuntu 22.04 legacy-Polkit authorization dependency.
+- Service operations fail without interactive authentication and never fall back to another process owner. Failed installation archives its newly created sudo policy along with the runtime.
+- Recognized Java's graceful shutdown exit status 143 in the systemd unit rather than marking a clean stop as failed.
+- Removed the obsolete in-place 20261009 resume script and outdated duplicate installation steps; retained guarded retirement for the recognized never-booted failure.
+
+See [installation and recovery](site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) and [release notes](site-docs/docs/RELEASE-2026-10-20.md).
 
 ## Build 2026-10-18
 

@@ -36,7 +36,30 @@ class UpgradePostgresTest(unittest.TestCase):
         args, kwargs = run.call_args
         self.assertNotIn('private-password', ' '.join(args[0]))
         self.assertEqual(kwargs['env']['PGPASSWORD'], 'private-password')
-        self.assertIn('REPEATABLE READ READ ONLY', args[0][-1])
+        commands = [args[0][i + 1] for i, value in enumerate(args[0]) if value == '-c']
+        self.assertIn('REPEATABLE READ READ ONLY', commands[0])
+        self.assertEqual("SET LOCAL TIME ZONE 'UTC'", commands[1])
+        self.assertEqual('COMMIT', commands[-1])
+
+    def test_postgres14_last_result_behavior_preserves_select_with_separate_commands(self):
+        def psql(arguments, **kwargs):
+            # psql 14 prints only the final result for each individual -c string.
+            results = []
+            for index, argument in enumerate(arguments):
+                if argument == '-c':
+                    final = arguments[index + 1].strip().rstrip(';').split(';')[-1].strip()
+                    if final == 'SELECT 1': results.append('1')
+            return Mock(returncode=0, stdout='\n'.join(results), stderr='')
+        with patch('shutil.which', return_value='/usr/bin/psql'), patch('subprocess.run', side_effect=psql) as run:
+            self.assertEqual(1, self.database().query('SELECT 1'))
+            self.assertEqual(1, run.call_count)  # Same connection and transaction.
+
+    def test_empty_or_malformed_probe_result_is_actionable_and_redacted(self):
+        for output in ('', 'private-record-value', '0\n1'):
+            with self.subTest(output=output), patch.object(Postgres, 'command', return_value=output):
+                with self.assertRaisesRegex(ValueError, 'psql.*integrity result') as raised:
+                    self.database().query('SELECT 1')
+                self.assertNotIn('private-record-value', str(raised.exception))
 
     def test_client_diagnostics_do_not_leak_record_values(self):
         with patch('shutil.which', return_value='/usr/bin/psql'), patch('subprocess.run', return_value=Mock(returncode=1, stderr='private-record-value')):

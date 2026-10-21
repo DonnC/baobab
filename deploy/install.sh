@@ -5,14 +5,14 @@ umask 077
 fail() { printf '%s\n' "Setup failed: $*" >&2; exit 1; }
 install_owner=$BASHPID
 created_user=false; created_cli=false; created_runtime=false
-created_entry=false; created_unit=false; created_polkit=false
+created_entry=false; created_unit=false; created_sudoers=false
 complete=false
 rollback() {
   local result=$?
   [[ $BASHPID == "$install_owner" ]] || return "$result"
   trap - EXIT ERR INT TERM
   if ((result == 0)) || $complete; then return; fi
-  if ! $created_user && ! $created_cli && ! $created_runtime && ! $created_entry && ! $created_unit && ! $created_polkit; then
+  if ! $created_user && ! $created_cli && ! $created_runtime && ! $created_entry && ! $created_unit && ! $created_sudoers; then
     printf 'Preflight failed; no installation resources were created.\n' >&2; return
   fi
   set +e
@@ -39,7 +39,7 @@ rollback() {
       printf 'Tracked process remains; cleanup halted for safety.\n' >&2; return
     fi
   fi
-  $created_polkit && mv -- /etc/polkit-1/rules.d/49-baobab.rules "$archive/49-baobab.rules"
+  $created_sudoers && mv -- /etc/sudoers.d/baobab-service-control "$archive/baobab-service-control.sudoers"
   $created_entry && [[ -f "$entry" && ! -L "$entry" ]] && mv -- "$entry" "$archive/baobab-command"
   # Paths were resolved, checked absent, and marked owned before creation.
   # Move rather than delete: even a failed boot may have written an H2 database.
@@ -47,6 +47,11 @@ rollback() {
   $created_cli && [[ -d "$cli_home" && ! -L "$cli_home" ]] && mv -- "$cli_home" "$archive/cli"
   if { $created_runtime && [[ -e "$prefix" ]]; } || { $created_cli && [[ -e "$cli_home" ]]; }; then
     printf 'Archiving was incomplete; account retained. Recovery directory: %s\n' "$archive" >&2; return
+  fi
+  if { $created_sudoers && [[ -e /etc/sudoers.d/baobab-service-control || -L /etc/sudoers.d/baobab-service-control ]]; } ||
+     { $created_unit && [[ -e /etc/systemd/system/baobab.service || -L /etc/systemd/system/baobab.service ]]; } ||
+     { $created_entry && [[ -e "$entry" || -L "$entry" ]]; }; then
+    printf 'Service/launcher archiving was incomplete; account retained. Recovery directory: %s\n' "$archive" >&2; return
   fi
   if $created_user; then
     if userdel baobab; then
@@ -106,10 +111,10 @@ if command -v java >/dev/null && python3 -c 'import subprocess,re; p=subprocess.
   printf '[OK] Java 17+\n'
 else printf '[MISSING] Java 17+ — install a JRE/JDK before retrying.\n'; missing=true; fi
 if ! $user_mode; then
-  for command in pkcheck sudo systemctl useradd userdel groupdel getent journalctl; do check_command "$command" 'Install sudo/polkit/systemd prerequisites.'; done
+  for command in sudo visudo systemctl useradd userdel groupdel getent journalctl; do check_command "$command" 'Install sudo/systemd prerequisites.'; done
 fi
 if $missing; then
-  printf 'Ubuntu/Debian example (run yourself after reviewing):\nsudo apt-get install python3 python3-venv openjdk-17-jre-headless apache2-utils sudo polkitd\n'
+  printf 'Ubuntu/Debian example (run yourself after reviewing):\nsudo apt-get install python3 python3-venv openjdk-17-jre-headless apache2-utils sudo\n'
   fail 'Install missing prerequisites first, then rerun. No OS packages were installed.'
 fi
 python3 -c 'import sys; assert sys.version_info >= (3,10), "Python 3.10+ required"'
@@ -121,6 +126,9 @@ if ! $user_mode; then
   ! getent group baobab >/dev/null || fail 'Existing baobab group is not adopted or removed.'
   [[ ! -e /etc/systemd/system/baobab.service && ! -L /etc/systemd/system/baobab.service ]] || fail 'Existing unit will not be overwritten.'
   [[ ! -e /etc/polkit-1/rules.d/49-baobab.rules && ! -L /etc/polkit-1/rules.d/49-baobab.rules ]] || fail 'Existing polkit rule will not be overwritten.'
+  [[ ! -e /etc/sudoers.d/baobab-service-control && ! -L /etc/sudoers.d/baobab-service-control ]] || fail 'Existing service sudo authorization will not be overwritten.'
+  [[ -x /usr/bin/systemctl && -d /etc/sudoers.d && ! -L /etc/sudoers.d ]] || fail 'Expected /usr/bin/systemctl and a regular /etc/sudoers.d directory.'
+  visudo -c >/dev/null || fail 'Existing sudo configuration is invalid; ask your administrator to repair it.'
 fi
 python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",8081)); s.close()' || fail 'Loopback port 8081 is occupied; stop the conflicting service or select a separate deployment.'
 printf '[OK] Port 8081 available; release checksums passed\n'
@@ -248,6 +256,7 @@ Group=baobab
 WorkingDirectory=$prefix
 ExecStart=$cli_home/venv/bin/python $cli_home/launch.py $prefix $java_bin -Dbaobab.bootstrap.workspaceRoot=$prefix -jar $prefix/runtime/server.jar --spring.config.additional-location=file:$prefix/.baobab/production.properties --baobab.runtime.mode=live --baobab.runtime.allow-core-document-authoring=false --baobab.security.development-actor-auth-enabled=false --baobab.security.seed-demo-users=false --spring.h2.console.enabled=false
 Restart=on-failure
+SuccessExitStatus=143
 TimeoutStopSec=60
 UMask=0027
 NoNewPrivileges=true
@@ -255,23 +264,22 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
-  # Grant only this unit's lifecycle operations, not arbitrary privileged execution.
-  command -v pkcheck >/dev/null || fail 'Install polkitd and rerun the remaining systemd configuration manually (files retained).'
-  mkdir -p /etc/polkit-1/rules.d
-  [[ ! -e /etc/polkit-1/rules.d/49-baobab.rules ]] || fail 'Existing Baobab polkit rule will not be overwritten.'
-  created_polkit=true
-  cat > /etc/polkit-1/rules.d/49-baobab.rules <<'POLKIT'
-polkit.addRule(function(action, subject) {
-  if (subject.user === "baobab" && action.id === "org.freedesktop.systemd1.manage-units" &&
-      action.lookup("unit") === "baobab.service" &&
-      ["start", "stop", "restart"].indexOf(action.lookup("verb")) !== -1) return polkit.Result.YES;
-});
-POLKIT
-  chmod 644 /etc/systemd/system/baobab.service /etc/polkit-1/rules.d/49-baobab.rules
+  # Exact commands only: compatible with legacy Polkit hosts, without granting
+  # a shell, arbitrary units, daemon-reload, enable, or editable root helpers.
+  created_sudoers=true
+  cat > /etc/sudoers.d/baobab-service-control <<'SUDOERS'
+baobab ALL=(root) NOPASSWD: /usr/bin/systemctl --no-ask-password start baobab.service, /usr/bin/systemctl --no-ask-password stop baobab.service, /usr/bin/systemctl --no-ask-password restart baobab.service
+SUDOERS
+  chmod 440 /etc/sudoers.d/baobab-service-control
+  chmod 644 /etc/systemd/system/baobab.service
+  visudo -c >/dev/null || fail 'Service sudo authorization failed validation.'
   chown -R baobab:baobab "$prefix"
   chmod 750 "$prefix"
   systemctl daemon-reload
-  "$entry" runtime configure --target "$prefix" --manager systemd --service baobab.service --port 8081 --context-path /baobab
+  for action in start stop restart; do
+    sudo -u baobab -- sudo -n -l -- /usr/bin/systemctl --no-ask-password "$action" baobab.service >/dev/null || fail 'Service authorization precheck failed; no interactive login will be attempted.'
+  done
+  "$entry" runtime configure --target "$prefix" --manager systemd --service baobab.service --service-sudo --port 8081 --context-path /baobab
   systemctl enable baobab.service
 else
   "$entry" runtime configure --target "$prefix" --manager cli --port 8081 --context-path /baobab

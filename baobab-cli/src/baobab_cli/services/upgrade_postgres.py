@@ -56,9 +56,17 @@ class Postgres:
         return result.stdout.strip()
 
     def query(self, sql):
+        # psql 14 prints only the last result of each -c request. Separate
+        # requests keep SELECT output while sharing one read-only transaction.
         result = self.command('psql', ['-X', '-w', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c',
-            "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL TIME ZONE 'UTC'; " + sql + '; COMMIT'])
-        return json.loads(result)
+            'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', '-c', "SET LOCAL TIME ZONE 'UTC'",
+            '-c', sql, '-c', 'COMMIT'])
+        if not result:
+            raise ValueError('psql returned an empty integrity result. Check PostgreSQL client compatibility; database diagnostics redacted.')
+        try:
+            return json.loads(result)
+        except json.JSONDecodeError:
+            raise ValueError('psql returned an invalid integrity result. Check PostgreSQL client compatibility; database diagnostics redacted.') from None
 
     def assert_no_other_clients(self):
         count = self.query("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")

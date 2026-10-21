@@ -53,7 +53,8 @@ if [[ ${1:-} == --retire-failed-20261009 ]]; then
 elif [[ ${1:-} == --resume-20261009 ]]; then
   shift
   [[ $# == 0 ]] || { echo 'Resume does not accept fresh-install options.'; exit 2; }
-  bash "$stage/deploy/resume-20261009.sh"
+  echo 'In-place resume of the old installer is no longer supported. Use --retire-failed-20261009 only for the recognized never-booted failure, then install fresh. Existing data was not changed.' >&2
+  exit 2
 else
   bash "$stage/deploy/install.sh" "$@"
 fi

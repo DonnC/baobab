@@ -11,7 +11,7 @@ from baobab_cli.services import release
 from baobab_cli.services.local_runtime import load_state
 from baobab_cli.services.workspace import find_root
 
-DEFAULTS = {'port': 8081, 'manager': 'cli', 'service': 'baobab.service', 'context_path': ''}
+DEFAULTS = {'port': 8081, 'manager': 'cli', 'service': 'baobab.service', 'context_path': '', 'service_sudo': False}
 
 
 def runtime(target: Path | None = None):
@@ -31,6 +31,10 @@ def validate_settings(value):
         raise ValueError('Context path must be empty or a path such as /baobab, without a trailing slash.')
     if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.@-]*\.service', value.get('service', '')):
         raise ValueError('Supply a valid systemd unit name ending in .service.')
+    if type(value.get('service_sudo')) is not bool:
+        raise ValueError('service_sudo must be a boolean.')
+    if value['service_sudo'] and (value['manager'] != 'systemd' or value['service'] != 'baobab.service'):
+        raise ValueError('Installer sudo authorization is only for systemd baobab.service.')
     return value
 
 
@@ -51,6 +55,9 @@ def save_settings(workspace, changes):
 
 
 def systemctl(workspace, config, action):
+    validate_settings(config)
+    if action not in ('start', 'stop', 'restart', 'is-active'):
+        raise ValueError('Unsupported runtime service action.')
     if not sys.platform.startswith('linux'): raise ValueError('systemd operations require Linux.')
     shown = subprocess.run(['systemctl', 'show', config['service'], '--property=WorkingDirectory', '--property=ExecStart'],
                            capture_output=True, text=True, check=False)
@@ -59,9 +66,12 @@ def systemctl(workspace, config, action):
     if shown.returncode or properties.get('WorkingDirectory') != str(workspace.root) or not jar_argument:
         raise ValueError('Configured systemd unit does not belong to this runtime; refusing to control it.')
     if action in ('start', 'restart'): release.validate_runtime(workspace)
-    result = subprocess.run(['systemctl', action, config['service']], capture_output=True, text=True, check=False)
+    command = ['systemctl', '--no-ask-password', action, config['service']]
+    if config['service_sudo'] and action != 'is-active':
+        command = ['sudo', '-n', '--', '/usr/bin/systemctl', '--no-ask-password', action, 'baobab.service']
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode and not (action == 'is-active' and result.returncode == 3):
-        raise ValueError(f'systemctl {action} failed: {result.stderr.strip()}. Use authorized service permissions; CLI does not run sudo automatically.')
+        raise ValueError(f'systemctl {action} failed: {result.stderr.strip()}. Check the installed service authorization; no interactive authentication or CLI fallback is attempted.')
     return result.stdout.strip() or f'{config["service"]}: {action}'
 
 

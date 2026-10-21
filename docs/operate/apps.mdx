@@ -32,8 +32,10 @@ The CLI validates the compiled bundle, stops the owned runtime, creates a matche
 
 For PostgreSQL, pause reverse-proxy/external writers, isolate app integrations and have your DBA create a separate empty `baobab_rehearsal_*` database:
 
+Use CLI **0.1.7 or newer**. CLI 0.1.6's integrity probe can return empty output with PostgreSQL client 14. Stage ZIPs under `/srv/baobab/.baobab/releases/task-packages/`; `baobab-apps` is reserved for installed app directories, not package storage. See the [server installation steps](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#install-a-separate-app-on-postgresql) for staging and the CLI-only update.
+
 ```bash
-baobab app install /absolute/path/task-release-20261018.zip \
+baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip \
   --writers-paused --side-effects-isolated \
   --rehearsal-db-url jdbc:postgresql://DB_HOST:5432/baobab_rehearsal_task \
   --rehearsal-db-user baobab

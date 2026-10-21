@@ -10,7 +10,7 @@ Receive a complete compiled release ZIP, its digest sidecar and matching compani
 For the framework-only release, place all three matching files in the same directory on the server, then run:
 
 ```bash
-sudo bash baobab-install-20261018.sh ./baobab-linux-wizard-20261018.zip
+sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip
 ```
 
 Substitute the actual matching filenames supplied with your release. This is a fresh-install command, not an update command.
@@ -23,6 +23,8 @@ Java 17+, Python 3.10+ with venv/ensurepip and required host tools must already 
 
 The server-mode wizard creates the service account, isolated CLI, compiled framework/Desk, persistent configuration and process supervision. It starts the runtime under `/baobab` with **zero custom apps**. PostgreSQL must be an empty dedicated database for this fresh-install path. It supplies Nginx configuration without taking over your existing proxy.
 
+Service control uses three exact sudo permissions for `baobab.service`, checked before startup. It does not require JavaScript Polkit rules and supports hosts with legacy Polkit, including Ubuntu 22.04. Your operator account still needs sudo permission to enter the non-login service account. No general root shell or control of other services is granted.
+
 Fresh installation seeds the protected admin and editable test user. Use your chosen passwords; `developer-secret` is not a packaged login.
 
 ## Failures and existing installations
@@ -31,10 +33,18 @@ Do not rerun blindly over an existing installation. Caught failures archive reso
 
 Keep the release and recovery material private: it may include sensitive configuration. The complete [installer runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/INSTALLER-AND-UPDATES.md) documents prerequisites, existing failed-install recovery and cleanup boundaries.
 
+If the 20261018 installer failed at an interactive service-authorization prompt and reported successful cleanup, keep its private recovery archive and use the new command above. Do not use `--retire-failed-20261009` for that different failure. The new installer refuses remaining files/accounts or a nonempty PostgreSQL database; investigate a refusal instead of deleting data.
+
 Next, [configure the runtime and proxy](/operate/configuration).
 
 ## Add apps separately
 
 Task is a separate trusted app release. Install it after core setup through [app management](/operate/apps); it is not an installer payload or a required framework dependency.
+
+For PostgreSQL app installation, use CLI 0.1.7 or newer. The original 20261020 installer includes 0.1.6; install the corrected CLI wheel before adding apps, without reinstalling core. The [runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#update-cli-016-after-the-postgresql-14-probe-failure) gives the CLI-only update.
+
+## Verified server deployment
+
+On 21 October 2026, the operator confirmed successful installation of core and the separately packaged Task app on an Ubuntu 22.04 server. Core runs through systemd, with PostgreSQL and an existing Nginx listener proxying `/baobab/`. Task installation completed through the managed backup, rehearsal and acceptance workflow using CLI 0.1.7. See the [deployment record](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#server-deployment-verified-by-the-operator) for environment details and verification scope.
 
 For the previous stopped installer failure, follow [the fresh release runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md). Its narrowly scoped retirement command archives recognizable never-booted leftovers; it refuses a running or previously booted installation.

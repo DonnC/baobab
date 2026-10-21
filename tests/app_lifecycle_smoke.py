@@ -32,6 +32,7 @@ def main():
     parser.add_argument('--app', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--database', choices=['h2', 'postgres'], default='h2')
+    parser.add_argument('--postgres-major', choices=['14', '15', '16', '17', '18'], default='16')
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists(): raise ValueError('Use a fresh verification directory.')
@@ -107,6 +108,7 @@ def main():
             from baobab_cli.services.postgres_testing import OwnedPostgres
             from baobab_cli.services.upgrade_postgres import Postgres
             owned = OwnedPostgres(str(uuid4()), output)
+            owned.IMAGE = 'postgres:' + args.postgres_major + '-alpine'
             settings = owned.start()
             databases.add(owned.database)
             source_database = Postgres(settings['baobab.datasource.url'], 'baobab_test', owned.password)
@@ -208,6 +210,7 @@ def main():
                                                            'server_sha256': hashlib.sha256(args.server.read_bytes()).hexdigest(),
                                                            'app_sha256': hashlib.sha256(args.app.read_bytes()).hexdigest(),
                                                            'checks': checks, 'passed': len(checks), 'database': 'isolated-' + args.database,
+                                                           'postgres_major': args.postgres_major if owned else None,
                                                            'source_user_runtime_touched': False}, indent=2))
 
 

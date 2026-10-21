@@ -129,6 +129,7 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
     url = config.get('spring.datasource.url', config.get('baobab.datasource.url', ''))
     if url.startswith('jdbc:postgresql:') and (not writers_paused or not rehearsal_url or not rehearsal_user or not side_effects_isolated):
         raise ValueError('New PostgreSQL apps require --writers-paused and a separate empty --rehearsal-db-url / --rehearsal-db-user. No runtime was stopped.')
+    release.validate_runtime(workspace)  # Reject invalid app folders before downtime.
     if restart: operator.lifecycle(workspace, 'stop')
     safety.assert_stopped(workspace)
     output = workspace.backups_dir / ('app-install-' + str(uuid4()))
@@ -161,7 +162,7 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
     clone_root = output / 'candidate'
     shutil.copytree(output / 'runtime', clone_root)
     candidate = release.runtime_workspace(clone_root, create=True)
-    operator.save_settings(candidate, {'manager': 'cli'})
+    operator.save_settings(candidate, {'manager': 'cli', 'service_sudo': False})
     candidate_url = 'jdbc:h2:file:' + str(clone_root / relative) + (';' + original_url.split(';', 1)[1] if ';' in original_url else '')
     frozen_package = output / 'app.zip'
     shutil.copy2(package, frozen_package)
@@ -290,7 +291,7 @@ def restore_snapshot(snapshot, target, recovery_url=None, recovery_user=None, re
         saved = json.loads(secrets.read_text()) if secrets.exists() else {}
         saved['BAOBAB_DB_PASSWORD'] = recovery_password or ''; safety.save_json(secrets, saved)
     config_path.write_text(text)
-    operator.save_settings(workspace, {'manager': 'cli'})
+    operator.save_settings(workspace, {'manager': 'cli', 'service_sudo': False})
     safety.save_json(workspace.state_dir / 'upgrade-epoch.json', {'epoch': report['identity']['epoch']})
     if database['kind'] == 'h2':
         url, _, user, password = h2_location(workspace, properties(workspace))

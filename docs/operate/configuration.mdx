@@ -7,16 +7,15 @@ Keep deployment-specific settings outside the JAR. The packaged runtime loads `.
 
 Restrict file permissions and keep secrets out of source control. A configuration change normally needs a controlled restart. A database or schema change is not merely a restart: follow migration and recovery rules.
 
-## Operate from the runtime directory
+## Operate the installed runtime
 
 ```bash
-cd /srv/baobab
 baobab status
 baobab logs --lines 100
 baobab restart
 ```
 
-Use the configured service manager for service-managed runtimes; do not start a competing user-mode Java process. The [Linux runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/LINUX-TEST-DEPLOYMENT.md) explains supervision and permissions.
+The server-installed launcher enters the runtime and service account for you; your SSH account needs the configured sudo permission. Use the configured service manager for service-managed runtimes; do not start a competing user-mode Java process. The [Linux runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#linux-server-installation) explains supervision and permissions.
 
 ## Proxy a path prefix
 
@@ -25,6 +24,8 @@ The packaged Desk uses `/baobab/desk-ui/` and the Task example uses `/baobab/tas
 Do not map protected uploads to an unauthenticated static directory. Route file access through its intended authorization path. Review upload body limits, proxy timeouts, WebSocket handling and TLS. Apply cache policy separately for entry HTML and content-hashed frontend assets.
 
 Use the [tested Nginx prefix guide](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md) rather than a generic Angular fallback: missing scripts must not receive the login HTML as a successful asset response.
+
+An operator confirmed core access on Ubuntu 22.04 with Nginx 1.18.0 on an existing port 7000 listener. Keep one matching server block: appending a second block for the same IP/port can leave the old configuration serving 404 responses even when `nginx -t` reports valid syntax. Keep other app locations and merge only Baobab's prefix routes. The backend remains on loopback 8081; it does not need a public firewall opening.
 
 ## Custom app settings
 

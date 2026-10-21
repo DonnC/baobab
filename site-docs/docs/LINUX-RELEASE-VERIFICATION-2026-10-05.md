@@ -80,5 +80,5 @@ full-lifecycle versus SQL performance comparisons. No capacity claim was measure
 in this release run. Use the isolated Locust workflows and retain benchmark reports
 separately; do not stress operational records.
 
-Follow [Linux deployment instructions](./LINUX-TEST-DEPLOYMENT.md) for the server
+Follow [Linux deployment instructions](./FRAMEWORK-ONLY-INSTALLATION.md) for the server
 smoke test, configuration management, identity setup and recovery boundaries.

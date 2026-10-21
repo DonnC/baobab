@@ -8,6 +8,18 @@ from tests import test_release
 
 
 class ManagedAppTest(unittest.TestCase):
+    def test_unverified_package_folder_is_rejected_before_stopping_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = test_release.CompiledReleaseTest().fixture(root)
+            package = release.package_compiled_app(source, 'task', root / 'task.zip', build=False)
+            runtime = release.setup_runtime(release.write_bundle(root / 'server.zip', 'server', {'server.jar': b'fixture'}), root / 'runtime')
+            (runtime.apps_dir / 'packages').mkdir()
+            with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
+                with self.assertRaisesRegex(ValueError, 'unverified app directory'):
+                    managed_apps.install_new(runtime, package)
+                lifecycle.assert_not_called()
+
     def test_reenable_retained_release_takes_backup_and_preserves_artifacts(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

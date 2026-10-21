@@ -57,7 +57,7 @@ Unit/runtime ownership is verified; denied service permissions fail without a
 Java fallback. Delegate systemd permissions explicitly. Development workspaces
 use the local backend/Desk stack instead. Source-only operations remain source-only.
 Low-level `release` commands remain available and also respect saved runtime
-ownership and port settings. See [Linux installation and PATH setup](../site-docs/docs/LINUX-TEST-DEPLOYMENT.md).
+ownership and port settings. See [Linux installation and PATH setup](../site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#linux-server-installation).
 
 ### Development and advanced operations
 

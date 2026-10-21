@@ -382,7 +382,7 @@ def rehearse(output, scratch_url, scratch_user, scratch_password, side_effects_i
         shutil.copytree(output / 'runtime', stage_root)
         stage = runtime_workspace(stage_root, create=True)
         from baobab_cli.services import operator
-        operator.save_settings(stage, {'manager': 'cli'})
+        operator.save_settings(stage, {'manager': 'cli', 'service_sudo': False})
         # Relocate framework-owned absolute paths; production DB is always overridden by both namespaces.
         props = stage.config_dir / 'production.properties'
         props.write_text(props.read_text().replace(report['source_root'], stage.root.as_posix()).replace(Path(report['source_root']).as_posix(), stage.root.as_posix()))

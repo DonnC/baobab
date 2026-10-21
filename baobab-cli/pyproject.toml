@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "baobab-cli"
-version = "0.1.5"
+version = "0.1.7"
 description = "Python CLI for operating a Baobab workspace and local engine."
 readme = "README.md"
 requires-python = ">=3.10"

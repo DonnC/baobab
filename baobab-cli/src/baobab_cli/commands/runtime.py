@@ -16,12 +16,13 @@ console = Console()
 @command_errors
 def configure(target: Path | None = typer.Option(None), port: int | None = typer.Option(None, min=1024, max=65535),
               manager: str | None = typer.Option(None), service: str | None = typer.Option(None),
-              context_path: str | None = typer.Option(None, help='URL mount, e.g. /baobab; empty for root.')):
+              context_path: str | None = typer.Option(None, help='URL mount, e.g. /baobab; empty for root.'),
+              service_sudo: bool | None = typer.Option(None, help='Use installer-scoped non-interactive service authorization.')):
     """Persist port and process manager; configure systemd explicitly before use."""
     workspace = operator.runtime(target)
     with workspace_operation(workspace):
         previous = operator.settings(workspace)
-        changes = {key: value for key, value in {'port': port, 'manager': manager, 'service': service, 'context_path': context_path}.items() if value is not None}
+        changes = {key: value for key, value in {'port': port, 'manager': manager, 'service': service, 'context_path': context_path, 'service_sudo': service_sudo}.items() if value is not None}
         if any(previous[key] != value for key, value in changes.items()):
             if load_state(workspace, 'engine'): raise ValueError('Stop the tracked CLI engine before changing manager.')
             if previous['manager'] == 'systemd' and operator.systemctl(workspace, previous, 'is-active') != 'inactive':

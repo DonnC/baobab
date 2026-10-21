@@ -15,7 +15,7 @@ class UpgradeSafetyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             runtime, output, baseline = self.snapshot_fixture(Path(temp))
             for root in (runtime.root, output / 'runtime'):
-                upgrade.save_json(root / '.baobab/operator.json', {'manager': 'systemd', 'service': 'baobab.service', 'port': 8081, 'context_path': '/baobab'})
+                upgrade.save_json(root / '.baobab/operator.json', {'manager': 'systemd', 'service': 'baobab.service', 'port': 8081, 'context_path': '/baobab', 'service_sudo': True})
                 (root / '.baobab/production.properties').write_text('spring.datasource.url=jdbc:postgresql://localhost/source\n')
             (output / 'runtime/baobab-apps').rmdir()
             report = json.loads((output / 'upgrade.json').read_text())
@@ -27,9 +27,13 @@ class UpgradeSafetyTest(unittest.TestCase):
                 from baobab_cli.services import operator
                 self.assertTrue(stage.apps_dir.is_dir())
                 self.assertEqual('cli', operator.settings(stage)['manager'])
+                self.assertFalse(operator.settings(stage)['service_sudo'])
             with patch.object(upgrade, 'postgres_config', return_value=database), patch('baobab_cli.services.upgrade_postgres.Postgres', return_value=database), patch.object(upgrade, 'install_candidates', side_effect=install), patch.object(upgrade, 'run_candidate'):
                 upgrade.rehearse(output, 'jdbc:postgresql://localhost/baobab_rehearsal_test', 'test', 'fixture', True)
             self.assertEqual('rehearsed', upgrade.load_snapshot(output)['phase'])
+            from baobab_cli.services import operator
+            self.assertEqual('systemd', operator.settings(runtime)['manager'])
+            self.assertTrue(operator.settings(runtime)['service_sudo'])
 
     def test_first_app_sql_is_only_accepted_for_explicit_new_app_rehearsal(self):
         with tempfile.TemporaryDirectory() as tmp:

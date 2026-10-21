@@ -48,7 +48,7 @@ class OperatorTest(unittest.TestCase):
         shown = Mock(returncode=0, stdout=f'WorkingDirectory={self.runtime.root}\nExecStart={self.runtime.server_dir / "server.jar"}', stderr='')
         with patch.object(operator.sys, 'platform', 'linux'), patch.object(operator.subprocess, 'run', return_value=shown) as run, patch.object(release, 'validate_runtime'), patch.object(release, 'start_runtime') as java:
             operator.lifecycle(self.runtime, 'restart')
-            self.assertEqual(['systemctl', 'restart', 'baobab.service'], run.call_args.args[0])
+            self.assertEqual(['systemctl', '--no-ask-password', 'restart', 'baobab.service'], run.call_args.args[0])
             java.assert_not_called()
 
     def test_wrong_systemd_unit_fails_closed(self):
@@ -56,6 +56,23 @@ class OperatorTest(unittest.TestCase):
         with patch.object(operator.sys, 'platform', 'linux'), patch.object(operator.subprocess, 'run', return_value=Mock(returncode=0, stdout='WorkingDirectory=/other\nExecStart=/other/server.jar', stderr='')) as run:
             with self.assertRaisesRegex(ValueError, 'does not belong'): operator.lifecycle(self.runtime, 'stop')
             self.assertEqual(1, run.call_count)
+
+    def test_installer_sudo_is_noninteractive_and_limited_to_fixed_unit(self):
+        operator.save_settings(self.runtime, {'manager': 'systemd', 'service_sudo': True})
+        shown = Mock(returncode=0, stdout=f'WorkingDirectory={self.runtime.root}\nExecStart={self.runtime.server_dir / "server.jar"}', stderr='')
+        with patch.object(operator.sys, 'platform', 'linux'), patch.object(operator.subprocess, 'run', return_value=shown) as run:
+            operator.lifecycle(self.runtime, 'stop')
+            self.assertEqual(['sudo', '-n', '--', '/usr/bin/systemctl', '--no-ask-password', 'stop', 'baobab.service'], run.call_args.args[0])
+            operator.systemctl(self.runtime, operator.settings(self.runtime), 'is-active')
+            self.assertEqual(['systemctl', '--no-ask-password', 'is-active', 'baobab.service'], run.call_args.args[0])
+        for changes in ({'service_sudo': 'yes'}, {'service_sudo': True, 'service': 'other.service'},
+                        {'service_sudo': True, 'manager': 'cli'}):
+            with self.assertRaises(ValueError): operator.validate_settings(operator.DEFAULTS | changes)
+
+    def test_unknown_systemd_action_is_rejected_before_subprocess(self):
+        with patch.object(operator.subprocess, 'run') as run:
+            with self.assertRaises(ValueError): operator.systemctl(self.runtime, operator.DEFAULTS, 'enable')
+            run.assert_not_called()
 
     def test_cli_commands_and_unknown_directory(self):
         with patch('pathlib.Path.cwd', return_value=self.runtime.files_dir), patch.object(operator, 'lifecycle', return_value='ready') as life:

@@ -11,7 +11,7 @@ SDK imports, lockfiles and build configuration in Git on the development machine
 Production installs compiled packages only. It does not compile an app, run npm,
 or require the developer's source tree.
 
-See [Linux test-server deployment](./LINUX-TEST-DEPLOYMENT.md) for transfer, installation,
+See [Linux server deployment](./FRAMEWORK-ONLY-INSTALLATION.md) for transfer, installation,
 external YAML/property configuration, environment secrets, restart behavior and
 systemd examples. Do not modify configuration embedded in verified release JARs.
 
