@@ -1,0 +1,275 @@
+package com.baobab.core.utils;
+
+public final class BaobabConstants {
+
+    private BaobabConstants() {
+    } // Prevent instantiation
+
+    // System Fields
+    public static final String FIELD_ID = "id";
+    public static final String FIELD_NAME = "name";
+    public static final String FIELD_TENANT_ID = "tenant_id";
+    public static final String FIELD_OWNER = "owner";
+    public static final String FIELD_CREATED_AT = "created_at";
+    public static final String FIELD_MODIFIED_AT = "modified_at";
+    public static final String FIELD_CREATED_BY = "created_by";
+    public static final String FIELD_MODIFIED_BY = "modified_by";
+    public static final String FIELD_DOCSTATUS = "docstatus";
+    public static final String FIELD_VERSION = "version";
+    public static final String FIELD_ADDITIONAL_DATA = "additional_data";
+
+    // DocStatus Flags
+    public static final int DOCSTATUS_DRAFT = 0;
+    public static final int DOCSTATUS_SUBMITTED = 1;
+    public static final int DOCSTATUS_CANCELLED = 2;
+
+    // Job Statuses
+    public static final String JOB_STATUS_QUEUED = "Queued";
+    public static final String JOB_STATUS_RUNNING = "Running";
+    public static final String JOB_STATUS_COMPLETED = "Completed";
+    public static final String JOB_STATUS_FAILED = "Failed";
+
+    // Common
+    public static final String DEFAULT_TENANT = "default";
+    public static final String DEFAULT_ACTOR = "baobab";
+    public static final String HEADER_TENANT = "X-Baobab-Tenant";
+    public static final String HEADER_ACTOR = "X-Baobab-Actor";
+    public static final String HEADER_CLIENT_ID = "X-Baobab-Client-Id";
+    public static final String HEADER_CLIENT_SECRET = "X-Baobab-Client-Secret";
+    public static final String HEADER_REQUEST_ID = "X-Baobab-Request-Id";
+
+    public static final class Resources {
+        public static final String USER = "User";
+        public static final String COMMENT = "Comment";
+        public static final String FILE = "File";
+        public static final String VERSION = "Version";
+        public static final String WORKFLOW_ACTION = "WorkflowAction";
+        public static final String BACKGROUND_JOB = "BackgroundJob";
+        public static final String CLIENT_SCRIPT = "ClientScript";
+        public static final String INSTALLED_APP = "InstalledApp";
+        public static final String INSTALLED_APP_EVENT = "InstalledAppEvent";
+        public static final String ROLE = "Role";
+        public static final String ROLE_PERMISSION = "RolePermission";
+        public static final String USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
+        public static final String WEB_PAGE = "WebPage";
+        public static final String EXCEPTION_LOG = "ExceptionLog";
+
+        private Resources() {
+        }
+    }
+
+    public static final class InstalledAppFields {
+        public static final String APP_ID = "app_id";
+        public static final String ARTIFACT_ID = "artifact_id";
+        public static final String APP_NAME = "app_name";
+        public static final String APP_LABEL = "app_label";
+        public static final String PACKAGE_NAME = "package_name";
+        public static final String APP_VERSION = "app_version";
+        public static final String MANIFEST_VERSION = "manifest_version";
+        public static final String AUTHOR = "author";
+        public static final String DESCRIPTION = "description";
+        public static final String ENABLED = "enabled";
+        public static final String INSTALLED = "installed";
+        public static final String INSTALL_ORDER = "install_order";
+        public static final String EVENT_KEY = "event_key";
+        public static final String EVENT_TYPE = "event_type";
+        public static final String SOURCE = "source";
+        public static final String PREVIOUS_STATE = "previous_state";
+        public static final String CURRENT_STATE = "current_state";
+
+        private InstalledAppFields() {
+        }
+    }
+
+    public static final class InstalledAppEvents {
+        public static final String INSTALLED = "INSTALLED";
+        public static final String UPDATED = "UPDATED";
+        public static final String ENABLED = "ENABLED";
+        public static final String DISABLED = "DISABLED";
+        public static final String UNINSTALLED = "UNINSTALLED";
+        public static final String REORDERED = "REORDERED";
+        public static final String SOURCE_SERVER_BOOTSTRAP = "server-bootstrap";
+
+        private InstalledAppEvents() {
+        }
+    }
+
+    public static final class Metadata {
+        public static final String DOCUMENT_TYPE = "documentType";
+        public static final String EVENT = "event";
+
+        private Metadata() {
+        }
+    }
+
+    public static final class RuntimeMode {
+        public static final String BUILDER = "builder";
+        public static final String LIVE = "live";
+        public static final String CAPABILITY_AUTHORING_MUTATION = "authoring_mutation";
+
+        private RuntimeMode() {
+        }
+    }
+
+    public static final class CacheRegions {
+        public static final String DOCUMENTS = "documents";
+        public static final String CLIENT_SCRIPTS = "client-scripts";
+        public static final String FILES = "files";
+
+        private CacheRegions() {
+        }
+    }
+
+    public static final class Metrics {
+        public static final String DOCUMENT_SAVE = "baobab.document.save";
+        public static final String DOCUMENT_DELETE = "baobab.document.delete";
+        public static final String DOCUMENT_GET = "baobab.document.get";
+        public static final String DOCUMENT_LIST = "baobab.document.list";
+        public static final String DB_SAVE = "baobab.db.save";
+        public static final String DB_GET = "baobab.db.get";
+        public static final String DB_LIST = "baobab.db.list";
+        public static final String ROW_MORPH = "baobab.db.morph";
+        public static final String HOOK_EXECUTION = "baobab.hook.execution";
+        public static final String HOOK_FAILURE = "baobab.hook.failure";
+        public static final String AUDIT_SAVE = "baobab.audit.save";
+
+        private Metrics() {
+        }
+    }
+
+    public static final class Logging {
+        public static final String MDC_REQUEST_ID = "requestId";
+        public static final String MDC_TENANT = "tenant";
+        public static final String MDC_ACTOR = "actor";
+        public static final String MDC_ORIGIN = "baobabOrigin";
+        public static final String ORIGIN_SERVER = "baobab-server";
+        public static final String ORIGIN_CORE = "baobab-core";
+
+        private Logging() {
+        }
+    }
+
+    public static final class RealtimeDestinations {
+        public static final String USER_NOTIFICATIONS = "/queue/notifications";
+        public static final String DOCUMENT_EVENTS = "/topic/documents";
+        public static final String TENANT_ACTIVITY_PREFIX = "/topic/tenant/";
+
+        private RealtimeDestinations() {
+        }
+    }
+
+    public static final class RelationFields {
+        public static final String PARENT_ID = "parent_id";
+        public static final String PARENTTYPE = "parenttype";
+        public static final String PARENTFIELD = "parentfield";
+        public static final String IDX = "idx";
+
+        private RelationFields() {
+        }
+    }
+
+    public static final class CommentFields {
+        public static final String TYPE = "comment_type";
+        public static final String REFERENCE_DOCTYPE = "reference_doctype";
+        public static final String REFERENCE_ID = "reference_id";
+        public static final String AUTHOR = "comment_by";
+        public static final String CONTENT = "content";
+
+        private CommentFields() {
+        }
+    }
+
+    public static final class FileFields {
+        public static final String FILE_NAME = "file_name";
+        public static final String FILE_URL = "file_url";
+        public static final String IS_PRIVATE = "is_private";
+        public static final String ATTACHED_TO_DOCTYPE = "attached_to_doctype";
+        public static final String ATTACHED_TO_ID = "attached_to_id";
+        public static final String STORAGE_PROVIDER = "storage_provider";
+        public static final String STORAGE_PATH = "storage_path";
+        public static final String CONTENT_TYPE = "content_type";
+        public static final String FILE_SIZE = "file_size";
+        public static final String FOLDER_PATH = "folder_path";
+        public static final String ATTACHMENT_DRAFT_ID = "attachment_draft_id";
+        public static final String ORIGINAL_FILE_NAME = "original_file_name";
+        public static final String FIELD_DATA_GROUP = "files";
+
+        private FileFields() {
+        }
+    }
+
+    public static final class FileStorage {
+        public static final String DEFAULT_PROVIDER = "filesystem";
+        public static final String PUBLIC_ROUTE_PREFIX = "/files/public";
+        public static final String PRIVATE_CONTENT_ROUTE_PREFIX = "/api/core/files";
+        public static final String QUERY_PARAM_TENANT = "tenant";
+        public static final String DEFAULT_FOLDER = "attachments";
+        public static final String FORM_FIELD_FILE = "file";
+        public static final String FORM_FIELD_DOCUMENT_TYPE = "documentType";
+        public static final String FORM_FIELD_DOCUMENT_ID = "documentId";
+        public static final String FORM_FIELD_ATTACHMENT_DRAFT_ID = "attachmentDraftId";
+        public static final String FORM_FIELD_IS_PRIVATE = "isPrivate";
+        public static final String FORM_FIELD_FOLDER_PATH = "folderPath";
+        public static final String FORM_FIELD_STORAGE_PROVIDER = "storageProvider";
+        public static final String SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID = "__baobab_attachment_draft_id";
+
+        private FileStorage() {
+        }
+    }
+
+    public static final class WorkflowActionFields {
+        public static final String REFERENCE_DOCTYPE = "reference_doctype";
+        public static final String REFERENCE_ID = "reference_id";
+        public static final String CURRENT_STATE = "current_state";
+        public static final String NEXT_STATE = "next_state";
+        public static final String ACTION = "action";
+        public static final String COMPLETED_BY = "completed_by";
+
+        private WorkflowActionFields() {
+        }
+    }
+
+    public static final class VersionFields {
+        public static final String REFERENCE_DOCTYPE = "ref_doctype";
+        public static final String REFERENCE_ID = "ref_id";
+        public static final String CHANGED_BY = "changed_by";
+        public static final String CHANGES = "changes";
+        public static final String DIFF_OLD = "old";
+        public static final String DIFF_NEW = "new";
+
+        private VersionFields() {
+        }
+    }
+
+    public static final class JobFields {
+        public static final String STATUS = "status";
+        public static final String JOB_CLASS = "job_class";
+        public static final String METHOD_NAME = "method_name";
+        public static final String ARGUMENTS_JSON = "arguments_json";
+        public static final String PROGRESS = "progress";
+        public static final String ERROR_LOG = "error_log";
+
+        private JobFields() {
+        }
+    }
+
+    public static final class ClientScriptFields {
+        public static final String DOCUMENT_TYPE = "document_type";
+        public static final String SCRIPT = "script";
+        public static final String ENABLED = "enabled";
+        public static final String SCRIPT_VERSION = "script_version";
+        public static final String METADATA = "metadata";
+
+        private ClientScriptFields() {
+        }
+    }
+
+    public static final class ClientScriptEditor {
+        public static final String PROVIDER = "vant-monaco";
+        public static final String LANGUAGE = "javascript";
+        public static final String RUNTIME_API = "frm";
+
+        private ClientScriptEditor() {
+        }
+    }
+}

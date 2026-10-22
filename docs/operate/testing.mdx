@@ -1,0 +1,44 @@
+---
+title: Tests and performance
+description: Use isolated Locust runs and compare lifecycle guarantees as well as latency and throughput.
+---
+
+Baobab uses Python Locust through its CLI. Load-test servers use disposable databases, not your normal local or business database. H2 is the default; PostgreSQL testing uses an owned disposable Docker container.
+
+## Run a smoke test
+
+From a prepared source workspace:
+
+```bash
+python baobab.py test load --no-build --users 5 --spawn-rate 2 --duration 30
+python baobab.py test report
+```
+
+Use `test run` to build and run regressions when needed; stop tracked development services before rebuilding. `--no-build` assumes the intended test-capable backend has already been built. Never redirect the runner to business data.
+
+## Compare real developer choices
+
+The benchmark matrix compares generic REST, internal lifecycle services, metadata persistence, direct SQL, narrow reads and notification dispatch. For a small lifecycle-versus-SQL experiment:
+
+```bash
+python baobab.py test benchmark --no-build --paths service-update,sql-update \
+  --levels 5 --spawn-rate 2 --duration 30
+```
+
+The SQL update bypasses lifecycle effects. Compare the resulting audit, version and cache behaviour alongside request time.
+
+## Compare heavy loads
+
+At 1,000 or 10,000 requested users, first check whether the generator actually reached that concurrency. Then compare completed requests, failures, request rate and p95/p99 times for each operation. A refused or aborted run is not a successful capacity result.
+
+Report the practical conclusion: how long external REST submissions take, how internal lifecycle writes behave, and what a direct database route saves by skipping. Include the omitted validation, hooks, tracking and cache effects next to the timing.
+
+Heavy tests are opt-in and require sufficient resources. A same-machine generator can become the bottleneck. H2 measurements do not establish PostgreSQL locking, query plans, durability or production capacity. Notification dispatch timing is not recipient delivery time.
+
+## Evidence and repeatability
+
+Reports retain requested/observed users, workload, database, build digests, environment, latencies and failures under `.baobab/test-runs/`. Compare matched workloads on matched environments; do not combine unlike runs into a claimed speedup.
+
+See the [load-test runbook](https://github.com/DonnC/baobab/blob/feat/v1/tests/load/README.md), [call-path contracts](https://github.com/DonnC/baobab/blob/feat/v1/tests/load/CALL-PATHS.md) and [recorded results](https://github.com/DonnC/baobab/blob/feat/v1/tests/load/RESULTS-2026-10-03.md).
+
+> *Media to add: a comparison chart of verified request times at matched user counts, with failures and skipped lifecycle guarantees visible.*

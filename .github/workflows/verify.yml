@@ -1,0 +1,67 @@
+name: Verify framework
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: baobab-client/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Documentation rendering and link checks
+        if: runner.os == 'Linux'
+        run: npx --yes @docs.page/cli@2.2.0 check --external-links off
+      - name: Verify one-command preparation (backend tests and desk build)
+        run: python baobab.py setup local
+      - name: Explicitly install the optional Task example for app and load tests
+        run: |
+          python baobab.py app install baobab-apps/baobab-task --no-build
+          python baobab.py release app task --output .baobab/packages/task-ci.zip
+      - name: CLI regression tests
+        shell: bash
+        run: |
+          if [ -f baobab-cli/.venv/Scripts/python.exe ]; then
+            baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -t baobab-cli -v
+          else
+            baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v
+          fi
+      - name: Isolated Locust correctness smoke
+        run: python baobab.py test load --no-build --users 2 --spawn-rate 2 --duration 15
+      - name: Isolated call path correctness matrix
+        run: python baobab.py test benchmark --no-build --levels 2 --duration 10 --paths service-update,db-append,sql-batch,read-value,notify-service,notify-direct
+      - name: Browser authentication regressions
+        working-directory: baobab-client
+        run: npm test -- --watch=false --include=src/app/core/auth/browser-auth.spec.ts --include=src/app/features/auth/login.component.spec.ts
+      - name: Owned PostgreSQL and shared authentication smoke
+        if: runner.os == 'Linux'
+        run: python baobab.py test load --no-build --database postgres --users 2 --spawn-rate 2 --duration 15 --label ci-postgres
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports-${{ matrix.os }}
+          path: |
+            **/target/surefire-reports/
+            .baobab/test-runs/
+          include-hidden-files: true

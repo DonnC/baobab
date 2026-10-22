@@ -1,0 +1,39 @@
+---
+title: Persistence and fetch planning
+description: Understand physical fields, JSON payloads, hydration, tenant context and persistence escape hatches.
+---
+
+`BaobabDB` translates registered metadata into SQL plans and documents. It is below the document service lifecycle: calling it directly is not equivalent to calling a service.
+
+## Write planning
+
+A service prepares the document and chooses a `DocumentPersistenceAdapter`. The default JDBC adapter uses BaobabDB. An app can supply a supported adapter for a different persistence contract; such an adapter must define how it preserves identity and tenant semantics.
+
+The JDBC path divides document values between physical columns and the `additional_data` JSON payload according to metadata. System fields and relation storage are part of that mapping. PostgreSQL uses its dialect-specific JSON binding; H2 compatibility is not a complete PostgreSQL emulator.
+
+The database save path handles its metadata-aware write strategy and configured relation work. It does not automatically repeat service validation, hook dispatch, Version tracking or service cache invalidation.
+
+## Reads and hydration
+
+List query planning receives metadata, filters, pagination and tenant context. Rows are mapped back into document values by combining system/physical fields with the JSON payload. Typed reads can request related data through `Fetch` options rather than assuming every relation is always hydrated.
+
+Choose the smallest useful read:
+
+| Read path | Useful when |
+| --- | --- |
+| Service document read | You need the service/cache/adapter contract |
+| BaobabDB document read | You need a metadata-hydrated document directly |
+| `getValue` or projection | You need one field or a small view, not a full object |
+| Bound raw SQL | You deliberately accept coupling to physical schema |
+
+Lazy or explicitly fetched relations can produce additional queries. Avoid traversing an entire related graph per list row; test actual query counts and latency with realistic data.
+
+## Tenant and cache boundaries
+
+Tenant-scoped operations require trusted `TenantContext`. The request boundary validates tenant access; a tenant header alone does not grant it. Internal callers must establish context through the supported execution contracts, not actor fields supplied in a payload.
+
+Service caches and direct database writes are different layers. A direct SQL update can leave a service cache stale and omit tracking records. If you bypass the lifecycle, explicitly own coherence, audit and required notifications.
+
+Do not expose an unrestricted SQL endpoint to achieve throughput. Narrow, authorized projection or command endpoints are safer contracts for integrations.
+
+See [call-path testing](/operate/testing) for timings alongside omitted guarantees. Implementation: [BaobabDB](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/persistence/BaobabDB.java) and [document service](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/service/DocumentService.java).

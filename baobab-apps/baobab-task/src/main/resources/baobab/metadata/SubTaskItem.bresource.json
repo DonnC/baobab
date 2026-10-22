@@ -1,0 +1,62 @@
+{
+  "resource_name": "SubTaskItem",
+  "resource_label": "Sub Task Item",
+  "module": "task",
+  "table_name": "tabSubTaskItem",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "fields": [
+    {
+      "field_id": "sub-task-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "sub-task-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "default_value": "Todo",
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "sub-task-due-date",
+      "fieldname": "due_date",
+      "label": "Due Date",
+      "fieldtype": "date",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "sub-task-assigned-to",
+      "fieldname": "assigned_to",
+      "label": "Assigned To",
+      "fieldtype": "link",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "User"
+    },
+    {
+      "field_id": "sub-task-notes",
+      "fieldname": "notes",
+      "label": "Notes",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

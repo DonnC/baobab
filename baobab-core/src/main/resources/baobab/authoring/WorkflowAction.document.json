@@ -1,0 +1,99 @@
+{
+    "name":  "WorkflowAction",
+    "module":  "core",
+    "description":  "Workflow Action",
+    "version":  "1",
+    "is_child_doctype":  false,
+    "is_stepper":  false,
+    "show_section_navigator":  false,
+    "intro_color":  "blue",
+    "metadata":  {
+                     "resource_type":  "document",
+                     "tenant_scoped":  true,
+                     "track_changes":  false,
+                     "table_name":  "tabWorkflowAction",
+                     "autoname":  "UUID"
+                 },
+    "sections":  [
+                     {
+                         "id":  "generated_main",
+                         "label":  "Main",
+                         "description":  "Generated from Baobab metadata.",
+                         "columns_count":  2,
+                         "columns":  [
+                                         {
+                                             "id":  "generated_left",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "workflow-reference-doctype",
+                                                                "fieldname":  "reference_doctype",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Reference DocType",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "workflow-current-state",
+                                                                "fieldname":  "current_state",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Current State",
+                                                                "mandatory":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "workflow-action",
+                                                                "fieldname":  "action",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Action",
+                                                                "mandatory":  true,
+                                                                "in_list_view":  true
+                                                            }
+                                                        ]
+                                         },
+                                         {
+                                             "id":  "generated_right",
+                                             "fields":  [
+                                                            {
+                                                                "id":  "workflow-reference-id",
+                                                                "fieldname":  "reference_id",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Reference ID",
+                                                                "mandatory":  true,
+                                                                "indexed":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "workflow-next-state",
+                                                                "fieldname":  "next_state",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Next State",
+                                                                "mandatory":  true,
+                                                                "in_list_view":  true
+                                                            },
+                                                            {
+                                                                "id":  "workflow-completed-by",
+                                                                "fieldname":  "completed_by",
+                                                                "fieldtype":  "Data",
+                                                                "label":  "Completed By",
+                                                                "mandatory":  true,
+                                                                "in_list_view":  true
+                                                            }
+                                                        ]
+                                         }
+                                     ]
+                     }
+                 ],
+    "actions":  {
+                    "save":  {
+                                 "label":  "Save Draft",
+                                 "visible":  true,
+                                 "type":  "secondary"
+                             },
+                    "submit":  {
+                                   "label":  "Save",
+                                   "visible":  true,
+                                   "type":  "primary"
+                               }
+                }
+}

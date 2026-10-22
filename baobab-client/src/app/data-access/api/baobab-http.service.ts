@@ -1,0 +1,245 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import {
+  BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
+  BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_ID,
+  BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_TYPE,
+  BAOBAB_FILE_UPLOAD_FORM_FILE,
+  BAOBAB_FILE_UPLOAD_FORM_FOLDER_PATH,
+  BAOBAB_FILE_UPLOAD_FORM_IS_PRIVATE,
+  BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER
+} from '../../utils/constants/baobab-media.const';
+import {
+  API_BASE_URL,
+  FILE_UPLOAD_PATH,
+  SYSTEM_APPS_PATH,
+  SYSTEM_STATUS_PATH,
+  WEB_PAGE_PUBLIC_RESOLVE_PATH,
+  WEB_PAGE_RESOLVE_PATH,
+  buildFileMetadataPath,
+  buildDocumentAuthoringPath,
+  buildDocumentDefinitionPath,
+  buildDocumentClientScriptPath,
+  buildDocumentCollectionPath,
+  buildDocumentFormRuntimePath,
+  buildFileContentPath,
+  buildDocumentItemPath,
+  buildDocumentSchemaPath
+} from '../../utils/constants/api-endpoints.const';
+import {
+  BaobabAppSummary,
+  BaobabClientScriptDefinition,
+  BaobabDocument,
+  BaobabDocumentRuntimeDescriptor,
+  BaobabDocTypeAuthoringRequest,
+  BaobabDocTypeAuthoringRecord,
+  BaobabResourceDefinition,
+  BaobabStoredMedia,
+  BaobabSystemStatus,
+  BaobabWebPageRuntime
+} from '../models/baobab-api.models';
+
+@Injectable({ providedIn: 'root' })
+export class BaobabHttpService {
+  private readonly http = inject(HttpClient);
+
+  getLookupOptions(
+    path: string,
+    query: string,
+    limit: number,
+    filters: Record<string, string | number> = {}
+  ): Observable<{ items?: Array<Record<string, unknown>> }> {
+    let params = new HttpParams()
+      .set('q', query)
+      .set('limit', limit);
+
+    for (const [key, value] of Object.entries(filters)) {
+      if (value === null || value === undefined || value === '') {
+        continue;
+      }
+      params = params.set(`filters.${key}`, value);
+    }
+
+    return this.http.get<{ items?: Array<Record<string, unknown>> }>(this.toUrl(path), { params });
+  }
+
+  getSystemStatus(): Observable<BaobabSystemStatus> {
+    return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH), {
+      context: silentHttpContext()
+    });
+  }
+
+  getApps(limit?: number, offset?: number): Observable<BaobabAppSummary[]> {
+    let params = new HttpParams();
+    if (limit !== undefined) {
+      params = params.set('limit', limit);
+    }
+    if (offset !== undefined) {
+      params = params.set('offset', offset);
+    }
+
+    return this.http.get<BaobabAppSummary[]>(this.toUrl(SYSTEM_APPS_PATH), {
+      params,
+      context: silentHttpContext()
+    });
+  }
+
+  getSchema(doctype: string): Observable<BaobabResourceDefinition> {
+    return this.http.get<BaobabResourceDefinition>(this.toUrl(buildDocumentSchemaPath(doctype)));
+  }
+
+  getAuthoring(doctype: string): Observable<BaobabDocTypeAuthoringRecord> {
+    return this.http.get<BaobabDocTypeAuthoringRecord>(
+      this.toUrl(buildDocumentAuthoringPath(doctype))
+    );
+  }
+
+  saveAuthoring(
+    doctype: string,
+    payload: BaobabDocTypeAuthoringRequest
+  ): Observable<BaobabDocTypeAuthoringRecord> {
+    return this.http.put<BaobabDocTypeAuthoringRecord>(
+      this.toUrl(buildDocumentAuthoringPath(doctype)),
+      payload
+    );
+  }
+
+  deleteDocumentDefinition(doctype: string): Observable<void> {
+    return this.http.delete<void>(this.toUrl(buildDocumentDefinitionPath(doctype)));
+  }
+
+  getClientScript(doctype: string, silent = false): Observable<BaobabClientScriptDefinition> {
+    return this.http.get<BaobabClientScriptDefinition>(
+      this.toUrl(buildDocumentClientScriptPath(doctype)),
+      silent ? { context: silentHttpContext() } : undefined
+    );
+  }
+
+  saveClientScript(
+    doctype: string,
+    payload: BaobabClientScriptDefinition
+  ): Observable<BaobabClientScriptDefinition> {
+    return this.http.put<BaobabClientScriptDefinition>(
+      this.toUrl(buildDocumentClientScriptPath(doctype)),
+      payload
+    );
+  }
+
+  getFormRuntime(doctype: string): Observable<BaobabDocumentRuntimeDescriptor> {
+    return this.http.get<BaobabDocumentRuntimeDescriptor>(
+      this.toUrl(buildDocumentFormRuntimePath(doctype))
+    );
+  }
+
+  getList(
+    doctype: string,
+    filters: Record<string, string | number> = {}
+  ): Observable<BaobabDocument[]> {
+    const params = Object.entries(filters).reduce((current, [key, value]) => {
+      if (value === null || value === undefined || value === '') {
+        return current;
+      }
+
+      return current.set(key, value);
+    }, new HttpParams());
+
+    return this.http.get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(doctype)), {
+      params
+    });
+  }
+
+  getListPage(
+    doctype: string,
+    limit: number,
+    offset: number,
+    filters: Record<string, string | number> = {}
+  ): Observable<BaobabDocument[]> {
+    return this.getList(doctype, {
+      ...filters,
+      limit,
+      offset
+    });
+  }
+
+  getDocument(doctype: string, name: string): Observable<BaobabDocument> {
+    return this.http.get<BaobabDocument>(this.toUrl(buildDocumentItemPath(doctype, name)));
+  }
+
+  createDocument(doctype: string, payload: Record<string, unknown>): Observable<BaobabDocument> {
+    return this.http.post<BaobabDocument>(this.toUrl(buildDocumentCollectionPath(doctype)), payload);
+  }
+
+  updateDocument(
+    doctype: string,
+    name: string,
+    payload: Record<string, unknown>
+  ): Observable<BaobabDocument> {
+    return this.http.put<BaobabDocument>(this.toUrl(buildDocumentItemPath(doctype, name)), payload);
+  }
+
+  saveDocument(
+    doctype: string,
+    name: string | null,
+    payload: Record<string, unknown>
+  ): Observable<BaobabDocument> {
+    return name ? this.updateDocument(doctype, name, payload) : this.createDocument(doctype, payload);
+  }
+
+  deleteDocument(doctype: string, name: string): Observable<void> {
+    return this.http.delete<void>(this.toUrl(buildDocumentItemPath(doctype, name)));
+  }
+
+  uploadFile(
+    file: File,
+    payload: {
+      documentType: string;
+      documentId?: string | null;
+      attachmentDraftId?: string | null;
+      isPrivate?: boolean;
+      folderPath?: string | null;
+      storageProvider?: string | null;
+    }
+  ): Observable<BaobabStoredMedia> {
+    const formData = new FormData();
+    formData.append(BAOBAB_FILE_UPLOAD_FORM_FILE, file);
+    formData.append(BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_TYPE, payload.documentType);
+    if (payload.documentId) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_ID, payload.documentId);
+    }
+    if (payload.attachmentDraftId) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID, payload.attachmentDraftId);
+    }
+    formData.append(BAOBAB_FILE_UPLOAD_FORM_IS_PRIVATE, String(payload.isPrivate ?? true));
+    if (payload.folderPath) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_FOLDER_PATH, payload.folderPath);
+    }
+    if (payload.storageProvider) {
+      formData.append(BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER, payload.storageProvider);
+    }
+
+    return this.http.post<BaobabStoredMedia>(this.toUrl(FILE_UPLOAD_PATH), formData);
+  }
+
+  getFile(fileId: string): Observable<BaobabStoredMedia> {
+    return this.http.get<BaobabStoredMedia>(this.toUrl(buildFileMetadataPath(fileId)));
+  }
+
+  getFileContent(fileId: string): Observable<Blob> {
+    return this.http.get(this.toUrl(buildFileContentPath(fileId)), {
+      responseType: 'blob'
+    });
+  }
+
+  resolveWebPage(path: string, isPublic = false): Observable<BaobabWebPageRuntime> {
+    return this.http.get<BaobabWebPageRuntime>(this.toUrl(isPublic ? WEB_PAGE_PUBLIC_RESOLVE_PATH : WEB_PAGE_RESOLVE_PATH), {
+      params: new HttpParams().set('path', path)
+    });
+  }
+
+  private toUrl(path: string): string {
+    return `${API_BASE_URL}${path}`;
+  }
+}

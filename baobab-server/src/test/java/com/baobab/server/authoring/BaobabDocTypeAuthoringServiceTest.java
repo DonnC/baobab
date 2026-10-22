@@ -1,0 +1,349 @@
+package com.baobab.server.authoring;
+
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.schema.BaobabExtractedFieldContract;
+import com.baobab.core.schema.BaobabExtractedSchemaContract;
+import com.baobab.core.schema.BaobabExtractedSchemaMapper;
+import com.baobab.server.config.BaobabBootstrapProperties;
+import com.baobab.server.config.BaobabWorkspaceLocator;
+import com.baobab.server.config.WorkspaceAppResourceLoader;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class BaobabDocTypeAuthoringServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void shouldSaveAuthoringPayloadAndRefreshRuntimeSchema() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                mock(BaobabDB.class),
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        BaobabDocTypeAuthoringRecord saved = service.save(
+                "Inspection",
+                new BaobabDocTypeAuthoringRequest(
+                        objectMapper.valueToTree(Map.of("name", "Inspection", "sections", List.of())),
+                        new BaobabExtractedSchemaContract(
+                                "Inspection",
+                                "Inspection",
+                                "quality",
+                                "tabInspection",
+                                true,
+                                "INSP-{#####}",
+                                true,
+                                false,
+                                false,
+                                null,
+                                false,
+                                List.of(
+                                        new BaobabExtractedFieldContract("url", "url", "Url", "Url", false,
+                                                null, false, false, false, false, null),
+                                        new BaobabExtractedFieldContract("customer", "customer", "Customer", "Link", false,
+                                                null, true, true, false, false, "Customer"))),
+                        new BaobabClientScriptDefinition("frappe.ui.form.on('Inspection', {});", true, "1", null)));
+
+        assertThat(saved.documentType()).isEqualTo("Inspection");
+        assertThat(saved.clientScript()).isNotNull();
+        assertThat(saved.clientScript().script()).contains("Inspection");
+        assertThat(saved.vantSchema().get("name").asText()).isEqualTo("Inspection");
+        assertThat(saved.extractedSchema().isChildDoctype()).isFalse();
+
+        assertThat(registry.find("Inspection"))
+                .get()
+                .extracting(definition -> definition.getRequiredField("url").fieldtype(),
+                        definition -> definition.getRequiredField("customer").fieldtype())
+                .containsExactly(BFieldType.DATA, BFieldType.LINK);
+    }
+
+    @Test
+    void shouldExtractBackendContractFromRealVantSchema() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                mock(BaobabDB.class),
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        BaobabDocTypeAuthoringRecord saved = service.save(
+                "WorkOrder",
+                new BaobabDocTypeAuthoringRequest(
+                        objectMapper.readTree("""
+                                {
+                                  "name": "WorkOrder",
+                                  "module": "field_service",
+                                  "is_child_doctype": false,
+                                  "metadata": {
+                                    "tenant_scoped": true,
+                                    "autoname": "WO-{YYYY}-{#####}",
+                                    "track_changes": true
+                                  },
+                                  "sections": [
+                                    {
+                                      "id": "section_identity",
+                                      "columns": [
+                                        {
+                                          "id": "left",
+                                          "fields": [
+                                            {
+                                              "id": "work-order-subject",
+                                              "fieldname": "subject",
+                                              "fieldtype": "Data",
+                                              "label": "Subject",
+                                              "mandatory": true,
+                                              "indexed": true,
+                                              "in_list_view": true
+                                            },
+                                            {
+                                              "id": "work-order-technician",
+                                              "fieldname": "assigned_technician",
+                                              "fieldtype": "Link",
+                                              "label": "Assigned Technician",
+                                              "options": "Technician",
+                                              "mandatory": true,
+                                              "baobab": {
+                                                "index": true,
+                                                "virtual": false
+                                              }
+                                            },
+                                            {
+                                              "id": "work-order-terminal",
+                                              "fieldname": "terminal_widget",
+                                              "fieldtype": "Html",
+                                              "label": "Terminal Widget"
+                                            },
+                                            {
+                                              "id": "work-order-json",
+                                              "fieldname": "checklist_json",
+                                              "fieldtype": "Table",
+                                              "label": "Checklist JSON",
+                                              "virtual": true
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "client_script": "frm.on('refresh', () => {});"
+                                }
+                                """),
+                        null,
+                        null));
+
+        assertThat(saved.clientScript()).isNotNull();
+        assertThat(saved.clientScript().script()).contains("frm.on('refresh'");
+        assertThat(saved.vantSchema().has("client_script")).isFalse();
+        assertThat(saved.extractedSchema().module()).isEqualTo("field_service");
+        assertThat(saved.extractedSchema().autoname()).isEqualTo("WO-{YYYY}-{#####}");
+        assertThat(saved.extractedSchema().fields())
+                .extracting(field -> field.fieldname() + ":" + field.fieldtype())
+                .containsExactly(
+                        "subject:Data",
+                        "assigned_technician:Link",
+                        "terminal_widget:Html",
+                        "checklist_json:JSONTable");
+    }
+
+    @Test
+    void shouldBlockDeskAuthoringForCoreDocuments() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        registry.register(new BResourceDefinition(
+                "User",
+                "User",
+                "core",
+                "tabUser",
+                true,
+                "field:email",
+                false,
+                List.of(new BFieldDefinition(
+                        "user-email",
+                        "email",
+                        "Email",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true))));
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(false),
+                mock(BaobabDB.class),
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        assertThatThrownBy(() -> service.save(
+                "User",
+                new BaobabDocTypeAuthoringRequest(
+                        objectMapper.valueToTree(Map.of("name", "User", "module", "core", "sections", List.of())),
+                        null,
+                        null)))
+                .isInstanceOf(BaobabPermissionDeniedException.class)
+                .hasMessageContaining("Core document authoring is locked");
+    }
+
+    @Test
+    void shouldDeleteWorkspaceDocumentDefinitionWhenUnused() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        BResourceDefinition project = new BResourceDefinition(
+                "Project",
+                "Project",
+                "task",
+                "tabProject",
+                true,
+                "UUID",
+                false,
+                List.of(new BFieldDefinition(
+                        "project-name",
+                        "project_name",
+                        "Project Name",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+        registry.register(project);
+        InMemoryBaobabDocTypeAuthoringStore store = new InMemoryBaobabDocTypeAuthoringStore();
+        ObjectMapper objectMapper = new ObjectMapper();
+        store.save(new BaobabDocTypeAuthoringRecord("Project", objectMapper.createObjectNode(), null, null));
+        WorkspaceBaobabDocumentBlueprintWriter writer = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        when(baobabDB.count(project, List.of())).thenReturn(0L);
+
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                store,
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                writer,
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                baobabDB,
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        service.delete("Project");
+
+        assertThat(registry.find("Project")).isEmpty();
+        assertThat(store.find("Project")).isEmpty();
+        verify(writer).deleteBlueprint(project);
+    }
+
+    @Test
+    void shouldBlockDeletingDocumentDefinitionWithRecords() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        BResourceDefinition project = new BResourceDefinition(
+                "Project",
+                "Project",
+                "task",
+                "tabProject",
+                true,
+                "UUID",
+                false,
+                List.of(new BFieldDefinition(
+                        "project-name",
+                        "project_name",
+                        "Project Name",
+                        BFieldType.DATA,
+                        FieldStorage.PHYSICAL,
+                        true,
+                        null,
+                        true,
+                        true)));
+        registry.register(project);
+        ObjectMapper objectMapper = new ObjectMapper();
+        BaobabDB baobabDB = mock(BaobabDB.class);
+        when(baobabDB.count(project, List.of())).thenReturn(2L);
+
+        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+                new InMemoryBaobabDocTypeAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class),
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                baobabDB,
+                workspaceLocator(),
+                ".baobab/test-runtime-schema");
+
+        assertThatThrownBy(() -> service.delete("Project"))
+                .isInstanceOf(BaobabValidationException.class)
+                .hasMessageContaining("still has 2 record");
+    }
+
+    private BaobabWorkspaceLocator workspaceLocator() throws Exception {
+        Path workspaceRoot = tempDir.resolve("workspace");
+        Files.createDirectories(workspaceRoot.resolve("baobab-apps"));
+        Files.createDirectories(workspaceRoot.resolve("baobab-core"));
+        Files.createDirectories(workspaceRoot.resolve("baobab-server"));
+
+        BaobabBootstrapProperties properties = new BaobabBootstrapProperties();
+        properties.setWorkspaceRoot(workspaceRoot.toString());
+        return new BaobabWorkspaceLocator(properties);
+    }
+
+    private WorkspaceAppResourceLoader emptyAppResourceLoader(ObjectMapper objectMapper) throws Exception {
+        WorkspaceAppResourceLoader loader = mock(WorkspaceAppResourceLoader.class);
+        when(loader.findConfiguredAppModule(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Optional.empty());
+        return loader;
+    }
+
+    private BaobabRuntimeModeGuard runtimeModeGuard(boolean allowCoreDocumentAuthoring) {
+        var properties = new com.baobab.server.config.BaobabRuntimeProperties();
+        properties.setMode("builder");
+        properties.setAllowCoreDocumentAuthoring(allowCoreDocumentAuthoring);
+        return new BaobabRuntimeModeGuard(properties);
+    }
+}

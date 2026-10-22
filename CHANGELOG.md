@@ -1,0 +1,65 @@
+# Changelog
+
+User-visible changes are recorded here. Entries under `Unreleased` are not a published release. Dated build entries describe verified packages, not a promise of production readiness. Framework, CLI and custom-app versions are independent.
+
+## Unreleased
+
+### Changed
+
+- Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
+- Added issue and pull-request templates, community conduct guidance and this changelog.
+- Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
+- Reorganized documentation around quickstart, app development and operations; removed deployment incident walkthroughs and duplicate local-startup guides.
+
+### CLI 0.1.7
+
+- Fixed PostgreSQL 14 integrity probes by sending transaction control and SELECT as separate `psql -c` requests on one connection. Empty or malformed results now produce a redacted, actionable error.
+- Rehearsal and recovery copies clear live systemd sudo authorization when switching to CLI process ownership.
+- Invalid app directories are rejected before stopping the live runtime. Downloaded ZIPs belong under `.baobab/releases`; installed apps remain under `baobab-apps`.
+- Documented the operator-confirmed Ubuntu 22.04 core installation, existing Nginx port 7000 prefix deployment and successful separate Task installation on 21 October 2026.
+- Verified integrity probes and dump/restore on matching PostgreSQL 14–18 clients/servers, plus 15 packaged Task lifecycle checks each on PostgreSQL 14 and 16. See the [release verification scope](site-docs/docs/RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction).
+
+## Installer build 2026-10-20
+
+Includes CLI 0.1.6; reuses the compiled framework/Desk and separate Task package from 2026-10-18. Fresh-install evaluation bundle, not a database upgrade.
+
+### Fixed
+
+- Replaced installer Polkit JavaScript rules with three exact service-control sudo permissions, validated before startup. This removes the Ubuntu 22.04 legacy-Polkit authorization dependency.
+- Service operations fail without interactive authentication and never fall back to another process owner. Failed installation archives its newly created sudo policy along with the runtime.
+- Recognized Java's graceful shutdown exit status 143 in the systemd unit rather than marking a clean stop as failed.
+- Removed the obsolete in-place 20261009 resume script and outdated duplicate installation steps; retained guarded retirement for the recognized never-booted failure.
+
+See [installation and recovery](site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) and [release notes](site-docs/docs/RELEASE-2026-10-20.md).
+
+## Build 2026-10-18
+
+Source: [`6eb3713`](https://github.com/DonnC/baobab/commit/6eb3713a77af40ede89ff023f0b8adfeda190b86). Includes CLI 0.1.5. Evaluation build; not a stable framework release.
+
+### Added
+
+- Separate compiled app installation after the framework is running, with backup, deactivation, archival removal, reactivation and restore to a new target.
+- H2 candidate checks and guarded PostgreSQL installation rehearsals that compare existing records and database constraints before accepting an app.
+- Core-only Linux and WSL installation instructions and a separately packaged Task example.
+
+### Changed
+
+- Fresh source and compiled installations start with no custom apps. Task must be explicitly installed.
+- App builds use a temporary Maven reactor; the framework build no longer depends on Task.
+- Local installed-app state is no longer version-controlled. Existing source users must preserve their registry before updating; see [app management](site-docs/docs/CUSTOM-APP-MANAGEMENT.md).
+
+### Fixed
+
+- Installer database settings now configure the Baobab datasource as well as Spring's datasource.
+- Runtime launch works from outside the service directory.
+- Naming counters may advance during migration checks but cannot reset or move backwards.
+
+### Verification and upgrade limits
+
+The [verification record](site-docs/docs/FRAMEWORK-ONLY-VERIFICATION-2026-10-18.md) records 15 lifecycle checks each on isolated H2 and PostgreSQL, CLI regression tests and WSL installer checks. No new capacity benchmark was performed for this build.
+
+This is a fresh-install package, not an overwrite upgrade. PostgreSQL updates require the documented artifact-bound backup and rehearsal procedure. Existing-version H2 replacement and destructive or data-transforming upgrades remain blocked. Follow [updates and recovery](docs/operate/updates.mdx).
+
+## Earlier development
+
+Before this changelog, work was recorded in Git and dated engineering notes. Major milestones include [compiled release packaging](https://github.com/DonnC/baobab/commit/1af9fa2), [authentication and benchmark tooling](https://github.com/DonnC/baobab/commit/30b3bea), and [PostgreSQL upgrade guards](https://github.com/DonnC/baobab/commit/a373a58). These are development milestones, not retroactively numbered releases.

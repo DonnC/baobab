@@ -1,0 +1,22 @@
+<main class="flex h-screen overflow-hidden bg-background">
+  <div class="relative flex-shrink-0">
+    <app-sidebar [catalog]="state.workspace$ | async" [collapsed]="state.sidebarCollapsed()"
+      [status]="state.status$ | async" (toggle)="state.toggleSidebar()">
+    </app-sidebar>
+  </div>
+
+  <section class="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <app-topbar [context]="state.context()" [catalog]="state.workspace$ | async"
+      [notifications]="(state.notifications$ | async) ?? []"
+      [realtimeState]="(state.realtimeConnection$ | async) ?? 'idle'"
+      (toggleSidebar)="state.toggleSidebar()"
+      (dismissNotification)="state.dismissNotification($event)">
+    </app-topbar>
+
+    <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <router-outlet></router-outlet>
+    </div>
+  </section>
+
+  <app-overlay-outlet></app-overlay-outlet>
+</main>

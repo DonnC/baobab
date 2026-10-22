@@ -3,3 +3,16 @@
 target/
 .tools/
 *.log
+*.db
+.venv/
+__pycache__/
+*.egg-info/
+.baobab/*
+baobab-server/.baobab/*
+/.baobab-reactor-*.xml
+/baobab-client/design/baobab-react-client
+/.codex-tmp
+**/node_modules/
+**/.angular/
+**/.baobab-proxy.json
+/.runtime/

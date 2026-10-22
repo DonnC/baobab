@@ -1,0 +1,186 @@
+import {
+  BaobabAppSummary,
+  BaobabDocumentPermission,
+  BaobabModulePermission,
+  BaobabResourceDefinition,
+  BaobabSystemStatus,
+  WorkspaceAppSection,
+  WorkspaceCatalog,
+  WorkspaceDocumentSummary
+} from '../../data-access/models/baobab-api.models';
+import { IconName } from '../../shared/ui/icon/icon.component';
+import { EDITABLE_CORE_DOCUMENTS } from '../constants/ui-shell.const';
+
+const APP_ICON_BY_ID: Record<string, IconName> = {
+  task: 'blocks'
+};
+
+const APP_ACCENT_BY_ID: Record<string, string> = {
+  task: 'emerald'
+};
+
+const DEFAULT_ACCENTS = ['emerald', 'blue', 'amber', 'violet', 'cyan', 'rose'];
+
+const APP_DESCRIPTION_BY_ID: Record<string, string> = {
+  task: 'Projects, tasks, timesheets, and delivery planning.'
+};
+
+const resolveAccent = (value: string, fallback: string): string => {
+  if (/project|task|timesheet/i.test(value)) {
+    return 'emerald';
+  }
+  if (/user|role|permission/i.test(value)) {
+    return 'violet';
+  }
+  if (/comment|file|version|workflow/i.test(value)) {
+    return 'blue';
+  }
+
+  return fallback;
+};
+
+const resolveIcon = (value: string, fallback: IconName): IconName => {
+  if (/task|todo|project/i.test(value)) {
+    return 'blocks';
+  }
+  if (/user|role|auth|permission/i.test(value)) {
+    return 'database';
+  }
+  if (/setting|config|meta|schema/i.test(value)) {
+    return 'sparkles';
+  }
+
+  return fallback;
+};
+
+const sortDocuments = (left: WorkspaceDocumentSummary, right: WorkspaceDocumentSummary): number =>
+  left.label.localeCompare(right.label);
+
+const SYSTEM_DOCUMENT_NAMES = new Set([
+  'BackgroundJob',
+  'ClientScript',
+  'Comment',
+  'ExceptionLog',
+  'File',
+  'InstalledApp',
+  'InstalledAppEvent',
+  'Role',
+  'RolePermission',
+  'User',
+  'Version',
+  'WebPage',
+  'WorkflowAction'
+]);
+
+const emptyModulePermission = (): BaobabModulePermission => ({
+  access: false,
+  design: false
+});
+
+const emptyDocumentPermission = (): BaobabDocumentPermission => ({
+  access: false,
+  read: false,
+  create: false,
+  write: false,
+  delete: false,
+  design: false
+});
+
+export const resolveModulePermission = (
+  status: BaobabSystemStatus | null | undefined,
+  moduleId: string
+): BaobabModulePermission =>
+  status?.security?.modules?.[moduleId] ?? emptyModulePermission();
+
+export const resolveDocumentPermission = (
+  status: BaobabSystemStatus | null | undefined,
+  doctype: string
+): BaobabDocumentPermission =>
+  status?.security?.documents?.[doctype] ?? emptyDocumentPermission();
+
+export const canManageDocument = (
+  doctype: string,
+  module: string,
+  status?: BaobabSystemStatus | null
+): boolean => {
+  const documentPermission = resolveDocumentPermission(status, doctype);
+  if (documentPermission.design) {
+    return true;
+  }
+
+  const modulePermission = resolveModulePermission(status, module);
+  return modulePermission.design || (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(doctype));
+};
+
+const toDocumentSummary = (
+  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module' | 'user_cannot_create'>,
+  status: BaobabSystemStatus,
+  description: string,
+  isSystem: boolean
+): WorkspaceDocumentSummary => {
+  const permission = resolveDocumentPermission(status, schema.resource_name);
+  const userCannotCreate = Boolean(schema.user_cannot_create);
+  return {
+    doctype: schema.resource_name,
+    label: schema.resource_label,
+    module: schema.module,
+    description,
+    icon: resolveIcon(schema.resource_name, isSystem ? 'database' : 'folder'),
+    accent: resolveAccent(schema.resource_name, isSystem ? 'slate' : APP_ACCENT_BY_ID[schema.module] ?? 'slate'),
+    isSystem,
+    canCreate: permission.create && !userCannotCreate,
+    canDesign: permission.design || (isSystem && EDITABLE_CORE_DOCUMENTS.has(schema.resource_name)),
+    canRead: permission.read,
+    canWrite: permission.write,
+    canDelete: permission.delete
+  };
+};
+
+export const buildWorkspaceCatalog = (
+  status: BaobabSystemStatus,
+  apps: BaobabAppSummary[]
+): WorkspaceCatalog => ({
+  appSections: apps.map((app, index) => ({
+    appId: app.appId,
+    appLabel: app.appLabel,
+    icon: APP_ICON_BY_ID[app.appId] ?? resolveIcon(app.appLabel, 'layers'),
+    accent: APP_ACCENT_BY_ID[app.appId] ?? DEFAULT_ACCENTS[index % DEFAULT_ACCENTS.length],
+    description:
+      APP_DESCRIPTION_BY_ID[app.appId] ??
+      `Open the ${app.appLabel} workspace and continue authoring documents.`
+  })),
+  systemDocuments: status.loaded_doctypes
+    .filter(doctype => SYSTEM_DOCUMENT_NAMES.has(doctype))
+    .map(doctype =>
+      toDocumentSummary(
+        {
+          resource_name: doctype,
+          resource_label: doctype,
+          module: 'core'
+        },
+        status,
+        'Framework-managed document.',
+        true
+      )
+    )
+    .sort(sortDocuments),
+  totalDocuments: status.loaded_doctypes.length,
+  totalApps: apps.length
+});
+
+export const buildModuleDocumentSummaries = (
+  appId: string,
+  schemas: BaobabResourceDefinition[],
+  status: BaobabSystemStatus
+): WorkspaceDocumentSummary[] =>
+  schemas
+    .filter(schema => schema.module === appId)
+    .map(schema =>
+      toDocumentSummary(
+        schema,
+        status,
+        'Open the list view, create records, or continue form authoring.',
+        schema.module === 'core'
+      )
+    )
+    .sort(sortDocuments);

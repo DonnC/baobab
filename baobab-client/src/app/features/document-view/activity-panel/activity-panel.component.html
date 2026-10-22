@@ -1,0 +1,32 @@
+<section class="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm">
+  <div class="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-1">
+    <button
+      type="button"
+      class="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white">
+      Activity {{ items().length }}
+    </button>
+    <button
+      type="button"
+      class="rounded-xl px-3 py-2 text-sm font-semibold text-slate-500">
+      Comments 2
+    </button>
+  </div>
+
+  <div class="mt-4">
+    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">Audit Trail</p>
+    <p class="mt-1 text-sm text-slate-500">System-generated events</p>
+  </div>
+
+  <div class="mt-5 border-l border-slate-200 pl-4">
+    @for (item of items(); track item.title + item.timestamp) {
+      <article class="relative pb-6 pl-5">
+        <span class="absolute -left-[1.57rem] top-1 flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-500">
+          o
+        </span>
+        <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">{{ item.title }}</p>
+        <p class="mt-2 text-sm leading-6 text-slate-600">{{ item.detail }}</p>
+        <p class="mt-2 text-sm text-slate-400"><app-datetime [value]="item.timestamp" /></p>
+      </article>
+    }
+  </div>
+</section>

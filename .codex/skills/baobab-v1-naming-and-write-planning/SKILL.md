@@ -1,39 +1,40 @@
 ---
 name: baobab-v1-naming-and-write-planning
-description: Use when implementing Baobab naming series, sequence storage, BaseService save preparation, BaobabDB insert planning, or the split between physical columns and JSONB additional_data. Trigger for business identifier generation, save orchestration prerequisites, and metadata-driven write planning in this repository.
+description: Use when implementing Baobab naming sequences, name generation tokens, sequence persistence, save preparation, or metadata-driven splitting between physical columns and JSON payload data.
 ---
 
 # Baobab Naming and Write Planning
 
-Use this skill when the work touches how a logical document becomes a persisted record.
+Use this skill when a logical document is becoming a persisted record.
 
 Primary references:
 
-- `/docs/ARCHITECTURE-V1.md`
-- `/docs/BAOBAB-DB.md`
-- `/docs/SERVICE-LIFECYCLE.md`
-- `/docs/TASK-POC-FLOW.md`
+- `/docs/impl/dynamic-class-gen.md`
+- `/docs/impl/baobab-db-relations.md`
+- `/docs/gemini-jot/error-handling.md`
 
-Core rules:
+Write-planning rules:
 
-1. Business `name` is distinct from UUID identity.
-2. Naming belongs in the service lifecycle before persistence.
-3. Write planning must be metadata-aware.
-4. Physical fields and JSONB fields must be split deterministically.
-5. The persistence plan should remain inspectable and testable before JDBC execution.
+1. Document UUID identity and business `name` are different concerns.
+2. Naming happens before persistence execution.
+3. Naming sequences must be persisted, not memory-only.
+4. Naming must be scoped so different document types never collide.
+5. Physical fields and JSON payload fields must be split deterministically from metadata.
+6. The write plan should be inspectable before SQL executes.
 
-Preferred sequence:
+Naming guidance:
 
-1. Read the resource metadata.
-2. Resolve the naming series for the active tenant and period.
-3. Assign system fields such as UUID, tenant, owner, and audit timestamps.
-4. Split dynamic payload data into physical columns and JSONB `additional_data`.
-5. Produce an explicit insert or update plan before execution.
+- Support template tokens such as `{YY}`, `{YYYY}`, `{MM}`, `{DD}`, and digit runs like `{#####}`.
+- Only marked tokens are interpreted by the framework. Other characters are literal.
+- If no naming rule is defined, treat `name` as optional and fall back to stable identity behavior rather than inventing hidden conventions.
 
-For this repository:
+Performance guidance:
 
-- Keep naming tokens simple and well-documented.
-- Favor sequence scopes that naturally reset when the resolved period prefix changes.
-- Keep `BaobabDB` explicit rather than magical.
-- Cover naming and write-planning with unit tests first; add PostgreSQL/Testcontainers verification when Docker is healthy.
+- Cache immutable or slow-changing naming metadata.
+- Do not recalculate the same field partitioning repeatedly inside one save path.
+- Keep serialization of JSON payload fields centralized.
 
+Error-handling guidance:
+
+- Throw Baobab-native exceptions for invalid templates, missing metadata, naming collisions, and write-plan failures.
+- Avoid generic `RuntimeException` or `IllegalStateException` unless the failure is truly unrecoverable framework misuse.

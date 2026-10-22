@@ -4,7 +4,7 @@
   "module": "task",
   "table_name": "tabTask",
   "tenant_scoped": true,
-  "autoname": "TSK-.YYYY.-.#####",
+  "autoname": "TSK-{YYYY}-{#####}",
   "fields": [
     {
       "field_id": "task-subject",
@@ -33,6 +33,7 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
+      "default_value": "Open",
       "indexed": true,
       "in_list_view": true
     },
@@ -43,6 +44,7 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
+      "default_value": "Medium",
       "indexed": true,
       "in_list_view": true
     },
@@ -64,8 +66,39 @@
       "storage": "jsonb",
       "required": false,
       "indexed": false,
+      "options": "User"
+    },
+    {
+      "field_id": "task-project",
+      "fieldname": "project",
+      "label": "Project",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Project"
+    },
+    {
+      "field_id": "task-completion-artifact-url",
+      "fieldname": "completion_artifact_url",
+      "label": "Completion Artifact URL",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "task-sub-task-items",
+      "fieldname": "sub_task_items",
+      "label": "Sub Task Items",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "SubTaskItem"
     }
   ]
 }
-

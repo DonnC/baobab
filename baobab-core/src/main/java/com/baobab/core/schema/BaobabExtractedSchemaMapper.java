@@ -1,0 +1,107 @@
+package com.baobab.core.schema;
+
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FieldStorage;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Locale;
+
+@Component
+public class BaobabExtractedSchemaMapper {
+
+    public BResourceDefinition map(BaobabExtractedSchemaContract contract) {
+        List<BFieldDefinition> fields = contract.fields() == null
+                ? List.of()
+                : contract.fields().stream().map(this::mapField).toList();
+
+        return new BResourceDefinition(
+                contract.documentType(),
+                defaultLabel(contract),
+                contract.module(),
+                defaultTableName(contract),
+                contract.tenantScoped(),
+                contract.autoname(),
+                contract.trackChanges(),
+                contract.userCannotCreate(),
+                contract.virtualDocument(),
+                contract.persistenceAdapter(),
+                fields);
+    }
+
+    private BFieldDefinition mapField(BaobabExtractedFieldContract field) {
+        BFieldType mappedType = mapFieldType(field.fieldtype());
+        return new BFieldDefinition(
+                field.fieldId(),
+                field.fieldname(),
+                field.label(),
+                mappedType,
+                mapStorage(mappedType, field),
+                field.required(),
+                field.defaultValue(),
+                field.indexed(),
+                field.inListView(),
+                field.options());
+    }
+
+    private BFieldType mapFieldType(String fieldtype) {
+        return switch (normalized(fieldtype)) {
+            case "data", "password", "attach", "signature", "url" -> BFieldType.DATA;
+            case "text", "html", "text editor", "texteditor", "json table", "jsontable" -> BFieldType.TEXT;
+            case "select" -> BFieldType.SELECT;
+            case "int" -> BFieldType.INT;
+            case "float" -> BFieldType.FLOAT;
+            case "date" -> BFieldType.DATE;
+            case "datetime", "time" -> BFieldType.DATETIME;
+            case "link" -> BFieldType.LINK;
+            case "check" -> BFieldType.BOOLEAN;
+            case "childtable" -> BFieldType.TABLE;
+            default -> throw new IllegalArgumentException(
+                    "Unsupported extracted Baobab fieldtype: " + fieldtype);
+        };
+    }
+
+    private FieldStorage mapStorage(BFieldType fieldType, BaobabExtractedFieldContract field) {
+        if (field.virtual()) {
+            return FieldStorage.JSONB;
+        }
+        if (isAlwaysVirtualField(field.fieldtype())) {
+            return FieldStorage.JSONB;
+        }
+        if (fieldType == BFieldType.TABLE) {
+            return FieldStorage.JSONB;
+        }
+        if (fieldType == BFieldType.TEXT) {
+            return FieldStorage.JSONB;
+        }
+        return FieldStorage.PHYSICAL;
+    }
+
+    private String defaultLabel(BaobabExtractedSchemaContract contract) {
+        return hasText(contract.resourceLabel()) ? contract.resourceLabel() : contract.documentType();
+    }
+
+    private String defaultTableName(BaobabExtractedSchemaContract contract) {
+        if (hasText(contract.tableName())) {
+            return contract.tableName();
+        }
+        return "tab" + contract.documentType().replaceAll("[^A-Za-z0-9]", "");
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private String normalized(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isAlwaysVirtualField(String fieldtype) {
+        String normalized = normalized(fieldtype);
+        return "attach".equals(normalized)
+                || "signature".equals(normalized)
+                || "html".equals(normalized);
+    }
+}

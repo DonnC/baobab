@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a reproducible problem with Baobab.
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities, follow SECURITY.md instead. Remove passwords, tokens and business data from every example and log."
+  - type: input
+    id: revision
+    attributes:
+      label: Version or commit
+      description: Include the framework revision and CLI/app versions where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, source or packaged installation, Java/Python/Node versions and database type.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the command or smallest example that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or screenshots

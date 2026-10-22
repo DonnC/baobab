@@ -1,0 +1,57 @@
+{
+  "name" : "Role",
+  "module" : "core",
+  "description" : "Role",
+  "version" : "1",
+  "is_child_doctype" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : false,
+    "table_name" : "tabRole",
+    "autoname" : "field:role_name",
+    "readonly_after_save" : true
+  },
+  "sections" : [ {
+    "id" : "generated_main",
+    "label" : "",
+    "description" : "",
+    "columns_count" : 1,
+    "columns" : [ {
+      "id" : "generated_left",
+      "fields" : [ {
+        "id" : "role-name",
+        "fieldname" : "role_name",
+        "fieldtype" : "Data",
+        "label" : "Role Name",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true,
+        "placeholder" : "eg HR Specialist"
+      }, {
+        "id" : "role-description",
+        "fieldname" : "description",
+        "fieldtype" : "Text",
+        "label" : "Description",
+        "virtual" : true,
+        "placeholder" : "Manages employee relations, onboarding processes, and talent acquisition strategies to maintain a healthy company culture"
+      } ]
+    } ]
+  } ],
+  "actions" : {
+    "save" : {
+      "label" : "Save Draft",
+      "visible" : true,
+      "type" : "secondary"
+    },
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
+    }
+  },
+  "readonly_after_save" : true
+}

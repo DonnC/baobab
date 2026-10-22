@@ -1,0 +1,89 @@
+<aside class="relative flex h-full flex-col border-r border-sidebar-border bg-sidebar transition-all duration-200 select-none"
+  [class.w-12]="collapsed()" [class.w-52]="!collapsed()">
+  <a [routerLink]="['/', deskRoute, devRoute]"
+    class="flex h-11 items-center border-b border-sidebar-border px-3 text-left transition-colors hover:bg-sidebar-accent"
+    [class.justify-center]="collapsed()" [class.gap-2.5]="!collapsed()">
+    <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-emerald-500/12">
+      <img src="logo.png" alt="Baobab" class="h-5 w-5 object-contain">
+    </span>
+    @if (!collapsed()) {
+    <span class="truncate text-sm font-semibold tracking-tight text-sidebar-foreground">Baobab Desk</span>
+    }
+  </a>
+
+  <button type="button" (click)="onToggle()"
+    class="absolute -right-2.5 top-14 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-sidebar-border bg-sidebar-border text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:opacity-100"
+    [title]="collapsed() ? 'Expand Sidebar' : 'Collapse Sidebar'">
+    <app-icon name="chevron-right" [size]="12" [class.rotate-180]="!collapsed()"></app-icon>
+  </button>
+
+  <nav class="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-1.5 py-2">
+    <a [routerLink]="['/', deskRoute, devRoute]" routerLinkActive="bg-slate-800/60 text-white"
+      class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+      [class.justify-center]="collapsed()">
+      <app-icon name="layout-grid" [size]="16"></app-icon>
+      @if (!collapsed()) {
+      <span class="flex-1 truncate text-left">Workspace Home</span>
+      }
+    </a>
+
+    @if (!collapsed()) {
+    <button type="button" (click)="toggleModulesExpanded()"
+      class="flex w-full items-center gap-2 px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40 transition-opacity hover:opacity-70">
+      <span class="flex-1 text-left">Main Modules</span>
+      <app-icon [name]="modulesExpanded() ? 'chevron-down' : 'chevron-right'" [size]="12"></app-icon>
+    </button>
+    } @else {
+    <div class="my-1.5 border-t border-sidebar-border opacity-40"></div>
+    }
+
+    @if (collapsed() || modulesExpanded()) {
+    <div class="space-y-0.5">
+      @for (section of catalog()?.appSections ?? []; track section.appId) {
+      <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]" routerLinkActive="bg-slate-800/60 text-white"
+        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+        [class.justify-center]="collapsed()" [attr.title]="section.appLabel">
+        <app-icon [name]="$any(section.icon)" [size]="16"></app-icon>
+        @if (!collapsed()) {
+        <span class="min-w-0 flex-1 truncate text-left">{{ section.appLabel }}</span>
+        }
+      </a>
+      }
+    </div>
+    }
+
+    @if (!collapsed()) {
+    <div class="px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40">
+      Core
+    </div>
+    } @else {
+    <div class="my-1.5 border-t border-sidebar-border opacity-40"></div>
+    }
+
+    <div class="space-y-0.5">
+      @for (link of visibleCoreLinks(); track link.label) {
+      <a [routerLink]="coreLinkRoute(link)"
+        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+        [class.justify-center]="collapsed()" [attr.title]="link.label">
+        <app-icon [name]="$any(link.icon)" [size]="16"></app-icon>
+        @if (!collapsed()) {
+        <span class="min-w-0 flex-1 truncate text-left">{{ link.label }}</span>
+        }
+      </a>
+      }
+    </div>
+  </nav>
+
+  <div class="flex flex-shrink-0 items-center border-t border-sidebar-border px-3 py-2.5"
+    [class.justify-center]="collapsed()" [class.gap-2]="!collapsed()">
+    <div class="flex flex-shrink-0 items-center gap-1.5">
+      <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+      @if (!collapsed()) {
+      <span class="text-[10px] text-sidebar-foreground opacity-50">Server: Online</span>
+      }
+    </div>
+    @if (!collapsed()) {
+    <span class="ml-auto text-[10px] text-sidebar-foreground opacity-30">v1.4.2</span>
+    }
+  </div>
+</aside>

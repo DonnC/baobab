@@ -1,0 +1,79 @@
+---
+title: Quickstart
+description: Run Baobab, sign in to Desk and install the Task example.
+---
+
+This tutorial starts a local development workspace using H2, then adds Task as a custom app.
+
+## Requirements
+
+| Tool | Version |
+| --- | --- |
+| Git | Current release |
+| Java | JDK 17 |
+| Python | 3.10+ with pip and venv |
+| Node.js | 22.12+ in the 22.x series, with npm |
+
+The first build downloads dependencies from Python, Maven and npm registries.
+
+## Start Baobab
+
+```bash
+git clone --branch feat/v1 https://github.com/DonnC/baobab.git
+cd baobab
+python baobab.py up
+```
+
+The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
+
+## Open Desk
+
+Open [http://127.0.0.1:4200/login](http://127.0.0.1:4200/login).
+
+| Field | Value |
+| --- | --- |
+| Workspace | `default` |
+| Email | `developer@baobab.local` |
+| Password | `developer-secret` |
+
+These credentials apply to fresh source-development workspaces. Packaged installations use passwords chosen during setup. Keep the development profile on loopback.
+
+Desk initially contains core documents such as User, Role and Apps. No custom app is installed automatically.
+
+## Install the Task example
+
+Stop the development stack, install Task, then rebuild:
+
+```bash
+python baobab.py down
+python baobab.py app install baobab-apps/baobab-task --no-build
+python baobab.py setup local
+python baobab.py up --no-setup
+```
+
+Task follows the same installation process as other source apps. For an app in a separate checkout, pass its source directory to `app install`.
+
+Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and use the same credentials. Desk and the portal share backend records but have separate sign-in sessions.
+
+## Follow a record through the app
+
+1. Open the Task module in Desk and create a Project.
+2. Create a Task linked to that Project.
+3. Open the portal's work queue and find the Task.
+4. Change the Task in Desk, refresh the portal and check the updated record.
+
+![Baobab Desk workspace](/assets/desk-workspace.png)
+
+The portal is a custom Angular frontend, not a separate backend. Both interfaces use Baobab document services and the same database. [Explore Task](/start/task-example) explains the app's structure.
+
+## Stop and restart
+
+```bash
+python baobab.py status
+python baobab.py down
+python baobab.py up --no-setup
+```
+
+Stopping preserves your data. After source changes, stop, run `python baobab.py setup local`, and start again.
+
+Next: [create an app](/build/documents), [follow a document save](/build/lifecycle), or [deploy compiled packages](/operate/install).

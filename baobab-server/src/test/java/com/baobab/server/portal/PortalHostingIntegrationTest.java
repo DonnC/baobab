@@ -1,0 +1,81 @@
+package com.baobab.server.portal;
+
+import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.config.WorkspaceAppResourceLoader;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.hamcrest.Matchers.containsString;
+
+@SpringBootTest(classes = {BaobabServerApplication.class, PortalHostingIntegrationTest.Fixture.class},
+        properties = "baobab.security.development-actor-auth-enabled=false")
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PortalHostingIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
+
+    @Test void resolvesPublishedPublicPageWithoutPublishingUserSecurityMetadata() throws Exception {
+        var page = new com.baobab.core.document.GenericDocument();
+        page.setResourceType("WebPage");
+        com.baobab.core.security.TenantContext.setCurrent(new com.baobab.core.security.TenantExecution(
+                "default", "admin@baobab.local", java.util.Set.of(), true));
+        try {
+            documents.hydrateDocument("WebPage", page, java.util.Map.of("title", "Public information",
+                    "module", "task", "route_path", "/public-information", "enabled", true,
+                    "is_public", true, "template", "<p>Public information</p>"));
+            documents.insert("WebPage", page);
+        } finally { com.baobab.core.security.TenantContext.clear(); }
+        mvc.perform(get("/api/web-pages/public/resolve").param("path", "/public-information"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.is_public").value(true))
+                .andExpect(jsonPath("$.metadata.public").value(true))
+                .andExpect(jsonPath("$.metadata.current_user").doesNotExist());
+    }
+
+    @Test void servesAnonymousShellAndDeepLinksWithoutOpeningDocumentApis() throws Exception {
+        for (String path : List.of("/customer", "/customer/", "/customer/requests/123")) {
+            mvc.perform(get(path)).andExpect(status().isOk())
+                    .andExpect(content().string(containsString("portal-fixture")));
+        }
+        mvc.perform(get("/customer/main.js")).andExpect(status().isOk())
+                .andExpect(content().string("console.log('portal-fixture')"));
+        mvc.perform(get("/customer/missing.js")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/document/User")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/customer/requests")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/web-pages/public/resolve").param("path", "/task/operations-overview"))
+                .andExpect(status().isForbidden());
+    }
+
+    @TestConfiguration
+    static class Fixture {
+        @Bean @Primary PortalRegistry fixturePortals(ObjectMapper mapper) throws Exception {
+            // Isolated generated assets; never register a portal in the developer's installed-app state.
+            Path module = Path.of("target/portal-hosting-test").toAbsolutePath();
+            Path resources = module.resolve("src/main/resources/baobab");
+            Files.createDirectories(resources.resolve("portals/customer"));
+            Files.writeString(resources.resolve("portals.json"),
+                    "{\"version\":1,\"portals\":[{\"id\":\"customer\",\"prefix\":\"/customer\"}]}");
+            Files.writeString(resources.resolve("portals/customer/index.html"),
+                    "<base href=\"/customer/\"><p>portal-fixture</p>");
+            Files.writeString(resources.resolve("portals/customer/main.js"), "console.log('portal-fixture')");
+            var loader = mock(WorkspaceAppResourceLoader.class);
+            when(loader.installedAppModules()).thenReturn(List.of(
+                    new WorkspaceAppResourceLoader.InstalledAppModule(null, module, List.of())));
+            return new PortalRegistry(loader, mapper);
+        }
+    }
+}

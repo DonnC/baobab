@@ -21,9 +21,9 @@ class NamingServiceTest {
             "task",
             "tabTask",
             true,
-            "TSK-.YYYY.-.#####",
+            "TSK-{YYYY}-{#####}",
             List.of(
-                    new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, true, true)
+                    new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)
             )
     );
 
@@ -72,8 +72,8 @@ class NamingServiceTest {
                 "loans",
                 "tabLoan",
                 true,
-                "LOAN-.YYYYMM.-.####",
-                List.of(new BFieldDefinition("loan-amount", "amount", "Amount", BFieldType.CURRENCY, FieldStorage.PHYSICAL, true, true, true))
+                "LOAN-{YYYY}{MM}-{####}",
+                List.of(new BFieldDefinition("loan-amount", "amount", "Amount", BFieldType.CURRENCY, FieldStorage.PHYSICAL, true, null, true, true))
         );
 
         String mayName = may.nextName(loanDefinition, "tenant-a");
@@ -81,5 +81,54 @@ class NamingServiceTest {
 
         assertThat(mayName).isEqualTo("LOAN-202605-0001");
         assertThat(juneName).isEqualTo("LOAN-202606-0001");
+    }
+
+    @Test
+    void shouldSupportBraceDelimitedDateAndSequenceTokens() {
+        NamingService namingService = new NamingService(
+                new InMemorySequenceValueStore(),
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+        BResourceDefinition definition = new BResourceDefinition(
+                "Statement",
+                "Statement",
+                "banking",
+                "tabStatement",
+                true,
+                "ST-{YY}{MM}{DD}-{##}",
+                List.of(new BFieldDefinition("statement-title", "title", "Title", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true))
+        );
+
+        String generated = namingService.nextName(definition, "tenant-a");
+
+        assertThat(generated).isEqualTo("ST-260527-01");
+    }
+
+    @Test
+    void shouldSupportFieldTokensInsideNamingSeries() {
+        NamingService namingService = new NamingService(
+                new InMemorySequenceValueStore(),
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+        BResourceDefinition definition = new BResourceDefinition(
+                "Project",
+                "Project",
+                "task",
+                "tabProject",
+                true,
+                "DOC.{customer}.{title}-{###}",
+                List.of(
+                        new BFieldDefinition("project-customer", "customer", "Customer", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                        new BFieldDefinition("project-title", "title", "Title", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)
+                )
+        );
+
+        String generated = namingService.nextName(definition, "tenant-a", fieldname -> switch (fieldname) {
+            case "customer" -> "ACME";
+            case "title" -> "Alpha";
+            default -> null;
+        });
+
+        assertThat(generated).isEqualTo("DOC.ACME.Alpha-001");
     }
 }

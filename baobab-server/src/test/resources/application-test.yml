@@ -1,6 +1,24 @@
+spring:
+  liquibase:
+    enabled: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
 baobab:
+  bootstrap:
+    workspace: "baobab-server/target/test-runtime-schema/${random.uuid}"
+  files:
+    root-path: "baobab-server/target/test-files/${random.uuid}"
+  security:
+    development-actor-auth-enabled: true
+    seed-demo-users: true
+  runtime:
+    mode: builder
+    allow-core-document-authoring: true
   datasource:
-    url: "jdbc:h2:mem:baobab_server_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+    url: "jdbc:h2:mem:baobab_server_test_${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
     username: "sa"
     password: ""
     driver-class-name: "org.h2.Driver"

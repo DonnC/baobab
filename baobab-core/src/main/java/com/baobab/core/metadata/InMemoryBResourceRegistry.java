@@ -15,6 +15,11 @@ public class InMemoryBResourceRegistry implements BResourceRegistry {
     }
 
     @Override
+    public void unregister(String resourceName) {
+        definitions.remove(resourceName);
+    }
+
+    @Override
     public Optional<BResourceDefinition> find(String resourceName) {
         return Optional.ofNullable(definitions.get(resourceName));
     }
@@ -24,4 +29,3 @@ public class InMemoryBResourceRegistry implements BResourceRegistry {
         return definitions.values();
     }
 }
-

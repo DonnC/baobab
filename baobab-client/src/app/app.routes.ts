@@ -1,0 +1,49 @@
+import { Routes } from '@angular/router';
+import { ShellComponent } from './features/shell/shell.component';
+import { sessionGuard } from './core/auth/session-guard';
+import {
+  APP_ROUTE,
+  CORE_DOCUMENTS_ROUTE,
+  DESK_ROUTE,
+  DEV_ROUTE,
+  LOGIN_ROUTE,
+  MODULE_ROUTE,
+  SIGNUP_ROUTE
+} from './utils/constants/routes.const';
+
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: LOGIN_ROUTE },
+  {
+    path: LOGIN_ROUTE,
+    loadComponent: () => import('./features/auth/login.component').then(m => m.LoginComponent)
+  },
+  {
+    path: SIGNUP_ROUTE,
+    loadComponent: () => import('./features/auth/signup.component').then(m => m.SignupComponent)
+  },
+  {
+    path: DESK_ROUTE,
+    component: ShellComponent,
+    canActivate: [sessionGuard],
+    canActivateChild: [sessionGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
+      { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },
+      { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
+      { path: 'new-document', loadComponent: () => import('./features/new-document/new-document.component').then(m => m.NewDocumentComponent) },
+      { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
+      { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
+      { path: `${APP_ROUTE}/RolePermission/list`, data: { doctype: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:doctype`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:doctype/:name`, loadComponent: () => import('./features/document-view/document-view.component').then(m => m.DocumentViewComponent) }
+    ]
+  },
+  {
+    matcher: url =>
+      url.length > 0 && ![DESK_ROUTE, LOGIN_ROUTE, SIGNUP_ROUTE].includes(url[0]?.path ?? '')
+        ? { consumed: url }
+        : null,
+    loadComponent: () => import('./features/web-page/web-page-runtime.component').then(m => m.WebPageRuntimeComponent)
+  },
+  { path: '**', redirectTo: LOGIN_ROUTE }
+];

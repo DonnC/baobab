@@ -1,0 +1,110 @@
+{
+  "name": "SubTaskItem",
+  "module": "task",
+  "description": "Sub Task Item",
+  "version": "1",
+  "is_child_doctype": true,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabSubTaskItem",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "Generated from Baobab metadata.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "sub-task-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "sub-task-due-date",
+              "fieldname": "due_date",
+              "fieldtype": "Date",
+              "label": "Due Date",
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "sub-task-notes",
+              "fieldname": "notes",
+              "fieldtype": "Text",
+              "label": "Notes",
+              "virtual": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "sub-task-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "default": "Todo",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Todo\nOption2"
+            },
+            {
+              "id": "sub-task-assigned-to",
+              "fieldname": "assigned_to",
+              "fieldtype": "Link",
+              "label": "Assigned To",
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "method": "GET",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20,
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items"
+              },
+              "baobab": {
+                "virtual": false,
+                "index": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

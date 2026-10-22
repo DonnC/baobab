@@ -1,0 +1,80 @@
+{
+  "resource_name": "InstalledAppEvent",
+  "resource_label": "Installed App Event",
+  "module": "core",
+  "table_name": "tabInstalledAppEvent",
+  "tenant_scoped": false,
+  "autoname": "field:event_key",
+  "fields": [
+    {
+      "field_id": "installed-app-event-key",
+      "fieldname": "event_key",
+      "label": "Event Key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-event-app-id",
+      "fieldname": "app_id",
+      "label": "App ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-event-artifact-id",
+      "fieldname": "artifact_id",
+      "label": "Artifact ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-event-type",
+      "fieldname": "event_type",
+      "label": "Event Type",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-event-source",
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-event-previous-state",
+      "fieldname": "previous_state",
+      "label": "Previous State",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "installed-app-event-current-state",
+      "fieldname": "current_state",
+      "label": "Current State",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

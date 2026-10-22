@@ -1,0 +1,23 @@
+{
+  "resource_name" : "UserRoleAssignment",
+  "resource_label" : "User Role Assignment",
+  "module" : "core",
+  "table_name" : "tabUserRoleAssignment",
+  "tenant_scoped" : true,
+  "autoname" : "UUID",
+  "track_changes" : false,
+  "virtual_document" : false,
+  "fields" : [ {
+    "field_id" : "user-role-assignment-role",
+    "fieldname" : "role",
+    "label" : "Role",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Role"
+  } ],
+  "authoring_editable" : false,
+  "core_document" : true
+}

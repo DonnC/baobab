@@ -1,0 +1,74 @@
+---
+title: Document creation and migration
+description: Trace authoring saves, Java generation, Liquibase execution and startup schema synchronization.
+---
+
+Authoring creates a document blueprint. Startup loads installed resources and synchronizes their schemas. This page follows both paths.
+
+## Authoring save
+
+The Desk sends Vant authoring JSON and an extracted document contract through the authoring API. `BaobabAuthoringContractFactory` normalizes that contract and separates inline client scripts from the form schema. `BaobabExtractedSchemaMapper` maps it to `BResourceDefinition`.
+
+`BaobabDocTypeAuthoringService.save` then checks authoring permissions/runtime restrictions, attempts to persist the blueprint, registers metadata, synchronizes the live schema, scaffolds source when a configured app manifest is available, and stores the authoring record.
+
+```mermaid
+flowchart TD
+    V[Vant authoring request] --> C[Normalize and extract document contract]
+    C --> G[Check authoring runtime guard]
+    G --> W[Write metadata and authoring blueprint]
+    W --> R[Register BResourceDefinition]
+    R --> S[Prepare schema then relation schema]
+    S --> J[Generate source for a resolvable app]
+    J --> L[Generate and execute app changelog]
+    L --> A[Store authoring record]
+```
+
+This path requires a resolvable app manifest. Without it, non-core documents can skip blueprint persistence or source scaffolding and emit a warning. Confirm the generated files before rebuilding or packaging.
+
+Filesystem writes, metadata registration and database DDL are not one atomic database transaction. A partial failure needs inspection of files, migration history and runtime state; do not assume retry is a complete rollback.
+
+## What generation produces
+
+`BaobabGeneratorService` uses FreeMarker templates and metadata to produce:
+
+- `_Document.java`, regenerated to match the fields.
+- `Document.java`, created only when missing so developer extensions survive.
+- `DocumentService.java`, also created only when missing.
+- A timestamped Liquibase update file, executed through `BaobabMigrationService`.
+
+Review generated diffs and test before release. Generated source is not compiled and hot-loaded into the running JVM by this save path; rebuild/restart to activate new Java code. Generic runtime access can use registered metadata without a new compiled typed class.
+
+## Automatic schema synchronization
+
+The generator compares metadata with existing columns and foreign keys, then renders Liquibase changes. Fields declared as physical columns and fields stored in `additional_data` take different paths. Link and child relations contribute additional schema work. Virtual documents skip normal runtime table synchronization.
+
+Runtime bootstrap uses separate prepare and relation phases. Tables/columns are prepared before relation constraints so a referenced table can exist before its foreign key is applied.
+
+## Startup order
+
+The relevant ordered application runners are:
+
+| Order | Runner | Work |
+| ---: | --- | --- |
+| 120 | `BaobabAuthoringBootstrapper` | Rebuild authoring state from loaded resources |
+| 180 | `BaobabAppChangelogBootstrapper` | Execute installed-app changelogs |
+| 200 | `BaobabSchemaBootstrapper` | Prepare all loaded schemas, then relation schemas |
+| 210 | `BackgroundJobSchemaBootstrapper` | Prepare job storage |
+| 220 | `InstalledAppStatePersistenceBootstrapper` | Persist installed-app state |
+| 225 | `BaobabSecurityBootstrapper` | Ensure baseline security state |
+| 260 | `WebPageBootstrapper` | Seed missing app-shipped pages |
+
+Installed app modules are traversed in `install_order`; changelog files within an app are sorted. An optional app-owned PostgreSQL compatibility prelude is executed before its historical update files. Preserve already-executed changelog identities and checksums.
+
+## Production migrations
+
+Authoring and builder capabilities are runtime-guarded. Package reviewed schema changes with the app and deploy them through the [guarded upgrade procedure](/operate/updates).
+
+Renames, removals, type changes and transformations need deliberate review; a field disappearing from a form is not evidence that stored data should be dropped.
+
+## Code entry points
+
+- [Authoring orchestration](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/authoring/BaobabDocTypeAuthoringService.java)
+- [Java and changelog generation](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/generator/BaobabGeneratorService.java)
+- [Startup schema passes](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/config/BaobabSchemaBootstrapper.java)
+- [Installed app changelogs](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/config/BaobabAppChangelogBootstrapper.java)

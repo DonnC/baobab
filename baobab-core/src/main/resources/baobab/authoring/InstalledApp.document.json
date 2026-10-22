@@ -1,0 +1,150 @@
+{
+  "name": "InstalledApp",
+  "module": "core",
+  "description": "Installed App",
+  "version": "1",
+  "is_child_doctype": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "tenant_scoped": false,
+    "track_changes": false,
+    "table_name": "tabInstalledApp",
+    "autoname": "field:app_id"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "Generated from Baobab metadata.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "installed-app-id",
+              "fieldname": "app_id",
+              "fieldtype": "Data",
+              "label": "App ID",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-app-name",
+              "fieldname": "app_name",
+              "fieldtype": "Data",
+              "label": "App Name",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-package-name",
+              "fieldname": "package_name",
+              "fieldtype": "Data",
+              "label": "Package Name",
+              "mandatory": true
+            },
+            {
+              "id": "installed-app-manifest-version",
+              "fieldname": "manifest_version",
+              "fieldtype": "Data",
+              "label": "Manifest Version",
+              "mandatory": true
+            },
+            {
+              "id": "installed-app-installed",
+              "fieldname": "installed",
+              "fieldtype": "Check",
+              "label": "Installed",
+              "mandatory": true,
+              "default": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-author",
+              "fieldname": "author",
+              "fieldtype": "Data",
+              "label": "Author",
+              "virtual": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "installed-app-artifact-id",
+              "fieldname": "artifact_id",
+              "fieldtype": "Data",
+              "label": "Artifact ID",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-app-label",
+              "fieldname": "app_label",
+              "fieldtype": "Data",
+              "label": "App Label",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-version",
+              "fieldname": "app_version",
+              "fieldtype": "Data",
+              "label": "App Version",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "mandatory": true,
+              "default": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-install-order",
+              "fieldname": "install_order",
+              "fieldtype": "Int",
+              "label": "Install Order",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "installed-app-description",
+              "fieldname": "description",
+              "fieldtype": "Text",
+              "label": "Description",
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

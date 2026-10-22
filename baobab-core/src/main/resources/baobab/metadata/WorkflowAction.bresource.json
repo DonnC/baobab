@@ -1,0 +1,70 @@
+{
+  "resource_name": "WorkflowAction",
+  "resource_label": "Workflow Action",
+  "module": "core",
+  "table_name": "tabWorkflowAction",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "fields": [
+    {
+      "field_id": "workflow-reference-doctype",
+      "fieldname": "reference_doctype",
+      "label": "Reference DocType",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-reference-id",
+      "fieldname": "reference_id",
+      "label": "Reference ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-current-state",
+      "fieldname": "current_state",
+      "label": "Current State",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-next-state",
+      "fieldname": "next_state",
+      "label": "Next State",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-action",
+      "fieldname": "action",
+      "label": "Action",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-completed-by",
+      "fieldname": "completed_by",
+      "label": "Completed By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    }
+  ]
+}

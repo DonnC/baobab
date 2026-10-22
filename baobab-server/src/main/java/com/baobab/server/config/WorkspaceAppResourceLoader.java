@@ -1,0 +1,242 @@
+package com.baobab.server.config;
+
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+@Component
+public class WorkspaceAppResourceLoader {
+
+    private static final String APP_MANIFEST_FILE = "baobab-app.json";
+    private static final String METADATA_DIRECTORY = "src/main/resources/baobab/metadata";
+    private static final String DEPLOYED_METADATA_DIRECTORY = "baobab/metadata";
+    private static final String AUTHORING_DIRECTORY = "src/main/resources/baobab/authoring";
+    private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
+    private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
+    private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
+    private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
+    private static final String DEPLOYED_CHANGELOG_DIRECTORY = "db/changelog/updates";
+
+    private final BaobabWorkspaceLocator workspaceLocator;
+    private final ObjectMapper objectMapper;
+
+    public WorkspaceAppResourceLoader(BaobabWorkspaceLocator workspaceLocator, ObjectMapper objectMapper) {
+        this.workspaceLocator = workspaceLocator;
+        this.objectMapper = objectMapper;
+    }
+
+    public List<BaobabAppManifest> loadInstalledAppManifests() {
+        return installedAppModules().stream()
+                .map(InstalledAppModule::manifest)
+                .toList();
+    }
+
+    public List<ConfiguredAppModule> configuredAppModules() {
+        Map<String, Path> moduleByArtifactId = new HashMap<>();
+        for (Path moduleDir : appModuleDirectories()) {
+            Path manifestPath = manifestPath(moduleDir);
+            if (Files.isRegularFile(manifestPath)) {
+                BaobabAppManifest manifest = readAppManifest(manifestPath);
+                moduleByArtifactId.put(manifest.artifactId(), moduleDir);
+            }
+        }
+
+        InstalledAppsState state = readInstalledAppsState();
+        return state.apps().stream()
+                .sorted(Comparator.comparingInt(InstalledAppsState.InstalledAppEntry::installOrder))
+                .map(entry -> toConfiguredAppModule(entry, moduleByArtifactId))
+                .toList();
+    }
+
+    public List<BResourceDefinition> loadInstalledAppMetadata() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(metadataDirectory(module.moduleDir()), ".bresource.json").stream())
+                .map(this::readDefinition)
+                .sorted(Comparator.comparing(BResourceDefinition::resourceName))
+                .toList();
+    }
+
+    public List<JsonNode> loadInstalledAppAuthoringSchemas() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(authoringDirectory(module.moduleDir()), ".document.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(schema -> schema.path("name").asText("")))
+                .toList();
+    }
+
+    public List<JsonNode> loadInstalledAppWebPageSeeds() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(webPageDirectory(module.moduleDir()), ".webpage.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(schema -> schema.path("route_path").asText("")))
+                .toList();
+    }
+
+    public List<InstalledAppModule> installedAppModules() {
+        return configuredAppModules().stream()
+                .filter(configured -> configured.entry().installed())
+                .filter(configured -> configured.entry().enabled())
+                .map(configured -> new InstalledAppModule(
+                        configured.manifest(),
+                        configured.moduleDir(),
+                        configured.changelogFiles()))
+                .toList();
+    }
+
+    public java.util.Optional<ConfiguredAppModule> findConfiguredAppModule(String moduleKey) {
+        if (moduleKey == null || moduleKey.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        return configuredAppModules().stream()
+                .filter(configured -> matchesModuleKey(configured.manifest(), moduleKey))
+                .findFirst();
+    }
+
+    private List<Path> appModuleDirectories() {
+        try (Stream<Path> stream = Files.list(workspaceLocator.appsRoot())) {
+            return stream
+                    .filter(Files::isDirectory)
+                    .sorted()
+                    .toList();
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to list installed app directories", exception);
+        }
+    }
+
+    private InstalledAppsState readInstalledAppsState() {
+        Path statePath = workspaceLocator.installedAppsStatePath();
+        if (!Files.isRegularFile(statePath)) {
+            throw new BaobabConfigurationException("Installed apps state file is missing: " + statePath);
+        }
+        try {
+            return objectMapper.readValue(statePath.toFile(), InstalledAppsState.class);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read installed apps state from " + statePath, exception);
+        }
+    }
+
+    private Path manifestPath(Path moduleDir) {
+        Path sourceManifest = moduleDir.resolve("src/main/resources").resolve(APP_MANIFEST_FILE);
+        if (Files.isRegularFile(sourceManifest)) {
+            return sourceManifest;
+        }
+        return moduleDir.resolve(APP_MANIFEST_FILE);
+    }
+
+    private List<Path> resourceFiles(Path directory, String suffix) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(suffix))
+                    .sorted()
+                    .toList();
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read installed app resources from " + directory, exception);
+        }
+    }
+
+    private BaobabAppManifest readAppManifest(Path manifestPath) {
+        try {
+            return objectMapper.readValue(manifestPath.toFile(), BaobabAppManifest.class);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to load app manifest from " + manifestPath, exception);
+        }
+    }
+
+    private BResourceDefinition readDefinition(Path resourcePath) {
+        try {
+            return objectMapper.readValue(resourcePath.toFile(), BResourceDefinition.class);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to load metadata from " + resourcePath, exception);
+        }
+    }
+
+    private JsonNode readJson(Path resourcePath) {
+        try {
+            return objectMapper.readTree(resourcePath.toFile());
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to load authoring schema from " + resourcePath, exception);
+        }
+    }
+
+    private ConfiguredAppModule toConfiguredAppModule(
+            InstalledAppsState.InstalledAppEntry entry,
+            Map<String, Path> moduleByArtifactId) {
+        Path moduleDir = moduleByArtifactId.get(entry.artifactId());
+        if (moduleDir == null) {
+            throw new BaobabConfigurationException(
+                    "Installed app " + entry.appId() + " points to missing artifact " + entry.artifactId());
+        }
+        BaobabAppManifest manifest = readAppManifest(manifestPath(moduleDir));
+        return new ConfiguredAppModule(
+                entry,
+                manifest,
+                moduleDir,
+                resourceFiles(changelogDirectory(moduleDir), ".xml"));
+    }
+
+    private Path metadataDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(METADATA_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_METADATA_DIRECTORY));
+    }
+
+    private Path authoringDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(AUTHORING_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_AUTHORING_DIRECTORY));
+    }
+
+    private Path changelogDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(CHANGELOG_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_CHANGELOG_DIRECTORY));
+    }
+
+    private Path webPageDirectory(Path moduleDir) {
+        return firstExistingDirectory(
+                moduleDir.resolve(WEB_PAGE_DIRECTORY),
+                moduleDir.resolve(DEPLOYED_WEB_PAGE_DIRECTORY));
+    }
+
+    private Path firstExistingDirectory(Path primary, Path fallback) {
+        if (Files.isDirectory(primary)) {
+            return primary;
+        }
+        return fallback;
+    }
+
+    public record ConfiguredAppModule(
+            InstalledAppsState.InstalledAppEntry entry,
+            BaobabAppManifest manifest,
+            Path moduleDir,
+            List<Path> changelogFiles) {
+    }
+
+    public record InstalledAppModule(
+            BaobabAppManifest manifest,
+            Path moduleDir,
+            List<Path> changelogFiles) {
+    }
+
+    private boolean matchesModuleKey(BaobabAppManifest manifest, String moduleKey) {
+        return moduleKey.equals(manifest.appId())
+                || moduleKey.equals(manifest.appName())
+                || moduleKey.equals(manifest.artifactId());
+    }
+}

@@ -1,5 +1,6 @@
 package com.baobab.core.metadata;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
@@ -15,34 +16,78 @@ public record BResourceDefinition(
         @JsonProperty("table_name") String tableName,
         @JsonProperty("tenant_scoped") boolean tenantScoped,
         @JsonProperty("autoname") String autoname,
-        @JsonProperty("fields") List<BFieldDefinition> fields
-) {
+        @JsonProperty("track_changes") boolean trackChanges,
+        @JsonProperty("user_cannot_create") boolean userCannotCreate,
+        @JsonProperty("virtual_document") boolean virtualDocument,
+        @JsonProperty("persistence_adapter") String persistenceAdapter,
+        @JsonProperty("fields") List<BFieldDefinition> fields) {
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
         resourceLabel = requireText(resourceLabel, "resource_label");
         module = requireText(module, "module");
         tableName = requireText(tableName, "table_name");
-        Objects.requireNonNull(autoname, "autoname must not be null");
+        autoname = autoname == null ? null : autoname.trim();
+        persistenceAdapter = persistenceAdapter == null || persistenceAdapter.isBlank() ? null : persistenceAdapter.trim();
         fields = List.copyOf(Objects.requireNonNull(fields, "fields must not be null"));
 
         Map<String, Long> duplicates = fields.stream()
                 .collect(Collectors.groupingBy(BFieldDefinition::fieldname, Collectors.counting()));
         duplicates.forEach((name, count) -> {
             if (count > 1) {
-                throw new IllegalArgumentException("Duplicate fieldname detected: " + name);
+                throw new BaobabConfigurationException("Duplicate fieldname detected: " + name);
             }
         });
     }
 
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, false, false, false, null, fields);
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, false, false, null, fields);
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            boolean userCannotCreate,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate, false, null, fields);
+    }
+
     public List<BFieldDefinition> physicalFields() {
         return fields.stream()
-                .filter(field -> field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM)
+                .filter(field -> field.storage() == FieldStorage.PHYSICAL
+                        || field.storage() == FieldStorage.SYSTEM
+                        || field.fieldtype() == BFieldType.LINK)
                 .toList();
     }
 
     public List<BFieldDefinition> jsonbFields() {
         return fields.stream()
-                .filter(field -> field.storage() == FieldStorage.JSONB)
+                .filter(field -> field.storage() == FieldStorage.JSONB
+                        && field.fieldtype() != BFieldType.LINK
+                        && field.fieldtype() != BFieldType.TABLE)
                 .toList();
     }
 
@@ -50,18 +95,27 @@ public record BResourceDefinition(
         return fields.stream()
                 .filter(field -> field.fieldname().equals(fieldname))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unknown field: " + fieldname));
+                .orElseThrow(() -> new BaobabConfigurationException("Unknown field: " + fieldname));
     }
 
     public Map<String, BFieldDefinition> fieldMap() {
         return fields.stream().collect(Collectors.toMap(BFieldDefinition::fieldname, Function.identity()));
     }
 
+    @JsonProperty("core_document")
+    public boolean coreDocument() {
+        return "core".equalsIgnoreCase(module);
+    }
+
+    @JsonProperty("authoring_editable")
+    public boolean authoringEditable() {
+        return !coreDocument();
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
+            throw new BaobabConfigurationException(fieldName + " must not be blank");
         }
         return value;
     }
 }
-

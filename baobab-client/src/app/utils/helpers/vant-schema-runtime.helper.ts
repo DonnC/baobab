@@ -1,0 +1,194 @@
+import { DocumentDefinition, DocumentField, FieldType, TableColumnDef } from 'vant-flow';
+
+import { BaobabFieldDefinition, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+
+const DEFAULT_LINK_MAPPING = {
+  id: 'id',
+  title: 'title',
+  description: 'description'
+};
+
+const INTERNAL_CHILD_FIELDS = new Set(['parent', 'parenttype', 'parentfield', 'idx']);
+
+const toFieldType = (field: BaobabFieldDefinition): FieldType => {
+  switch (field.fieldtype.toLowerCase()) {
+    case 'select':
+      return 'Select';
+    case 'int':
+      return 'Int';
+    case 'float':
+    case 'currency':
+      return 'Float';
+    case 'date':
+      return 'Date';
+    case 'datetime':
+      return 'Datetime';
+    case 'link':
+      return 'Link';
+    case 'table':
+      return 'Table';
+    case 'check':
+    case 'boolean':
+      return 'Check';
+    case 'text':
+      return 'Text';
+    case 'signature':
+      return 'Signature';
+    case 'attach':
+    case 'file':
+      return 'Attach';
+    default:
+      return 'Data';
+  }
+};
+
+const toTableField = (field: BaobabFieldDefinition): TableColumnDef => ({
+  id: field.field_id,
+  fieldname: field.fieldname,
+  fieldtype: toFieldType(field),
+  label: field.label,
+  mandatory: field.required,
+  default: field.default_value,
+  indexed: field.indexed,
+  in_list_view: field.in_list_view,
+  options: field.options ?? undefined
+}) as TableColumnDef;
+
+const buildLinkConfig = (targetDocument: string, existing?: DocumentField['link_config']) => ({
+  method: 'GET' as const,
+  cache: true,
+  min_query_length: 0,
+  page_size: 20,
+  search_param: 'q',
+  limit_param: 'limit',
+  ...existing,
+  data_source: `baobab://document/${targetDocument}`,
+  mapping: {
+    ...DEFAULT_LINK_MAPPING,
+    ...(existing?.mapping ?? {})
+  }
+});
+
+const normalizeLookupConfig = (existing?: DocumentField['link_config']) => {
+  if (!existing?.data_source) {
+    return existing;
+  }
+
+  return {
+    method: 'GET' as const,
+    cache: true,
+    min_query_length: 0,
+    page_size: 20,
+    search_param: 'q',
+    limit_param: 'limit',
+    ...existing,
+    mapping: {
+      ...DEFAULT_LINK_MAPPING,
+      ...(existing.mapping ?? {})
+    }
+  };
+};
+
+const cloneField = (
+  field: DocumentField,
+  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>
+): DocumentField => {
+  const cloned = structuredClone(field);
+  const targetDocument = typeof cloned.options === 'string' ? cloned.options.trim() : '';
+
+  if (cloned.fieldtype === 'Link' && targetDocument) {
+    cloned.link_config = buildLinkConfig(targetDocument, cloned.link_config);
+  }
+
+  if (cloned.fieldtype === 'Url') {
+    cloned.link_config = normalizeLookupConfig(cloned.link_config);
+  }
+
+  if (cloned.fieldtype === 'ChildTable' && targetDocument && (!cloned.table_fields || cloned.table_fields.length === 0)) {
+    const childSchema = childSchemas.get(targetDocument);
+    if (childSchema) {
+      cloned.table_fields = childSchema.fields
+        .filter(childField => !INTERNAL_CHILD_FIELDS.has(childField.fieldname))
+        .map(toTableField)
+        .map(childField => {
+          if (childField.fieldtype === 'Link' && typeof childField.options === 'string' && childField.options.trim()) {
+            return {
+              ...childField,
+              link_config: buildLinkConfig(childField.options.trim(), (childField as DocumentField).link_config)
+            } as TableColumnDef;
+          }
+
+          return childField;
+        });
+    }
+  }
+
+  return cloned;
+};
+
+const cloneColumns = (
+  columns: { id: string; fields: DocumentField[] }[],
+  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>
+) =>
+  columns.map(column => ({
+    ...column,
+    fields: column.fields.map(field => cloneField(field, childSchemas))
+  }));
+
+const collectDocumentFields = (document: DocumentDefinition): DocumentField[] => {
+  const sectionFields = (document.sections ?? []).flatMap(section =>
+    (section.columns ?? []).flatMap(column => column.fields ?? [])
+  );
+  const stepFields = (document.steps ?? []).flatMap(step =>
+    (step.sections ?? []).flatMap(section =>
+      (section.columns ?? []).flatMap(column => column.fields ?? [])
+    )
+  );
+  return [...sectionFields, ...stepFields];
+};
+
+export const collectChildRuntimeTargets = (document: DocumentDefinition): string[] =>
+  Array.from(
+    new Set(
+      collectDocumentFields(document)
+        .filter(field => String(field.fieldtype) === 'ChildTable' && typeof field.options === 'string' && field.options.trim())
+        .map(field => field.options!.trim())
+    )
+  );
+
+export const applyBaobabRuntimeHints = (
+  schema: DocumentDefinition,
+  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null> = new Map()
+): DocumentDefinition => ({
+  ...structuredClone(schema),
+  sections: schema.sections.map(section => ({
+    ...section,
+    columns: cloneColumns(section.columns, childSchemas)
+  })),
+  steps: schema.steps?.map(step => ({
+    ...step,
+    sections: step.sections.map(section => ({
+      ...section,
+      columns: cloneColumns(section.columns, childSchemas)
+    }))
+  }))
+});
+
+export const updateSchemaDocumentMetadata = (
+  schema: DocumentDefinition,
+  patch: Partial<Record<'autoname' | 'track_changes' | 'is_child_doctype' | 'readonly_after_save' | 'user_cannot_create', unknown>>
+): DocumentDefinition => {
+  const cloned = structuredClone(schema) as DocumentDefinition & Record<string, unknown> & {
+    metadata?: Record<string, unknown>;
+  };
+
+  cloned.metadata = {
+    ...(cloned.metadata ?? {}),
+    ...patch
+  };
+
+  return {
+    ...cloned,
+    ...patch
+  } as DocumentDefinition;
+};

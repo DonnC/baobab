@@ -1,0 +1,171 @@
+import { formatDate } from '@angular/common';
+
+import { BaobabDisplayAwareDocument, BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
+
+export interface ListViewColumn {
+  key: string;
+  label: string;
+  fieldtype?: string;
+}
+
+export type ListCellValue = string | number;
+
+export interface ListCellDisplay {
+  text: string;
+  icon: 'paperclip' | 'file-image' | 'layers' | null;
+  tone: 'default' | 'muted' | 'success';
+}
+
+const NON_EXPORTABLE_FIELD_TYPES = new Set(['attach', 'attachment', 'signature', 'table', 'childtable', 'jsontable']);
+
+const DEFAULT_COLUMNS: ListViewColumn[] = [
+  { key: 'name', label: 'Name' }
+];
+
+export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColumn[] => {
+  const dynamicColumns = schema.fields
+    .filter(field => field.in_list_view)
+    .map(field => ({
+      key: field.fieldname,
+      label: field.label,
+      fieldtype: field.fieldtype
+    }));
+
+  const seen = new Set<string>();
+  return [...DEFAULT_COLUMNS, ...dynamicColumns].filter(column => {
+    if (seen.has(column.key)) {
+      return false;
+    }
+
+    seen.add(column.key);
+    return true;
+  });
+};
+
+export const readCellValue = (row: BaobabDocument, key: string): string => {
+  return buildCellDisplay(row, key).text;
+};
+
+export const buildCellDisplay = (
+  row: BaobabDocument,
+  key: string,
+  fieldtype?: string | null
+): ListCellDisplay => {
+  const displayOverrides = (row as BaobabDisplayAwareDocument).__display ?? {};
+  const displayValue = displayOverrides[key];
+  if (typeof displayValue === 'string' && displayValue.trim().length > 0) {
+    return {
+      text: displayValue,
+      icon: null,
+      tone: 'default'
+    };
+  }
+
+  const value = row[key];
+  if (value === null || value === undefined || value === '') {
+    return {
+      text: '--',
+      icon: null,
+      tone: 'muted'
+    };
+  }
+
+  const normalizedFieldType = fieldtype?.trim().toLowerCase() ?? null;
+  if (normalizedFieldType === 'attach' || normalizedFieldType === 'attachment') {
+    return {
+      text: hasMeaningfulValue(value) ? 'Attached' : '--',
+      icon: hasMeaningfulValue(value) ? 'paperclip' : null,
+      tone: hasMeaningfulValue(value) ? 'success' : 'muted'
+    };
+  }
+
+  if (normalizedFieldType === 'signature') {
+    return {
+      text: hasMeaningfulValue(value) ? 'Signed' : '--',
+      icon: hasMeaningfulValue(value) ? 'file-image' : null,
+      tone: hasMeaningfulValue(value) ? 'success' : 'muted'
+    };
+  }
+
+  if (normalizedFieldType === 'table' || normalizedFieldType === 'childtable' || normalizedFieldType === 'jsontable') {
+    return {
+      text: describeCollectionValue(value),
+      icon: 'layers',
+      tone: hasMeaningfulValue(value) ? 'default' : 'muted'
+    };
+  }
+
+  if (isDateLikeField(key) && isDateLikeValue(value)) {
+    return {
+      text: formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB'),
+      icon: null,
+      tone: 'default'
+    };
+  }
+
+  return {
+    text: String(value),
+    icon: null,
+    tone: 'default'
+  };
+};
+
+export const compareCellValue = (row: BaobabDocument, key: string): ListCellValue => {
+  const value = row[key];
+  if (value === null || value === undefined || value === '') {
+    return '';
+  }
+
+  if (typeof value === 'number') {
+    return value;
+  }
+
+  if (isDateLikeField(key) && isDateLikeValue(value)) {
+    return new Date(value).getTime();
+  }
+
+  return String(value).toLowerCase();
+};
+
+export const isExportableListField = (fieldtype?: string | null): boolean =>
+  !fieldtype || !NON_EXPORTABLE_FIELD_TYPES.has(fieldtype.trim().toLowerCase());
+
+const isDateLikeField = (key: string): boolean => /(?:_at|date|time)$/i.test(key);
+
+const isDateLikeValue = (value: unknown): value is string | number | Date => {
+  if (value instanceof Date || typeof value === 'number') {
+    return true;
+  }
+
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+};
+
+const hasMeaningfulValue = (value: unknown): boolean => {
+  if (value === null || value === undefined || value === '') {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>).length > 0;
+  }
+  return true;
+};
+
+const describeCollectionValue = (value: unknown): string => {
+  if (!hasMeaningfulValue(value)) {
+    return '--';
+  }
+
+  if (Array.isArray(value)) {
+    return `${value.length} row${value.length === 1 ? '' : 's'}`;
+  }
+
+  if (typeof value === 'object') {
+    return 'Set';
+  }
+
+  return 'Set';
+};

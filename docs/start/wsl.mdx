@@ -1,0 +1,77 @@
+---
+title: Local deployment with WSL
+description: Run the compiled Linux package in Ubuntu with persistent H2 storage.
+---
+
+Use WSL to try a packaged deployment on Windows. This path uses H2 and needs no PostgreSQL, Nginx, Node.js or Maven.
+
+## Prepare Ubuntu
+
+From PowerShell:
+
+```powershell
+wsl -d Ubuntu
+```
+
+Inside Ubuntu:
+
+```bash
+sudo apt-get update
+sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils curl iproute2
+```
+
+Keep the runtime in Ubuntu's filesystem rather than under `/mnt/c`.
+
+## Install
+
+Place the compiled release ZIP, SHA-256 sidecar and companion installer together in `~/baobab-downloads`. Run inside Ubuntu:
+
+```bash
+cd "$HOME/baobab-downloads"
+bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip \
+  --user --prefix "$HOME/baobab-wsl"
+export PATH="$HOME/baobab-wsl-cli/bin:$PATH"
+```
+
+Choose H2 and set passwords for `admin@baobab.local` and `developer@baobab.local`.
+
+The installer starts core with no custom apps. Open [Desk](http://localhost:8081/baobab/desk-ui/login) from Windows and sign in with workspace `default` and your chosen password.
+
+Add the PATH line to `~/.bashrc` to retain the CLI command in new terminals.
+
+## Install Task
+
+Verify and install the separate app package:
+
+```bash
+cd "$HOME/baobab-downloads"
+sha256sum --strict --check task-release-20261018.zip.sha256
+baobab app install "$HOME/baobab-downloads/task-release-20261018.zip"
+baobab app list
+```
+
+The CLI backs up the runtime, rehearses on a cloned H2 database, then installs and restarts. Open [Task Operations](http://localhost:8081/baobab/task-portal/) with the same credentials as Desk.
+
+## Daily commands
+
+```bash
+baobab status
+baobab stop
+baobab start
+baobab logs --lines 100
+```
+
+User-mode installation does not configure boot startup. Run `baobab start` after WSL shuts down. Stopping preserves data, configuration and uploaded files.
+
+## Check connectivity
+
+Inside Ubuntu:
+
+```bash
+curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
+ss -ltn '( sport = :8081 )'
+```
+
+Readiness should report `UP`. If Ubuntu responds but Windows does not, check [WSL localhost forwarding](https://learn.microsoft.com/en-us/windows/wsl/networking) and Windows port ownership.
+
+For server deployment, use [Linux installation](/operate/install). For changes to an existing package, see [updates](/operate/updates).

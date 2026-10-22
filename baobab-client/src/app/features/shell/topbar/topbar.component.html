@@ -1,0 +1,134 @@
+<header class="flex h-11 flex-shrink-0 items-center gap-3 border-b border-border bg-card px-4">
+  <nav class="flex max-w-sm flex-shrink-0 items-center gap-1 overflow-hidden" aria-label="Breadcrumb">
+    <button type="button" class="truncate text-xs font-medium text-foreground">Workspace</button>
+  </nav>
+
+  <button type="button" (click)="openSearch()"
+    class="mx-auto flex max-w-md flex-1 items-center gap-2.5 rounded-md border border-border bg-muted px-3.5 py-1.5 text-muted-foreground transition-all hover:bg-accent"
+    title="Search">
+    <app-icon name="search" [size]="14"></app-icon>
+    <span class="flex-1 truncate text-left text-xs opacity-70">Search records, docs, actions...</span>
+    <kbd class="hidden items-center gap-0.5 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] opacity-50 sm:flex">
+      Ctrl K
+    </kbd>
+  </button>
+
+  <div class="flex flex-shrink-0 items-center gap-1.5">
+    <button type="button" (click)="signOut()" class="ui-btn-secondary text-xs" aria-label="Sign out">Sign out</button>
+    <button type="button"
+      class="relative flex h-8 w-8 items-center justify-center rounded border border-amber-300 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100"
+      title="Dev mode active">
+      <app-icon name="code" [size]="14"></app-icon>
+      <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+    </button>
+
+    <div class="relative">
+      <button type="button" (click)="toggleTray()" data-notification-trigger="tray"
+        class="relative flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        [class.bg-accent]="trayOpen()" title="Notifications">
+        <app-icon name="bell" [size]="16"></app-icon>
+        @if (notifications().length > 0) {
+        <span class="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-red-500"></span>
+        }
+      </button>
+
+      @if (trayOpen()) {
+      <section data-notification-panel="tray" class="absolute right-0 top-10 z-20 w-[24rem] overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+        <div class="flex items-center justify-between border-b border-border px-4 py-3">
+          <p class="text-sm font-medium text-foreground">Notifications</p>
+          <button type="button" class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
+            (click)="dismissAll()">Mark all read</button>
+        </div>
+
+        <div class="flex items-center gap-1 border-b border-border px-3 py-2">
+          @for (tab of ['all', 'mentions', 'assigned', 'alerts']; track tab) {
+          <button type="button" (click)="setTab($any(tab))"
+            [class]="activeTab() === tab
+              ? 'rounded border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground'
+              : 'rounded px-3 py-1.5 text-xs font-medium text-muted-foreground'">
+            {{ tab === 'all' ? 'All' : tab === 'mentions' ? 'Mentions' : tab === 'assigned' ? 'Assigned' : 'Alerts' }}
+          </button>
+          }
+        </div>
+
+        <div class="max-h-[26rem] overflow-y-auto">
+          @for (notification of filteredNotifications(); track notification.createdAt) {
+          <article class="border-b border-border px-4 py-3 last:border-b-0">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium text-foreground">
+                  {{ notification.title || notification.category || 'Notification' }}
+                </p>
+                @if (notification.message) {
+                <p class="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{{ notification.message }}</p>
+                }
+                <div class="mt-2 text-[11px] text-muted-foreground opacity-70">
+                  <app-datetime [value]="notification.createdAt" />
+                </div>
+              </div>
+              <button type="button"
+                class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                (click)="dismiss(notification.createdAt)">
+                <app-icon name="x" [size]="14"></app-icon>
+              </button>
+            </div>
+          </article>
+          } @empty {
+          <div class="px-4 py-8 text-sm text-muted-foreground">No notifications</div>
+          }
+        </div>
+      </section>
+      }
+    </div>
+
+    <div class="relative border-l border-border pl-2 group">
+      <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand">
+        <span class="text-[11px] font-bold text-brand-foreground">{{ actorInitials() }}</span>
+      </div>
+      <div class="pointer-events-none absolute right-0 top-9 z-20 hidden min-w-52 rounded-lg border border-border bg-card px-3 py-2 shadow-lg group-hover:block">
+        <p class="text-xs font-semibold text-foreground">{{ context().actor }}</p>
+        <p class="mt-0.5 text-[10px] text-muted-foreground">Current Actor</p>
+        <p class="mt-2 text-[10px] uppercase tracking-widest text-muted-foreground opacity-60">{{ context().tenantId }}</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+@if (searchOpen()) {
+<div class="fixed inset-0 z-50 flex items-start justify-center bg-foreground/10 pt-16 backdrop-blur-sm"
+  (click)="closeSearch()">
+  <section class="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+    (click)="$event.stopPropagation()">
+    <div class="flex items-center gap-3 border-b border-border px-4 py-3.5">
+      <app-icon name="search" [size]="16" class="flex-shrink-0 text-muted-foreground"></app-icon>
+      <input
+        autofocus
+        class="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+        placeholder="Search records, documents, or actions..."
+        [value]="searchQuery()"
+        (input)="searchQuery.set($any($event.target).value)" />
+      <kbd class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">ESC</kbd>
+      <button type="button" (click)="closeSearch()"
+        class="ml-1 text-muted-foreground transition-colors hover:text-foreground">
+        <app-icon name="x" [size]="16"></app-icon>
+      </button>
+    </div>
+
+    <div class="p-2">
+      <p class="px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-60">
+        {{ searchQuery() ? 'Results' : 'Recent' }}
+      </p>
+      @for (item of searchResults(); track item.type + item.label) {
+      <button type="button" (click)="navigateTo(item.route)"
+        class="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent">
+        <span class="whitespace-nowrap rounded bg-brand-muted px-1.5 py-0.5 text-[10px] font-semibold text-brand">{{ item.type }}</span>
+        <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ item.label }}</span>
+        <span class="max-w-48 truncate text-xs text-muted-foreground">{{ item.meta }}</span>
+      </button>
+      } @empty {
+      <div class="px-3 py-8 text-center text-sm text-muted-foreground">No matching documents or actions.</div>
+      }
+    </div>
+  </section>
+</div>
+}

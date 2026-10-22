@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -15,13 +16,18 @@ import java.io.IOException;
 public class ClasspathMetadataLoader {
 
     @Bean
-    public ApplicationRunner metadataBootstrapper(BResourceRegistry registry, ObjectMapper objectMapper) {
+    @Order(50)
+    public ApplicationRunner metadataBootstrapper(
+            BResourceRegistry registry,
+            ObjectMapper objectMapper,
+            WorkspaceAppResourceLoader appResourceLoader) {
         return ignored -> {
             Resource[] resources = new PathMatchingResourcePatternResolver()
                     .getResources("classpath*:/baobab/metadata/*.bresource.json");
             for (Resource resource : resources) {
                 registry.register(readDefinition(resource, objectMapper));
             }
+            appResourceLoader.loadInstalledAppMetadata().forEach(registry::register);
         };
     }
 
@@ -33,4 +39,3 @@ public class ClasspathMetadataLoader {
         }
     }
 }
-

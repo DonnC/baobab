@@ -1,0 +1,51 @@
+{
+  "resource_name": "Version",
+  "resource_label": "Version",
+  "module": "core",
+  "table_name": "tabVersion",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "user_cannot_create": true,
+  "fields": [
+    {
+      "field_id": "version-ref-doctype",
+      "fieldname": "ref_doctype",
+      "label": "Reference DocType",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "version-ref-id",
+      "fieldname": "ref_id",
+      "label": "Reference ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "version-changed-by",
+      "fieldname": "changed_by",
+      "label": "Changed By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "version-changes",
+      "fieldname": "changes",
+      "label": "Changes",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

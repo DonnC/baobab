@@ -1,0 +1,47 @@
+---
+title: Contributing to the docs
+description: Write, preview and validate the Baobab documentation.
+---
+
+The docs.page site uses `docs.json` and `docs/**/*.mdx`. Images live in `docs/assets/`. Detailed implementation notes and verification records live in `site-docs/`.
+
+## Preview
+
+From the repository root:
+
+```bash
+npx '@docs.page/cli@2.2.0' preview --no-browser
+```
+
+Open the printed URL. Stop the preview with Ctrl+C.
+
+## Validate
+
+```bash
+npx '@docs.page/cli@2.2.0' check
+```
+
+Use `--external-links off` for an offline check of rendering, navigation and local assets.
+
+## Write for the reader
+
+- Tutorials teach one complete task with an expected result.
+- How-to guides give the commands and conditions needed for an operation.
+- Explanations describe mechanisms, design choices and tradeoffs.
+- Reference pages define commands, APIs and configuration precisely.
+
+Keep release history in the changelog and test results in verification records. Setup guides describe the current installation and update process, not past deployment incidents.
+
+Check examples against the implementation. Keep source-development commands separate from installed-runtime commands, and put a limitation beside the feature it affects.
+
+## Diagrams and media
+
+Use fenced `mermaid` blocks for architecture and sequence diagrams. Preview diagrams in the browser as well as running the checker.
+
+Use fictional records in screenshots. Exclude passwords, tokens and private configuration. For a missing illustration, leave a specific italic placeholder:
+
+> *Media to add: a recording creating a task in the portal and opening the same record in Desk.*
+
+## Publishing
+
+The documentation site is [docs.page/DonnC/baobab](https://docs.page/DonnC/baobab). docs.page reads the repository's `docs` directory; release-specific documentation can use a tag or ref URL.

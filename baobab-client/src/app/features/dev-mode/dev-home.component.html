@@ -1,0 +1,62 @@
+@if (state.workspace$ | async; as workspace) {
+  <section class="flex-1 overflow-y-auto">
+    <div class="mx-auto max-w-5xl px-8 py-8">
+    <div class="mb-6 flex items-start justify-between">
+      <div>
+        <div class="mb-1 flex items-center gap-2">
+          <app-icon name="layout-grid" [size]="16" class="text-muted-foreground opacity-60"></app-icon>
+          <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace</span>
+        </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          Good afternoon, builder
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Choose a module to get started.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-1.5 rounded border border-border px-2.5 py-1.5 text-[11px] text-muted-foreground">
+        <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
+        <span>{{ workspace.totalApps }} apps installed</span>
+      </div>
+    </div>
+
+    @if (workspace.totalDocuments === 0) {
+      <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6">
+        <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace Status</p>
+        <h2 class="mt-2 text-lg font-semibold tracking-tight text-foreground">
+          No apps or documents are loaded yet
+        </h2>
+        <p class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Start the Baobab backend and confirm <code>/api/system/status</code> is reachable.
+        </p>
+      </article>
+    } @else {
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        @for (section of workspace.appSections; track section.appId) {
+          <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
+            class="group rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-brand hover:shadow-sm">
+            <div
+              class="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border"
+              [class]="accentClasses(section.accent)">
+              <app-icon [name]="$any(section.icon)" [size]="18"></app-icon>
+            </div>
+
+            <p class="text-sm font-semibold text-foreground transition-colors group-hover:text-brand">
+              {{ section.appLabel }}
+            </p>
+            <p class="mt-0.5 text-[11px] text-muted-foreground">{{ section.description }}</p>
+
+            <div class="mt-4 flex items-center justify-between border-t border-border pt-3">
+              <span class="text-[11px] text-muted-foreground">Module workspace</span>
+              <span class="flex items-center gap-1 text-[11px] font-semibold text-brand opacity-0 transition-opacity group-hover:opacity-100">
+                OPEN MODULE <app-icon name="arrow-right" [size]="12"></app-icon>
+              </span>
+            </div>
+          </a>
+        }
+      </div>
+    }
+    </div>
+  </section>
+}

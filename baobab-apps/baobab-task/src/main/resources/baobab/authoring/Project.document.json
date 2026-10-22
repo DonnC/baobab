@@ -1,0 +1,166 @@
+{
+  "name" : "Project",
+  "module" : "task",
+  "description" : "Project",
+  "version" : "1",
+  "is_child_doctype" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabProject",
+    "autoname" : "field:project_name"
+  },
+  "sections" : [ {
+    "id" : "generated_main",
+    "label" : "Main",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "generated_left",
+      "fields" : [ {
+        "id" : "project-name",
+        "fieldname" : "project_name",
+        "fieldtype" : "Data",
+        "label" : "Project Name",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "project-end-date",
+        "fieldname" : "end_date",
+        "fieldtype" : "Date",
+        "label" : "End Date",
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "project-description",
+        "fieldname" : "description",
+        "fieldtype" : "Text",
+        "label" : "Description",
+        "virtual" : true
+      } ]
+    }, {
+      "id" : "generated_right",
+      "fields" : [ {
+        "id" : "project-status",
+        "fieldname" : "status",
+        "fieldtype" : "Select",
+        "label" : "Status",
+        "mandatory" : true,
+        "default" : "Planning",
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Planning\nDone"
+      }, {
+        "id" : "project-start-date",
+        "fieldname" : "start_date",
+        "fieldtype" : "Date",
+        "label" : "Start Date",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "project-task",
+        "fieldname" : "task",
+        "fieldtype" : "Link",
+        "label" : "Primary Task",
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Task",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/Task",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        },
+        "baobab" : {
+          "virtual" : false,
+          "index" : true
+        }
+      } ]
+    } ]
+  }, {
+    "id" : "id_1_nhdpz",
+    "label" : "Media",
+    "columns" : [ {
+      "id" : "id_2_aqlmg",
+      "fields" : [ {
+        "id" : "id_4_lphqi",
+        "fieldname" : "sign_off",
+        "fieldtype" : "Signature",
+        "label" : "Sign Off",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "virtual" : false,
+        "unique" : false
+      } ]
+    }, {
+      "id" : "id_3_9l3de",
+      "fields" : [ {
+        "id" : "id_5_ffb23",
+        "fieldname" : "brd",
+        "fieldtype" : "Attach",
+        "label" : "BRD",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "virtual" : false,
+        "unique" : false
+      } ]
+    } ],
+    "description" : "",
+    "collapsible" : true
+  }, {
+    "id" : "id_1_61mik",
+    "label" : "HTML Sample",
+    "columns" : [ {
+      "id" : "id_2_5j5y7",
+      "fields" : [ {
+        "id" : "id_4_q1ydw",
+        "fieldname" : "ops_terminal",
+        "fieldtype" : "Html",
+        "label" : "Ops Terminal",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "virtual" : true,
+        "unique" : false
+      } ]
+    } ],
+    "columns_count" : 1,
+    "collapsible" : true
+  } ],
+  "actions" : {
+    "save" : {
+      "label" : "Save Draft",
+      "visible" : true,
+      "type" : "secondary"
+    },
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
+    }
+  },
+  "track_changes" : true
+}

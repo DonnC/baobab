@@ -1,31 +1,69 @@
 package com.baobab.server.config;
 
+import com.baobab.core.controller.ControllerRegistry;
+import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.InMemoryBaobabCacheManager;
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.generator.BaobabMigrationService;
+import com.baobab.core.hooks.AsyncHookDispatcher;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import com.baobab.core.metrics.BaobabMetrics;
+import com.baobab.core.metrics.InMemoryBaobabMetrics;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.module.InMemoryBaobabAppRegistry;
 import com.baobab.core.naming.InMemorySequenceValueStore;
+import com.baobab.core.naming.JdbcSequenceValueStore;
 import com.baobab.core.naming.NamingService;
 import com.baobab.core.naming.SequenceValueStore;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
-import com.baobab.core.service.BaseResourceService;
+import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.core.persistence.DocumentPersistenceAdapter;
+import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
+import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
+import com.baobab.core.realtime.NoOpRealtimePublisher;
+import com.baobab.core.realtime.BaobabRealtimeListener;
+import com.baobab.core.realtime.BaobabRealtimeListenerDispatcher;
+import com.baobab.core.realtime.RealtimePublisher;
+import com.baobab.core.realtime.RealtimeService;
+import com.baobab.core.schema.BaobabExtractedSchemaMapper;
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.service.GenericDocumentService;
+import com.baobab.server.authoring.BaobabDocTypeAuthoringStore;
+import com.baobab.server.authoring.InMemoryBaobabDocTypeAuthoringStore;
+import com.baobab.server.files.BaobabFileStorageProvider;
+import com.baobab.server.files.BaobabFileStorageProviderRegistry;
+import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.zaxxer.hikari.HikariDataSource;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
 import java.time.Clock;
+import java.util.List;
 
 @Configuration
-@EnableConfigurationProperties(BaobabDataSourceProperties.class)
+@EnableConfigurationProperties({
+        BaobabDataSourceProperties.class,
+        BaobabFileStorageProperties.class,
+        BaobabRuntimeProperties.class,
+        BaobabRequestLoggingProperties.class,
+        BaobabBootstrapProperties.class,
+        BaobabExceptionLogProperties.class
+})
 public class BaobabCoreConfiguration {
 
     @Bean
@@ -34,22 +72,72 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
+    public BaobabExtractedSchemaMapper baobabExtractedSchemaMapper() {
+        return new BaobabExtractedSchemaMapper();
+    }
+
+    @Bean
+    public BaobabDocTypeAuthoringStore baobabDocTypeAuthoringStore() {
+        return new InMemoryBaobabDocTypeAuthoringStore();
+    }
+
+    @Bean
     public BaobabAppRegistry baobabAppRegistry() {
         return new InMemoryBaobabAppRegistry();
     }
 
     @Bean
-    public BaobabListQueryPlanner baobabListQueryPlanner() {
-        return new BaobabListQueryPlanner();
+    public BaobabListQueryPlanner baobabListQueryPlanner(
+            BResourceRegistry resourceRegistry,
+            ObjectProvider<DataSource> dataSourceProvider) {
+        return new BaobabListQueryPlanner(resourceRegistry, resolveSqlDialect(dataSourceProvider.getIfAvailable()));
     }
 
     @Bean
-    public HookManager hookManager() {
-        return new HookManager();
+    public HookManager hookManager(ObjectProvider<AsyncHookDispatcher> asyncHookDispatcher) {
+        return new HookManager(asyncHookDispatcher.getIfAvailable(), baobabMetrics());
     }
 
     @Bean
-    public SequenceValueStore sequenceValueStore() {
+    public BaobabCacheManager baobabCacheManager() {
+        return new InMemoryBaobabCacheManager();
+    }
+
+    @Bean
+    public BaobabMetrics baobabMetrics() {
+        return new InMemoryBaobabMetrics();
+    }
+
+    @Bean
+    public BaobabLogOriginResolver baobabLogOriginResolver(
+            BResourceRegistry resourceRegistry,
+            BaobabAppRegistry appRegistry) {
+        return new BaobabLogOriginResolver(resourceRegistry, appRegistry);
+    }
+
+    @Bean
+    public BaobabRequestLoggingFilter baobabRequestLoggingFilter(
+            BaobabRequestLoggingProperties properties,
+            BaobabLogOriginResolver logOriginResolver) {
+        return new BaobabRequestLoggingFilter(properties, logOriginResolver);
+    }
+
+    @Bean
+    public BaobabWorkspaceLocator baobabWorkspaceLocator(BaobabBootstrapProperties properties) {
+        return new BaobabWorkspaceLocator(properties);
+    }
+
+    @Bean
+    public ControllerRegistry controllerRegistry() {
+        return new ControllerRegistry();
+    }
+
+    @Bean
+    public SequenceValueStore sequenceValueStore(ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
+        JdbcTemplate jdbcTemplate = jdbcTemplateProvider.getIfAvailable();
+        if (jdbcTemplate != null) {
+            return new JdbcSequenceValueStore(jdbcTemplate);
+        }
         return new InMemorySequenceValueStore();
     }
 
@@ -64,10 +152,37 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
+    public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
+        SimpMessagingTemplate messagingTemplate = messagingTemplateProvider.getIfAvailable();
+        if (messagingTemplate == null) {
+            return new NoOpRealtimePublisher();
+        }
+        return new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
+    }
+
+    @Bean
+    public RealtimeService realtimeService(
+            RealtimePublisher realtimePublisher,
+            ObjectProvider<ApplicationEventPublisher> applicationEventPublisher) {
+        return new RealtimeService(realtimePublisher, applicationEventPublisher.getIfAvailable());
+    }
+
+    @Bean
+    public BaobabRealtimeListenerDispatcher baobabRealtimeListenerDispatcher(
+            ObjectProvider<List<BaobabRealtimeListener>> listeners) {
+        return new BaobabRealtimeListenerDispatcher(listeners.getIfAvailable(List::of));
+    }
+
+    @Bean
     @ConditionalOnProperty(prefix = "baobab.datasource", name = "url")
-    public DataSource baobabDataSource(BaobabDataSourceProperties properties) {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource();
-        dataSource.setUrl(properties.getUrl());
+    @ConditionalOnMissingBean(DataSource.class)
+    public DataSource baobabDataSource(BaobabDataSourceProperties properties, BaobabWorkspaceLocator workspaceLocator) {
+        HikariDataSource dataSource = new HikariDataSource();
+        dataSource.setPoolName("BaobabPool");
+        dataSource.setJdbcUrl(workspaceLocator.resolveJdbcUrl(properties.getUrl()));
+        dataSource.setMaximumPoolSize(properties.getMaximumPoolSize());
+        dataSource.setMinimumIdle(properties.getMinimumIdle());
+        dataSource.setConnectionTimeout(properties.getConnectionTimeoutMs());
         dataSource.setUsername(properties.getUsername());
         dataSource.setPassword(properties.getPassword());
         if (properties.getDriverClassName() != null && !properties.getDriverClassName().isBlank()) {
@@ -87,29 +202,87 @@ public class BaobabCoreConfiguration {
     public BaobabDB baobabDB(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            BaobabListQueryPlanner baobabListQueryPlanner
-    ) {
-        return new BaobabDB(jdbcTemplate, objectMapper, baobabListQueryPlanner);
+            BaobabListQueryPlanner baobabListQueryPlanner,
+            BResourceRegistry resourceRegistry,
+            BaobabMetrics baobabMetrics) {
+        return new BaobabDB(jdbcTemplate, objectMapper, baobabListQueryPlanner, resourceRegistry, baobabMetrics);
     }
 
     @Bean
     @ConditionalOnMissingBean(BaobabDB.class)
     public BaobabDB planningBaobabDB(
             ObjectMapper objectMapper,
-            BaobabListQueryPlanner baobabListQueryPlanner
-    ) {
-        return new BaobabDB(objectMapper, baobabListQueryPlanner);
+            BaobabListQueryPlanner baobabListQueryPlanner,
+            BaobabMetrics baobabMetrics) {
+        return new BaobabDB(objectMapper, baobabListQueryPlanner, baobabMetrics);
     }
 
     @Bean
-    public BaseResourceService baseResourceService(
-            BResourceRegistry resourceRegistry,
-            BaobabListQueryPlanner listQueryPlanner,
+    public DocumentPersistenceAdapter frameworkJdbcPersistenceAdapter(BaobabDB baobabDB) {
+        return new FrameworkJdbcPersistenceAdapter(baobabDB);
+    }
+
+    @Bean
+    public DocumentPersistenceAdapterRegistry documentPersistenceAdapterRegistry(
+            ObjectProvider<List<DocumentPersistenceAdapter>> adapters) {
+        return new DocumentPersistenceAdapterRegistry(adapters.getIfAvailable(List::of));
+    }
+
+    @Bean
+    public BaobabFileStorageProvider filesystemBaobabFileStorageProvider(
+            BaobabFileStorageProperties properties,
+            BaobabWorkspaceLocator workspaceLocator) {
+        return new FilesystemBaobabFileStorageProvider(workspaceLocator.filesRoot(properties.getRootPath()));
+    }
+
+    @Bean
+    public BaobabFileStorageProviderRegistry baobabFileStorageProviderRegistry(
+            ObjectProvider<List<BaobabFileStorageProvider>> providers) {
+        return new BaobabFileStorageProviderRegistry(providers.getIfAvailable(List::of));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(GenericDocumentService.class)
+    public GenericDocumentService documentService(
             BaobabDB baobabDB,
-            NamingService namingService,
-            HookManager hookManager,
-            Clock clock
-    ) {
-        return new BaseResourceService(resourceRegistry, listQueryPlanner, baobabDB, namingService, hookManager, clock);
+            BResourceRegistry resourceRegistry) {
+        return new GenericDocumentService(baobabDB, resourceRegistry);
+    }
+
+    @Bean
+    public freemarker.template.Configuration freemarkerConfig() {
+        freemarker.template.Configuration cfg = new freemarker.template.Configuration(
+                freemarker.template.Configuration.VERSION_2_3_32);
+        cfg.setClassForTemplateLoading(this.getClass(), "/templates");
+        cfg.setDefaultEncoding("UTF-8");
+        cfg.setTemplateExceptionHandler(freemarker.template.TemplateExceptionHandler.RETHROW_HANDLER);
+        cfg.setLogTemplateExceptions(false);
+        cfg.setWrapUncheckedExceptions(true);
+        cfg.setFallbackOnNullLoopVariable(false);
+        return cfg;
+    }
+
+    @Bean
+    public BaobabMigrationService baobabMigrationService(DataSource dataSource) {
+        return new BaobabMigrationService(dataSource);
+    }
+
+    @Bean
+    public BaobabGeneratorService baobabGeneratorService(
+            freemarker.template.Configuration freemarkerConfig,
+            BaobabMigrationService migrationService,
+            BResourceRegistry resourceRegistry) {
+        return new BaobabGeneratorService(freemarkerConfig, migrationService, resourceRegistry);
+    }
+
+    private BaobabSqlDialect resolveSqlDialect(DataSource dataSource) {
+        if (dataSource == null) {
+            return BaobabSqlDialect.POSTGRESQL;
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            return BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName());
+        } catch (Exception exception) {
+            return BaobabSqlDialect.POSTGRESQL;
+        }
     }
 }

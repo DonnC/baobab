@@ -1,0 +1,27 @@
+---
+title: Build with Baobab
+description: Choose the framework building blocks while keeping business decisions in your app.
+---
+
+Start with one useful business operation. Model its documents, enforce its rules in a service, and choose either Desk or an app-owned portal for the user experience.
+
+1. [Define the app and documents](/build/documents).
+2. [Place rules in the document lifecycle or explicit business commands](/build/lifecycle).
+3. [Design the frontend and portal integration](/build/portals).
+4. [Define identity and access boundaries](/build/security).
+5. [Integrate external systems deliberately](/build/integrations).
+
+For a document approval application, your app owns states, approver eligibility, quorum rules, rejection destinations and concurrency protection. Baobab supplies document infrastructure and extension points; it does not infer those policies from a form.
+
+Keep custom source under version control. Ship compiled artifacts to runtime hosts, not an editable development checkout. Read [deployment](/operate) before choosing how your app will be operated.
+
+## Follow the internals
+
+For implementation-level understanding, follow the paths in this order:
+
+1. [Document creation and automatic migration](/build/generation): how authoring becomes metadata, Java and schema resources.
+2. [Document services and hooks](/build/lifecycle): what actually runs on save and where business rules belong.
+3. [Document REST API](/build/document-api): request routes, permissions, normalization and response formatting.
+4. [Persistence and fetch planning](/build/persistence): physical/JSON storage, document hydration and lower-level choices.
+5. [Realtime delivery](/build/realtime): service dispatch, STOMP transport and operational limits.
+6. [Vant and client scripts](/build/scripts), [Web Pages](/build/web-pages), and [custom portals](/build/portals): three different frontend extension mechanisms.

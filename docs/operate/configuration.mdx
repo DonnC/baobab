@@ -1,0 +1,91 @@
+---
+title: Configuration and Nginx
+description: Configure the runtime and expose Desk, APIs and portals under one path.
+---
+
+Runtime settings live outside compiled packages in `/srv/baobab/.baobab/production.properties`. Managed secrets live in `.baobab/config/secrets.json`. Restrict access to both files.
+
+After a configuration change:
+
+```bash
+baobab restart
+baobab status
+baobab logs --lines 100
+```
+
+The installed launcher selects the runtime and service account. Your SSH account needs sudo permission to use it.
+
+## Runtime configuration
+
+```properties
+server.address=127.0.0.1
+server.port=8081
+server.servlet.context-path=/baobab
+server.forward-headers-strategy=framework
+spring.servlet.multipart.max-file-size=20MB
+spring.servlet.multipart.max-request-size=22MB
+```
+
+Spring environment variables are also supported. Keep datasource settings consistent with the managed configuration used by backup and upgrade commands. Database/schema changes follow the [update procedure](/operate/updates).
+
+## Nginx
+
+Add these locations inside your existing `server` block. Keep its listener, hostname and other application routes.
+
+Define this map once in Nginx's `http` context, outside the server block:
+
+```nginx
+map $http_upgrade $baobab_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+Then add:
+
+```nginx
+location = /baobab { return 302 /baobab/desk-ui/login; }
+location = /baobab/ { return 302 /baobab/desk-ui/login; }
+
+location = /baobab/actuator { return 404; }
+location ^~ /baobab/actuator/ { return 404; }
+
+location ^~ /baobab/ {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Prefix "";
+    proxy_set_header Forwarded "";
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $baobab_connection_upgrade;
+    client_max_body_size 22m;
+    proxy_connect_timeout 10s;
+    proxy_read_timeout 120s;
+    proxy_send_timeout 120s;
+    proxy_cache off;
+}
+```
+
+The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener. Add the locations manually or include the installer-generated configuration, not both.
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+Reload after a successful check with no conflicting-server warnings. Backend port 8081 stays private; only the proxy listener needs external access. Configure HTTPS before using passwords or business data over an untrusted network.
+
+## Frontend assets and files
+
+The same proxy route serves Desk, APIs, WebSockets and installed app portals. Adding a portal does not require another Nginx location.
+
+Keep uploads behind Baobab's authorized file routes rather than a public filesystem alias. Route missing frontend assets to the backend; an Angular catch-all must not return login HTML for a missing JavaScript file. Entry HTML should revalidate; cache content-hashed assets separately if you add a cache policy.
+
+## App configuration
+
+An app can expose Spring configuration properties for deployment-specific settings. Externalize those properties rather than editing YAML inside a release JAR. Restart after property changes; Java or portal changes require an app release.

@@ -1,0 +1,1969 @@
+{
+  "date": "2026-10-03",
+  "scope": "Local exploratory call-path measurements; not production capacity certification",
+  "configuration": {
+    "platform": "Windows-10-10.0.26100-SP0",
+    "logical_cpus": 8,
+    "host_memory_bytes": 16934494208,
+    "java_version": "openjdk version \"17.0.20.1\" 2026-08-18\nOpenJDK Runtime Environment Temurin-17.0.20.1+1 (build 17.0.20.1+1)\nOpenJDK 64-Bit Server VM Temurin-17.0.20.1+1 (build 17.0.20.1+1, mixed mode, sharing)",
+    "python": "3.11.9",
+    "locust": "2.46.6",
+    "database": "disposable H2 memory",
+    "users": 500,
+    "duration_seconds": 30,
+    "spawn_rate": 500,
+    "heap_max_mb": 1024,
+    "pool_maximum": 10,
+    "pool_connection_timeout_ms": 30000,
+    "server_threads_max": 200,
+    "server_accept_count": 1000,
+    "authentication": "Bearer, one pre-issued test identity per tenant (login excluded)",
+    "think_time_seconds": "random 0.05 to 0.2",
+    "git_revision": "4aa6cd7a1e6586e37a552a3fc6955ddc0bb5d7a1",
+    "git_dirty": true
+  },
+  "matrices": {
+    "single_row_500": "matrix-c7d5ff80-68bf-4900-a12c-154583f43fc8",
+    "bulk_500_1000": "matrix-24ecb81e-9d4a-48d3-9304-1f012425b1f2",
+    "stress": "matrix-edbaef0b-6d46-4621-9fd1-10e271e5598e"
+  },
+  "single_row_500": [
+    {
+      "path": "rest",
+      "run_id": "993b9d98-6c57-427f-b780-1296c7aedf3b",
+      "status": "passed",
+      "requests": 4834,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 2000,
+      "p95_ms": 3800,
+      "p99_ms": 4900,
+      "units": 4834,
+      "unit": "rows",
+      "units_per_second": 160.72711356537386,
+      "statistics_seconds": 30.0758216381073,
+      "resource_abort": null,
+      "rows": 4834,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 19362,
+      "jdbc_affected_rows": 4834,
+      "peak_server_cpu": 559.4,
+      "peak_generator_cpu": 94.1,
+      "min_available_bytes": 1541857280,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "service",
+      "run_id": "6befb08b-c02d-45c5-b84c-5030afc72eb3",
+      "status": "passed",
+      "requests": 5423,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1700,
+      "p95_ms": 3900,
+      "p99_ms": 4700,
+      "units": 5423,
+      "unit": "rows",
+      "units_per_second": 176.75755862269403,
+      "statistics_seconds": 30.680441856384277,
+      "resource_abort": null,
+      "rows": 5423,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 27140,
+      "jdbc_affected_rows": 5423,
+      "peak_server_cpu": 596.9,
+      "peak_generator_cpu": 90.8,
+      "min_available_bytes": 1468649472,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "db-save",
+      "run_id": "7dde33b7-8507-4f1d-a348-85eee4fcfa08",
+      "status": "passed",
+      "requests": 5671,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1800,
+      "p95_ms": 4000,
+      "p99_ms": 5200,
+      "units": 5671,
+      "unit": "rows",
+      "units_per_second": 177.81302278680744,
+      "statistics_seconds": 31.893052101135254,
+      "resource_abort": null,
+      "rows": 5671,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 22709,
+      "jdbc_affected_rows": 5671,
+      "peak_server_cpu": 591.5,
+      "peak_generator_cpu": 76.9,
+      "min_available_bytes": 1353535488,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "db-append",
+      "run_id": "71f6fca4-122f-47cf-807b-2c2bca4b6704",
+      "status": "passed",
+      "requests": 6226,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1400,
+      "p95_ms": 4500,
+      "p99_ms": 6300,
+      "units": 6226,
+      "unit": "rows",
+      "units_per_second": 204.46021613418142,
+      "statistics_seconds": 30.4509117603302,
+      "resource_abort": null,
+      "rows": 6226,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 18703,
+      "jdbc_affected_rows": 6226,
+      "peak_server_cpu": 567.6,
+      "peak_generator_cpu": 89.4,
+      "min_available_bytes": 1231597568,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "sql-single",
+      "run_id": "45723bb6-f3be-44dc-a182-2b0ffd5f022f",
+      "status": "passed",
+      "requests": 5766,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1600,
+      "p95_ms": 5200,
+      "p99_ms": 7000,
+      "units": 5766,
+      "unit": "rows",
+      "units_per_second": 192.9903164403969,
+      "statistics_seconds": 29.87714672088623,
+      "resource_abort": null,
+      "rows": 5766,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 17323,
+      "jdbc_affected_rows": 5766,
+      "peak_server_cpu": 538.8,
+      "peak_generator_cpu": 81.8,
+      "min_available_bytes": 1122242560,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "sql-batch",
+      "run_id": "4f91e9cd-b1c6-49c9-92a9-821e299afad6",
+      "status": "passed",
+      "requests": 6285,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1300,
+      "p95_ms": 5100,
+      "p99_ms": 7200,
+      "units": 6285,
+      "unit": "rows",
+      "units_per_second": 208.20940868575178,
+      "statistics_seconds": 30.18595576286316,
+      "resource_abort": null,
+      "rows": 6285,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 18880,
+      "jdbc_affected_rows": 6285,
+      "peak_server_cpu": 565,
+      "peak_generator_cpu": 95.4,
+      "min_available_bytes": 960622592,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "service-update",
+      "run_id": "c18a1904-3d06-4230-ba27-c2832437f71c",
+      "status": "passed",
+      "requests": 4921,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 2000,
+      "p95_ms": 4200,
+      "p99_ms": 5200,
+      "units": 4921,
+      "unit": "rows",
+      "units_per_second": 159.58280869692857,
+      "statistics_seconds": 30.836654901504517,
+      "resource_abort": null,
+      "rows": 4921,
+      "updated_rows": 4921,
+      "audit_versions": 4921,
+      "jdbc_executions": 39394,
+      "jdbc_affected_rows": 14763,
+      "peak_server_cpu": 560.3,
+      "peak_generator_cpu": 86.6,
+      "min_available_bytes": 982659072,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "db-update",
+      "run_id": "06906acf-113f-4973-b547-75e0953704dc",
+      "status": "passed",
+      "requests": 4891,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1700,
+      "p95_ms": 5000,
+      "p99_ms": 7000,
+      "units": 4891,
+      "unit": "rows",
+      "units_per_second": 165.9939846507879,
+      "statistics_seconds": 29.46492314338684,
+      "resource_abort": null,
+      "rows": 4891,
+      "updated_rows": 4891,
+      "audit_versions": 0,
+      "jdbc_executions": 24480,
+      "jdbc_affected_rows": 9782,
+      "peak_server_cpu": 558.7,
+      "peak_generator_cpu": 86.2,
+      "min_available_bytes": 1562308608,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "sql-update",
+      "run_id": "1a593927-573e-405b-8793-639d04d1442d",
+      "status": "passed",
+      "requests": 7523,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1100,
+      "p95_ms": 3400,
+      "p99_ms": 4300,
+      "units": 7523,
+      "unit": "rows",
+      "units_per_second": 254.09047931650485,
+      "statistics_seconds": 29.607563495635986,
+      "resource_abort": null,
+      "rows": 7523,
+      "updated_rows": 7523,
+      "audit_versions": 0,
+      "jdbc_executions": 30117,
+      "jdbc_affected_rows": 15046,
+      "peak_server_cpu": 675.3,
+      "peak_generator_cpu": 88,
+      "min_available_bytes": 1492520960,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "read-service",
+      "run_id": "5fe399c4-926b-434e-8d94-015eb8c2e797",
+      "status": "passed",
+      "requests": 7590,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1300,
+      "p95_ms": 2900,
+      "p99_ms": 3900,
+      "units": 7590,
+      "unit": "reads",
+      "units_per_second": 249.69596331426138,
+      "statistics_seconds": 30.39696717262268,
+      "resource_abort": null,
+      "rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 15205,
+      "jdbc_affected_rows": 0,
+      "peak_server_cpu": 669.6,
+      "peak_generator_cpu": 97,
+      "min_available_bytes": 1412640768,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "read-db",
+      "run_id": "b91c7bcf-9070-4fe1-940a-f3c6944a505a",
+      "status": "passed",
+      "requests": 6886,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1400,
+      "p95_ms": 3000,
+      "p99_ms": 4100,
+      "units": 6886,
+      "unit": "reads",
+      "units_per_second": 227.76382968438023,
+      "statistics_seconds": 30.233070850372314,
+      "resource_abort": null,
+      "rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 20683,
+      "jdbc_affected_rows": 0,
+      "peak_server_cpu": 654.1,
+      "peak_generator_cpu": 96.9,
+      "min_available_bytes": 1098100736,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "read-value",
+      "run_id": "d47b5998-8ff4-4e8d-acac-d6e4da6999f8",
+      "status": "passed",
+      "requests": 8245,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1100,
+      "p95_ms": 2900,
+      "p99_ms": 3500,
+      "units": 8245,
+      "unit": "reads",
+      "units_per_second": 271.98951104097165,
+      "statistics_seconds": 30.313668966293335,
+      "resource_abort": null,
+      "rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 24760,
+      "jdbc_affected_rows": 0,
+      "peak_server_cpu": 652.7,
+      "peak_generator_cpu": 97,
+      "min_available_bytes": 2010505216,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "read-sql",
+      "run_id": "c573551d-f354-447c-a9b6-4b9d25e6dfc3",
+      "status": "passed",
+      "requests": 7447,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 1100,
+      "p95_ms": 3400,
+      "p99_ms": 4200,
+      "units": 7447,
+      "unit": "reads",
+      "units_per_second": 245.69941324806499,
+      "statistics_seconds": 30.30939269065857,
+      "resource_abort": null,
+      "rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 22365,
+      "jdbc_affected_rows": 0,
+      "peak_server_cpu": 650.2,
+      "peak_generator_cpu": 87.9,
+      "min_available_bytes": 1918353408,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "notify-service",
+      "run_id": "dabd56a2-5aab-4a91-85d0-f60c7aba6b9b",
+      "status": "passed",
+      "requests": 5198,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 860,
+      "p95_ms": 10000,
+      "p99_ms": 29000,
+      "units": 5198,
+      "unit": "messages",
+      "units_per_second": 176.01018996190325,
+      "statistics_seconds": 29.532381057739258,
+      "resource_abort": null,
+      "rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 10422,
+      "jdbc_affected_rows": 0,
+      "peak_server_cpu": 544.6,
+      "peak_generator_cpu": 79.7,
+      "min_available_bytes": 1192611840,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": null,
+      "coverage": "Per-client completion unmeasured in historical workload"
+    },
+    {
+      "path": "notify-direct",
+      "run_id": "78e4aa71-4850-402d-9ccd-06cfc303104e",
+      "status": "failed",
+      "requests": 583,
+      "failures": 0,
+      "peak_users": 500,
+      "p50_ms": 4600,
+      "p95_ms": 6700,
+      "p99_ms": 6800,
+      "units": 583,
+      "unit": "messages",
+      "units_per_second": 76.36312066837114,
+      "statistics_seconds": 7.634575366973877,
+      "resource_abort": "Available host memory fell below the 512 MiB safety reserve",
+      "rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "jdbc_executions": 1192,
+      "jdbc_affected_rows": 0,
+      "peak_server_cpu": 395,
+      "peak_generator_cpu": 83.7,
+      "min_available_bytes": 534507520,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "error": "Resource reserve abort; see local raw evidence",
+      "coverage": "Per-client completion unmeasured in historical workload"
+    }
+  ],
+  "h2_coverage_verification": [
+  {
+    "run_id": "fcfc4fc7-ab67-4cc0-816f-5a9b127cf9ec",
+    "path": "read-service",
+    "users": 5,
+    "batch_size": 3,
+    "duration_seconds": 10,
+    "status": "passed",
+    "summary": {
+      "requests": 260,
+      "failures": 0,
+      "peak_users": 5,
+      "completed_iterations": 260,
+      "user_exceptions": 0,
+      "operations": [
+        {
+          "method": "GET",
+          "name": "benchmark read-service",
+          "requests": 260,
+          "failures": 0,
+          "requests_per_second": 34.99014549678433,
+          "mean_ms": 13.173835382734138,
+          "p50_ms": 12,
+          "p95_ms": 22,
+          "p99_ms": 37
+        }
+      ],
+      "successful_units": 260,
+      "unit": "reads",
+      "successful_units_per_second": 34.99014549678433,
+      "successful_api_writes": 0,
+      "requests_per_second": 34.99014549678433,
+      "p50_ms": 12,
+      "p95_ms": 22,
+      "p99_ms": 37,
+      "statistics_window_seconds": 7.430663585662842,
+      "target_reached_at_epoch": 1791028436.9737625,
+      "seconds_at_target": 6.675639629364014,
+      "execution_mean_ms": 0.8164096153846154,
+      "resource_abort": null,
+      "users_started": 5,
+      "users_completed_iteration": 5,
+      "forced_stop": false,
+      "peak_in_flight_requests": 5,
+      "coverage_status": "complete"
+    },
+    "evidence": {
+      "persisted_rows": 0,
+      "malformed_rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "sql_delta": {
+        "jdbcAffectedRows": 0,
+        "batchExecutions": 0,
+        "executionAttempts": 542
+      },
+      "before": {
+        "default": {
+          "auditVersions": 0,
+          "sql": {
+            "jdbcAffectedRows": 223,
+            "batchExecutions": 0,
+            "executionAttempts": 1429
+          },
+          "rows": 10,
+          "jvm": {
+            "heapUsedBytes": 57342784,
+            "heapMaxBytes": 1073741824
+          },
+          "malformedRows": 0,
+          "updatedRows": 0
+        },
+        "tenant-alpha": {
+          "auditVersions": 0,
+          "sql": {
+            "jdbcAffectedRows": 223,
+            "batchExecutions": 0,
+            "executionAttempts": 1435
+          },
+          "rows": 10,
+          "jvm": {
+            "heapUsedBytes": 59659072,
+            "heapMaxBytes": 1073741824
+          },
+          "malformedRows": 0,
+          "updatedRows": 0
+        }
+      },
+      "after": {
+        "default": {
+          "auditVersions": 0,
+          "sql": {
+            "jdbcAffectedRows": 223,
+            "batchExecutions": 0,
+            "executionAttempts": 1965
+          },
+          "rows": 10,
+          "jvm": {
+            "heapUsedBytes": 45257160,
+            "heapMaxBytes": 1073741824
+          },
+          "malformedRows": 0,
+          "updatedRows": 0
+        },
+        "tenant-alpha": {
+          "auditVersions": 0,
+          "sql": {
+            "jdbcAffectedRows": 223,
+            "batchExecutions": 0,
+            "executionAttempts": 1971
+          },
+          "rows": 10,
+          "jvm": {
+            "heapUsedBytes": 47611864,
+            "heapMaxBytes": 1073741824
+          },
+          "malformedRows": 0,
+          "updatedRows": 0
+        }
+      },
+      "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+    },
+    "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+    "workload_sha256": "93a60b3c1f41277769f299015a2b1e3cd83c7d1b407a752e1a3999eb3b301b25",
+    "server_stopped": true
+  },
+  {
+    "run_id": "109b37e3-daea-4f7e-a329-b4baea877a92",
+    "path": "notify-direct",
+    "users": 5,
+    "batch_size": 3,
+    "duration_seconds": 10,
+    "status": "passed",
+    "summary": {
+      "requests": 280,
+      "failures": 0,
+      "peak_users": 5,
+      "completed_iterations": 280,
+      "user_exceptions": 0,
+      "operations": [
+        {
+          "method": "POST",
+          "name": "benchmark notify-direct",
+          "requests": 280,
+          "failures": 0,
+          "requests_per_second": 34.212510619261806,
+          "mean_ms": 12.962162500895959,
+          "p50_ms": 11,
+          "p95_ms": 20,
+          "p99_ms": 50
+        }
+      ],
+      "successful_units": 840,
+      "unit": "messages",
+      "successful_units_per_second": 102.63753185778542,
+      "successful_api_writes": 280,
+      "requests_per_second": 34.212510619261806,
+      "p50_ms": 11,
+      "p95_ms": 20,
+      "p99_ms": 50,
+      "statistics_window_seconds": 8.184140682220459,
+      "target_reached_at_epoch": 1791028480.2880726,
+      "seconds_at_target": 7.301328420639038,
+      "execution_mean_ms": 0.4516085714285714,
+      "resource_abort": null,
+      "users_started": 5,
+      "users_completed_iteration": 5,
+      "forced_stop": false,
+      "peak_in_flight_requests": 5,
+      "coverage_status": "complete"
+    },
+    "evidence": {
+      "persisted_rows": 0,
+      "malformed_rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "sql_delta": {
+        "batchExecutions": 0,
+        "jdbcAffectedRows": 0,
+        "executionAttempts": 582
+      },
+      "before": {
+        "default": {
+          "updatedRows": 0,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 44744408
+          },
+          "rows": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 203,
+            "executionAttempts": 1309
+          },
+          "auditVersions": 0
+        },
+        "tenant-alpha": {
+          "updatedRows": 0,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 47045768
+          },
+          "rows": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 203,
+            "executionAttempts": 1315
+          },
+          "auditVersions": 0
+        }
+      },
+      "after": {
+        "default": {
+          "updatedRows": 0,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 86118568
+          },
+          "rows": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 203,
+            "executionAttempts": 1885
+          },
+          "auditVersions": 0
+        },
+        "tenant-alpha": {
+          "updatedRows": 0,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 88399872
+          },
+          "rows": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 203,
+            "executionAttempts": 1891
+          },
+          "auditVersions": 0
+        }
+      },
+      "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+    },
+    "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+    "workload_sha256": "93a60b3c1f41277769f299015a2b1e3cd83c7d1b407a752e1a3999eb3b301b25",
+    "server_stopped": true
+  },
+  {
+    "run_id": "5203026f-5f06-4e34-a270-58859adbc387",
+    "path": "sql-batch",
+    "users": 5,
+    "batch_size": 3,
+    "duration_seconds": 10,
+    "status": "passed",
+    "summary": {
+      "requests": 286,
+      "failures": 0,
+      "peak_users": 5,
+      "completed_iterations": 286,
+      "user_exceptions": 0,
+      "operations": [
+        {
+          "method": "POST",
+          "name": "benchmark sql-batch",
+          "requests": 286,
+          "failures": 0,
+          "requests_per_second": 34.98798823586442,
+          "mean_ms": 9.994680068652647,
+          "p50_ms": 9,
+          "p95_ms": 16,
+          "p99_ms": 34
+        }
+      ],
+      "successful_units": 858,
+      "unit": "rows",
+      "successful_units_per_second": 104.96396470759326,
+      "successful_api_writes": 286,
+      "requests_per_second": 34.98798823586442,
+      "p50_ms": 9,
+      "p95_ms": 16,
+      "p99_ms": 34,
+      "statistics_window_seconds": 8.17423391342163,
+      "target_reached_at_epoch": 1791028524.964879,
+      "seconds_at_target": 7.2950122356414795,
+      "execution_mean_ms": 0.429956993006993,
+      "resource_abort": null,
+      "users_started": 5,
+      "users_completed_iteration": 5,
+      "forced_stop": false,
+      "peak_in_flight_requests": 5,
+      "coverage_status": "complete"
+    },
+    "evidence": {
+      "persisted_rows": 858,
+      "malformed_rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "sql_delta": {
+        "jdbcAffectedRows": 858,
+        "executionAttempts": 880,
+        "batchExecutions": 286
+      },
+      "before": {
+        "default": {
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 56014904
+          },
+          "rows": 0,
+          "sql": {
+            "jdbcAffectedRows": 203,
+            "executionAttempts": 1309,
+            "batchExecutions": 0
+          },
+          "auditVersions": 0,
+          "updatedRows": 0,
+          "malformedRows": 0
+        },
+        "tenant-alpha": {
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 58368184
+          },
+          "rows": 0,
+          "sql": {
+            "jdbcAffectedRows": 203,
+            "executionAttempts": 1315,
+            "batchExecutions": 0
+          },
+          "auditVersions": 0,
+          "updatedRows": 0,
+          "malformedRows": 0
+        }
+      },
+      "after": {
+        "default": {
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 68634776
+          },
+          "rows": 171,
+          "sql": {
+            "jdbcAffectedRows": 1061,
+            "executionAttempts": 2183,
+            "batchExecutions": 286
+          },
+          "auditVersions": 0,
+          "updatedRows": 0,
+          "malformedRows": 0
+        },
+        "tenant-alpha": {
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 71052064
+          },
+          "rows": 687,
+          "sql": {
+            "jdbcAffectedRows": 1061,
+            "executionAttempts": 2189,
+            "batchExecutions": 286
+          },
+          "auditVersions": 0,
+          "updatedRows": 0,
+          "malformedRows": 0
+        }
+      },
+      "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+    },
+    "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+    "workload_sha256": "93a60b3c1f41277769f299015a2b1e3cd83c7d1b407a752e1a3999eb3b301b25",
+    "server_stopped": true
+  }
+],
+  "postgres_verification": [
+  {
+    "run_id": "cd36f098-86d1-4daf-af82-dd7525204896",
+    "path": "service-update",
+    "users": 2,
+    "batch_size": 3,
+    "duration_seconds": 10,
+    "spawn_rate": 2,
+    "status": "passed",
+    "summary": {
+      "requests": 88,
+      "failures": 0,
+      "peak_users": 2,
+      "completed_iterations": 88,
+      "user_exceptions": 0,
+      "operations": [
+        {
+          "method": "POST",
+          "name": "benchmark service-update",
+          "requests": 88,
+          "failures": 0,
+          "requests_per_second": 11.175959983690491,
+          "mean_ms": 55.55245113910959,
+          "p50_ms": 48,
+          "p95_ms": 100,
+          "p99_ms": 190
+        }
+      ],
+      "successful_units": 264,
+      "unit": "rows",
+      "successful_units_per_second": 33.527879951071476,
+      "successful_api_writes": 88,
+      "requests_per_second": 11.175959983690491,
+      "p50_ms": 48,
+      "p95_ms": 100,
+      "p99_ms": 190,
+      "statistics_window_seconds": 7.874043941497803,
+      "target_reached_at_epoch": 1791028247.6805253,
+      "seconds_at_target": 7.167320013046265,
+      "execution_mean_ms": 30.829548863636365,
+      "resource_abort": null,
+      "users_started": 2,
+      "users_completed_iteration": 2,
+      "forced_stop": false,
+      "peak_in_flight_requests": 2,
+      "coverage_status": "complete"
+    },
+    "evidence": {
+      "persisted_rows": 264,
+      "malformed_rows": 0,
+      "updated_rows": 264,
+      "audit_versions": 264,
+      "sql_delta": {
+        "executionAttempts": 1872,
+        "batchExecutions": 0,
+        "jdbcAffectedRows": 792
+      },
+      "before": {
+        "default": {
+          "updatedRows": 0,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 45013184
+          },
+          "rows": 0,
+          "sql": {
+            "executionAttempts": 2087,
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 225
+          },
+          "auditVersions": 0
+        },
+        "tenant-alpha": {
+          "updatedRows": 0,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 46732736
+          },
+          "rows": 0,
+          "sql": {
+            "executionAttempts": 2094,
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 225
+          },
+          "auditVersions": 0
+        }
+      },
+      "after": {
+        "default": {
+          "updatedRows": 129,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 71443512
+          },
+          "rows": 129,
+          "sql": {
+            "executionAttempts": 3952,
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 1017
+          },
+          "auditVersions": 129
+        },
+        "tenant-alpha": {
+          "updatedRows": 135,
+          "malformedRows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 40775152
+          },
+          "rows": 135,
+          "sql": {
+            "executionAttempts": 3959,
+            "batchExecutions": 0,
+            "jdbcAffectedRows": 1017
+          },
+          "auditVersions": 135
+        }
+      },
+      "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+    },
+    "authentication_verification": {
+      "status": "passed",
+      "checks": [
+        "login on node A resolves on node B",
+        "session survives node B restart",
+        "logout on node B revokes token on node A",
+        "account attempts are limited across nodes with HTTP 429 and Retry-After"
+      ],
+      "replica_pids": [
+        23516,
+        30936
+      ],
+      "replica_stopped": true
+    },
+    "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+    "workload_sha256": "2fda0930b411a8a3f41b8f7041d0f186e31821f5f9e51033737896b0362741cd",
+    "server_stopped": true,
+    "postgres_stopped": true
+  },
+  {
+    "run_id": "d236035e-24cf-4c27-a20d-4630d4abc5c8",
+    "path": "db-append",
+    "users": 2,
+    "batch_size": 3,
+    "duration_seconds": 10,
+    "spawn_rate": 2,
+    "status": "passed",
+    "summary": {
+      "requests": 102,
+      "failures": 0,
+      "peak_users": 2,
+      "completed_iterations": 102,
+      "user_exceptions": 0,
+      "operations": [
+        {
+          "method": "POST",
+          "name": "benchmark db-append",
+          "requests": 102,
+          "failures": 0,
+          "requests_per_second": 12.73933340394545,
+          "mean_ms": 26.382866668213598,
+          "p50_ms": 26,
+          "p95_ms": 33,
+          "p99_ms": 36
+        }
+      ],
+      "successful_units": 306,
+      "unit": "rows",
+      "successful_units_per_second": 38.218000211836355,
+      "successful_api_writes": 102,
+      "requests_per_second": 12.73933340394545,
+      "p50_ms": 26,
+      "p95_ms": 33,
+      "p99_ms": 36,
+      "statistics_window_seconds": 8.006698369979858,
+      "target_reached_at_epoch": 1791028344.593812,
+      "seconds_at_target": 7.264965057373047,
+      "execution_mean_ms": 4.888725490196078,
+      "resource_abort": null,
+      "users_started": 2,
+      "users_completed_iteration": 2,
+      "forced_stop": false,
+      "peak_in_flight_requests": 2,
+      "coverage_status": "complete"
+    },
+    "evidence": {
+      "persisted_rows": 306,
+      "malformed_rows": 0,
+      "updated_rows": 0,
+      "audit_versions": 0,
+      "sql_delta": {
+        "batchExecutions": 0,
+        "executionAttempts": 636,
+        "jdbcAffectedRows": 306
+      },
+      "before": {
+        "default": {
+          "rows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 41193832
+          },
+          "malformedRows": 0,
+          "updatedRows": 0,
+          "auditVersions": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "executionAttempts": 2088,
+            "jdbcAffectedRows": 225
+          }
+        },
+        "tenant-alpha": {
+          "rows": 0,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 42956744
+          },
+          "malformedRows": 0,
+          "updatedRows": 0,
+          "auditVersions": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "executionAttempts": 2095,
+            "jdbcAffectedRows": 225
+          }
+        }
+      },
+      "after": {
+        "default": {
+          "rows": 153,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 69897648
+          },
+          "malformedRows": 0,
+          "updatedRows": 0,
+          "auditVersions": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "executionAttempts": 2717,
+            "jdbcAffectedRows": 531
+          }
+        },
+        "tenant-alpha": {
+          "rows": 153,
+          "jvm": {
+            "heapMaxBytes": 1073741824,
+            "heapUsedBytes": 40131304
+          },
+          "malformedRows": 0,
+          "updatedRows": 0,
+          "auditVersions": 0,
+          "sql": {
+            "batchExecutions": 0,
+            "executionAttempts": 2724,
+            "jdbcAffectedRows": 531
+          }
+        }
+      },
+      "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+    },
+    "authentication_verification": {
+      "status": "passed",
+      "checks": [
+        "login on node A resolves on node B",
+        "session survives node B restart",
+        "logout on node B revokes token on node A",
+        "account attempts are limited across nodes with HTTP 429 and Retry-After"
+      ],
+      "replica_pids": [
+        53912,
+        28396
+      ],
+      "replica_stopped": true
+    },
+    "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+    "workload_sha256": "93a60b3c1f41277769f299015a2b1e3cd83c7d1b407a752e1a3999eb3b301b25",
+    "server_stopped": true,
+    "postgres_stopped": true
+  }
+],
+  "bulk_and_stress": [
+    {
+      "run_id": "2b559bd5-e573-441a-9e56-57f3d2544d81",
+      "path": "sql-single",
+      "users": 500,
+      "batch_size": 10,
+      "duration_seconds": 25,
+      "spawn_rate": 100,
+      "historical_status": "passed",
+      "summary": {
+        "requests": 3301,
+        "failures": 0,
+        "peak_users": 500,
+        "completed_iterations": 3301,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-single",
+            "requests": 3301,
+            "failures": 0,
+            "requests_per_second": 139.56636643303588,
+            "mean_ms": 2274.6269874274312,
+            "p50_ms": 680,
+            "p95_ms": 17000,
+            "p99_ms": 18000
+          }
+        ],
+        "successful_units": 33010,
+        "unit": "rows",
+        "successful_units_per_second": 1395.6636643303589,
+        "successful_api_writes": 3301,
+        "requests_per_second": 139.56636643303588,
+        "p50_ms": 680,
+        "p95_ms": 17000,
+        "p99_ms": 18000,
+        "statistics_window_seconds": 23.651830196380615,
+        "target_reached_at_epoch": 1791026304.039269,
+        "seconds_at_target": 18.20038390159607,
+        "execution_mean_ms": 2.500571554074523,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 33010,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "jdbcAffectedRows": 33010,
+          "executionAttempts": 39638,
+          "batchExecutions": 0
+        },
+        "before": {
+          "default": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 50410048
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1309,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          },
+          "tenant-alpha": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 52745008
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1315,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          }
+        },
+        "after": {
+          "default": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 139888664
+            },
+            "rows": 16340,
+            "sql": {
+              "jdbcAffectedRows": 33213,
+              "executionAttempts": 40941,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          },
+          "tenant-alpha": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 143522336
+            },
+            "rows": 16670,
+            "sql": {
+              "jdbcAffectedRows": 33213,
+              "executionAttempts": 40947,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": false,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Historical checks passed; per-client completion unmeasured"
+    },
+    {
+      "run_id": "3e87e71b-0d2d-47ae-9d7b-122ee1344919",
+      "path": "sql-batch",
+      "users": 500,
+      "batch_size": 10,
+      "duration_seconds": 25,
+      "spawn_rate": 100,
+      "historical_status": "passed",
+      "summary": {
+        "requests": 4199,
+        "failures": 0,
+        "peak_users": 500,
+        "completed_iterations": 4199,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-batch",
+            "requests": 4199,
+            "failures": 0,
+            "requests_per_second": 165.9122704096393,
+            "mean_ms": 1993.157401500085,
+            "p50_ms": 780,
+            "p95_ms": 16000,
+            "p99_ms": 21000
+          }
+        ],
+        "successful_units": 41990,
+        "unit": "rows",
+        "successful_units_per_second": 1659.122704096393,
+        "successful_api_writes": 4199,
+        "requests_per_second": 165.9122704096393,
+        "p50_ms": 780,
+        "p95_ms": 16000,
+        "p99_ms": 21000,
+        "statistics_window_seconds": 25.308556079864502,
+        "target_reached_at_epoch": 1791026378.4985363,
+        "seconds_at_target": 18.75887155532837,
+        "execution_mean_ms": 2.0611807811383662,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 41990,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "jdbcAffectedRows": 41990,
+          "executionAttempts": 12621,
+          "batchExecutions": 4199
+        },
+        "before": {
+          "default": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 58437944
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1310,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          },
+          "tenant-alpha": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 60732448
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1316,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          }
+        },
+        "after": {
+          "default": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 142858768
+            },
+            "rows": 21470,
+            "sql": {
+              "jdbcAffectedRows": 42193,
+              "executionAttempts": 13925,
+              "batchExecutions": 4199
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          },
+          "tenant-alpha": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 146826136
+            },
+            "rows": 20520,
+            "sql": {
+              "jdbcAffectedRows": 42193,
+              "executionAttempts": 13931,
+              "batchExecutions": 4199
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": false,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Historical checks passed; per-client completion unmeasured"
+    },
+    {
+      "run_id": "b3dbdecf-9e07-4c9e-a5a7-ed177cd90337",
+      "path": "sql-single",
+      "users": 1000,
+      "batch_size": 10,
+      "duration_seconds": 25,
+      "spawn_rate": 100,
+      "historical_status": "passed",
+      "summary": {
+        "requests": 4801,
+        "failures": 0,
+        "peak_users": 1000,
+        "completed_iterations": 4801,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-single",
+            "requests": 4801,
+            "failures": 0,
+            "requests_per_second": 155.82373974341215,
+            "mean_ms": 3762.0406380963823,
+            "p50_ms": 760,
+            "p95_ms": 20000,
+            "p99_ms": 22000
+          }
+        ],
+        "successful_units": 48010,
+        "unit": "rows",
+        "successful_units_per_second": 1558.2373974341215,
+        "successful_api_writes": 4801,
+        "requests_per_second": 155.82373974341215,
+        "p50_ms": 760,
+        "p95_ms": 20000,
+        "p99_ms": 22000,
+        "statistics_window_seconds": 30.810452938079834,
+        "target_reached_at_epoch": 1791026453.3519936,
+        "seconds_at_target": 16.395161867141724,
+        "execution_mean_ms": 1.9708297646323683,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 48010,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "batchExecutions": 0,
+          "executionAttempts": 57637,
+          "jdbcAffectedRows": 48010
+        },
+        "before": {
+          "default": {
+            "jvm": {
+              "heapUsedBytes": 42532096,
+              "heapMaxBytes": 1073741824
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 0,
+              "executionAttempts": 1309,
+              "jdbcAffectedRows": 203
+            },
+            "rows": 0
+          },
+          "tenant-alpha": {
+            "jvm": {
+              "heapUsedBytes": 44881624,
+              "heapMaxBytes": 1073741824
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 0,
+              "executionAttempts": 1315,
+              "jdbcAffectedRows": 203
+            },
+            "rows": 0
+          }
+        },
+        "after": {
+          "default": {
+            "jvm": {
+              "heapUsedBytes": 160976136,
+              "heapMaxBytes": 1073741824
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 0,
+              "executionAttempts": 58940,
+              "jdbcAffectedRows": 48213
+            },
+            "rows": 24100
+          },
+          "tenant-alpha": {
+            "jvm": {
+              "heapUsedBytes": 165155496,
+              "heapMaxBytes": 1073741824
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 0,
+              "executionAttempts": 58946,
+              "jdbcAffectedRows": 48213
+            },
+            "rows": 23910
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": false,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Historical checks passed; per-client completion unmeasured"
+    },
+    {
+      "run_id": "bf36ad26-03da-493d-9510-43e366b1ce2d",
+      "path": "sql-batch",
+      "users": 1000,
+      "batch_size": 10,
+      "duration_seconds": 25,
+      "spawn_rate": 100,
+      "historical_status": "passed",
+      "summary": {
+        "requests": 4949,
+        "failures": 0,
+        "peak_users": 1000,
+        "completed_iterations": 4949,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-batch",
+            "requests": 4949,
+            "failures": 0,
+            "requests_per_second": 172.13756731583794,
+            "mean_ms": 3380.350884137988,
+            "p50_ms": 770,
+            "p95_ms": 18000,
+            "p99_ms": 20000
+          }
+        ],
+        "successful_units": 49490,
+        "unit": "rows",
+        "successful_units_per_second": 1721.3756731583794,
+        "successful_api_writes": 4949,
+        "requests_per_second": 172.13756731583794,
+        "p50_ms": 770,
+        "p95_ms": 18000,
+        "p99_ms": 20000,
+        "statistics_window_seconds": 28.750261068344116,
+        "target_reached_at_epoch": 1791026530.5685933,
+        "seconds_at_target": 16.187149047851562,
+        "execution_mean_ms": 1.8321334815114163,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 49490,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "batchExecutions": 4949,
+          "executionAttempts": 14873,
+          "jdbcAffectedRows": 49490
+        },
+        "before": {
+          "default": {
+            "rows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 61357792
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 0,
+              "executionAttempts": 1309,
+              "jdbcAffectedRows": 203
+            }
+          },
+          "tenant-alpha": {
+            "rows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 63682016
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 0,
+              "executionAttempts": 1315,
+              "jdbcAffectedRows": 203
+            }
+          }
+        },
+        "after": {
+          "default": {
+            "rows": 24410,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 101454504
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 4949,
+              "executionAttempts": 16176,
+              "jdbcAffectedRows": 49693
+            }
+          },
+          "tenant-alpha": {
+            "rows": 25080,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 105824800
+            },
+            "malformedRows": 0,
+            "updatedRows": 0,
+            "auditVersions": 0,
+            "sql": {
+              "batchExecutions": 4949,
+              "executionAttempts": 16182,
+              "jdbcAffectedRows": 49693
+            }
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": false,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Historical checks passed; per-client completion unmeasured"
+    },
+    {
+      "run_id": "2cc99eb3-190d-4998-8f1b-5aaae7f97c25",
+      "path": "sql-batch",
+      "users": 2000,
+      "batch_size": 10,
+      "duration_seconds": 40,
+      "spawn_rate": 500,
+      "historical_status": "passed",
+      "summary": {
+        "requests": 8807,
+        "failures": 0,
+        "peak_users": 2000,
+        "completed_iterations": 8807,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-batch",
+            "requests": 8807,
+            "failures": 0,
+            "requests_per_second": 171.72402049082808,
+            "mean_ms": 9020.200815430477,
+            "p50_ms": 980,
+            "p95_ms": 45000,
+            "p99_ms": 46000
+          }
+        ],
+        "successful_units": 88070,
+        "unit": "rows",
+        "successful_units_per_second": 1717.240204908281,
+        "successful_api_writes": 8807,
+        "requests_per_second": 171.72402049082808,
+        "p50_ms": 980,
+        "p95_ms": 45000,
+        "p99_ms": 46000,
+        "statistics_window_seconds": 51.2857780456543,
+        "target_reached_at_epoch": 1791026709.5774405,
+        "seconds_at_target": 45.78417658805847,
+        "execution_mean_ms": 1.78602806858181,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 88070,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "jdbcAffectedRows": 88070,
+          "executionAttempts": 26451,
+          "batchExecutions": 8807
+        },
+        "before": {
+          "default": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 55261632
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1310,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          },
+          "tenant-alpha": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 57678904
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1316,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          }
+        },
+        "after": {
+          "default": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 186066992
+            },
+            "rows": 45150,
+            "sql": {
+              "jdbcAffectedRows": 88273,
+              "executionAttempts": 27755,
+              "batchExecutions": 8807
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          },
+          "tenant-alpha": {
+            "malformedRows": 0,
+            "jvm": {
+              "heapMaxBytes": 1073741824,
+              "heapUsedBytes": 191890096
+            },
+            "rows": 42920,
+            "sql": {
+              "jdbcAffectedRows": 88273,
+              "executionAttempts": 27761,
+              "batchExecutions": 8807
+            },
+            "auditVersions": 0,
+            "updatedRows": 0
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": false,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Historical checks passed; per-client completion unmeasured"
+    },
+    {
+      "run_id": "8c458eec-34d0-4b71-afe0-ce7c9a5b7bc4",
+      "path": "sql-batch",
+      "users": 5000,
+      "batch_size": 10,
+      "duration_seconds": 40,
+      "spawn_rate": 500,
+      "historical_status": "failed",
+      "summary": {
+        "requests": 13157,
+        "failures": 0,
+        "peak_users": 5000,
+        "completed_iterations": 13157,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-batch",
+            "requests": 13157,
+            "failures": 0,
+            "requests_per_second": 243.11281405365088,
+            "mean_ms": 13907.654573861646,
+            "p50_ms": 970,
+            "p95_ms": 41000,
+            "p99_ms": 42000
+          }
+        ],
+        "successful_units": 131570,
+        "unit": "rows",
+        "successful_units_per_second": 2431.1281405365085,
+        "successful_api_writes": 13157,
+        "requests_per_second": 243.11281405365088,
+        "p50_ms": 970,
+        "p95_ms": 41000,
+        "p99_ms": 42000,
+        "statistics_window_seconds": 54.1189079284668,
+        "target_reached_at_epoch": 1791026810.6268568,
+        "seconds_at_target": 41.28417110443115,
+        "execution_mean_ms": 2.5965438473816222,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 131730,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "jdbcAffectedRows": 131730,
+          "executionAttempts": 39551,
+          "batchExecutions": 13173
+        },
+        "before": {
+          "default": {
+            "jvm": {
+              "heapUsedBytes": 58771584,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1309,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0
+          },
+          "tenant-alpha": {
+            "jvm": {
+              "heapUsedBytes": 61144208,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 0,
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1315,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0
+          }
+        },
+        "after": {
+          "default": {
+            "jvm": {
+              "heapUsedBytes": 304748288,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 69860,
+            "sql": {
+              "jdbcAffectedRows": 131933,
+              "executionAttempts": 40853,
+              "batchExecutions": 13173
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0
+          },
+          "tenant-alpha": {
+            "jvm": {
+              "heapUsedBytes": 312034688,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 61870,
+            "sql": {
+              "jdbcAffectedRows": 131933,
+              "executionAttempts": 40860,
+              "batchExecutions": 13173
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": true,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Incomplete: forced stop; original status retained"
+    },
+    {
+      "run_id": "a43b81f8-e7be-47e4-8b66-feda9a48cc3e",
+      "path": "sql-batch",
+      "users": 10000,
+      "batch_size": 10,
+      "duration_seconds": 40,
+      "spawn_rate": 500,
+      "historical_status": "passed",
+      "summary": {
+        "requests": 9213,
+        "failures": 0,
+        "peak_users": 10000,
+        "completed_iterations": 9213,
+        "user_exceptions": 0,
+        "operations": [
+          {
+            "method": "POST",
+            "name": "benchmark sql-batch",
+            "requests": 9213,
+            "failures": 0,
+            "requests_per_second": 165.76191863101766,
+            "mean_ms": 14304.833916986743,
+            "p50_ms": 1700,
+            "p95_ms": 46000,
+            "p99_ms": 47000
+          }
+        ],
+        "successful_units": 92130,
+        "unit": "rows",
+        "successful_units_per_second": 1657.6191863101767,
+        "successful_api_writes": 9213,
+        "requests_per_second": 165.76191863101766,
+        "p50_ms": 1700,
+        "p95_ms": 46000,
+        "p99_ms": 47000,
+        "statistics_window_seconds": 55.57971382141113,
+        "target_reached_at_epoch": 1791026918.4843524,
+        "seconds_at_target": 31.587003707885742,
+        "execution_mean_ms": 3.954987908390318,
+        "resource_abort": null
+      },
+      "evidence": {
+        "persisted_rows": 92130,
+        "malformed_rows": 0,
+        "updated_rows": 0,
+        "audit_versions": 0,
+        "sql_delta": {
+          "jdbcAffectedRows": 92130,
+          "executionAttempts": 27671,
+          "batchExecutions": 9213
+        },
+        "before": {
+          "default": {
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1309,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0,
+            "jvm": {
+              "heapUsedBytes": 49262744,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 0
+          },
+          "tenant-alpha": {
+            "sql": {
+              "jdbcAffectedRows": 203,
+              "executionAttempts": 1315,
+              "batchExecutions": 0
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0,
+            "jvm": {
+              "heapUsedBytes": 51609696,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 0
+          }
+        },
+        "after": {
+          "default": {
+            "sql": {
+              "jdbcAffectedRows": 92333,
+              "executionAttempts": 28974,
+              "batchExecutions": 9213
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0,
+            "jvm": {
+              "heapUsedBytes": 169107360,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 46420
+          },
+          "tenant-alpha": {
+            "sql": {
+              "jdbcAffectedRows": 92333,
+              "executionAttempts": 28980,
+              "batchExecutions": 9213
+            },
+            "auditVersions": 0,
+            "updatedRows": 0,
+            "malformedRows": 0,
+            "jvm": {
+              "heapUsedBytes": 175123328,
+              "heapMaxBytes": 1073741824
+            },
+            "rows": 45710
+          }
+        },
+        "note": "JDBC counters include evidence queries and ancillary framework/auth activity, not disk writes. Rows are tenant-scoped benchmark fixtures only. Dispatches have no delivery assertion."
+      },
+      "forced_stop": true,
+      "jar_sha256": "78eb954b790115800c1b8951c0b302c044ed4884cd08d6fdf1fe63770528af5a",
+      "workload_sha256": "995f93026cca4886f0b797315b40497f92e7e1533b03ab59c5f21aada66cffec",
+      "interpretation": "Incomplete: forced stop; original status retained"
+    }
+  ]
+}

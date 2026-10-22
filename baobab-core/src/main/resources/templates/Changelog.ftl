@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.4.xsd">
+
+    <#if includeInitChangeSet>
+    <changeSet id="${changeSetPrefix}-init" author="baobab-engine" failOnError="true">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="${tableName}"/></not>
+        </preConditions>
+        <createTable tableName="${tableName}">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="varchar(140)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="varchar(140)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="varchar(140)"/>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="varchar(140)"/>
+            <column name="modified_by" type="varchar(140)"/>
+            <column name="docstatus" type="integer">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="integer">
+                <constraints nullable="false"/>
+            </column>
+            <column name="additional_data" type="${additionalDataSqlType}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex indexName="idx_${name?lower_case}_tenant_name" tableName="${tableName}" unique="true">
+            <column name="tenant_id"/>
+            <column name="name"/>
+        </createIndex>
+        <sql dbms="postgresql">
+            CREATE INDEX IF NOT EXISTS idx_${name?lower_case}_add_data ON "${tableName}" USING GIN (additional_data);
+        </sql>
+    </changeSet>
+    </#if>
+
+    <#if (newFields?size > 0) || (retiredFields?size > 0) || (includeForeignKeys && ((linkForeignKeys?size > 0) || childForeignKeyMissing))>
+    <changeSet id="${changeSetPrefix}-columns" author="baobab-engine" failOnError="true"<#if syncChangeSetRunOnChange> runOnChange="true"</#if>>
+        <#list newFields as field>
+        <addColumn tableName="${tableName}">
+            <column name="${field.dbColumnName}" type="${field.sqlType}"/>
+        </addColumn>
+        </#list>
+
+        <#if includeForeignKeys>
+        <#list linkForeignKeys as foreignKey>
+        <addForeignKeyConstraint
+                baseTableName="${foreignKey.baseTableName}"
+                baseColumnNames="${foreignKey.baseColumnName}"
+                constraintName="${foreignKey.constraintName}"
+                referencedTableName="${foreignKey.referencedTableName}"
+                referencedColumnNames="id"/>
+        </#list>
+
+        <#if childRelation?? && childForeignKeyMissing>
+        <addForeignKeyConstraint
+                baseTableName="${tableName}"
+                baseColumnNames="parent_id"
+                constraintName="fk_${name?lower_case}_parent"
+                referencedTableName="${childRelation.parentTableName}"
+                referencedColumnNames="id"
+                onDelete="CASCADE"/>
+        </#if>
+        </#if>
+         
+        <#list retiredFields as retired>
+        <renameColumn tableName="${tableName}" oldColumnName="${retired}" newColumnName="__del_${timestamp}_${retired}"/>
+        </#list>
+    </changeSet>
+    </#if>
+</databaseChangeLog>

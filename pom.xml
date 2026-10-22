@@ -16,17 +16,17 @@
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>baobab-parent</name>
-    <description>Baobab metadata-driven ERP framework bootstrap</description>
+    <name>Baobab</name>
+    <description>Baobab document-driven business application framework</description>
 
     <modules>
         <module>baobab-core</module>
         <module>baobab-server</module>
-        <module>baobab-apps/baobab-task</module>
     </modules>
 
     <properties>
         <java.version>17</java.version>
+        <baobab.test.jvm.args></baobab.test.jvm.args>
         <maven.compiler.release>${java.version}</maven.compiler.release>
         <lombok.version>1.18.34</lombok.version>
         <mapstruct.version>1.6.0</mapstruct.version>
@@ -80,6 +80,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
                         <useModulePath>false</useModulePath>
+                        <argLine>${baobab.test.jvm.args}</argLine>
                     </configuration>
                 </plugin>
             </plugins>

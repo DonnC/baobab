@@ -1,0 +1,98 @@
+{
+  "resource_name" : "Project",
+  "resource_label" : "Project",
+  "module" : "task",
+  "table_name" : "tabProject",
+  "tenant_scoped" : true,
+  "autoname" : "field:project_name",
+  "track_changes" : true,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "fields" : [ {
+    "field_id" : "project-name",
+    "fieldname" : "project_name",
+    "label" : "Project Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "project-end-date",
+    "fieldname" : "end_date",
+    "label" : "End Date",
+    "fieldtype" : "date",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "project-description",
+    "fieldname" : "description",
+    "label" : "Description",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "project-status",
+    "fieldname" : "status",
+    "label" : "Status",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : true,
+    "default_value" : "Planning",
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Planning\nDone"
+  }, {
+    "field_id" : "project-start-date",
+    "fieldname" : "start_date",
+    "label" : "Start Date",
+    "fieldtype" : "date",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "project-task",
+    "fieldname" : "task",
+    "label" : "Primary Task",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Task"
+  }, {
+    "field_id" : "id_4_lphqi",
+    "fieldname" : "sign_off",
+    "label" : "Sign Off",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "id_5_ffb23",
+    "fieldname" : "brd",
+    "label" : "BRD",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "id_4_q1ydw",
+    "fieldname" : "ops_terminal",
+    "label" : "Ops Terminal",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true
+}

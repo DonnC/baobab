@@ -1,0 +1,235 @@
+import type { DocumentDefinition } from 'vant-flow';
+
+export interface RequestContext {
+  tenantId: string;
+  actor: string;
+  accessToken: string | null;
+}
+
+export interface BaobabAppSummary {
+  appId: string;
+  appName: string;
+  appLabel: string;
+  version: string;
+  enabled: boolean;
+  installed: boolean;
+}
+
+export interface BaobabCurrentUser {
+  actor: string;
+  email: string;
+  display_name: string;
+  enabled: boolean;
+  status: string;
+  roles: string[];
+  primary_role: string | null;
+}
+
+export interface BaobabModulePermission {
+  access: boolean;
+  design: boolean;
+}
+
+export interface BaobabDocumentPermission {
+  access: boolean;
+  read: boolean;
+  create: boolean;
+  write: boolean;
+  delete: boolean;
+  design: boolean;
+}
+
+export interface BaobabSystemCapabilities {
+  authoring_mutation: boolean;
+  core_document_authoring: boolean;
+}
+
+export interface BaobabSecuritySummary {
+  current_user: BaobabCurrentUser;
+  modules: Record<string, BaobabModulePermission>;
+  documents: Record<string, BaobabDocumentPermission>;
+}
+
+export interface BaobabSystemStatus {
+  project: string;
+  phase: string;
+  mode: string;
+  capabilities: BaobabSystemCapabilities;
+  loaded_apps: string[];
+  loaded_documents: string[];
+  loaded_doctypes: string[];
+  security: BaobabSecuritySummary;
+}
+
+export interface BaobabFieldDefinition {
+  field_id: string;
+  fieldname: string;
+  label: string;
+  fieldtype: string;
+  storage: string;
+  required: boolean;
+  default_value?: unknown;
+  indexed?: boolean;
+  in_list_view?: boolean;
+  options?: string | null;
+}
+
+export interface BaobabResourceDefinition {
+  resource_name: string;
+  resource_label: string;
+  module: string;
+  table_name: string;
+  tenant_scoped: boolean;
+  autoname: string | null;
+  track_changes: boolean;
+  user_cannot_create?: boolean;
+  virtual_document?: boolean;
+  persistence_adapter?: string | null;
+  fields: BaobabFieldDefinition[];
+}
+
+export interface BaobabExtractedFieldContract {
+  field_id: string;
+  fieldname: string;
+  label: string;
+  fieldtype: string;
+  required: boolean;
+  default_value?: unknown;
+  indexed: boolean;
+  in_list_view: boolean;
+  unique: boolean;
+  virtual: boolean;
+  options?: string | null;
+}
+
+export interface BaobabExtractedSchemaContract {
+  document_type: string;
+  resource_label: string;
+  module: string;
+  table_name: string | null;
+  tenant_scoped: boolean;
+  autoname: string | null;
+  track_changes: boolean;
+  user_cannot_create?: boolean;
+  virtual_document: boolean;
+  persistence_adapter: string | null;
+  is_child_doctype: boolean;
+  fields: BaobabExtractedFieldContract[];
+}
+
+export interface BaobabClientScriptDefinition {
+  script: string;
+  enabled: boolean;
+  version: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface BaobabScriptEditorDescriptor {
+  provider: string;
+  language: string;
+  runtime_api: string;
+  autocomplete: boolean;
+  preview_supported: boolean;
+}
+
+export interface BaobabDocumentRuntimeDescriptor {
+  document_type: string;
+  vant_schema: DocumentDefinition;
+  document_schema: BaobabResourceDefinition;
+  client_script: BaobabClientScriptDefinition | null;
+  script_editor: BaobabScriptEditorDescriptor;
+  runtime_metadata: Record<string, unknown>;
+}
+
+export interface BaobabStoredMedia {
+  name: string;
+  url?: string;
+  size?: number;
+  type?: string;
+  fileId: string;
+  metadata?: Record<string, unknown>;
+  downloadUrl?: string;
+}
+
+export interface WorkspaceDocumentSummary {
+  doctype: string;
+  label: string;
+  module: string;
+  description: string;
+  icon: string;
+  accent: string;
+  isSystem: boolean;
+  isChild?: boolean;
+  canCreate?: boolean;
+  canDesign?: boolean;
+  canRead?: boolean;
+  canWrite?: boolean;
+  canDelete?: boolean;
+}
+
+export interface WorkspaceAppSection {
+  appId: string;
+  appLabel: string;
+  icon: string;
+  accent: string;
+  description: string;
+}
+
+export interface WorkspaceCatalog {
+  appSections: WorkspaceAppSection[];
+  systemDocuments: WorkspaceDocumentSummary[];
+  totalDocuments: number;
+  totalApps: number;
+}
+
+export interface RealtimeMessage<T = Record<string, unknown>> {
+  category: string | null;
+  title: string | null;
+  message: string | null;
+  actionUrl: string | null;
+  documentType: string | null;
+  documentName: string | null;
+  createdAt: string;
+  payload: T;
+}
+
+export interface BaobabDocTypeAuthoringRecord {
+  document_type: string;
+  vant_schema: DocumentDefinition;
+  extracted_schema: BaobabExtractedSchemaContract;
+  client_script: BaobabClientScriptDefinition | null;
+}
+
+export interface BaobabDocTypeAuthoringRequest {
+  vant_schema: DocumentDefinition;
+  extracted_schema: BaobabExtractedSchemaContract;
+  client_script: BaobabClientScriptDefinition | null;
+}
+
+export interface BaobabWebPageRuntime {
+  name: string;
+  title: string;
+  module: string;
+  route_path: string;
+  enabled: boolean;
+  is_public: boolean;
+  template?: string | null;
+  script?: string | null;
+  styles?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface BaobabErrorResponse {
+  timestamp: string;
+  status: number;
+  error: string;
+  message: string;
+  path: string;
+  code: string;
+}
+
+export type BaobabDocument = Record<string, unknown>;
+
+export interface BaobabDisplayAwareDocument extends BaobabDocument {
+  __display?: Record<string, string>;
+}

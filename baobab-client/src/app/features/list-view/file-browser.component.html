@@ -1,0 +1,255 @@
+<section class="flex min-h-0 flex-1 overflow-hidden">
+  <aside class="flex w-56 flex-shrink-0 flex-col overflow-y-auto border-r border-border bg-muted">
+      <div class="border-b border-border px-3 py-2.5">
+        <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Folders</p>
+      </div>
+
+      <div class="flex-1 space-y-0.5 px-1.5 py-1.5">
+        @for (folder of visibleFolderTree(); track folder.path) {
+        <button type="button" (click)="openFolderFromTree(folder.path, folder.hasChildren)"
+          class="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+          [style.paddingLeft]="'calc(' + folderIndent(folder.depth) + ' + 0.5rem)'"
+          [class.bg-accent]="activeFolder() === folder.path"
+          [class.font-medium]="activeFolder() === folder.path"
+          [class.text-foreground]="activeFolder() === folder.path"
+          [class.text-muted-foreground]="activeFolder() !== folder.path">
+          @if (folder.hasChildren) {
+          <app-icon [name]="folder.expanded ? 'chevron-down' : 'chevron-right'" [size]="12"
+            class="flex-shrink-0 text-muted-foreground opacity-60">
+          </app-icon>
+          } @else {
+          <span class="w-3 flex-shrink-0"></span>
+          }
+          <app-icon [name]="folder.expanded && folder.hasChildren ? 'folder-open' : 'folder'" [size]="14"
+            [class.text-brand]="activeFolder() === folder.path"
+            [class.text-amber-500]="activeFolder() !== folder.path">
+          </app-icon>
+          <span class="truncate">{{ folder.label }}</span>
+        </button>
+        }
+      </div>
+
+      <div class="border-t border-border p-2.5">
+        <button type="button" (click)="toggleCreateFolder()"
+          class="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-foreground">
+          <app-icon name="folder-plus" [size]="14"></app-icon>
+          New folder here
+        </button>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+      <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-2.5">
+        <div class="flex min-w-0 flex-1 items-center gap-1">
+          <app-icon name="hard-drive" [size]="14" class="flex-shrink-0 text-muted-foreground opacity-70"></app-icon>
+          @for (crumb of breadcrumbs(); track crumb.path) {
+          <div class="flex items-center gap-1">
+            @if (!$first) {
+            <app-icon name="chevron-right" [size]="12" class="text-muted-foreground opacity-40"></app-icon>
+            }
+          <button type="button" (click)="selectFolder(crumb.path)"
+            class="truncate text-xs transition-colors hover:text-foreground"
+            [class.font-semibold]="crumb.path === activeFolder()"
+            [class.text-foreground]="crumb.path === activeFolder()"
+            [class.text-muted-foreground]="crumb.path !== activeFolder()">
+            {{ crumb.label }}
+          </button>
+          </div>
+          }
+        </div>
+        <div class="relative w-52">
+          <app-icon name="search" [size]="14"
+            class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground opacity-50">
+          </app-icon>
+          <input class="w-full rounded-md border border-border bg-muted px-8 py-1.5 text-xs outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
+            [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search files...">
+        </div>
+        <div class="flex overflow-hidden rounded-md border border-border">
+          <button type="button" (click)="viewMode.set('list')"
+            class="flex h-7 w-7 items-center justify-center transition-colors"
+            [class.bg-accent]="viewMode() === 'list'" [class.text-foreground]="viewMode() === 'list'"
+            [class.text-muted-foreground]="viewMode() !== 'list'">
+            <app-icon name="list" [size]="14"></app-icon>
+          </button>
+          <button type="button" (click)="viewMode.set('grid')"
+            class="flex h-7 w-7 items-center justify-center border-l border-border transition-colors"
+            [class.bg-accent]="viewMode() === 'grid'" [class.text-foreground]="viewMode() === 'grid'"
+            [class.text-muted-foreground]="viewMode() !== 'grid'">
+            <app-icon name="grid-3x3" [size]="14"></app-icon>
+          </button>
+        </div>
+        <button type="button" (click)="toggleCreateFolder()"
+          class="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="folder-plus" [size]="14"></app-icon>
+          New Folder
+        </button>
+        <input #fileUpload type="file" class="hidden" (change)="uploadSelected($event)">
+        <button type="button" (click)="fileUpload.click()" [disabled]="uploading()"
+          class="flex h-7 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
+          title="Upload">
+          <app-icon name="download" [size]="14" class="rotate-180"></app-icon>
+        </button>
+      </div>
+
+      @if (creatingFolder()) {
+      <div class="flex flex-shrink-0 items-center gap-2 border-b border-border bg-card px-5 py-2">
+        <app-icon name="folder-plus" [size]="14" class="text-muted-foreground"></app-icon>
+        <input class="h-8 flex-1 rounded-md border border-border bg-background px-3 text-xs outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+          [value]="newFolderName()" (input)="newFolderName.set($any($event.target).value)"
+          placeholder="Folder name" autocomplete="off">
+        <button type="button" (click)="toggleCreateFolder()"
+          class="rounded-md px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          Cancel
+        </button>
+        <button type="button" (click)="createFolder()" [disabled]="uploading()"
+          class="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50">
+          Create
+        </button>
+      </div>
+      }
+
+      <div class="flex flex-shrink-0 items-center justify-between border-b border-border bg-card px-5 py-2.5">
+        <div class="flex items-center gap-2">
+          <app-icon name="folder-open" [size]="16" class="text-brand"></app-icon>
+          <span class="text-sm font-semibold text-foreground">{{ breadcrumbs().at(-1)?.label ?? 'Root' }}</span>
+          <span class="text-xs text-muted-foreground">{{ visibleFiles().length }} files</span>
+        </div>
+        <button class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
+          Modified <app-icon name="chevron-down" [size]="12"></app-icon>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto">
+        <div class="min-h-full" (drop)="onDrop($event)" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)"
+          [class.bg-brand-muted]="dragActive()">
+        @for (folder of visibleFolders(); track folder.path) {
+        <button type="button" (click)="selectFolder(folder.path)"
+          class="group flex w-full items-center gap-2.5 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-accent">
+          <app-icon name="folder" [size]="16" class="text-amber-500"></app-icon>
+          <span class="truncate text-xs font-medium text-foreground">{{ folder.label }}</span>
+          <span class="text-[10px] text-muted-foreground">Folder</span>
+        </button>
+        }
+        @if (viewMode() === 'grid' && visibleFiles().length > 0) {
+        <div class="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3 lg:grid-cols-5">
+          @for (file of visibleFiles(); track file['name']) {
+          <button type="button" [routerLink]="['/', deskRoute, appRoute, doctype(), file['name']]"
+            class="group rounded-xl border border-border bg-card p-3 text-center transition-all hover:border-brand hover:shadow-sm">
+            <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-muted">
+              <app-icon [name]="$any(fileIcon(file))" [size]="20" class="text-muted-foreground"></app-icon>
+            </div>
+            <p class="mt-2 truncate text-[11px] font-medium text-foreground">{{ fileLabel(file) }}</p>
+            <div class="mt-1 flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
+              <app-icon [name]="isPrivateFile(file) ? 'lock' : 'unlock'" [size]="11"
+                [class.text-amber-600]="isPrivateFile(file)"
+                [class.text-muted-foreground]="!isPrivateFile(file)"
+                [attr.title]="isPrivateFile(file) ? 'Private' : 'Public'">
+              </app-icon>
+              <span>{{ formatFileSize(file) }}</span>
+            </div>
+          </button>
+          }
+        </div>
+        } @else {
+        @for (file of visibleFiles(); track file['name']) {
+        <div class="group flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 transition-colors hover:bg-accent">
+          <div class="min-w-0 flex items-center gap-3">
+            <app-icon [name]="$any(fileIcon(file))" [size]="16" class="text-muted-foreground"></app-icon>
+            <div class="min-w-0">
+              <p class="truncate text-xs font-medium text-foreground">{{ fileLabel(file) }}</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-4">
+            <span class="hidden text-[11px] text-muted-foreground md:inline"><app-datetime [value]="fileModified(file)" /></span>
+            <span class="flex h-6 w-6 items-center justify-center rounded-full"
+              [class.bg-amber-50]="isPrivateFile(file)" [class.text-amber-700]="isPrivateFile(file)"
+              [class.bg-muted]="!isPrivateFile(file)" [class.text-muted-foreground]="!isPrivateFile(file)"
+              [attr.title]="isPrivateFile(file) ? 'Private file' : 'Public file'">
+              <app-icon [name]="isPrivateFile(file) ? 'lock' : 'unlock'" [size]="11"></app-icon>
+            </span>
+            <span class="hidden text-[11px] text-muted-foreground sm:inline">{{ formatFileSize(file) }}</span>
+          <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <a [href]="fileHref(file)" target="_blank" rel="noreferrer"
+              class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              title="Open">
+              <app-icon name="eye" [size]="14"></app-icon>
+            </a>
+            <a [routerLink]="['/', deskRoute, appRoute, doctype(), file['name']]"
+              class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              title="Details">
+              <app-icon name="more-horizontal" [size]="14"></app-icon>
+            </a>
+          </div>
+          </div>
+        </div>
+        } @empty {
+        @if (visibleFolders().length === 0) {
+        <div class="flex min-h-[22rem] flex-col items-center justify-center gap-3 text-center">
+          <div class="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+            <app-icon name="download" [size]="24" class="rotate-180 text-muted-foreground opacity-60"></app-icon>
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-foreground">No files here</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">Drop files or click Upload to add them</p>
+          </div>
+          <button type="button" (click)="fileUpload.click()"
+            class="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90">
+            <app-icon name="download" [size]="14" class="rotate-180"></app-icon>
+            Upload files
+          </button>
+        </div>
+        }
+        }
+        }
+        </div>
+      </div>
+
+      <div class="flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-5 py-2">
+        <span class="text-[11px] text-muted-foreground">{{ visibleFiles().length }} files</span>
+      </div>
+    </div>
+</section>
+
+@if (uploadDialogOpen(); as open) {
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-foreground/10 backdrop-blur-sm">
+  <section class="w-[28rem] overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+    <div class="flex items-center justify-between border-b border-border px-5 py-4">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-7 w-7 items-center justify-center rounded-md bg-brand-muted">
+          <app-icon name="download" [size]="14" class="rotate-180 text-brand"></app-icon>
+        </div>
+        <span class="text-sm font-semibold text-foreground">Upload File</span>
+      </div>
+      <button type="button" (click)="cancelUpload()"
+        class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+        <app-icon name="x" [size]="14"></app-icon>
+      </button>
+    </div>
+    <div class="space-y-4 px-5 py-5">
+      <div class="rounded-lg border border-border bg-muted px-4 py-3">
+        <p class="truncate text-sm font-medium text-foreground">{{ pendingFile()?.name }}</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">{{ activeFolder() }}</p>
+      </div>
+      <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+        <span>
+          <span class="block text-xs font-semibold text-foreground">Private file</span>
+          <span class="mt-0.5 block text-[11px] text-muted-foreground">Private files require authenticated access.</span>
+        </span>
+        <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600"
+          [checked]="uploadPrivate()" (change)="uploadPrivate.set($any($event.target).checked)">
+      </label>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-border px-5 py-4">
+      <button type="button" (click)="cancelUpload()"
+        class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+        Cancel
+      </button>
+      <button type="button" (click)="confirmUpload()" [disabled]="uploading()"
+        class="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50">
+        {{ uploading() ? 'Uploading...' : (uploadPrivate() ? 'Upload Private' : 'Upload Public') }}
+      </button>
+    </div>
+  </section>
+</div>
+}

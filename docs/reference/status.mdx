@@ -1,0 +1,34 @@
+---
+title: Capabilities and limitations
+description: Framework features, application responsibilities and supported operating boundaries.
+---
+
+Baobab is under active development. The table below distinguishes framework infrastructure from policies an app must implement.
+
+| Area | Framework support | Application responsibility |
+| --- | --- | --- |
+| Documents | Metadata, schema generation, persistence, lifecycle and generic REST | Domain validation and business commands |
+| Apps | Trusted Java modules and compiled portal loading | Dependency review and resource budgets |
+| Portals | Static browser builds and shared API SDK | UI, ownership-aware APIs and session experience |
+| Forms | Desk authoring and client scripting | Server-side authorization and confidential-field filtering |
+| Authentication | Local, HTTP and provider extensions | Provider configuration and identity-to-role policy |
+| Approvals | Document services, hooks and transactional commands | Stages, quorum, eligibility and concurrency |
+| Guest access | Public page and portal assets | Narrow submission APIs and abuse controls |
+| Updates | Exact PostgreSQL additive upgrade contracts | Supported transition packages and external-writer isolation |
+| Recovery | Matched runtime, database, configuration and file snapshots | Retention, off-host copies and recovery drills |
+
+## Compatibility
+
+Java 17+ and Python 3.10+ are required for packaged installations. Source builds use JDK 17 and Node.js 22.12+ in the 22.x series.
+
+PostgreSQL integrity-probe and dump/restore checks cover matching client/server versions 14.24, 15.19, 16.14, 17.11 and 18.6. Packaged Task installation and recovery tests cover PostgreSQL 14 and 16. See [verification details](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction).
+
+H2 supports local development, testing and rehearsed new-app installation. Existing-version H2 upgrades are not supported.
+
+## Security and scale
+
+Apps share a JVM, database connections and host resources; they are trusted code, not sandboxed plugins. Same-origin portals and authored scripts share that trust boundary.
+
+There is no fixed universal app count or demonstrated 10,000-user capacity. Size deployments using [workload-specific tests](/operate/testing), including lifecycle costs and external integrations.
+
+For sensitive workloads, review server-side row/field policies, audit retention, encrypted storage, key management and [security requirements](https://github.com/DonnC/baobab/blob/feat/v1/SECURITY.md).

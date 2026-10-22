@@ -1,0 +1,137 @@
+---
+title: Manage apps
+description: Install, back up, deactivate and update custom apps.
+---
+
+Apps are installed separately from core. A compiled app release contains its JAR, metadata, migrations, dependencies and optional portal build.
+
+Install only trusted apps: their Java code runs with the framework's privileges.
+
+## Install an app
+
+Obtain the app ZIP and checksum from its publisher. These examples use Task.
+
+```bash
+sha256sum --strict --check task-release-20261018.zip.sha256
+baobab --version
+```
+
+PostgreSQL app installation requires CLI 0.1.7+. See [CLI updates](/operate/updates#update-the-cli).
+
+### Stage the package
+
+On a server installation, place the ZIP where the service account can read it:
+
+```bash
+sudo install -d -o baobab -g baobab -m 750 /srv/baobab/.baobab/releases/task-packages
+sudo install -o baobab -g baobab -m 600 ./task-release-20261018.zip /srv/baobab/.baobab/releases/task-packages/
+```
+
+Package ZIPs belong under `.baobab/releases/`. Installed app directories belong under `baobab-apps/`; the CLI creates them.
+
+### PostgreSQL
+
+Pause Baobab traffic and external writers. Isolate jobs and integrations that must not run during rehearsal.
+
+Provision a separate empty database named `baobab_rehearsal_task`. For local PostgreSQL, an administrator can use:
+
+```bash
+sudo -u postgres createdb --owner=baobab --template=template0 baobab_rehearsal_task
+```
+
+Use your configured database role in place of `baobab`. Then install:
+
+```bash
+baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip \
+  --writers-paused --side-effects-isolated \
+  --rehearsal-db-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_task \
+  --rehearsal-db-user baobab
+```
+
+Enter the rehearsal database password when prompted. The confirmation flags record your precautions; they do not stop external writers or isolate integrations for you.
+
+### Local H2
+
+For a user-mode packaged installation:
+
+```bash
+baobab app install /absolute/path/task-release-20261018.zip
+```
+
+The CLI creates and uses a cloned H2 database for rehearsal.
+
+## What installation does
+
+1. Validate the package and current runtime.
+2. Stop the managed runtime and capture a matched backup.
+3. Restore the backup into an isolated candidate and install the app there.
+4. Compare existing records and constraints.
+5. Install the verified artifacts in the live runtime and check it before reopening access.
+
+PostgreSQL backup and rehearsal files are written to the private directory printed by the command, usually `/var/tmp/baobab-app-install-...`. H2 snapshots live under `.baobab/backups/app-install-...`. Copy snapshots to protected durable storage; they contain sensitive data and configuration.
+
+## Check the app
+
+```bash
+baobab app list
+baobab status
+```
+
+Task is installed under `/srv/baobab/baobab-apps/baobab-task`. Its portal is served at `/baobab/task-portal/`, using the same account credentials as Desk.
+
+Sign in, create or edit a record, and confirm it persists after refresh. Release paused traffic after your application checks pass. Portal hosting needs no additional Nginx route.
+
+## Back up and restore
+
+For a cold app-management snapshot:
+
+```bash
+baobab stop
+baobab app backup task
+```
+
+The snapshot includes the whole runtime, database, configuration and managed files. Shared users, comments and relations make it more than an export of one app's rows.
+
+Restore a cold snapshot into a new runtime:
+
+```bash
+baobab app restore /absolute/path/snapshot-UUID --target /new/recovery/runtime
+```
+
+For PostgreSQL, also supply `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped for configuration and inspection.
+
+Guarded PostgreSQL installation and upgrade snapshots use [`release upgrade restore`](/operate/updates#recovery) instead of `app restore`.
+
+## Deactivate or remove
+
+```bash
+baobab stop
+baobab app uninstall task
+baobab start
+```
+
+Uninstall deactivates the app. Its artifacts and database rows remain, but its metadata and portals are not loaded.
+
+To reactivate the retained release:
+
+```bash
+baobab stop
+baobab app enable task
+baobab start
+```
+
+To remove the app artifacts and registry entry:
+
+```bash
+baobab stop
+baobab app delete task
+baobab start
+```
+
+Removal takes a matched backup and archives the app files. It does not drop app tables. Declared dependencies can block removal.
+
+## Update an app or portal
+
+Use the [guarded upgrade process](/operate/updates). A portal update is shipped in its owning app ZIP, keeping frontend assets, API contracts and the release manifest together.
+
+For source development, see the [quickstart](/start/quickstart#install-the-task-example).

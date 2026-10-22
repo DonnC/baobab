@@ -1,0 +1,69 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { Observable, Subject } from 'rxjs';
+
+type OverlayTone = 'error' | 'info' | 'success';
+
+interface OverlayToast {
+  id: number;
+  title: string;
+  message: string;
+  tone: OverlayTone;
+}
+
+interface OverlayConfirmState {
+  title: string;
+  message: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class OverlayManagerService {
+  private readonly items = signal<OverlayToast[]>([]);
+  private readonly confirmDialog = signal<OverlayConfirmState | null>(null);
+  private confirmSubject: Subject<boolean> | null = null;
+  private nextId = 1;
+
+  readonly toasts = computed(() => this.items());
+  readonly confirmState = computed(() => this.confirmDialog());
+
+  showInfo(title: string, message: string): void {
+    this.push(title, message, 'info');
+  }
+
+  showSuccess(title: string, message: string): void {
+    this.push(title, message, 'success');
+  }
+
+  showError(title: string, message: string): void {
+    this.push(title, message, 'error');
+  }
+
+  dismiss(id: number): void {
+    this.items.update(current => current.filter(item => item.id !== id));
+  }
+
+  confirm(message: string, title = 'Confirm Action'): Observable<boolean> {
+    this.resolveConfirm(false);
+    const subject = new Subject<boolean>();
+    this.confirmSubject = subject;
+    this.confirmDialog.set({ title, message });
+    return subject.asObservable();
+  }
+
+  resolveConfirm(confirmed: boolean): void {
+    const subject = this.confirmSubject;
+    this.confirmSubject = null;
+    this.confirmDialog.set(null);
+    if (!subject) {
+      return;
+    }
+
+    subject.next(confirmed);
+    subject.complete();
+  }
+
+  private push(title: string, message: string, tone: OverlayTone): void {
+    const id = this.nextId++;
+    this.items.update(current => [...current, { id, title, message, tone }]);
+    setTimeout(() => this.dismiss(id), 5000);
+  }
+}

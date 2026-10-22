@@ -1,0 +1,159 @@
+package com.baobab.server.api;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.files.BaobabFileService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+import java.util.function.Supplier;
+
+/**
+ * Generic zero-boilerplate document API for metadata-defined Baobab documents.
+ */
+@RestController
+@RequestMapping({ "/api/document", "/api/resource" })
+public class BaobabDocumentController {
+
+    private final DocumentService<BaobabDocument> documentService;
+    private final BaobabFileService fileService;
+    private final BaobabDocumentPayloadNormalizer payloadNormalizer;
+    private final BaobabDocumentResponseFormatter responseFormatter;
+
+    public BaobabDocumentController(
+            DocumentService<BaobabDocument> documentService,
+            BaobabFileService fileService,
+            BaobabDocumentPayloadNormalizer payloadNormalizer,
+            BaobabDocumentResponseFormatter responseFormatter) {
+        this.documentService = documentService;
+        this.fileService = fileService;
+        this.payloadNormalizer = payloadNormalizer;
+        this.responseFormatter = responseFormatter;
+    }
+
+    @GetMapping("/{documentType}")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    public ResponseEntity<List<?>> getList(@PathVariable String documentType,
+            @RequestParam(required = false) String filters,
+            @RequestParam Map<String, String> queryParams,
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(defaultValue = "0") int offset) {
+        return withTenant(documentType, "read", () -> {
+            List<FilterCriterion> filterCriteria = new ArrayList<>(parseFilters(filters));
+            queryParams.forEach((key, value) -> {
+                if (value == null || value.isBlank()) {
+                    return;
+                }
+                if ("filters".equals(key) || "limit".equals(key) || "offset".equals(key)) {
+                    return;
+                }
+                filterCriteria.add(new FilterCriterion(key, com.baobab.core.persistence.SqlFilterOperator.EQ, value));
+            });
+            List<?> documents = documentService.getList(documentType, filterCriteria, limit, offset);
+            return ResponseEntity.ok(documents.stream()
+                    .map(document -> toResponsePayload(documentType, (BaobabDocument) document))
+                    .toList());
+        });
+    }
+
+    @GetMapping("/{documentType}/{name}")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    public ResponseEntity<?> getDocument(@PathVariable String documentType, @PathVariable String name) {
+        return withTenant(documentType, "read", () -> {
+            return documentService.getDocument(documentType, name)
+                    .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
+                    .orElse(ResponseEntity.notFound().build());
+        });
+    }
+
+    @PostMapping("/{documentType}")
+    @PreAuthorize("hasPermission(#documentType, 'CREATE')")
+    public ResponseEntity<?> insert(@PathVariable String documentType, @RequestBody Map<String, Object> data) {
+        return withTenant(documentType, "create", () -> {
+            String attachmentDraftId = readAttachmentDraftId(data);
+            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(documentType, data, null, attachmentDraftId);
+            GenericDocument doc = new GenericDocument();
+            doc.setResourceType(documentType);
+            documentService.hydrateDocument(documentType, doc, normalizedPayload);
+            BaobabDocument saved = documentService.insert(documentType, doc);
+            rebindAttachments(documentType, attachmentDraftId, saved);
+            return ResponseEntity.status(HttpStatus.CREATED).body(toResponsePayload(documentType, saved));
+        });
+    }
+
+    @PutMapping("/{documentType}/{name}")
+    @PreAuthorize("hasPermission(#documentType, 'WRITE')")
+    public ResponseEntity<?> save(@PathVariable String documentType, @PathVariable String name,
+            @RequestBody Map<String, Object> data) {
+        return withTenant(documentType, "write", () -> {
+            String attachmentDraftId = readAttachmentDraftId(data);
+            BaobabDocument doc = documentService.getDocument(documentType, name)
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(documentType, data, doc.getId(), attachmentDraftId);
+            documentService.hydrateDocument(documentType, doc, normalizedPayload);
+            BaobabDocument saved = documentService.save(doc);
+            rebindAttachments(documentType, attachmentDraftId, saved);
+            return ResponseEntity.ok(toResponsePayload(documentType, saved));
+        });
+    }
+
+    @DeleteMapping("/{documentType}/{name}")
+    @PreAuthorize("hasPermission(#documentType, 'DELETE')")
+    public ResponseEntity<Void> delete(@PathVariable String documentType, @PathVariable String name) {
+        return withTenant(documentType, "delete", () -> {
+            BaobabDocument doc = documentService.getDocument(documentType, name)
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            documentService.delete(doc);
+            return ResponseEntity.noContent().build();
+        });
+    }
+
+    @PostMapping("/{documentType}/{name}/method/{method}")
+    @PreAuthorize("hasPermission(#documentType, 'WRITE')")
+    public ResponseEntity<?> callMethod(@PathVariable String documentType,
+            @PathVariable String name,
+            @PathVariable String method,
+            @RequestBody(required = false) Map<String, Object> args) {
+        return withTenant(documentType, "write", () -> {
+            BaobabDocument doc = documentService.getDocument(documentType, name)
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
+            return ResponseEntity.ok(result);
+        });
+    }
+
+    private <T> T withTenant(String documentType, String action, Supplier<T> operation) {
+        return operation.get();
+    }
+
+    private List<FilterCriterion> parseFilters(String filtersJson) {
+        // Minimal implementation for now
+        return Collections.emptyList();
+    }
+
+    private String readAttachmentDraftId(Map<String, Object> data) {
+        if (data == null) {
+            return null;
+        }
+        Object value = data.get(BaobabConstants.FileStorage.SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID);
+        return value == null ? null : value.toString();
+    }
+
+    private void rebindAttachments(String documentType, String attachmentDraftId, BaobabDocument saved) {
+        if (saved.getId() == null) {
+            return;
+        }
+        fileService.rebindDraftAttachments(documentType, attachmentDraftId, saved.getId());
+    }
+
+    private Map<String, Object> toResponsePayload(String documentType, BaobabDocument document) {
+        return responseFormatter.format(documentType, documentService.toDocumentMap(documentType, document));
+    }
+}

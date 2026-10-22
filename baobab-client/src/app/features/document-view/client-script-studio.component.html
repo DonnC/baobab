@@ -1,0 +1,201 @@
+<section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
+  <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-2.5">
+    <button type="button" (click)="toggleTargetPanel()"
+      class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      [class.bg-accent]="!targetPanelCollapsed()"
+      [class.text-foreground]="!targetPanelCollapsed()"
+      title="Toggle script settings">
+      <app-icon [name]="targetPanelCollapsed() ? 'panel-right' : 'panel-left'" [size]="16"></app-icon>
+    </button>
+    <span class="text-sm font-semibold text-foreground">{{ selectedDocumentType() || 'Select Document' }}</span>
+    @if (hasUnsavedChanges()) {
+    <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+      Unsaved
+    </span>
+    }
+    <div class="flex-1"></div>
+    <button type="button" (click)="togglePreview()"
+      class="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium transition-colors"
+      [class.bg-brand-muted]="previewing()" [class.text-brand]="previewing()"
+      [class.text-foreground]="!previewing()" [class.hover:bg-accent]="!previewing()">
+      <app-icon name="eye" [size]="14"></app-icon>
+      {{ previewing() ? 'Close Preview' : 'Preview Form' }}
+    </button>
+    <button type="button" (click)="save()" [disabled]="saving()"
+      class="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground transition-colors hover:opacity-90 disabled:opacity-40">
+      <app-icon name="save" [size]="14"></app-icon>
+      {{ saving() ? 'Saving...' : 'Save' }}
+    </button>
+    <button type="button" (click)="toggleFieldExplorer()"
+      class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      [class.bg-accent]="!fieldExplorerCollapsed()" [class.text-foreground]="!fieldExplorerCollapsed()"
+      title="Toggle field explorer">
+      <app-icon [name]="fieldExplorerCollapsed() ? 'panel-left' : 'panel-right'" [size]="16"></app-icon>
+    </button>
+  </div>
+
+  <div class="flex min-h-0 flex-1 overflow-hidden">
+    @if (!targetPanelCollapsed()) {
+    <aside class="flex w-56 flex-shrink-0 flex-col border-r border-border bg-muted">
+      <div class="flex items-center justify-between border-b border-border px-3 py-2.5">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground opacity-80">Script</span>
+      </div>
+
+      <div class="space-y-4 p-3">
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Target Document</label>
+          <select class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+            [ngModel]="selectedDocumentType()" (ngModelChange)="selectedDocumentType.set($event)">
+            <option value="">Select a Document</option>
+            @for (document of normalDocuments(); track document.doctype) {
+            <option [value]="document.doctype">{{ document.label }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Version</label>
+          <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+            [ngModel]="version()" (ngModelChange)="version.set($event)" placeholder="1">
+        </div>
+
+        <label class="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
+          <span class="text-xs font-semibold text-foreground">Enabled</span>
+          <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" [ngModel]="enabled()"
+            (ngModelChange)="enabled.set($event)">
+        </label>
+      </div>
+
+    </aside>
+    }
+
+    @if (previewing() && previewRuntime(); as preview) {
+    <div class="flex min-h-0 flex-1 flex-col overflow-auto bg-muted p-6">
+      <div class="w-full rounded-xl border border-border bg-card p-6 shadow-sm">
+        <div class="mb-4 flex items-center gap-2">
+          <app-icon name="layers" [size]="16" class="text-brand"></app-icon>
+          <span class="text-sm font-semibold text-foreground">Form Preview &mdash; {{ preview.document_schema.resource_label }}</span>
+          <span class="ml-auto rounded bg-brand-muted px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand">
+            SCRIPT INJECTED
+          </span>
+        </div>
+        <app-vant-wrapper [document]="preview.vant_schema" [mode]="'render'" [readonly]="false" [initialData]="{}"
+          [metadata]="metadata()" [detachedClientScript]="enabled() ? script() : null"
+          [linkDataSource]="linkDataSource()" [linkRequestObserver]="linkRequestObserver()">
+        </app-vant-wrapper>
+      </div>
+    </div>
+    } @else {
+    <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-zinc-950">
+      <div class="flex min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden bg-zinc-950">
+        <div class="flex flex-shrink-0 items-center justify-between border-b border-white/10 bg-zinc-900 px-4 py-3">
+          <div class="flex items-center gap-3">
+            <div class="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+            <span class="font-mono text-[10px] text-zinc-600">JS / Monaco</span>
+            <span class="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">v1.2.0</span>
+          </div>
+        </div>
+
+        <div class="relative min-h-0 flex-1 overflow-hidden">
+          <ngx-monaco-editor class="absolute inset-0 block h-full w-full" [options]="monacoOptions" [ngModel]="script()"
+            (onInit)="onEditorInit($event)"
+            (ngModelChange)="script.set($event)">
+          </ngx-monaco-editor>
+        </div>
+
+        <div class="flex-shrink-0 border-t border-white/5 bg-zinc-900 px-4 py-4">
+          <div class="mb-3 flex items-center justify-between text-[9px] font-black uppercase tracking-widest text-zinc-500">
+            <div class="flex items-center gap-2">
+              <app-icon name="code" [size]="10" class="text-zinc-500"></app-icon>
+              <span>API Snippet Library</span>
+            </div>
+            <span class="text-emerald-400 opacity-60">Select to insert at cursor</span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <select #snippetSelect
+              (change)="insertGroupedSnippet(snippetSelect.value); snippetSelect.value = ''"
+              class="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-300 outline-none transition-all focus:border-emerald-500/50">
+              <option value="" disabled selected>Search for a method...</option>
+              @for (group of snippetGroups; track group.name) {
+              <optgroup [label]="group.name">
+                @for (snippet of group.items; track snippet.label) {
+                <option [value]="snippet.code">{{ snippet.label }}</option>
+                }
+              </optgroup>
+              }
+            </select>
+
+            <div class="flex gap-1">
+              <button type="button" (click)="insertOnRefresh()"
+                class="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1.5 text-[10px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+                on:refresh
+              </button>
+              <button type="button" (click)="insertMsgprint()"
+                class="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1.5 text-[10px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+                msgprint
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      @if (!fieldExplorerCollapsed()) {
+      <aside class="flex h-full w-72 flex-shrink-0 flex-col border-l border-white/10 bg-zinc-900">
+        <div class="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Document Fields</p>
+            <p class="mt-0.5 text-xs text-zinc-300">{{ selectedDocumentType() || 'Select a Document' }}</p>
+          </div>
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          @if (fieldExplorer().length > 0) {
+          <div class="space-y-2">
+            @for (field of fieldExplorer(); track field.fieldname) {
+            <div class="rounded-lg border border-white/10 bg-zinc-950/50 px-3 py-2.5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-zinc-100">{{ field.label }}</p>
+                  <p class="truncate font-mono text-[11px] text-zinc-500">{{ field.fieldname }}</p>
+                </div>
+                <span class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                  [class]="fieldTypeTone(field.fieldtype)">
+                  {{ field.fieldtype }}
+                </span>
+              </div>
+
+              @if (field.options) {
+              <p class="mt-2 text-[11px] text-zinc-500">{{ field.options }}</p>
+              }
+
+              @if (field.children?.length) {
+              <div class="mt-2 space-y-1 rounded-md border border-white/5 bg-zinc-900/80 p-2">
+                @for (child of field.children; track child.fieldname) {
+                <div class="flex items-center justify-between gap-2 rounded px-1 py-1">
+                  <div class="min-w-0">
+                    <p class="truncate text-xs text-zinc-200">{{ child.label }}</p>
+                    <p class="truncate font-mono text-[10px] text-zinc-500">{{ child.fieldname }}</p>
+                  </div>
+                  <span class="text-[10px] font-semibold uppercase tracking-wide" [class]="fieldTypeTone(child.fieldtype)">
+                    {{ child.fieldtype }}
+                  </span>
+                </div>
+                }
+              </div>
+              }
+            </div>
+            }
+          </div>
+          } @else {
+          <div class="flex h-full items-center justify-center rounded-lg border border-dashed border-white/10 px-4 text-center">
+            <p class="text-xs text-zinc-500">Select a target Document to inspect its fields.</p>
+          </div>
+          }
+        </div>
+      </aside>
+      }
+    </div>
+    }
+  </div>
+</section>

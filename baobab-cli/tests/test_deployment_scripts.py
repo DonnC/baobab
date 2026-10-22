@@ -1,0 +1,133 @@
+"""Linux failure-path tests. All installation paths are disposable test fixtures."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+
+class ServicePolicyTest(unittest.TestCase):
+    def test_policy_contains_only_three_exact_service_commands(self):
+        repo = Path(__file__).resolve().parents[2]
+        script = (repo / 'deploy/install.sh').read_text()
+        policy = script.split("<<'SUDOERS'\n", 1)[1].split('\nSUDOERS', 1)[0]
+        self.assertEqual('baobab ALL=(root) NOPASSWD: ' + ', '.join(
+            '/usr/bin/systemctl --no-ask-password ' + action + ' baobab.service'
+            for action in ('start', 'stop', 'restart')), policy)
+        self.assertNotIn('polkit.addRule', script)
+        self.assertIn('SuccessExitStatus=143', script)
+        self.assertIn('visudo -c', script)
+        self.assertIn('sudo -u baobab -- sudo -n -l --', script)
+        self.assertLess(script.index('sudo -u baobab -- sudo -n -l --'), script.index('"$entry" start --target'))
+        self.assertIn('"$archive/baobab-service-control.sudoers"', script)
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'), 'Exercises Linux Bash scripts')
+class DeploymentScriptsTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='baobab-deploy-test-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.repo = Path(__file__).resolve().parents[2]
+        self.release = self.root / 'release'
+        (self.release / 'cli').mkdir(parents=True)
+        for name in ('server-release.zip', 'cli/baobab_cli-test.whl'):
+            (self.release / name).write_bytes(b'test fixture')
+        files = sorted(p for p in self.release.rglob('*') if p.is_file())
+        (self.release / 'SHA256SUMS').write_text(''.join(
+            f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(self.release)}\n' for p in files))
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        self.env = dict(os.environ, PATH=f'{self.bin}:' + os.environ['PATH'], TMPDIR=str(self.root))
+        self.prefix = self.root / 'installed'
+
+    def executable(self, name, content):
+        path = self.bin / name
+        path.write_text('#!/usr/bin/env bash\n' + content)
+        path.chmod(0o755)
+
+    def run_installer(self, *args, data=''):
+        return subprocess.run(['bash', str(self.repo / 'deploy/install.sh'), '--release-dir',
+                               str(self.release), '--user', '--prefix', str(self.prefix), *args],
+                              input=data, text=True, capture_output=True, env=self.env, timeout=30)
+
+    def test_missing_java_changes_nothing(self):
+        self.executable('java', 'exit 1\n')
+        result = self.run_installer('--check')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('[MISSING] Java 17+', result.stdout)
+        self.assertFalse(self.prefix.exists())
+        self.assertFalse(list(self.root.glob('baobab-install-failed.*')))
+
+    def test_installer_configures_both_datasource_namespaces(self):
+        script = (self.repo / 'deploy/install.sh').read_text()
+        for namespace in ('spring.datasource', 'baobab.datasource'):
+            self.assertIn(namespace + '.url=$jdbc', script)
+            self.assertIn(namespace + '.username=$db_user', script)
+            self.assertIn(namespace + '.password=\\${BAOBAB_DB_PASSWORD}', script)
+            self.assertIn(namespace + '.driver-class-name=$driver', script)
+        self.assertNotIn('DATABASE_TO_LOWER=TRUE', script)
+        self.assertIn('os.chdir(root)', script)
+
+    def test_existing_installation_not_cleaned(self):
+        self.prefix.mkdir()
+        marker = self.prefix / 'keep-me'
+        marker.write_text('user data')
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(marker.read_text(), 'user data')
+        self.assertFalse(list(self.root.glob('baobab-install-failed.*')))
+
+    def test_failed_new_runtime_archived_and_paths_freed(self):
+        # Stub only generated venv/CLI operations: no network, systemd or actual DB.
+        self.executable('java', 'echo \'openjdk version "17.0.20"\' >&2\n')
+        self.executable('htpasswd', 'cat >/dev/null; echo ":fixture-hash"\n')
+        cli_script = '#!/usr/bin/env bash\nif [[ "$1" == --version ]]; then exit 0; fi\nif [[ "$2" == setup ]]; then mkdir -p "$5/.baobab"; echo retained > "$5/.baobab/evidence"; exit 42; fi\nexit 0\n'
+        generator = self.root / 'generate.py'
+        generator.write_text('from pathlib import Path\nimport sys\np=Path(sys.argv[1])/"bin"\np.mkdir(parents=True)\n'
+                             + f'(p/"baobab").write_text({cli_script!r})\n(p/"baobab").chmod(0o755)\n'
+                             + '(p/"python").write_text("#!/usr/bin/env bash\\nexit 0\\n")\n(p/"python").chmod(0o755)\n')
+        self.executable('python3', f'if [[ "${{1:-}}" == -c && "$2" == *s.bind* ]]; then exit 0; fi\nif [[ "${{1:-}}" == -m && "${{2:-}}" == venv ]]; then exec "{sys.executable}" "{generator}" "$3"; fi\nexec "{sys.executable}" "$@"\n')
+        result = self.run_installer(data='h2\nlong-password-one\nlong-password-one\nlong-password-two\nlong-password-two\n')
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        archived = list(self.root.glob('baobab-install-failed.*'))
+        self.assertEqual(len(archived), 1, result.stdout + result.stderr)
+        self.assertEqual((archived[0] / 'runtime/.baobab/evidence').read_text(), 'retained\n')
+        self.assertTrue((archived[0] / 'cli').is_dir())
+        self.assertFalse(self.prefix.exists())
+        self.assertFalse(Path(str(self.prefix) + '-cli').exists())
+
+    def test_bootstrap_rejects_corruption_before_extracting(self):
+        archive = self.root / 'release.zip'
+        archive.write_bytes(b'corrupted')
+        Path(str(archive) + '.sha256').write_text('0' * 64 + '  release.zip\n')
+        result = subprocess.run(['bash', str(self.repo / 'deploy/bootstrap.sh'), str(archive)],
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('checksum mismatch', result.stderr)
+
+    def test_bootstrap_validates_runs_and_cleans_staging_on_failure(self):
+        script = b'#!/usr/bin/env bash\necho "STAGE=$(dirname -- \"$(dirname -- \"${BASH_SOURCE[0]}\")\")"\nexit 37\n'
+        archive = self.root / 'valid.zip'
+        with zipfile.ZipFile(archive, 'w') as package:
+            package.writestr('deploy/install.sh', script)
+            package.writestr('SHA256SUMS', hashlib.sha256(script).hexdigest() + '  deploy/install.sh\n')
+        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  valid.zip\n')
+        result = subprocess.run(['bash', str(self.repo / 'deploy/bootstrap.sh'), str(archive)],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
+        stage = next(line.split('=', 1)[1] for line in result.stdout.splitlines() if line.startswith('STAGE='))
+        self.assertFalse(Path(stage).exists())
+
+    def test_bootstrap_rejects_traversal_even_with_matching_outer_digest(self):
+        archive = self.root / 'unsafe.zip'
+        with zipfile.ZipFile(archive, 'w') as package:
+            package.writestr('../escaped', 'not allowed')
+        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  unsafe.zip\n')
+        result = subprocess.run(['bash', str(self.repo / 'deploy/bootstrap.sh'), str(archive)],
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unsafe ZIP entry', result.stderr)

@@ -1,0 +1,163 @@
+{
+  "resource_name" : "User",
+  "resource_label" : "User",
+  "module" : "core",
+  "table_name" : "tabUser",
+  "tenant_scoped" : true,
+  "autoname" : "field:email",
+  "track_changes" : true,
+  "virtual_document" : false,
+  "fields" : [ {
+    "field_id" : "user-email",
+    "fieldname" : "email",
+    "label" : "Email",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-display-name",
+    "fieldname" : "display_name",
+    "label" : "Display Name",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-first-name",
+    "fieldname" : "first_name",
+    "label" : "First Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-phone",
+    "fieldname" : "phone",
+    "label" : "Phone",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-last-name",
+    "fieldname" : "last_name",
+    "label" : "Last Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-last-login-at",
+    "fieldname" : "last_login_at",
+    "label" : "Last Login At",
+    "fieldtype" : "datetime",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-role",
+    "fieldname" : "primary_role",
+    "label" : "Primary Role",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Role"
+  }, {
+    "field_id" : "user-status",
+    "fieldname" : "status",
+    "label" : "Status",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : "Active",
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Active\nDisabled"
+  }, {
+    "field_id" : "user-enabled",
+    "fieldname" : "enabled",
+    "label" : "Enabled",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "user-role-assignments",
+    "fieldname" : "role_assignments",
+    "label" : "Additional Roles",
+    "fieldtype" : "table",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "options" : "UserRoleAssignment"
+  }, {
+    "field_id" : "user-client-auth-enabled",
+    "fieldname" : "client_auth_enabled",
+    "label" : "Machine Client Enabled",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-client-id",
+    "fieldname" : "client_id",
+    "label" : "Client ID",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-client-label",
+    "fieldname" : "client_label",
+    "label" : "Client Label",
+    "fieldtype" : "data",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-client-secret-hash",
+    "fieldname" : "client_secret_hash",
+    "label" : "Client Secret Hash",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-client-secret-rotated-at",
+    "fieldname" : "client_secret_rotated_at",
+    "label" : "Secret Rotated At",
+    "fieldtype" : "datetime",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "user-client-last-used-at",
+    "fieldname" : "client_last_used_at",
+    "label" : "Client Last Used At",
+    "fieldtype" : "datetime",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  } ],
+  "authoring_editable" : false,
+  "core_document" : true
+}

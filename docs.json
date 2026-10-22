@@ -1,0 +1,52 @@
+{
+  "$schema": "https://docs.page/schema.json",
+  "name": "Baobab",
+  "description": "Build business applications with Spring Boot and Angular. Start locally, extend the framework, and operate compiled releases with the Python CLI.",
+  "tabs": [
+    {"id": "start", "title": "Start", "href": "/"},
+    {"id": "build", "title": "Build", "href": "/build"},
+    {"id": "operate", "title": "Operate", "href": "/operate"},
+    {"id": "reference", "title": "Reference", "href": "/reference"}
+  ],
+  "sidebar": [
+    {"group": "Get started", "tab": "start", "pages": [
+      {"title": "Welcome", "href": "/"},
+      {"title": "Quickstart", "href": "/start/quickstart"},
+      {"title": "Explore Task Operations", "href": "/start/task-example"},
+      {"title": "How Baobab fits together", "href": "/start/architecture"}
+    ]},
+    {"group": "Local testing", "tab": "start", "pages": [
+      {"title": "Daily startup and troubleshooting", "href": "/start/local-testing"},
+      {"title": "Optional WSL deployment", "href": "/start/wsl"}
+    ]},
+    {"group": "Application development", "tab": "build", "pages": [
+      {"title": "Build with Baobab", "href": "/build"},
+      {"title": "Create an app", "href": "/build/documents"},
+      {"title": "Creation and migration", "href": "/build/generation"},
+      {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
+      {"title": "Document REST API", "href": "/build/document-api"},
+      {"title": "Persistence and fetch planning", "href": "/build/persistence"},
+      {"title": "Realtime delivery", "href": "/build/realtime"},
+      {"title": "Vant and client scripts", "href": "/build/scripts"},
+      {"title": "Web Pages", "href": "/build/web-pages"},
+      {"title": "Custom portals and forms", "href": "/build/portals"},
+      {"title": "Authentication and access", "href": "/build/security"},
+      {"title": "APIs and integrations", "href": "/build/integrations"}
+    ]},
+    {"group": "Deployment and operations", "tab": "operate", "pages": [
+      {"title": "Operate Baobab", "href": "/operate"},
+      {"title": "Install on Linux", "href": "/operate/install"},
+      {"title": "Manage apps", "href": "/operate/apps"},
+      {"title": "Configuration and Nginx", "href": "/operate/configuration"},
+      {"title": "Updates and recovery", "href": "/operate/updates"},
+      {"title": "Tests and performance", "href": "/operate/testing"}
+    ]},
+    {"group": "Technical reference", "tab": "reference", "pages": [
+      {"title": "Reference and source", "href": "/reference"},
+      {"title": "CLI command guide", "href": "/reference/cli"},
+      {"title": "Capabilities and limitations", "href": "/reference/status"},
+      {"title": "Contributing to the docs", "href": "/reference/documentation"}
+    ]}
+  ],
+  "social": {"github": "DonnC"}
+}

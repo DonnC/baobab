@@ -1,0 +1,46 @@
+---
+title: Vant and client scripts
+description: Understand form runtime assembly, detached script storage and the boundary between browser behaviour and server rules.
+---
+
+Vant provides the authoring and rendering surface for Desk forms. Baobab combines that layout with document metadata, a detached client script and runtime hints.
+
+## Runtime assembly
+
+```mermaid
+flowchart TD
+    M[Document metadata] --> R[Form runtime descriptor]
+    V[Persisted Vant authoring JSON] --> R
+    S[ClientScript document] --> R
+    P[Runtime access metadata and editor hints] --> R
+    R --> D[Desk document view]
+    D --> W[Baobab Vant wrapper and renderer]
+    W --> F[Form events and script bridge]
+    F --> A[Authorized backend APIs]
+```
+
+The runtime descriptor preserves `vant_schema` for frontend rendering and `document_schema` for the document contract. The backend extracts the smaller storage/generation contract; it is not expected to interpret every visual layout detail as a database column.
+
+## Detached scripts
+
+Client scripts are stored as `ClientScript` documents, with enabled state, version and metadata. `BaobabClientScriptService` supplies a tenant-scoped cached definition with a five-minute cache TTL. Saving through the dedicated path updates its cache; an alternate modification path should not be assumed to refresh every cached descriptor immediately.
+
+Desk provides a script bridge with document/list operations, runtime metadata, messages, routing and date helpers. The Vant form runtime supports event handlers and field adjustments such as values, visibility, required state and read-only presentation. Use the renderer and bridge contracts for supported methods.
+
+## Production changes
+
+Database-stored scripts can support controlled post-deployment UI changes where permissions and runtime mode allow the chosen editing path. This is not a complete script promotion system: review approvals, versions, rollback and cache propagation need an explicit operating policy.
+
+The dedicated metadata script route and generic ClientScript document route are distinct permission paths. Do not assume they share one publishing guard simply because they change related state.
+
+## Server rules remain authoritative
+
+Hiding a field does not remove it from an API response. Making a form read-only does not reject an HTTP write. Browser scripts execute in the user's frontend context, not a sandbox that can be trusted for business authorization.
+
+Use Java services for mandatory validation, ownership, confidential-field response policies and workflow transitions. Use scripts for the user experience around those rules.
+
+## Custom portals
+
+The portal SDK supplies transport, not the Desk script runtime. A custom Angular portal must deliberately integrate its chosen Vant components or implement its own forms. Importing `@baobab/portal-sdk` alone does not activate Desk client scripts in that portal.
+
+Implementation: [client script service](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/authoring/BaobabClientScriptService.java) and [Desk script bridge](https://github.com/DonnC/baobab/blob/feat/v1/baobab-client/src/app/features/document-view/baobab-script-bridge.service.ts).

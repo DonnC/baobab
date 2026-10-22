@@ -1,0 +1,72 @@
+{
+    "resource_name": "Timesheet",
+    "resource_label": "Timesheet",
+    "module": "task",
+    "table_name": "tabTimesheet",
+    "tenant_scoped": true,
+    "autoname": "autoincrement",
+    "fields": [
+        {
+            "field_id": "timesheet-user",
+            "fieldname": "user_id",
+            "label": "User",
+            "fieldtype": "data",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "timesheet-project",
+            "fieldname": "project",
+            "label": "Project",
+            "fieldtype": "link",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true,
+            "options": "Project"
+        },
+        {
+            "field_id": "timesheet-task",
+            "fieldname": "task",
+            "label": "Task",
+            "fieldtype": "link",
+            "storage": "physical",
+            "required": false,
+            "indexed": true,
+            "in_list_view": true,
+            "options": "Task"
+        },
+        {
+            "field_id": "timesheet-hours",
+            "fieldname": "hours",
+            "label": "Hours",
+            "fieldtype": "float",
+            "storage": "physical",
+            "required": true,
+            "indexed": false,
+            "in_list_view": true
+        },
+        {
+            "field_id": "timesheet-date",
+            "fieldname": "log_date",
+            "label": "Date",
+            "fieldtype": "date",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "timesheet-notes",
+            "fieldname": "notes",
+            "label": "Notes",
+            "fieldtype": "text",
+            "storage": "jsonb",
+            "required": false,
+            "indexed": false,
+            "in_list_view": false
+        }
+    ]
+}

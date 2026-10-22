@@ -1,0 +1,387 @@
+@if (vm(); as viewModel) {
+<section class="flex min-h-0 flex-1 flex-col overflow-hidden">
+  <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
+    <a [routerLink]="listRouteLink()"
+      class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      title="Back to list">
+      <app-icon name="chevron-left" [size]="16"></app-icon>
+    </a>
+    <nav class="flex min-w-0 flex-1 items-center gap-1" aria-label="Record breadcrumb">
+      <a [routerLink]="moduleRouteLink()"
+        class="truncate text-xs text-muted-foreground transition-colors hover:text-foreground">{{ moduleLabel() }}</a>
+      <app-icon name="chevron-right" [size]="12" class="text-muted-foreground opacity-50"></app-icon>
+      <a [routerLink]="listRouteLink()"
+        class="truncate text-xs text-muted-foreground transition-colors hover:text-foreground">{{
+        viewModel.resourceLabel }}</a>
+      <app-icon name="chevron-right" [size]="12" class="text-muted-foreground opacity-50"></app-icon>
+      <span class="truncate text-xs font-semibold text-foreground">{{ viewModel.documentName ?? ('New ' +
+        viewModel.resourceLabel) }}</span>
+    </nav>
+
+    @if (webPageOpenPath(); as pagePath) {
+    <button type="button" (click)="openWebPage()"
+      class="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      title="Open webpage">
+      <app-icon name="app-window" [size]="14"></app-icon>
+    </button>
+    }
+
+    @if (recordStateLabel(); as recordState) {
+    <span
+      class="inline-flex min-h-8 items-center rounded-md border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+      {{ recordState }}
+    </span>
+    }
+    <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
+
+    <div class="flex items-center gap-2">
+      @if (viewModel.builderMode) {
+      <button type="button" (click)="toggleDocumentSettings()" title="Document Settings"
+        class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
+        [class.bg-accent]="documentSettingsOpen()" [class.text-foreground]="documentSettingsOpen()"
+        [class.text-muted-foreground]="!documentSettingsOpen()">
+        <app-icon name="settings" [size]="16"></app-icon>
+      </button>
+      }
+
+      @if (showActivityPanel()) {
+      <button type="button" (click)="toggleActivityCollapsed()"
+        [title]="activityCollapsed() ? 'Show Activity' : 'Hide Activity'"
+        class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
+        [class.bg-accent]="!activityCollapsed()" [class.text-foreground]="!activityCollapsed()"
+        [class.text-muted-foreground]="activityCollapsed()">
+        <app-icon name="panel-right" [size]="16"></app-icon>
+      </button>
+      }
+
+      <div class="relative">
+        <button type="button" (click)="toggleOptionsMenu()" title="Options"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="more-horizontal" [size]="16"></app-icon>
+        </button>
+        @if (optionsMenuOpen()) {
+        <div class="absolute right-0 top-10 z-20 w-44 rounded-lg border border-border bg-card p-2 shadow-lg">
+          @if (canCreateNewRecord()) {
+          <button type="button" (click)="createNewRecord()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="plus" [size]="14"></app-icon>
+            New Record
+          </button>
+          }
+          @if (viewModel.documentName) {
+          <button type="button" (click)="copyCurrentRecord()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="layers" [size]="14"></app-icon>
+            Copy
+          </button>
+          }
+          <a [routerLink]="listRouteLink()" (click)="optionsMenuOpen.set(false)"
+            class="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="list" [size]="14"></app-icon>
+            Open List
+          </a>
+          <button type="button" (click)="copyRecordLink()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="arrow-right" [size]="14"></app-icon>
+            Copy Link
+          </button>
+          @if (viewModel.documentName) {
+          <button type="button" (click)="deleteCurrentRecord()"
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-rose-600 transition-colors hover:bg-rose-50">
+            <app-icon name="trash" [size]="14"></app-icon>
+            Delete
+          </button>
+          }
+        </div>
+        }
+      </div>
+
+      @if (viewModel.builderMode) {
+      <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document"
+        class="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+        <app-icon name="save" [size]="14"></app-icon>
+        {{ saving() ? 'Saving...' : 'Save' }}
+      </button>
+      }
+    </div>
+  </div>
+
+  <div [class]="viewModel.builderMode
+    ? 'relative flex min-h-0 flex-1 overflow-hidden'
+    : activityCollapsed()
+      ? 'flex min-h-0 flex-1 overflow-hidden'
+      : 'flex min-h-0 flex-1 overflow-hidden'">
+    <div [class]="(isClientScriptDesk() || isWebPageDesk())
+        ? 'min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
+        : 'min-h-0 min-w-0 flex-1 overflow-y-auto bg-background px-4 py-4 sm:px-6 lg:px-8'">
+      @if (isClientScriptDesk()) {
+      @defer {
+      <app-client-script-studio [documents]="documentChoices()"
+        [initialDocumentType]="clientScriptTarget() ?? $any(viewModel.record?.['document_type']) ?? null"
+        [initialEnabled]="$any(viewModel.record?.['enabled']) !== false"
+        [initialVersion]="$any(viewModel.record?.['script_version']) ?? null"
+        [initialScript]="$any(viewModel.record?.['script']) || ''" [metadata]="builderMetadata()"
+        [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver">
+      </app-client-script-studio>
+      } @placeholder {
+      <div class="flex h-full items-center justify-center">
+        <div class="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent"></div>
+      </div>
+      }
+      } @else if (isWebPageDesk()) {
+      @defer {
+      <app-web-page-studio [initialRecord]="$any(viewModel.record)" [documentName]="viewModel.documentName"
+        [readonly]="readonly()">
+      </app-web-page-studio>
+      } @placeholder {
+      <div class="flex h-full items-center justify-center">
+        <div class="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent"></div>
+      </div>
+      }
+      } @else if (isVersionDocument() && !versionFormFallback()) {
+      <section class="mx-auto max-w-5xl space-y-4">
+        <div class="rounded-xl border border-border bg-card p-5">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Version
+                Diff</p>
+              <h2 class="mt-1 text-xl font-semibold tracking-tight text-foreground">
+                {{ versionMetaValue('ref_doctype') }} / {{ versionMetaValue('ref_id') }}
+              </h2>
+              <p class="mt-1 text-xs text-muted-foreground">
+                Changed by {{ versionAuthor() }} · <app-datetime [value]="versionTimestamp()" />
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              @if (versionDocumentLink(); as link) {
+              <a [routerLink]="link"
+                class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                View Document
+              </a>
+              }
+              <button type="button" (click)="toggleVersionFallback()"
+                class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                Generic Form
+              </button>
+            </div>
+          </div>
+        </div>
+
+        @if (versionChanges().length > 0) {
+        <section class="overflow-hidden rounded-xl border border-border bg-card">
+          <div
+            class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+            <span>Field</span>
+            <span class="text-emerald-700">Current</span>
+            <span class="text-rose-700">Previous</span>
+          </div>
+          @for (change of versionChanges(); track change.field) {
+          @if (isClientScriptCodeChange(change)) {
+          <div class="border-b border-border last:border-b-0">
+            <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-4 py-2">
+              <div class="flex items-center gap-2">
+                <app-icon name="code" [size]="14" class="text-brand"></app-icon>
+                <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
+              </div>
+              <span
+                class="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">code
+                diff</span>
+            </div>
+            <div class="max-h-[34rem] overflow-auto bg-[#0f172a] py-2 font-mono text-[11px] leading-5">
+              @for (line of codeDiffLines(change); track $index) {
+              <div class="grid grid-cols-[3rem_1.5rem_minmax(0,1fr)] px-3"
+                [class.bg-emerald-950]="line.type === 'added'" [class.text-emerald-200]="line.type === 'added'"
+                [class.bg-rose-950]="line.type === 'removed'" [class.text-rose-200]="line.type === 'removed'"
+                [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
+                [class.text-slate-400]="line.type === 'unchanged' && line.lineNumber === null"
+                [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
+                <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
+                <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
+                <code class="whitespace-pre-wrap break-words">{{ line.content || ' ' }}</code>
+              </div>
+              }
+            </div>
+          </div>
+          } @else {
+          <div
+            class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border last:border-b-0">
+            <div class="px-4 py-3">
+              <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
+            </div>
+            <div class="bg-emerald-50/60 px-4 py-3 font-mono text-xs text-emerald-700">
+              @for (line of splitDiff(change.newValue); track $index) {
+              <div class="whitespace-pre-wrap break-words">{{ line }}</div>
+              }
+            </div>
+            <div class="bg-rose-50/60 px-4 py-3 font-mono text-xs text-rose-700">
+              @for (line of splitDiff(change.oldValue); track $index) {
+              <div class="whitespace-pre-wrap break-words">{{ line }}</div>
+              }
+            </div>
+          </div>
+          }
+          }
+        </section>
+        } @else {
+        <section class="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+          <app-icon name="arrow-up-down" [size]="28" class="mx-auto text-muted-foreground opacity-50"></app-icon>
+          <p class="mt-3 text-sm font-semibold text-foreground">No structured diff payload</p>
+          <p class="mt-1 text-xs text-muted-foreground">Use the generic form view to inspect the raw Version document.
+          </p>
+          <button type="button" (click)="toggleVersionFallback()"
+            class="mt-4 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
+            Open Generic Form
+          </button>
+        </section>
+        }
+      </section>
+      } @else if (activeSchema(); as schema) {
+      <section class="overflow-hidden rounded-lg border border-border bg-card">
+        <div class="p-3 sm:p-5 lg:p-6">
+          @if (isVersionDocument() && versionFormFallback()) {
+          <div class="mb-4 flex justify-end">
+            <button type="button" (click)="toggleVersionFallback()"
+              class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+              Diff View
+            </button>
+          </div>
+          }
+          @defer {
+          <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
+            [showScriptEditor]="false" [readonly]="readonly()" [initialData]="normalizedFormInitialData()"
+            [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
+            [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
+            [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver"
+            (formAction)="onFormAction($event)" (formChange)="onFormChange($event)">
+          </app-vant-wrapper>
+          } @placeholder {
+          <div class="flex items-center justify-center p-12 text-sm text-muted-foreground">
+            <div class="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent"></div>
+          </div>
+          }
+        </div>
+      </section>
+      } @else {
+      <app-empty-state title="No form definition available"
+        message="Save an authoring payload for this Document to render the Vant form here.">
+      </app-empty-state>
+      }
+    </div>
+
+    @if (showActivityPanel()) {
+    @defer (on viewport) {
+    <app-activity-panel [items]="viewModel.activity" [doctype]="viewModel.doctype"
+      [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [documentId]="currentDocumentId()"
+      [collapsed]="activityCollapsed()" (toggleCollapsed)="toggleActivityCollapsed()">
+    </app-activity-panel>
+    } @placeholder {
+    <div class="w-12 border-l border-border bg-card md:w-80"></div>
+    }
+    }
+
+    @if (viewModel.builderMode && documentSettingsOpen()) {
+    <button type="button" class="absolute inset-0 z-20 bg-background/40 backdrop-blur-[1px] lg:hidden"
+      title="Close Document Settings" (click)="documentSettingsOpen.set(false)"></button>
+    <aside
+      class="absolute inset-y-0 right-0 z-30 flex w-[min(22rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:static lg:z-auto lg:w-80 lg:shadow-none">
+      <div class="flex h-11 flex-shrink-0 items-center justify-between border-b border-border px-4">
+        <div class="flex items-center gap-2">
+          <app-icon name="settings" [size]="15" class="text-brand"></app-icon>
+          <span class="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Document</span>
+        </div>
+        <button type="button" (click)="documentSettingsOpen.set(false)"
+          class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          title="Close">
+          <app-icon name="x" [size]="14"></app-icon>
+        </button>
+      </div>
+
+      <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+        <div>
+          <label class="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Auto
+            Name</label>
+          <input
+            class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+            [ngModel]="authoringAutoname()" (ngModelChange)="updateAutoname($event)" placeholder="field:project_name">
+          <p class="mt-1 text-[11px] text-muted-foreground">Try <code class="font-mono">field:name</code>, <code
+              class="font-mono">DOC.&#123;YYYY&#125;-&#123;###&#125;</code>, or <code
+              class="font-mono">DOC.&#123;customer&#125;.&#123;title&#125;-&#123;###&#125;</code>.</p>
+        </div>
+
+        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+          <span>
+            <span class="block text-xs font-medium text-foreground">Track changes</span>
+            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Creates Version rows when saved data
+              changes.</span>
+          </span>
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+            [ngModel]="authoringTrackChanges()" (ngModelChange)="updateTrackChanges($event)">
+        </label>
+
+        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+          <span>
+            <span class="block text-xs font-medium text-foreground">Readonly after save</span>
+            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Saved records open in readonly
+              mode.</span>
+          </span>
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+            [ngModel]="authoringReadonlyAfterSave()" (ngModelChange)="updateReadonlyAfterSave($event)">
+        </label>
+
+        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+          <span>
+            <span class="block text-xs font-medium text-foreground">User cannot create</span>
+            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Hides create actions for this
+              Document in Desk.</span>
+          </span>
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+            [ngModel]="authoringUserCannotCreate()" (ngModelChange)="updateUserCannotCreate($event)">
+        </label>
+
+        <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
+          [class.cursor-pointer]="!authoringIsChildDoctype()" [class.opacity-80]="authoringIsChildDoctype()">
+          <span>
+            <span class="block text-xs font-medium text-foreground">Child Document</span>
+            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
+              {{ authoringIsChildDoctype()
+              ? 'Locked after enablement to protect existing rows.'
+              : 'Only for rows used by ChildTable fields.' }}
+            </span>
+          </span>
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+            [ngModel]="authoringIsChildDoctype()" [disabled]="authoringIsChildDoctype()"
+            (ngModelChange)="updateChildDoctype($event)">
+        </label>
+
+        <div class="border-t border-border pt-4">
+          <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Source</p>
+          <p class="mt-1 font-mono text-[11px] text-muted-foreground">builder.json</p>
+        </div>
+      </div>
+    </aside>
+    }
+  </div>
+</section>
+} @else {
+<section class="flex min-h-0 flex-1 flex-col overflow-hidden">
+  <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
+    <div class="h-7 w-7 rounded bg-muted"></div>
+    <div class="h-3 w-56 rounded bg-muted"></div>
+  </div>
+  <div class="flex-1 overflow-y-auto bg-background px-4 py-4 sm:px-6 lg:px-8">
+    <div class="rounded-lg border border-border bg-card p-5">
+      <div class="space-y-4">
+        <div class="h-5 w-40 rounded bg-muted"></div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          @for (_field of [1, 2, 3, 4, 5, 6]; track _field) {
+          <div class="space-y-2">
+            <div class="h-3 w-24 rounded bg-muted/70"></div>
+            <div class="h-10 rounded bg-muted/70"></div>
+          </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+}

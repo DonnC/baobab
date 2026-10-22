@@ -1,30 +1,56 @@
 ---
 name: baobab-v1-backend-architecture
-description: Use when working on Baobab backend architecture, module boundaries, generic resource APIs, lifecycle orchestration, or deciding whether a change fits the backend-first v1 direction. Trigger for Spring Boot kernel work, service/controller boundaries, module discovery, and framework-level design decisions in this repository.
+description: Use when working on Baobab backend architecture, module boundaries, framework lifecycle orchestration, startup/bootstrap behavior, or deciding whether a change belongs in baobab-core, baobab-server, or an app module.
 ---
 
 # Baobab Backend Architecture
 
-Follow the authority order in `/docs/v1/AI-GUIDE.md`.
+Use this skill for framework-level Baobab backend work.
 
-Keep every implementation aligned with these repo-specific rules:
+Read current code first when relevant, then use docs as supporting context:
 
-1. Build backend-first for v1.
-2. Keep metadata as the source of truth.
-3. Route baseline CRUD through generic framework paths rather than business-specific controllers.
-4. Keep module boundaries explicit: `baobab-core`, `baobab-server`, and app modules.
-5. Favor predictable runtime behavior over clever runtime magic.
+- `/baobab-core/src/main/java/`
+- `/baobab-server/src/main/java/`
+- `/baobab-client/src/app/`
+- `/docs/core-docs/`
+- `/docs/impl/`
+- `/docs/gemini-jot/`
 
-Read these docs when the task touches architecture:
+Prefer these newer Baobab repo skills for specialized work:
 
-- `/docs/ARCHITECTURE-V1.md`
-- `/docs/BACKEND-ARCHITECTURE.md`
-- `/docs/RESOURCE-MODEL-AND-API.md`
-- `/docs/SERVICE-LIFECYCLE.md`
+- `baobab-v1-core-document-blueprint`
+- `baobab-v1-app-blueprint`
+- `baobab-v1-hooks-desk-and-vant`
 
-When designing code:
+Architecture rules for this repository:
 
-- Put shared runtime contracts in `baobab-core`.
-- Put Spring Boot runtime hosting and API exposure in `baobab-server`.
-- Put app-specific metadata and future domain extensions in app modules under `baobab-apps/`.
-- Prefer `application.yml` over `.properties`.
+1. Prefer `document` wording over `doctype` in all new code, docs, APIs, and comments. Only keep legacy aliases where the runtime already exposes them intentionally.
+2. Keep metadata as the source of truth. Generated classes, runtime schema, relation wiring, and fetch behavior must derive from metadata, not handwritten duplication.
+3. Put reusable contracts and execution rules in `baobab-core`.
+4. Put Spring hosting, REST/WebSocket exposure, request filters, and bootstrap wiring in `baobab-server`.
+5. Put business examples and app-specific logic in app modules under `baobab-apps/`.
+6. Startup must be authoritative. A server boot should wire registries, schema prep, relation DDL, and other framework-managed setup every time.
+7. Optimize for predictable runtime behavior, not hidden magic.
+
+Senior-level implementation guidance:
+
+- Prefer constants over repeated string literals when the value is part of a contract, field name, cache region, metric key, header, destination, or system resource name.
+- Push shared request execution concerns to the boundary layer. Tenant context, actor identity, and security setup should happen once in filters/config, not repeated per controller.
+- Treat expensive calls as suspects. Repeated metadata lookups, schema recalculation, JSON parsing, reflection, and list-query planning should be cached or centralized when safe.
+- Keep advanced escape hatches explicit. Raw SQL, raw database views, or super-user APIs should be clearly separated from the safe default framework path.
+- Prefer Baobab-native exceptions over generic Java exceptions for business, validation, security, configuration, and persistence failure paths.
+- For desk-facing contracts, inspect `baobab-client/src/app` before changing backend payloads; frontend transport models are part of the architecture boundary.
+- When Vant-authored schema exists, the backend should usually persist and return it as JSON, extracting only the smaller backend-relevant contract it needs.
+
+When changing architecture:
+
+1. Confirm the owning module.
+2. Confirm metadata and bootstrap implications.
+3. Confirm tenant-safety and cache-safety.
+4. Add or update tests before finishing.
+5. Verify the server still boots and self-prepares correctly.
+
+Repo-specific gotchas:
+
+- `mvnw.cmd` may fail if `JAVA_HOME` is malformed in the shell. Normalize it in-session before assuming the build is broken.
+- H2 in PostgreSQL mode is the executable baseline here, but write code that remains PostgreSQL-shaped.

@@ -1,14 +1,23 @@
 package com.baobab.server.api;
 
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabSecuritySnapshot;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.dto.BaobabAppSummaryResponse;
 import com.baobab.server.api.mapper.BaobabAppSummaryMapper;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,23 +37,43 @@ public class BaobabSystemController {
     private final BaobabAppRegistry appRegistry;
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppSummaryMapper appSummaryMapper;
+    private final BaobabRuntimeModeGuard runtimeModeGuard;
+    private final BaobabSecurityService securityService;
 
     @GetMapping("/status")
     public Map<String, Object> status() {
-        return Map.of(
-                "project", "baobab",
-                "phase", "bootstrap",
-                "mode", "backend-first-v1",
-                "loaded_apps", appRegistry.listAll().stream().map(app -> app.appId()).sorted().toList(),
-                "loaded_doctypes", resourceRegistry.listAll().stream().map(resource -> resource.resourceName()).sorted().toList()
-        );
+        BaobabSecuritySnapshot snapshot = securityService.currentSnapshot();
+        List<String> visibleApps = securityService.visibleApps();
+        List<String> visibleDocuments = securityService.visibleDocuments();
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("project", "baobab");
+        status.put("phase", "bootstrap");
+        status.put("mode", runtimeModeGuard.mode().wireValue());
+        status.put("capabilities", Map.of(
+                BaobabConstants.RuntimeMode.CAPABILITY_AUTHORING_MUTATION,
+                runtimeModeGuard.mode().allowsAuthoringMutation(),
+                "core_document_authoring",
+                runtimeModeGuard.allowsCoreDocumentAuthoring()));
+        status.put("loaded_apps", visibleApps);
+        status.put("loaded_documents", visibleDocuments);
+        status.put("loaded_doctypes", visibleDocuments);
+        status.put("security", Map.of(
+                "current_user", snapshot.currentUser(),
+                "modules", snapshot.modules(),
+                "documents", snapshot.documents()));
+        return status;
     }
 
     @GetMapping("/apps")
-    public List<BaobabAppSummaryResponse> apps() {
+    public List<BaobabAppSummaryResponse> apps(
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(defaultValue = "0") int offset) {
         return appRegistry.listAll().stream()
+                .filter(app -> securityService.hasModuleAccess(app.appId()))
                 .map(appSummaryMapper::toResponse)
-                .sorted((left, right) -> left.appId().compareTo(right.appId()))
+                .sorted(Comparator.comparing(BaobabAppSummaryResponse::appId))
+                .skip(Math.max(0, offset))
+                .limit(Math.max(0, limit))
                 .toList();
     }
 }

@@ -1,0 +1,66 @@
+---
+title: Document REST API
+description: Understand generic CRUD routes and the controller to service to persistence request path.
+---
+
+Metadata-registered documents use a shared controller rather than one handwritten CRUD controller per document. This removes transport boilerplate, not domain policy.
+
+## Routes
+
+The canonical root is `/api/document`. `/api/resource` is a compatibility alias. Add the deployment context, such as `/baobab`, before the root when applicable.
+
+| Method and path | Permission | Result |
+| --- | --- | --- |
+| `GET /api/document/{document}` | READ | List, default limit 20 and offset 0 |
+| `GET /api/document/{document}/{name}` | READ | Formatted document or 404 |
+| `POST /api/document/{document}` | CREATE | Lifecycle insert, 201 |
+| `PUT /api/document/{document}/{name}` | WRITE | Hydrate existing document and lifecycle save |
+| `DELETE /api/document/{document}/{name}` | DELETE | Lifecycle delete, 204 |
+| `POST /api/document/{document}/{name}/method/{method}` | WRITE | Explicitly whitelisted document/service method |
+
+The record key in these routes is the document's `name`; do not assume every name is its UUID database ID. Whitelisted methods use `@BaobabMethod`, not unrestricted reflection over every Java method.
+
+## Request execution
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Boundary as Auth and tenant boundary
+    participant API as Document controller
+    participant Service as Document service
+    participant DB as Persistence adapter
+    Client->>Boundary: Authenticated request
+    Boundary->>API: Trusted actor and tenant
+    API->>API: Permission and payload normalization
+    API->>Service: Hydrate and insert or save
+    Service->>Service: Defaults, validation and hooks
+    Service->>DB: Metadata-aware persistence
+    DB-->>Service: Saved document
+    Service-->>API: Lifecycle result
+    API->>API: Rebind draft attachments and format response
+    API-->>Client: Document response
+```
+
+The controller delegates through `GenericDocumentService`; typed service registration lets an app's document service participate. It does not reconstruct hooks in the controller.
+
+The service save has a Spring transaction boundary. Attachment rebinding and response formatting are additional controller work; do not describe the entire HTTP path as one indivisible transaction merely because `save` is transactional.
+
+## List filtering
+
+Use bounded `limit`/`offset` and supported field query parameters. Non-reserved query parameters currently become equality filters. For example:
+
+```text
+GET /api/document/Project?limit=20&offset=0&status=Planning
+```
+
+Important current limitation: the controller's JSON `filters` parser returns an empty list. Do not promise complex JSON filter expressions on this route. Typed server-side `FilterCriterion` queries and app-specific endpoints are separate mechanisms. Generic listing also is not a customer-ownership policy.
+
+## Form metadata is separate from record data
+
+`/api/core/document/{document}` exposes `schema`, `options`, `authoring`, `client-script` and `form-runtime` subroutes with their respective checks. `/api/core/doctype` remains a compatibility alias.
+
+Desk loads a runtime descriptor containing `vant_schema`, `document_schema`, `client_script`, `script_editor` and `runtime_metadata`; then it fetches the record separately. A schema describes a document, not one customer's record.
+
+Use [app command APIs](/build/integrations) for ownership-aware operations, approvals and restricted submissions. Keep bearer tokens private; a frontend must not embed machine-client secrets.
+
+Implementation: [document controller](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/api/BaobabDocumentController.java) and [metadata controller](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/api/BaobabMetadataController.java).

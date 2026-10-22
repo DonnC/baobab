@@ -1,0 +1,215 @@
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
+import { DocumentDefinition } from 'vant-flow';
+
+import { RequestContextService } from '../../core/auth/request-context.service';
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import {
+  BaobabResourceDefinition,
+  BaobabClientScriptDefinition,
+  BaobabDocument,
+  BaobabDocumentRuntimeDescriptor,
+  BaobabDocTypeAuthoringRequest,
+  BaobabDocTypeAuthoringRecord
+} from '../../data-access/models/baobab-api.models';
+import { buildDocumentDefinitionFromSchema } from '../../utils/helpers/document-schema.helper';
+import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
+import { applyBaobabRuntimeHints, collectChildRuntimeTargets } from '../../utils/helpers/vant-schema-runtime.helper';
+import { NEW_DOCUMENT_KEY } from '../../utils/constants/routes.const';
+import { formatExceptionLogRecordForDisplay } from '../../utils/helpers/exception-log-display.helper';
+import { BaobabMediaService } from './baobab-media.service';
+
+export interface ActivityItem {
+  title: string;
+  detail: string;
+  timestamp: string;
+  changes?: Array<{
+    field: string;
+    from: string;
+    to: string;
+    codeDiff?: Array<{
+      type: 'added' | 'removed' | 'unchanged';
+      lineNumber: number | null;
+      content: string;
+    }>;
+  }>;
+}
+
+export interface DocumentViewVm {
+  doctype: string;
+  documentName: string | null;
+  builderMode: boolean;
+  schemaDocument: DocumentDefinition;
+  detachedClientScript: string | null;
+  extractedContract: ReturnType<typeof extractBaobabContract>;
+  resourceLabel: string;
+  record: BaobabDocument | null;
+  activity: ActivityItem[];
+  metadata: Record<string, unknown>;
+  scriptEditor: BaobabDocumentRuntimeDescriptor['script_editor'] | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class DocumentViewFacade {
+  private readonly http = inject(BaobabHttpService);
+  private readonly cache = inject(SchemaCacheService);
+  private readonly context = inject(RequestContextService);
+  private readonly mediaService = inject(BaobabMediaService);
+  private readonly primedDocuments = new Map<string, BaobabDocument>();
+
+  load(doctype: string, name: string | null, mode: string | null): Observable<DocumentViewVm> {
+    return this.cache.getSchema(doctype).pipe(
+      switchMap(schema =>
+        combineLatest({
+          schema: of(schema),
+          authoring: this.cache.getAuthoring(doctype).pipe(catchError(() => of(null))),
+          runtime: this.cache.getFormRuntime(doctype).pipe(catchError(() => of(null))),
+          record:
+            name && name !== NEW_DOCUMENT_KEY
+              ? this.loadDocumentRecord(doctype, name)
+              : of(null)
+        })
+      ),
+      switchMap(({ schema, authoring, runtime, record }) => {
+        const baseDocument = authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
+        const childTargets = collectChildRuntimeTargets(baseDocument);
+        const childSchemas$ = childTargets.length === 0
+          ? of(new Map<string, BaobabResourceDefinition | null>())
+          : forkJoin(
+              childTargets.map(target =>
+                this.cache.getSchema(target).pipe(
+                  map(childSchema => [target, childSchema] as const),
+                  catchError(() => of([target, null] as const))
+                )
+              )
+            ).pipe(map(entries => new Map<string, BaobabResourceDefinition | null>(entries)));
+
+        return childSchemas$.pipe(
+          switchMap(childSchemas => {
+            const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas);
+            return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
+              map(hydratedRecord => formatExceptionLogRecordForDisplay(doctype, hydratedRecord)),
+              map(hydratedRecord => this.toVm(doctype, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
+            );
+          })
+        );
+      }),
+    );
+  }
+
+  saveAuthoring(
+    doctype: string,
+    request: BaobabDocTypeAuthoringRequest
+  ): Observable<BaobabDocTypeAuthoringRecord> {
+    return this.http.saveAuthoring(doctype, request);
+  }
+
+  saveDocument(
+    doctype: string,
+    name: string | null,
+    payload: Record<string, unknown>
+  ): Observable<BaobabDocument> {
+    return this.http.saveDocument(doctype, name, payload);
+  }
+
+  invalidate(doctype: string): void {
+    this.cache.invalidate(doctype);
+  }
+
+  primeDocument(doctype: string, record: BaobabDocument): void {
+    const name = typeof record['name'] === 'string' ? record['name'] : null;
+    if (!name) {
+      return;
+    }
+    this.primedDocuments.set(this.documentKey(doctype, name), record);
+  }
+
+  private toVm(
+    doctype: string,
+    name: string | null,
+    mode: string | null,
+    schema: BaobabResourceDefinition,
+    authoring: BaobabDocTypeAuthoringRecord | null,
+    runtime: BaobabDocumentRuntimeDescriptor | null,
+    record: BaobabDocument | null,
+    schemaDocument: DocumentDefinition
+  ): DocumentViewVm {
+    const detachedClientScript = this.resolveClientScript(
+      authoring?.client_script ?? runtime?.client_script ?? null
+    );
+    const runtimeMetadata = { ...(runtime?.runtime_metadata ?? {}) } as Record<string, unknown>;
+    const lifecycle = {
+      ...((runtimeMetadata['lifecycle'] as Record<string, unknown> | null) ?? {}),
+      is_new: !record?.['id'] && (!name || name === NEW_DOCUMENT_KEY),
+      readonly: false
+    };
+    const metadata = {
+      ...runtimeMetadata,
+      currentUser: runtimeMetadata['currentUser'] ?? { name: this.context.actor() },
+      tenant: runtimeMetadata['tenant'] ?? { id: this.context.tenantId() },
+      document_type: runtimeMetadata['document_type'] ?? doctype,
+      document_name: runtimeMetadata['document_name'] ?? name,
+      document_id: record?.['id'] ?? runtimeMetadata['document_id'] ?? null,
+      module: runtimeMetadata['module'] ?? schema.module,
+      lifecycle
+    };
+
+    return {
+      doctype,
+      documentName: name && name !== NEW_DOCUMENT_KEY ? name : null,
+      builderMode: mode === 'dev',
+      schemaDocument,
+      detachedClientScript,
+      extractedContract: extractBaobabContract(schemaDocument),
+      resourceLabel: schema.resource_label,
+      record,
+      activity: this.buildActivity(record),
+      metadata,
+      scriptEditor: runtime?.script_editor ?? null
+    };
+  }
+
+  private resolveClientScript(script: BaobabClientScriptDefinition | null): string | null {
+    return script?.enabled ? script.script : null;
+  }
+
+  private buildActivity(record: BaobabDocument | null): ActivityItem[] {
+    if (!record) {
+      return [
+        {
+          title: 'New Document',
+          detail: 'This document has not been saved yet.',
+          timestamp: 'Not yet created'
+        }
+      ];
+    }
+
+    return [
+      {
+        title: 'Created',
+        detail: `Created by ${String(record['created_by'] ?? 'system')}.`,
+        timestamp: String(record['created_at'] ?? 'Unknown')
+      },
+      {
+        title: 'Modified',
+        detail: `Last modified by ${String(record['modified_by'] ?? 'system')}.`,
+        timestamp: String(record['modified_at'] ?? 'Unknown')
+      }
+    ];
+  }
+
+  private loadDocumentRecord(doctype: string, name: string): Observable<BaobabDocument | null> {
+    const key = this.documentKey(doctype, name);
+    const primed = this.primedDocuments.get(key);
+    if (primed) {
+      this.primedDocuments.delete(key);
+      return of(primed);
+    }
+    return this.http.getDocument(doctype, name).pipe(catchError(() => of(null)));
+  }
+
+  private documentKey(doctype: string, name: string): string {
+    return `${doctype}::${name}`;
+  }
+}

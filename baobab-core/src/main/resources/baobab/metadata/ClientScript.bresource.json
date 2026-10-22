@@ -1,0 +1,62 @@
+{
+  "resource_name": "ClientScript",
+  "resource_label": "Client Script",
+  "module": "core",
+  "table_name": "tabClientScript",
+  "tenant_scoped": true,
+  "autoname": null,
+  "track_changes": true,
+  "fields": [
+    {
+      "field_id": "client-script-document-type",
+      "fieldname": "document_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "client-script-script",
+      "fieldname": "script",
+      "label": "Script",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "client-script-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": true,
+      "default_value": "true",
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "client-script-version",
+      "fieldname": "script_version",
+      "label": "Script Version",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "client-script-metadata",
+      "fieldname": "metadata",
+      "label": "Metadata",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

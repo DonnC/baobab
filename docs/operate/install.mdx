@@ -1,0 +1,73 @@
+---
+title: Install on Linux
+description: Install a compiled Baobab release and open Desk through your reverse proxy.
+---
+
+The Linux installer creates a service account, installs the CLI and compiled framework, and starts Baobab with no custom apps. The server needs no source checkout, Maven or Node.js.
+
+## Requirements
+
+- Java 17+ and Python 3.10+ with venv/ensurepip.
+- systemd, sudo and the host tools reported by the installer.
+- An empty dedicated PostgreSQL database and compatible `psql`, `pg_dump` and `pg_restore` tools, or persistent H2 for local evaluation.
+- Access to the Python package registry.
+
+The installer checks prerequisites but does not install OS packages. On Ubuntu:
+
+```bash
+sudo apt-get update
+sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils sudo curl iproute2
+```
+
+For PostgreSQL, install the client package matching your database server.
+
+## Download the release
+
+Obtain the compiled Linux ZIP, SHA-256 sidecar and matching companion installer from the [release downloads](https://github.com/DonnC/baobab/releases). Place them together on the server. A GitHub source archive is not a deployment package.
+
+The commands below use the 20261020 package filenames. Use the matching files supplied with your release.
+
+## Run setup
+
+```bash
+sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip --check
+sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip
+```
+
+Choose the database and enter passwords for:
+
+- `admin@baobab.local`: protected system administrator.
+- `developer@baobab.local`: editable test account.
+
+The installer verifies the package, creates the non-login `baobab` account, configures systemd and starts the service.
+
+| Resource | Path |
+| --- | --- |
+| Runtime | `/srv/baobab` |
+| CLI | `/opt/baobab-cli/venv` |
+| Command | `/usr/local/bin/baobab` |
+| Configuration | `/srv/baobab/.baobab/production.properties` |
+| Service | `baobab.service` |
+
+## Check the runtime
+
+```bash
+baobab status
+baobab app list
+```
+
+Expect a healthy runtime and no installed custom apps. Server installations start automatically through systemd.
+
+The backend listens on `127.0.0.1:8081` under `/baobab`. [Configure Nginx](/operate/configuration) or an SSH tunnel, then open `/baobab/desk-ui/login`. Sign in with workspace `default` and your chosen password.
+
+## Install apps
+
+PostgreSQL app management requires CLI 0.1.7+. Check `baobab --version` and [update the CLI](/operate/updates#update-the-cli) if needed before adding an app.
+
+[Install Task or another custom app](/operate/apps) separately. The framework does not require Task.
+
+## Existing installations
+
+Use [updates and recovery](/operate/updates) to change an existing installation. Setup requires unused installation paths and an empty database.
+
+For packaged local testing on Windows, see [WSL deployment](/start/wsl).

@@ -1,0 +1,58 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+
+import { OverlayManagerService } from './overlay-manager.service';
+
+@Component({
+  selector: 'app-overlay-outlet',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (overlay.confirmState(); as confirmState) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">
+        <section class="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
+          <h2 class="text-base font-semibold text-foreground">{{ confirmState.title }}</h2>
+          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{{ confirmState.message }}</p>
+          <div class="mt-5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              class="rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              (click)="overlay.resolveConfirm(false)">
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="rounded-md bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+              (click)="overlay.resolveConfirm(true)">
+              Confirm
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
+    <div class="pointer-events-none fixed right-4 top-4 z-50 flex w-80 flex-col gap-3">
+      @for (toast of overlay.toasts(); track toast.id) {
+        <article
+          class="pointer-events-auto rounded-lg border bg-white p-4 shadow-sm"
+          [class.border-rose-200]="toast.tone === 'error'"
+          [class.border-emerald-200]="toast.tone === 'success'"
+          [class.border-slate-200]="toast.tone === 'info'">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-semibold text-slate-900">{{ toast.title }}</p>
+              <p class="mt-1 text-sm text-slate-600">{{ toast.message }}</p>
+            </div>
+            <button
+              type="button"
+              class="text-slate-400 transition hover:text-slate-700"
+              (click)="overlay.dismiss(toast.id)">
+              ×
+            </button>
+          </div>
+        </article>
+      }
+    </div>
+  `
+})
+export class OverlayOutletComponent {
+  protected readonly overlay = inject(OverlayManagerService);
+}

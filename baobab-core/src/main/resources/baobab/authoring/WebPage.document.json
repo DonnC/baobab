@@ -1,0 +1,124 @@
+{
+  "name" : "WebPage",
+  "module" : "core",
+  "description" : "Web Page",
+  "version" : "1",
+  "is_child_doctype" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "user_cannot_create" : false,
+    "table_name" : "tabWebPage",
+    "autoname" : "UUID"
+  },
+  "sections" : [ {
+    "id" : "web-page-main",
+    "label" : "Main",
+    "description" : "Route and access definition for a custom Baobab page.",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "web-page-main-left",
+      "fields" : [ {
+        "id" : "web-page-title",
+        "fieldname" : "title",
+        "fieldtype" : "Data",
+        "label" : "Title",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "web-page-module",
+        "fieldname" : "module",
+        "fieldtype" : "Url",
+        "label" : "Module",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Module",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "/api/core/document/Module/options",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        }
+      }, {
+        "id" : "web-page-route-path",
+        "fieldname" : "route_path",
+        "fieldtype" : "Data",
+        "label" : "Route Path",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      } ]
+    }, {
+      "id" : "web-page-main-right",
+      "fields" : [ {
+        "id" : "web-page-enabled",
+        "fieldname" : "enabled",
+        "fieldtype" : "Check",
+        "label" : "Enabled",
+        "default" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "web-page-is-public",
+        "fieldname" : "is_public",
+        "fieldtype" : "Check",
+        "label" : "Public",
+        "default" : false,
+        "in_list_view" : true
+      } ]
+    } ]
+  }, {
+    "id" : "web-page-source",
+    "label" : "Source",
+    "columns_count" : 1,
+    "columns" : [ {
+      "id" : "web-page-source-main",
+      "fields" : [ {
+        "id" : "web-page-template",
+        "fieldname" : "template",
+        "fieldtype" : "Text",
+        "label" : "Template",
+        "virtual" : true
+      }, {
+        "id" : "web-page-script",
+        "fieldname" : "script",
+        "fieldtype" : "Text",
+        "label" : "Script",
+        "virtual" : true
+      }, {
+        "id" : "web-page-styles",
+        "fieldname" : "styles",
+        "fieldtype" : "Text",
+        "label" : "Styles",
+        "virtual" : true
+      } ]
+    } ]
+  } ],
+  "actions" : {
+    "save" : {
+      "label" : "Save Draft",
+      "visible" : true,
+      "type" : "secondary"
+    },
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
+    }
+  },
+  "track_changes" : true
+}

@@ -1,0 +1,193 @@
+package com.baobab.core.service;
+
+import com.baobab.core.document.User;
+import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.security.BaobabSecurityService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+@Slf4j
+public class UserService extends DocumentService<User> {
+
+    private static final Set<String> ALLOWED_STATUSES = Set.of("Active", "Disabled", "Invited", "Locked");
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder) {
+        super(baobabDB, resourceRegistry, User.class);
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Override
+    protected void beforeValidate(User doc) {
+        doc.setEmail(normalizeEmail(doc.getEmail()));
+        doc.setFirstName(normalizeText(doc.getFirstName()));
+        doc.setLastName(normalizeText(doc.getLastName()));
+        doc.setDisplayName(buildDisplayName(doc));
+        if (doc.getEnabled() == null) {
+            doc.setEnabled(Boolean.TRUE);
+        }
+        String status = normalizeStatus(doc.getStatus(), doc.getEnabled());
+        doc.setStatus(status);
+        if (!ALLOWED_STATUSES.contains(status)) {
+            throw new BaobabValidationException("Invalid user status: " + status);
+        }
+        doc.setRoleAssignments(normalizeRoleAssignments(doc));
+        applyMachineClientCredentials(doc);
+    }
+
+    @Override
+    protected void beforeSave(User doc) {
+        if (!isSystemAdministrator(doc)) {
+            return;
+        }
+        UUID administratorRole = baobabDB.getDocument(resourceRegistry.getRequired("Role"),
+                BaobabSecurityService.ROLE_SYSTEM_MANAGER).map(row -> row.getId()).orElse(null);
+        if (!BaobabSecurityService.ADMIN_EMAIL.equals(doc.getName())
+                || !BaobabSecurityService.ADMIN_EMAIL.equals(doc.getEmail())
+                || !Boolean.TRUE.equals(doc.getEnabled()) || !"Active".equals(doc.getStatus())
+                || administratorRole == null || !administratorRole.equals(doc.getPrimaryRole())) {
+            throw new BaobabValidationException("The system administrator must retain its identity, active status and System Manager role.");
+        }
+    }
+
+    @Override
+    protected void beforeDelete(User doc) {
+        if (isSystemAdministrator(doc)) {
+            throw new BaobabValidationException("The system administrator cannot be deleted.");
+        }
+    }
+
+    private boolean isSystemAdministrator(User doc) {
+        if (BaobabSecurityService.ADMIN_EMAIL.equals(doc.getName())
+                || BaobabSecurityService.ADMIN_EMAIL.equalsIgnoreCase(doc.getEmail())) {
+            return true;
+        }
+        // Look up the persisted identity, so changing the incoming name/email cannot evade the policy.
+        return doc.getId() != null && baobabDB.getDocumentById(resourceRegistry.getRequired("User"), doc.getId())
+                .map(row -> BaobabSecurityService.ADMIN_EMAIL.equals(row.getName())).orElse(false);
+    }
+
+    private String normalizeEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new BaobabValidationException("User email is required.");
+        }
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeText(String value) {
+        return value == null ? null : value.trim();
+    }
+
+    private String buildDisplayName(User doc) {
+        if (doc.getDisplayName() != null && !doc.getDisplayName().isBlank()) {
+            return doc.getDisplayName().trim();
+        }
+        String firstName = normalizeText(doc.getFirstName());
+        String lastName = normalizeText(doc.getLastName());
+        String fullName = ((firstName == null ? "" : firstName) + " " + (lastName == null ? "" : lastName)).trim();
+        if (!fullName.isBlank()) {
+            return fullName;
+        }
+        return doc.getEmail();
+    }
+
+    private String normalizeStatus(String status, Boolean enabled) {
+        if (status == null || status.isBlank()) {
+            return Boolean.FALSE.equals(enabled) ? "Disabled" : "Active";
+        }
+        if (Boolean.FALSE.equals(enabled) && "Active".equalsIgnoreCase(status.trim())) {
+            return "Disabled";
+        }
+        return switch (status.trim().toLowerCase(Locale.ROOT)) {
+            case "active" -> "Active";
+            case "disabled" -> "Disabled";
+            case "invited" -> "Invited";
+            case "locked" -> "Locked";
+            default -> status.trim();
+        };
+    }
+
+    private ArrayList<GenericDocument> normalizeRoleAssignments(User doc) {
+        java.util.List<GenericDocument> roleAssignments = doc.getRoleAssignments();
+        if (roleAssignments == null || roleAssignments.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        ArrayList<GenericDocument> normalized = new ArrayList<>();
+        LinkedHashSet<UUID> seenRoles = new LinkedHashSet<>();
+        UUID primaryRole = doc.getPrimaryRole();
+        for (GenericDocument row : roleAssignments) {
+            if (row == null) {
+                continue;
+            }
+            Object roleValue = row.getData().get("role");
+            if (roleValue == null || roleValue.toString().isBlank()) {
+                continue;
+            }
+            UUID roleId;
+            try {
+                roleId = UUID.fromString(roleValue.toString().trim());
+            } catch (IllegalArgumentException ex) {
+                throw new BaobabValidationException("Additional Roles contains an invalid Role reference: " + roleValue);
+            }
+            if (!seenRoles.add(roleId) || (primaryRole != null && primaryRole.equals(roleId))) {
+                continue;
+            }
+            GenericDocument normalizedRow = new GenericDocument();
+            normalizedRow.setResourceType("UserRoleAssignment");
+            normalizedRow.getData().put("role", roleId.toString());
+            normalized.add(normalizedRow);
+        }
+        return normalized;
+    }
+
+    private void applyMachineClientCredentials(User doc) {
+        doc.setClientId(normalizeOptional(doc.getClientId()));
+        doc.setClientLabel(normalizeOptional(doc.getClientLabel()));
+
+        boolean machineClientEnabled = Boolean.TRUE.equals(doc.getClientAuthEnabled());
+        String rawSecret = normalizeOptional(doc.getClientSecret());
+        String secretHash = normalizeOptional(doc.getClientSecretHash());
+
+        if (!machineClientEnabled) {
+            doc.setClientId(null);
+            doc.setClientLabel(null);
+            doc.setClientSecretHash(null);
+            doc.setClientSecretRotatedAt(null);
+            doc.setClientLastUsedAt(null);
+            doc.setClientSecret(null);
+            return;
+        }
+
+        if (doc.getClientId() == null) {
+            throw new BaobabValidationException("Client ID is required when Machine Client is enabled.");
+        }
+
+        if (rawSecret != null) {
+            doc.setClientSecretHash(passwordEncoder.encode(rawSecret));
+            doc.setClientSecretRotatedAt(LocalDateTime.now());
+        }
+
+        doc.setClientSecret(null);
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        return normalized.isBlank() ? null : normalized;
+    }
+}

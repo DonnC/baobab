@@ -1,0 +1,59 @@
+<section class="flex-1 overflow-y-auto">
+  <div class="mx-auto max-w-5xl px-8 py-8">
+    <div class="mb-8">
+      <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
+      <p class="mt-0.5 text-xs text-muted-foreground">All core Documents, including child and framework-backed types.</p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      @for (document of vm().documents; track document.doctype) {
+      <article class="rounded-lg border border-border bg-card p-4 transition-all hover:border-brand hover:shadow-sm">
+        <div class="flex items-start gap-3">
+          <div class="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
+            <app-icon [name]="$any(document.icon)" [size]="16" class="text-muted-foreground"></app-icon>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <p class="truncate text-sm font-semibold text-foreground">{{ document.label }}</p>
+              @if (document.isChild) {
+              <span class="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Child
+              </span>
+              }
+            </div>
+            <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ document.description }}</p>
+          </div>
+        </div>
+
+        <div class="mt-4 flex items-center gap-1.5 border-t border-border pt-3">
+          @if (document.canCreate) {
+          <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']"
+            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
+            <app-icon name="plus" [size]="14"></app-icon>
+            <span>New</span>
+          </a>
+          }
+          @if (document.canRead) {
+          <a [routerLink]="['/', deskRoute, appRoute, document.doctype]"
+            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
+            <app-icon name="list" [size]="14"></app-icon>
+            <span>List</span>
+          </a>
+          }
+          @if (document.canDesign) {
+          <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [queryParams]="{ mode: 'dev' }"
+            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
+            <app-icon name="hammer" [size]="14"></app-icon>
+            <span>Builder</span>
+          </a>
+          }
+        </div>
+      </article>
+      } @empty {
+      <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6 sm:col-span-2 xl:col-span-3">
+        <p class="text-sm text-muted-foreground">No core Documents are currently visible for this user.</p>
+      </article>
+      }
+    </div>
+  </div>
+</section>

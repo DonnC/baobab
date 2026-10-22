@@ -1,0 +1,17 @@
+name: Feature request
+description: Describe a problem and a proposed improvement.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Explain the use case and the current limitation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach and alternatives
+      description: Explain what belongs in the framework rather than in a custom app.
+    validations:
+      required: true

@@ -1,0 +1,43 @@
+---
+title: Realtime delivery
+description: Trace realtime service dispatch through Spring events and the STOMP publisher.
+---
+
+Realtime is a separate publication mechanism. A document being saved does not automatically mean every client has received a notification; a hook or business service must deliberately publish the relevant event.
+
+## Dispatch path
+
+`RealtimeService.publish` accepts `RealtimeDispatchRequest`. A user-targeted request goes to a user destination. A document/tenant-targeted request resolves the tenant, selects a destination and merges relevant document identity into the payload. A request without a usable audience is rejected.
+
+```mermaid
+flowchart TD
+    B[Business command or hook] --> R[RealtimeService]
+    R --> V[Validate audience and shape message]
+    V --> P[RealtimePublisher]
+    P --> S[Spring STOMP messaging template]
+    S --> C[Connected subscribers]
+    V --> E[Local published event]
+    E --> L[Registered realtime listeners]
+```
+
+`StompRealtimePublisher` maps tenant publications to tenant-qualified destinations and user publications through Spring's user routing. `RealtimeService` also emits a local published event; calling the publisher directly omits service shaping and that listener path.
+
+## Transport
+
+The Spring server exposes `/baobab-ws`, with `/topic` and `/queue` broker prefixes, `/app` application destinations and `/user` user routing. Add the deployment context when constructing a connection URL.
+
+The configured broker is Spring's in-process simple broker. It is not a distributed message broker: shared JDBC authentication sessions do not make subscriptions or broadcasts cluster-wide automatically.
+
+Reverse proxies must forward WebSocket upgrades. The endpoint configuration currently permits broad origin patterns; production deployment should review origin restriction and connection/subscription authorization instead of treating a tenant-looking topic name as sufficient isolation.
+
+## Transaction and delivery guarantees
+
+The async hook dispatcher uses `CommittedEffects` to schedule work after a successful transaction commit, or immediately when no transaction is active. That is non-durable scheduling: it is not an outbox, persisted queue or delivery acknowledgement.
+
+`RealtimeService.publish` itself is not a universal after-commit wrapper. If you call it directly during a business transaction, choose the desired commit boundary explicitly. A published message can otherwise describe work that later rolls back.
+
+Define retry, duplicate, reconnection and missed-event handling for critical uses. Usually a notification prompts an authorized refetch of authoritative state rather than becoming the only copy of a business decision.
+
+The benchmark measures dispatch overhead, not subscriber receipt or end-to-end delivery latency.
+
+Implementation: [realtime service](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/realtime/RealtimeService.java), [STOMP publisher](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/realtime/StompRealtimePublisher.java) and [WebSocket configuration](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/realtime/BaobabWebSocketConfiguration.java).

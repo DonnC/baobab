@@ -1,0 +1,75 @@
+package com.baobab.server.config;
+
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Synchronizes runtime database schema from loaded Baobab metadata at startup.
+ */
+@Component
+@Order(200)
+@Slf4j
+public class BaobabSchemaBootstrapper implements ApplicationRunner {
+
+    private final BResourceRegistry resourceRegistry;
+    private final BaobabGeneratorService generatorService;
+    private final boolean enabled;
+    private final Path workspaceRoot;
+
+    public BaobabSchemaBootstrapper(
+            BResourceRegistry resourceRegistry,
+            BaobabGeneratorService generatorService,
+            BaobabWorkspaceLocator workspaceLocator,
+            @Value("${baobab.bootstrap.schema-sync-enabled:true}") boolean enabled,
+            @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String workspaceRoot) {
+        this.resourceRegistry = resourceRegistry;
+        this.generatorService = generatorService;
+        this.enabled = enabled;
+        this.workspaceRoot = workspaceLocator.runtimeSchemaRoot(workspaceRoot);
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        if (!enabled) {
+            log.info("Runtime schema bootstrap is disabled.");
+            return;
+        }
+        syncAllSchemas();
+    }
+
+    public void syncAllSchemas() {
+        List<BResourceDefinition> definitions = resourceRegistry.listAll().stream()
+                .sorted(Comparator.comparing(BResourceDefinition::resourceName))
+                .toList();
+
+        Path prepareRoot = workspaceRoot.resolve("prepare");
+        Path relationsRoot = workspaceRoot.resolve("relations");
+
+        log.info("Preparing runtime schema for {} documents", definitions.size());
+        for (BResourceDefinition definition : definitions) {
+            generatorService.syncSchema(
+                    definition,
+                    prepareRoot,
+                    BaobabGeneratorService.SchemaSyncOptions.runtimePrepare());
+        }
+
+        log.info("Applying runtime foreign keys for {} documents", definitions.size());
+        for (BResourceDefinition definition : definitions) {
+            generatorService.syncSchema(
+                    definition,
+                    relationsRoot,
+                    BaobabGeneratorService.SchemaSyncOptions.runtimeRelations());
+        }
+    }
+}
