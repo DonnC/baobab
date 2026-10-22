@@ -9,6 +9,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
 - Added issue and pull-request templates, community conduct guidance and this changelog.
 - Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
+- Reorganized documentation around quickstart, app development and operations; removed deployment incident walkthroughs and duplicate local-startup guides.
 
 ### CLI 0.1.7
 

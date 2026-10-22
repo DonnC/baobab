@@ -30,7 +30,7 @@ Lazy or explicitly fetched relations can produce additional queries. Avoid trave
 
 ## Tenant and cache boundaries
 
-Tenant-scoped operations require trusted `TenantContext`. Setting an HTTP header in a browser is not proof that the caller may access that tenant. An app that bypasses request entry must establish the intended execution context using supported contracts rather than inventing an actor from payload fields.
+Tenant-scoped operations require trusted `TenantContext`. The request boundary validates tenant access; a tenant header alone does not grant it. Internal callers must establish context through the supported execution contracts, not actor fields supplied in a payload.
 
 Service caches and direct database writes are different layers. A direct SQL update can leave a service cache stale and omit tracking records. If you bypass the lifecycle, explicitly own coherence, audit and required notifications.
 

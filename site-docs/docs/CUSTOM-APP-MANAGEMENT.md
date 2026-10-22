@@ -17,7 +17,7 @@ baobab start
 
 The plain install command applies to managed local H2. PostgreSQL installs additionally need paused writers, isolated side effects and an empty rehearsal database; see [FRAMEWORK-ONLY-INSTALLATION.md](FRAMEWORK-ONLY-INSTALLATION.md). Validation/rehearsal failure leaves the source installation stopped and its existing data intact; inspect retained evidence before retrying. A live activation failure retains maintenance and its matched backup for recovery.
 
-Use CLI 0.1.7 or newer for PostgreSQL app installation, including PostgreSQL client 14. The original 0.1.6 probe could return no JSON result after COMMIT. Keep downloaded ZIPs in `.baobab/releases/task-packages`, not `baobab-apps/packages`. Installed app artifacts still live in `baobab-apps/<artifact-id>` and are created by the CLI. Invalid runtime app directories are rejected before the updated CLI stops the service.
+Use CLI 0.1.7 or newer for PostgreSQL app installation. Keep downloaded ZIPs in `.baobab/releases/task-packages`. The CLI creates installed app directories under `baobab-apps/<artifact-id>`.
 
 For a genuinely new PostgreSQL app, historical/vendor-specific SQL is rehearsed as trusted app code rather than assumed safe from syntax alone. The clone and live comparisons must preserve existing rows, columns, constraints and sequence progress. This does not relax the static migration allowlist or append-only history requirement for replacement of an existing framework/app release. Java code, database permissions and external integrations still require publisher review and operational isolation.
 

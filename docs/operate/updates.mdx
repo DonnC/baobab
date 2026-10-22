@@ -1,35 +1,94 @@
 ---
 title: Updates and recovery
-description: Separate framework, app and portal updates and respect tested PostgreSQL upgrade boundaries.
+description: Update the framework, apps, portals or CLI while preserving a recoverable installation.
 ---
 
-Baobab's guarded update path protects a specific tested PostgreSQL upgrade contract. It does not promise arbitrary version jumps or unconditional zero data loss.
+Framework and app updates use a matched backup and a PostgreSQL rehearsal before changing the running installation. A snapshot includes the database, uploaded files, configuration, secrets and installed artifacts.
 
-Fresh setup/install commands refuse to overwrite existing releases. H2 production upgrades and destructive or existing-data-transforming changes are blocked by the current guarded contract.
+## Choose the update
 
-## Separate the update types
+| Component | Package | Procedure |
+| --- | --- | --- |
+| Framework | Compiled server ZIP | Guarded upgrade |
+| Custom app | Compiled app ZIP | Guarded upgrade |
+| App portal | Owning app ZIP with the new frontend build | Guarded app upgrade |
+| CLI | Python wheel | CLI update below |
 
-| Update | Review before activation |
-| --- | --- |
-| Framework | Exact source/target artifacts, migration compatibility, app contracts and rollback evidence |
-| Custom app | Trusted JAR, document/migration changes, dependencies, hooks and data effects |
-| Portal only | Mount, SDK/API compatibility and immutable assets; use the supported compiled release path |
-| CLI | Compatible wheel, Python requirements and runtime-management behaviour; replacing the CLI does not migrate the database |
+A new app uses [app install](/operate/apps). Replacing an installed app uses the upgrade procedure, including after deactivation.
 
-Portal-only does not mean copy files over a live mount outside the supported release process. Preserve a consistent app/runtime manifest and frontend bundle.
+## Prepare an upgrade
 
-## The guarded sequence
+Obtain the release packages, checksums and publisher's supported upgrade contract. The contract identifies the exact starting installation, target packages and next upgrade epoch.
 
-Identify the current release, prepare its reviewed exact-target contract, pause writers, create and restore-check backups, and rehearse against an isolated candidate. Apply only supported changes; compare retained data and health before accepting the candidate and resuming writes.
+Use compatible PostgreSQL client tools and a separate empty rehearsal database named `baobab_rehearsal_*`. Pause Baobab traffic and external writers, and isolate rehearsal jobs and integrations.
 
-The CLI exposes `release upgrade identity`, `prepare`, `rehearse`, `apply`, `accept` and `restore`. Their arguments and required safety conditions belong to the [complete upgrade runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/DATA-SAFE-UPGRADES.md); do not abbreviate that procedure into an unattended overwrite command.
+```bash
+baobab release upgrade identity --target /srv/baobab
+baobab stop
+```
 
-## Major and sequential versions
+Prepare a private service-user-owned directory outside the runtime, such as `/srv/baobab-upgrades`. The snapshot path used below must not already exist.
 
-Follow tested transitions in order. If A-to-B and B-to-C are supported, that does not establish A-to-C support. A major release needs an explicit migration path and recovery evidence. If the contract is missing or a change falls outside it, stop rather than inventing a leap.
+## Rehearse and apply
 
-## Backup and rollback
+```bash
+baobab release upgrade prepare --target /srv/baobab \
+  --contract /srv/releases/upgrade-contract.json \
+  --package /srv/releases/server-release.zip \
+  --snapshot /srv/baobab-upgrades/step-001 --writers-paused
 
-Recover database, uploaded files, runtime artifacts, manifests and configuration as a matching set. Store backups separately with appropriate access controls and test restoration. Do not copy a live H2 database file as though it were a verified backup.
+baobab release upgrade rehearse --snapshot /srv/baobab-upgrades/step-001 \
+  --scratch-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_step001 \
+  --scratch-user baobab --side-effects-isolated
 
-Restoring an earlier snapshot can discard writes accepted since that snapshot. A binary rollback alone cannot reverse arbitrary data migrations. Define maintenance, recovery point and recovery time expectations before production use.
+baobab release upgrade apply --target /srv/baobab \
+  --snapshot /srv/baobab-upgrades/step-001 --writers-paused
+
+baobab release upgrade accept --target /srv/baobab \
+  --snapshot /srv/baobab-upgrades/step-001 --writers-paused
+```
+
+For an app or portal update, pass its app ZIP instead of the server ZIP. Repeat `--package` for coordinated updates listed in the contract.
+
+The CLI prompts for the rehearsal password. It restores the snapshot, runs the target packages separately, compares existing data and constraints, then applies the same artifacts. Acceptance checks the managed service before removing maintenance mode.
+
+Check login, app APIs, portals and business operations before reopening traffic. Copy the snapshot to protected off-host storage.
+
+## Supported transitions
+
+The current upgrade policy is additive: existing rows, column definitions and constraints must survive. It permits compatible additions, but blocks data transformations, destructive migrations and existing-version H2 replacement.
+
+Follow required intermediate releases in order. Supported A-to-B and B-to-C transitions do not establish an A-to-C path. Major versions also require an explicit supported contract.
+
+See [upgrade internals and policy](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/DATA-SAFE-UPGRADES.md) for contract structure, storage restrictions and comparison rules.
+
+## Recovery
+
+Restore a matched upgrade snapshot into a new runtime and an empty `baobab_recovery_*` database:
+
+```bash
+baobab release upgrade restore --snapshot /srv/baobab-upgrades/step-001 \
+  --target /srv/baobab-recovered \
+  --recovery-url jdbc:postgresql://127.0.0.1:5432/baobab_recovery_step001 \
+  --recovery-user baobab
+```
+
+Recovery leaves the new runtime stopped. Configure its port and service ownership, verify database grants and business operations, then switch the proxy deliberately. The original installation remains unchanged.
+
+Recovery returns to the snapshot point. Reconcile any later writes before cutover; replacing a JAR alone does not reverse a database migration.
+
+## Update the CLI
+
+Verify the wheel's supplied checksum, retain the previous wheel and dependency versions, and stop other CLI operations. For the server-installed CLI:
+
+```bash
+sha256sum --strict --check baobab_cli-0.1.7-py3-none-any.whl.sha256
+baobab stop
+sudo /opt/baobab-cli/venv/bin/python -m pip install ./baobab_cli-0.1.7-py3-none-any.whl
+sudo chmod -R a+rX /opt/baobab-cli
+baobab --version
+baobab start
+baobab status
+```
+
+Use the wheel version supplied with your release. A CLI update changes management tooling, not the framework JAR, database or app packages.

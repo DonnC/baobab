@@ -13,7 +13,7 @@ columns, rewritten migration history, raw-SQL migrations and destructive migrati
 are refused. H2 upgrades are refused; H2 remains useful for fresh local installs/tests.
 Do not bypass a refusal by deleting a maintenance marker or replacing JARs manually.
 
-Use CLI 0.1.7 or newer for PostgreSQL probes and rehearsals. Version 0.1.6 can lose SELECT output with `psql` 14, and rehearsal copies must not inherit the live systemd sudo setting. See the [tested client/server combinations and CLI-only update](RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction); updating this CLI does not itself migrate the database or replace the framework.
+Use CLI 0.1.7 or newer for PostgreSQL probes and rehearsals. See [CLI updates](FRAMEWORK-ONLY-INSTALLATION.md#update-the-cli) and [tested client/server combinations](RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction).
 
 ## What is protected
 

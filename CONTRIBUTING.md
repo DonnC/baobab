@@ -4,7 +4,7 @@ Documentation fixes, reproducible bug reports and small, tested changes are welc
 
 ## Get started
 
-Follow the [README](README.md#try-it-locally). Current framework development is on `feat/v1`; use it as the base for contributions until it is merged into `main`. Fork the repository and create a branch for your change. Discuss large changes in an issue first.
+Follow the [quickstart](docs/start/quickstart.mdx), fork the repository and create a branch for your change. Discuss large changes in an issue first.
 
 ## Make a change
 
@@ -23,7 +23,7 @@ python baobab.py down
 python baobab.py setup local
 ```
 
-This runs backend tests and prepares Desk. Use `python3` where required. Run CLI regression tests with the workspace interpreter:
+This runs backend tests and prepares Desk. Run CLI regression tests with the workspace interpreter:
 
 ```powershell
 # Windows PowerShell

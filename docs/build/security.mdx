@@ -12,7 +12,7 @@ Baobab keeps authentication providers separate from the identity consumed by the
 - A custom `BaobabAuthenticationProvider` for an existing API with a different contract.
 - A Spring Security authentication integration using the supported adapter points.
 
-Do not assume an arbitrary corporate API matches the built-in HTTP contract. Adapt it server-side and keep workplace URLs, credentials and private adapter configuration out of a public repository and frontend bundle.
+For an existing identity API, map its response to the provider contract on the server. Keep deployment URLs and credentials in private configuration.
 
 ## Initial users
 
@@ -26,6 +26,6 @@ Framework roles and document permissions do not automatically express customer o
 
 Browser clients must not contain machine-client secrets. External services need distinct, scoped identities with revocation and attribution.
 
-Login rate limiting and optional JDBC-backed shared sessions are available. They do not constitute blanket rate limiting for every custom endpoint or a completed distributed deployment qualification.
+Login rate limiting and optional JDBC-backed shared sessions are available. Configure rate limits separately for custom endpoints.
 
 The [authentication runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/AUTHENTICATION.md) contains exact properties, provider contracts and verification commands. Review [capability boundaries](/reference/status) before a regulated deployment.

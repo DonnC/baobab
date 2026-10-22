@@ -1,18 +1,44 @@
 ---
-title: Apps and documents
-description: Understand app manifests, document metadata, generated models and schema migration responsibilities.
+title: Create an app
+description: Scaffold an app and learn where its document definitions, business rules and release artifacts belong.
 ---
 
-A custom app packages related documents, Spring components and optional portals. The Task app is the reference example; it is not a required business module.
+A custom app packages documents, Spring components and optional portals. This guide creates an app shell, then shows where its document definitions and business code belong.
 
-From a source workspace:
+## Create an app
+
+From a prepared source workspace, stop the development stack and run:
 
 ```bash
-python baobab.py app create --help
+python baobab.py down
 python baobab.py app create
 ```
 
-The interactive flow asks for the app identity and module details. Inspect the generated scaffold before adding business documents.
+Use these values for an Expenses app:
+
+| Prompt | Value |
+| --- | --- |
+| App name | `expenses` |
+| App description | `Employee expense requests` |
+| Java dotted module path | `com.example.expenses` |
+| General notes | Leave blank |
+| App label | `Expenses` |
+
+The CLI creates and registers `baobab-apps/baobab-expenses`:
+
+```text
+baobab-expenses/
+  pom.xml
+  src/main/java/com/example/expenses/
+    document/
+    service/
+  src/main/resources/
+    baobab-app.json
+    baobab/metadata/
+  src/test/java/com/example/expenses/
+```
+
+`baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
 
 ## Document definitions
 
@@ -25,6 +51,28 @@ The interactive flow asks for the app identity and module details. Inspect the g
 | App changelogs and generated updates | Database schema migration resources |
 
 Metadata can distinguish physical columns from JSON payload fields. Choose storage for query and integrity requirements, not only authoring convenience. Indexed business queries and constraints still need database design.
+
+For example, Task's `Project` definition stores `project_name` as an indexed physical field and `description` in the JSON payload. It names records from `project_name` and enables change tracking. The corresponding `ProjectService` is the extension point for server-side business rules.
+
+Use [Vant authoring](/build/scripts) for the form layout and [document generation](/build/generation) for the metadata, Java and schema path. Keep mandatory rules in the [document lifecycle](/build/lifecycle).
+
+## Build and package
+
+After adding your definitions and code:
+
+```bash
+python baobab.py setup local
+python baobab.py up --no-setup
+```
+
+Check the app in Desk, then stop the stack before producing a release:
+
+```bash
+python baobab.py down
+python baobab.py release app expenses --output expenses-release.zip
+```
+
+The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
 
 ## Generation and installation
 

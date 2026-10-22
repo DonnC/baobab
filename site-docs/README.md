@@ -1,17 +1,17 @@
-# Baobab engineering documentation
+# Engineering documentation
 
-Start with the [public documentation](../docs/index.mdx) and [quickstart](../docs/start/quickstart.mdx).
+Start with the [documentation site](../docs/index.mdx) for tutorials, app development and operations.
 
-This directory retains detailed engineering runbooks and dated test evidence. Earlier numbered guides describe historical behavior and are not alternative setup instructions.
+## Operational reference
 
-Current operational references:
+- [Install Baobab](docs/FRAMEWORK-ONLY-INSTALLATION.md)
+- [Manage custom apps](docs/CUSTOM-APP-MANAGEMENT.md)
+- [Configure Nginx](docs/NGINX-PREFIX-DEPLOYMENT.md)
+- [Upgrade and recover](docs/DATA-SAFE-UPGRADES.md)
+- [Configure authentication](docs/AUTHENTICATION.md)
 
-- [Compiled framework installation](docs/FRAMEWORK-ONLY-INSTALLATION.md)
-- [Custom app management](docs/CUSTOM-APP-MANAGEMENT.md)
-- [PostgreSQL upgrades and recovery](docs/DATA-SAFE-UPGRADES.md)
-- [2026-10-18 verification record](docs/FRAMEWORK-ONLY-VERIFICATION-2026-10-18.md)
-- [Current installer and CLI verification](docs/RELEASE-2026-10-20.md)
+## Implementation and verification
 
-Core, Nginx prefix access and separate Task installation were confirmed on an Ubuntu 22.04 server on 21 October 2026. The [deployment record](docs/FRAMEWORK-ONLY-INSTALLATION.md#server-deployment-verified-by-the-operator) separates that installation from automated compatibility tests and workload benchmarks.
+Numbered notes explain framework internals. Dated verification records describe the package, environment and checks for a particular build; see [installer and PostgreSQL verification](docs/RELEASE-2026-10-20.md).
 
-Release bundles include the matching operational runbooks under their own `docs/` directory. Follow the instructions shipped with your release when operating an existing installation.
+Release bundles include matching operational references under their own `docs/` directory.

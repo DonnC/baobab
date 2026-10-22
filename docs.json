@@ -11,7 +11,7 @@
   "sidebar": [
     {"group": "Get started", "tab": "start", "pages": [
       {"title": "Welcome", "href": "/"},
-      {"title": "Quick local setup", "href": "/start/quickstart"},
+      {"title": "Quickstart", "href": "/start/quickstart"},
       {"title": "Explore Task Operations", "href": "/start/task-example"},
       {"title": "How Baobab fits together", "href": "/start/architecture"}
     ]},
@@ -21,7 +21,7 @@
     ]},
     {"group": "Application development", "tab": "build", "pages": [
       {"title": "Build with Baobab", "href": "/build"},
-      {"title": "Apps and documents", "href": "/build/documents"},
+      {"title": "Create an app", "href": "/build/documents"},
       {"title": "Creation and migration", "href": "/build/generation"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
       {"title": "Document REST API", "href": "/build/document-api"},
@@ -36,7 +36,7 @@
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
       {"title": "Install on Linux", "href": "/operate/install"},
-      {"title": "Custom app management", "href": "/operate/apps"},
+      {"title": "Manage apps", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
       {"title": "Updates and recovery", "href": "/operate/updates"},
       {"title": "Tests and performance", "href": "/operate/testing"}

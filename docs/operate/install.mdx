@@ -1,50 +1,73 @@
 ---
 title: Install on Linux
-description: Start from trusted release files and use the installation wizard for a fresh Linux runtime.
+description: Install a compiled Baobab release and open Desk through your reverse proxy.
 ---
 
-Receive a complete compiled release ZIP, its digest sidecar and matching companion installer through a trusted release channel. A GitHub source ZIP is not the compiled deployment bundle.
+The Linux installer creates a service account, installs the CLI and compiled framework, and starts Baobab with no custom apps. The server needs no source checkout, Maven or Node.js.
 
-## Run the wizard
+## Requirements
 
-For the framework-only release, place all three matching files in the same directory on the server, then run:
+- Java 17+ and Python 3.10+ with venv/ensurepip.
+- systemd, sudo and the host tools reported by the installer.
+- An empty dedicated PostgreSQL database and compatible `psql`, `pg_dump` and `pg_restore` tools, or persistent H2 for local evaluation.
+- Access to the Python package registry.
+
+The installer checks prerequisites but does not install OS packages. On Ubuntu:
 
 ```bash
+sudo apt-get update
+sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils sudo curl iproute2
+```
+
+For PostgreSQL, install the client package matching your database server.
+
+## Download the release
+
+Obtain the compiled Linux ZIP, SHA-256 sidecar and matching companion installer from the [release downloads](https://github.com/DonnC/baobab/releases). Place them together on the server. A GitHub source archive is not a deployment package.
+
+The commands below use the 20261020 package filenames. Use the matching files supplied with your release.
+
+## Run setup
+
+```bash
+sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip --check
 sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip
 ```
 
-Substitute the actual matching filenames supplied with your release. This is a fresh-install command, not an update command.
+Choose the database and enter passwords for:
 
-The companion verifies digests and extraction paths, then runs the wizard. Checksums detect corruption, not publisher authenticity. The wizard reports prerequisite status and asks for database settings and initial account passwords.
+- `admin@baobab.local`: protected system administrator.
+- `developer@baobab.local`: editable test account.
 
-Java 17+, Python 3.10+ with venv/ensurepip and required host tools must already exist. PostgreSQL selection requires a reachable dedicated database and client tools. The installer does not install Java, PostgreSQL or OS packages; missing items are reported for your administrator to address. Python package dependencies require registry access.
+The installer verifies the package, creates the non-login `baobab` account, configures systemd and starts the service.
 
-## What it prepares
+| Resource | Path |
+| --- | --- |
+| Runtime | `/srv/baobab` |
+| CLI | `/opt/baobab-cli/venv` |
+| Command | `/usr/local/bin/baobab` |
+| Configuration | `/srv/baobab/.baobab/production.properties` |
+| Service | `baobab.service` |
 
-The server-mode wizard creates the service account, isolated CLI, compiled framework/Desk, persistent configuration and process supervision. It starts the runtime under `/baobab` with **zero custom apps**. PostgreSQL must be an empty dedicated database for this fresh-install path. It supplies Nginx configuration without taking over your existing proxy.
+## Check the runtime
 
-Service control uses three exact sudo permissions for `baobab.service`, checked before startup. It does not require JavaScript Polkit rules and supports hosts with legacy Polkit, including Ubuntu 22.04. Your operator account still needs sudo permission to enter the non-login service account. No general root shell or control of other services is granted.
+```bash
+baobab status
+baobab app list
+```
 
-Fresh installation seeds the protected admin and editable test user. Use your chosen passwords; `developer-secret` is not a packaged login.
+Expect a healthy runtime and no installed custom apps. Server installations start automatically through systemd.
 
-## Failures and existing installations
+The backend listens on `127.0.0.1:8081` under `/baobab`. [Configure Nginx](/operate/configuration) or an SSH tunnel, then open `/baobab/desk-ui/login`. Sign in with workspace `default` and your chosen password.
 
-Do not rerun blindly over an existing installation. Caught failures archive resources created by that attempt and report a recovery path. PostgreSQL writes already performed are not undone by filesystem cleanup. Power loss or forced termination may prevent cleanup.
+## Install apps
 
-Keep the release and recovery material private: it may include sensitive configuration. The complete [installer runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/INSTALLER-AND-UPDATES.md) documents prerequisites, existing failed-install recovery and cleanup boundaries.
+PostgreSQL app management requires CLI 0.1.7+. Check `baobab --version` and [update the CLI](/operate/updates#update-the-cli) if needed before adding an app.
 
-If the 20261018 installer failed at an interactive service-authorization prompt and reported successful cleanup, keep its private recovery archive and use the new command above. Do not use `--retire-failed-20261009` for that different failure. The new installer refuses remaining files/accounts or a nonempty PostgreSQL database; investigate a refusal instead of deleting data.
+[Install Task or another custom app](/operate/apps) separately. The framework does not require Task.
 
-Next, [configure the runtime and proxy](/operate/configuration).
+## Existing installations
 
-## Add apps separately
+Use [updates and recovery](/operate/updates) to change an existing installation. Setup requires unused installation paths and an empty database.
 
-Task is a separate trusted app release. Install it after core setup through [app management](/operate/apps); it is not an installer payload or a required framework dependency.
-
-For PostgreSQL app installation, use CLI 0.1.7 or newer. The original 20261020 installer includes 0.1.6; install the corrected CLI wheel before adding apps, without reinstalling core. The [runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#update-cli-016-after-the-postgresql-14-probe-failure) gives the CLI-only update.
-
-## Verified server deployment
-
-On 21 October 2026, the operator confirmed successful installation of core and the separately packaged Task app on an Ubuntu 22.04 server. Core runs through systemd, with PostgreSQL and an existing Nginx listener proxying `/baobab/`. Task installation completed through the managed backup, rehearsal and acceptance workflow using CLI 0.1.7. See the [deployment record](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#server-deployment-verified-by-the-operator) for environment details and verification scope.
-
-For the previous stopped installer failure, follow [the fresh release runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md). Its narrowly scoped retirement command archives recognizable never-booted leftovers; it refuses a running or previously booted installation.
+For packaged local testing on Windows, see [WSL deployment](/start/wsl).

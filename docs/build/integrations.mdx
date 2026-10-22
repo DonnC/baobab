@@ -19,6 +19,6 @@ Adopt Baobab where its lifecycle and shell add value. Do not automatically move 
 
 For a read-only dashboard, an authorized aggregate query can avoid repeated document hydration. For a business write, use the lifecycle unless you deliberately own its omitted effects.
 
-Notifications and external calls need failure handling. A hook is not proof of reliable delivery, an outbox or a distributed transaction. Do not let an unavailable downstream service silently corrupt the meaning of a completed business action.
+For reliable external delivery, use a durable outbox or queue with retries and idempotent consumers. Hooks alone do not provide those guarantees. Define whether a downstream failure blocks the business action or becomes a separately retried operation.
 
 [Compare call paths](/operate/testing) before selecting a faster, reduced-guarantee route.

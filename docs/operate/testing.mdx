@@ -5,7 +5,7 @@ description: Use isolated Locust runs and compare lifecycle guarantees as well a
 
 Baobab uses Python Locust through its CLI. Load-test servers use disposable databases, not your normal local or business database. H2 is the default; PostgreSQL testing uses an owned disposable Docker container.
 
-## Start with a smoke
+## Run a smoke test
 
 From a prepared source workspace:
 
@@ -25,9 +25,9 @@ python baobab.py test benchmark --no-build --paths service-update,sql-update \
   --levels 5 --spawn-rate 2 --duration 30
 ```
 
-Use one line in PowerShell or its own continuation syntax. The SQL update intentionally bypasses lifecycle effects; equal final business status is not equal audit or cache behaviour.
+The SQL update bypasses lifecycle effects. Compare the resulting audit, version and cache behaviour alongside request time.
 
-## Interpret heavy loads honestly
+## Compare heavy loads
 
 At 1,000 or 10,000 requested users, first check whether the generator actually reached that concurrency. Then compare completed requests, failures, request rate and p95/p99 times for each operation. A refused or aborted run is not a successful capacity result.
 

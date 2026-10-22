@@ -38,7 +38,7 @@ protected void validate(Project project) {
 }
 ```
 
-This is an illustrative extension, not a patch already applied to the Task app. It is enforced when calls reach that typed service through the lifecycle; a caller that writes directly to SQL does not run it. Add a regression test for the invalid case and for the entry paths that must enforce it.
+The typed service enforces this validation for lifecycle writes. Direct SQL bypasses it. Test both the invalid case and each entry path that must enforce the rule.
 
 The save methods use Spring `@Transactional`. Calls must pass through the managed transaction boundary; Java self-invocation is not a new Spring transaction. Synchronous hook failures propagate through the save. Database rollback does not undo an external HTTP call or filesystem effect performed by your hook.
 

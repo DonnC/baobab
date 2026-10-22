@@ -3,7 +3,7 @@ title: Document creation and migration
 description: Trace authoring saves, Java generation, Liquibase execution and startup schema synchronization.
 ---
 
-Baobab has two related mechanisms: **authoring creates a document blueprint**, and **startup reconstructs the installed runtime**. Neither means arbitrary production data changes are safe automatically.
+Authoring creates a document blueprint. Startup loads installed resources and synchronizes their schemas. This page follows both paths.
 
 ## Authoring save
 
@@ -23,7 +23,7 @@ flowchart TD
     L --> A[Store authoring record]
 ```
 
-This diagram shows the configured-app path. Missing app resolution can skip blueprint persistence or source scaffolding with a warning for non-core documents. An in-memory authoring record is not proof that source was durably written. Confirm the app files exist before relying on restart or shipping the document.
+This path requires a resolvable app manifest. Without it, non-core documents can skip blueprint persistence or source scaffolding and emit a warning. Confirm the generated files before rebuilding or packaging.
 
 Filesystem writes, metadata registration and database DDL are not one atomic database transaction. A partial failure needs inspection of files, migration history and runtime state; do not assume retry is a complete rollback.
 
@@ -60,9 +60,9 @@ The relevant ordered application runners are:
 
 Installed app modules are traversed in `install_order`; changelog files within an app are sorted. An optional app-owned PostgreSQL compatibility prelude is executed before its historical update files. Preserve already-executed changelog identities and checksums.
 
-## Development is not a production migration policy
+## Production migrations
 
-The ability to generate/live-apply DDL in a development workspace is not approval to edit a live business schema from a form builder. Core authoring and builder capabilities are runtime-guarded. Existing packaged installations need the [guarded upgrade procedure](/operate/updates), with supported exact transitions and restore rehearsal.
+Authoring and builder capabilities are runtime-guarded. Package reviewed schema changes with the app and deploy them through the [guarded upgrade procedure](/operate/updates).
 
 Renames, removals, type changes and transformations need deliberate review; a field disappearing from a form is not evidence that stored data should be dropped.
 

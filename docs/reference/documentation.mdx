@@ -1,41 +1,47 @@
 ---
 title: Contributing to the docs
-description: Preview and validate the docs.page site while keeping archived engineering runbooks intact.
+description: Write, preview and validate the Baobab documentation.
 ---
 
-This repository uses root `docs.json` and `docs/**/*.mdx` for docs.page. Existing engineering guides live under `site-docs/`, with moved operational runbooks under `site-docs/docs/`.
+The docs.page site uses `docs.json` and `docs/**/*.mdx`. Images live in `docs/assets/`. Detailed implementation notes and verification records live in `site-docs/`.
 
-## Preview and check
+## Preview
 
-From the repository root, with Node/npm installed:
+From the repository root:
 
 ```bash
 npx '@docs.page/cli@2.2.0' preview --no-browser
+```
+
+Open the printed URL. Stop the preview with Ctrl+C.
+
+## Validate
+
+```bash
 npx '@docs.page/cli@2.2.0' check
 ```
 
-Open the printed preview URL. Preview uses docs.page's browser shell with local content served over a local WebSocket; stop the CLI with Ctrl+C when finished. Do not include private work configuration or customer records.
+Use `--external-links off` for an offline check of rendering, navigation and local assets.
 
-The commands pin the CLI used to validate this site. Review newer CLI versions before changing the pin. Automated link validation does not verify that a documented command performs the correct business operation. Before moved repository files are pushed, use `check --external-links off` for local rendering, navigation and assets; run the full check after publishing the moves. The initial preview compile can take several seconds; wait for the CLI's `bundled` message before treating the introductory shell as a connection failure.
+## Write for the reader
 
-## Architecture diagrams
+- Tutorials teach one complete task with an expected result.
+- How-to guides give the commands and conditions needed for an operation.
+- Explanations describe mechanisms, design choices and tradeoffs.
+- Reference pages define commands, APIs and configuration precisely.
 
-Use a fenced block tagged `mermaid` for flow and sequence diagrams. docs.page renders it in the browser; no component import is needed. Keep each diagram focused on one path and explain its transaction, security and deployment boundaries in adjacent prose. Validate it in the browser as well as running `docs check`.
+Keep release history in the changelog and test results in verification records. Setup guides describe the current installation and update process, not past deployment incidents.
 
-See [docs.page Mermaid support](https://use.docs.page/components/mermaid) for syntax and error behaviour.
+Check examples against the implementation. Keep source-development commands separate from installed-runtime commands, and put a limitation beside the feature it affects.
+
+## Diagrams and media
+
+Use fenced `mermaid` blocks for architecture and sequence diagrams. Preview diagrams in the browser as well as running the checker.
+
+Use fictional records in screenshots. Exclude passwords, tokens and private configuration. For a missing illustration, leave a specific italic placeholder:
+
+> *Media to add: a recording creating a task in the portal and opening the same record in Desk.*
 
 ## Publishing
 
-The intended public site is `https://docs.page/DonnC/baobab` once the documentation is on the public repository's default branch. Current development is on `feat/v1`; until it is merged, use the local preview above. A local edit or preview does not publish it.
-
-Keep release-specific instructions on appropriate tags or branches and use docs.page's ref URLs when directing users to them. Do not silently change a dated verification result into a claim about the current version.
-
-## Editorial rules
-
-Lead with the shortest safe path. Identify shell, working directory, prerequisites, expected result and recovery step. Separate source development from packaged operations and WSL local testing from server deployment.
-
-Use fictional data in screenshots and never capture passwords, tokens or private configuration. Where an illustration is still needed, leave an italic block quote describing it rather than a broken image link.
-
-> *Media to add: a specific description of the missing illustration and what it should teach.*
-
-Check behaviour in code before describing a feature as available. Keep app-owned policies and planned features distinct from framework functionality.
+The documentation site is [docs.page/DonnC/baobab](https://docs.page/DonnC/baobab). docs.page reads the repository's `docs` directory; release-specific documentation can use a tag or ref URL.

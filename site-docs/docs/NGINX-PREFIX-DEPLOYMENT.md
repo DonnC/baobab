@@ -1,39 +1,10 @@
-# Nginx deployment at an IP address and `/baobab`
+# Nginx configuration
 
-Use release-matched CLI **0.1.7 or newer** (Python **3.10 or newer**, currently patched release
-recommended). No DNS name is required. Java serves the compiled Desk and installed
-custom portals; Nginx proxies them along with the API and files. Do not start an
-Angular development server or build source on the deployment host.
+Nginx proxies Desk, APIs, portals, files and WebSockets under `/baobab/`. Keep the backend on loopback and add Baobab's locations to your existing site.
 
-## Install or update the correct CLI
+## Runtime settings
 
-Start with [fresh framework installation](FRAMEWORK-ONLY-INSTALLATION.md) for
-receiving the ZIP, checksums, prerequisites, service account and authentication.
-Core starts with no custom apps. This document supplies proxy configuration.
-Use [custom app management](CUSTOM-APP-MANAGEMENT.md) for optional apps and
-[guarded updates](DATA-SAFE-UPGRADES.md) for existing runtimes.
-
-For an existing CLI 0.1.6 installation, follow the [CLI-only update](FRAMEWORK-ONLY-INSTALLATION.md#update-cli-016-after-the-postgresql-14-probe-failure) before PostgreSQL app installation. The original 20261020 bundle contains 0.1.6; obtain the separate corrected wheel rather than expecting it inside that older ZIP. Updating the CLI does not require replacing the JAR, database or Nginx configuration. Inspect `baobab --version`; if PATH selects an unexpected CLI, use `type -a baobab` and `hash -r` before changing anything.
-
-Stop the current runtime through its actual owner before replacing JARs. Back up
-database, `.baobab`, installed app resources and external config first. For a
-fresh installation, use the framework-only installer.
-For an existing compiled installation, use
-[guarded additive upgrades](DATA-SAFE-UPGRADES.md), not those fresh-install commands.
-Rehearsal, matched backup and data checks are required before replacing releases.
-An interrupted *developer build* is not a release: transfer only complete files with
-matching checksums. After the wizard has started core, inspect its saved settings:
-
-```bash
-cd /srv/baobab
-baobab status
-baobab app list
-```
-
-Run runtime commands as the account that owns the directory. If using systemd,
-first stop the unit using authorized service permissions. Set both the saved
-operator context path above **and** this property in
-`/srv/baobab/.baobab/production.properties`:
+Set these properties in `/srv/baobab/.baobab/production.properties`, then run `baobab restart`:
 
 ```properties
 server.servlet.context-path=/baobab
@@ -57,7 +28,7 @@ locations. Replace `8081` if using a different Java port.
 
 Keep **one** server block matching your IP and listener. Merge Baobab's locations into it; do not append a duplicate full server block. Nginx can report `conflicting server name ... ignored` even when its syntax check succeeds, leaving the old block to return 404.
 
-For the existing port 7000 deployment, retain `listen 7000` and all non-Baobab locations. The 8088 listener below is only a standalone example, not an instruction to change your existing listener. Do not also include the installer's generated locations file when adding these locations manually.
+Retain your existing listener and application locations. Add these locations manually or include the installer's generated snippet, not both.
 
 ```nginx
 # Define once in http context, outside server {}.
@@ -154,9 +125,3 @@ not enable known demo passwords in production. The wizard configures local authe
 Use TLS, even with an IP address (an appropriate IP certificate/private CA is an
 option), or a trusted encrypted tunnel/VPN. Plain HTTP exposes passwords/tokens;
 do not send real credentials or sensitive KYC/customer data over it.
-Server-side build verification is functional verification, not a new performance
-benchmark or production-capacity certification.
-
-## Operator verification on Ubuntu 22.04
-
-On 2026-10-20 the operator confirmed core access through an existing Nginx 1.18.0 port 7000 listener after replacing two conflicting server blocks with one. Other application locations were preserved. Local core readiness/Desk and anonymous API protection had already passed. This is a functional deployment result, not proof of Task installation, authenticated WebSockets, media flows or production capacity. See the [deployment record and PostgreSQL CLI correction](FRAMEWORK-ONLY-INSTALLATION.md#server-deployment-verified-by-the-operator).

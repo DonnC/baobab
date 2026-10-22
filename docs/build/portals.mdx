@@ -16,14 +16,22 @@ Use a new portal ID and mount. Scaffolding uses Angular, Tailwind and a linked d
 
 ## Shared API integration
 
+For an existing Project named `Office refit`, sign in, fetch it and update its status:
+
 ```typescript
 import { BaobabApi } from '@baobab/portal-sdk';
 
 const api = new BaobabApi('default');
 await api.login(email, password);
+const project = await api.getDocument<{ name: string; status: string }>(
+  'Project', 'Office refit'
+);
+await api.saveDocument('Project', 'Office refit', {
+  status: 'Done'
+});
 ```
 
-The framework owns the SDK source. Portals import it rather than copying an API client into every app. Tokens stay in memory. A SDK change still requires rebuilding and shipping each affected compiled frontend; installed bundles do not hot-update themselves.
+Portals import the framework SDK rather than maintaining copied API clients. It resolves the backend prefix and handles authenticated requests. Tokens stay in memory. Rebuild affected portals when updating the SDK.
 
 The SDK is transport infrastructure, not the Desk form renderer. Vant components are reusable Angular components, but the Baobab-specific Desk wrapper and script bridge are not currently a supported drop-in portal UI package.
 

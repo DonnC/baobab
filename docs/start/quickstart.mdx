@@ -1,29 +1,22 @@
 ---
-title: Quick local setup
-description: Start the core framework with no custom apps, then optionally install an app yourself.
+title: Quickstart
+description: Run Baobab, sign in to Desk and install the Task example.
 ---
 
-Use this path to explore Baobab or develop an app. A fresh setup starts the core framework with **zero custom apps** and uses persistent local H2 storage; PostgreSQL is not required. Existing explicitly installed apps are preserved.
+This tutorial starts a local development workspace using H2, then adds Task as a custom app.
 
-## Before starting
+## Requirements
 
-Install [Git](https://git-scm.com/downloads), [Java JDK 17](https://adoptium.net/temurin/releases/?version=17), [Python 3.10+](https://www.python.org/downloads/) with pip and virtual-environment support, and [Node.js 22.12+ in the 22.x series](https://nodejs.org/en/download). npm is included with Node.js. Node 22 is used by this repository's CI.
+| Tool | Version |
+| --- | --- |
+| Git | Current release |
+| Java | JDK 17 |
+| Python | 3.10+ with pip and venv |
+| Node.js | 22.12+ in the 22.x series, with npm |
 
-Open PowerShell on Windows or Terminal on macOS/Linux. Close and reopen it after installing tools so new commands are available. Check:
+The first build downloads dependencies from Python, Maven and npm registries.
 
-```bash
-git --version
-java -version
-python --version
-node --version
-npm --version
-```
-
-On macOS/Linux, use `python3` if that is your Python 3 command. First setup needs access to Python, Maven and npm registries. The CLI prepares its own Python environment; do not activate an unrelated project environment. You do not need to install Maven, H2, PostgreSQL or Docker for this path.
-
-If a command is missing, return to its installer and ensure it is available on your PATH (the folders your terminal searches). On Windows, if `python` opens the Microsoft Store, install Python and enable its PATH option, or use `py -3` in place of `python`. On Ubuntu, a missing `venv`/`ensurepip` error requires your Python version's virtual-environment package, commonly `python3-venv`; install it through your distribution's package manager before retrying. The CLI does not install system packages for you.
-
-## Start from the repository
+## Start Baobab
 
 ```bash
 git clone --branch feat/v1 https://github.com/DonnC/baobab.git
@@ -31,34 +24,25 @@ cd baobab
 python baobab.py up
 ```
 
-The current framework is on `feat/v1`; the default `main` branch does not yet contain this setup. Already have the checkout? Run from its root instead of cloning again. `up` prepares dependencies, builds the framework and explicitly installed apps, and starts Java and Angular Desk. It does not install Task. Wait for readiness; do not start another build while preparation runs.
+The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
 
-## Sign in
+## Open Desk
 
-| Interface | Local source URL |
+Open [http://127.0.0.1:4200/login](http://127.0.0.1:4200/login).
+
+| Field | Value |
 | --- | --- |
-| Desk | `http://127.0.0.1:4200/login` |
-| Task Operations, only after separate installation | `http://127.0.0.1:8080/task-portal/` |
-
-Fresh local development credentials:
-
-| Setting | Value |
-| --- | --- |
-| Workspace or tenant | `default` |
+| Workspace | `default` |
 | Email | `developer@baobab.local` |
 | Password | `developer-secret` |
 
-This is a trusted local-development fallback, not a production password. Existing account edits and credentials survive startup. Admin has no default development password. Do not expose these development services through a public tunnel or proxy.
+These credentials apply to fresh source-development workspaces. Packaged installations use passwords chosen during setup. Keep the development profile on loopback.
 
-Packaged installations use the passwords selected in their installer, even when running locally in WSL. Do not substitute the development fallback there.
+Desk initially contains core documents such as User, Role and Apps. No custom app is installed automatically.
 
-## Your next few minutes
+## Install the Task example
 
-Open Desk and inspect the core documents and Apps. A new workspace has no business modules. You can keep using the framework without Task or any other custom app.
-
-## Optionally install Task as a custom app
-
-Task is an independent reference app. Obtain its source from a trusted checkout or source package. While the reference source remains in this development repository, you can explicitly install that folder using the same command as any external source folder:
+Stop the development stack, install Task, then rebuild:
 
 ```bash
 python baobab.py down
@@ -67,15 +51,22 @@ python baobab.py setup local
 python baobab.py up --no-setup
 ```
 
-Replace the source folder with your separate app checkout when distributing it independently. Source installation copies an external folder into the managed apps directory; it does not install from a guessed GitHub URL. Task is not included in the compiled framework release.
+Task follows the same installation process as other source apps. For an app in a separate checkout, pass its source directory to `app install`.
 
-Now open the Task portal. Both interfaces use the same backend records and access checks, with separate frontend sessions. [Compiled app management](/operate/apps) is the separate workflow for WSL and Linux runtimes.
+Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and use the same credentials. Desk and the portal share backend records but have separate sign-in sessions.
 
-![Baobab Desk workspace after local example sign-in](/assets/desk-workspace.png)
+## Follow a record through the app
 
-[Explore the example](/start/task-example) before [building an app](/build).
+1. Open the Task module in Desk and create a Project.
+2. Create a Task linked to that Project.
+3. Open the portal's work queue and find the Task.
+4. Change the Task in Desk, refresh the portal and check the updated record.
 
-## Stop and return later
+![Baobab Desk workspace](/assets/desk-workspace.png)
+
+The portal is a custom Angular frontend, not a separate backend. Both interfaces use Baobab document services and the same database. [Explore Task](/start/task-example) explains the app's structure.
+
+## Stop and restart
 
 ```bash
 python baobab.py status
@@ -83,6 +74,6 @@ python baobab.py down
 python baobab.py up --no-setup
 ```
 
-Stopping preserves local data. For changed source, stop first and run `python baobab.py setup local`, then start again. Missing JARs require preparation, not deleting the database.
+Stopping preserves your data. After source changes, stop, run `python baobab.py setup local`, and start again.
 
-[Daily startup and troubleshooting](/start/local-testing) covers logs and partial starts.
+Next: [create an app](/build/documents), [follow a document save](/build/lifecycle), or [deploy compiled packages](/operate/install).

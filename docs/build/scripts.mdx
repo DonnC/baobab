@@ -25,7 +25,7 @@ The runtime descriptor preserves `vant_schema` for frontend rendering and `docum
 
 Client scripts are stored as `ClientScript` documents, with enabled state, version and metadata. `BaobabClientScriptService` supplies a tenant-scoped cached definition with a five-minute cache TTL. Saving through the dedicated path updates its cache; an alternate modification path should not be assumed to refresh every cached descriptor immediately.
 
-Desk provides a script bridge with document/list operations, runtime metadata, messages, routing and date helpers. The Vant form runtime supports event handlers and field adjustments such as values, visibility, required state and read-only presentation. Consult the actual renderer/bridge contract before assuming a Frappe `frm` method exists.
+Desk provides a script bridge with document/list operations, runtime metadata, messages, routing and date helpers. The Vant form runtime supports event handlers and field adjustments such as values, visibility, required state and read-only presentation. Use the renderer and bridge contracts for supported methods.
 
 ## Production changes
 

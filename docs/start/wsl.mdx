@@ -1,67 +1,77 @@
 ---
-title: Optional WSL deployment
-description: Rehearse a compiled Linux installation locally with Ubuntu, Java 17 and H2.
+title: Local deployment with WSL
+description: Run the compiled Linux package in Ubuntu with persistent H2 storage.
 ---
 
-Use WSL to rehearse packaged deployment on your Windows machine. It is optional: the [source quickstart](/start/quickstart) is the shorter path for exploring or developing Baobab.
+Use WSL to try a packaged deployment on Windows. This path uses H2 and needs no PostgreSQL, Nginx, Node.js or Maven.
 
-This path uses Ubuntu, Java 17 and bundled persistent H2. It needs neither PostgreSQL nor Node/Maven on the runtime host, and does not establish production database performance.
+## Prepare Ubuntu
 
-## Fresh installation
+From PowerShell:
 
-Open Ubuntu with `wsl -d Ubuntu` from PowerShell. Inside Ubuntu, check Linux Java 17+, Python 3.10+ with venv/ensurepip, and `htpasswd`, `curl` and `ss`. Your OS administrator must install missing prerequisites; the installer reports them rather than installing OS packages.
+```powershell
+wsl -d Ubuntu
+```
 
-Receive the trusted release ZIP, digest sidecar and companion installer into a directory in your Ubuntu home. Use their matching actual filenames. From that directory:
+Inside Ubuntu:
 
 ```bash
+sudo apt-get update
+sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils curl iproute2
+```
+
+Keep the runtime in Ubuntu's filesystem rather than under `/mnt/c`.
+
+## Install
+
+Place the compiled release ZIP, SHA-256 sidecar and companion installer together in `~/baobab-downloads`. Run inside Ubuntu:
+
+```bash
+cd "$HOME/baobab-downloads"
 bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip \
   --user --prefix "$HOME/baobab-wsl"
-```
-
-Choose H2 and set separate passwords for the two initial users. The result is a running core framework with no custom apps. Keep the runtime in the Linux filesystem, not `/mnt/c`. This user-mode install needs no Nginx or systemd service.
-
-Do not rerun fresh installation over an existing runtime.
-
-## Start an existing installation
-
-Inside Ubuntu, adjust paths if you chose different directories:
-
-```bash
 export PATH="$HOME/baobab-wsl-cli/bin:$PATH"
-cd "$HOME/baobab-wsl"
-baobab status
 ```
 
-If stopped, run `baobab start`. If already healthy, open the browser instead of starting a second copy.
+Choose H2 and set passwords for `admin@baobab.local` and `developer@baobab.local`.
 
-- Desk: `http://localhost:8081/baobab/desk-ui/login`
-- Task portal, only after separate installation: `http://localhost:8081/baobab/task-portal/`
-- Workspace: `default`
-- Accounts: `admin@baobab.local` or `developer@baobab.local`, with the installer-chosen password.
+The installer starts core with no custom apps. Open [Desk](http://localhost:8081/baobab/desk-ui/login) from Windows and sign in with workspace `default` and your chosen password.
 
-There is no packaged default password. Desk and portal use the same authentication API but separate frontend sessions.
+Add the PATH line to `~/.bashrc` to retain the CLI command in new terminals.
 
-## Install Task after the core is running
+## Install Task
 
-Receive `task-release-20261018.zip` separately, verify its trusted SHA-256 sidecar, then from the runtime directory:
+Verify and install the separate app package:
 
 ```bash
+cd "$HOME/baobab-downloads"
+sha256sum --strict --check task-release-20261018.zip.sha256
 baobab app install "$HOME/baobab-downloads/task-release-20261018.zip"
 baobab app list
 ```
 
-H2 app installation stops the owned runtime, captures a private matched snapshot, boots the new app on a cloned database, checks preservation of existing rows and constraints, then installs and restarts. An already existing app is refused: replacing it is an update, not a new install. No PostgreSQL or frontend build tools are needed for this local path.
+The CLI backs up the runtime, rehearses on a cloned H2 database, then installs and restarts. Open [Task Operations](http://localhost:8081/baobab/task-portal/) with the same credentials as Desk.
 
-See [app backup and removal](/operate/apps) and the [fresh WSL and Linux runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) for the full received-files procedure and the previous failed-server setup.
+## Daily commands
 
 ```bash
-baobab logs --lines 100
-curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
+baobab status
 baobab stop
+baobab start
+baobab logs --lines 100
 ```
 
-Closing the browser does not stop Java. User-mode CLI installation does not configure automatic boot startup. After WSL shutdown, start explicitly again. Preserve `.baobab/data/`, uploads and configuration.
+User-mode installation does not configure boot startup. Run `baobab start` after WSL shuts down. Stopping preserves data, configuration and uploaded files.
 
-If Ubuntu readiness succeeds but Windows cannot connect, investigate port ownership and WSL localhost forwarding. Retain the release launcher's IPv4 compatibility fix; do not delete H2 or expose the service publicly as a workaround.
+## Check connectivity
 
-The [detailed WSL runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/WSL-UBUNTU-H2-LOCAL-TESTING.md) contains prerequisite installation, path selection and connectivity diagnostics.
+Inside Ubuntu:
+
+```bash
+curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
+ss -ltn '( sport = :8081 )'
+```
+
+Readiness should report `UP`. If Ubuntu responds but Windows does not, check [WSL localhost forwarding](https://learn.microsoft.com/en-us/windows/wsl/networking) and Windows port ownership.
+
+For server deployment, use [Linux installation](/operate/install). For changes to an existing package, see [updates](/operate/updates).

@@ -1,32 +1,91 @@
 ---
 title: Configuration and Nginx
-description: Keep runtime configuration outside compiled packages and proxy the complete Baobab prefix.
+description: Configure the runtime and expose Desk, APIs and portals under one path.
 ---
 
-Keep deployment-specific settings outside the JAR. The packaged runtime loads `.baobab/production.properties` through Spring's additional configuration location; environment variables are another supported Spring configuration mechanism.
+Runtime settings live outside compiled packages in `/srv/baobab/.baobab/production.properties`. Managed secrets live in `.baobab/config/secrets.json`. Restrict access to both files.
 
-Restrict file permissions and keep secrets out of source control. A configuration change normally needs a controlled restart. A database or schema change is not merely a restart: follow migration and recovery rules.
-
-## Operate the installed runtime
+After a configuration change:
 
 ```bash
+baobab restart
 baobab status
 baobab logs --lines 100
-baobab restart
 ```
 
-The server-installed launcher enters the runtime and service account for you; your SSH account needs the configured sudo permission. Use the configured service manager for service-managed runtimes; do not start a competing user-mode Java process. The [Linux runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md#linux-server-installation) explains supervision and permissions.
+The installed launcher selects the runtime and service account. Your SSH account needs sudo permission to use it.
 
-## Proxy a path prefix
+## Runtime configuration
 
-The packaged Desk uses `/baobab/desk-ui/` and the Task example uses `/baobab/task-portal/` when installed under `/baobab`. The reverse proxy must preserve the intended backend context for APIs, frontend assets, file routes and realtime traffic—not just the login page.
+```properties
+server.address=127.0.0.1
+server.port=8081
+server.servlet.context-path=/baobab
+server.forward-headers-strategy=framework
+spring.servlet.multipart.max-file-size=20MB
+spring.servlet.multipart.max-request-size=22MB
+```
 
-Do not map protected uploads to an unauthenticated static directory. Route file access through its intended authorization path. Review upload body limits, proxy timeouts, WebSocket handling and TLS. Apply cache policy separately for entry HTML and content-hashed frontend assets.
+Spring environment variables are also supported. Keep datasource settings consistent with the managed configuration used by backup and upgrade commands. Database/schema changes follow the [update procedure](/operate/updates).
 
-Use the [tested Nginx prefix guide](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/NGINX-PREFIX-DEPLOYMENT.md) rather than a generic Angular fallback: missing scripts must not receive the login HTML as a successful asset response.
+## Nginx
 
-An operator confirmed core access on Ubuntu 22.04 with Nginx 1.18.0 on an existing port 7000 listener. Keep one matching server block: appending a second block for the same IP/port can leave the old configuration serving 404 responses even when `nginx -t` reports valid syntax. Keep other app locations and merge only Baobab's prefix routes. The backend remains on loopback 8081; it does not need a public firewall opening.
+Add these locations inside your existing `server` block. Keep its listener, hostname and other application routes.
 
-## Custom app settings
+Define this map once in Nginx's `http` context, outside the server block:
 
-Custom app configuration must be deliberately exposed through Spring configuration contracts. Do not assume every embedded app YAML is an editable runtime file. Externalize the app's properties and document precedence and restart requirements. Changing compiled business logic or portal assets requires a release, not a property edit.
+```nginx
+map $http_upgrade $baobab_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+Then add:
+
+```nginx
+location = /baobab { return 302 /baobab/desk-ui/login; }
+location = /baobab/ { return 302 /baobab/desk-ui/login; }
+
+location = /baobab/actuator { return 404; }
+location ^~ /baobab/actuator/ { return 404; }
+
+location ^~ /baobab/ {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Prefix "";
+    proxy_set_header Forwarded "";
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $baobab_connection_upgrade;
+    client_max_body_size 22m;
+    proxy_connect_timeout 10s;
+    proxy_read_timeout 120s;
+    proxy_send_timeout 120s;
+    proxy_cache off;
+}
+```
+
+The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener. Add the locations manually or include the installer-generated configuration, not both.
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+Reload after a successful check with no conflicting-server warnings. Backend port 8081 stays private; only the proxy listener needs external access. Configure HTTPS before using passwords or business data over an untrusted network.
+
+## Frontend assets and files
+
+The same proxy route serves Desk, APIs, WebSockets and installed app portals. Adding a portal does not require another Nginx location.
+
+Keep uploads behind Baobab's authorized file routes rather than a public filesystem alias. Route missing frontend assets to the backend; an Angular catch-all must not return login HTML for a missing JavaScript file. Entry HTML should revalidate; cache content-hashed assets separately if you add a cache policy.
+
+## App configuration
+
+An app can expose Spring configuration properties for deployment-specific settings. Externalize those properties rather than editing YAML inside a release JAR. Restart after property changes; Java or portal changes require an app release.
