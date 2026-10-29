@@ -1,4 +1,0 @@
-interface:
-  display_name: "Baobab TDD"
-  short_description: "Deliver Baobab backend features with strict test-first discipline"
-  default_prompt: "Use Baobab TDD Delivery for any Java implementation work in this repository so tests are written first and framework guarantees are proven, not assumed."

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Baobab Naming"
-  short_description: "Generate business names and plan metadata-driven writes correctly"
-  default_prompt: "Use Baobab Naming and Write Planning when implementing naming series, sequence scopes, BaseService save preparation, and BaobabDB insert planning in this repository."
