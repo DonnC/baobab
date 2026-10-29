@@ -89,7 +89,7 @@ if $user_mode; then
 else
   [[ $EUID == 0 ]] || fail 'Run with sudo, or use --user --prefix /your/new/runtime.'
 fi
-[[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. For the known never-booted 20261009 failure see --retire-failed-20261009 on the companion installer, not a blind reinstall.'
+[[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. Update an existing installation with the guarded upgrade process instead.'
 for artifact in server-release.zip SHA256SUMS; do
   [[ -f "$release_dir/$artifact" ]] || fail "Missing release artifact $artifact"
 done

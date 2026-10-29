@@ -41,7 +41,6 @@ def main() -> None:
         'README.md': (release_docs / args.notes).read_bytes().replace(b'](', b'](docs/'),
         'deploy/install.sh': (root / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n'),
         'deploy/bootstrap.sh': (root / 'deploy/bootstrap.sh').read_bytes().replace(b'\r\n', b'\n'),
-        'deploy/retire-failed-20261009.sh': (root / 'deploy/retire-failed-20261009.sh').read_bytes().replace(b'\r\n', b'\n'),
     }
     if args.contract:
         from baobab_cli.services.upgrade_safety import validate_contract

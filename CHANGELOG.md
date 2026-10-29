@@ -17,6 +17,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - The framework clone ignores `baobab-apps/` except the Task example, so app repositories inside it are never committed into Baobab.
 - Install state now lives only in `.baobab/installed-apps.json`. Installing or uninstalling an app no longer rewrites the app's own `baobab-app.json`. The `/apps` API reports registered apps as installed and enabled.
 - `app delete` refuses to remove an app folder with uncommitted or unpushed git work.
+- `app create` records the author from `git config user.name`.
+- The Task example describes itself as the reference app, and its README shows a readable client script.
+- Framework verification also runs on pull requests.
+- Staging a portal build replaces the previous build instead of accumulating old hashed assets in the app's source and releases.
 - Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
 - Added issue and pull-request templates, community conduct guidance and this changelog.
 - Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
@@ -38,6 +42,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 | `app backup`, `app restore` | `backup create`, `backup restore` |
 
 - Editor tooling files under `baobab-client/.agents`.
+- The installer's `--retire-failed-20261009` and `--resume-20261009` options and their script, which handled one superseded October 2026 installer build.
+- Superseded Task portal builds; only the build referenced by the portal's `index.html` remains.
 
 ### CLI 0.1.7
 

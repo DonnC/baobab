@@ -111,6 +111,12 @@ class PortalTest(unittest.TestCase):
             (build / 'main-abc.js').write_text('console.log("portal")')
             destination = stage_portal(workspace, 'task', 'customer', build)
             self.assertTrue((destination / 'main-abc.js').exists())
+            (build / 'main-abc.js').unlink()
+            (build / 'main-def.js').write_text('console.log("rebuilt")')
+            (build / 'media').mkdir(); (build / 'media/logo.svg').write_text('<svg/>')
+            stage_portal(workspace, 'task', 'customer', build)
+            self.assertEqual(['index.html', 'main-def.js', 'media', 'media/logo.svg'],
+                             sorted(p.relative_to(destination).as_posix() for p in destination.rglob('*')))
             manifest = json.loads((module / 'src/main/resources/baobab/portals.json').read_text())
             self.assertEqual('/customer', manifest['portals'][0]['prefix'])
             self.assertEqual({}, manifest['portals'][0]['metadata'])

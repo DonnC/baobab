@@ -11,6 +11,6 @@
   ],
   "installed": false,
   "enabled": false,
-  "author": "Baobab Team",
-  "description": "Task proof-of-concept app used to validate the Baobab kernel."
+  "author": "Baobab contributors",
+  "description": "Reference app: projects, tasks, subtasks and timesheets, with the Task Operations portal."
 }

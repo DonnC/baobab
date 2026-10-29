@@ -52,7 +52,7 @@ def scaffold_app(
             "dependencies": ["baobab-core", *(f"{app['app_id']} >={app['version']}" for app in required)],
             "installed": True,
             "enabled": True,
-            "author": "Baobab Team",
+            "author": git_author(),
             "description": description.strip(),
             "notes": notes.strip(),
         },
@@ -83,6 +83,15 @@ def scaffold_app(
         package_name=package_name,
         module_dir=module_dir,
     )
+
+
+def git_author() -> str:
+    import subprocess
+    try:
+        completed = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, check=False)
+    except OSError:
+        return "Unknown"
+    return completed.stdout.strip() or "Unknown"
 
 
 def init_git_repository(module_dir: Path) -> bool:
