@@ -7,6 +7,8 @@ Apps are installed separately from core. A compiled app release contains its JAR
 
 Install only trusted apps: their Java code runs with the framework's privileges.
 
+Install the apps it [depends on](/build/documents#depend-on-another-app) first. Install, enable and upgrade commands check the installed apps against the app's declared dependencies. If anything is missing, disabled or out of range, they refuse before stopping the runtime.
+
 ## Install an app
 
 Obtain the app ZIP and checksum from its publisher. These examples use Task.
@@ -128,7 +130,7 @@ baobab app delete task
 baobab start
 ```
 
-Removal takes a matched backup and archives the app files. It does not drop app tables. Declared dependencies can block removal.
+Removal takes a matched backup and archives the app files. It does not drop app tables. While an enabled app depends on the app, uninstall and removal are refused; deactivate the dependent apps first.
 
 ## Update an app or portal
 

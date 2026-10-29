@@ -74,6 +74,37 @@ python baobab.py release app expenses --output expenses-release.zip
 
 The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
 
+## Depend on another app
+
+Shared capabilities, such as customer lookup, messaging or directory sign-in, belong in their own app. Other apps then call its Spring services instead of reimplementing them.
+
+Declare the dependency when you create the app:
+
+```bash
+python baobab.py app create --depends-on customer
+```
+
+The CLI adds the dependency to `baobab-app.json` and a `provided` Maven dependency to `pom.xml`. That lets your code compile against the other app's services and inject them as ordinary Spring beans:
+
+```json
+"dependencies": ["baobab-core", "customer >=0.2.0"]
+```
+
+For an existing app, add both entries by hand. A dependency names an app id or artifact id, optionally followed by comma-separated constraints such as `>=0.2.0,<1.0.0`.
+
+Baobab enforces the declaration:
+
+| Operation | Check |
+| --- | --- |
+| Build | Dependency app modules are built first. |
+| Release | The dependency's JAR is left out; it ships in its own release. |
+| Install and enable | Refused until every dependency is installed, enabled and in range. |
+| Uninstall, delete and deactivate | Refused while an enabled app depends on the app. |
+| Upgrade | The final set of apps must satisfy every constraint. Upgrade related apps together. |
+| Server startup | Refused if an enabled app's dependency is missing or disabled. |
+
+Treat a shared app's services as a public API. Keep breaking changes behind a new major version, and let dependent apps choose when to move by updating their constraint.
+
 ## Generation and installation
 
 Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before release.

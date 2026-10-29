@@ -11,7 +11,7 @@ import tempfile
 from uuid import uuid4
 import zipfile
 
-from baobab_cli.services import release, operator, upgrade_safety as safety
+from baobab_cli.services import app_dependencies, release, operator, upgrade_safety as safety
 from baobab_cli.services.installed_apps_state import load_installed_apps_state, uninstall_installed_app, remove_installed_app, upsert_installed_app
 
 
@@ -31,10 +31,13 @@ def properties(workspace):
 
 
 def new_app(workspace, package):
-    manifest, _ = release.read_bundle(package, 'app')
+    manifest, files = release.read_bundle(package, 'app')
     if (workspace.apps_dir / manifest['artifact_id']).exists() or any(
             entry.app_id == manifest['app_id'] for entry in load_installed_apps_state(workspace).apps):
         raise ValueError('App already exists. Use release upgrade for updates; uninstall is not an overwrite shortcut.')
+    incoming = json.loads(files['baobab-app.json'])
+    app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), add=[incoming]),
+                           'Install the required apps first. No runtime was stopped.')
     return manifest
 
 
@@ -226,11 +229,8 @@ def backup_runtime(workspace):
 def deactivate(workspace, name, *, remove=False):
     safety.assert_stopped(workspace)
     entry = app_entry(workspace, name)
-    for other in load_installed_apps_state(workspace).apps:
-        if not other.installed or other.app_id == entry.app_id: continue
-        manifest = json.loads((workspace.apps_dir / other.artifact_id / 'baobab-app.json').read_text())
-        if entry.app_id in manifest.get('dependencies', []) or entry.artifact_id in manifest.get('dependencies', []):
-            raise ValueError('Another installed app depends on this app; deactivate dependents first.')
+    app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), remove={entry.app_id}),
+                           'Deactivate the dependent apps first.')
     module = workspace.apps_dir / entry.artifact_id
     if module.resolve().parent != workspace.apps_dir.resolve() or module.is_symlink(): raise ValueError('Unmanaged app path.')
     output = backup_runtime(workspace)
@@ -252,6 +252,9 @@ def enable(workspace, name):
     entry = app_entry(workspace, name)
     release.validate_runtime(workspace)
     if entry.installed and entry.enabled: raise ValueError('App is already enabled.')
+    manifest = app_dependencies.module_manifest(workspace.apps_dir / entry.artifact_id)
+    app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), add=[manifest]),
+                           'Enable the required apps first.')
     output = backup_runtime(workspace)
     upsert_installed_app(workspace, entry.app_id, entry.artifact_id, enabled=True, installed=True)
     return output

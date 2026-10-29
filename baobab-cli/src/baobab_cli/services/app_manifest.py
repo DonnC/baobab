@@ -21,6 +21,7 @@ class AppManifest:
     description: str
     notes: str
     manifest_path: Path
+    dependencies: tuple[str, ...] = ()
 
 
 def discover_apps(workspace: Workspace) -> list[AppManifest]:
@@ -43,6 +44,7 @@ def discover_apps(workspace: Workspace) -> list[AppManifest]:
                 description=payload.get("description", ""),
                 notes=payload.get("notes", ""),
                 manifest_path=manifest_path,
+                dependencies=tuple(payload.get("dependencies") or ()),
             )
         )
     install_order = {app.app_id: app.install_order for app in install_state.apps}

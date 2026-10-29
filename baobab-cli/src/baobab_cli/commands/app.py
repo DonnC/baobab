@@ -37,6 +37,7 @@ def list_apps(target: Path | None = typer.Option(None)) -> None:
     table.add_column("Version")
     table.add_column("Enabled")
     table.add_column("Installed")
+    table.add_column("Depends on")
 
     for manifest in manifests:
         table.add_row(
@@ -46,6 +47,7 @@ def list_apps(target: Path | None = typer.Option(None)) -> None:
             manifest.version,
             "yes" if manifest.enabled else "no",
             "yes" if manifest.installed else "no",
+            ", ".join(d for d in manifest.dependencies if d not in ("baobab-core", "baobab-server")) or "-",
         )
 
     console.print(table)
@@ -58,6 +60,8 @@ def create_app(
     module_path: str | None = None,
     notes: str | None = None,
     label: str | None = None,
+    depends_on: list[str] = typer.Option(
+        [], "--depends-on", help="App this app calls into (repeatable). Must already be in baobab-apps."),
 ) -> None:
     workspace = resolve_workspace()
     name = name or typer.prompt("App name")
@@ -74,6 +78,7 @@ def create_app(
             module_path=module_path,
             notes=notes,
             label=label,
+            depends_on=depends_on,
         )
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error

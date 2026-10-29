@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.module.BaobabAppDependencies;
 import com.baobab.core.module.BaobabAppManifest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -46,6 +47,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     @Override
     public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException {
         List<DiscoveredAppModule> installedApps = discoverInstalledApps();
+        BaobabAppDependencies.requireSatisfied(installedApps.stream().map(DiscoveredAppModule::manifest).toList());
         List<URL> classpathEntries = resolveClasspathEntries(installedApps);
         if (classpathEntries.isEmpty()) {
             log.info("No compiled installed app classes were found for dynamic component registration.");

@@ -115,7 +115,11 @@ def package_compiled_app(workspace: Workspace, name: str, output: Path, *, build
     except ValueError:
         if any((module / 'target/runtime-lib').glob('*.jar')):
             raise ValueError('Build the framework server before packaging app runtime dependencies')
+    # Apps this one depends on ship in their own release and share the app classloader at runtime.
+    from baobab_cli.services.app_dependencies import dependency_artifacts
+    apps = dependency_artifacts(workspace, json.loads(files['baobab-app.json']))
     for dependency in sorted((module / 'target/runtime-lib').glob('*.jar')):
+        if any(re.fullmatch(re.escape(artifact) + r'-\d.*\.jar', dependency.name) for artifact in apps): continue
         if dependency.name not in provided: files['lib/' + dependency.name] = dependency.read_bytes()
     return write_bundle(output, 'app', files, app_id=manifest.app_id, artifact_id=manifest.artifact_id,
                         version=manifest.version)

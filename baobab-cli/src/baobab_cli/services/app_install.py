@@ -8,6 +8,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from baobab_cli.services import app_dependencies
 from baobab_cli.services.app_manifest import AppManifest
 from baobab_cli.services.installed_apps_state import remove_installed_app, uninstall_installed_app, upsert_installed_app
 from baobab_cli.services.workspace import Workspace
@@ -77,6 +78,7 @@ def package_app(workspace: Workspace, app_name: str, output: Path | None = None)
 
 def uninstall_app(workspace: Workspace, app_name: str) -> AppManifest:
     manifest = find_app_manifest(workspace, app_name)
+    require_no_dependents(workspace, manifest)
     uninstall_installed_app(workspace, manifest.app_id)
     update_manifest_install_state(manifest.manifest_path.parents[3], installed=False, enabled=False)
     return manifest
@@ -86,10 +88,17 @@ def delete_app(workspace: Workspace, app_name: str) -> AppManifest:
     manifest = find_app_manifest(workspace, app_name)
     module_dir = manifest.manifest_path.parents[3]
     verify_managed_app_path(workspace, module_dir)
+    require_no_dependents(workspace, manifest)
     remove_installed_app(workspace, manifest.app_id)
     remove_root_module(workspace.root / "pom.xml", f"baobab-apps/{manifest.artifact_id}")
     shutil.rmtree(module_dir)
     return manifest
+
+
+def require_no_dependents(workspace: Workspace, manifest: AppManifest) -> None:
+    current = app_dependencies.enabled_manifests(workspace)
+    app_dependencies.check(app_dependencies.resulting_set(current, remove={manifest.app_id}),
+                           'Uninstall the dependent apps first.')
 
 
 def find_app_manifest(workspace: Workspace, app_name: str) -> AppManifest:
@@ -117,6 +126,9 @@ def install_materialized_module(
     artifact_id = str(payload["artifact_id"])
     app_id = str(payload["app_id"])
     target_dir = workspace.apps_dir / artifact_id
+    current = app_dependencies.enabled_manifests(workspace)
+    app_dependencies.check(app_dependencies.resulting_set(current, add=[payload]),
+                           'Install the required apps first.')
 
     if target_dir.resolve() != module_dir.resolve():
         if target_dir.exists():
