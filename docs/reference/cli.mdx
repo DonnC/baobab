@@ -3,7 +3,7 @@ title: CLI command guide
 description: One baobab command for developing in a clone and operating a packaged runtime.
 ---
 
-Run `python baobab.py up` once in a fresh clone. It prepares the CLI and installs the `baobab` command. Like `bench`, `baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. On a server, the installer provides the same `baobab` command. Set `BAOBAB_NO_COMMAND=1` to skip installing the command; `python baobab.py <command>` always works.
+Run `python baobab.py up` once in a fresh clone. It prepares the CLI and installs the `baobab` command. `baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. On a server, the installer provides the same `baobab` command. Set `BAOBAB_NO_COMMAND=1` to skip installing the command; `python baobab.py <command>` always works.
 
 A clone uses `up` and `down`. A packaged runtime uses `start`, `stop` and `restart`. `status`, `logs`, `app` and `backup` work in both.
 

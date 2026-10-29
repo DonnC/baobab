@@ -1,10 +1,20 @@
 # Baobab
 
-A document-driven framework for internal business applications, built with Spring Boot, Angular and a Python CLI.
+A framework for building business applications with Spring Boot and Angular, and running many of them on one platform.
 
-Define documents, add business rules and choose your interface. Baobab provides schema generation, REST APIs, lifecycle hooks, permissions and Desk, its Angular workspace. Apps can also ship custom Angular portals on the same server.
+Teams that build internal tools often end up with a separate service, database, portal and deployment for every small feature. Each one repeats the same work: sign-in, permissions, data models, migrations, CRUD screens, integration clients, packaging and server setup. Baobab does that shared work once. Developers build **apps**: the documents, business rules and screens that are specific to their problem. Baobab runs them together and handles the rest.
 
 ![A Project document in Baobab Desk](docs/assets/document-view.png)
+
+## What you get
+
+- **Documents from metadata.** Describe a document and its fields; Baobab generates Java models and database migrations and serves a REST API for it.
+- **Business rules where they belong.** Services and lifecycle hooks run on every save, whether it comes from a form, a portal or an API client.
+- **Desk.** An Angular workspace with list views, forms, a form builder, client scripts and change history (for tracked documents), with no frontend code to write.
+- **Portals.** When an app needs its own experience, ship a custom Angular (or any SPA) frontend inside the app, served by the same server and using the same APIs.
+- **Shared services.** Pluggable sign-in, roles and permissions, files, realtime notifications and error logs for every app.
+- **Apps that build on each other.** Put a shared integration, such as a customer lookup or a messaging gateway, in one app; other apps declare a dependency and call it.
+- **One command line.** `baobab` sets up a clone, runs it locally, creates and installs apps, builds releases, and installs, backs up and upgrades servers with rehearsal and recovery.
 
 ## Get started
 
@@ -16,7 +26,7 @@ cd baobab
 python baobab.py up
 ```
 
-The first run also installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
+The first run installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
 
 Open [Desk](http://127.0.0.1:4200/login):
 
@@ -35,7 +45,7 @@ Core starts without custom apps. [Install the Task example](docs/start/quickstar
 
 ## Build your application
 
-An app owns its documents, services, business rules and optional portals. Baobab supplies the shared infrastructure:
+An app is its own git repository inside `baobab-apps/`. It owns its documents, services, business rules and optional portals; Baobab supplies the shared infrastructure:
 
 ```mermaid
 flowchart LR
@@ -45,20 +55,27 @@ flowchart LR
     API[REST API] --> Services
     Desk[Angular Desk] --> API
     Portals[Custom portals and integrations] --> API
-    CLI[Python CLI] --> Deployment[Build and app management]
+    CLI[baobab CLI] --> Deployment[Build, install and upgrade]
 ```
 
-Use document services for lifecycle writes, custom endpoints for business commands, and lower-level persistence where you need explicit control. Apps run as trusted code in a shared JVM.
+```sh
+baobab app create                                           # Scaffold a new app
+baobab app install https://github.com/team/baobab-expenses.git   # Add a teammate's app
+baobab release app expenses --output expenses-release.zip   # Package it for a server
+```
 
-Baobab is a framework, not an ERP suite. It is under active development; see [capabilities and limitations](docs/reference/status.mdx).
+On a server, `baobab app install expenses-release.zip` takes a backup, rehearses the installation on a copy and only then installs it.
+
+Apps run as trusted code in a shared JVM. Baobab is under active development; see [capabilities and limitations](docs/reference/status.mdx) before planning a deployment.
 
 ## Documentation
 
-- [Quickstart](docs/start/quickstart.mdx) — run Baobab and explore Task.
-- [Build an app](docs/build.mdx) — documents, services, scripts and portals.
-- [Architecture](docs/start/architecture.mdx) — generation, request handling and persistence.
-- [Deploy on Linux](docs/operate/install.mdx) — compiled packages, configuration and Nginx.
-- [Updates and recovery](docs/operate/updates.mdx) — framework, apps, portals and CLI.
+- [Quickstart](docs/start/quickstart.mdx): run Baobab and explore Task.
+- [Concepts](docs/start/concepts.mdx): the terms used throughout the docs.
+- [Build an app](docs/build.mdx): documents, services, scripts and portals.
+- [Architecture](docs/start/architecture.mdx): generation, request handling and persistence.
+- [Deploy on Linux](docs/operate/install.mdx): compiled packages, configuration and Nginx.
+- [Updates and recovery](docs/operate/updates.mdx): framework, apps, portals and CLI.
 - [Changelog](CHANGELOG.md) · [Releases](https://github.com/DonnC/baobab/releases)
 
 ## Contributing

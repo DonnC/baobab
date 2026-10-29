@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.page/schema.json",
   "name": "Baobab",
-  "description": "Build business applications with Spring Boot and Angular. Start locally, extend the framework, and operate compiled releases with the Python CLI.",
+  "description": "Build business applications with Spring Boot and Angular, and run many of them on one platform.",
   "tabs": [
     {"id": "start", "title": "Start", "href": "/"},
     {"id": "build", "title": "Build", "href": "/build"},
@@ -12,6 +12,7 @@
     {"group": "Get started", "tab": "start", "pages": [
       {"title": "Welcome", "href": "/"},
       {"title": "Quickstart", "href": "/start/quickstart"},
+      {"title": "Concepts", "href": "/start/concepts"},
       {"title": "Explore Task Operations", "href": "/start/task-example"},
       {"title": "How Baobab fits together", "href": "/start/architecture"}
     ]},

@@ -24,6 +24,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `app create` records the author from `git config user.name`.
 - The Task example describes itself as the reference app, and its README shows a readable client script.
 - Framework verification also runs on pull requests.
+- The README and docs home explain the problem Baobab solves and what it provides, and a new Concepts page defines the terms used throughout the docs.
 - Documentation lives only in `docs/`. New pages cover relations, external systems and virtual documents, and upgrade policy and contracts. Authentication and access now documents providers, sessions, machine clients and the role and permission model; lifecycle, scripts, document API, realtime, portals, configuration and architecture gained hooks, client-script and `frm.metadata` reference, REST and file examples, document methods, ExceptionLog, tenants and core documents. Capabilities and limitations lists known gaps.
 - Release bundles ship the current operator pages and the changelog with a generated README; `build_bundle.py` no longer takes `--notes`.
 - Staging a portal build replaces the previous build instead of accumulating old hashed assets in the app's source and releases.

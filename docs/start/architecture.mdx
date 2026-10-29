@@ -67,7 +67,7 @@ Their services hold rules intrinsic to them, such as normalizing user email and 
 
 ## Tenants
 
-A tenant is Baobab's unit of data isolation, comparable to a Frappe site that shares one codebase. Installed apps serve every tenant, while tenant-scoped documents keep each tenant's records separate. Users, roles and permissions are defined per tenant.
+A tenant is Baobab's unit of data isolation: several organisations or environments share one installation and codebase. Installed apps serve every tenant, while tenant-scoped documents keep each tenant's records separate. Users, roles and permissions are defined per tenant.
 
 The tenant comes from the sign-in session (selected on the login screen, or `X-Baobab-Tenant` for API clients), and the server checks that the user belongs to it. A tenant is not a separate code checkout, app installation or hostname. Fresh installations have the `default` tenant.
 
