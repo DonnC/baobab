@@ -231,6 +231,20 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
+    void shouldRunPrivilegedRawSqlWithoutADefinition() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
+
+        List<Map<String, Object>> rows = baobabDB.sql(
+                null, "SELECT name FROM tabSalesInvoice ORDER BY name", List.of(), RawSqlMode.PRIVILEGED);
+
+        assertThat(rows).hasSize(2);
+        assertThatThrownBy(() -> baobabDB.sql(
+                null, "SELECT name, tenant_id FROM tabSalesInvoice", List.of(), RawSqlMode.TENANT_SCOPED))
+                .isInstanceOf(BaobabValidationException.class);
+    }
+
+    @Test
     void shouldFailClosedWhenTenantScopedRawSqlCannotBeSafelyScoped() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
 

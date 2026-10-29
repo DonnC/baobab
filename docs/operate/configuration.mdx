@@ -111,7 +111,15 @@ Keep uploads behind Baobab's authorized file routes rather than a public filesys
 
 ## Errors and ExceptionLog
 
-Unhandled API exceptions are recorded as `ExceptionLog` documents before the error response is returned, so administrators can inspect them in Desk without server access. Keys such as `authorization`, `password`, `secret` and `token` are masked.
+Server-side failures are recorded as `ExceptionLog` documents, so administrators can inspect them in Desk without server access:
+
+| Source | Recorded |
+| --- | --- |
+| `api` | Unexpected exceptions and framework errors that return a 5xx status. Validation, permission and not-found responses are not recorded. |
+| `hook` | An asynchronous hook that throws, with the document it ran for |
+| `job` | A background job that fails, with the job it ran for. The job's own error log keeps the full stack trace. |
+
+Entries are written asynchronously in their own transaction after the error, so a rolled-back request still leaves its record. Keys such as `authorization`, `password`, `secret` and `token` are masked. Failures outside these paths, such as startup errors, appear only in the server log.
 
 App code can record an incident deliberately with `BaobabExceptionLogger`:
 
@@ -130,6 +138,30 @@ Use it for failures someone needs to act on, not for routine logging. Old entrie
 baobab.exceptions.retention-days=14
 baobab.exceptions.cleanup-interval-ms=86400000
 ```
+
+## Metrics
+
+Baobab times document operations, database calls and hooks, and counts hook failures. They are published through Spring Boot Actuator:
+
+| Metric | Tags |
+| --- | --- |
+| `baobab.document.save`, `.get`, `.list`, `.delete` | `documentType` |
+| `baobab.db.save`, `.get`, `.list` | `resource` (`save` also has `statements`) |
+| `baobab.hook.execution`, `baobab.hook.failure` | `resource`, `event`, `mode` |
+| `baobab.db.morph` (typed row mapping) | `documentClass` |
+| `baobab.audit.save` | `documentType` |
+
+Only `health` and `info` are exposed by default. To read metrics, expose the endpoint to authenticated callers:
+
+```properties
+management.endpoints.web.exposure.include=health,info,metrics
+```
+
+Then query `/actuator/metrics/baobab.document.save?tag=documentType:Task`. To scrape with Prometheus, add the `micrometer-registry-prometheus` dependency to the server build and include `prometheus` in the exposure list. Do not expose actuator endpoints to the public internet.
+
+## H2 console
+
+The H2 database console runs arbitrary SQL, so it is off by default. Only the `local` profile used by `baobab up` turns it on, at `/h2-console`. Do not enable it on a server: behind a reverse proxy every request appears to come from the local machine.
 
 ## App configuration
 

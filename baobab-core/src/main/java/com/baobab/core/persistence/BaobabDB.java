@@ -38,6 +38,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.time.Duration;
 
+import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
+
 /**
  * Superpowered persistence gateway for Baobab's metadata-driven document model.
  */
@@ -487,12 +489,39 @@ public class BaobabDB {
 
     public void delete(BResourceDefinition definition, String name) {
         requireJdbcTemplate();
+        StringBuilder idSql = new StringBuilder("SELECT id FROM ")
+                .append(sqlDialect.tableName(definition.tableName()))
+                .append(" WHERE name = ?");
+        List<Object> idParameters = new ArrayList<>(List.of(name));
+        appendTenantPredicate(definition, idSql, idParameters);
+        for (UUID id : jdbcTemplate.query(idSql.toString(), (resultSet, rowNum) -> readUuid(resultSet.getObject("id")),
+                idParameters.toArray())) {
+            deleteChildRows(definition, id);
+        }
+
         StringBuilder sql = new StringBuilder("DELETE FROM ")
                 .append(sqlDialect.tableName(definition.tableName()))
                 .append(" WHERE name = ?");
         List<Object> parameters = new ArrayList<>(List.of(name));
         appendTenantPredicate(definition, sql, parameters);
         jdbcTemplate.update(sql.toString(), parameters.toArray());
+    }
+
+    // Child rows reference their parent polymorphically, so no foreign key removes them.
+    private void deleteChildRows(BResourceDefinition parent, UUID parentId) {
+        for (BFieldDefinition field : parent.fields()) {
+            if (field.fieldtype() != BFieldType.TABLE || field.options() == null) {
+                continue;
+            }
+            BResourceDefinition childDef = metadata().getRequired(field.options());
+            String scope = " WHERE parent_id = ? AND parenttype = ? AND parentfield = ?";
+            Object[] parameters = { parentId, parent.resourceName(), field.fieldname() };
+            for (UUID childId : jdbcTemplate.query("SELECT id FROM " + sqlDialect.tableName(childDef.tableName()) + scope,
+                    (resultSet, rowNum) -> readUuid(resultSet.getObject("id")), parameters)) {
+                deleteChildRows(childDef, childId);
+            }
+            jdbcTemplate.update("DELETE FROM " + sqlDialect.tableName(childDef.tableName()) + scope, parameters);
+        }
     }
 
     public ListQueryPlan planList(BResourceDefinition definition, List<FilterCriterion> filters, int limit, int offset,
@@ -512,14 +541,13 @@ public class BaobabDB {
         assignments.add("created_by = ?");
         assignments.add("modified_by = ?");
         assignments.add("docstatus = ?");
-        assignments.add("version = ?");
+        assignments.add("version = COALESCE(version, 0) + 1");
         List<Object> parameters = new ArrayList<>();
         parameters.add(resource.getOwner());
         parameters.add(resource.getModifiedAt());
         parameters.add(resource.getCreatedBy());
         parameters.add(resource.getModifiedBy());
         parameters.add(resource.getDocstatus());
-        parameters.add(resource.getVersion());
 
         Map<String, Object> jsonbPayload = new LinkedHashMap<>(resource.getAdditionalData());
 
@@ -556,7 +584,11 @@ public class BaobabDB {
             sql.append(" AND tenant_id = ?");
             parameters.add(TenantContext.requireTenantId());
         }
-        return jdbcTemplate.update(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toArray());
+        int updated = jdbcTemplate.update(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toArray());
+        if (updated > 0 && resource.getVersion() != null) {
+            resource.setVersion(resource.getVersion() + 1);
+        }
+        return updated;
     }
 
     @SuppressWarnings("unchecked")
@@ -666,27 +698,6 @@ public class BaobabDB {
             }
         }
         return merged.toArray(Fetch[]::new);
-    }
-
-    private String toCamelCase(String value) {
-        StringBuilder builder = new StringBuilder();
-        boolean capitalizeNext = false;
-        for (int i = 0; i < value.length(); i++) {
-            char current = value.charAt(i);
-            if (current == '_') {
-                capitalizeNext = true;
-                continue;
-            }
-            if (builder.isEmpty()) {
-                builder.append(Character.toLowerCase(current));
-            } else if (capitalizeNext) {
-                builder.append(Character.toUpperCase(current));
-                capitalizeNext = false;
-            } else {
-                builder.append(current);
-            }
-        }
-        return builder.toString();
     }
 
     private int executeBatchUpdate(BResourceDefinition def, List<BaobabDocument> docs) {
@@ -948,11 +959,14 @@ public class BaobabDB {
             List<?> parameters,
             RawSqlMode mode) {
         requireJdbcTemplate();
-        Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(sql, "sql must not be null");
         Objects.requireNonNull(parameters, "parameters must not be null");
         Objects.requireNonNull(mode, "mode must not be null");
+        if (definition == null && mode == RawSqlMode.TENANT_SCOPED) {
+            throw new BaobabValidationException("Tenant-scoped raw SQL needs the document definition it reads");
+        }
 
+        // Catches accidental writes only; a data-modifying CTE still starts with WITH.
         if (!READ_ONLY_SQL.matcher(sql).find()) {
             throw new BaobabValidationException("BaobabDB.sql only allows read-only SELECT or WITH statements");
         }
@@ -960,7 +974,7 @@ public class BaobabDB {
         List<Object> effectiveParameters = new ArrayList<>(parameters);
         String effectiveSql = sql;
 
-        if (definition.tenantScoped() && mode == RawSqlMode.TENANT_SCOPED) {
+        if (definition != null && definition.tenantScoped() && mode == RawSqlMode.TENANT_SCOPED) {
             if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
                 throw new BaobabValidationException(
                         "Tenant-scoped raw SQL must project tenant_id so it can be wrapped safely");
@@ -976,11 +990,7 @@ public class BaobabDB {
     }
 
     private BFieldDefinition resolveField(BResourceDefinition definition, String fieldname) {
-        if ("name".equals(fieldname)) {
-            return new BFieldDefinition("system-name", "name", "Name", com.baobab.core.metadata.BFieldType.DATA,
-                    FieldStorage.SYSTEM, true, null, true, true, null);
-        }
-        return definition.getRequiredField(fieldname);
+        return BaobabListQueryPlanner.systemField(fieldname).orElseGet(() -> definition.getRequiredField(fieldname));
     }
 
     @SuppressWarnings("unchecked")

@@ -131,4 +131,36 @@ class NamingServiceTest {
 
         assertThat(generated).isEqualTo("DOC.ACME.Alpha-001");
     }
+
+    @Test
+    void shouldKeepTheSequenceWhereThePatternPutsIt() {
+        NamingService namingService = new NamingService(
+                new InMemorySequenceValueStore(),
+                Clock.fixed(Instant.parse("2026-05-27T10:15:30Z"), ZoneOffset.UTC)
+        );
+        BResourceDefinition definition = new BResourceDefinition(
+                "Invoice",
+                "Invoice",
+                "accounts",
+                "tabInvoice",
+                true,
+                "INV-{####}-{YYYY}",
+                List.of(new BFieldDefinition("invoice-title", "title", "Title", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true))
+        );
+
+        assertThat(namingService.nextName(definition, "tenant-a")).isEqualTo("INV-0001-2026");
+        assertThat(namingService.nextName(definition, "tenant-a")).isEqualTo("INV-0002-2026");
+    }
+
+    @Test
+    void shouldReportABlankNamingFieldAsAValidationError() {
+        NamingService namingService = new NamingService(new InMemorySequenceValueStore(), Clock.systemUTC());
+        BResourceDefinition definition = new BResourceDefinition(
+                "Project", "Project", "task", "tabProject", true, "{customer}-{###}",
+                List.of(new BFieldDefinition("project-customer", "customer", "Customer", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> namingService.nextName(definition, "tenant-a", fieldname -> ""))
+                .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class)
+                .hasMessageContaining("customer");
+    }
 }

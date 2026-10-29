@@ -32,7 +32,14 @@ public class BaobabApiExceptionHandler {
     }
 
     @ExceptionHandler(BaobabException.class)
-    public ResponseEntity<BaobabErrorResponse> handleBaobabException(BaobabException exception, WebRequest request) {
+    public ResponseEntity<BaobabErrorResponse> handleBaobabException(
+            BaobabException exception,
+            WebRequest request,
+            HttpServletRequest servletRequest) {
+        if (exception.getStatusCode() >= 500
+                && !(exception.getCause() instanceof BaobabValidationException)) {
+            queueExceptionLog("API " + exception.getClass().getSimpleName(), exception.getErrorCode(), exception, servletRequest);
+        }
         if (exception instanceof BaobabHookInvocationException
                 && exception.getCause() instanceof BaobabValidationException validationException) {
             return buildResponse(
@@ -95,10 +102,23 @@ public class BaobabApiExceptionHandler {
             Exception exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
+        queueExceptionLog("Unhandled API Exception", "ERR-SYS-999", exception, servletRequest);
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : "An unexpected server error occurred. Please check logs.";
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
+                message,
+                request,
+                "ERR-SYS-999");
+    }
+
+    private void queueExceptionLog(String title, String errorCode, Exception exception, HttpServletRequest servletRequest) {
         try {
-            exceptionLogger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
+            exceptionLogger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                     .source("api")
-                    .errorCode("ERR-SYS-999")
+                    .errorCode(errorCode)
                     .throwable(exception)
                     .requestContext(
                             servletRequest.getMethod(),
@@ -115,15 +135,6 @@ public class BaobabApiExceptionHandler {
         } catch (Exception loggingFailure) {
             log.warn("Failed to queue ExceptionLog entry: {}", loggingFailure.getMessage());
         }
-        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
-                ? exception.getMessage()
-                : "An unexpected server error occurred. Please check logs.";
-        return buildResponse(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                message,
-                request,
-                "ERR-SYS-999");
     }
 
     private ResponseEntity<BaobabErrorResponse> buildResponse(

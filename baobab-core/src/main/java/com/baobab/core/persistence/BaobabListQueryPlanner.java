@@ -9,7 +9,9 @@ import com.baobab.core.metadata.FieldStorage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Builds the safe, metadata-aware list query skeleton for tenant-scoped resources.
@@ -211,11 +213,25 @@ public class BaobabListQueryPlanner {
     }
 
     private BFieldDefinition resolveField(BResourceDefinition definition, String fieldname) {
-        if ("name".equals(fieldname)) {
-            return new BFieldDefinition("system-name", "name", "Name", BFieldType.DATA, FieldStorage.SYSTEM, true,
-                    null, true, true);
-        }
-        return definition.getRequiredField(fieldname);
+        return systemField(fieldname).orElseGet(() -> definition.getRequiredField(fieldname));
+    }
+
+    private static final Map<String, BFieldType> SYSTEM_COLUMNS = Map.of(
+            "name", BFieldType.DATA,
+            "owner", BFieldType.DATA,
+            "created_by", BFieldType.DATA,
+            "modified_by", BFieldType.DATA,
+            "created_at", BFieldType.DATETIME,
+            "modified_at", BFieldType.DATETIME,
+            "docstatus", BFieldType.INT);
+
+    /** Columns every document table has, so filters can use them without metadata fields. */
+    static Optional<BFieldDefinition> systemField(String fieldname) {
+        BFieldType type = SYSTEM_COLUMNS.get(fieldname);
+        return type == null
+                ? Optional.empty()
+                : Optional.of(new BFieldDefinition("system-" + fieldname, fieldname, fieldname, type,
+                        FieldStorage.SYSTEM, true, null, true, true));
     }
 
     private BResourceDefinition resolveRelatedDefinition(BFieldDefinition field) {

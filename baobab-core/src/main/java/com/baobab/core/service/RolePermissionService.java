@@ -7,6 +7,8 @@ import com.baobab.core.persistence.BaobabDB;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import static com.baobab.core.utils.BaobabTextUtils.trimToNull;
+
 @Service
 @Slf4j
 public class RolePermissionService extends DocumentService<RolePermission> {
@@ -17,8 +19,8 @@ public class RolePermissionService extends DocumentService<RolePermission> {
 
     @Override
     protected void beforeValidate(RolePermission doc) {
-        doc.setModule(normalizeOptional(doc.getModule()));
-        doc.setDocumentType(normalizeOptional(doc.getDocumentType()));
+        doc.setModule(trimToNull(doc.getModule()));
+        doc.setDocumentType(trimToNull(doc.getDocumentType()));
 
         if ((doc.getModule() == null || doc.getModule().isBlank())
                 && (doc.getDocumentType() == null || doc.getDocumentType().isBlank())) {
@@ -43,13 +45,5 @@ public class RolePermissionService extends DocumentService<RolePermission> {
         if (doc.getHasDelete() == null) {
             doc.setHasDelete(Boolean.FALSE);
         }
-    }
-
-    private String normalizeOptional(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isBlank() ? null : trimmed;
     }
 }

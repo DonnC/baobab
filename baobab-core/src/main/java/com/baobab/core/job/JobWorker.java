@@ -5,6 +5,7 @@ import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -12,12 +13,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.util.ClassUtils;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import java.nio.file.Path;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
@@ -134,9 +140,14 @@ public class JobWorker {
             job.setStatus(BaobabConstants.JOB_STATUS_COMPLETED);
             job.setProgress(100);
         } catch (Exception e) {
-            log.error("Background Job Failed: {}", job.getName(), e);
+            // Reflection wraps the job's own exception; record that one, not the wrapper.
+            Throwable failure = e instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : e;
+            log.error("Background Job Failed: {}", job.getName(), failure);
             job.setStatus(BaobabConstants.JOB_STATUS_FAILED);
-            job.setErrorLog(extractStackTrace(e));
+            job.setErrorLog(stackTrace(failure));
+            recordFailure(job, failure);
         } finally {
             jobService.save(job);
         }
@@ -164,21 +175,35 @@ public class JobWorker {
     }
 
     private Method findMethod(Object bean, String methodName) {
-        for (Method m : bean.getClass().getMethods()) {
-            if (m.getName().equals(methodName)) {
+        Class<?> beanClass = ClassUtils.getUserClass(bean);
+        for (Method m : beanClass.getMethods()) {
+            if (m.getName().equals(methodName) && AnnotatedElementUtils.hasAnnotation(m, BaobabJob.class)) {
                 return m;
             }
         }
-        throw new IllegalArgumentException(
-                "Method " + methodName + " not found on bean " + bean.getClass().getSimpleName());
+        throw new IllegalArgumentException("No @BaobabJob method " + methodName + " on " + beanClass.getSimpleName()
+                + ". Only methods marked @BaobabJob can run as background jobs.");
     }
 
-    private String extractStackTrace(Exception e) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(e.toString()).append("\n");
-        for (StackTraceElement element : e.getStackTrace()) {
-            sb.append("\tat ").append(element.toString()).append("\n");
+    private String stackTrace(Throwable failure) {
+        StringWriter writer = new StringWriter();
+        failure.printStackTrace(new PrintWriter(writer));
+        return writer.toString();
+    }
+
+    private void recordFailure(BackgroundJob job, Throwable failure) {
+        try {
+            BaobabExceptionLogger logger = context.getBeanProvider(BaobabExceptionLogger.class).getIfAvailable();
+            if (logger != null) {
+                logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Background job failed: " + job.getName())
+                        .source("job")
+                        .referenceDoctype(BaobabConstants.Resources.BACKGROUND_JOB)
+                        .referenceId(job.getId())
+                        .throwable(failure)
+                        .build());
+            }
+        } catch (Exception loggingFailure) {
+            log.warn("Failed to queue ExceptionLog entry for job {}: {}", job.getName(), loggingFailure.getMessage());
         }
-        return sb.toString();
     }
 }

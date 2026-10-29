@@ -9,6 +9,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static com.baobab.core.utils.BaobabTextUtils.hasText;
+
 public class RealtimeService {
 
     private final RealtimePublisher realtimePublisher;
@@ -131,10 +133,6 @@ public class RealtimeService {
             mergedPayload.put(BaobabConstants.FIELD_ID, document.getId() == null ? null : document.getId().toString());
         }
         return mergedPayload;
-    }
-
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
     }
 
     private void publishLocalEvent(

@@ -29,6 +29,7 @@
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
+      {"title": "Background work", "href": "/build/background-work"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
       {"title": "Web Pages", "href": "/build/web-pages"},
       {"title": "Custom portals and forms", "href": "/build/portals"},

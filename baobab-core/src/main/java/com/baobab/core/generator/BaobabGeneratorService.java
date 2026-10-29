@@ -32,6 +32,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -298,30 +300,6 @@ public class BaobabGeneratorService {
                 .fieldType(BFieldType.DATA.name())
                 .dynamicAccessor(false)
                 .build();
-    }
-
-    private String toCamelCase(String value) {
-        StringBuilder builder = new StringBuilder();
-        boolean capitalizeNext = false;
-        for (int i = 0; i < value.length(); i++) {
-            char current = value.charAt(i);
-            if (current == '_') {
-                capitalizeNext = true;
-                continue;
-            }
-            if (builder.isEmpty()) {
-                builder.append(Character.toLowerCase(current));
-                capitalizeNext = false;
-                continue;
-            }
-            if (capitalizeNext) {
-                builder.append(Character.toUpperCase(current));
-                capitalizeNext = false;
-            } else {
-                builder.append(current);
-            }
-        }
-        return builder.toString();
     }
 
     private String toAccessorName(String value) {

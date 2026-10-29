@@ -1,0 +1,87 @@
+---
+title: Background work
+description: Run work outside the request with asynchronous hooks and queued background jobs, and know what each guarantees.
+---
+
+Baobab has two ways to move work off the request thread. Pick by whether the work must survive a restart.
+
+| | Asynchronous hook | Background job |
+| --- | --- | --- |
+| Trigger | A document lifecycle event, after the transaction commits | Your code queues it with `JobManager` |
+| Stored | No. Queued in memory; lost if the server stops | Yes. A `BackgroundJob` record with status, progress and error |
+| Runs as | The user who saved the document | The system, in the tenant that queued it |
+| Retries | None | None. A failed job stays `Failed` |
+| Typical use | Notifications, realtime updates, cache warming | Imports, report generation, recalculations, external sync |
+
+Failures of both are recorded in `ExceptionLog` with source `hook` or `job`.
+
+## Asynchronous hooks
+
+Mark a hook `mode = HookExecutionMode.ASYNC` (see [Write hooks](/build/lifecycle#write-hooks)). It runs on the shared Baobab executor after the save commits, so it cannot veto the save and does not run if the save rolls back.
+
+```java
+@BaobabHook(resource = "Task", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
+public void notifyAssignee(Task task, HookContext context) {
+    if (context.hasChanged("assigned_to") && task.getAssignedTo() != null) {
+        realtimeService.publish(RealtimeDispatchRequest.builder()
+                .userId(task.getAssignedTo().toString())
+                .category("task.assigned")
+                .title("New task")
+                .message(task.getSubject())
+                .build());
+    }
+}
+```
+
+## Background jobs
+
+A job is a public method on a Spring bean, marked `@BaobabJob`. It takes no arguments or one `Map<String, Object>`. Only marked methods can run: a queued job names its bean and method as data, and it runs with system privileges.
+
+```java
+@Component("monthlyStatements")
+public class MonthlyStatements {
+
+    @BaobabJob
+    public void generate(Map<String, Object> args) {
+        String month = (String) args.get("month");
+        // Load the month's records, build each statement, save results.
+    }
+}
+```
+
+Queue it from a service, a `@BaobabMethod` or a hook:
+
+```java
+String jobName = jobManager.enqueue("monthlyStatements", "generate", Map.of("month", "2026-10"));
+```
+
+`enqueue` returns the job's name. The `BackgroundJob` record moves from `Queued` to `Running` to `Completed` or `Failed`; on failure its error log holds the full stack trace. Arguments are stored as JSON, so pass identifiers and small values, not documents.
+
+### Real-world shapes
+
+- **Bulk import.** A file upload stores the file and queues `imports.run` with the file id. The job validates each row, saves through the document services and writes a per-row result document.
+- **Month-end run.** A Desk action queues `statements.generate` with the month. The job is idempotent: it skips customers whose statement for that month already exists, so running it twice is safe.
+- **External sync.** A nightly scheduled method in your app queues `crm.syncCustomers`. The job pages through the remote API and upserts by external id.
+
+Make jobs idempotent and record progress in your own documents. Nothing retries a failed job automatically.
+
+## Configuration
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `baobab.jobs.poll-interval` | `5000` | Milliseconds between job polls |
+| `baobab.jobs.initial-delay` | `5000` | Milliseconds before the first poll |
+| `baobab.scheduling.enabled` | `true` | `false` stops the job worker on this instance |
+| `baobab.async.core-pool-size` | `5` | Threads kept for async hooks and log writes |
+| `baobab.async.max-pool-size` | `20` | Upper thread limit |
+| `baobab.async.queue-capacity` | `500` | Waiting tasks before the pool grows |
+
+When the async pool and its queue are full, new work runs on the calling thread instead of being refused, so a burst slows requests rather than failing saves that already committed.
+
+Jobs do not run while an upgrade holds the maintenance gate.
+
+## Limits
+
+- The worker takes one queued job per poll, so throughput is about one job per poll interval. Keep each job's work substantial rather than queuing thousands of tiny jobs.
+- Run the job worker on one instance only. It does not lock rows, so two instances polling the same database can start the same job. Set `baobab.scheduling.enabled=false` on the others.
+- A job that is `Running` when the server stops stays `Running`. Check for such jobs after an unplanned restart and queue them again.

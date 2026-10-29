@@ -8,6 +8,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.Locale;
 
+import static com.baobab.core.utils.BaobabTextUtils.requireText;
+import static com.baobab.core.utils.BaobabTextUtils.trimToNull;
+
 @Service
 public class ExceptionLogService extends DocumentService<ExceptionLog> {
 
@@ -35,26 +38,11 @@ public class ExceptionLogService extends DocumentService<ExceptionLog> {
         doc.setRequestDetails(trimToNull(doc.getRequestDetails()));
     }
 
-    private String requireText(String value, String label) {
-        if (value == null || value.isBlank()) {
-            throw new BaobabValidationException(label + " is required.");
-        }
-        return value.trim();
-    }
-
     private String normalizeLevel(String value) {
         String normalized = value == null || value.isBlank() ? "ERROR" : value.trim().toUpperCase(Locale.ROOT);
         return switch (normalized) {
             case "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL" -> normalized;
             default -> throw new BaobabValidationException("Unsupported exception level: " + normalized);
         };
-    }
-
-    private String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
     }
 }

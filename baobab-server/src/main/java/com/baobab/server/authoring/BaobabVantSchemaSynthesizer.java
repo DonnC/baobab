@@ -14,6 +14,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Locale;
 
+import com.baobab.core.utils.BaobabTextUtils;
+
+import static com.baobab.core.utils.BaobabTextUtils.hasText;
+
 @Component
 public class BaobabVantSchemaSynthesizer {
 
@@ -142,16 +146,12 @@ public class BaobabVantSchemaSynthesizer {
         };
     }
 
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
     private boolean isChildDocument(BResourceDefinition definition) {
         return resourceRegistry.listAll().stream()
                 .flatMap(resource -> resource.fields().stream())
                 .filter(field -> field.fieldtype() == BFieldType.TABLE)
                 .map(BFieldDefinition::options)
-                .filter(this::hasText)
+                .filter(BaobabTextUtils::hasText)
                 .anyMatch(definition.resourceName()::equals);
     }
 

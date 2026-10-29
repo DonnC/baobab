@@ -1,6 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.service.BaobabExceptionLogger;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +14,9 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class BaobabApiExceptionHandlerTest {
@@ -29,11 +32,12 @@ class BaobabApiExceptionHandlerTest {
 
     @Test
     void shouldRenderStandardizedValidationResponse() {
-        ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("POST", "/api/core/document/Task"));
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/api/core/document/Task");
 
         ResponseEntity<BaobabErrorResponse> response = handler.handleBaobabException(
                 new BaobabValidationException("Subject is required"),
-                request);
+                new ServletWebRequest(servletRequest),
+                servletRequest);
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).isNotNull();
@@ -42,15 +46,34 @@ class BaobabApiExceptionHandlerTest {
 
     @Test
     void shouldRenderStandardizedNotFoundResponse() {
-        ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("GET", "/api/core/document/Task/UNKNOWN"));
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("GET", "/api/core/document/Task/UNKNOWN");
 
         ResponseEntity<BaobabErrorResponse> response = handler.handleBaobabException(
                 new BaobabNotFoundException("Task", "UNKNOWN"),
-                request);
+                new ServletWebRequest(servletRequest),
+                servletRequest);
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().code()).isEqualTo("ERR-RES-003");
+        verify(exceptionLogger, never()).logAsync(any());
+    }
+
+    @Test
+    void shouldLogFrameworkServerErrors() {
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("PUT", "/api/document/Task/T-1");
+
+        ResponseEntity<BaobabErrorResponse> response = handler.handleBaobabException(
+                new BaobabPersistenceException("Failed to serialize additional_data", new IllegalStateException("cycle")),
+                new ServletWebRequest(servletRequest),
+                servletRequest);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(500);
+        verify(exceptionLogger).logAsync(argThat(command ->
+                command != null
+                        && "api".equals(command.source())
+                        && "ERR-DB-006".equals(command.errorCode())
+                        && "/api/document/Task/T-1".equals(command.requestPath())));
     }
 
     @Test
