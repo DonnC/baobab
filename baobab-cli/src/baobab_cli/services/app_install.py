@@ -88,6 +88,9 @@ def uninstall_app(workspace: Workspace, app_name: str) -> AppManifest:
 
 def delete_app(workspace: Workspace, app_name: str) -> AppManifest:
     manifest = find_app_manifest(workspace, app_name)
+    server_pom = workspace.root / "baobab-server" / "pom.xml"
+    if server_pom.is_file() and f"<artifactId>{manifest.artifact_id}</artifactId>" in server_pom.read_text(encoding="utf-8"):
+        raise ValueError(f"{manifest.artifact_id} ships with Baobab and the server tests use it. Uninstall it instead.")
     module_dir = manifest.manifest_path.parents[3]
     verify_managed_app_path(workspace, module_dir)
     require_no_dependents(workspace, manifest)

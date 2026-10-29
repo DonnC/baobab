@@ -76,6 +76,19 @@ class WorkspaceAppResourceLoaderTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void shouldTreatMissingStateFileAsNoInstalledApps() throws Exception {
+        Path workspaceRoot = tempDir.resolve("fresh-clone");
+        Files.createDirectories(workspaceRoot.resolve("baobab-apps").resolve("baobab-task"));
+        Files.createDirectories(workspaceRoot.resolve(".baobab"));
+
+        WorkspaceAppResourceLoader loader = new WorkspaceAppResourceLoader(
+                workspaceLocator(workspaceRoot), new ObjectMapper().findAndRegisterModules());
+
+        assertThat(loader.configuredAppModules()).isEmpty();
+        assertThat(loader.loadInstalledAppMetadata()).isEmpty();
+    }
+
     private BaobabWorkspaceLocator workspaceLocator(Path workspaceRoot) {
         BaobabBootstrapProperties properties = new BaobabBootstrapProperties();
         properties.setWorkspaceRoot(workspaceRoot.toString());

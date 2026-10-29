@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "app_id": "task",
+      "artifact_id": "baobab-task",
+      "enabled": true,
+      "installed": true,
+      "install_order": 10
+    }
+  ]
+}

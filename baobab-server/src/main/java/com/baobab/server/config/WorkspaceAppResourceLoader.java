@@ -118,7 +118,8 @@ public class WorkspaceAppResourceLoader {
     private InstalledAppsState readInstalledAppsState() {
         Path statePath = workspaceLocator.installedAppsStatePath();
         if (!Files.isRegularFile(statePath)) {
-            throw new BaobabConfigurationException("Installed apps state file is missing: " + statePath);
+            // A fresh clone has no apps installed yet; the CLI treats a missing file the same way.
+            return new InstalledAppsState(1, List.of());
         }
         try {
             return objectMapper.readValue(statePath.toFile(), InstalledAppsState.class);

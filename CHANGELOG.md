@@ -16,6 +16,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Fixed
 
 - A document authored in Desk can be used immediately: saving it grants the Developer role the same document permissions it receives at startup, without overriding administrator edits. Previously, creating its first record failed with 403 until the server restarted.
+- `baobab setup` passes on a fresh clone. The server no longer fails to start when `.baobab/installed-apps.json` does not exist yet (no apps are installed). Server tests use their own fixture workspace with the Task example installed, instead of the developer's app state, and the build compiles the Task example before them. `app delete` refuses the Task example because the server tests need it; uninstall it instead.
 
 ### Changed
 

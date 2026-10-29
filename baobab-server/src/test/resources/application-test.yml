@@ -9,6 +9,9 @@ spring:
 baobab:
   bootstrap:
     workspace: "baobab-server/target/test-runtime-schema/${random.uuid}"
+    # Tests install only the bundled Task example, whatever the developer's own .baobab state holds.
+    workspace-root: "target/test-classes/test-workspace"
+    apps-directory: "../../../../baobab-apps"
   files:
     root-path: "baobab-server/target/test-files/${random.uuid}"
   security:
