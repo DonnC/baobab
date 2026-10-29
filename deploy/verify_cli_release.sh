@@ -10,5 +10,5 @@ python3 -m venv "$probe_dir/venv"
 "$probe_dir/venv/bin/baobab" --version
 JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true "$probe_dir/venv/bin/python" -c 'from baobab_cli.services.java_runtime import resolve_java, java_major_version; runtime=resolve_java(); print(runtime, java_major_version(runtime)); assert java_major_version(runtime) >= 17'
 if [[ $# == 2 ]]; then
-  "$probe_dir/venv/bin/baobab" release status --target "$2"
+  "$probe_dir/venv/bin/baobab" status --check --target "$2"
 fi

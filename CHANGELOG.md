@@ -13,6 +13,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Changed
 
+- CLI 0.2.0 has one command per task. A clone uses `up`, `down` and `setup`; a packaged runtime uses `start`, `stop` and `restart`; `status`, `logs`, `app` and `backup` work in both. In a clone, `start`, `stop` and `restart` now refuse and point to `up` and `down` instead of running the development stack. `setup local` is now `setup`, and `release status` is now `status --check`. Runtime snapshots use `backup create` and `backup restore`. The Linux installer and release check script use the new commands. Update scripts and runbooks when you install CLI 0.2.0.
 - The framework clone ignores `baobab-apps/` except the Task example, so app repositories inside it are never committed into Baobab.
 - Install state now lives only in `.baobab/installed-apps.json`. Installing or uninstalling an app no longer rewrites the app's own `baobab-app.json`. The `/apps` API reports registered apps as installed and enabled.
 - `app delete` refuses to remove an app folder with uncommitted or unpushed git work.
@@ -20,6 +21,23 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Added issue and pull-request templates, community conduct guidance and this changelog.
 - Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
 - Reorganized documentation around quickstart, app development and operations; removed deployment incident walkthroughs and duplicate local-startup guides.
+
+### Removed
+
+| Removed command | Use instead |
+| --- | --- |
+| `engine build`, `engine start`, `engine stop`, `engine restart`, `engine status` | `setup`, `up`, `down`, `status` |
+| `engine mode` (it edited the tracked `application.yml`) | Packaged runtimes always run in live mode |
+| `local-status` | `status` |
+| `future` | — |
+| `setup local` | `setup` |
+| `release install` | `app install`, which checks dependencies, backs up and rehearses first |
+| `release start`, `release stop` | `start`, `stop` |
+| `release status` | `status --check` |
+| `app package` | Share apps through git; build releases with `release app` |
+| `app backup`, `app restore` | `backup create`, `backup restore` |
+
+- Editor tooling files under `baobab-client/.agents`.
 
 ### CLI 0.1.7
 

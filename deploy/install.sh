@@ -34,7 +34,7 @@ rollback() {
     systemctl daemon-reload
     systemctl reset-failed baobab.service >/dev/null 2>&1
   elif $created_runtime && [[ -x "$cli_home/venv/bin/baobab" ]]; then
-    "$cli_home/venv/bin/baobab" release stop --target "$prefix"
+    "$cli_home/venv/bin/baobab" stop --target "$prefix"
     if [[ -f "$prefix/.baobab/state/engine.json" ]]; then
       printf 'Tracked process remains; cleanup halted for safety.\n' >&2; return
     fi
@@ -298,7 +298,7 @@ while time.monotonic() < deadline:
 else:
     raise SystemExit('Readiness failed; inspect baobab logs before retrying.')
 PY
-"$entry" release status --target "$prefix"
+"$entry" status --check --target "$prefix"
 complete=true
 printf '\nReady: http://127.0.0.1:8081/baobab/desk-ui/login\nCommands: cd %s && baobab status\n' "$prefix"
 printf 'Framework installed with no custom apps. Install trusted apps separately through baobab app management.\n'

@@ -52,11 +52,11 @@ baobab portal dev task operations       # Angular + API proxy, port 4300
 baobab portal format task operations
 baobab portal test task operations      # isolated browser unit tests, no DB
 baobab portal sdk-test                  # single framework-owned package tests
-baobab engine stop                      # Windows: release a running server JAR
+baobab down                             # Windows: release a running server JAR
 baobab test run                         # build portals + H2 backend + CLI + portal tests
 baobab portal e2e task operations       # real browser workflow, fresh owned H2 server
 baobab portal build task operations     # production browser build + staging
-baobab app package task                 # source, manifest and staged assets; no node_modules
+baobab release app task --output task-release.zip   # compiled app and portal
 baobab up --no-setup                     # use already verified/built artifacts
 baobab down
 ```

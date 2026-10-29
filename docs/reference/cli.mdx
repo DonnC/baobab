@@ -1,60 +1,38 @@
 ---
 title: CLI command guide
-description: Choose source-workspace commands or installed runtime commands and inspect exact options with help.
+description: One baobab command for developing in a clone and operating a packaged runtime.
 ---
 
-Run `python baobab.py up` once in a fresh clone. It prepares the CLI and installs the `baobab` command. Like `bench`, `baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. On a server, the packaged runtime installs the same `baobab` command. Set `BAOBAB_NO_COMMAND=1` to skip installing the command; `python baobab.py <command>` always works.
+Run `python baobab.py up` once in a fresh clone. It prepares the CLI and installs the `baobab` command. Like `bench`, `baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. On a server, the installer provides the same `baobab` command. Set `BAOBAB_NO_COMMAND=1` to skip installing the command; `python baobab.py <command>` always works.
 
-## Source development
+A clone uses `up` and `down`. A packaged runtime uses `start`, `stop` and `restart`. `status`, `logs`, `app` and `backup` work in both.
+
+## Develop in a clone
 
 ```bash
-baobab up
+baobab up                # Prepare and start the backend and Desk
+baobab down              # Stop them; data is kept
+baobab setup             # Prepare only: dependencies, tests, build
+baobab up --no-setup     # Start the existing build
 baobab status
-baobab down
-baobab setup local
-baobab up --no-setup
+baobab logs
 ```
 
-`up` prepares and starts; `setup local` only prepares. Stop before rebuilding. `down` stops owned development processes without deleting data.
+Stop with `down` before running `setup` after source changes.
 
-## Apps in a clone
+## Apps
 
 ```bash
 baobab app create --depends-on customer          # New app, already its own git repository
 baobab app install https://github.com/team/baobab-expenses.git
 baobab app install ../baobab-expenses            # Copy a local folder
 baobab app list
+baobab app uninstall expenses                    # Deactivate; files and rows are kept
 ```
 
 Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-app-repositories).
 
-## Packaged runtime
-
-```bash
-baobab --version
-baobab status
-baobab start
-baobab logs --lines 100
-baobab restart
-baobab stop
-```
-
-Start only a stopped runtime. Service-managed installations use their configured service-management path and permissions.
-
-## Discover options safely
-
-```bash
-baobab --help
-baobab app --help
-baobab portal --help
-baobab release --help
-baobab test --help
-baobab runtime configure --help
-```
-
-Source and runtime capabilities differ. Do not assume development scaffolding is available or appropriate on a compiled production server.
-
-## Build artifacts
+## Build releases
 
 ```bash
 baobab release server --output server-release.zip
@@ -62,4 +40,38 @@ baobab release app task --output task-release.zip
 baobab release cli --output cli-wheel
 ```
 
-Build on the developer host. Use fresh output names and inspect release verification before deployment. Existing runtimes use [guarded updates](/operate/updates), not fresh-install overwrite commands.
+Build in your clone with fresh output names. Existing runtimes change only through [guarded updates](/operate/updates).
+
+## Operate a packaged runtime
+
+```bash
+baobab status
+baobab status --check    # Fail unless ready; verify Desk, portal and protected API routes
+baobab start
+baobab restart
+baobab stop
+baobab logs --lines 100
+baobab app install task-release.zip
+baobab runtime configure --help
+```
+
+systemd-managed installations control their unit and read the journal.
+
+## Back up and restore
+
+```bash
+baobab backup create
+baobab backup restore /path/to/snapshot-UUID --target /new/recovery/runtime
+```
+
+In a clone, `backup create` archives the development database. On a runtime it takes a matched snapshot of the runtime, database, configuration and files; stop the runtime first. See [manage apps](/operate/apps#back-up-and-restore).
+
+## Discover options
+
+Every command and group has `--help`:
+
+```bash
+baobab --help
+baobab app --help
+baobab release --help
+```

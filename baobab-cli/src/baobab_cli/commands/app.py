@@ -5,8 +5,7 @@ from rich.console import Console
 from rich.table import Table
 
 from baobab_cli.services.app_manifest import discover_apps
-from baobab_cli.services.app_install import (delete_app, install_app_from_git, install_app_from_path, is_git_url,
-                                             package_app, uninstall_app)
+from baobab_cli.services.app_install import delete_app, install_app_from_git, install_app_from_path, is_git_url, uninstall_app
 from baobab_cli.services.maven import build_modules
 from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
 from baobab_cli.commands.backup import build_database_config
@@ -144,18 +143,6 @@ def install_app(
     )
 
 
-@app.command("package")
-def package_app_command(name: str, output: str | None = None) -> None:
-    workspace = resolve_workspace()
-    packaged = package_app(workspace, name, Path(output).expanduser() if output else None)
-    console.print(
-        "[green]Packaged app[/green]\n"
-        f"App: {packaged.app_id}\n"
-        f"Artifact: {packaged.artifact_id}\n"
-        f"Archive: {packaged.output_file}"
-    )
-
-
 @app.command("uninstall")
 @command_errors
 def uninstall_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
@@ -217,17 +204,6 @@ def delete_app_command(
     )
 
 
-@app.command('backup')
-@command_errors
-def backup_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
-    from baobab_cli.services.managed_apps import app_entry, backup_runtime
-    workspace = operator.runtime(target)
-    app_entry(workspace, name)
-    with workspace_operation(workspace):
-        snapshot = backup_runtime(workspace)
-    console.print(f'Matched runtime/database/files backup: {snapshot}. Not an isolated app-row export.')
-
-
 @app.command('enable')
 @command_errors
 def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
@@ -235,12 +211,3 @@ def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> N
     workspace = operator.runtime(target)
     with workspace_operation(workspace):
         console.print(f'Existing verified app re-enabled; start the runtime explicitly. Backup: {enable(workspace, name)}')
-
-
-@app.command('restore')
-@command_errors
-def restore_app_snapshot(snapshot: Path, target: Path = typer.Option(...), recovery_db_url: str | None = typer.Option(None), recovery_db_user: str | None = typer.Option(None)) -> None:
-    from baobab_cli.services.managed_apps import restore_snapshot
-    password = typer.prompt('Recovery database password', hide_input=True) if recovery_db_url else None
-    restored = restore_snapshot(snapshot, target, recovery_db_url, recovery_db_user, password)
-    console.print(f'Matched recovery restored and verified, left stopped: {restored}. Original runtime/database were not overwritten.')

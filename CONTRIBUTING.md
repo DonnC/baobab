@@ -20,7 +20,7 @@ Stop local services before rebuilding. From the repository root:
 
 ```sh
 baobab down
-baobab setup local
+baobab setup
 ```
 
 This runs backend tests and prepares Desk. Run CLI regression tests with the workspace interpreter:

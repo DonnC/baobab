@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 from urllib.request import urlopen
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from baobab_cli.services import release
 from baobab_cli.services.local_runtime import load_state
 from baobab_cli.services.workspace import find_root
@@ -96,22 +96,26 @@ def lifecycle(workspace, action, port=None):
     return 'Runtime stopped; databases and files retained.'
 
 
-def install(workspace, package, restart=True, port=None):
-    # Validate before interrupting a working process. Never build sources here.
-    bundle = release.read_bundle(package, 'app')
+def check_routes(workspace, port=None):
+    """Probe public routes of a running runtime without credentials or record writes."""
     config = settings(workspace)
-    validate_settings(config | {'port': config['port'] if port is None else port})
-    if config['manager'] == 'systemd' and port is not None and port != config['port']:
-        raise ValueError('systemd owns the port; update the unit and runtime configure together.')
-    manifest, _ = bundle
-    from baobab_cli.services.upgrade_safety import require_app_install_allowed
-    require_app_install_allowed(workspace, manifest['artifact_id'])
-    if restart:
-        lifecycle(workspace, 'stop')
-    elif config['manager'] == 'systemd' and systemctl(workspace, config, 'is-active') != 'inactive':
-        raise ValueError('Stop the systemd service before --no-restart installation.')
-    result = release.install_compiled_app(workspace, package)
-    if restart: lifecycle(workspace, 'start', port)
+    host = f'http://127.0.0.1:{port or config["port"]}{config["context_path"]}'
+    paths = ['/actuator/health/readiness']
+    if (workspace.server_dir / 'desk/index.html').is_file(): paths.append('/desk-ui/login')
+    for manifest in sorted(workspace.apps_dir.glob('*/baobab/portals.json')):
+        paths.extend(item['prefix'] + '/' for item in json.loads(manifest.read_text(encoding='utf-8'))['portals'])
+    result = {}
+    for path in paths:
+        with urlopen(host + path, timeout=10) as response:
+            result[path] = response.status
+            if path.startswith('/actuator') and json.load(response).get('status') != 'UP':
+                raise ValueError('Runtime readiness is not UP')
+    try:
+        with urlopen(host + '/api/document/User', timeout=10) as response:
+            raise ValueError(f'Protected document API unexpectedly returned {response.status} anonymously')
+    except HTTPError as error:
+        if error.code != 401: raise ValueError(f'Expected anonymous API denial; received {error.code}')
+        result['anonymous document API'] = '401 (protected)'
     return result
 
 

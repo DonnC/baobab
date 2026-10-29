@@ -85,11 +85,11 @@ Sign in, create or edit a record, and confirm it persists after refresh. Release
 
 ## Back up and restore
 
-For a cold app-management snapshot:
+Take a cold snapshot with the runtime stopped:
 
 ```bash
 baobab stop
-baobab app backup task
+baobab backup create
 ```
 
 The snapshot includes the whole runtime, database, configuration and managed files. Shared users, comments and relations make it more than an export of one app's rows.
@@ -97,12 +97,12 @@ The snapshot includes the whole runtime, database, configuration and managed fil
 Restore a cold snapshot into a new runtime:
 
 ```bash
-baobab app restore /absolute/path/snapshot-UUID --target /new/recovery/runtime
+baobab backup restore /absolute/path/snapshot-UUID --target /new/recovery/runtime
 ```
 
 For PostgreSQL, also supply `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped for configuration and inspection.
 
-Guarded PostgreSQL installation and upgrade snapshots use [`release upgrade restore`](/operate/updates#recovery) instead of `app restore`.
+Guarded PostgreSQL installation and upgrade snapshots use [`release upgrade restore`](/operate/updates#recovery) instead of `backup restore`.
 
 ## Deactivate or remove
 

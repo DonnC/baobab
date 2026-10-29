@@ -1,8 +1,8 @@
-import json
+"""Development stack in a clone: up and down. Packaged runtimes use start, stop and restart."""
 import typer
 from rich.console import Console
 
-from baobab_cli.services.local_runtime import local_status, start_local, stop_local
+from baobab_cli.services.local_runtime import start_local, stop_local
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.operation_lock import workspace_operation
 
@@ -14,7 +14,7 @@ def register(app: typer.Typer) -> None:
     def up(no_setup: bool = typer.Option(False, help="Use already-built backend and installed client dependencies."),
            skip_tests: bool = typer.Option(False, help="Explicitly skip backend tests during setup."),
            timeout: float = typer.Option(300, min=1, help="Readiness timeout per service, in seconds.")) -> None:
-        """Prepare, verify and launch the loopback-only local development stack."""
+        """Clone: prepare (setup) and start the backend and Desk on loopback."""
         try:
             workspace = resolve_workspace()
             with workspace_operation(workspace):
@@ -27,7 +27,7 @@ def register(app: typer.Typer) -> None:
 
     @app.command()
     def down() -> None:
-        """Stop tracked Baobab services without removing databases, files or apps."""
+        """Clone: stop the backend and Desk. Databases, files and apps are kept."""
         try:
             workspace = resolve_workspace()
             with workspace_operation(workspace):
@@ -35,11 +35,3 @@ def register(app: typer.Typer) -> None:
         except (ValueError, OSError) as error:
             raise typer.BadParameter(str(error)) from error
         console.print("Baobab local services stopped; workspace data retained.")
-
-    @app.command('local-status')
-    def status() -> None:
-        """Report tracked process identities and HTTP readiness."""
-        try:
-            console.print_json(json.dumps(local_status(resolve_workspace())))
-        except (ValueError, OSError) as error:
-            raise typer.BadParameter(str(error)) from error

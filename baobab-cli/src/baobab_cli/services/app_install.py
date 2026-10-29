@@ -24,13 +24,6 @@ class InstalledAppResult:
     module_dir: Path
 
 
-@dataclass(frozen=True)
-class PackagedAppResult:
-    app_id: str
-    artifact_id: str
-    output_file: Path
-
-
 def is_git_url(source: str) -> bool:
     return bool(re.match(r"^(https?|ssh|git|file)://", source) or re.match(r"^[\w.-]+@[\w.-]+:", source)
                 or source.endswith(".git"))
@@ -84,33 +77,6 @@ def install_app_from_path(workspace: Workspace, source: str) -> InstalledAppResu
         raise ValueError(f"App manifest was not found at {manifest_path}")
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     return install_materialized_module(workspace, module_dir, payload)
-
-
-def package_app(workspace: Workspace, app_name: str, output: Path | None = None) -> PackagedAppResult:
-    manifest = find_app_manifest(workspace, app_name)
-    module_dir = manifest.manifest_path.parents[3]
-    output_file = output or workspace.backups_dir / f"{manifest.artifact_id}-{manifest.version}.zip"
-    output_file = ensure_unique_path(output_file.expanduser().resolve())
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-
-    with zipfile.ZipFile(output_file, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        excluded = {"node_modules", ".angular", "dist", "target", ".git", ".venv", "__pycache__"}
-        for directory, subdirectories, filenames in os.walk(module_dir):
-            # Prune before traversal: don't walk hundreds of thousands of dependency/cache files.
-            subdirectories[:] = sorted(name for name in subdirectories if name not in excluded
-                                       and not (Path(directory) / name).is_symlink())
-            for filename in sorted(filenames):
-                path = Path(directory) / filename
-                if path.is_symlink() or filename == ".baobab-proxy.json" or filename.startswith(".env"):
-                    continue
-                arcname = Path(manifest.artifact_id) / path.relative_to(module_dir)
-                archive.write(path, arcname=str(arcname).replace("\\", "/"))
-
-    return PackagedAppResult(
-        app_id=manifest.app_id,
-        artifact_id=manifest.artifact_id,
-        output_file=output_file,
-    )
 
 
 def uninstall_app(workspace: Workspace, app_name: str) -> AppManifest:
@@ -189,17 +155,6 @@ def resolve_packaged_module(extracted_root: Path) -> tuple[Path, dict[str, objec
     manifest_path = manifests[0]
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     return manifest_path.parents[3], payload
-
-
-def ensure_unique_path(path: Path) -> Path:
-    if not path.exists():
-        return path
-    counter = 1
-    while True:
-        candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
-        if not candidate.exists():
-            return candidate
-        counter += 1
 
 
 def remove_root_module(pom_path: Path, module_name: str) -> None:

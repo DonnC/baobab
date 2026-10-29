@@ -84,7 +84,7 @@ def start_desk(workspace: Workspace) -> dict:
     client = workspace.root / "baobab-client"
     entry = client / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"
     if not entry.exists():
-        raise ValueError("Angular CLI is missing. Run baobab setup local first.")
+        raise ValueError("Angular CLI is missing. Run `baobab setup` first.")
     log = workspace.config_dir / "logs" / "desk.out.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     command = [resolve_node(), str(entry), "serve", "--host", "127.0.0.1", "--port", "4200"]

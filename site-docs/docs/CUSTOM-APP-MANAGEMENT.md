@@ -10,7 +10,7 @@ Run from the runtime directory. Installation uses a trusted compiled app ZIP, ne
 baobab app list
 baobab app install /absolute/path/task-release-20261018.zip
 baobab stop
-baobab app backup task
+baobab backup create
 baobab app uninstall task
 baobab start
 ```
@@ -21,7 +21,7 @@ Use CLI 0.1.7 or newer for PostgreSQL app installation. Keep downloaded ZIPs in 
 
 For a genuinely new PostgreSQL app, historical/vendor-specific SQL is rehearsed as trusted app code rather than assumed safe from syntax alone. The clone and live comparisons must preserve existing rows, columns, constraints and sequence progress. This does not relax the static migration allowlist or append-only history requirement for replacement of an existing framework/app release. Java code, database permissions and external integrations still require publisher review and operational isolation.
 
-`app backup` captures the whole runtime/database/config/files, because app rows may depend on shared users, files and other documents. This is not an isolated app-row export. PostgreSQL needs `pg_dump` and no other DB clients; H2 must be stopped. Copy completed private snapshots off-host and test restore.
+`backup create` captures the whole runtime/database/config/files, because app rows may depend on shared users, files and other documents. This is not an isolated app-row export. PostgreSQL needs `pg_dump` and no other DB clients; H2 must be stopped. Copy completed private snapshots off-host and test restore.
 
 Uninstall deactivates registration and retains artifacts and tables. After restart, that app's code/resources/portal are not loaded. It is not data deletion. Archived removal is separate:
 
@@ -39,7 +39,7 @@ Removal prompts, takes a required snapshot, archives app files and removes regis
 Restore a cold snapshot into a new runtime directory:
 
 ```bash
-baobab app restore /path/to/snapshot-UUID --target /new/recovery/runtime
+baobab backup restore /path/to/snapshot-UUID --target /new/recovery/runtime
 ```
 
 For PostgreSQL also pass `--recovery-db-url jdbc:postgresql://HOST:5432/baobab_recovery_NAME` and `--recovery-db-user USER`; the password is prompted. The recovery DB must be separate and empty. The original runtime/database is not overwritten. Recovery stays stopped with CLI ownership so you can choose a free port, inspect data and explicitly plan cutover. Guarded PostgreSQL installation/upgrade backups containing `upgrade.json` use `baobab release upgrade restore` with the full data-safety runbook instead.
@@ -56,15 +56,15 @@ See [DATA-SAFE-UPGRADES.md](DATA-SAFE-UPGRADES.md) for required contracts and bl
 
 ## Source development and a separate repository
 
-Obtain the app's source through your normal trusted Git process. No specific public Task repository is assumed here. From a stopped framework development checkout:
+Each app is its own git repository. From a stopped Baobab clone, install it from its repository or from a local folder:
 
 ```bash
-baobab app install /path/to/independent-app-source --no-build
-baobab setup local
+baobab app install https://github.com/team/baobab-expenses.git --no-build
+baobab setup
 baobab up --no-setup
 ```
 
-Source installation copies an external folder into managed `baobab-apps/` and updates private installed-app state. Builds use a temporary Maven reactor descriptor for explicitly selected custom apps; the framework's committed POM remains app-independent. Ordinary setup builds explicitly installed apps and portals. Removing an app from an existing workspace is an explicit operator action.
+Source installation clones the repository (or copies the folder) into `baobab-apps/` and updates private installed-app state. Builds use a temporary Maven reactor descriptor for explicitly selected custom apps; the framework's committed POM remains app-independent. Ordinary setup builds explicitly installed apps and portals. Removing an app from an existing workspace is an explicit operator action.
 
 The installation registry is local state, not a framework source file to commit. If upgrading an older source checkout that tracked `.baobab/installed-apps.json`, back up that file before pulling this change and retain/restore your own registry afterward: Git can remove a formerly tracked file during the transition. This workspace's registry was retained when it was untracked. The packaged production installation/update process is independent of Git and does not use this source-checkout transition.
 
@@ -74,4 +74,4 @@ The publisher creates the separate compiled artifact with:
 baobab release app task --output task-release-20261018.zip
 ```
 
-This builds the app's JAR and frontend assets. `app package` is source distribution, not a production release or data backup. App code is trusted code running in the shared JVM; snapshots and rehearsal do not sandbox malicious code or external integrations.
+This builds the app's JAR and frontend assets. It is a production release, not a data backup. App code is trusted code running in the shared JVM; snapshots and rehearsal do not sandbox malicious code or external integrations.

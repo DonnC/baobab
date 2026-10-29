@@ -454,7 +454,7 @@ Why this works:
 
 - the app still builds as a normal Maven module
 - the standalone Baobab server already loads jars from the app `lib/` directory
-- `baobab app package` zips the whole module directory, so those runtime jars travel with the packaged app
+- `baobab release app` copies the app's runtime dependency jars into the release's `lib/`, leaving out jars the framework or dependency apps already provide
 
 ## 12. Recommended developer workflow
 

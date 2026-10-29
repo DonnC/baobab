@@ -106,12 +106,37 @@ class OperatorTest(unittest.TestCase):
             self.assertEqual(0, result.exit_code, result.output)
             status.assert_called_once()
 
-    def test_systemd_install_port_mismatch_never_stops_service(self):
-        operator.save_settings(self.runtime, {'manager': 'systemd'})
-        with patch.object(release, 'read_bundle'), patch.object(operator, 'lifecycle') as life:
-            with self.assertRaisesRegex(ValueError, 'owns the port'):
-                operator.install(self.runtime, Path('valid.zip'), port=8123)
-            life.assert_not_called()
+    def test_start_and_stop_are_runtime_only_in_a_clone(self):
+        from tests.test_app_install import build_workspace
+        dev = build_workspace(self.root / 'dev')
+        for command in ('start', 'stop', 'restart'):
+            with patch('pathlib.Path.cwd', return_value=dev.root), patch.object(operator, 'lifecycle') as life:
+                result = self.runner.invoke(app, [command])
+                self.assertNotEqual(0, result.exit_code)
+                self.assertIn('baobab up', result.output)
+                life.assert_not_called()
+
+    def test_status_check_fails_unless_ready_and_probes_routes_when_up(self):
+        with patch('pathlib.Path.cwd', return_value=self.runtime.root), patch.object(release, 'validate_runtime'):
+            with patch('baobab_cli.services.operator.urlopen', side_effect=OSError('refused')):
+                self.assertEqual(0, self.runner.invoke(app, ['status']).exit_code)
+                result = self.runner.invoke(app, ['status', '--check'])
+                self.assertNotEqual(0, result.exit_code)
+                self.assertIn('not ready', result.output)
+            with patch.object(operator, 'status', return_value={'owner_state': 'running', 'readiness': 'UP', 'port': 8081,
+                                                                 'context_path': '', 'manager': 'cli', 'checksums': 'verified',
+                                                                 'runtime': str(self.runtime.root)}), \
+                    patch.object(operator, 'check_routes', return_value={'/actuator/health/readiness': 200}) as routes:
+                result = self.runner.invoke(app, ['status', '--check'])
+                self.assertEqual(0, result.exit_code, result.output)
+                routes.assert_called_once()
+
+    def test_removed_commands_are_gone(self):
+        for command in (['engine', 'status'], ['local-status'], ['future'], ['setup', 'local'], ['release', 'start'],
+                        ['release', 'stop'], ['release', 'status'], ['release', 'install'], ['app', 'package'],
+                        ['app', 'backup'], ['app', 'restore']):
+            result = self.runner.invoke(app, command)
+            self.assertEqual(2, result.exit_code, command)  # Usage error: rejected before anything runs.
 
     def test_runtime_app_list_and_install_are_directory_aware(self):
         with patch('pathlib.Path.cwd', return_value=self.runtime.files_dir):

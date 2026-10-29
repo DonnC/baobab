@@ -10,7 +10,6 @@ from pathlib import Path
 from tests.test_app_install import build_workspace, create_app_module
 from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals, configure_angular_portal, serve_portal
 from baobab_cli.services.installed_apps_state import upsert_installed_app
-from baobab_cli.services.app_install import package_app
 
 
 class PortalTest(unittest.TestCase):
@@ -91,23 +90,6 @@ class PortalTest(unittest.TestCase):
             self.assertIn('/customer/', (source / 'src/index.html').read_text())
             self.assertIn('@baobab/portal-sdk', (source / 'README.md').read_text())
             self.assertIn('main Baobab server', (source / 'README.md').read_text())
-
-    def test_package_keeps_bundle_and_source_but_not_dependencies(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            workspace = build_workspace(Path(temporary))
-            module = create_app_module(workspace, 'task', 'baobab-task')
-            for name in ('node_modules/private.js', 'portals/customer/node_modules/private.js',
-                         'portals/customer/.env', 'src/main/resources/baobab/portals/customer/main.js',
-                         'portals/customer/src/main.ts'):
-                path = module / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text('fixture')
-            result = package_app(workspace, 'task')
-            with zipfile.ZipFile(result.output_file) as archive:
-                entries = archive.namelist()
-            self.assertFalse(any('node_modules' in name or name.endswith('.env') for name in entries))
-            self.assertTrue(any(name.endswith('/customer/main.js') for name in entries))
-            self.assertTrue(any(name.endswith('/src/main.ts') for name in entries))
 
     def test_rejects_reserved_and_ambiguous_routes(self):
         for prefix in ('/', '/api', '/desk/customer', '/files', '/baobab-ws', '/customer/../api', '/customer?x=1', '/Customer'):

@@ -110,7 +110,7 @@ to Baobab. Upgrade headers enable WebSocket transport; application authenticatio
 
 ```bash
 baobab status
-baobab release status --target /srv/baobab
+baobab status --check --target /srv/baobab
 curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
 curl -I http://<ip>:8088/baobab/desk-ui/login
 curl -I http://<ip>:8088/baobab/task-portal/

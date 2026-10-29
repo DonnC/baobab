@@ -2,7 +2,7 @@
 
 Baobab now has a **fail-closed PostgreSQL upgrade path**, not a promise that arbitrary
 versions, third-party code or migrations can never damage data. An existing runtime
-cannot be replaced with ordinary `release setup`/`release install`. The guarded path
+cannot be replaced with `release setup` or a fresh `app install`. The guarded path
 backs up the matched installation, proves restoration, boots the candidate against
 a separate database, compares existing data, and only then permits live application.
 

@@ -55,9 +55,8 @@ requiring a source layout. This intentionally is not a universal JAR-only loader
 
 The ZIP wrapper provides a file inventory and SHA-256 checksums. Checksums detect
 corruption, not publisher authenticity: install only trusted releases. Installed
-app Java code runs in the server process and is not sandboxed. The older
-`app package` command remains a **developer source distribution**, and production
-installation rejects it.
+app Java code runs in the server process and is not sandboxed. Production
+installation accepts only compiled release ZIPs, never source folders or git URLs.
 
 ## Install on a production host
 
@@ -66,25 +65,24 @@ Neither Node, Angular, Maven nor a Git checkout is required for runtime operatio
 Use an empty target directory, separate from any source workspace:
 
 ```powershell
-pip install baobab_cli-0.1.2-py3-none-any.whl
+pip install baobab_cli-<version>-py3-none-any.whl
 baobab release setup server-release.zip --target C:/BaobabRuntime
-baobab release start --target C:/BaobabRuntime --port 8081
-baobab release install task-release.zip --target C:/BaobabRuntime --port 8081
-baobab release status --target C:/BaobabRuntime --port 8081
+baobab start --target C:/BaobabRuntime --port 8081
+baobab app install task-release.zip --target C:/BaobabRuntime
+baobab status --check --target C:/BaobabRuntime
 ```
 
-`install` validates the package, stops the CLI-owned runtime if running, installs
-the app, preserves its install order, and restarts the server. Spring app
-components, metadata, migrations and portal routes are rediscovered on restart.
-This is restart-based deployment, not live Java hot replacement or zero downtime.
-Use `--no-restart` only when the runtime is already stopped. Server upgrades also
-require a stop before `release setup` replaces the framework JAR.
+`app install` validates the package and its app dependencies before stopping
+anything, takes a matched backup, rehearses the installation on a copy and only
+then installs it into the live runtime. Spring app components, metadata,
+migrations and portal routes are rediscovered on restart. This is restart-based
+deployment, not live Java hot replacement or zero downtime. Server upgrades use
+the guarded `release upgrade` path.
 
-Once installed, the directory-aware CLI provides `baobab start`, `stop`, `restart`,
-`status`, `logs`, `app list` and `app install` from the runtime directory. Configure
-the saved port/process owner with `runtime configure`; systemd-owned installations
-delegate to their verified unit. Advanced `release` commands remain available and
-honor the same settings. See the Linux guide for one-time PATH setup.
+From the runtime directory the CLI provides `baobab start`, `stop`, `restart`,
+`status`, `logs`, `app list` and `app install` without `--target`. Configure the
+saved port and process owner with `runtime configure`; systemd-owned installations
+delegate to their verified unit. See the Linux guide for PATH setup.
 
 Previous app/server artifacts are retained under `.baobab/releases`. App installation
 does not replace the database, uploaded files, runtime configuration or backups.

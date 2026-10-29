@@ -46,7 +46,7 @@ When ready:
 ```powershell
 baobab release app task --output task-release.zip
 # On the destination, using the installed production CLI:
-baobab release install task-release.zip --target C:/BaobabRuntime
+baobab app install task-release.zip --target C:/BaobabRuntime
 ```
 
 The release command builds registered Angular portals, sets their base href, disables source maps, stages browser files, and packages the owning Java app with runtime resources. Production installation consumes compiled packages only and manages restart; it never rebuilds source. `app package` is still available for developer source distribution. See [production releases](PRODUCTION-RELEASES.md). Installation remains trusted code deployment, not an untrusted marketplace upload operation.
