@@ -26,6 +26,12 @@ Choose the smallest useful read:
 | `getValue` or projection | You need one field or a small view, not a full object |
 | Bound raw SQL | You deliberately accept coupling to physical schema |
 
+For a validation or lookup that needs one field, read only that field:
+
+```java
+String status = baobabDB.getValue(definition, "Office refit", "status", String.class);
+```
+
 Lazy or explicitly fetched relations can produce additional queries. Avoid traversing an entire related graph per list row; test actual query counts and latency with realistic data.
 
 ## Tenant and cache boundaries

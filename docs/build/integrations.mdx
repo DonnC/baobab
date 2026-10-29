@@ -13,6 +13,19 @@ Give each integration its own scoped identity. Bound request sizes, paginate rea
 
 These app-specific import and idempotency behaviours must be implemented and tested; generic CRUD alone does not provide them.
 
+## Choose the shape of each workload
+
+| Workload | Prefer | Why |
+| --- | --- | --- |
+| Customer self-service | Customer-scoped summary and command endpoints | Check ownership on every operation instead of exposing generic lists. |
+| Document approvals | A transactional command that uses document services | Validate the transition and record approver and reason with hooks and history. |
+| Operational dashboards | Authorized aggregate queries | Count and filter in the database rather than in the browser. |
+| Bulk imports | Bounded background jobs with validation, idempotency and per-row results | Large uploads must not exhaust request threads, and retries must not duplicate work. |
+| Third-party systems | One scoped [machine client](/build/security#machine-clients) per system, with versioned APIs | Attribute and revoke each client independently. |
+| Sensitive documents | Restricted metadata services plus protected file storage | Retention, encryption, access audit and restore are separate requirements. |
+
+The commands, jobs and controls in this table are things your app builds on Baobab's services; portal hosting and generic CRUD do not provide them.
+
 ## Existing services
 
 Adopt Baobab where its lifecycle and shell add value. Do not automatically move every microservice into its process or let every service edit its database directly. Preserve service ownership and stable contracts.

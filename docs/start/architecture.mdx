@@ -52,6 +52,25 @@ A generic API request establishes authentication and tenant context, then delega
 
 A direct SQL call is a different contract. It does not become equivalent merely because it changes the same row. [Lifecycle tradeoffs](/build/lifecycle) explain the responsibility you retain.
 
+## Core documents
+
+The framework ships its own documents, built the same way as app documents and managed in Desk:
+
+| Area | Documents |
+| --- | --- |
+| Security | `User`, `UserRoleAssignment`, `Role`, `RolePermission` |
+| Collaboration and history | `Comment`, `Version`, `File`, `WorkflowAction` |
+| Customization | `ClientScript`, `WebPage` |
+| Operations | `ExceptionLog`, `BackgroundJob`, `InstalledApp`, `InstalledAppEvent` |
+
+Their services hold rules intrinsic to them, such as normalizing user email and status or validating a web page's route. Apps link to them like any other document; Task's `assigned_to` links to `User`.
+
+## Tenants
+
+A tenant is Baobab's unit of data isolation, comparable to a Frappe site that shares one codebase. Installed apps serve every tenant, while tenant-scoped documents keep each tenant's records separate. Users, roles and permissions are defined per tenant.
+
+The tenant comes from the sign-in session (selected on the login screen, or `X-Baobab-Tenant` for API clients), and the server checks that the user belongs to it. A tenant is not a separate code checkout, app installation or hostname. Fresh installations have the `default` tenant.
+
 ## Apps and portals
 
 Installed and enabled apps contribute trusted backend components and runtime resources. An app can register frontend mounts; compiled portals are served under their registered paths. Each portal imports the shared SDK rather than maintaining its own copied framework API client.

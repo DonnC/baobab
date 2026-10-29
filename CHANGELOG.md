@@ -24,6 +24,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `app create` records the author from `git config user.name`.
 - The Task example describes itself as the reference app, and its README shows a readable client script.
 - Framework verification also runs on pull requests.
+- Documentation lives only in `docs/`. New pages cover relations, external systems and virtual documents, and upgrade policy and contracts. Authentication and access now documents providers, sessions, machine clients and the role and permission model; lifecycle, scripts, document API, realtime, portals, configuration and architecture gained hooks, client-script and `frm.metadata` reference, REST and file examples, document methods, ExceptionLog, tenants and core documents. Capabilities and limitations lists known gaps.
+- Release bundles ship the current operator pages and the changelog with a generated README; `build_bundle.py` no longer takes `--notes`.
 - Staging a portal build replaces the previous build instead of accumulating old hashed assets in the app's source and releases.
 - Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
 - Added issue and pull-request templates, community conduct guidance and this changelog.
@@ -47,6 +49,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - Editor tooling files under `baobab-client/.agents`.
 - The installer's `--retire-failed-20261009` and `--resume-20261009` options and their script, which handled one superseded October 2026 installer build.
+- `site-docs/`: its guidance moved into `docs/`, and dated verification records are summarized in this changelog.
+- Unused screenshots; the README image moved to `docs/assets/`.
 - Superseded Task portal builds; only the build referenced by the portal's `index.html` remains.
 - The `TaskerRuntime` experiment: its Task metadata, its generated classes in `baobab-server` and 14 server changelog files. Spring Liquibase is disabled for the server, so those files never ran; where Task was installed, the empty `tabTaskerRuntime` table it created stays unused.
 
@@ -56,7 +60,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Rehearsal and recovery copies clear live systemd sudo authorization when switching to CLI process ownership.
 - Invalid app directories are rejected before stopping the live runtime. Downloaded ZIPs belong under `.baobab/releases`; installed apps remain under `baobab-apps`.
 - Documented the operator-confirmed Ubuntu 22.04 core installation, existing Nginx port 7000 prefix deployment and successful separate Task installation on 21 October 2026.
-- Verified integrity probes and dump/restore on matching PostgreSQL 14–18 clients/servers, plus 15 packaged Task lifecycle checks each on PostgreSQL 14 and 16. See the [release verification scope](site-docs/docs/RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction).
+- Verified integrity probes and dump/restore on matching PostgreSQL 14–18 clients/servers, plus 15 packaged Task lifecycle checks each on PostgreSQL 14 and 16.
 
 ## Installer build 2026-10-20
 
@@ -69,7 +73,7 @@ Includes CLI 0.1.6; reuses the compiled framework/Desk and separate Task package
 - Recognized Java's graceful shutdown exit status 143 in the systemd unit rather than marking a clean stop as failed.
 - Removed the obsolete in-place 20261009 resume script and outdated duplicate installation steps; retained guarded retirement for the recognized never-booted failure.
 
-See [installation and recovery](site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) and [release notes](site-docs/docs/RELEASE-2026-10-20.md).
+See [Install on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).
 
 ## Build 2026-10-18
 
@@ -85,7 +89,7 @@ Source: [`6eb3713`](https://github.com/DonnC/baobab/commit/6eb3713a77af40ede89ff
 
 - Fresh source and compiled installations start with no custom apps. Task must be explicitly installed.
 - App builds use a temporary Maven reactor; the framework build no longer depends on Task.
-- Local installed-app state is no longer version-controlled. Existing source users must preserve their registry before updating; see [app management](site-docs/docs/CUSTOM-APP-MANAGEMENT.md).
+- Local installed-app state is no longer version-controlled. Existing source users must preserve their registry before updating; see [Manage apps](docs/operate/apps.mdx).
 
 ### Fixed
 
@@ -95,7 +99,7 @@ Source: [`6eb3713`](https://github.com/DonnC/baobab/commit/6eb3713a77af40ede89ff
 
 ### Verification and upgrade limits
 
-The [verification record](site-docs/docs/FRAMEWORK-ONLY-VERIFICATION-2026-10-18.md) records 15 lifecycle checks each on isolated H2 and PostgreSQL, CLI regression tests and WSL installer checks. No new capacity benchmark was performed for this build.
+Verification covered 15 lifecycle checks each on isolated H2 and PostgreSQL, CLI regression tests and WSL installer checks. No new capacity benchmark was performed for this build.
 
 This is a fresh-install package, not an overwrite upgrade. PostgreSQL updates require the documented artifact-bound backup and rehearsal procedure. Existing-version H2 replacement and destructive or data-transforming upgrades remain blocked. Follow [updates and recovery](docs/operate/updates.mdx).
 

@@ -20,6 +20,56 @@ The canonical root is `/api/document`. `/api/resource` is a compatibility alias.
 
 The record key in these routes is the document's `name`; do not assume every name is its UUID database ID. Whitelisted methods use `@BaobabMethod`, not unrestricted reflection over every Java method.
 
+## Call the API
+
+These examples use a [machine client](/build/security#machine-clients) against a local clone with Task installed. A fresh clone's example user has the client id `developer-client` and secret `developer-secret`; use your own credentials anywhere else.
+
+```bash
+BASE=http://127.0.0.1:8080
+AUTH="-u developer-client:developer-secret -H X-Baobab-Tenant:default"
+
+# Create: the lifecycle assigns the name (TSK-2026-00001)
+curl $AUTH -H "Content-Type: application/json" \
+  -d '{"subject": "Prepare onboarding pack", "status": "Open", "priority": "Medium"}' \
+  $BASE/api/document/Task
+
+# List, read, update, delete
+curl $AUTH "$BASE/api/document/Task?limit=20&offset=0&status=Open"
+curl $AUTH $BASE/api/document/Task/TSK-2026-00001
+curl $AUTH -X PUT -H "Content-Type: application/json" \
+  -d '{"subject": "Prepare onboarding pack", "status": "Closed", "priority": "High"}' \
+  $BASE/api/document/Task/TSK-2026-00001
+curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
+```
+
+Attach a file to a record with a multipart upload. Files are private unless `isPrivate=false`:
+
+```bash
+curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>" \
+  $BASE/api/core/files/upload
+```
+
+`GET /api/core/files/{fileId}` returns its metadata, and `/content` or `/download` returns the bytes.
+
+## Document methods
+
+For a named business action on one record, annotate a method in the document's service with `@BaobabMethod`. It receives the loaded document and the request body:
+
+```java
+@BaobabMethod
+public Map<String, Object> activateFromDesk(Project project, Map<String, Object> args) {
+    // Check the current state, apply the transition, save through the lifecycle.
+    return Map.of("name", project.getName(), "status", project.getStatus());
+}
+```
+
+```http
+POST /api/document/Project/Office%20refit/method/activateFromDesk
+{"comment": "Approved in weekly review"}
+```
+
+The caller needs WRITE permission on the document. Only annotated methods are callable; this is not general reflection.
+
 ## Request execution
 
 ```mermaid

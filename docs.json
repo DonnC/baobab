@@ -23,6 +23,7 @@
       {"title": "Build with Baobab", "href": "/build"},
       {"title": "Create an app", "href": "/build/documents"},
       {"title": "Creation and migration", "href": "/build/generation"},
+      {"title": "Relations", "href": "/build/relations"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
@@ -31,7 +32,8 @@
       {"title": "Web Pages", "href": "/build/web-pages"},
       {"title": "Custom portals and forms", "href": "/build/portals"},
       {"title": "Authentication and access", "href": "/build/security"},
-      {"title": "APIs and integrations", "href": "/build/integrations"}
+      {"title": "APIs and integrations", "href": "/build/integrations"},
+      {"title": "External systems and data", "href": "/build/external-data"}
     ]},
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
@@ -45,6 +47,7 @@
       {"title": "Reference and source", "href": "/reference"},
       {"title": "CLI command guide", "href": "/reference/cli"},
       {"title": "Capabilities and limitations", "href": "/reference/status"},
+      {"title": "Upgrade policy and contracts", "href": "/reference/upgrade-policy"},
       {"title": "Contributing to the docs", "href": "/reference/documentation"}
     ]}
   ],

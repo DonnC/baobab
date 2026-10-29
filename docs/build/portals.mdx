@@ -14,6 +14,41 @@ baobab portal dev task customer --port 4300 --backend http://127.0.0.1:8080
 
 Use a new portal ID and mount. Scaffolding uses Angular, Tailwind and a linked dependency on `@baobab/portal-sdk`. The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
 
+`portal dev` serves the portal at `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to the backend you name, which must already be running (`baobab up`). Ctrl+C stops it.
+
+Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui` or `v3`.
+
+### Use an existing frontend
+
+Register an Angular project that already lives inside the owning app:
+
+```bash
+baobab portal register task customer /customer baobab-apps/baobab-task/portals/customer
+```
+
+For React, Vue or another SPA, build it with `<base href="/customer/">` and a matching router basename, then stage the browser output:
+
+```bash
+baobab portal stage task customer path/to/browser-build
+```
+
+`portal dev` and `portal build` are Angular-specific; `stage` works with any static build. Only browser output is served; there is no server-side rendering.
+
+### The portal manifest
+
+Each app lists its portals in `src/main/resources/baobab/portals.json`:
+
+```json
+{
+  "version": 1,
+  "portals": [
+    {"id": "customer", "prefix": "/customer", "source": "portals/customer", "metadata": {}}
+  ]
+}
+```
+
+`source` is used by the CLI; the server only reads the staged files. `metadata` is yours to define and is visible to browsers, so keep credentials out of it.
+
 ## Shared API integration
 
 For an existing Project named `Office refit`, sign in, fetch it and update its status:
@@ -74,4 +109,4 @@ Registry changes take effect on restart. The current resource handlers use reval
 
 Implementation: [portal hosting](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/portal/PortalWebConfiguration.java). For a lighter stored page, see [Web Pages](/build/web-pages); for Desk-only form customization, see [client scripts](/build/scripts).
 
-See the [portal runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/PORTALS.md) for registration, staging, mount restrictions and packaging.
+Staging a new build replaces the previous one, so a release always contains exactly one build per portal.

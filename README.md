@@ -4,7 +4,7 @@ A document-driven framework for internal business applications, built with Sprin
 
 Define documents, add business rules and choose your interface. Baobab provides schema generation, REST APIs, lifecycle hooks, permissions and Desk, its Angular workspace. Apps can also ship custom Angular portals on the same server.
 
-![A Project document in Baobab Desk](screenshots/document-view.png)
+![A Project document in Baobab Desk](docs/assets/document-view.png)
 
 ## Get started
 

@@ -27,6 +27,43 @@ Client scripts are stored as `ClientScript` documents, with enabled state, versi
 
 Desk provides a script bridge with document/list operations, runtime metadata, messages, routing and date helpers. The Vant form runtime supports event handlers and field adjustments such as values, visibility, required state and read-only presentation. Use the renderer and bridge contracts for supported methods.
 
+## Write a client script
+
+Open a document in Desk and choose **Client Script**. Scripts register handlers with `frm.on`: `refresh` runs when the form loads, and a field name runs when that field changes.
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const canWrite = frm.metadata?.permissions?.documents?.Project?.write ?? false;
+  if (!canWrite) frm.set_readonly(true);
+});
+
+frm.on('status', (value, frm) => {
+  frm.set_df_property('project_name', 'read_only', value === 'Done' ? 1 : 0);
+});
+```
+
+| Call | Effect |
+| --- | --- |
+| `frm.set_value(field, value)` | Set a field value. |
+| `frm.set_df_property(field, property, value)` | Change a field's `hidden`, `read_only` or `reqd`. |
+| `frm.set_readonly(true)` | Make the whole form read-only. |
+| `frm.set_intro(text, color)` | Show a banner above the form. |
+| `frm.msgprint(text)` | Show a message. |
+| `frm.set_filter(linkField, filters)` then `frm.refresh_link(linkField)` | Narrow the records a link field offers. |
+| `frm.is_new()` | Whether the record has not been saved yet. |
+
+`frm.metadata` describes who is using the form, so scripts never hardcode it:
+
+| Key | Contents |
+| --- | --- |
+| `currentUser` | `email`, `display_name`, `roles`, `primary_role` |
+| `tenant.id` | Current tenant |
+| `module`, `document_type`, `document_name`, `document_id` | What is open |
+| `permissions.modules`, `permissions.documents` | Effective permissions, such as `documents.Project.write` |
+| `lifecycle.is_new`, `lifecycle.readonly` | Form state |
+
+The script editor in Desk lists these calls with ready-to-use snippets.
+
 ## Production changes
 
 Database-stored scripts can support controlled post-deployment UI changes where permissions and runtime mode allow the chosen editing path. This is not a complete script promotion system: review approvals, versions, rollback and cache propagation need an explicit operating policy.

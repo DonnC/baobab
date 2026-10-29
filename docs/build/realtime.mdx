@@ -5,6 +5,25 @@ description: Trace realtime service dispatch through Spring events and the STOMP
 
 Realtime is a separate publication mechanism. A document being saved does not automatically mean every client has received a notification; a hook or business service must deliberately publish the relevant event.
 
+## Publish and listen
+
+Publish from a hook or service with `RealtimeService`. Passing the document targets its tenant and adds its identity to the payload; `userId` targets one user instead:
+
+```java
+realtimeService.publish(RealtimeDispatchRequest.builder()
+        .document(project)
+        .category("project.saved")
+        .title("Project updated")
+        .message("Project " + project.getProjectName() + " was saved.")
+        .actionUrl("/desk/project/" + project.getName())
+        .payload(Map.of("status", project.getStatus()))
+        .build());
+```
+
+Another app can react to published messages without a save-hook dependency. Implement `BaobabRealtimeListener` (`supports` filters events, `onPublished` handles them), or observe `BaobabRealtimePublishedEvent` with Spring's `@EventListener`.
+
+Realtime messages are not stored. For mentions or alerts that must persist, save the business record first (a `Comment`, for example), then publish a notification that prompts clients to refetch it.
+
 ## Dispatch path
 
 `RealtimeService.publish` accepts `RealtimeDispatchRequest`. A user-targeted request goes to a user destination. A document/tenant-targeted request resolves the tenant, selects a destination and merges relevant document identity into the payload. A request without a usable audience is rejected.

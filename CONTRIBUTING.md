@@ -43,6 +43,6 @@ Explain the problem, what changed, how you tested it and any compatibility impli
 
 ## Documentation and releases
 
-`docs/` is the reader-facing docs.page site. Keep setup instructions there rather than adding another guide. `site-docs/` holds detailed engineering runbooks and dated verification records; use the public guides as the starting point.
+`docs/` is the only documentation tree: the docs.page site. Add or update the page that matches your change rather than adding a separate guide, and record user-visible changes in `CHANGELOG.md`.
 
 Maintainers record user-visible changes in the root changelog and keep dated test evidence separate. A release must identify an exact source commit, package checksums, installation instructions, compatibility limits and verification results. Framework, CLI and app versions are independent: do not infer one from another. Mark evaluation builds as prereleases. Never overwrite published assets or promise arbitrary-version database rollback.
