@@ -11,6 +11,7 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.metrics.InMemoryBaobabMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.module.InMemoryBaobabAppRegistry;
 import com.baobab.core.naming.InMemorySequenceValueStore;
@@ -94,8 +95,8 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public HookManager hookManager(ObjectProvider<AsyncHookDispatcher> asyncHookDispatcher) {
-        return new HookManager(asyncHookDispatcher.getIfAvailable(), baobabMetrics());
+    public HookManager hookManager(ObjectProvider<AsyncHookDispatcher> asyncHookDispatcher, BaobabMetrics baobabMetrics) {
+        return new HookManager(asyncHookDispatcher.getIfAvailable(), baobabMetrics);
     }
 
     @Bean
@@ -104,8 +105,9 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabMetrics baobabMetrics() {
-        return new InMemoryBaobabMetrics();
+    public BaobabMetrics baobabMetrics(ObjectProvider<MeterRegistry> meterRegistry) {
+        MeterRegistry registry = meterRegistry.getIfAvailable();
+        return registry == null ? new InMemoryBaobabMetrics() : new MicrometerBaobabMetrics(registry);
     }
 
     @Bean

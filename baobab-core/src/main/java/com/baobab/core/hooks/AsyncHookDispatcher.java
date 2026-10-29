@@ -3,10 +3,12 @@ package com.baobab.core.hooks;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -20,15 +22,25 @@ public class AsyncHookDispatcher {
 
     private final Executor executor;
     private final BaobabMetrics metrics;
+    // Looked up lazily: the logger's own document service depends on the hook machinery.
+    private final ObjectProvider<BaobabExceptionLogger> exceptionLogger;
 
     public AsyncHookDispatcher(@Qualifier("baobabTaskExecutor") Executor executor) {
-        this(executor, null);
+        this(executor, null, null);
+    }
+
+    public AsyncHookDispatcher(@Qualifier("baobabTaskExecutor") Executor executor, BaobabMetrics metrics) {
+        this(executor, metrics, null);
     }
 
     @Autowired
-    public AsyncHookDispatcher(@Qualifier("baobabTaskExecutor") Executor executor, BaobabMetrics metrics) {
+    public AsyncHookDispatcher(
+            @Qualifier("baobabTaskExecutor") Executor executor,
+            BaobabMetrics metrics,
+            ObjectProvider<BaobabExceptionLogger> exceptionLogger) {
         this.executor = executor;
         this.metrics = metrics;
+        this.exceptionLogger = exceptionLogger;
     }
 
     public void dispatch(List<HookRegistration> registrations, BaobabDocument document, HookContext context) {
@@ -69,6 +81,7 @@ public class AsyncHookDispatcher {
                     registration.event(),
                     exception.getMessage(),
                     exception);
+            recordFailure(registration, document, exception);
         } finally {
             if (metrics != null) {
                 metrics.recordTimer(
@@ -84,6 +97,24 @@ public class AsyncHookDispatcher {
             } else {
                 TenantContext.setCurrent(previous);
             }
+        }
+    }
+
+    // Nothing else reports an async failure; a failing hook on ExceptionLog itself is not logged again.
+    private void recordFailure(HookRegistration registration, BaobabDocument document, Exception exception) {
+        BaobabExceptionLogger logger = exceptionLogger == null ? null : exceptionLogger.getIfAvailable();
+        if (logger == null || BaobabConstants.Resources.EXCEPTION_LOG.equals(registration.resource())) {
+            return;
+        }
+        try {
+            logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Async hook failed: " + registration.description())
+                    .source("hook")
+                    .referenceDoctype(registration.resource())
+                    .referenceId(document == null ? null : document.getId())
+                    .throwable(exception)
+                    .build());
+        } catch (Exception loggingFailure) {
+            log.warn("Failed to queue ExceptionLog entry for async hook: {}", loggingFailure.getMessage());
         }
     }
 }

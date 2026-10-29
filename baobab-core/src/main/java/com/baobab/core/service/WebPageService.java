@@ -14,6 +14,8 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 
+import static com.baobab.core.utils.BaobabTextUtils.requireText;
+
 @Service
 public class WebPageService extends DocumentService<WebPage> {
 
@@ -39,13 +41,6 @@ public class WebPageService extends DocumentService<WebPage> {
         if (collisions.stream().anyMatch(existing -> doc.getId() == null || !java.util.Objects.equals(existing.getId(), doc.getId()))) {
             throw new BaobabValidationException("Route Path is already used by another Web Page.");
         }
-    }
-
-    private String requireText(String value, String label) {
-        if (value == null || value.isBlank()) {
-            throw new BaobabValidationException(label + " is required.");
-        }
-        return value.trim();
     }
 
     private String normalizeRoutePath(String routePath) {

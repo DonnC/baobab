@@ -7,12 +7,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+
+import static com.baobab.core.utils.BaobabTextUtils.hasText;
+import static com.baobab.core.utils.BaobabTextUtils.normalizedKey;
 
 @Component
 public class BaobabAuthoringContractFactory {
@@ -319,7 +321,7 @@ public class BaobabAuthoringContractFactory {
         if (field.has("virtual")) {
             return field.path("virtual").asBoolean(false);
         }
-        String normalizedFieldType = normalized(rawText(field, "fieldtype", ""));
+        String normalizedFieldType = normalizedKey(rawText(field, "fieldtype", ""));
         return VIRTUAL_BY_DEFAULT.contains(normalizedFieldType);
     }
 
@@ -339,10 +341,6 @@ public class BaobabAuthoringContractFactory {
         return "Table".equals(fieldtype) ? "JSONTable" : fieldtype;
     }
 
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
     private String humanize(String fieldname) {
         if (!hasText(fieldname)) {
             return "";
@@ -360,9 +358,5 @@ public class BaobabAuthoringContractFactory {
                     .append(part.substring(1));
         }
         return builder.toString();
-    }
-
-    private String normalized(String value) {
-        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 }

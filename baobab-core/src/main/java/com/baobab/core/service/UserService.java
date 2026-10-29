@@ -17,6 +17,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.baobab.core.utils.BaobabTextUtils.trimToNull;
+
 @Service
 @Slf4j
 public class UserService extends DocumentService<User> {
@@ -154,12 +156,12 @@ public class UserService extends DocumentService<User> {
     }
 
     private void applyMachineClientCredentials(User doc) {
-        doc.setClientId(normalizeOptional(doc.getClientId()));
-        doc.setClientLabel(normalizeOptional(doc.getClientLabel()));
+        doc.setClientId(trimToNull(doc.getClientId()));
+        doc.setClientLabel(trimToNull(doc.getClientLabel()));
 
         boolean machineClientEnabled = Boolean.TRUE.equals(doc.getClientAuthEnabled());
-        String rawSecret = normalizeOptional(doc.getClientSecret());
-        String secretHash = normalizeOptional(doc.getClientSecretHash());
+        String rawSecret = trimToNull(doc.getClientSecret());
+        String secretHash = trimToNull(doc.getClientSecretHash());
 
         if (!machineClientEnabled) {
             doc.setClientId(null);
@@ -181,13 +183,5 @@ public class UserService extends DocumentService<User> {
         }
 
         doc.setClientSecret(null);
-    }
-
-    private String normalizeOptional(String value) {
-        if (value == null) {
-            return null;
-        }
-        String normalized = value.trim();
-        return normalized.isBlank() ? null : normalized;
     }
 }

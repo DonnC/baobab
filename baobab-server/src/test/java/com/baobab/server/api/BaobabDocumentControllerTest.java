@@ -86,6 +86,73 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.sub_task_items", hasSize(2)));
     }
 
+    private String createListedTask(String subject, String childItems) throws Exception {
+        String created = mockMvc.perform(post("/api/document/Task")
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("""
+                    {"subject":"%s","status":"Open","priority":"High","sub_task_items":[%s]}
+                    """.formatted(subject, childItems)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(created, "$.name");
+    }
+
+    @Test
+    void shouldRefuseAnUpdateBasedOnAStaleVersion() throws Exception {
+        String name = createListedTask("Versioned task", "");
+        String first = mockMvc.perform(put("/api/document/Task/{name}", name)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("{\"status\":\"Working\",\"version\":0}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        Number version = com.jayway.jsonpath.JsonPath.read(first, "$.version");
+        org.assertj.core.api.Assertions.assertThat(version.longValue()).isEqualTo(1L);
+
+        mockMvc.perform(put("/api/document/Task/{name}", name)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("{\"status\":\"Done\",\"version\":0}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put("/api/document/Task/{name}", name)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("{\"status\":\"Done\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+    }
+
+    @Test
+    void shouldNotLetAnUpdatePayloadRetargetAnotherDocument() throws Exception {
+        String target = createListedTask("Edited task", "");
+        String other = createListedTask("Untouched task", "");
+        String otherId = jdbcTemplate.queryForObject("SELECT id FROM tabTask WHERE name = ?", String.class, other);
+
+        mockMvc.perform(put("/api/document/Task/{name}", target)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType("application/json").content("""
+                    {"subject":"Changed","id":"%s","name":"renamed","created_by":"someone@else"}
+                    """.formatted(otherId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(target))
+                .andExpect(jsonPath("$.created_by").value(ACTOR));
+
+        mockMvc.perform(get("/api/document/Task/{name}", other)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value("Untouched task"));
+        mockMvc.perform(get("/api/document/Task/renamed")
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldDeleteChildRowsWithTheirParent() throws Exception {
+        String name = createListedTask("Task with checklist", """
+                {"title":"One","status":"Todo"},{"title":"Two","status":"Todo"}""");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/document/Task/{name}", name)
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(
+                jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabSubTaskItem", Long.class)).isZero();
+    }
+
     @Test
     void shouldCreateAndRetrieveTaskThroughGenericDocumentApi() throws Exception {
         String userResponse = mockMvc.perform(post("/api/document/User")

@@ -12,11 +12,24 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - PostgreSQL `app install` no longer needs a hand-made rehearsal database. When the runtime's database role may create databases, the CLI creates `baobab_rehearsal_<app>_<id>`, rehearses there and drops it after success (keeping it after a failure). `--rehearsal-db-url` and `--rehearsal-db-user` remain for roles without `CREATEDB`.
 - `baobab app install <git-url> [--branch <name>]` clones an app repository into `baobab-apps/`, registers it and builds it.
 - `app create` initializes the new app as its own git repository with a `.gitignore`.
+- Edit conflicts are detectable. Every update increments a document's `version`; a `PUT` that sends the `version` it loaded receives `409 Conflict` (`ERR-RES-007`) instead of overwriting a newer save. Requests without `version` behave as before.
+- Framework metrics (document, database, hook and audit timings, hook failures) are published to Spring Boot Actuator and any Micrometer registry, such as Prometheus. Previously they were collected but never exposed.
+- Asynchronous hook and background job failures are recorded in `ExceptionLog` (sources `hook` and `job`), as are framework errors that return a 5xx status.
+- Async executor sizes are configurable with `baobab.async.core-pool-size`, `max-pool-size` and `queue-capacity`.
+- A Background work page covers asynchronous hooks and background jobs, with configuration and limits.
 
 ### Fixed
 
 - A document authored in Desk can be used immediately: saving it grants the Developer role the same document permissions it receives at startup, without overriding administrator edits. Previously, creating its first record failed with 403 until the server restarted.
 - `baobab setup` passes on a fresh clone. The server no longer fails to start when `.baobab/installed-apps.json` does not exist yet (no apps are installed). Server tests use their own fixture workspace with the Task example installed, instead of the developer's app state, and the build compiles the Task example before them. `app delete` refuses the Task example because the server tests need it; uninstall it instead.
+- Deleting a document also deletes its child-table rows. They were previously left behind.
+- `Baobab.sql(...)` works; it always failed with a NullPointerException.
+- Naming series place the sequence where the pattern puts it: `INV-{####}-{YYYY}` gives `INV-0001-2026`, not `INV--20260001`. A blank field used in a name is reported as a validation error, not a server error.
+- On PostgreSQL, two saves that start a new naming prefix at the same moment no longer fail one of them.
+- A failed background job records the job's own exception. Previously it recorded only the reflection wrapper without its cause.
+- `ExceptionLog` retention works. It could not filter on `created_at`, so every run failed quietly and nothing was purged; it also covered only the default tenant and at most 500 entries. It now purges expired entries of every tenant in batches until none remain.
+- List filters accept the standard columns `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`, in the API and in `BaobabDB`.
+- A burst of asynchronous work no longer fails a request whose save already committed; the work runs on the calling thread when the pool is full.
 
 ### Changed
 
@@ -36,6 +49,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Added issue and pull-request templates, community conduct guidance and this changelog.
 - Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
 - Reorganized documentation around quickstart, app development and operations; removed deployment incident walkthroughs and duplicate local-startup guides.
+- The H2 console is off unless the `local` profile is active. The packaged runtime and installer already disabled it; a server JAR started any other way had it enabled.
+- Background jobs run only methods marked `@BaobabJob`. A queued job names its bean and method as data and runs as the system, so any other method is refused.
+- The document API ignores server-owned fields in request bodies: `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at` and `version`, plus `id` and `name` on `PUT`. A `PUT` could previously redirect the update to another record by sending its `id`.
+- List requests return at most 1000 rows; larger `limit` values are capped.
+- Shared text helpers (`BaobabTextUtils`) replace copies of the same checks in core services.
 
 ### Removed
 

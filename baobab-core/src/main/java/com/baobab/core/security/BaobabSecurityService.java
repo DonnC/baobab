@@ -1,6 +1,5 @@
 package com.baobab.core.security;
 
-import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -25,6 +24,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+
+import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 
 @Service
 public class BaobabSecurityService {
@@ -516,28 +517,6 @@ public class BaobabSecurityService {
         return normalized;
     }
 
-    private String toCamelCase(String value) {
-        StringBuilder builder = new StringBuilder();
-        boolean capitalizeNext = false;
-        for (int index = 0; index < value.length(); index++) {
-            char current = value.charAt(index);
-            if (current == '_') {
-                capitalizeNext = true;
-                continue;
-            }
-            if (builder.isEmpty()) {
-                builder.append(Character.toLowerCase(current));
-            } else if (capitalizeNext) {
-                builder.append(Character.toUpperCase(current));
-                capitalizeNext = false;
-            } else {
-                builder.append(current);
-            }
-        }
-        return builder.toString();
-    }
-
     private record ResolvedRole(UUID id, String name) {
     }
-
 }

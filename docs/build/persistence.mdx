@@ -32,6 +32,21 @@ For a validation or lookup that needs one field, read only that field:
 String status = baobabDB.getValue(definition, "Office refit", "status", String.class);
 ```
 
+For a read that metadata cannot express, use bound raw SQL. `TENANT_SCOPED` wraps your query and keeps only the active tenant's rows, so it must select `tenant_id`; `PRIVILEGED` reads across tenants:
+
+```java
+List<Map<String, Object>> rows = baobabDB.sql(
+        definition,
+        "SELECT name, tenant_id, status FROM tabProject WHERE status = ?",
+        List.of("Planning"),
+        RawSqlMode.TENANT_SCOPED);
+
+List<Map<String, Object>> totals = Baobab.sql(
+        "SELECT tenant_id, COUNT(*) AS projects FROM tabProject GROUP BY tenant_id", List.of());
+```
+
+Raw SQL accepts only statements that start with `SELECT` or `WITH`. That guards against mistakes, not hostile input: it is not a sandbox. Always bind values as parameters and never build SQL from request text.
+
 Lazy or explicitly fetched relations can produce additional queries. Avoid traversing an entire related graph per list row; test actual query counts and latency with realistic data.
 
 ## Tenant and cache boundaries

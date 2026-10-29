@@ -2,7 +2,9 @@ package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.utils.BaobabConstants;
@@ -21,6 +23,18 @@ import java.util.function.Supplier;
 @RestController
 @RequestMapping({ "/api/document", "/api/resource" })
 public class BaobabDocumentController {
+
+    static final int MAX_LIST_LIMIT = 1000;
+    private static final Set<String> CREATE_SERVER_OWNED = Set.of(
+            BaobabConstants.FIELD_TENANT_ID,
+            BaobabConstants.FIELD_OWNER,
+            BaobabConstants.FIELD_CREATED_BY,
+            BaobabConstants.FIELD_CREATED_AT,
+            BaobabConstants.FIELD_MODIFIED_BY,
+            BaobabConstants.FIELD_MODIFIED_AT,
+            BaobabConstants.FIELD_VERSION);
+    private static final Set<String> UPDATE_SERVER_OWNED = union(CREATE_SERVER_OWNED,
+            Set.of(BaobabConstants.FIELD_ID, BaobabConstants.FIELD_NAME));
 
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
@@ -56,7 +70,8 @@ public class BaobabDocumentController {
                 }
                 filterCriteria.add(new FilterCriterion(key, com.baobab.core.persistence.SqlFilterOperator.EQ, value));
             });
-            List<?> documents = documentService.getList(documentType, filterCriteria, limit, offset);
+            List<?> documents = documentService.getList(
+                    documentType, filterCriteria, Math.min(limit, MAX_LIST_LIMIT), offset);
             return ResponseEntity.ok(documents.stream()
                     .map(document -> toResponsePayload(documentType, (BaobabDocument) document))
                     .toList());
@@ -78,7 +93,8 @@ public class BaobabDocumentController {
     public ResponseEntity<?> insert(@PathVariable String documentType, @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "create", () -> {
             String attachmentDraftId = readAttachmentDraftId(data);
-            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(documentType, data, null, attachmentDraftId);
+            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
+                    documentType, withoutServerOwnedFields(data, CREATE_SERVER_OWNED), null, attachmentDraftId);
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
@@ -96,7 +112,9 @@ public class BaobabDocumentController {
             String attachmentDraftId = readAttachmentDraftId(data);
             BaobabDocument doc = documentService.getDocument(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
-            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(documentType, data, doc.getId(), attachmentDraftId);
+            requireCurrentVersion(documentType, doc, data);
+            Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
+                    documentType, withoutServerOwnedFields(data, UPDATE_SERVER_OWNED), doc.getId(), attachmentDraftId);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
             BaobabDocument saved = documentService.save(doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
@@ -127,6 +145,41 @@ public class BaobabDocumentController {
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });
+    }
+
+    /** A client that sends the version it loaded is refused when someone saved the document since. */
+    private void requireCurrentVersion(String documentType, BaobabDocument stored, Map<String, Object> data) {
+        Object expected = data == null ? null : data.get(BaobabConstants.FIELD_VERSION);
+        if (expected == null || expected.toString().isBlank()) {
+            return;
+        }
+        long current = stored.getVersion() == null ? 0 : stored.getVersion();
+        long sent;
+        try {
+            sent = Long.parseLong(expected.toString().trim());
+        } catch (NumberFormatException exception) {
+            throw new BaobabValidationException("version must be a whole number");
+        }
+        if (sent != current) {
+            throw new BaobabConflictException(documentType + " " + stored.getName()
+                    + " was changed by someone else since you loaded it. Reload it and apply your changes again.");
+        }
+    }
+
+    // The server records identity, tenant, audit fields and version; a payload cannot set them.
+    private static Set<String> union(Set<String> first, Set<String> second) {
+        Set<String> combined = new HashSet<>(first);
+        combined.addAll(second);
+        return Set.copyOf(combined);
+    }
+
+    private static Map<String, Object> withoutServerOwnedFields(Map<String, Object> data, Set<String> serverOwned) {
+        if (data == null) {
+            return null;
+        }
+        Map<String, Object> accepted = new LinkedHashMap<>(data);
+        accepted.keySet().removeAll(serverOwned);
+        return accepted;
     }
 
     private <T> T withTenant(String documentType, String action, Supplier<T> operation) {

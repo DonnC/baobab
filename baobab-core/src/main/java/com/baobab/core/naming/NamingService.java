@@ -1,6 +1,7 @@
 package com.baobab.core.naming;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceDefinition;
 import lombok.RequiredArgsConstructor;
 
@@ -31,14 +32,16 @@ public class NamingService {
             Function<String, Object> fieldValueResolver) {
         NamingPattern pattern = NamingPattern.parse(definition.autoname());
         LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-        String literalPrefix = pattern.resolveLiteral(today, fieldValueResolver);
+        String prefix = pattern.resolveLiteral(today, fieldValueResolver, true);
+        String suffix = pattern.resolveLiteral(today, fieldValueResolver, false);
+        // Patterns ending in the sequence keep their original counter key.
         long nextValue = sequenceValueStore.nextValue(SequenceScope.builder()
                 .tenantId(tenantId)
                 .resourceName(definition.resourceName())
-                .resolvedPrefix(literalPrefix)
+                .resolvedPrefix(suffix.isEmpty() ? prefix : prefix + "{#}" + suffix)
                 .digits(pattern.sequenceDigits())
                 .build());
-        return literalPrefix + formatSequence(nextValue, pattern.sequenceDigits());
+        return prefix + formatSequence(nextValue, pattern.sequenceDigits()) + suffix;
     }
 
     public boolean hasPattern(BResourceDefinition definition) {
@@ -100,10 +103,18 @@ public class NamingService {
             };
         }
 
-        private String resolveLiteral(LocalDate date, Function<String, Object> fieldValueResolver) {
+        /** Renders the segments before the first sequence token, or those after it. */
+        private String resolveLiteral(LocalDate date, Function<String, Object> fieldValueResolver, boolean beforeSequence) {
             StringBuilder builder = new StringBuilder();
+            boolean passedSequence = false;
             for (Segment segment : segments) {
-                builder.append(segment.render(date, fieldValueResolver));
+                if (segment instanceof SequenceSegment) {
+                    passedSequence = true;
+                    continue;
+                }
+                if (passedSequence != beforeSequence) {
+                    builder.append(segment.render(date, fieldValueResolver));
+                }
             }
             return builder.toString();
         }
@@ -139,7 +150,7 @@ public class NamingService {
         public String render(LocalDate date, Function<String, Object> fieldValueResolver) {
             Object value = fieldValueResolver.apply(fieldname);
             if (value == null || value.toString().isBlank()) {
-                throw new BaobabConfigurationException("Naming series field {" + fieldname + "} is blank");
+                throw new BaobabValidationException("Fill in " + fieldname + " first; the document name is built from it.");
             }
             return value.toString();
         }

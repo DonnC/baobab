@@ -5,9 +5,10 @@ spring:
     banner-mode: "off"
   liquibase:
     enabled: false
+  # The console runs arbitrary SQL. Only the local development profile turns it on.
   h2:
     console:
-      enabled: true
+      enabled: false
       path: /h2-console
   jackson:
     default-property-inclusion: non_null

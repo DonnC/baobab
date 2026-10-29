@@ -8,6 +8,8 @@ import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import static com.baobab.core.utils.BaobabTextUtils.requireText;
+
 @Service
 @Slf4j
 public class FileService extends DocumentService<File> {
@@ -18,10 +20,10 @@ public class FileService extends DocumentService<File> {
 
     @Override
     protected void beforeValidate(File doc) {
-        doc.setFileName(requireTrimmed(doc.getFileName(), "File name"));
-        doc.setFileUrl(requireTrimmed(doc.getFileUrl(), "File url"));
-        doc.setAttachedToDoctype(requireTrimmed(doc.getAttachedToDoctype(), "Attached document type"));
-        doc.setAttachedToId(requireTrimmed(doc.getAttachedToId(), "Attached document id"));
+        doc.setFileName(requireText(doc.getFileName(), "File name"));
+        doc.setFileUrl(requireText(doc.getFileUrl(), "File url"));
+        doc.setAttachedToDoctype(requireText(doc.getAttachedToDoctype(), "Attached document type"));
+        doc.setAttachedToId(requireText(doc.getAttachedToId(), "Attached document id"));
         if (doc.getIsPrivate() == null) {
             doc.setIsPrivate(Boolean.TRUE);
         }
@@ -42,12 +44,5 @@ public class FileService extends DocumentService<File> {
         if (doc.getFileSize() != null && doc.getFileSize() < 0) {
             throw new BaobabValidationException("File size cannot be negative.");
         }
-    }
-
-    private String requireTrimmed(String value, String label) {
-        if (value == null || value.isBlank()) {
-            throw new BaobabValidationException(label + " is required.");
-        }
-        return value.trim();
     }
 }

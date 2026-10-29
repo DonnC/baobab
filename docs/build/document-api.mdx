@@ -51,6 +51,22 @@ curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>
 
 `GET /api/core/files/{fileId}` returns its metadata, and `/content` or `/download` returns the bytes.
 
+## Server-owned fields and concurrent edits
+
+The server sets `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at` and `version`; a request body cannot change them. On `PUT`, the record is the one named in the URL, so `id` and `name` in the body are ignored too.
+
+`version` starts at null and increases on every update. To stop one client silently overwriting another's change, send back the `version` you loaded:
+
+```bash
+curl $AUTH -X PUT -H "Content-Type: application/json" \
+  -d '{"status": "Closed", "version": 3}' \
+  $BASE/api/document/Task/TSK-2026-00001
+```
+
+If someone saved the record since, the response is `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and apply the edit again. A body without `version` saves as before.
+
+Deleting a record also deletes its child-table rows.
+
 ## Document methods
 
 For a named business action on one record, annotate a method in the document's service with `@BaobabMethod`. It receives the loaded document and the request body:
@@ -97,7 +113,7 @@ The service save has a Spring transaction boundary. Attachment rebinding and res
 
 ## List filtering
 
-Use bounded `limit`/`offset` and supported field query parameters. Non-reserved query parameters currently become equality filters. For example:
+Use bounded `limit`/`offset` and supported field query parameters. `limit` is capped at 1000 rows per request; page with `offset` beyond that. Non-reserved query parameters currently become equality filters. For example:
 
 ```text
 GET /api/document/Project?limit=20&offset=0&status=Planning

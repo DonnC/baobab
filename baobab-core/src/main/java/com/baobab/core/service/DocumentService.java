@@ -50,6 +50,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
+
 /**
  * Abstract base service for all Baobab documents.
  */
@@ -972,27 +974,6 @@ public abstract class DocumentService<T extends BaobabDocument> {
         generic.setResourceType(documentType);
         applyIncomingValues(resourceRegistry.getRequired(documentType), generic, toDocumentMap(documentType, (T) source));
         return generic;
-    }
-
-    private String toCamelCase(String value) {
-        StringBuilder builder = new StringBuilder();
-        boolean capitalizeNext = false;
-        for (int index = 0; index < value.length(); index++) {
-            char current = value.charAt(index);
-            if (current == '_') {
-                capitalizeNext = true;
-                continue;
-            }
-            if (builder.isEmpty()) {
-                builder.append(Character.toLowerCase(current));
-            } else if (capitalizeNext) {
-                builder.append(Character.toUpperCase(current));
-                capitalizeNext = false;
-            } else {
-                builder.append(current);
-            }
-        }
-        return builder.toString();
     }
 
     @SuppressWarnings("unchecked")

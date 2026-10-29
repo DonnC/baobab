@@ -7,7 +7,9 @@ import com.baobab.core.metadata.FieldStorage;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Locale;
+
+import static com.baobab.core.utils.BaobabTextUtils.hasText;
+import static com.baobab.core.utils.BaobabTextUtils.normalizedKey;
 
 @Component
 public class BaobabExtractedSchemaMapper {
@@ -47,7 +49,7 @@ public class BaobabExtractedSchemaMapper {
     }
 
     private BFieldType mapFieldType(String fieldtype) {
-        return switch (normalized(fieldtype)) {
+        return switch (normalizedKey(fieldtype)) {
             case "data", "password", "attach", "signature", "url" -> BFieldType.DATA;
             case "text", "html", "text editor", "texteditor", "json table", "jsontable" -> BFieldType.TEXT;
             case "select" -> BFieldType.SELECT;
@@ -90,16 +92,8 @@ public class BaobabExtractedSchemaMapper {
         return "tab" + contract.documentType().replaceAll("[^A-Za-z0-9]", "");
     }
 
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private String normalized(String value) {
-        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-    }
-
     private boolean isAlwaysVirtualField(String fieldtype) {
-        String normalized = normalized(fieldtype);
+        String normalized = normalizedKey(fieldtype);
         return "attach".equals(normalized)
                 || "signature".equals(normalized)
                 || "html".equals(normalized);

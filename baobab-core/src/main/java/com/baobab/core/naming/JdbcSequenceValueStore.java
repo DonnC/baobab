@@ -1,7 +1,6 @@
 package com.baobab.core.naming;
 
 import com.baobab.core.exception.BaobabPersistenceException;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -43,19 +42,17 @@ public class JdbcSequenceValueStore implements SequenceValueStore {
                 }
                 return value;
             }
+            // A duplicate-key error would abort a PostgreSQL transaction, so a concurrent first
+            // writer is absorbed by ON CONFLICT and both take the increment path above.
             try {
                 jdbcTemplate.update(
                         "INSERT INTO " + TABLE_NAME
                                 + " (tenant_id, resource_name, resolved_prefix, digits, next_value, modified_at) "
-                                + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                                + "VALUES (?, ?, ?, ?, 0, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING",
                         normalized.tenantId(),
                         normalized.resourceName(),
                         normalized.resolvedPrefix(),
-                        normalized.digits(),
-                        1L);
-                return 1L;
-            } catch (DuplicateKeyException ignored) {
-                // Another writer created the row first; retry the increment path.
+                        normalized.digits());
             } catch (Exception exception) {
                 throw new BaobabPersistenceException("Failed to persist naming sequence", exception);
             }

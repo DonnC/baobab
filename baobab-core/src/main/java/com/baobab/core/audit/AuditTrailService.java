@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
+
 @Component
 @Slf4j
 public class AuditTrailService {
@@ -138,26 +140,5 @@ public class AuditTrailService {
             return wrapper.getPropertyValue(propertyName);
         }
         return document.getData().get(field.fieldname());
-    }
-
-    private String toCamelCase(String value) {
-        StringBuilder builder = new StringBuilder();
-        boolean capitalizeNext = false;
-        for (int index = 0; index < value.length(); index++) {
-            char current = value.charAt(index);
-            if (current == '_') {
-                capitalizeNext = true;
-                continue;
-            }
-            if (builder.isEmpty()) {
-                builder.append(Character.toLowerCase(current));
-            } else if (capitalizeNext) {
-                builder.append(Character.toUpperCase(current));
-                capitalizeNext = false;
-            } else {
-                builder.append(current);
-            }
-        }
-        return builder.toString();
     }
 }
