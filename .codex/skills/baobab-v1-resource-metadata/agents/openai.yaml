@@ -1,5 +1,0 @@
-interface:
-  display_name: "Baobab Metadata"
-  short_description: "Design Baobab modules and BResource metadata the right way"
-  default_prompt: "Use Baobab Resource Metadata when defining app manifests, BResource schemas, field storage rules, and metadata loading behavior for this repository."
-

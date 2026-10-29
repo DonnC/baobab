@@ -1,5 +1,0 @@
-interface:
-  display_name: "Baobab Backend"
-  short_description: "Keep Baobab aligned with its backend-first v1 architecture"
-  default_prompt: "Use Baobab Backend Architecture to keep Spring Boot modules, generic resource behavior, and framework boundaries aligned with the repo architecture docs."
-
