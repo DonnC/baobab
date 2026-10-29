@@ -1,0 +1,86 @@
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from baobab_cli.services import dev_loop
+from baobab_cli.services.installed_apps_state import upsert_installed_app
+from tests.test_app_install import build_workspace, create_app_module
+
+
+def touch(path, text='changed'):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + str(time.monotonic_ns()))
+
+
+class DevLoopTest(unittest.TestCase):
+    def workspace(self, root):
+        workspace = build_workspace(root)
+        module = create_app_module(workspace, 'expenses', 'baobab-expenses')
+        upsert_installed_app(workspace, 'expenses', 'baobab-expenses')
+        touch(workspace.core_dir / 'src/main/java/Core.java')
+        touch(workspace.server_dir / 'src/main/java/Server.java')
+        touch(module / 'src/main/java/Expense.java')
+        return workspace, module
+
+    def run_until(self, workspace, change, cycles=1, fail=False):
+        built, restarted, reports = [], [], []
+
+        def build(_, modules):
+            built.append(list(modules))
+            if fail: raise ValueError('compile error [Expense.java]')
+
+        def report(cycle):
+            reports.append(cycle)
+
+        def edit():
+            time.sleep(0.15)
+            change()
+
+        threading.Thread(target=edit, daemon=True).start()
+        deadline = time.monotonic() + 10
+        dev_loop.run_dev(workspace, build=build, restart=lambda _: restarted.append(True), report=report,
+                         interval=0.05, settle=0.1,
+                         should_stop=lambda: len(reports) >= cycles or time.monotonic() > deadline)
+        return built, restarted, reports
+
+    def test_watches_server_and_installed_apps_but_not_build_output_or_portals(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            modules = dev_loop.watched_modules(workspace)
+            self.assertEqual({'baobab-server', 'baobab-apps/baobab-expenses'}, set(modules))
+            touch(module / 'target/classes/Expense.class')
+            touch(module / 'src/main/resources/baobab/portals/customer/main.json')
+            touch(module / 'src/main/resources/notes.txt')
+            files = dev_loop.snapshot(modules['baobab-apps/baobab-expenses'])
+            self.assertEqual(['Expense.java', 'baobab-app.json'], sorted(path.name for path in files))
+
+    def test_app_change_rebuilds_only_that_app(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            built, restarted, reports = self.run_until(
+                workspace, lambda: touch(module / 'src/main/resources/baobab/metadata/Expense.bresource.json'))
+            self.assertEqual([['baobab-apps/baobab-expenses']], built)
+            self.assertEqual([True], restarted)
+            self.assertTrue(reports[0].succeeded)
+
+    def test_core_and_app_changes_build_together_with_server_last(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            built, _, _ = self.run_until(workspace, lambda: (touch(workspace.core_dir / 'src/main/java/Core.java'),
+                                                             touch(module / 'src/main/java/Expense.java')))
+            self.assertEqual([['baobab-apps/baobab-expenses', 'baobab-server']], built)
+
+    def test_failed_build_is_reported_and_does_not_restart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            _, restarted, reports = self.run_until(
+                workspace, lambda: touch(module / 'src/main/java/Expense.java'), fail=True)
+            self.assertEqual([], restarted)
+            self.assertFalse(reports[0].succeeded)
+            self.assertIn('compile error', reports[0].message)
+
+
+if __name__ == '__main__':
+    unittest.main()

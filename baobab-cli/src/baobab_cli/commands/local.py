@@ -1,4 +1,4 @@
-"""Development stack in a clone: up and down. Packaged runtimes use start, stop and restart."""
+"""Development stack in a clone: up, dev and down. Packaged runtimes use start, stop and restart."""
 import typer
 from rich.console import Console
 
@@ -35,3 +35,46 @@ def register(app: typer.Typer) -> None:
         except (ValueError, OSError) as error:
             raise typer.BadParameter(str(error)) from error
         console.print("Baobab local services stopped; workspace data retained.")
+
+    @app.command()
+    def dev(interval: float = typer.Option(1.0, min=0.2, help="Seconds between checks for changed sources.")) -> None:
+        """Clone: start Baobab, then rebuild and restart the backend whenever Java or metadata changes."""
+        from baobab_cli.services.dev_loop import SERVER, run_dev
+        from baobab_cli.services.local_runtime import restart_local_engine, stop_local_engine
+        from baobab_cli.services.maven import build_modules, server_jar_path
+        try:
+            workspace = resolve_workspace()
+            try:
+                server_jar_path(workspace.server_dir)
+                built = True
+            except ValueError:
+                built = False
+            with workspace_operation(workspace):
+                start_local(workspace, no_setup=built)
+        except (ValueError, OSError) as error:
+            raise typer.BadParameter(str(error)) from error
+
+        def build(workspace, modules):
+            with workspace_operation(workspace):
+                if SERVER in modules:
+                    stop_local_engine(workspace)  # Windows locks the running server JAR.
+                console.print(f"Rebuilding {', '.join(modules)} (tests skipped)...")
+                build_modules(workspace, modules, skip_tests=True)
+
+        def restart(workspace):
+            with workspace_operation(workspace):
+                restart_local_engine(workspace)
+
+        def report(cycle):
+            if cycle.succeeded:
+                console.print(f"[green]{cycle.message}[/green]: {', '.join(cycle.modules)}")
+            else:
+                console.print("[red]Not restarted.[/red] Fix the problem and save again.")
+                console.print(cycle.message, markup=False)
+
+        console.print("[green]Baobab is ready[/green]\nDesk: http://127.0.0.1:4200 (reloads on frontend changes)\n"
+                      "Watching core, server and installed apps for Java and metadata changes. Ctrl+C stops watching.")
+        try:
+            run_dev(workspace, build=build, restart=restart, report=report, interval=interval)
+        except KeyboardInterrupt:
+            console.print("Stopped watching. Baobab is still running; `baobab down` stops it.")

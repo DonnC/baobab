@@ -8,6 +8,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - App-to-app dependencies. `baobab-app.json` entries accept version constraints (`"customer >=0.2.0,<1.0.0"`), and `app create --depends-on <app>` declares them. Install, enable, uninstall, delete, deactivate and upgrade now check the resulting set of enabled apps before changing anything. Builds include dependency app modules. App releases leave out dependency app JARs. The server refuses to start when an enabled app's dependency is missing or disabled. `app list` shows dependencies.
 - The `baobab` command. The first `python baobab.py` run installs a small launcher (`~/.local/bin` on Linux and WSL, the user WindowsApps folder on Windows). It runs the CLI of the clone containing the current folder, or hands over to the packaged runtime CLI on servers. `python baobab.py` keeps working. Set `BAOBAB_NO_COMMAND=1` to opt out.
+- `baobab dev` starts the local stack and watches core, server and installed apps. Each Java or metadata change rebuilds only the affected modules with tests skipped and restarts the backend; an app-only change does not repackage the server, and a failed build is reported without stopping the watch.
 - `baobab app install <git-url> [--branch <name>]` clones an app repository into `baobab-apps/`, registers it and builds it.
 - `app create` initializes the new app as its own git repository with a `.gitignore`.
 

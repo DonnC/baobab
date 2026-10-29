@@ -26,6 +26,7 @@ On servers, the Linux installer installs the CLI wheel and the `baobab` command.
 | Command | What it does |
 | --- | --- |
 | `baobab up [--no-setup]` | Prepare (unless `--no-setup`) and start the backend and Desk on loopback. |
+| `baobab dev` | Start, then rebuild only what changed (tests skipped) and restart the backend each time Java or metadata is saved. |
 | `baobab down` | Stop the backend and Desk. Data, files and apps are kept. |
 | `baobab setup [--skip-tests]` | Install locked dependencies, run backend tests and build. Starts nothing. |
 | `baobab status` | Show running services and readiness. |

@@ -151,6 +151,21 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
         raise
 
 
+def stop_local_engine(workspace: Workspace) -> None:
+    """Stop only the tracked local backend; Desk keeps running."""
+    engine = load_state(workspace, "engine")
+    if engine:
+        assert_owned(engine, str(workspace.server_dir / "target"))
+        stop_engine(workspace, engine["pid"])
+
+
+def restart_local_engine(workspace: Workspace, *, timeout: float = 300) -> None:
+    stop_local_engine(workspace)
+    assert_port_free(8080)
+    started = start_engine(workspace, profile="local")
+    wait_until_ready(ENGINE_URL, started.log_path, timeout=timeout, health=True, pid=started.pid)
+
+
 def stop_local(workspace: Workspace) -> None:
     desk = load_state(workspace, "desk")
     engine = load_state(workspace, "engine")

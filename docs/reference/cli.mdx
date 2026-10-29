@@ -14,11 +14,12 @@ baobab up                # Prepare and start the backend and Desk
 baobab down              # Stop them; data is kept
 baobab setup             # Prepare only: dependencies, tests, build
 baobab up --no-setup     # Start the existing build
+baobab dev               # Start, then rebuild and restart the backend on every save
 baobab status
 baobab logs
 ```
 
-Stop with `down` before running `setup` after source changes.
+While you work, `baobab dev` watches core, server and installed apps. A Java or metadata change rebuilds only what changed, with tests skipped, and restarts the backend; a failed build is reported and the next save retries. Desk reloads frontend changes by itself. Ctrl+C stops watching and leaves Baobab running. Run `baobab setup` (with tests) before you commit.
 
 ## Apps
 
