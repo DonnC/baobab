@@ -11,6 +11,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `baobab app install <git-url> [--branch <name>]` clones an app repository into `baobab-apps/`, registers it and builds it.
 - `app create` initializes the new app as its own git repository with a `.gitignore`.
 
+### Fixed
+
+- A document authored in Desk can be used immediately: saving it grants the Developer role the same document permissions it receives at startup, without overriding administrator edits. Previously, creating its first record failed with 403 until the server restarted.
+
 ### Changed
 
 - CLI 0.2.0 has one command per task. A clone uses `up`, `down` and `setup`; a packaged runtime uses `start`, `stop` and `restart`; `status`, `logs`, `app` and `backup` work in both. In a clone, `start`, `stop` and `restart` now refuse and point to `up` and `down` instead of running the development stack. `setup local` is now `setup`, and `release status` is now `status --check`. Runtime snapshots use `backup create` and `backup restore`. The Linux installer and release check script use the new commands. Update scripts and runbooks when you install CLI 0.2.0.
@@ -44,6 +48,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Editor tooling files under `baobab-client/.agents`.
 - The installer's `--retire-failed-20261009` and `--resume-20261009` options and their script, which handled one superseded October 2026 installer build.
 - Superseded Task portal builds; only the build referenced by the portal's `index.html` remains.
+- The `TaskerRuntime` experiment: its Task metadata, its generated classes in `baobab-server` and 14 server changelog files. Spring Liquibase is disabled for the server, so those files never ran; where Task was installed, the empty `tabTaskerRuntime` table it created stays unused.
 
 ### CLI 0.1.7
 
