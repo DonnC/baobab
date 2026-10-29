@@ -21,7 +21,7 @@ Teams that build internal tools often end up with a separate service, database, 
 Requires Git, Java JDK 17, Python 3.10+ with pip and venv, and Node.js 22.12+ (22.x).
 
 ```sh
-git clone --branch feat/v1 https://github.com/DonnC/baobab.git
+git clone https://github.com/DonnC/baobab.git
 cd baobab
 python baobab.py up
 ```

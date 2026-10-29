@@ -107,6 +107,6 @@ The app declares portal mounts in `src/main/resources/baobab/portals.json`. The 
 
 Registry changes take effect on restart. The current resource handlers use revalidation rather than promising a complete CDN cache strategy. Same-origin portals share the trust of the host; app deployment is trusted code installation, not isolation of arbitrary third-party scripts.
 
-Implementation: [portal hosting](https://github.com/DonnC/baobab/blob/feat/v1/baobab-server/src/main/java/com/baobab/server/portal/PortalWebConfiguration.java). For a lighter stored page, see [Web Pages](/build/web-pages); for Desk-only form customization, see [client scripts](/build/scripts).
+Implementation: [portal hosting](https://github.com/DonnC/baobab/blob/main/baobab-server/src/main/java/com/baobab/server/portal/PortalWebConfiguration.java). For a lighter stored page, see [Web Pages](/build/web-pages); for Desk-only form customization, see [client scripts](/build/scripts).
 
 Staging a new build replaces the previous one, so a release always contains exactly one build per portal.
