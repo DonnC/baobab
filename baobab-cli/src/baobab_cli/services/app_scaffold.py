@@ -72,6 +72,9 @@ def scaffold_app(
         f"package {package_name};\n",
     )
 
+    write_text(module_dir / ".gitignore", "target/\nnode_modules/\n.angular/\ndist/\n.env*\n.baobab-proxy.json\n")
+    init_git_repository(module_dir)
+
     upsert_installed_app(workspace, app_id, artifact_id)
 
     return ScaffoldedApp(
@@ -80,6 +83,18 @@ def scaffold_app(
         package_name=package_name,
         module_dir=module_dir,
     )
+
+
+def init_git_repository(module_dir: Path) -> bool:
+    """Each app is its own repository; the framework clone ignores baobab-apps/."""
+    import shutil
+    import subprocess
+    if shutil.which("git") is None:
+        return False
+    completed = subprocess.run(["git", "init", "--quiet"], cwd=module_dir, capture_output=True, text=True, check=False)
+    if completed.returncode == 0:
+        subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=module_dir, capture_output=True, check=False)
+    return completed.returncode == 0
 
 
 def resolve_dependencies(workspace: Workspace, depends_on: list[str]) -> list[dict]:

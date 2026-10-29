@@ -61,7 +61,7 @@ ownership and port settings. See [Linux installation and PATH setup](../site-doc
 
 ### Development and advanced operations
 
-Recommended repository entry point: `python baobab.py` (or `python3 baobab.py`) from the repository root. It bootstraps the workspace-local CLI and defaults to `up`. Use `python baobab.py --help` to discover all command families.
+Recommended repository entry point: `baobab` (or `python3 baobab.py`) from the repository root. It bootstraps the workspace-local CLI and defaults to `up`. Use `baobab --help` to discover all command families.
 
 ```bash
 baobab up
@@ -92,9 +92,9 @@ baobab backup restore path/to/backup.zip
 Build on a development host, keeping Java/Angular sources and lockfiles in Git:
 
 ```powershell
-python baobab.py release server --output server-release.zip
-python baobab.py release app task --output task-release.zip
-python baobab.py release cli --output cli-wheel
+baobab release server --output server-release.zip
+baobab release app task --output task-release.zip
+baobab release cli --output cli-wheel
 ```
 
 Install the CLI wheel on the runtime host, then use compiled packages only:
@@ -122,13 +122,13 @@ and [app management](../site-docs/docs/CUSTOM-APP-MANAGEMENT.md).
 `test run` builds/tests the Java reactor and runs CLI regressions. `test load` installs Locust as needed, builds/tests the backend by default, then starts its own disposable H2 server. `--database postgres` instead owns a fresh Docker container and verifies shared sessions/revocation and login throttling across two server processes before Locust. It never uses a normal engine/database or accepts an external host. PostgreSQL mode requires Docker; H2 remains the lightweight default.
 
 ```bash
-python baobab.py test run
-python baobab.py test load --users 5 --spawn-rate 2 --duration 30
-python baobab.py test load --database postgres --users 2 --spawn-rate 2 --duration 15
-python baobab.py test load --no-build --scenario mixed --users 10 --duration 60
-python baobab.py test benchmark --levels 5
-python baobab.py test benchmark --no-build --paths service-update,sql-update --levels 500 --duration 60
-python baobab.py test report
+baobab test run
+baobab test load --users 5 --spawn-rate 2 --duration 30
+baobab test load --database postgres --users 2 --spawn-rate 2 --duration 15
+baobab test load --no-build --scenario mixed --users 10 --duration 60
+baobab test benchmark --levels 5
+baobab test benchmark --no-build --paths service-update,sql-update --levels 500 --duration 60
+baobab test report
 ```
 
 Scenarios: `read`, `mixed`, `security`. `--label baseline` or `--label after-cache-change` identifies a measured build; it does not change execution paths. Each started server run writes a benchmark Markdown report and cleanup manifest under `.baobab/test-runs/<run-id>`, including failed runs. `test report` regenerates these and `.baobab/test-runs/comparison.md`. See [load testing and the 500 to 10,000 user protocol](../tests/load/README.md).

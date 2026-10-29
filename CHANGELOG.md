@@ -7,9 +7,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Added
 
 - App-to-app dependencies. `baobab-app.json` entries accept version constraints (`"customer >=0.2.0,<1.0.0"`), and `app create --depends-on <app>` declares them. Install, enable, uninstall, delete, deactivate and upgrade now check the resulting set of enabled apps before changing anything. Builds include dependency app modules. App releases leave out dependency app JARs. The server refuses to start when an enabled app's dependency is missing or disabled. `app list` shows dependencies.
+- The `baobab` command. The first `python baobab.py` run installs a small launcher (`~/.local/bin` on Linux and WSL, the user WindowsApps folder on Windows). It runs the CLI of the clone containing the current folder, or hands over to the packaged runtime CLI on servers. `python baobab.py` keeps working. Set `BAOBAB_NO_COMMAND=1` to opt out.
+- `baobab app install <git-url> [--branch <name>]` clones an app repository into `baobab-apps/`, registers it and builds it.
+- `app create` initializes the new app as its own git repository with a `.gitignore`.
 
 ### Changed
 
+- The framework clone ignores `baobab-apps/` except the Task example, so app repositories inside it are never committed into Baobab.
+- Install state now lives only in `.baobab/installed-apps.json`. Installing or uninstalling an app no longer rewrites the app's own `baobab-app.json`. The `/apps` API reports registered apps as installed and enabled.
+- `app delete` refuses to remove an app folder with uncommitted or unpushed git work.
 - Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
 - Added issue and pull-request templates, community conduct guidance and this changelog.
 - Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.

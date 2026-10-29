@@ -16,7 +16,7 @@ cd baobab
 python baobab.py up
 ```
 
-The first run installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
+The first run also installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
 
 Open [Desk](http://127.0.0.1:4200/login):
 
@@ -27,8 +27,8 @@ Open [Desk](http://127.0.0.1:4200/login):
 Development credentials are local-only. Server installations use passwords set during setup.
 
 ```sh
-python baobab.py down              # Stop without deleting data
-python baobab.py up --no-setup     # Restart the existing build
+baobab down              # Stop without deleting data
+baobab up --no-setup     # Restart the existing build
 ```
 
 Core starts without custom apps. [Install the Task example](docs/start/quickstart.mdx#install-the-task-example) to explore documents and an app-owned portal.

@@ -19,8 +19,8 @@ Follow the [quickstart](docs/start/quickstart.mdx), fork the repository and crea
 Stop local services before rebuilding. From the repository root:
 
 ```sh
-python baobab.py down
-python baobab.py setup local
+baobab down
+baobab setup local
 ```
 
 This runs backend tests and prepares Desk. Run CLI regression tests with the workspace interpreter:

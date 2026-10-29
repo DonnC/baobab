@@ -16,7 +16,7 @@ def setup_local(skip_tests: bool = typer.Option(False, help="Explicitly skip bac
     try:
         with workspace_operation(workspace):
             if load_state(workspace, "engine") or load_state(workspace, "desk"):
-                raise ValueError("Stop the tracked services with python baobab.py down before rebuilding.")
+                raise ValueError("Stop the tracked services with baobab down before rebuilding.")
             result = run_local_setup(workspace, skip_tests=skip_tests)
     except (ValueError, OSError) as error:
         raise typer.BadParameter(str(error)) from error
@@ -27,5 +27,5 @@ def setup_local(skip_tests: bool = typer.Option(False, help="Explicitly skip bac
         "Dependencies: installed from the committed client lockfile; Git checkout unchanged\n"
         "Apps: only explicitly installed apps were built; no example was auto-installed\n"
         "Next steps:\n"
-        "- python baobab.py up --no-setup"
+        "- baobab up --no-setup"
     )

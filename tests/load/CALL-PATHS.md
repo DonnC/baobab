@@ -6,19 +6,19 @@ This suite separates lifecycle cost from genuine lower-level optimizations. Dire
 
 ```bash
 # Eight paths, five users, fresh database per cell.
-python baobab.py test benchmark
+baobab test benchmark
 # Equal rows per call, including REST.
-python baobab.py test benchmark --no-build --paths rest,service,db-save,db-append,sql-single,sql-batch --levels 500 --duration 60
+baobab test benchmark --no-build --paths rest,service,db-save,db-append,sql-single,sql-batch --levels 500 --duration 60
 # Same ten rows/transaction: isolate JDBC batching.
-python baobab.py test benchmark --no-build --paths sql-single,sql-batch --batch-size 10 --levels 500,1000,2000,5000,10000 --spawn-rate 500 --duration 90 --repetitions 3
+baobab test benchmark --no-build --paths sql-single,sql-batch --batch-size 10 --levels 500,1000,2000,5000,10000 --spawn-rate 500 --duration 90 --repetitions 3
 # Verify final status and service audit records.
-python baobab.py test benchmark --no-build --paths service-update,db-update,sql-update --levels 500 --duration 60
+baobab test benchmark --no-build --paths service-update,db-update,sql-update --levels 500 --duration 60
 # Same scalar response after different fetch work.
-python baobab.py test benchmark --no-build --paths read-service,read-db,read-value,read-sql --levels 500 --duration 60
+baobab test benchmark --no-build --paths read-service,read-db,read-value,read-sql --levels 500 --duration 60
 # Dispatch cost, NOT subscriber delivery.
-python baobab.py test benchmark --no-build --paths notify-service,notify-direct --levels 500 --duration 60
+baobab test benchmark --no-build --paths notify-service,notify-direct --levels 500 --duration 60
 # Fresh owned PostgreSQL Docker database, never business data.
-python baobab.py test benchmark --no-build --database postgres --paths service-update,sql-update --levels 5 --duration 30
+baobab test benchmark --no-build --database postgres --paths service-update,sql-update --levels 5 --duration 30
 ```
 
 The first cell builds and runs backend tests unless `--no-build` is supplied. Remaining cells use the same JAR. Every cell owns a new server/database. Startup isolation guards run before datasource initialization. The reference Task app must be installed. Bypass endpoints and JDBC instrumentation are absent in normal profiles. They accept no arbitrary SQL, target host, DB URL or payload-supplied actor/tenant.

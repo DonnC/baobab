@@ -5,7 +5,8 @@ from rich.console import Console
 from rich.table import Table
 
 from baobab_cli.services.app_manifest import discover_apps
-from baobab_cli.services.app_install import delete_app, install_app_from_path, package_app, uninstall_app
+from baobab_cli.services.app_install import (delete_app, install_app_from_git, install_app_from_path, is_git_url,
+                                             package_app, uninstall_app)
 from baobab_cli.services.maven import build_modules
 from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
 from baobab_cli.commands.backup import build_database_config
@@ -90,7 +91,9 @@ def create_app(
     console.print(
         f"Package: {scaffolded.package_name}\n"
         f"Next step: add metadata under "
-        f"{scaffolded.module_dir / 'src/main/resources/baobab/metadata'}"
+        f"{scaffolded.module_dir / 'src/main/resources/baobab/metadata'}\n"
+        "The app is its own git repository. Push it to your remote; others install it with "
+        "`baobab app install <git-url>`."
     )
 
 
@@ -109,8 +112,13 @@ def install_app(
     rehearsal_db_url: str | None = typer.Option(None),
     rehearsal_db_user: str | None = typer.Option(None),
     side_effects_isolated: bool = typer.Option(False, '--side-effects-isolated'),
+    branch: str | None = typer.Option(None, '--branch', help='Git URLs only: branch or tag to clone.'),
 ) -> None:
+    """Install an app from a git URL (cloned into baobab-apps), a local folder, or a compiled release ZIP."""
     _, production = find_root(target)
+    if production and is_git_url(source):
+        raise ValueError('Servers install compiled releases. Build one in your clone with `baobab release app <app>`, '
+                         'then run `baobab app install <release.zip>` here.')
     if production:
         workspace = operator.runtime(target)
         with workspace_operation(workspace):
@@ -122,7 +130,10 @@ def install_app(
             console.print(f'App installed through the managed workflow. Matched backup and evidence: {snapshot}')
         return
     workspace = resolve_workspace(target)
-    installed = install_app_from_path(workspace, source)
+    if is_git_url(source):
+        installed = install_app_from_git(workspace, source, branch)
+    else:
+        installed = install_app_from_path(workspace, source)
     if build:
         build_modules(workspace, [f"baobab-apps/{installed.artifact_id}"])
     console.print(

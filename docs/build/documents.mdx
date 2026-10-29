@@ -10,8 +10,8 @@ A custom app packages documents, Spring components and optional portals. This gu
 From a prepared source workspace, stop the development stack and run:
 
 ```bash
-python baobab.py down
-python baobab.py app create
+baobab down
+baobab app create
 ```
 
 Use these values for an Expenses app:
@@ -40,6 +40,25 @@ baobab-expenses/
 
 `baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
 
+## Work with app repositories
+
+Each app is its own git repository inside `baobab-apps/`. The Baobab clone ignores that folder, apart from the Task example, so your app is never committed into the framework. `app create` runs `git init` for you. Add a remote and push:
+
+```bash
+cd baobab-apps/baobab-expenses
+git remote add origin https://github.com/team/baobab-expenses.git
+git add . && git commit -m "Create Expenses app" && git push -u origin main
+```
+
+A teammate with their own Baobab clone installs it from the URL. The CLI clones it into `baobab-apps/`, registers it and builds it:
+
+```bash
+baobab app install https://github.com/team/baobab-expenses.git
+baobab app install git@github.com:team/baobab-expenses.git --branch develop
+```
+
+From then on, use plain `git pull` and `git push` inside the app folder. `app delete` refuses to remove an app folder that has uncommitted or unpushed work. Servers never clone: build a release ZIP in your clone and [install it on the server](/operate/apps).
+
 ## Document definitions
 
 | Artifact | Purpose |
@@ -61,15 +80,15 @@ Use [Vant authoring](/build/scripts) for the form layout and [document generatio
 After adding your definitions and code:
 
 ```bash
-python baobab.py setup local
-python baobab.py up --no-setup
+baobab setup local
+baobab up --no-setup
 ```
 
 Check the app in Desk, then stop the stack before producing a release:
 
 ```bash
-python baobab.py down
-python baobab.py release app expenses --output expenses-release.zip
+baobab down
+baobab release app expenses --output expenses-release.zip
 ```
 
 The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
@@ -81,7 +100,7 @@ Shared capabilities, such as customer lookup, messaging or directory sign-in, be
 Declare the dependency when you create the app:
 
 ```bash
-python baobab.py app create --depends-on customer
+baobab app create --depends-on customer
 ```
 
 The CLI adds the dependency to `baobab-app.json` and a `provided` Maven dependency to `pom.xml`. That lets your code compile against the other app's services and inject them as ordinary Spring beans:

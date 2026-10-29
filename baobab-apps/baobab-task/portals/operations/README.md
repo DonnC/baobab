@@ -7,7 +7,7 @@ A focused delivery workspace demonstrating a **separate Angular + Tailwind appli
 From the Baobab repository root, with the supported JDK/Node prerequisites installed:
 
 ```powershell
-python baobab.py up
+baobab up
 ```
 
 Setup installs the example Task app if needed, installs missing locked portal dependencies, builds/stages its assets **before** Java packaging, verifies the backend and Desk, and starts the loopback stack. Open `http://127.0.0.1:8080/task-portal/`. Ports: backend/hosted portal 8080, Desk 4200, optional portal dev server 4300.
@@ -15,7 +15,7 @@ Setup installs the example Task app if needed, installs missing locked portal de
 On a newly seeded **local** workspace, the example login is `developer@baobab.local` / `developer-secret`, tenant `default`. This development-only fallback uses the seeded example credential; an existing account may have been changed. There is no default admin password. Use your configured authentication provider outside local testing.
 
 ```powershell
-python baobab.py portal seed-demo task operations
+baobab portal seed-demo task operations
 ```
 
 The CLI prompts privately for the password (or reads `BAOBAB_PORTAL_PASSWORD`). Seeding is opt-in, loopback-only and goes through authenticated document APIs. It adds three clearly named demo projects and eighteen tasks covering delivery, blocked dependencies, overdue work and completed work. Re-running preserves existing records, including edits to demo records; it does not reset dates, delete data or overwrite changes. This command intentionally adds example data to the selected local workspace—it is **not** a regression test.
@@ -47,18 +47,18 @@ The example is an **internal tenant-wide operations portal**. It does not implem
 ## Develop, verify and ship through the CLI
 
 ```powershell
-python baobab.py portal install task operations   # npm ci, own lockfile
-python baobab.py portal dev task operations       # Angular + API proxy, port 4300
-python baobab.py portal format task operations
-python baobab.py portal test task operations      # isolated browser unit tests, no DB
-python baobab.py portal sdk-test                  # single framework-owned package tests
-python baobab.py engine stop                      # Windows: release a running server JAR
-python baobab.py test run                         # build portals + H2 backend + CLI + portal tests
-python baobab.py portal e2e task operations       # real browser workflow, fresh owned H2 server
-python baobab.py portal build task operations     # production browser build + staging
-python baobab.py app package task                 # source, manifest and staged assets; no node_modules
-python baobab.py up --no-setup                     # use already verified/built artifacts
-python baobab.py down
+baobab portal install task operations   # npm ci, own lockfile
+baobab portal dev task operations       # Angular + API proxy, port 4300
+baobab portal format task operations
+baobab portal test task operations      # isolated browser unit tests, no DB
+baobab portal sdk-test                  # single framework-owned package tests
+baobab engine stop                      # Windows: release a running server JAR
+baobab test run                         # build portals + H2 backend + CLI + portal tests
+baobab portal e2e task operations       # real browser workflow, fresh owned H2 server
+baobab portal build task operations     # production browser build + staging
+baobab app package task                 # source, manifest and staged assets; no node_modules
+baobab up --no-setup                     # use already verified/built artifacts
+baobab down
 ```
 
 On Linux/CI install a headless Chromium browser and set `CHROME_BIN`; Windows checks Chrome then Edge if the variable is absent. Backend integration tests use in-memory H2, not `.baobab/local-db`. `portal dev` is a foreground process: stop it with Ctrl+C. Existing running services need restarting after a new manifest/backend build; `up --no-setup` deliberately does not rebuild.

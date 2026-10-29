@@ -10,8 +10,8 @@ Baobab uses Python Locust through its CLI. Load-test servers use disposable data
 From a prepared source workspace:
 
 ```bash
-python baobab.py test load --no-build --users 5 --spawn-rate 2 --duration 30
-python baobab.py test report
+baobab test load --no-build --users 5 --spawn-rate 2 --duration 30
+baobab test report
 ```
 
 Use `test run` to build and run regressions when needed; stop tracked development services before rebuilding. `--no-build` assumes the intended test-capable backend has already been built. Never redirect the runner to business data.
@@ -21,7 +21,7 @@ Use `test run` to build and run regressions when needed; stop tracked developmen
 The benchmark matrix compares generic REST, internal lifecycle services, metadata persistence, direct SQL, narrow reads and notification dispatch. For a small lifecycle-versus-SQL experiment:
 
 ```bash
-python baobab.py test benchmark --no-build --paths service-update,sql-update \
+baobab test benchmark --no-build --paths service-update,sql-update \
   --levels 5 --spawn-rate 2 --duration 30
 ```
 

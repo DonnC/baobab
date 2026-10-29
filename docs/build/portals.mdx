@@ -8,8 +8,8 @@ A portal is an app-owned frontend served by Baobab under a registered path. Use 
 With the Task app installed, from the source root:
 
 ```bash
-python baobab.py portal create task customer /customer
-python baobab.py portal dev task customer --port 4300 --backend http://127.0.0.1:8080
+baobab portal create task customer /customer
+baobab portal dev task customer --port 4300 --backend http://127.0.0.1:8080
 ```
 
 Use a new portal ID and mount. Scaffolding uses Angular, Tailwind and a linked dependency on `@baobab/portal-sdk`. The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
@@ -44,7 +44,7 @@ Do not make generic CRUD public or rely on hidden fields for authorization. Same
 ## Ship the portal
 
 ```bash
-python baobab.py release app task --output task-release.zip
+baobab release app task --output task-release.zip
 ```
 
 The app release contains its Java artifact, runtime resources and compiled portal assets. Source remains in version control. Existing runtime deployment uses the [guarded update process](/operate/updates).

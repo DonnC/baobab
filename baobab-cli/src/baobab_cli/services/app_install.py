@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import stat
 import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 from baobab_cli.services import app_dependencies
 from baobab_cli.services.app_manifest import AppManifest
@@ -26,6 +29,40 @@ class PackagedAppResult:
     app_id: str
     artifact_id: str
     output_file: Path
+
+
+def is_git_url(source: str) -> bool:
+    return bool(re.match(r"^(https?|ssh|git|file)://", source) or re.match(r"^[\w.-]+@[\w.-]+:", source)
+                or source.endswith(".git"))
+
+
+def install_app_from_git(workspace: Workspace, url: str, branch: str | None = None) -> InstalledAppResult:
+    """Clone an app repository into the apps folder; the clone stays a working git repository."""
+    from baobab_cli.services.git_runtime import run_git
+    staging = workspace.apps_dir / f".clone-{uuid4().hex[:8]}"
+    workspace.apps_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        run_git(["clone", *(["--branch", branch] if branch else []), url, str(staging)], cwd=workspace.apps_dir)
+        manifest_path = staging / "src" / "main" / "resources" / "baobab-app.json"
+        if not manifest_path.is_file():
+            raise ValueError(f"{url} is not a Baobab app: src/main/resources/baobab-app.json is missing.")
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        target_dir = workspace.apps_dir / str(payload["artifact_id"])
+        if target_dir.exists():
+            raise ValueError(f"Target app already exists in workspace: {target_dir}")
+        app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), add=[payload]),
+                               "Install the required apps first.")
+        staging.rename(target_dir)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, onerror=_clear_readonly)
+    return install_materialized_module(workspace, target_dir, payload)
+
+
+def _clear_readonly(function, path, _excinfo) -> None:
+    # Git marks pack files read-only; Windows refuses to delete them otherwise.
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
 
 
 def install_app_from_path(workspace: Workspace, source: str) -> InstalledAppResult:
@@ -80,7 +117,6 @@ def uninstall_app(workspace: Workspace, app_name: str) -> AppManifest:
     manifest = find_app_manifest(workspace, app_name)
     require_no_dependents(workspace, manifest)
     uninstall_installed_app(workspace, manifest.app_id)
-    update_manifest_install_state(manifest.manifest_path.parents[3], installed=False, enabled=False)
     return manifest
 
 
@@ -89,10 +125,23 @@ def delete_app(workspace: Workspace, app_name: str) -> AppManifest:
     module_dir = manifest.manifest_path.parents[3]
     verify_managed_app_path(workspace, module_dir)
     require_no_dependents(workspace, manifest)
+    require_no_unpushed_work(module_dir)
     remove_installed_app(workspace, manifest.app_id)
     remove_root_module(workspace.root / "pom.xml", f"baobab-apps/{manifest.artifact_id}")
-    shutil.rmtree(module_dir)
+    shutil.rmtree(module_dir, onerror=_clear_readonly)
     return manifest
+
+
+def require_no_unpushed_work(module_dir: Path) -> None:
+    """An app folder may be the developer's only copy of their repository."""
+    if not (module_dir / ".git").exists():
+        return
+    from baobab_cli.services.git_runtime import run_git
+    dirty = run_git(["status", "--porcelain"], cwd=module_dir).stdout.strip()
+    unpushed = run_git(["log", "--branches", "--not", "--remotes", "--oneline"], cwd=module_dir).stdout.strip()
+    if dirty or unpushed:
+        raise ValueError(f"{module_dir.name} has uncommitted or unpushed git work. Commit and push it, "
+                         "or uninstall instead (keeps the files).")
 
 
 def require_no_dependents(workspace: Workspace, manifest: AppManifest) -> None:
@@ -108,14 +157,6 @@ def find_app_manifest(workspace: Workspace, app_name: str) -> AppManifest:
         if app_name in {manifest.app_id, manifest.app_name, manifest.artifact_id, manifest.app_label}:
             return manifest
     raise ValueError(f"App was not found in workspace: {app_name}")
-
-
-def update_manifest_install_state(module_dir: Path, *, installed: bool, enabled: bool) -> None:
-    manifest_path = module_dir / "src" / "main" / "resources" / "baobab-app.json"
-    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-    payload["installed"] = installed
-    payload["enabled"] = enabled
-    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def install_materialized_module(
@@ -136,8 +177,8 @@ def install_materialized_module(
         shutil.copytree(module_dir, target_dir)
         module_dir = target_dir
 
+    # Install state belongs to this workspace, never to the app's own repository.
     upsert_installed_app(workspace, app_id, artifact_id, enabled=True, installed=True)
-    update_manifest_install_state(module_dir, installed=True, enabled=True)
     return InstalledAppResult(app_id=app_id, artifact_id=artifact_id, module_dir=module_dir)
 
 

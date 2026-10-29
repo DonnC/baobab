@@ -59,9 +59,9 @@ See [DATA-SAFE-UPGRADES.md](DATA-SAFE-UPGRADES.md) for required contracts and bl
 Obtain the app's source through your normal trusted Git process. No specific public Task repository is assumed here. From a stopped framework development checkout:
 
 ```bash
-python baobab.py app install /path/to/independent-app-source --no-build
-python baobab.py setup local
-python baobab.py up --no-setup
+baobab app install /path/to/independent-app-source --no-build
+baobab setup local
+baobab up --no-setup
 ```
 
 Source installation copies an external folder into managed `baobab-apps/` and updates private installed-app state. Builds use a temporary Maven reactor descriptor for explicitly selected custom apps; the framework's committed POM remains app-independent. Ordinary setup builds explicitly installed apps and portals. Removing an app from an existing workspace is an explicit operator action.
@@ -71,7 +71,7 @@ The installation registry is local state, not a framework source file to commit.
 The publisher creates the separate compiled artifact with:
 
 ```bash
-python baobab.py release app task --output task-release-20261018.zip
+baobab release app task --output task-release-20261018.zip
 ```
 
 This builds the app's JAR and frontend assets. `app package` is source distribution, not a production release or data backup. App code is trusted code running in the shared JVM; snapshots and rehearsal do not sandbox malicious code or external integrations.

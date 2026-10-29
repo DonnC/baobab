@@ -21,8 +21,8 @@ Same-origin code is not a sandbox. Use a separate origin for third-party/untrust
 From the workspace root, using an existing owning app (`task` below is the reference example):
 
 ```powershell
-python baobab.py portal create task customer /customer
-python baobab.py portal dev task customer --port 4300 --backend http://127.0.0.1:8080
+baobab portal create task customer /customer
+baobab portal dev task customer --port 4300 --backend http://127.0.0.1:8080
 ```
 
 `create` invokes an explicitly installed global Angular CLI, creates a normal standalone workspace under `baobab-apps/baobab-task/portals/customer`, configures a linked dependency on the framework-owned `@baobab/portal-sdk` package and Tailwind v4/PostCSS, installs frontend dependencies by default, and records the prefix. It does **not** copy an API client into the portal. Use `--no-install` when you want to install dependencies yourself. If a global CLI is absent, it uses npx with the exact installed desk CLI version (which may require network access). Subsequent build/dev commands prefer the portal's own installed CLI. Baobab does not silently upgrade the desk's Angular version.
@@ -38,13 +38,13 @@ Scaffolding sets the generated HTML base href to the hosted prefix. When registe
 For an existing Angular project inside the owning app:
 
 ```powershell
-python baobab.py portal register task customer /customer baobab-apps/baobab-task/portals/customer
+baobab portal register task customer /customer baobab-apps/baobab-task/portals/customer
 ```
 
 When ready:
 
 ```powershell
-python baobab.py release app task --output task-release.zip
+baobab release app task --output task-release.zip
 # On the destination, using the installed production CLI:
 baobab release install task-release.zip --target C:/BaobabRuntime
 ```
@@ -56,7 +56,7 @@ Production `/customer/` and `/customer/requests/123` resolve to the portal entry
 For other frontend tools, build with `<base href="/customer/">` and configure the tool's asset base/router basename consistently, then:
 
 ```powershell
-python baobab.py portal stage task customer path/to/browser-build
+baobab portal stage task customer path/to/browser-build
 ```
 
 `stage` is framework-neutral; `dev` and `build` are Angular-specific. No SSR hosting is supplied: only the browser output is served. App packaging excludes dependency folders, frontend caches, local proxy files and ordinary build folders, but includes staged portal assets and frontend source.
@@ -124,9 +124,9 @@ Roll out one bounded workflow first (for example an approval queue), preserve ex
 
 ### Task Operations example (2026-10-05)
 
-The Task app now ships a complete independent Angular 20 portal at `/task-portal/`, with an overview, searchable/filterable work queue, project context, task creation and lifecycle-backed updates. Its own source and lockfile travel with the app alongside compiled assets. `python baobab.py up` builds registered installed portals before Java packaging; demo records are explicitly opt-in through `portal seed-demo task operations`.
+The Task app now ships a complete independent Angular 20 portal at `/task-portal/`, with an overview, searchable/filterable work queue, project context, task creation and lifecycle-backed updates. Its own source and lockfile travel with the app alongside compiled assets. `baobab up` builds registered installed portals before Java packaging; demo records are explicitly opt-in through `portal seed-demo task operations`.
 
-Use `python baobab.py test run` for backend/CLI/portal regressions and `python baobab.py portal e2e task operations` for the real browser workflow on a separately owned disposable H2 server. See [the example guide](../../baobab-apps/baobab-task/portals/operations/README.md) and [verification record](TASK-PORTAL-VERIFICATION.md). The historical starter checks below describe the earlier infrastructure change, not this full example's current dependency version or test coverage.
+Use `baobab test run` for backend/CLI/portal regressions and `baobab portal e2e task operations` for the real browser workflow on a separately owned disposable H2 server. See [the example guide](../../baobab-apps/baobab-task/portals/operations/README.md) and [verification record](TASK-PORTAL-VERIFICATION.md). The historical starter checks below describe the earlier infrastructure change, not this full example's current dependency version or test coverage.
 
 This change has functional tests for prefix boundaries, static/deep-link resolution, protected API access, source preservation, bundle staging, and frontend identity handling. Backend integration tests use isolated H2 databases; generated hosting fixtures live under `target`, not installed-app state. Angular builds/browser tests and SDK tests complement those checks.
 
@@ -136,7 +136,7 @@ Verification performed on 2026-10-04: Angular desk development build passed; the
 
 The focused backend set passed 10 tests: two core validation tests and eight server tests, including successful anonymous public-page resolution with minimal public metadata, private-page denial, portal root/deep-link/asset handling and protected API access. The generated smoke starter used the operator's installed global Angular 18 CLI; the desk remains Angular 20. Portals own their dependencies independently. Use a suitably maintained Angular CLI for a real new portal; Baobab does not upgrade the operator's global tooling automatically.
 
-Use the existing `python baobab.py test load` and `test benchmark` tools for baseline document/lifecycle-vs-direct-access tests; they do not yet represent a customer portal's business commands, permissions or vault workload. Add those scenarios before making a migration decision.
+Use the existing `baobab test load` and `test benchmark` tools for baseline document/lifecycle-vs-direct-access tests; they do not yet represent a customer portal's business commands, permissions or vault workload. Add those scenarios before making a migration decision.
 
 Required PostgreSQL benchmark matrix:
 

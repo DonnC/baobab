@@ -23,7 +23,7 @@ def register(app: typer.Typer) -> None:
             raise typer.BadParameter(str(error)) from error
         console.print("[green]Baobab is ready[/green]\nDesk: http://127.0.0.1:4200\nAPI: http://127.0.0.1:8080\n"
                       "LOCAL DEVELOPMENT ONLY: actor headers are trusted and demo identities are enabled.\n"
-                      "Logs: .baobab/logs/{engine,desk}.out.log\nStop: python baobab.py down")
+                      "Logs: .baobab/logs/{engine,desk}.out.log\nStop: baobab down")
 
     @app.command()
     def down() -> None:

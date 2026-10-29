@@ -162,7 +162,7 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
                      'Import `BaobabApi` from `@baobab/portal-sdk`; shared transport is maintained in the framework, not copied here. '
                      'Tailwind v4 is configured through `.postcssrc.json` and `src/styles.css`. '
                      'The CLI builds/stages this app for hosting by the main Baobab server at `' + validate_prefix(prefix) + '/`. '
-                     'Run `python baobab.py up` from the framework root. '
+                     'Run `baobab up` from the framework root. '
                      'The optional `portal dev` command is hot-reload tooling, not a deployed portal server.\n', encoding='utf-8')
     if install:
         install_portal(workspace, app, name, update_lock=True)
@@ -257,7 +257,7 @@ def serve_portal(workspace: Workspace, app: str, name: str, port: int, backend: 
             if response.status != 200 or json.load(response).get('status') != 'UP':
                 raise ValueError('Backend is not ready')
     except (OSError, ValueError) as error:
-        raise ValueError('The portal needs a running Baobab backend. Run python baobab.py up first, then portal dev.') from error
+        raise ValueError('The portal needs a running Baobab backend. Run baobab up first, then portal dev.') from error
     proxy = source / '.baobab-proxy.json'
     proxy.write_text(json.dumps({'/api/**': {'target': backend, 'secure': backend.startswith('https://')},
                                  '/files/**': {'target': backend, 'secure': backend.startswith('https://')}}), encoding='utf-8')

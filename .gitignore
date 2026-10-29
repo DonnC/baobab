@@ -16,3 +16,6 @@ baobab-server/.baobab/*
 **/.angular/
 **/.baobab-proxy.json
 /.runtime/
+# Apps are their own repositories (cloned or created into baobab-apps/); only the Task example ships here.
+/baobab-apps/*
+!/baobab-apps/baobab-task/
