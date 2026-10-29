@@ -5,7 +5,7 @@ from rich.console import Console
 from baobab_cli.commands.release import command_errors
 from baobab_cli.services import operator
 from baobab_cli.services.workspace import find_root, resolve_workspace
-from baobab_cli.services.local_runtime import start_local, stop_local, local_status, load_state
+from baobab_cli.services.local_runtime import local_status, load_state
 from baobab_cli.services.operation_lock import workspace_operation
 
 app = typer.Typer(help='Configure runtime process ownership and saved defaults.')
@@ -34,14 +34,11 @@ def configure(target: Path | None = typer.Option(None), port: int | None = typer
 
 def operate(action, target, port=None):
     _, production = find_root(target)
-    workspace = operator.runtime(target) if production else resolve_workspace(target)
+    if not production:
+        raise ValueError(f'`baobab {action}` controls a packaged runtime. In a clone, use `baobab up` and `baobab down`.')
+    workspace = operator.runtime(target)
     with workspace_operation(workspace):
-        if production: console.print(operator.lifecycle(workspace, action, port))
-        else:
-            if port is not None: raise ValueError('Development uses its configured 8080/4200 ports; --port is runtime-only.')
-            if action in ('stop', 'restart'): stop_local(workspace)
-            if action in ('start', 'restart'): start_local(workspace, no_setup=False, skip_tests=False, timeout=300)
-            console.print(f'Development stack: {action}')
+        console.print(operator.lifecycle(workspace, action, port))
 
 
 def register(root):
@@ -50,32 +47,40 @@ def register(root):
     @root.command()
     @command_errors
     def start(target: Path | None = typer.Option(None), port: int | None = typer.Option(None, min=1024, max=65535)):
-        """Start the current runtime, or prepare/start the development stack."""
+        """Runtime: start the installed server with its configured process manager."""
         operate('start', target, port)
 
     @root.command()
     @command_errors
     def stop(target: Path | None = typer.Option(None)):
-        """Stop the current runtime using its configured process owner."""
+        """Runtime: stop the installed server."""
         operate('stop', target)
 
     @root.command()
     @command_errors
     def restart(target: Path | None = typer.Option(None), port: int | None = typer.Option(None, min=1024, max=65535)):
-        """Restart to apply external configuration changes."""
+        """Runtime: restart to apply configuration changes."""
         operate('restart', target, port)
 
     @root.command()
     @command_errors
-    def status(target: Path | None = typer.Option(None)):
-        """Show process ownership, readiness and runtime defaults."""
+    def status(target: Path | None = typer.Option(None), port: int | None = typer.Option(None, min=1024, max=65535),
+               check: bool = typer.Option(False, '--check', help='Runtime: fail unless ready, then verify Desk, portal '
+                                          'and anonymous-API routes without credentials or writes.')):
+        """Show what is running, readiness and where to open it."""
         _, production = find_root(target)
-        if production:
-            result = operator.status(operator.runtime(target))
-            console.print(f'Baobab: {result["owner_state"]}\nReadiness: {result["readiness"]}\n'
-                          f'URL: http://127.0.0.1:{result["port"]}{result["context_path"]}\nManager: {result["manager"]}\n'
-                          f'Artifacts: {result["checksums"]}\nRuntime: {result["runtime"]}', markup=False)
-        else: console.print(local_status(resolve_workspace(target)))
+        if not production:
+            if check or port is not None: raise ValueError('--check and --port apply to packaged runtimes.')
+            console.print(local_status(resolve_workspace(target)))
+            return
+        workspace = operator.runtime(target)
+        result = operator.status(workspace, port)
+        console.print(f'Baobab: {result["owner_state"]}\nReadiness: {result["readiness"]}\n'
+                      f'URL: http://127.0.0.1:{port or result["port"]}{result["context_path"]}\nManager: {result["manager"]}\n'
+                      f'Artifacts: {result["checksums"]}\nRuntime: {result["runtime"]}', markup=False)
+        if check:
+            if result['readiness'] != 'UP': raise ValueError(f'Runtime is not ready (readiness: {result["readiness"]}).')
+            console.print({'routes': operator.check_routes(workspace, port)})
 
     @root.command()
     @command_errors

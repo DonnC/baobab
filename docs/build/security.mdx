@@ -1,31 +1,146 @@
 ---
 title: Authentication and access
-description: Integrate local, HTTP or Spring authentication without confusing identity with business authorization.
+description: Plug in your identity provider, then control what each role can see and do.
 ---
 
-Baobab keeps authentication providers separate from the identity consumed by the framework. Providers return a uniform user object containing identity, tenant, roles and extensible metadata.
+Baobab separates **who you are** from **what you may do**. An authentication provider verifies credentials and returns one uniform identity. Baobab then issues a tenant-bound session and checks roles and permissions on every request.
+
+## The identity contract
+
+Every provider returns a `BaobabAuthenticatedUser`:
+
+```json
+{
+  "id": "external-123", "username": "alice", "email": "alice@example.org",
+  "displayName": "Alice", "tenantId": "default", "roles": ["Developer"],
+  "metadata": {"department": "Operations"}
+}
+```
+
+`id`, `username` and `tenantId` are required. Roles are trusted assertions from the provider and resolve to the tenant's `Role` documents; unknown roles grant nothing. `metadata` is visible to the browser, so never put passwords or upstream tokens in it.
+
+Providers must reject disabled users and verify tenant membership. A requested tenant is not proof of membership, and Baobab rejects a returned tenant that differs from the requested one.
 
 ## Choose an authentication provider
 
-- Built-in local username/password authentication for installer-configured accounts.
-- A configured HTTP authentication provider implementing the expected response contract.
-- A custom `BaobabAuthenticationProvider` for an existing API with a different contract.
-- A Spring Security authentication integration using the supported adapter points.
+Baobab uses the first of these that is configured:
 
-For an existing identity API, map its response to the provider contract on the server. Keep deployment URLs and credentials in private configuration.
+1. **A custom provider bean** in an installed app. Use it to call an existing identity API, such as a directory service, with its own payload and mapping:
+
+   ```java
+   @Bean
+   BaobabAuthenticationProvider authenticationProvider(MyIdentityApi api) {
+       return request -> {
+           var user = api.login(request.username(), request.password(), request.tenantId());
+           if (!user.enabled()) throw new BadCredentialsException("Invalid credentials");
+           return new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
+                   user.displayName(), user.tenantId(), user.roles(), user.metadata());
+       };
+   }
+   ```
+
+   Throw `BadCredentialsException` for rejected credentials and `AuthenticationServiceException` when the provider is unavailable (the client gets 503).
+
+2. **The built-in HTTP adapter**, for an API that already returns the identity JSON above:
+
+   ```yaml
+   baobab:
+     security:
+       authentication:
+         api-url: https://identity.example.org/api/login
+   ```
+
+   Baobab POSTs `{"tenantId": "...", "username": "...", "password": "..."}`. HTTP 200 returns the identity, 401 or 403 reject the credentials, and anything else returns 503. HTTPS is required (`allow-loopback-http: true` permits plain HTTP on loopback for tests), redirects are not followed and responses are capped at 64 KiB.
+
+3. **Spring Security**: your `AuthenticationManager`, or a `UserDetailsService` with BCrypt. Spring principals are limited to the tenant in `baobab.security.authentication.spring-tenant` (default `default`), and authorities map to role names without the `ROLE_` prefix.
+
+4. **Local credentials** (`baobab.security.authentication.local.enabled: true`), stored as BCrypt hashes in a private table. The Linux installer sets these up for the initial accounts.
+
+With none of these configured, sign-in is refused. There is no built-in human password.
+
+## Sign-in API
+
+```http
+POST /api/auth/login
+X-Baobab-Tenant: default
+Content-Type: application/json
+
+{"username": "alice@example.org", "password": "…"}
+```
+
+The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
+
+Desk and portals keep the token in memory only, so reloading the page asks the user to sign in again.
+
+## Sessions and sign-in limits
+
+Sessions default to a 15-minute lifetime and 10,000 concurrent sessions in process memory, so a restart signs everyone out. With more than one server node, store sessions and sign-in limits in the database:
+
+```yaml
+baobab:
+  security:
+    sessions:
+      storage: jdbc
+      ttl-seconds: 900
+      capacity: 10000
+    login-rate-limit:
+      storage: jdbc
+      account-attempts: 10
+      address-attempts: 60
+      window-seconds: 60
+```
+
+All nodes must share the datasource and have synchronized clocks. Only token hashes are stored. Too many attempts return 429 with `Retry-After`. Database failures return 503 rather than falling back to memory. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
+
+## Machine clients
+
+An external system authenticates as a `User` with machine-client credentials. Enable `client_auth_enabled` on the user and set `client_id` and `client_secret` (stored only as a hash). Then send either header style:
+
+```http
+Authorization: Basic base64(client_id:client_secret)
+```
+
+```http
+X-Baobab-Client-Id: billing-sync
+X-Baobab-Client-Secret: …
+```
+
+The request runs with that user's roles and permissions, exactly like a person. Give each integration its own user so access can be scoped, attributed and revoked. Browser code must never contain a client secret.
 
 ## Initial users
 
-Fresh installations ensure `admin@baobab.local` and `developer@baobab.local` in the default tenant. Admin remains the protected system superadmin. The developer/example account is editable, and startup preserves existing edits and credentials.
+Every installation has two users in the default tenant:
 
-The installer asks for initial local passwords; production has no default human password. The `developer-secret` fallback is only for trusted fresh source development.
+| User | Role | Notes |
+| --- | --- | --- |
+| `admin@baobab.local` | System Manager | Protected: cannot be deleted, renamed, disabled or demoted. |
+| `developer@baobab.local` | Developer | An ordinary, editable account. Restarts never overwrite your changes to it. |
 
-## Authorization boundaries
+The installer asks for both passwords. `developer-secret` exists only in fresh local development clones. Demo machine credentials (`baobab.security.seed-demo-users`) are refused outside local and test profiles.
 
-Framework roles and document permissions do not automatically express customer ownership, approval eligibility or confidential-field policies. Check these in application services and filter server responses appropriately. A tenant header routes context; it does not grant access to another tenant.
+## Roles and permissions
 
-Browser clients must not contain machine-client secrets. External services need distinct, scoped identities with revocation and attribution.
+`Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their effective permissions are the **union** of every assigned role.
 
-Login rate limiting and optional JDBC-backed shared sessions are available. Configure rate limits separately for custom endpoints.
+Permissions grant; nothing denies. Without a matching grant, access is refused, and there is no deny rule that overrides another role's grant.
 
-The [authentication runbook](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/AUTHENTICATION.md) contains exact properties, provider contracts and verification commands. Review [capability boundaries](/reference/status) before a regulated deployment.
+A permission applies either to a whole module (app) or to one document:
+
+| Action | Module | Document | Allows |
+| --- | --- | --- | --- |
+| `access` | ✓ | ✓ | The module or document appears for the user. |
+| `read` | | ✓ | Lists, records and form metadata. |
+| `create`, `write`, `delete` | | ✓ | The matching record operations. |
+| `design` | ✓ | ✓ | Authoring the document or module in Desk. |
+
+Any document action implies `access`. A module stays visible while any of its documents is granted, so hide a module by removing its module grant and every document grant inside it.
+
+The same checks apply to Desk, the generic document API, authoring and machine clients. Desk refreshes the workspace after you save a `Role`, `RolePermission` or `User`, so changes show up without signing out.
+
+The **System Manager** and **Developer** roles can always author documents. At startup the Developer role is granted every registered document, and a document authored in Desk is granted to it immediately. Administrators can then narrow those grants; restarts keep their edits. Give business users their own roles rather than Developer.
+
+## What permissions do not cover
+
+Roles and document permissions do not express record ownership, approval eligibility or confidential fields. Enforce those in your app's services and filter what your endpoints return. Client scripts can hide fields in Desk using `frm.metadata`, but that only shapes the form; an API client still receives the full record.
+
+A tenant header selects context; it never grants access to another tenant. Review [capabilities and limitations](/reference/status) before a regulated deployment.

@@ -97,20 +97,27 @@ def stage_portal(workspace: Workspace, app: str, name: str, build: Path) -> Path
     if any(path.is_file() and (path.suffix in {'.map', '.env', '.pem', '.key'}
            or any(part.startswith('.') for part in path.relative_to(build).parts)) for path in files):
         raise ValueError('Do not publish source maps, dotfiles or credentials in a portal bundle.')
-    # Retain old hashed assets; do not delete a working bundle while constructing its replacement.
     destination = module / 'src/main/resources/baobab/portals' / name
     if destination.resolve() != destination.absolute() or destination.is_relative_to(build):
         raise ValueError('Unsafe staging destination.')
     destination.mkdir(parents=True, exist_ok=True)
-    # Assets first, entry point last. Existing hashed assets are retained for in-flight older clients.
+    # Assets first, entry point last, so the staged portal is never half-written.
+    staged = set()
     for path in files:
         if path.is_file() and path.name != 'index.html':
             target = destination / path.relative_to(build)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
+            staged.add(target)
     entry = destination / '.index.html.pending'
     shutil.copy2(build / 'index.html', entry)
     entry.replace(destination / 'index.html')
+    # The staged folder ships inside the app's source and release, so it holds exactly one build.
+    for path in sorted(destination.rglob('*'), reverse=True):
+        if path.is_file() and path.name != 'index.html' and path not in staged:
+            path.unlink()
+        elif path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
     return destination
 
 
@@ -162,7 +169,7 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
                      'Import `BaobabApi` from `@baobab/portal-sdk`; shared transport is maintained in the framework, not copied here. '
                      'Tailwind v4 is configured through `.postcssrc.json` and `src/styles.css`. '
                      'The CLI builds/stages this app for hosting by the main Baobab server at `' + validate_prefix(prefix) + '/`. '
-                     'Run `python baobab.py up` from the framework root. '
+                     'Run `baobab up` from the framework root. '
                      'The optional `portal dev` command is hot-reload tooling, not a deployed portal server.\n', encoding='utf-8')
     if install:
         install_portal(workspace, app, name, update_lock=True)
@@ -257,7 +264,7 @@ def serve_portal(workspace: Workspace, app: str, name: str, port: int, backend: 
             if response.status != 200 or json.load(response).get('status') != 'UP':
                 raise ValueError('Backend is not ready')
     except (OSError, ValueError) as error:
-        raise ValueError('The portal needs a running Baobab backend. Run python baobab.py up first, then portal dev.') from error
+        raise ValueError('The portal needs a running Baobab backend. Run baobab up first, then portal dev.') from error
     proxy = source / '.baobab-proxy.json'
     proxy.write_text(json.dumps({'/api/**': {'target': backend, 'secure': backend.startswith('https://')},
                                  '/files/**': {'target': backend, 'secure': backend.startswith('https://')}}), encoding='utf-8')

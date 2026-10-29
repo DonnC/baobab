@@ -42,6 +42,64 @@ The typed service enforces this validation for lifecycle writes. Direct SQL bypa
 
 The save methods use Spring `@Transactional`. Calls must pass through the managed transaction boundary; Java self-invocation is not a new Spring transaction. Synchronous hook failures propagate through the save. Database rollback does not undo an external HTTP call or filesystem effect performed by your hook.
 
+## Write hooks
+
+Hooks react to a document's lifecycle without putting every concern in its service. There are two styles; both are Spring components in an installed app.
+
+A **document listener** owns structured, document-specific rules. Implement only the stages you need: `onBeforeValidate`, `onBeforeSave`, `onAfterSave`, `onBeforeDelete` and `onAfterDelete`.
+
+```java
+@Component
+public class ProjectDocumentListener implements BaobabDocumentListener<Project> {
+
+    @Override
+    public void onBeforeSave(HookContext context) {
+        Project project = context.doc(Project.class);
+        if (project.getEndDate() != null && project.getStartDate() != null
+                && project.getEndDate().isBefore(project.getStartDate())) {
+            throw new BaobabValidationException("Project end date cannot be before start date.");
+        }
+    }
+}
+```
+
+An **annotated hook** suits extension-style reactions such as notifications. It names the document, the event, synchronous or asynchronous execution, and an optional order (default 100):
+
+```java
+@Component
+public class ProjectHooks {
+
+    @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC, order = 50)
+    public void publishProjectActivity(Project project, HookContext context) {
+        // Notify, publish realtime events or enqueue follow-up work.
+    }
+}
+```
+
+The method receives the document, the `HookContext`, or both. `HookContext` carries the tenant, user, roles, request id and event, the current and previous document, and a `sharedState()` map that survives across the stages of one save:
+
+```java
+String status = context.value("status", String.class);
+if (context.hasChanged("status")) {
+    context.sharedState().put("project.statusChanged", true);
+}
+```
+
+### Listen to another app's documents
+
+An app can react to another app's document without compiling against it. Take `BaobabDocument` instead of the typed class and read fields by name:
+
+```java
+@BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
+public void onProjectSaved(BaobabDocument project, HookContext context) {
+    if (context.hasChanged("status") && "Done".equals(context.value("status", String.class))) {
+        // React to the milestone.
+    }
+}
+```
+
+The contract is the document name and its field names. Declare the other app in your [dependencies](/build/documents#depend-on-another-app) when your app cannot work without it.
+
 ## Hook ordering and asynchronous work
 
 `HookManager` combines registered system hooks, document listeners and annotation-driven hooks for an event. Explicit lower order values run first. Synchronous registrations run in the immediate path; asynchronous registrations are collected for dispatch.
@@ -54,7 +112,7 @@ Delete has separate `beforeDelete`/`BEFORE_DELETE`, adapter deletion and `afterD
 
 Version tracking is configured behaviour; do not assume every insert creates a Version row. Test the tracking and cache effects required by your document.
 
-Implementation: [DocumentService](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/service/DocumentService.java), [HookManager](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/hooks/HookManager.java) and [AsyncHookDispatcher](https://github.com/DonnC/baobab/blob/feat/v1/baobab-core/src/main/java/com/baobab/core/hooks/AsyncHookDispatcher.java).
+Implementation: [DocumentService](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/service/DocumentService.java), [HookManager](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/hooks/HookManager.java) and [AsyncHookDispatcher](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/hooks/AsyncHookDispatcher.java).
 
 ## Choose a persistence path
 

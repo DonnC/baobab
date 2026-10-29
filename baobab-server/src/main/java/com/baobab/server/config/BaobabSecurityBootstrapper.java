@@ -182,6 +182,32 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         return saved.getId();
     }
 
+    /**
+     * Grants the Developer role the startup permissions for a document registered at runtime, in the
+     * current tenant. Without this, a document authored in Desk is unusable until the next restart.
+     */
+    public void ensureDeveloperPermissions(BResourceDefinition definition) {
+        TenantExecution previous = TenantContext.current().orElse(null);
+        String tenantId = previous == null || previous.tenantId() == null ? "default" : previous.tenantId();
+        TenantContext.setCurrent(new TenantExecution(
+                tenantId,
+                BaobabSecurityService.ADMIN_EMAIL,
+                Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER),
+                true));
+        try {
+            documentService.getDocument(BaobabConstants.Resources.ROLE, BaobabSecurityService.ROLE_DEVELOPER)
+                    .ifPresent(role -> upsertRolePermission(
+                            role.getId(), definition.module(), definition.resourceName(),
+                            true, true, true, true, true, true));
+        } finally {
+            if (previous != null) {
+                TenantContext.setCurrent(previous);
+            } else {
+                TenantContext.clear();
+            }
+        }
+    }
+
     private void upsertDeveloperPermissions(UUID developerRoleId) {
         for (BaobabAppManifest appManifest : appRegistry.listAll()) {
             upsertRolePermission(

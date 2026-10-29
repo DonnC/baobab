@@ -60,6 +60,18 @@ class AppInstallServiceTest(unittest.TestCase):
             self.assertNotIn("<module>baobab-apps/baobab-task</module>", pom_text)
             self.assertEqual("task", manifest.app_id)
 
+    def test_delete_refuses_the_example_the_server_tests_use(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            workspace = build_workspace(Path(temp_dir))
+            app_dir = create_app_module(workspace, "task", "baobab-task")
+            (workspace.root / "baobab-server" / "pom.xml").write_text(
+                "<project><dependencies><dependency><artifactId>baobab-task</artifactId>"
+                "</dependency></dependencies></project>", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "Uninstall it instead"):
+                delete_app(workspace, "task")
+            self.assertTrue(app_dir.exists())
+
 
 def build_workspace(root: Path) -> Workspace:
     apps_dir = root / "baobab-apps"

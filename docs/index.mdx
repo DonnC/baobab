@@ -1,21 +1,31 @@
 ---
 title: Baobab
-description: Build internal business applications with Spring Boot, Angular and a Python CLI.
+description: Build business applications with Spring Boot and Angular, and run many of them on one platform.
 ---
 
-Baobab provides the document infrastructure behind a business application: schema generation, persistence, REST APIs, lifecycle hooks, permissions and an Angular workspace called Desk.
+Baobab is a framework for building business applications with Spring Boot and Angular, and running many of them on one platform.
 
-Your app defines the business rules. Use Desk for document-based operations, ship a custom Angular portal for a focused experience, or connect existing services through APIs.
+Teams that build internal tools often end up with a separate service, database, portal and deployment for every small feature, each repeating sign-in, permissions, data models, migrations, screens and server setup. Baobab does that shared work once. You build **apps**, the documents, rules and screens specific to your problem, and Baobab runs them together:
+
+- documents defined by metadata, with generated models, migrations and REST APIs;
+- services and lifecycle hooks that enforce your rules on every save;
+- Desk, a ready-made workspace with lists, forms and change history;
+- custom portals shipped inside an app when it needs its own experience;
+- shared sign-in, permissions, files, realtime notifications and error logs;
+- apps that depend on each other, so a shared integration is written once;
+- one `baobab` command to develop locally and to install, back up and upgrade servers.
 
 ## Start here
 
 [Run Baobab locally](/start/quickstart), then install the Task example to explore a working app and portal.
 
 ```bash
-git clone --branch feat/v1 https://github.com/DonnC/baobab.git
+git clone https://github.com/DonnC/baobab.git
 cd baobab
 python baobab.py up
 ```
+
+The first run installs the `baobab` command; use `baobab <command>` from then on.
 
 Requires Java JDK 17, Python 3.10+ and Node.js 22.12+ (22.x). Local development uses H2.
 
@@ -24,12 +34,13 @@ Requires Java JDK 17, Python 3.10+ and Node.js 22.12+ (22.x). Local development 
 ## Learn the framework
 
 1. [Quickstart](/start/quickstart): start Desk and install Task.
-2. [Explore Task](/start/task-example): work with the same records in a custom portal and Desk.
-3. [Build an app](/build): define documents, write business rules and add a portal.
-4. [Architecture](/start/architecture): follow generation, requests and persistence through the framework.
+2. [Concepts](/start/concepts): the terms used throughout the docs.
+3. [Explore Task](/start/task-example): work with the same records in a custom portal and Desk.
+4. [Build an app](/build): define documents, write business rules and add a portal.
+5. [Architecture](/start/architecture): follow generation, requests and persistence through the framework.
 
 ## Deploy and operate
 
 [Install compiled releases on Linux](/operate/install), [manage apps](/operate/apps) and [update an existing installation](/operate/updates). For a local deployment trial on Windows, use [WSL with H2](/start/wsl).
 
-Baobab is a framework rather than an ERP suite. Read [capabilities and limitations](/reference/status) when planning a deployment.
+Baobab is under active development. Read [capabilities and limitations](/reference/status) when planning a deployment.

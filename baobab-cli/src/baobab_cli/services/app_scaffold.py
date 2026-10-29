@@ -24,6 +24,7 @@ def scaffold_app(
     module_path: str,
     notes: str = "",
     label: str | None = None,
+    depends_on: list[str] = (),
 ) -> ScaffoldedApp:
     slug = slugify(name)
     artifact_id = f"baobab-{slug}"
@@ -35,8 +36,9 @@ def scaffold_app(
 
     app_label = (label or name).strip()
     app_id = slug
+    required = resolve_dependencies(workspace, depends_on)
 
-    write_text(module_dir / "pom.xml", pom_xml(artifact_id))
+    write_text(module_dir / "pom.xml", pom_xml(artifact_id, required))
     write_json(
         module_dir / "src/main/resources/baobab-app.json",
         {
@@ -47,10 +49,10 @@ def scaffold_app(
             "artifact_id": artifact_id,
             "version": "0.1.0",
             "manifest_version": "1",
-            "dependencies": ["baobab-core"],
+            "dependencies": ["baobab-core", *(f"{app['app_id']} >={app['version']}" for app in required)],
             "installed": True,
             "enabled": True,
-            "author": "Baobab Team",
+            "author": git_author(),
             "description": description.strip(),
             "notes": notes.strip(),
         },
@@ -70,6 +72,9 @@ def scaffold_app(
         f"package {package_name};\n",
     )
 
+    write_text(module_dir / ".gitignore", "target/\nnode_modules/\n.angular/\ndist/\n.env*\n.baobab-proxy.json\n")
+    init_git_repository(module_dir)
+
     upsert_installed_app(workspace, app_id, artifact_id)
 
     return ScaffoldedApp(
@@ -78,6 +83,47 @@ def scaffold_app(
         package_name=package_name,
         module_dir=module_dir,
     )
+
+
+def git_author() -> str:
+    import subprocess
+    try:
+        completed = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, check=False)
+    except OSError:
+        return "Unknown"
+    return completed.stdout.strip() or "Unknown"
+
+
+def init_git_repository(module_dir: Path) -> bool:
+    """Each app is its own repository; the framework clone ignores baobab-apps/."""
+    import shutil
+    import subprocess
+    if shutil.which("git") is None:
+        return False
+    completed = subprocess.run(["git", "init", "--quiet"], cwd=module_dir, capture_output=True, text=True, check=False)
+    if completed.returncode == 0:
+        subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=module_dir, capture_output=True, check=False)
+    return completed.returncode == 0
+
+
+def resolve_dependencies(workspace: Workspace, depends_on: list[str]) -> list[dict]:
+    from baobab_cli.services.app_dependencies import workspace_manifests
+    present = workspace_manifests(workspace)
+    missing = [name for name in depends_on if name not in present]
+    if missing:
+        raise ValueError(f"Dependency apps must be in {workspace.apps_dir} first: {', '.join(missing)}")
+    required = {present[name]['app_id']: present[name] for name in depends_on}.values()
+    return [dict(app, maven_version=app_maven_version(workspace, app)) for app in required]
+
+
+def app_maven_version(workspace: Workspace, app: dict) -> str:
+    import xml.etree.ElementTree as ET
+    pom_path = workspace.apps_dir / app["artifact_id"] / "pom.xml"
+    if not pom_path.is_file():
+        raise ValueError(f"Dependency app {app['app_id']} needs its source module (pom.xml) in {workspace.apps_dir}")
+    pom = ET.parse(pom_path).getroot()
+    ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+    return pom.findtext("m:version", namespaces=ns) or pom.findtext("m:parent/m:version", namespaces=ns) or app["version"]
 
 
 def slugify(name: str) -> str:
@@ -116,7 +162,15 @@ def write_text(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def pom_xml(artifact_id: str) -> str:
+def pom_xml(artifact_id: str, required: list[dict] = ()) -> str:
+    # Dependency apps are provided at runtime by their own installed release.
+    app_dependencies = "".join(f"""
+        <dependency>
+            <groupId>com.baobab</groupId>
+            <artifactId>{app['artifact_id']}</artifactId>
+            <version>{app['maven_version']}</version>
+            <scope>provided</scope>
+        </dependency>""" for app in required)
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -144,7 +198,7 @@ def pom_xml(artifact_id: str) -> str:
             <artifactId>lombok</artifactId>
             <version>${{lombok.version}}</version>
             <scope>provided</scope>
-        </dependency>
+        </dependency>{app_dependencies}
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

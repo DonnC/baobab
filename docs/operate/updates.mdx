@@ -60,7 +60,7 @@ The current upgrade policy is additive: existing rows, column definitions and co
 
 Follow required intermediate releases in order. Supported A-to-B and B-to-C transitions do not establish an A-to-C path. Major versions also require an explicit supported contract.
 
-See [upgrade internals and policy](https://github.com/DonnC/baobab/blob/feat/v1/site-docs/docs/DATA-SAFE-UPGRADES.md) for contract structure, storage restrictions and comparison rules.
+See [upgrade policy and contracts](/reference/upgrade-policy) for what is compared, which migrations are allowed and the contract format.
 
 ## Recovery
 
@@ -82,9 +82,9 @@ Recovery returns to the snapshot point. Reconcile any later writes before cutove
 Verify the wheel's supplied checksum, retain the previous wheel and dependency versions, and stop other CLI operations. For the server-installed CLI:
 
 ```bash
-sha256sum --strict --check baobab_cli-0.1.7-py3-none-any.whl.sha256
+sha256sum --strict --check baobab_cli-<version>-py3-none-any.whl.sha256
 baobab stop
-sudo /opt/baobab-cli/venv/bin/python -m pip install ./baobab_cli-0.1.7-py3-none-any.whl
+sudo /opt/baobab-cli/venv/bin/python -m pip install ./baobab_cli-<version>-py3-none-any.whl
 sudo chmod -R a+rX /opt/baobab-cli
 baobab --version
 baobab start

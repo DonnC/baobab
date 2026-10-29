@@ -12,17 +12,38 @@ import sys
 import zipfile
 
 
+def bundle_readme(bundle: str, docs: list[str]) -> bytes:
+    installer = bundle.replace('baobab-linux-wizard', 'baobab-install').removesuffix('.zip') + '.sh'
+    lines = [
+        '# Baobab release bundle', '',
+        'Verify and install on a fresh Linux server:', '',
+        '```bash',
+        f'sha256sum --strict --check {bundle}.sha256',
+        f'sudo bash {installer} ./{bundle} --check',
+        f'sudo bash {installer} ./{bundle}',
+        '```', '',
+        'Existing installations are changed only through the guarded upgrade process; never run the installer over them.', '',
+        'Included documentation (also at https://github.com/DonnC/baobab/tree/main/docs):', '',
+        *[f'- [docs/{name}](docs/{name})' for name in docs],
+        '- [CHANGELOG.md](CHANGELOG.md)', '',
+    ]
+    return '\n'.join(lines).encode('utf-8')
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--server', type=Path, required=True)
     parser.add_argument('--wheel', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--notes', default='RELEASE-2026-10-20.md')
     parser.add_argument('--contract', type=Path, help='Reviewed/tested exact-source upgrade contract to include.')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    # Release runbooks are archived separately from the public docs.page site.
-    release_docs = root / 'site-docs' / 'docs'
+    # Operator pages from the docs site travel with the bundle for offline servers.
+    bundled_docs = {
+        'install.md': 'docs/operate/install.mdx', 'apps.md': 'docs/operate/apps.mdx',
+        'configuration.md': 'docs/operate/configuration.mdx', 'updates.md': 'docs/operate/updates.mdx',
+        'upgrade-policy.md': 'docs/reference/upgrade-policy.mdx', 'security.md': 'docs/build/security.mdx',
+    }
     sys.path.insert(0, str(root / 'baobab-cli/src'))
     from baobab_cli.services.release import read_bundle
 
@@ -38,10 +59,10 @@ def main() -> None:
     files = {
         'server-release.zip': args.server.read_bytes(),
         f'cli/{args.wheel.name}': args.wheel.read_bytes(),
-        'README.md': (release_docs / args.notes).read_bytes().replace(b'](', b'](docs/'),
+        'README.md': bundle_readme(args.output.name, sorted(bundled_docs)),
+        'CHANGELOG.md': (root / 'CHANGELOG.md').read_bytes(),
         'deploy/install.sh': (root / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n'),
         'deploy/bootstrap.sh': (root / 'deploy/bootstrap.sh').read_bytes().replace(b'\r\n', b'\n'),
-        'deploy/retire-failed-20261009.sh': (root / 'deploy/retire-failed-20261009.sh').read_bytes().replace(b'\r\n', b'\n'),
     }
     if args.contract:
         from baobab_cli.services.upgrade_safety import validate_contract
@@ -51,13 +72,8 @@ def main() -> None:
         if not {(item['kind'], item['sha256']) for item in contract['targets']}.issubset(available):
             raise ValueError('Upgrade contract targets do not match the supplied compiled packages.')
         files['upgrade-contract.json'] = args.contract.read_bytes()
-    for name in (
-        'FRAMEWORK-ONLY-INSTALLATION.md', 'INSTALLER-AND-UPDATES.md', 'CUSTOM-APP-MANAGEMENT.md',
-        args.notes, 'FRAMEWORK-ONLY-VERIFICATION-2026-10-18.md', 'NGINX-PREFIX-DEPLOYMENT.md',
-        'AUTHENTICATION.md', 'DATA-SAFE-UPGRADES.md',
-        'DATA-SAFETY-VERIFICATION-2026-10-09.md',
-    ):
-        files[f'docs/{name}'] = (release_docs / name).read_bytes()
+    for name, source in bundled_docs.items():
+        files[f'docs/{name}'] = (root / source).read_bytes()
     files['SHA256SUMS'] = ''.join(
         f'{hashlib.sha256(data).hexdigest()}  {name}\n'
         for name, data in sorted(files.items())

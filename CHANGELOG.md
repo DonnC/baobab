@@ -4,12 +4,60 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Added
+
+- App-to-app dependencies. `baobab-app.json` entries accept version constraints (`"customer >=0.2.0,<1.0.0"`), and `app create --depends-on <app>` declares them. Install, enable, uninstall, delete, deactivate and upgrade now check the resulting set of enabled apps before changing anything. Builds include dependency app modules. App releases leave out dependency app JARs. The server refuses to start when an enabled app's dependency is missing or disabled. `app list` shows dependencies.
+- The `baobab` command. The first `python baobab.py` run installs a small launcher (`~/.local/bin` on Linux and WSL, the user WindowsApps folder on Windows). It runs the CLI of the clone containing the current folder, or hands over to the packaged runtime CLI on servers. `python baobab.py` keeps working. Set `BAOBAB_NO_COMMAND=1` to opt out.
+- `baobab dev` starts the local stack and watches core, server and installed apps. Each Java or metadata change rebuilds only the affected modules with tests skipped and restarts the backend; an app-only change does not repackage the server, and a failed build is reported without stopping the watch.
+- PostgreSQL `app install` no longer needs a hand-made rehearsal database. When the runtime's database role may create databases, the CLI creates `baobab_rehearsal_<app>_<id>`, rehearses there and drops it after success (keeping it after a failure). `--rehearsal-db-url` and `--rehearsal-db-user` remain for roles without `CREATEDB`.
+- `baobab app install <git-url> [--branch <name>]` clones an app repository into `baobab-apps/`, registers it and builds it.
+- `app create` initializes the new app as its own git repository with a `.gitignore`.
+
+### Fixed
+
+- A document authored in Desk can be used immediately: saving it grants the Developer role the same document permissions it receives at startup, without overriding administrator edits. Previously, creating its first record failed with 403 until the server restarted.
+- `baobab setup` passes on a fresh clone. The server no longer fails to start when `.baobab/installed-apps.json` does not exist yet (no apps are installed). Server tests use their own fixture workspace with the Task example installed, instead of the developer's app state, and the build compiles the Task example before them. `app delete` refuses the Task example because the server tests need it; uninstall it instead.
+
 ### Changed
 
+- CLI 0.2.0 has one command per task. A clone uses `up`, `down` and `setup`; a packaged runtime uses `start`, `stop` and `restart`; `status`, `logs`, `app` and `backup` work in both. In a clone, `start`, `stop` and `restart` now refuse and point to `up` and `down` instead of running the development stack. `setup local` is now `setup`, and `release status` is now `status --check`. Runtime snapshots use `backup create` and `backup restore`. The Linux installer and release check script use the new commands. Update scripts and runbooks when you install CLI 0.2.0.
+- The framework clone ignores `baobab-apps/` except the Task example, so app repositories inside it are never committed into Baobab.
+- Install state now lives only in `.baobab/installed-apps.json`. Installing or uninstalling an app no longer rewrites the app's own `baobab-app.json`. The `/apps` API reports registered apps as installed and enabled.
+- `app delete` refuses to remove an app folder with uncommitted or unpushed git work.
+- `app create` records the author from `git config user.name`.
+- The Task example describes itself as the reference app, and its README shows a readable client script.
+- Framework verification also runs on pull requests.
+- The README and docs home explain the problem Baobab solves and what it provides, and a new Concepts page defines the terms used throughout the docs.
+- `main` is the development branch: clone instructions no longer need `--branch feat/v1`, and source links point to `main`.
+- Documentation lives only in `docs/`. New pages cover relations, external systems and virtual documents, and upgrade policy and contracts. Authentication and access now documents providers, sessions, machine clients and the role and permission model; lifecycle, scripts, document API, realtime, portals, configuration and architecture gained hooks, client-script and `frm.metadata` reference, REST and file examples, document methods, ExceptionLog, tenants and core documents. Capabilities and limitations lists known gaps.
+- Release bundles ship the current operator pages and the changelog with a generated README; `build_bundle.py` no longer takes `--notes`.
+- Staging a portal build replaces the previous build instead of accumulating old hashed assets in the app's source and releases.
 - Shortened the README to one local setup path, with prerequisites, login details and stop/restart commands.
 - Added issue and pull-request templates, community conduct guidance and this changelog.
 - Removed superseded manual Linux deployment and October 9 revision-specific installation guides; current setup uses the framework-only runbook. Historical test evidence remains available.
 - Reorganized documentation around quickstart, app development and operations; removed deployment incident walkthroughs and duplicate local-startup guides.
+
+### Removed
+
+| Removed command | Use instead |
+| --- | --- |
+| `engine build`, `engine start`, `engine stop`, `engine restart`, `engine status` | `setup`, `up`, `down`, `status` |
+| `engine mode` (it edited the tracked `application.yml`) | Packaged runtimes always run in live mode |
+| `local-status` | `status` |
+| `future` | — |
+| `setup local` | `setup` |
+| `release install` | `app install`, which checks dependencies, backs up and rehearses first |
+| `release start`, `release stop` | `start`, `stop` |
+| `release status` | `status --check` |
+| `app package` | Share apps through git; build releases with `release app` |
+| `app backup`, `app restore` | `backup create`, `backup restore` |
+
+- Editor tooling files under `baobab-client/.agents`.
+- The installer's `--retire-failed-20261009` and `--resume-20261009` options and their script, which handled one superseded October 2026 installer build.
+- `site-docs/`: its guidance moved into `docs/`, and dated verification records are summarized in this changelog.
+- Unused screenshots; the README image moved to `docs/assets/`.
+- Superseded Task portal builds; only the build referenced by the portal's `index.html` remains.
+- The `TaskerRuntime` experiment: its Task metadata, its generated classes in `baobab-server` and 14 server changelog files. Spring Liquibase is disabled for the server, so those files never ran; where Task was installed, the empty `tabTaskerRuntime` table it created stays unused.
 
 ### CLI 0.1.7
 
@@ -17,7 +65,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Rehearsal and recovery copies clear live systemd sudo authorization when switching to CLI process ownership.
 - Invalid app directories are rejected before stopping the live runtime. Downloaded ZIPs belong under `.baobab/releases`; installed apps remain under `baobab-apps`.
 - Documented the operator-confirmed Ubuntu 22.04 core installation, existing Nginx port 7000 prefix deployment and successful separate Task installation on 21 October 2026.
-- Verified integrity probes and dump/restore on matching PostgreSQL 14–18 clients/servers, plus 15 packaged Task lifecycle checks each on PostgreSQL 14 and 16. See the [release verification scope](site-docs/docs/RELEASE-2026-10-20.md#cli-017-postgresql-compatibility-correction).
+- Verified integrity probes and dump/restore on matching PostgreSQL 14–18 clients/servers, plus 15 packaged Task lifecycle checks each on PostgreSQL 14 and 16.
 
 ## Installer build 2026-10-20
 
@@ -30,7 +78,7 @@ Includes CLI 0.1.6; reuses the compiled framework/Desk and separate Task package
 - Recognized Java's graceful shutdown exit status 143 in the systemd unit rather than marking a clean stop as failed.
 - Removed the obsolete in-place 20261009 resume script and outdated duplicate installation steps; retained guarded retirement for the recognized never-booted failure.
 
-See [installation and recovery](site-docs/docs/FRAMEWORK-ONLY-INSTALLATION.md) and [release notes](site-docs/docs/RELEASE-2026-10-20.md).
+See [Install on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).
 
 ## Build 2026-10-18
 
@@ -46,7 +94,7 @@ Source: [`6eb3713`](https://github.com/DonnC/baobab/commit/6eb3713a77af40ede89ff
 
 - Fresh source and compiled installations start with no custom apps. Task must be explicitly installed.
 - App builds use a temporary Maven reactor; the framework build no longer depends on Task.
-- Local installed-app state is no longer version-controlled. Existing source users must preserve their registry before updating; see [app management](site-docs/docs/CUSTOM-APP-MANAGEMENT.md).
+- Local installed-app state is no longer version-controlled. Existing source users must preserve their registry before updating; see [Manage apps](docs/operate/apps.mdx).
 
 ### Fixed
 
@@ -56,7 +104,7 @@ Source: [`6eb3713`](https://github.com/DonnC/baobab/commit/6eb3713a77af40ede89ff
 
 ### Verification and upgrade limits
 
-The [verification record](site-docs/docs/FRAMEWORK-ONLY-VERIFICATION-2026-10-18.md) records 15 lifecycle checks each on isolated H2 and PostgreSQL, CLI regression tests and WSL installer checks. No new capacity benchmark was performed for this build.
+Verification covered 15 lifecycle checks each on isolated H2 and PostgreSQL, CLI regression tests and WSL installer checks. No new capacity benchmark was performed for this build.
 
 This is a fresh-install package, not an overwrite upgrade. PostgreSQL updates require the documented artifact-bound backup and rehearsal procedure. Existing-version H2 replacement and destructive or data-transforming upgrades remain blocked. Follow [updates and recovery](docs/operate/updates.mdx).
 

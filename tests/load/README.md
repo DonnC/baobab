@@ -13,16 +13,16 @@ The [3 October call-path results](RESULTS-2026-10-03.md) record actual 500–10,
 From the repository root, with Python 3.11+ and Java 17:
 
 ```bash
-python baobab.py test run
-python baobab.py test load --users 5 --spawn-rate 2 --duration 30
-python baobab.py test load --no-build --scenario read --users 10 --spawn-rate 2 --duration 60
-python baobab.py test load --no-build --scenario mixed --users 10 --spawn-rate 2 --duration 60
-python baobab.py test load --no-build --scenario security --users 10 --spawn-rate 2 --duration 60
-python baobab.py test load --no-build --database postgres --scenario mixed --users 2 --spawn-rate 2 --duration 15
-python baobab.py test report
+baobab test run
+baobab test load --users 5 --spawn-rate 2 --duration 30
+baobab test load --no-build --scenario read --users 10 --spawn-rate 2 --duration 60
+baobab test load --no-build --scenario mixed --users 10 --spawn-rate 2 --duration 60
+baobab test load --no-build --scenario security --users 10 --spawn-rate 2 --duration 60
+baobab test load --no-build --database postgres --scenario mixed --users 2 --spawn-rate 2 --duration 15
+baobab test report
 ```
 
-The first load command installs the pinned Locust extra in the CLI environment, builds installed enabled apps and the server, runs backend regressions, starts the isolated server, verifies readiness and its run ID, executes Locust, checks failures and stops the server. No Angular server, Docker or PostgreSQL is required. The reference Task app must be installed for the Project workloads; `python baobab.py setup local` prepares it on a fresh checkout.
+The first load command installs the pinned Locust extra in the CLI environment, builds installed enabled apps and the server, runs backend regressions, starts the isolated server, verifies readiness and its run ID, executes Locust, checks failures and stops the server. No Angular server, Docker or PostgreSQL is required. The reference Task app must be installed for the Project workloads; `baobab setup local` prepares it on a fresh checkout.
 
 Duration excludes setup/startup and must exceed `users / spawn-rate`. `--timeout` controls readiness. Stop the normal stack before rebuilding or use `--no-build`: test and normal servers can coexist because their ports/databases are different.
 
@@ -75,12 +75,12 @@ The following are **planned steady CRUD/security test levels, not measured capac
 For example, after building the intended backend:
 
 ```bash
-python baobab.py test load --no-build --scenario mixed --users 500 --spawn-rate 25 --duration 180 --label baseline
-python baobab.py test load --no-build --scenario mixed --users 1000 --spawn-rate 50 --duration 300 --label baseline
-python baobab.py test load --no-build --scenario mixed --users 2000 --spawn-rate 50 --duration 300 --label baseline
-python baobab.py test load --no-build --scenario mixed --users 5000 --spawn-rate 100 --duration 600 --label baseline
-python baobab.py test load --no-build --scenario mixed --users 10000 --spawn-rate 100 --duration 900 --label baseline
-python baobab.py test report
+baobab test load --no-build --scenario mixed --users 500 --spawn-rate 25 --duration 180 --label baseline
+baobab test load --no-build --scenario mixed --users 1000 --spawn-rate 50 --duration 300 --label baseline
+baobab test load --no-build --scenario mixed --users 2000 --spawn-rate 50 --duration 300 --label baseline
+baobab test load --no-build --scenario mixed --users 5000 --spawn-rate 100 --duration 600 --label baseline
+baobab test load --no-build --scenario mixed --users 10000 --spawn-rate 100 --duration 900 --label baseline
+baobab test report
 ```
 
 Repeat separately for `read` and `security`. Use at least three comparable runs per candidate after warm-up, including a longer soak. Set workload-specific failure, p95/p99, throughput and resource limits **before** the acceptance run; the current CLI checks correctness, not these SLOs. Keep rejected/failed runs in the evidence. Random fixtures and tenant choice mean these runs are not a fixed, production-sized dataset; record any larger fixture design separately.
@@ -126,7 +126,7 @@ Create p95 was 1,300 ms and invalid-credential denial p95 was 810 ms; these are 
 
 ### PostgreSQL and authentication verification on 3 October 2026
 
-The final rebuilt backend passed 200 Java tests (81 core, 18 Task app, 101 server), and all 29 CLI tests passed. The Angular development build passed. Seven browser authentication tests passed in Chrome headless shell 154.0.8037.92 with a clean command exit; see [browser verification](../../site-docs/docs/AUTHENTICATION.md#browser-test-command) for setup and scope.
+The final rebuilt backend passed 200 Java tests (81 core, 18 Task app, 101 server), and all 29 CLI tests passed. The Angular development build passed. Seven browser authentication tests passed in Chrome headless shell 154.0.8037.92 with a clean command exit; CI runs the same tests (see `.github/workflows/verify.yml`).
 
 Both mixed scenarios below used two requested/observed users, spawn rate 2/s, requested duration 15 seconds and the same JAR/workload digests. They ran sequentially on the same eight-logical-CPU, approximately 16 GB Windows development host, sharing it with other processes. Machine Basic authentication is included in the measured workload; PostgreSQL Bearer/shared-session checks run separately before load. No warm-up-controlled, repeated or steady-state speed comparison is established.
 

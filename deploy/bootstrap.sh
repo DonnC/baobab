@@ -2,7 +2,7 @@
 # Companion to the transfer ZIP: no unzip, staging commands, or apt installs needed.
 set -Eeuo pipefail
 umask 077
-[[ $# -ge 1 ]] || { echo 'Usage: sudo bash baobab-install.sh RELEASE.zip [--check | --retire-failed-20261009 | installer options]'; exit 2; }
+[[ $# -ge 1 ]] || { echo 'Usage: sudo bash baobab-install.sh RELEASE.zip [--check | installer options]'; exit 2; }
 command -v python3 >/dev/null || { echo '[MISSING] Python 3.10+: install python3 yourself first.'; exit 1; }
 python3 -c 'import sys; assert sys.version_info >= (3,10)' || { echo '[MISSING] Python 3.10+'; exit 1; }
 echo '[OK] Python 3.10+; ZIP extraction uses the standard library (unzip not required).'
@@ -46,15 +46,4 @@ with zipfile.ZipFile(archive) as package:
     print('[OK] Every release payload checksum; extracting private staging directory')
     package.extractall(stage)
 PY
-if [[ ${1:-} == --retire-failed-20261009 ]]; then
-  shift
-  [[ $# == 0 ]] || { echo 'Retirement does not accept fresh-install options.'; exit 2; }
-  bash "$stage/deploy/retire-failed-20261009.sh"
-elif [[ ${1:-} == --resume-20261009 ]]; then
-  shift
-  [[ $# == 0 ]] || { echo 'Resume does not accept fresh-install options.'; exit 2; }
-  echo 'In-place resume of the old installer is no longer supported. Use --retire-failed-20261009 only for the recognized never-booted failure, then install fresh. Existing data was not changed.' >&2
-  exit 2
-else
-  bash "$stage/deploy/install.sh" "$@"
-fi
+bash "$stage/deploy/install.sh" "$@"

@@ -84,7 +84,7 @@ def start_desk(workspace: Workspace) -> dict:
     client = workspace.root / "baobab-client"
     entry = client / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"
     if not entry.exists():
-        raise ValueError("Angular CLI is missing. Run python baobab.py setup local first.")
+        raise ValueError("Angular CLI is missing. Run `baobab setup` first.")
     log = workspace.config_dir / "logs" / "desk.out.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     command = [resolve_node(), str(entry), "serve", "--host", "127.0.0.1", "--port", "4200"]
@@ -149,6 +149,21 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
         if new_engine:
             stop_engine(workspace, new_engine.pid)
         raise
+
+
+def stop_local_engine(workspace: Workspace) -> None:
+    """Stop only the tracked local backend; Desk keeps running."""
+    engine = load_state(workspace, "engine")
+    if engine:
+        assert_owned(engine, str(workspace.server_dir / "target"))
+        stop_engine(workspace, engine["pid"])
+
+
+def restart_local_engine(workspace: Workspace, *, timeout: float = 300) -> None:
+    stop_local_engine(workspace)
+    assert_port_free(8080)
+    started = start_engine(workspace, profile="local")
+    wait_until_ready(ENGINE_URL, started.log_path, timeout=timeout, health=True, pid=started.pid)
 
 
 def stop_local(workspace: Workspace) -> None:

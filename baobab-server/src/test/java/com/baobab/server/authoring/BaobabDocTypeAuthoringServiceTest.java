@@ -13,6 +13,7 @@ import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.server.config.BaobabBootstrapProperties;
+import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
@@ -51,6 +52,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 runtimeModeGuard(true),
                 mock(BaobabDB.class),
                 workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
         BaobabDocTypeAuthoringRecord saved = service.save(
@@ -104,6 +106,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 runtimeModeGuard(true),
                 mock(BaobabDB.class),
                 workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
         BaobabDocTypeAuthoringRecord saved = service.save(
@@ -218,6 +221,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 runtimeModeGuard(false),
                 mock(BaobabDB.class),
                 workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
         assertThatThrownBy(() -> service.save(
@@ -270,6 +274,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 runtimeModeGuard(true),
                 baobabDB,
                 workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
         service.delete("Project");
@@ -316,6 +321,7 @@ class BaobabDocTypeAuthoringServiceTest {
                 runtimeModeGuard(true),
                 baobabDB,
                 workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
         assertThatThrownBy(() -> service.delete("Project"))

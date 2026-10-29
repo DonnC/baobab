@@ -20,7 +20,7 @@ class TaskDocumentTest {
         task.setDueDate(LocalDate.of(2026, 5, 28));
         task.setAssignedTo(assignedUserId);
         task.setDescription("Validate month-end inputs");
-        task.setCompletionArtifactUrl("s3://banking/tasks/evidence.txt");
+        task.setCompletionArtifactUrl("s3://evidence/tasks/evidence.txt");
         SubTaskItem subTaskItem = new SubTaskItem();
         subTaskItem.setTitle("Review branch pack");
         subTaskItem.setAssignedTo(subTaskAssignedUserId);
@@ -28,7 +28,7 @@ class TaskDocumentTest {
 
         assertThat(task.getData())
                 .containsEntry("description", "Validate month-end inputs")
-                .containsEntry("completion_artifact_url", "s3://banking/tasks/evidence.txt");
+                .containsEntry("completion_artifact_url", "s3://evidence/tasks/evidence.txt");
         assertThat(task.getData()).doesNotContainKeys("subject", "assigned_to");
         assertThat(task.getSubject()).isEqualTo("Prepare collections report");
         assertThat(task.getDueDate()).isEqualTo(LocalDate.of(2026, 5, 28));

@@ -10,8 +10,8 @@ Baobab uses Python Locust through its CLI. Load-test servers use disposable data
 From a prepared source workspace:
 
 ```bash
-python baobab.py test load --no-build --users 5 --spawn-rate 2 --duration 30
-python baobab.py test report
+baobab test load --no-build --users 5 --spawn-rate 2 --duration 30
+baobab test report
 ```
 
 Use `test run` to build and run regressions when needed; stop tracked development services before rebuilding. `--no-build` assumes the intended test-capable backend has already been built. Never redirect the runner to business data.
@@ -21,7 +21,7 @@ Use `test run` to build and run regressions when needed; stop tracked developmen
 The benchmark matrix compares generic REST, internal lifecycle services, metadata persistence, direct SQL, narrow reads and notification dispatch. For a small lifecycle-versus-SQL experiment:
 
 ```bash
-python baobab.py test benchmark --no-build --paths service-update,sql-update \
+baobab test benchmark --no-build --paths service-update,sql-update \
   --levels 5 --spawn-rate 2 --duration 30
 ```
 
@@ -39,6 +39,5 @@ Heavy tests are opt-in and require sufficient resources. A same-machine generato
 
 Reports retain requested/observed users, workload, database, build digests, environment, latencies and failures under `.baobab/test-runs/`. Compare matched workloads on matched environments; do not combine unlike runs into a claimed speedup.
 
-See the [load-test runbook](https://github.com/DonnC/baobab/blob/feat/v1/tests/load/README.md), [call-path contracts](https://github.com/DonnC/baobab/blob/feat/v1/tests/load/CALL-PATHS.md) and [recorded results](https://github.com/DonnC/baobab/blob/feat/v1/tests/load/RESULTS-2026-10-03.md).
+See the [load-test runbook](https://github.com/DonnC/baobab/blob/main/tests/load/README.md), [call-path contracts](https://github.com/DonnC/baobab/blob/main/tests/load/CALL-PATHS.md) and [recorded results](https://github.com/DonnC/baobab/blob/main/tests/load/RESULTS-2026-10-03.md).
 
-> *Media to add: a comparison chart of verified request times at matched user counts, with failures and skipped lifecycle guarantees visible.*

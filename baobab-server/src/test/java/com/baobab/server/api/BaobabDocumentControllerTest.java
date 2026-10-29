@@ -243,16 +243,16 @@ class BaobabDocumentControllerTest {
 
     @Test
     void shouldCreateAndListCustomDocumentImmediatelyAfterAuthoringSave() throws Exception {
-        mockMvc.perform(put("/api/core/document/TaskerRuntime/authoring")
+        mockMvc.perform(put("/api/core/document/FieldVisit/authoring")
                         .header("X-Baobab-Tenant", "tenant-alpha")
                         .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
                         .content("""
                                 {
                                   "vant_schema": {
-                                    "name": "TaskerRuntime",
+                                    "name": "FieldVisit",
                                     "module": "task",
-                                    "description": "Tasker Runtime",
+                                    "description": "Field Visit",
                                     "sections": [
                                       {
                                         "id": "main-section",
@@ -294,10 +294,10 @@ class BaobabDocumentControllerTest {
                                     }
                                   },
                                   "extracted_schema": {
-                                    "document_type": "TaskerRuntime",
-                                    "resource_label": "Tasker Runtime",
+                                    "document_type": "FieldVisit",
+                                    "resource_label": "Field Visit",
                                     "module": "task",
-                                    "table_name": "tabTaskerRuntime",
+                                    "table_name": "tabFieldVisit",
                                     "tenant_scoped": true,
                                     "track_changes": true,
                                     "is_child_doctype": false,
@@ -330,7 +330,7 @@ class BaobabDocumentControllerTest {
                                 """))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/document/TaskerRuntime")
+        mockMvc.perform(post("/api/document/FieldVisit")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
@@ -344,7 +344,7 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$.task_name").value("Follow up tenant onboarding"))
                 .andExpect(jsonPath("$.attended_to").value(true));
 
-        mockMvc.perform(get("/api/document/TaskerRuntime")
+        mockMvc.perform(get("/api/document/FieldVisit")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())

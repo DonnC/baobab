@@ -1,0 +1,127 @@
+---
+title: External systems and data
+description: Enrich Baobab documents from another service, or expose another service's data as a Baobab document.
+---
+
+Business apps rarely own all their data. Customer records may live in a core system, balances in a ledger, orders in a partner's API. Baobab supports two patterns. Pick the one that matches which system is the source of truth.
+
+| Pattern | Source of truth | Baobab stores rows | Use when |
+| --- | --- | --- | --- |
+| Enrich a Baobab document | Baobab | Yes | Another system supplies lookups, checks or extra details. |
+| Virtual document | The other system | No | The other system owns the records; Baobab presents them. |
+
+## Enrich a Baobab document
+
+The document is an ordinary Baobab document. Your service or a hook calls the other system, for example to validate a customer number before save or fetch a credit score for display.
+
+```java
+@Component
+public class CustomerDocumentListener implements BaobabDocumentListener<Customer> {
+
+    private final CoreCustomerClient coreCustomers;
+
+    public CustomerDocumentListener(CoreCustomerClient coreCustomers) {
+        this.coreCustomers = coreCustomers;
+    }
+
+    @Override
+    public void onBeforeValidate(HookContext context) {
+        Customer customer = context.doc(Customer.class);
+        var record = coreCustomers.find(customer.getCustomerNumber())
+                .orElseThrow(() -> new BaobabValidationException("Unknown customer number."));
+        customer.setFullName(record.fullName());
+    }
+}
+```
+
+You keep versioning, permissions, relations and Desk exactly as for any document. Make this the default; choose a virtual document only when the other system really owns the records.
+
+A synchronous call in a hook runs inside the save. Set timeouts, and decide whether an outage should block the save or be retried separately. Database rollback cannot undo a call that already reached the other system. See [APIs and integrations](/build/integrations).
+
+## Virtual documents
+
+A virtual document has a normal Baobab definition, routes, permissions and Desk forms, but reads and writes go to a **persistence adapter** you write. Mark the definition virtual and name the adapter:
+
+```json
+{
+  "resource_name": "PartnerOrder",
+  "resource_label": "Partner Order",
+  "module": "partner-integration",
+  "table_name": "tabPartnerOrder",
+  "tenant_scoped": true,
+  "virtual_document": true,
+  "persistence_adapter": "partner-order-api",
+  "fields": [
+    { "fieldname": "order_number", "label": "Order Number", "fieldtype": "data", "storage": "physical", "in_list_view": true },
+    { "fieldname": "status", "label": "Status", "fieldtype": "select", "storage": "physical", "in_list_view": true }
+  ]
+}
+```
+
+Then implement `DocumentPersistenceAdapter` as a Spring component in your app. `key()` must match `persistence_adapter`:
+
+```java
+@Component
+public class PartnerOrderApiAdapter implements DocumentPersistenceAdapter {
+
+    private final RestClient api;
+
+    public PartnerOrderApiAdapter(RestClient.Builder builder) {
+        this.api = builder.baseUrl("https://partner.example.org/api").build();
+    }
+
+    @Override
+    public String key() {
+        return "partner-order-api";
+    }
+
+    @Override
+    public <T extends BaobabDocument> Optional<T> getDocument(BResourceDefinition definition, Class<T> type, String name) {
+        return Optional.ofNullable(api.get().uri("/orders/{name}", name).retrieve().body(type));
+    }
+
+    @Override
+    public <T extends BaobabDocument> List<T> getList(BResourceDefinition definition, Class<T> type,
+                                                      List<FilterCriterion> filters, int limit, int offset) {
+        // Translate the filters you support into query parameters; reject the rest clearly.
+        PartnerOrder[] orders = api.get()
+                .uri(uri -> uri.path("/orders").queryParam("limit", limit).queryParam("offset", offset).build())
+                .retrieve().body(PartnerOrder[].class);
+        return Arrays.stream(orders).map(type::cast).toList();
+    }
+
+    @Override
+    public <T extends BaobabDocument> T save(BResourceDefinition definition, Class<T> type, T document) {
+        return api.post().uri("/orders").body(document).retrieve().body(type);
+    }
+
+    @Override
+    public <T extends BaobabDocument> Optional<T> findById(BResourceDefinition definition, Class<T> type, UUID id) {
+        return Optional.empty(); // The partner API has no lookup by Baobab id.
+    }
+
+    @Override
+    public void delete(BResourceDefinition definition, Class<? extends BaobabDocument> type, String name) {
+        api.delete().uri("/orders/{name}", name).retrieve().toBodilessEntity();
+    }
+}
+```
+
+The same seam works for another SQL database (a separate `DataSource` and `JdbcTemplate`), gRPC or a messaging facade. Baobab only requires that the adapter fulfils the document contract.
+
+When a request arrives, Baobab checks permissions first and then calls the adapter. A virtual document whose adapter is missing fails with a configuration error rather than falling back to Baobab's database. Lifecycle hooks still run around the adapter's save and delete.
+
+Keep these responsibilities in mind:
+
+- **Filtering and paging.** Push down what the other system supports; refuse filters it cannot honour instead of returning a silently partial list.
+- **Names.** If the other system assigns identifiers, return them as the document `name`.
+- **History.** Baobab's version history only sees what passes through the adapter. Changes made directly in the other system are not recorded.
+- **Child tables and files.** Either keep them read-only or store them in Baobab next to the external header.
+
+## Use libraries in your app
+
+An app can depend on any Java library, such as an HTTP client, a SOAP stack or a database driver. Declare it in the app's `pom.xml` as usual.
+
+`baobab release app` copies the app's runtime dependencies into the release's `lib/` folder. It leaves out JARs the framework already provides and the JARs of [apps you depend on](/build/documents#depend-on-another-app), which ship in their own releases. At runtime all apps share one classloader, so avoid adding a different version of a library the framework already ships, such as Jackson or Spring.
+
+Wrap a shared integration, like a core-system customer lookup or a messaging gateway, in its own app with a small service API. Other apps then declare a dependency on it instead of each reimplementing the client.

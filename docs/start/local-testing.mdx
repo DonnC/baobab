@@ -6,16 +6,16 @@ description: Start or stop the development stack and diagnose missing builds wit
 Run source-development commands from the checkout root. These commands are separate from the packaged runtime CLI used on a server or in an optional WSL deployment.
 
 ```bash
-python baobab.py status
-python baobab.py up --no-setup
-python baobab.py down
+baobab status
+baobab up --no-setup
+baobab down
 ```
 
 `up --no-setup` reuses prepared artifacts. If preparation has never completed or the server JAR is missing:
 
 ```bash
-python baobab.py setup local
-python baobab.py up --no-setup
+baobab setup
+baobab up --no-setup
 ```
 
 Stop tracked services before rebuilding changed code. Starting the engine alone does not start the Angular Desk development server.

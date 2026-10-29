@@ -19,12 +19,12 @@ The first build downloads dependencies from Python, Maven and npm registries.
 ## Start Baobab
 
 ```bash
-git clone --branch feat/v1 https://github.com/DonnC/baobab.git
+git clone https://github.com/DonnC/baobab.git
 cd baobab
 python baobab.py up
 ```
 
-The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
+The first run installs the `baobab` command (in `~/.local/bin` on Linux and WSL, or your user WindowsApps folder on Windows). From then on, run `baobab <command>` from the clone or any folder inside it. The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
 
 ## Open Desk
 
@@ -45,13 +45,13 @@ Desk initially contains core documents such as User, Role and Apps. No custom ap
 Stop the development stack, install Task, then rebuild:
 
 ```bash
-python baobab.py down
-python baobab.py app install baobab-apps/baobab-task --no-build
-python baobab.py setup local
-python baobab.py up --no-setup
+baobab down
+baobab app install baobab-apps/baobab-task --no-build
+baobab setup
+baobab up --no-setup
 ```
 
-Task follows the same installation process as other source apps. For an app in a separate checkout, pass its source directory to `app install`.
+Task follows the same installation process as other source apps. To add a team app from its repository, pass the git URL: `baobab app install https://github.com/team/baobab-expenses.git`. It is cloned into `baobab-apps/` as a working repository.
 
 Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and use the same credentials. Desk and the portal share backend records but have separate sign-in sessions.
 
@@ -69,11 +69,11 @@ The portal is a custom Angular frontend, not a separate backend. Both interfaces
 ## Stop and restart
 
 ```bash
-python baobab.py status
-python baobab.py down
-python baobab.py up --no-setup
+baobab status
+baobab down
+baobab up --no-setup
 ```
 
-Stopping preserves your data. After source changes, stop, run `python baobab.py setup local`, and start again.
+Stopping preserves your data. While changing code, use `baobab dev`: it rebuilds and restarts the backend each time you save.
 
 Next: [create an app](/build/documents), [follow a document save](/build/lifecycle), or [deploy compiled packages](/operate/install).

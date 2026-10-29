@@ -12,6 +12,7 @@ import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
+import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
@@ -39,6 +40,7 @@ public class BaobabDocTypeAuthoringService {
     private final BaobabRuntimeModeGuard runtimeModeGuard;
     private final Path runtimeSchemaWorkspace;
     private final BaobabDB baobabDB;
+    private final BaobabSecurityBootstrapper securityBootstrapper;
 
     public BaobabDocTypeAuthoringService(
             BaobabDocTypeAuthoringStore store,
@@ -51,6 +53,7 @@ public class BaobabDocTypeAuthoringService {
             BaobabRuntimeModeGuard runtimeModeGuard,
             BaobabDB baobabDB,
             BaobabWorkspaceLocator workspaceLocator,
+            BaobabSecurityBootstrapper securityBootstrapper,
             @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String runtimeSchemaWorkspace) {
         this.store = store;
         this.resourceRegistry = resourceRegistry;
@@ -61,6 +64,7 @@ public class BaobabDocTypeAuthoringService {
         this.appResourceLoader = appResourceLoader;
         this.runtimeModeGuard = runtimeModeGuard;
         this.baobabDB = baobabDB;
+        this.securityBootstrapper = securityBootstrapper;
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
@@ -72,6 +76,7 @@ public class BaobabDocTypeAuthoringService {
         resourceRegistry.register(definition);
         syncRuntimeSchema(definition);
         scaffoldAppSources(definition);
+        securityBootstrapper.ensureDeveloperPermissions(definition);
         return store.save(record);
     }
 

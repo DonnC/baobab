@@ -73,6 +73,14 @@
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Build order only: integration tests load the bundled Task example from baobab-apps. -->
+        <dependency>
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-task</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>jdbc</artifactId>

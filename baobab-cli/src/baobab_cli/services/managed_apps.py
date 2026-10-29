@@ -11,7 +11,7 @@ import tempfile
 from uuid import uuid4
 import zipfile
 
-from baobab_cli.services import release, operator, upgrade_safety as safety
+from baobab_cli.services import app_dependencies, release, operator, upgrade_safety as safety
 from baobab_cli.services.installed_apps_state import load_installed_apps_state, uninstall_installed_app, remove_installed_app, upsert_installed_app
 
 
@@ -31,10 +31,13 @@ def properties(workspace):
 
 
 def new_app(workspace, package):
-    manifest, _ = release.read_bundle(package, 'app')
+    manifest, files = release.read_bundle(package, 'app')
     if (workspace.apps_dir / manifest['artifact_id']).exists() or any(
             entry.app_id == manifest['app_id'] for entry in load_installed_apps_state(workspace).apps):
         raise ValueError('App already exists. Use release upgrade for updates; uninstall is not an overwrite shortcut.')
+    incoming = json.loads(files['baobab-app.json'])
+    app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), add=[incoming]),
+                           'Install the required apps first. No runtime was stopped.')
     return manifest
 
 
@@ -123,13 +126,31 @@ def boot_h2_candidate(workspace, url, user, password):
         if process is not None: stop_owned_process(process)
 
 
+def provision_rehearsal(workspace, manifest):
+    """Create an empty rehearsal database with the runtime's own role, before anything is stopped."""
+    source = safety.postgres_config(workspace)
+    if not source.can_create_databases():
+        raise ValueError('The configured database role cannot create databases. Ask your DBA for an empty baobab_rehearsal_* '
+                         'database and pass --rehearsal-db-url and --rehearsal-db-user. No runtime was stopped.')
+    name = 'baobab_rehearsal_' + re.sub('[^a-z0-9]', '_', manifest['app_id'].lower()) + '_' + uuid4().hex[:8]
+    target = source.create_database(name)
+    print(f'Created rehearsal database {name}; it is dropped after a successful installation.', flush=True)
+    return target.url, target.username, target.password, name
+
+
 def install_new(workspace, package, *, restart=True, writers_paused=False, rehearsal_url=None, rehearsal_user=None, rehearsal_password=None, side_effects_isolated=False):
     manifest = new_app(workspace, package)  # Validate before stopping anything.
     config = properties(workspace)
     url = config.get('spring.datasource.url', config.get('baobab.datasource.url', ''))
-    if url.startswith('jdbc:postgresql:') and (not writers_paused or not rehearsal_url or not rehearsal_user or not side_effects_isolated):
-        raise ValueError('New PostgreSQL apps require --writers-paused and a separate empty --rehearsal-db-url / --rehearsal-db-user. No runtime was stopped.')
+    created_rehearsal = None
+    if url.startswith('jdbc:postgresql:'):
+        if not writers_paused or not side_effects_isolated:
+            raise ValueError('New PostgreSQL apps require --writers-paused and --side-effects-isolated. No runtime was stopped.')
+        if bool(rehearsal_url) != bool(rehearsal_user):
+            raise ValueError('Pass both --rehearsal-db-url and --rehearsal-db-user, or neither. No runtime was stopped.')
     release.validate_runtime(workspace)  # Reject invalid app folders before downtime.
+    if url.startswith('jdbc:postgresql:') and not rehearsal_url:
+        rehearsal_url, rehearsal_user, rehearsal_password, created_rehearsal = provision_rehearsal(workspace, manifest)
     if restart: operator.lifecycle(workspace, 'stop')
     safety.assert_stopped(workspace)
     output = workspace.backups_dir / ('app-install-' + str(uuid4()))
@@ -147,10 +168,17 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
                     'targets': [{'kind': 'app', 'sha256': safety.digest(package.read_bytes())}]}
         contract_path = workspace.backups_dir / ('contract-' + str(uuid4()) + '.json')
         safety.save_json(contract_path, contract)
-        safety.prepare(workspace, contract_path, [package], output, True, new_app_install=True)
-        safety.rehearse(output, rehearsal_url, rehearsal_user, rehearsal_password or '', side_effects_isolated)
-        safety.apply(workspace, output, True)
-        safety.accept(workspace, output, True)
+        try:
+            safety.prepare(workspace, contract_path, [package], output, True, new_app_install=True)
+            safety.rehearse(output, rehearsal_url, rehearsal_user, rehearsal_password or '', side_effects_isolated)
+            safety.apply(workspace, output, True)
+            safety.accept(workspace, output, True)
+        except BaseException:
+            if created_rehearsal:
+                print(f'Rehearsal database {created_rehearsal} was kept for inspection; drop it when you are done.', flush=True)
+            raise
+        if created_rehearsal:
+            safety.postgres_config(workspace).drop_database(created_rehearsal)
         if not restart: operator.lifecycle(workspace, 'stop')
         return output
     original_url, relative, user, password = h2_location(workspace, config)
@@ -226,11 +254,8 @@ def backup_runtime(workspace):
 def deactivate(workspace, name, *, remove=False):
     safety.assert_stopped(workspace)
     entry = app_entry(workspace, name)
-    for other in load_installed_apps_state(workspace).apps:
-        if not other.installed or other.app_id == entry.app_id: continue
-        manifest = json.loads((workspace.apps_dir / other.artifact_id / 'baobab-app.json').read_text())
-        if entry.app_id in manifest.get('dependencies', []) or entry.artifact_id in manifest.get('dependencies', []):
-            raise ValueError('Another installed app depends on this app; deactivate dependents first.')
+    app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), remove={entry.app_id}),
+                           'Deactivate the dependent apps first.')
     module = workspace.apps_dir / entry.artifact_id
     if module.resolve().parent != workspace.apps_dir.resolve() or module.is_symlink(): raise ValueError('Unmanaged app path.')
     output = backup_runtime(workspace)
@@ -252,6 +277,9 @@ def enable(workspace, name):
     entry = app_entry(workspace, name)
     release.validate_runtime(workspace)
     if entry.installed and entry.enabled: raise ValueError('App is already enabled.')
+    manifest = app_dependencies.module_manifest(workspace.apps_dir / entry.artifact_id)
+    app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), add=[manifest]),
+                           'Enable the required apps first.')
     output = backup_runtime(workspace)
     upsert_installed_app(workspace, entry.app_id, entry.artifact_id, enabled=True, installed=True)
     return output

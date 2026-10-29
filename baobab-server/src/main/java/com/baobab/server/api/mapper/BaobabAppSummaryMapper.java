@@ -10,14 +10,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class BaobabAppSummaryMapper {
 
+    /**
+     * Only installed, enabled apps are registered; install state lives in .baobab/installed-apps.json,
+     * not in the app's own (version-controlled) manifest.
+     */
     public BaobabAppSummaryResponse toResponse(BaobabAppManifest manifest) {
         return BaobabAppSummaryResponse.builder()
                 .appId(manifest.appId())
                 .appName(manifest.appName())
                 .appLabel(manifest.appLabel())
                 .version(manifest.version())
-                .enabled(manifest.enabled())
-                .installed(manifest.installed())
+                .enabled(true)
+                .installed(true)
                 .build();
     }
 }

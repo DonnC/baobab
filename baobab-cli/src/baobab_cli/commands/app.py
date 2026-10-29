@@ -5,7 +5,7 @@ from rich.console import Console
 from rich.table import Table
 
 from baobab_cli.services.app_manifest import discover_apps
-from baobab_cli.services.app_install import delete_app, install_app_from_path, package_app, uninstall_app
+from baobab_cli.services.app_install import delete_app, install_app_from_git, install_app_from_path, is_git_url, uninstall_app
 from baobab_cli.services.maven import build_modules
 from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
 from baobab_cli.commands.backup import build_database_config
@@ -37,6 +37,7 @@ def list_apps(target: Path | None = typer.Option(None)) -> None:
     table.add_column("Version")
     table.add_column("Enabled")
     table.add_column("Installed")
+    table.add_column("Depends on")
 
     for manifest in manifests:
         table.add_row(
@@ -46,6 +47,7 @@ def list_apps(target: Path | None = typer.Option(None)) -> None:
             manifest.version,
             "yes" if manifest.enabled else "no",
             "yes" if manifest.installed else "no",
+            ", ".join(d for d in manifest.dependencies if d not in ("baobab-core", "baobab-server")) or "-",
         )
 
     console.print(table)
@@ -58,6 +60,8 @@ def create_app(
     module_path: str | None = None,
     notes: str | None = None,
     label: str | None = None,
+    depends_on: list[str] = typer.Option(
+        [], "--depends-on", help="App this app calls into (repeatable). Must already be in baobab-apps."),
 ) -> None:
     workspace = resolve_workspace()
     name = name or typer.prompt("App name")
@@ -74,6 +78,7 @@ def create_app(
             module_path=module_path,
             notes=notes,
             label=label,
+            depends_on=depends_on,
         )
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error
@@ -85,7 +90,9 @@ def create_app(
     console.print(
         f"Package: {scaffolded.package_name}\n"
         f"Next step: add metadata under "
-        f"{scaffolded.module_dir / 'src/main/resources/baobab/metadata'}"
+        f"{scaffolded.module_dir / 'src/main/resources/baobab/metadata'}\n"
+        "The app is its own git repository. Push it to your remote; others install it with "
+        "`baobab app install <git-url>`."
     )
 
 
@@ -101,11 +108,17 @@ def install_app(
     target: Path | None = typer.Option(None),
     restart: bool = typer.Option(True, '--restart/--no-restart'),
     writers_paused: bool = typer.Option(False, '--writers-paused'),
-    rehearsal_db_url: str | None = typer.Option(None),
-    rehearsal_db_user: str | None = typer.Option(None),
+    rehearsal_db_url: str | None = typer.Option(None, help='PostgreSQL: an empty baobab_rehearsal_* database. Omit to have '
+                                                         'one created when the runtime role may create databases.'),
+    rehearsal_db_user: str | None = typer.Option(None, help='PostgreSQL: user for --rehearsal-db-url.'),
     side_effects_isolated: bool = typer.Option(False, '--side-effects-isolated'),
+    branch: str | None = typer.Option(None, '--branch', help='Git URLs only: branch or tag to clone.'),
 ) -> None:
+    """Install an app from a git URL (cloned into baobab-apps), a local folder, or a compiled release ZIP."""
     _, production = find_root(target)
+    if production and is_git_url(source):
+        raise ValueError('Servers install compiled releases. Build one in your clone with `baobab release app <app>`, '
+                         'then run `baobab app install <release.zip>` here.')
     if production:
         workspace = operator.runtime(target)
         with workspace_operation(workspace):
@@ -117,7 +130,10 @@ def install_app(
             console.print(f'App installed through the managed workflow. Matched backup and evidence: {snapshot}')
         return
     workspace = resolve_workspace(target)
-    installed = install_app_from_path(workspace, source)
+    if is_git_url(source):
+        installed = install_app_from_git(workspace, source, branch)
+    else:
+        installed = install_app_from_path(workspace, source)
     if build:
         build_modules(workspace, [f"baobab-apps/{installed.artifact_id}"])
     console.print(
@@ -125,18 +141,6 @@ def install_app(
         f"App: {installed.app_id}\n"
         f"Artifact: {installed.artifact_id}\n"
         f"Location: {installed.module_dir}"
-    )
-
-
-@app.command("package")
-def package_app_command(name: str, output: str | None = None) -> None:
-    workspace = resolve_workspace()
-    packaged = package_app(workspace, name, Path(output).expanduser() if output else None)
-    console.print(
-        "[green]Packaged app[/green]\n"
-        f"App: {packaged.app_id}\n"
-        f"Artifact: {packaged.artifact_id}\n"
-        f"Archive: {packaged.output_file}"
     )
 
 
@@ -201,17 +205,6 @@ def delete_app_command(
     )
 
 
-@app.command('backup')
-@command_errors
-def backup_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
-    from baobab_cli.services.managed_apps import app_entry, backup_runtime
-    workspace = operator.runtime(target)
-    app_entry(workspace, name)
-    with workspace_operation(workspace):
-        snapshot = backup_runtime(workspace)
-    console.print(f'Matched runtime/database/files backup: {snapshot}. Not an isolated app-row export.')
-
-
 @app.command('enable')
 @command_errors
 def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
@@ -219,12 +212,3 @@ def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> N
     workspace = operator.runtime(target)
     with workspace_operation(workspace):
         console.print(f'Existing verified app re-enabled; start the runtime explicitly. Backup: {enable(workspace, name)}')
-
-
-@app.command('restore')
-@command_errors
-def restore_app_snapshot(snapshot: Path, target: Path = typer.Option(...), recovery_db_url: str | None = typer.Option(None), recovery_db_user: str | None = typer.Option(None)) -> None:
-    from baobab_cli.services.managed_apps import restore_snapshot
-    password = typer.prompt('Recovery database password', hide_input=True) if recovery_db_url else None
-    restored = restore_snapshot(snapshot, target, recovery_db_url, recovery_db_user, password)
-    console.print(f'Matched recovery restored and verified, left stopped: {restored}. Original runtime/database were not overwritten.')

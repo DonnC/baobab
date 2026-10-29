@@ -37,7 +37,7 @@ class TaskProjectServiceTest {
         UUID projectId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         project.setId(projectId);
         project.setName("PRJ-2026-001");
-        project.setProjectName("Core banking rollout");
+        project.setProjectName("Platform rollout");
 
         Task task = service.createPrimaryTask(project, "alice");
 

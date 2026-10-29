@@ -28,6 +28,7 @@ def create_backup(
     ),
     target: Path | None = typer.Option(None),
 ) -> None:
+    """Clone: archive the database (and optionally files). Runtime: matched runtime, database, config and files snapshot."""
     _, production = find_root(target)
     if production:
         if any(value is not None for value in (db_url, db_username, db_password, output)):
@@ -51,12 +52,24 @@ def create_backup(
 
 
 @app.command("restore")
+@command_errors
 def restore_backup(
     input_file: Path,
     db_url: str | None = None,
     db_username: str | None = None,
     db_password: str | None = None,
+    target: Path | None = typer.Option(None, help="Runtime snapshots: NEW directory to restore into, left stopped."),
+    recovery_db_url: str | None = typer.Option(None, help="Runtime snapshots on PostgreSQL: empty baobab_recovery_* database."),
+    recovery_db_user: str | None = typer.Option(None),
 ) -> None:
+    """Clone: restore a backup archive. Runtime: restore a matched snapshot into a new runtime folder."""
+    if (input_file / 'snapshot.json').is_file():
+        if target is None: raise ValueError('Restore a runtime snapshot into a NEW directory with --target.')
+        from baobab_cli.services.managed_apps import restore_snapshot as restore_runtime
+        password = typer.prompt('Recovery database password', hide_input=True) if recovery_db_url else None
+        restored = restore_runtime(input_file, target, recovery_db_url, recovery_db_user, password)
+        console.print(f'Snapshot restored and verified, left stopped: {restored}. The original runtime and database were not changed.')
+        return
     workspace = resolve_workspace()
     db_config = build_database_config(workspace, db_url, db_username, db_password)
     result = restore_snapshot(workspace, db_config, input_file)

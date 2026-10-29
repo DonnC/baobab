@@ -1,0 +1,84 @@
+---
+title: Upgrade policy and contracts
+description: What a guarded PostgreSQL upgrade protects, what it does not, and the contract that authorises it.
+---
+
+[Updates and recovery](/operate/updates) gives the commands. This page explains what they check, so you can decide whether a release can use the guarded path.
+
+## What is compared
+
+A matched backup holds the PostgreSQL custom-format dump, the framework and every app and portal artifact, the managed configuration and secrets, and local uploaded files. SHA-256 inventories detect any changed artifact, file or backup.
+
+Before and after each step, the CLI hashes every row of every permanent user table, including duplicates, with stable column order. That covers users, credentials, roles, permissions, tenant data, document contents, version history and the Liquibase ledger. The upgrade is refused if:
+
+- an existing row changes or disappears;
+- an existing column's type, default or nullability changes, or a constraint is dropped;
+- a naming sequence goes backwards;
+- executed migration files are rewritten or removed.
+
+New columns are ignored when old rows are compared, so additive changes pass. Session, rate-limit and lock tables are excluded because their rows are transient.
+
+While an upgrade is in progress, a maintenance marker gates HTTP (only readiness answers) and the framework job worker. Normal `start` and `restart` are refused until `accept`.
+
+## Allowed migrations
+
+New migration files must be Liquibase XML using additive operations: `createTable`, `addColumn`, `createIndex`, `addUniqueConstraint`, `addForeignKeyConstraint`, `addCheckConstraint`, `addPrimaryKey`, `createSequence`, `insert` and existence preconditions. Raw SQL, custom changes, includes outside the release and anything destructive are refused. Data transformations, renamed or removed columns and value rewrites need a reviewed migration policy that does not exist yet; there is no `--force`.
+
+## Limits
+
+The guarded path does not sandbox trusted app code, raw SQL or database administrators. It cannot pause your reverse proxy, other services, custom schedulers or integrations; `--writers-paused` and `--side-effects-isolated` record that you did so.
+
+It does not verify triggers, functions, views, roles and grants, indexes, performance or business correctness. Rehearsal and recovery restores use `--no-owner --no-privileges`, so reinstate and check ownership and grants before cutting over to a recovered database.
+
+Supported storage is managed local files only: no symlinks, external file roots or object storage. The datasource must be one canonical JDBC URL with one host, an explicit ASCII database name and at most an `sslmode` option. URLs with credentials, multiple hosts or routing options are refused so the JDBC driver and PostgreSQL tools cannot inspect different databases.
+
+H2 runtimes cannot be upgraded; they support fresh installs and new apps only.
+
+## Upgrade contracts
+
+The publisher supplies a contract for each supported transition. It binds the exact starting installation (framework and every installed app), the next sequential epoch and the exact package bytes:
+
+```json
+{
+  "format": "baobab-upgrade-v1",
+  "policy": "additive-only",
+  "side_effects": "isolated",
+  "source": "<fingerprint printed by release upgrade identity>",
+  "from_epoch": 0,
+  "to_epoch": 1,
+  "targets": [{"kind": "server", "sha256": "<package sha256>"}]
+}
+```
+
+- **Framework only:** target the server ZIP.
+- **App or portal:** target the owning app's compiled ZIP. Never copy loose portal files over a release.
+- **Coordinated:** list every package; the rehearsal uses the complete combination.
+
+Writing a contract by hand does not make a transition supported. Checksums bind bytes; they are not signatures. Follow each published intermediate contract in order; supported A→B and B→C contracts do not establish A→C.
+
+## What each step does
+
+| Step | Effect |
+| --- | --- |
+| `identity` | Prints the installation fingerprint and epoch. |
+| `prepare` | Requires a stopped runtime, captures the matched backup and checks nothing changed during capture. |
+| `rehearse` | Restores the backup into an empty `baobab_rehearsal_*` database, installs the candidates in a copied runtime, boots it privately and compares data. |
+| `apply` | Rechecks the source, applies only the rehearsed bytes, boots privately against the paused source and keeps maintenance on. |
+| `accept` | Starts the real service while still gated, compares data again, then removes the marker. |
+| `restore` | Restores the backup into a new folder and an empty `baobab_recovery_*` database, verifies it and leaves it stopped. |
+
+Rehearsal and recovery passwords are prompted, or read from `BAOBAB_UPGRADE_SCRATCH_PASSWORD` and `BAOBAB_UPGRADE_RECOVERY_PASSWORD`; never pass them as arguments.
+
+If `rehearse` fails, nothing live has changed. If `apply` or `accept` fails, maintenance stays on and live migration effects are not undone; restore from the snapshot instead of swapping JARs back.
+
+## Test an upgrade before publishing it
+
+On a developer machine with Docker:
+
+```bash
+baobab test upgrade --baseline old-server-release.zip \
+  --candidate new-server-release.zip \
+  --app-package task-release.zip
+```
+
+This starts its own PostgreSQL 16 container and runs the full prepare, rehearse, apply, accept and restore cycle against fixture data, including deliberately damaging changes that must be refused. It never connects to another database. It tests integrity, not throughput.

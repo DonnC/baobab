@@ -60,7 +60,8 @@ def build_modules(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     environment = dict(os.environ, JAVA_HOME=str(Path(resolve_java()).resolve().parent.parent))
 
-    with reactor_descriptor(workspace, modules) as descriptor:
+    from baobab_cli.services.app_dependencies import module_closure
+    with reactor_descriptor(workspace, module_closure(workspace, modules)) as descriptor:
         if descriptor: command.extend(['-f', str(descriptor)])
         completed = subprocess.run(
             command,

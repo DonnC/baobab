@@ -1,0 +1,54 @@
+---
+title: Relations
+description: Link documents to each other and give a document child rows, with the plumbing generated for you.
+---
+
+Baobab has two relation field types. Declare them in metadata; generation, persistence, DDL and hydration are handled by the framework.
+
+| Field type | Relation | Example in Task |
+| --- | --- | --- |
+| `link` | Points to one other document | A `Task` belongs to a `Project` |
+| `table` | Owns many child rows | A `Task` has `SubTaskItem` rows |
+
+`options` names the target or child document:
+
+```json
+{ "fieldname": "project", "fieldtype": "link", "options": "Project", "storage": "physical", "indexed": true },
+{ "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
+```
+
+Index a physical link field when you filter or join on it, as Task does for `project`.
+
+## Links store ids
+
+A link stores the target document's id, not its name. Names can change; ids do not.
+
+The generated class has the id and an optional hydrated document:
+
+```java
+private UUID project;
+private Project projectDoc;
+```
+
+A link to a document your app does not own, such as `User`, hydrates as a `GenericDocument`:
+
+```java
+private UUID assignedTo;
+private GenericDocument assignedToDoc;
+```
+
+## Tables hold child rows
+
+A table field becomes a list of the child document's class:
+
+```java
+private List<SubTaskItem> subTaskItems = new ArrayList<>();
+```
+
+Add, change and remove rows through that list and save the parent. The framework persists the rows with the parent; you do not write child-row SQL.
+
+## Reading relations
+
+A normal fetch returns link ids and hydrates child rows. Linked documents are resolved when the fetch path asks for them, so read the `…Doc` property only where you need the related record. See [persistence and fetch planning](/build/persistence) for the cheaper fetch shapes.
+
+Desk renders link fields as searchable pickers and table fields as editable grids. In client scripts, `frm.set_filter` narrows the records a link field offers; see [client scripts](/build/scripts).

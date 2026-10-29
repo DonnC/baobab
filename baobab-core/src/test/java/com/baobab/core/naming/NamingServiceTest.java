@@ -92,7 +92,7 @@ class NamingServiceTest {
         BResourceDefinition definition = new BResourceDefinition(
                 "Statement",
                 "Statement",
-                "banking",
+                "accounts",
                 "tabStatement",
                 true,
                 "ST-{YY}{MM}{DD}-{##}",

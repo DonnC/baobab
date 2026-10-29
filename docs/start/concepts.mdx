@@ -1,0 +1,23 @@
+---
+title: Concepts
+description: The terms used throughout the Baobab documentation, in one place.
+---
+
+| Term | Meaning |
+| --- | --- |
+| **Clone** | Your checkout of the Baobab repository, where you develop the framework and your apps. Run `baobab up` and `baobab down` here. |
+| **Runtime** | A packaged installation on a server, built from compiled release ZIPs with no source code. Run `baobab start` and `baobab stop` here. |
+| **App** | A unit of business functionality: its documents, services, hooks and optional portals. Each app is its own git repository inside `baobab-apps/` and can [depend on other apps](/build/documents#depend-on-another-app). |
+| **Document** | A business record type, such as `Project` or `Task`, and the records of that type. Defined by metadata, stored in the database and served by the [document API](/build/document-api). |
+| **Metadata** | The JSON definition of a document: its fields, types, storage, naming and [relations](/build/relations). Generation turns it into Java classes and migrations. |
+| **Service** | The Java class that owns a document's business rules, such as `ProjectService`. Every save runs through it. |
+| **Hook** | Code that runs at a stage of a document's lifecycle, such as before or after save, either inside the save or asynchronously after commit. See [lifecycle](/build/lifecycle). |
+| **Desk** | Baobab's Angular workspace: lists, forms, the form builder and change history for documents. |
+| **Client script** | JavaScript attached to a document's Desk form to shape the experience. It never replaces server rules. See [scripts](/build/scripts). |
+| **Portal** | A custom frontend shipped inside an app and served by the same server, for experiences Desk is not designed for. See [portals](/build/portals). |
+| **Web Page** | A page stored as a document and edited in Desk, for lighter content than a portal. See [Web Pages](/build/web-pages). |
+| **Virtual document** | A document whose records live in another system, reached through a persistence adapter you write. See [external systems](/build/external-data). |
+| **Tenant** | A separate set of data, users and permissions sharing one installation. Every request runs in one tenant. |
+| **Role and permission** | Roles group users; permissions grant a role access to modules and documents. See [authentication and access](/build/security). |
+| **Release** | A compiled ZIP of the server or an app, built in a clone with `baobab release` and installed on a runtime. |
+| **Guarded upgrade** | Replacing an installed release with a backup, a rehearsal on a copy and data comparison before anything live changes. See [updates](/operate/updates). |

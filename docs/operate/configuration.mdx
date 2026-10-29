@@ -80,11 +80,56 @@ sudo systemctl reload nginx
 
 Reload after a successful check with no conflicting-server warnings. Backend port 8081 stays private; only the proxy listener needs external access. Configure HTTPS before using passwords or business data over an untrusted network.
 
+Do not strip `/baobab` in Nginx or rewrite HTML with `sub_filter`. Baobab sets the prefix in the HTML it serves, and portals that use the shared SDK inherit it. Hand-written absolute URLs in custom code must include it.
+
+If `nginx -t` warns about a conflicting server name, the new locations are in a duplicate server block that Nginx ignores. Merge them into the existing block.
+
+### Routes and checks
+
+| Purpose | URL |
+| --- | --- |
+| Desk | `/baobab/desk-ui/login` |
+| App portals | `/baobab/<portal-prefix>/`, for example `/baobab/task-portal/` |
+| API | `/baobab/api/...` |
+| Public files | `/baobab/files/public/...` |
+| Private file content | `/baobab/api/core/files/...` |
+
+Before inviting users:
+
+```bash
+baobab status --check
+curl -I https://<host>/baobab/desk-ui/login
+```
+
+`status --check` also confirms that anonymous document API calls return 401. Then sign in through the proxy and check a deep-link refresh, a record save and a file upload and download.
+
 ## Frontend assets and files
 
 The same proxy route serves Desk, APIs, WebSockets and installed app portals. Adding a portal does not require another Nginx location.
 
 Keep uploads behind Baobab's authorized file routes rather than a public filesystem alias. Route missing frontend assets to the backend; an Angular catch-all must not return login HTML for a missing JavaScript file. Entry HTML should revalidate; cache content-hashed assets separately if you add a cache policy.
+
+## Errors and ExceptionLog
+
+Unhandled API exceptions are recorded as `ExceptionLog` documents before the error response is returned, so administrators can inspect them in Desk without server access. Keys such as `authorization`, `password`, `secret` and `token` are masked.
+
+App code can record an incident deliberately with `BaobabExceptionLogger`:
+
+```java
+exceptionLogger.logException(
+        "Customer sync failed",           // title
+        "customer.sync",                  // source
+        exception,
+        Map.of("customer", customerNumber), // snapshot
+        Map.of("operation", "nightly-sync"));
+```
+
+Use it for failures someone needs to act on, not for routine logging. Old entries are deleted on a schedule:
+
+```properties
+baobab.exceptions.retention-days=14
+baobab.exceptions.cleanup-interval-ms=86400000
+```
 
 ## App configuration
 
