@@ -126,13 +126,31 @@ def boot_h2_candidate(workspace, url, user, password):
         if process is not None: stop_owned_process(process)
 
 
+def provision_rehearsal(workspace, manifest):
+    """Create an empty rehearsal database with the runtime's own role, before anything is stopped."""
+    source = safety.postgres_config(workspace)
+    if not source.can_create_databases():
+        raise ValueError('The configured database role cannot create databases. Ask your DBA for an empty baobab_rehearsal_* '
+                         'database and pass --rehearsal-db-url and --rehearsal-db-user. No runtime was stopped.')
+    name = 'baobab_rehearsal_' + re.sub('[^a-z0-9]', '_', manifest['app_id'].lower()) + '_' + uuid4().hex[:8]
+    target = source.create_database(name)
+    print(f'Created rehearsal database {name}; it is dropped after a successful installation.', flush=True)
+    return target.url, target.username, target.password, name
+
+
 def install_new(workspace, package, *, restart=True, writers_paused=False, rehearsal_url=None, rehearsal_user=None, rehearsal_password=None, side_effects_isolated=False):
     manifest = new_app(workspace, package)  # Validate before stopping anything.
     config = properties(workspace)
     url = config.get('spring.datasource.url', config.get('baobab.datasource.url', ''))
-    if url.startswith('jdbc:postgresql:') and (not writers_paused or not rehearsal_url or not rehearsal_user or not side_effects_isolated):
-        raise ValueError('New PostgreSQL apps require --writers-paused and a separate empty --rehearsal-db-url / --rehearsal-db-user. No runtime was stopped.')
+    created_rehearsal = None
+    if url.startswith('jdbc:postgresql:'):
+        if not writers_paused or not side_effects_isolated:
+            raise ValueError('New PostgreSQL apps require --writers-paused and --side-effects-isolated. No runtime was stopped.')
+        if bool(rehearsal_url) != bool(rehearsal_user):
+            raise ValueError('Pass both --rehearsal-db-url and --rehearsal-db-user, or neither. No runtime was stopped.')
     release.validate_runtime(workspace)  # Reject invalid app folders before downtime.
+    if url.startswith('jdbc:postgresql:') and not rehearsal_url:
+        rehearsal_url, rehearsal_user, rehearsal_password, created_rehearsal = provision_rehearsal(workspace, manifest)
     if restart: operator.lifecycle(workspace, 'stop')
     safety.assert_stopped(workspace)
     output = workspace.backups_dir / ('app-install-' + str(uuid4()))
@@ -150,10 +168,17 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
                     'targets': [{'kind': 'app', 'sha256': safety.digest(package.read_bytes())}]}
         contract_path = workspace.backups_dir / ('contract-' + str(uuid4()) + '.json')
         safety.save_json(contract_path, contract)
-        safety.prepare(workspace, contract_path, [package], output, True, new_app_install=True)
-        safety.rehearse(output, rehearsal_url, rehearsal_user, rehearsal_password or '', side_effects_isolated)
-        safety.apply(workspace, output, True)
-        safety.accept(workspace, output, True)
+        try:
+            safety.prepare(workspace, contract_path, [package], output, True, new_app_install=True)
+            safety.rehearse(output, rehearsal_url, rehearsal_user, rehearsal_password or '', side_effects_isolated)
+            safety.apply(workspace, output, True)
+            safety.accept(workspace, output, True)
+        except BaseException:
+            if created_rehearsal:
+                print(f'Rehearsal database {created_rehearsal} was kept for inspection; drop it when you are done.', flush=True)
+            raise
+        if created_rehearsal:
+            safety.postgres_config(workspace).drop_database(created_rehearsal)
         if not restart: operator.lifecycle(workspace, 'stop')
         return output
     original_url, relative, user, password = h2_location(workspace, config)

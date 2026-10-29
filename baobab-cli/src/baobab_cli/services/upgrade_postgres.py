@@ -36,6 +36,8 @@ class Postgres:
         if options.get('sslmode', ['prefer'])[0] not in ('disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'):
             raise ValueError('Unsupported PostgreSQL sslmode.')
         self.url = url
+        self.username = username
+        self.password = password
         self.database = parsed.path.lstrip('/')
         self.environment = dict(os.environ, PGHOST=parsed.hostname or 'localhost', PGPORT=str(parsed.port or 5432),
                                 PGDATABASE=self.database, PGUSER=username, PGPASSWORD=password,
@@ -67,6 +69,29 @@ class Postgres:
             return json.loads(result)
         except json.JSONDecodeError:
             raise ValueError('psql returned an invalid integrity result. Check PostgreSQL client compatibility; database diagnostics redacted.') from None
+
+    def sibling(self, database: str) -> 'Postgres':
+        """The same server and credentials, connected to another database."""
+        if not re.fullmatch('[A-Za-z0-9_]+', database):
+            raise ValueError('Invalid database name.')
+        base, _, query = self.url.partition('?')
+        return Postgres(base.rsplit('/', 1)[0] + '/' + database + ('?' + query if query else ''), self.username, self.password)
+
+    def can_create_databases(self) -> bool:
+        return self.query("SELECT CASE WHEN rolcreatedb OR rolsuper THEN 1 ELSE 0 END FROM pg_roles WHERE rolname=current_user") == 1
+
+    def create_database(self, database: str) -> 'Postgres':
+        target = self.sibling(database)
+        # CREATE DATABASE cannot run inside a transaction, so it is a single psql request.
+        self.command('psql', ['-X', '-w', '-q', '-v', 'ON_ERROR_STOP=1', '-c',
+                              f'CREATE DATABASE {quote(database)} TEMPLATE template0'])
+        return target
+
+    def drop_database(self, database: str) -> None:
+        if database == self.database:
+            raise ValueError('Refusing to drop the connected database.')
+        self.command('psql', ['-X', '-w', '-q', '-v', 'ON_ERROR_STOP=1', '-c',
+                              f'DROP DATABASE IF EXISTS {quote(database)} WITH (FORCE)'])
 
     def assert_no_other_clients(self):
         count = self.query("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")

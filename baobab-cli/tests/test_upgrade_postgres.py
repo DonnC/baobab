@@ -99,3 +99,21 @@ class UpgradePostgresTest(unittest.TestCase):
         self.assertEqual(len(hashes), 2)
         self.assertEqual(hashes[0], hashes[1])
         self.assertIn('jsonb_build_array("a","z")', hashes[0])
+
+
+class RehearsalDatabaseTest(unittest.TestCase):
+    def test_sibling_create_and_drop_use_quoted_names_outside_transactions(self):
+        from unittest.mock import patch
+        from baobab_cli.services.upgrade_postgres import Postgres
+        source = Postgres('jdbc:postgresql://db.internal:5432/business?sslmode=require', 'baobab', 'pw')
+        with patch.object(Postgres, 'command', return_value='') as command:
+            target = source.create_database('baobab_rehearsal_task_1a2b3c4d')
+            source.drop_database('baobab_rehearsal_task_1a2b3c4d')
+        self.assertEqual('jdbc:postgresql://db.internal:5432/baobab_rehearsal_task_1a2b3c4d?sslmode=require', target.url)
+        self.assertEqual(('baobab', 'pw'), (target.username, target.password))
+        sql = [call.args[1][-1] for call in command.call_args_list]
+        self.assertEqual(['CREATE DATABASE "baobab_rehearsal_task_1a2b3c4d" TEMPLATE template0',
+                          'DROP DATABASE IF EXISTS "baobab_rehearsal_task_1a2b3c4d" WITH (FORCE)'], sql)
+        with self.assertRaises(ValueError): source.drop_database('business')
+        with self.assertRaises(ValueError): source.sibling('bad"; DROP')
+

@@ -35,22 +35,24 @@ Package ZIPs belong under `.baobab/releases/`. Installed app directories belong 
 
 Pause Baobab traffic and external writers. Isolate jobs and integrations that must not run during rehearsal.
 
-Provision a separate empty database named `baobab_rehearsal_task`. For local PostgreSQL, an administrator can use:
+Then install:
+
+```bash
+baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip   --writers-paused --side-effects-isolated
+```
+
+If the runtime's database role may create databases (`CREATEDB`), the CLI creates an empty `baobab_rehearsal_<app>_<id>` database on the same server, rehearses there and drops it after a successful installation. A failed installation keeps it for inspection and prints its name.
+
+If the role cannot create databases, ask an administrator for an empty database and pass it explicitly:
 
 ```bash
 sudo -u postgres createdb --owner=baobab --template=template0 baobab_rehearsal_task
+baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip   --writers-paused --side-effects-isolated   --rehearsal-db-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_task   --rehearsal-db-user baobab
 ```
 
-Use your configured database role in place of `baobab`. Then install:
+Use your configured database role in place of `baobab`, and enter its password when prompted. Either way, the check happens before Baobab is stopped.
 
-```bash
-baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip \
-  --writers-paused --side-effects-isolated \
-  --rehearsal-db-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_task \
-  --rehearsal-db-user baobab
-```
-
-Enter the rehearsal database password when prompted. The confirmation flags record your precautions; they do not stop external writers or isolate integrations for you.
+The confirmation flags record your precautions; they do not stop external writers or isolate integrations for you.
 
 ### Local H2
 

@@ -108,8 +108,9 @@ def install_app(
     target: Path | None = typer.Option(None),
     restart: bool = typer.Option(True, '--restart/--no-restart'),
     writers_paused: bool = typer.Option(False, '--writers-paused'),
-    rehearsal_db_url: str | None = typer.Option(None),
-    rehearsal_db_user: str | None = typer.Option(None),
+    rehearsal_db_url: str | None = typer.Option(None, help='PostgreSQL: an empty baobab_rehearsal_* database. Omit to have '
+                                                         'one created when the runtime role may create databases.'),
+    rehearsal_db_user: str | None = typer.Option(None, help='PostgreSQL: user for --rehearsal-db-url.'),
     side_effects_isolated: bool = typer.Option(False, '--side-effects-isolated'),
     branch: str | None = typer.Option(None, '--branch', help='Git URLs only: branch or tag to clone.'),
 ) -> None:

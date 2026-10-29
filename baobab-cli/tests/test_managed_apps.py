@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from baobab_cli.services import managed_apps, release
 from tests import test_release
 
@@ -92,9 +92,57 @@ class ManagedAppTest(unittest.TestCase):
             runtime = release.runtime_workspace(root / 'runtime', create=True)
             (runtime.config_dir / 'production.properties').write_text('spring.datasource.url=jdbc:postgresql://localhost/business\n')
             with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
-                with self.assertRaisesRegex(ValueError, 'separate empty'):
+                with self.assertRaisesRegex(ValueError, 'writers-paused'):
                     managed_apps.install_new(runtime, package)
                 lifecycle.assert_not_called()
+
+    def postgres_install(self, root, *, can_create=True, rehearse_error=None, database=None):
+        source = test_release.CompiledReleaseTest().fixture(root)
+        package = release.package_compiled_app(source, 'task', root / 'task.zip', build=False)
+        runtime = release.runtime_workspace(root / 'runtime', create=True)
+        (runtime.config_dir / 'production.properties').write_text('spring.datasource.url=jdbc:postgresql://db.internal:5432/business\n')
+        database = database or Mock()
+        database.can_create_databases.return_value = can_create
+        database.create_database.side_effect = lambda name: Mock(url=f'jdbc:postgresql://db.internal:5432/{name}',
+                                                                 username='baobab', password='pw')
+        calls = {}
+        with (
+                patch.object(managed_apps.safety, 'postgres_config', return_value=database),
+                patch.object(managed_apps.release, 'validate_runtime'),
+                patch.object(managed_apps.operator, 'lifecycle') as lifecycle,
+                patch.object(managed_apps.safety, 'assert_stopped'),
+                patch.object(managed_apps.safety, 'identity', return_value={'fingerprint': 'f', 'epoch': 0}),
+                patch.object(managed_apps.safety, 'prepare'),
+                patch.object(managed_apps.safety, 'rehearse', side_effect=rehearse_error) as rehearse,
+                patch.object(managed_apps.safety, 'apply'), patch.object(managed_apps.safety, 'accept'),
+        ):
+            try:
+                managed_apps.install_new(runtime, package, restart=False, writers_paused=True, side_effects_isolated=True)
+            finally:
+                calls.update(lifecycle=lifecycle, rehearse=rehearse)
+        return database, calls
+
+    def test_postgres_creates_and_drops_its_own_rehearsal_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database, calls = self.postgres_install(Path(temp))
+            name = database.create_database.call_args.args[0]
+            self.assertRegex(name, r'^baobab_rehearsal_task_[0-9a-f]{8}$')
+            url, user, password = calls['rehearse'].call_args.args[1:4]
+            self.assertEqual((f'jdbc:postgresql://db.internal:5432/{name}', 'baobab', 'pw'), (url, user, password))
+            database.drop_database.assert_called_once_with(name)
+
+    def test_postgres_role_without_createdb_is_refused_before_stopping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, 'cannot create databases.*No runtime was stopped'):
+                self.postgres_install(Path(temp), can_create=False)
+
+    def test_failed_rehearsal_keeps_the_created_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Mock()
+            with self.assertRaisesRegex(ValueError, 'rows differ'):
+                self.postgres_install(Path(temp), rehearse_error=ValueError('rows differ'), database=database)
+            database.create_database.assert_called_once()
+            database.drop_database.assert_not_called()
 
     def test_external_h2_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
