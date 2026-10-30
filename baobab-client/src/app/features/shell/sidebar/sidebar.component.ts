@@ -5,6 +5,14 @@ import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/model
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 
+const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
+type CoreLink = { label: string; icon: string; route?: readonly string[]; documentType?: string };
+
+function readCollapsedGroups(): ReadonlySet<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? '[]') as string[]); }
+  catch { return new Set(); }
+}
+
 @Component({
   selector: 'app-sidebar',
   imports: [RouterLink, RouterLinkActive, IconComponent],
@@ -23,26 +31,61 @@ export class SidebarComponent {
   protected readonly coreDocumentsRoute = CORE_DOCUMENTS_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
-  protected readonly coreLinks = [
-    { label: 'Documents', route: ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE], icon: 'book-open' },
-    { label: 'User', documentType: 'User', icon: 'users' },
-    { label: 'Files', documentType: 'File', icon: 'hard-drive' },
-    { label: 'Client Script', documentType: 'ClientScript', icon: 'file-code-2' },
-    { label: 'Web Pages', documentType: 'WebPage', icon: 'app-window' },
-    { label: 'Exception Log', documentType: 'ExceptionLog', icon: 'file-archive' },
-    { label: 'Apps', documentType: 'InstalledApp', icon: 'app-window' },
-    { label: 'App Events', documentType: 'InstalledAppEvent', icon: 'zap' },
-    { label: 'Role', documentType: 'Role', icon: 'shield-check' },
-    { label: 'Role Permission', documentType: 'RolePermission', icon: 'key-round' },
-    { label: 'Version', documentType: 'Version', icon: 'arrow-up-down' },
-    { label: 'Background Job', documentType: 'BackgroundJob', icon: 'timer' },
-    { label: 'Scheduled Job', documentType: 'ScheduledJob', icon: 'calendar-clock' },
-    { label: 'System Metrics', documentType: 'SystemMetric', icon: 'activity' }
+  protected readonly coreGroups = [
+    {
+      label: 'Access',
+      links: [
+        { label: 'Users', documentType: 'User', icon: 'users' },
+        { label: 'Roles', documentType: 'Role', icon: 'shield-check' },
+        { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' }
+      ]
+    },
+    {
+      label: 'Build',
+      links: [
+        { label: 'Documents', route: ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE], icon: 'book-open' },
+        { label: 'Client Scripts', documentType: 'ClientScript', icon: 'file-code-2' },
+        { label: 'Web Pages', documentType: 'WebPage', icon: 'app-window' },
+        { label: 'Apps', documentType: 'InstalledApp', icon: 'package' },
+        { label: 'Files', documentType: 'File', icon: 'hard-drive' }
+      ]
+    },
+    {
+      label: 'Operations',
+      links: [
+        { label: 'Background Jobs', documentType: 'BackgroundJob', icon: 'timer' },
+        { label: 'Scheduled Jobs', documentType: 'ScheduledJob', icon: 'calendar-clock' },
+        { label: 'App Events', documentType: 'InstalledAppEvent', icon: 'zap' },
+        { label: 'Exceptions', documentType: 'ExceptionLog', icon: 'file-archive' },
+        { label: 'Versions', documentType: 'Version', icon: 'arrow-up-down' },
+        { label: 'Metrics', documentType: 'SystemMetric', icon: 'activity' }
+      ]
+    }
   ] as const;
-  protected readonly visibleCoreLinks = computed(() => {
+  // Only what this user may open is listed; empty groups disappear.
+  protected readonly visibleCoreGroups = computed(() => {
     const visibleDocuments = new Set(this.status()?.loaded_document_types ?? []);
-    return this.coreLinks.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType));
+    return this.coreGroups
+      .map(group => ({
+        label: group.label,
+        links: group.links.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType))
+      }))
+      .filter(group => group.links.length > 0);
   });
+  private readonly collapsedGroups = signal<ReadonlySet<string>>(readCollapsedGroups());
+
+  protected isGroupOpen(label: string): boolean {
+    return !this.collapsedGroups().has(label);
+  }
+
+  protected toggleGroup(label: string): void {
+    this.collapsedGroups.update(current => {
+      const next = new Set(current);
+      if (!next.delete(label)) next.add(label);
+      try { localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...next])); } catch { /* preference only */ }
+      return next;
+    });
+  }
 
   protected onToggle(): void {
     this.toggle.emit();
@@ -64,7 +107,7 @@ export class SidebarComponent {
     }[accent] ?? 'bg-white/5 text-slate-300 ring-1 ring-white/6';
   }
 
-  protected coreLinkRoute(link: (typeof this.coreLinks)[number]): readonly string[] {
-    return 'route' in link ? link.route : ['/', DESK_ROUTE, APP_ROUTE, link.documentType];
+  protected coreLinkRoute(link: CoreLink): readonly string[] {
+    return link.route ?? ['/', DESK_ROUTE, APP_ROUTE, link.documentType ?? ''];
   }
 }

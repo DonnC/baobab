@@ -14,7 +14,6 @@
   </button>
 
   <div class="flex flex-shrink-0 items-center gap-1.5">
-    <button type="button" (click)="signOut()" class="ui-btn-secondary text-xs" aria-label="Sign out">Sign out</button>
     <button type="button"
       class="relative flex h-8 w-8 items-center justify-center rounded border border-amber-300 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100"
       title="Dev mode active">
@@ -81,15 +80,26 @@
       }
     </div>
 
-    <div class="relative border-l border-border pl-2 group">
-      <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand">
+    <div class="relative border-l border-border pl-2">
+      <button type="button" (click)="toggleAccount()" data-notification-trigger="account"
+        [attr.aria-expanded]="accountOpen()" aria-label="Account" [title]="context().actor"
+        class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand ring-offset-2 ring-offset-card transition hover:ring-2 hover:ring-emerald-600/30">
         <span class="text-[11px] font-bold text-brand-foreground">{{ actorInitials() }}</span>
-      </div>
-      <div class="pointer-events-none absolute right-0 top-9 z-20 hidden min-w-52 rounded-lg border border-border bg-card px-3 py-2 shadow-lg group-hover:block">
-        <p class="text-xs font-semibold text-foreground">{{ context().actor }}</p>
-        <p class="mt-0.5 text-[10px] text-muted-foreground">Current Actor</p>
-        <p class="mt-2 text-[10px] uppercase tracking-widest text-muted-foreground opacity-60">{{ context().tenantId }}</p>
-      </div>
+      </button>
+      @if (accountOpen()) {
+      <section data-notification-panel="account"
+        class="absolute right-0 top-9 z-20 w-60 overflow-hidden rounded-lg border border-border bg-card shadow-lg">
+        <div class="border-b border-border px-3 py-2.5">
+          <p class="truncate text-sm font-medium text-foreground">{{ context().actor }}</p>
+          <p class="mt-0.5 text-[11px] text-muted-foreground">{{ context().tenantId }}</p>
+        </div>
+        <button type="button" (click)="signOut()"
+          class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent">
+          <app-icon name="log-out" [size]="15" class="text-muted-foreground"></app-icon>
+          Sign out
+        </button>
+      </section>
+      }
     </div>
   </div>
 </header>

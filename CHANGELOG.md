@@ -50,6 +50,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Changed
 
+- The Desk role permissions screen lists roles beside a grid of every document, grouped by module, with icon toggles for read, edit, create, delete and design. Column and module headers grant or remove a permission for every document shown, a module can be designable as a whole, and a filter shows only what a role can use. Each click saves at once without a notice; clicks on the same rule are sent one after another, so fast clicking never creates duplicates. Users who cannot change permission rules see the grid read-only.
+- The Desk sidebar groups core pages under Access, Build and Operations, each collapsible and remembered per browser. Sign-out moved into the account menu behind the avatar. List toolbars use icon buttons with tooltips, and the home page greets by time of day.
+- Desk loads the form engine and code editor only when a record or form opens, which cuts the JavaScript downloaded before sign-in from about 1.47 MB to 0.53 MB.
 - Resolved permissions are cached per user for `baobab.security.permission-cache-seconds` (default 30) and cleared when a `User`, `Role` or `RolePermission` changes. Authenticated requests no longer reload the user, roles and permission rules each time, and machine clients no longer check their BCrypt secret on every call (about 100 ms each); last use is recorded at most every ten minutes.
 - Desk uses the released Vant Flow `^1.1.0` instead of the moving `baobab` npm tag, and takes its Baobab integration from the `vant-flow/baobab` entry point. Opening a linked record now respects the path Desk is served from.
 - **Breaking:** document metadata, APIs and classes use one "document type" vocabulary. Existing databases and workspaces are not migrated; start from a fresh database and update custom app definitions and scripts to the new names.
