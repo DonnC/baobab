@@ -1,8 +1,12 @@
 package com.baobab.server.api;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.core.security.BaobabAuthenticationProvider;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.auth.BaobabSessionCookie;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -158,6 +163,17 @@ class BaobabAccessControlIntegrationTest {
         assertThat(logout.getResponse().getHeader(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
         mvc.perform(get("/api/auth/me").cookie(session).header("X-Baobab-Tenant", TENANT))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void appCodeReadsAsTheUserUnlessItAsksForSystemAccess() throws Exception {
+        String email = createUser("reader-" + suffix(), createRole("No Grants " + suffix()));
+        TenantContext.runAs(new TenantExecution(TENANT, email, Set.of(), false), () -> {
+            assertThat(Baobab.can("User", "READ")).isFalse();
+            assertThatThrownBy(() -> Baobab.get("User", ADMIN)).isInstanceOf(BaobabPermissionDeniedException.class);
+            assertThat(Baobab.asSystem(() -> Baobab.get("User", ADMIN))).isPresent();
+            assertThat(TenantContext.requireCurrent().userId()).isEqualTo(email);
+        });
     }
 
     private String signIn(String email) throws Exception {
