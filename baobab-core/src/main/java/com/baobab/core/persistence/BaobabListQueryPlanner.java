@@ -119,20 +119,10 @@ public class BaobabListQueryPlanner {
         }
 
         BFieldDefinition field = resolveField(definition, filter.field());
-        if (field.storage() == FieldStorage.JSONB) {
-            sql.append(" AND ")
-                    .append(sqlDialect.jsonTextExpression(null, field.fieldname()))
-                    .append(" ")
-                    .append(filter.operator().sqlSymbol())
-                    .append(" ?");
-        } else {
-            sql.append(" AND ")
-                    .append(field.fieldname())
-                    .append(" ")
-                    .append(filter.operator().sqlSymbol())
-                    .append(" ?");
-        }
-        parameters.add(filter.value());
+        String expression = field.storage() == FieldStorage.JSONB
+                ? sqlDialect.jsonTextExpression(null, field.fieldname())
+                : field.fieldname();
+        sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
     }
 
     private void appendRelationFilter(
@@ -207,22 +197,10 @@ public class BaobabListQueryPlanner {
             BFieldDefinition relatedField,
             FilterCriterion filter,
             String alias) {
-        if (relatedField.storage() == FieldStorage.JSONB) {
-            sql.append(" AND ")
-                    .append(sqlDialect.jsonTextExpression(alias, relatedField.fieldname()))
-                    .append(" ")
-                    .append(filter.operator().sqlSymbol())
-                    .append(" ?");
-        } else {
-            sql.append(" AND ")
-                    .append(alias)
-                    .append(".")
-                    .append(relatedField.fieldname())
-                    .append(" ")
-                    .append(filter.operator().sqlSymbol())
-                    .append(" ?");
-        }
-        parameters.add(filter.value());
+        String expression = relatedField.storage() == FieldStorage.JSONB
+                ? sqlDialect.jsonTextExpression(alias, relatedField.fieldname())
+                : alias + "." + relatedField.fieldname();
+        sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
     }
 
     private BFieldDefinition resolveField(BResourceDefinition definition, String fieldname) {

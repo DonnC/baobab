@@ -56,7 +56,13 @@ export type IconName =
   | 'zap'
   | 'tree-deciduous'
   | 'unlock'
-  | 'code';
+  | 'code'
+  | 'check'
+  | 'pencil'
+  | 'file-plus'
+  | 'pencil-ruler'
+  | 'log-out'
+  | 'loader';
 
 const ICON_PATHS: Record<IconName, string[]> = {
   activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
@@ -114,7 +120,13 @@ const ICON_PATHS: Record<IconName, string[]> = {
   zap: ['M13 2 3 14h8l-1 8 10-12h-8z'],
   'tree-deciduous': ['M13.02 5.23a4 4 0 1 0-4.14-1.42 4 4 0 0 0-4.22 5.06 4 4 0 0 0 1.25 7.13H20A4 4 0 0 0 16 11V11a4 4 0 0 0-2.98-5.77z', 'M12 16v6'],
   unlock: ['M6 10h12v10H6z', 'M8 10V7a4 4 0 0 1 7.6-1.8'],
-  code: ['m16 18 6-6-6-6', 'M8 6l-6 6 6 6']
+  code: ['m16 18 6-6-6-6', 'M8 6l-6 6 6 6'],
+  check: ['M20 6 9 17l-5-5'],
+  pencil: ['M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z', 'm15 5 4 4'],
+  'file-plus': ['M14 3v5h5', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M12 12v6', 'M9 15h6'],
+  'pencil-ruler': ['M13 7 8.7 2.7a2.4 2.4 0 0 0-3.4 0L2.7 5.3a2.4 2.4 0 0 0 0 3.4L7 13', 'm8 6 2-2', 'm18 16 2-2', 'm17 11 4.3 4.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L11 17', 'M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z'],
+  'log-out': ['m16 17 5-5-5-5', 'M21 12H9', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'],
+  loader: ['M21 12a9 9 0 1 1-6.2-8.6']
 };
 
 @Component({

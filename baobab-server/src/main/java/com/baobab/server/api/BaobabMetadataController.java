@@ -1,5 +1,7 @@
 package com.baobab.server.api;
 
+import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.BaobabRecordScopes;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -50,6 +52,8 @@ public class BaobabMetadataController {
     private final BaobabDocumentRuntimeService documentRuntimeService;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
     private final BaobabCacheManager cacheManager;
+    private final BaobabFieldPolicies fieldPolicies;
+    private final BaobabRecordScopes recordScopes;
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
@@ -60,7 +64,9 @@ public class BaobabMetadataController {
             BaobabClientScriptService clientScriptService,
             BaobabDocumentRuntimeService documentRuntimeService,
             BaobabRuntimeModeGuard runtimeModeGuard,
-            BaobabCacheManager cacheManager) {
+            BaobabCacheManager cacheManager,
+            BaobabFieldPolicies fieldPolicies,
+            BaobabRecordScopes recordScopes) {
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
         this.securityService = securityService;
@@ -70,6 +76,8 @@ public class BaobabMetadataController {
         this.documentRuntimeService = documentRuntimeService;
         this.runtimeModeGuard = runtimeModeGuard;
         this.cacheManager = cacheManager;
+        this.fieldPolicies = fieldPolicies;
+        this.recordScopes = recordScopes;
     }
 
     @GetMapping("/{documentType}/schema")
@@ -139,8 +147,9 @@ public class BaobabMetadataController {
             return ResponseEntity.notFound().build();
         }
 
-        List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, List.of(), pageSize, 0).stream()
-                .map(document -> documentService.toDocumentMap(normalizedType, document))
+        List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, recordScopes.conditions(normalizedType), pageSize, 0).stream()
+                .map(document -> fieldPolicies.beforeResponse(normalizedType,
+                        new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document))))
                 .map(payload -> new BaobabOptionItemResponse(
                         valueAsString(payload, "name"),
                         resolveDocumentTitle(definition, payload),

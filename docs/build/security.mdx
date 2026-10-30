@@ -58,6 +58,55 @@ Baobab uses the first of these that is configured:
 
 With none of these configured, sign-in is refused. There is no built-in human password.
 
+### A second sign-in step
+
+A provider that needs more than a password, such as a one-time code, throws `BaobabSignInChallenge`. The login endpoint answers 401 with the challenge, and the client signs in again with the answer in `factors`:
+
+```java
+return request -> {
+    var user = api.login(request.username(), request.password());
+    if (!otp.verify(user, request.factors().get("otp")))
+        throw new BaobabSignInChallenge("otp", Map.of("sent_to", user.maskedPhone()));
+    return toBaobabUser(user);
+};
+```
+
+```json
+{"message": "Sign-in needs another step", "challenge": "otp", "details": {"sent_to": "+263 77 *** **12"}}
+```
+
+The second request is `{"username": "...", "password": "...", "factors": {"otp": "246810"}}`. Every attempt counts towards the sign-in limit. Never put secrets in `details`; the client receives them.
+
+### Tokens from other systems
+
+To accept bearer tokens that Baobab did not issue, such as an identity server's access tokens, a partner's signed tokens or an SSO assertion, register a `BaobabTokenAuthenticator`. A bearer token that is not a Baobab session is offered to each authenticator in bean order:
+
+```java
+@Bean
+BaobabTokenAuthenticator identityServerTokens(JwtDecoder decoder) {
+    return (token, tenant) -> {
+        if (!token.contains(".")) return Optional.empty();       // not ours: let the next one try
+        Jwt jwt = decoder.decode(token);                          // throws when invalid: the request gets 401
+        return Optional.of(new BaobabAuthenticatedUser(jwt.getSubject(), jwt.getClaimAsString("email"),
+                jwt.getClaimAsString("email"), jwt.getClaimAsString("name"), tenant,
+                Set.copyOf(jwt.getClaimAsStringList("roles")), Map.of("source", "identity-server")));
+    };
+}
+```
+
+The identity's roles decide its permissions, as for sign-in. Verification runs on each request, so cache results when checking a token is expensive.
+
+### Passwords
+
+`BaobabCredentialManager` sets and changes passwords. Local credentials provide one; an app that keeps passwords elsewhere can register its own, and with none the endpoints answer 501.
+
+| Endpoint | Who | Body |
+| --- | --- | --- |
+| `POST /api/auth/password` | The signed-in user, for themselves | `{"current_password": "...", "new_password": "..."}` |
+| `PUT /api/auth/users/{email}/password` | Anyone allowed to edit `User` records | `{"password": "..."}` |
+
+Local passwords need at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, and must not contain the user name. A wrong current password answers 403 and counts towards the sign-in limit. Changing a password does not end sessions already open; disable the user to do that.
+
 ## Sign-in API
 
 ```http
@@ -70,7 +119,7 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and any `Origin` it sends must be this server; otherwise it gets 403. Signing out clears the cookie.
+Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and must not come from another site: the browser's `Sec-Fetch-Site` header decides, which survives proxies that rewrite `Host`, and browsers without it must send an `Origin` matching `Host` or `X-Forwarded-Host`. Otherwise the request gets 403. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 
@@ -138,12 +187,61 @@ Form metadata (schema and form runtime) is available to anyone who may read, cre
 
 A role has at most one permission rule per module and per document; saving a second one for the same target is refused, so edit the existing rule instead. Any document action implies `access`. A module stays visible while any of its documents is granted, so hide a module by removing its module grant and every document grant inside it.
 
-The same checks apply to Desk, the generic document API, authoring and machine clients. Saving a `Role`, `RolePermission` or `User` applies to open sessions on their next request, without signing out. Each server caches resolved permissions; with several servers, the others pick a change up within `baobab.security.permission-cache-seconds` (default 30, `0` disables the cache).
+The same checks apply to Desk, the generic document API, authoring and machine clients. Saving a `Role`, `RolePermission` or `User` applies to open sessions on their next request, without signing out. Each server caches resolved permissions for `baobab.security.permission-cache-seconds` (default 30, `0` disables the cache). Servers sharing a database tell each other about a change through a counter row they check every `baobab.security.permission-sync-seconds` (default 2, `0` turns this off), so a disabled user or removed grant stops working on every server within seconds.
 
 The **System Manager** and **Developer** roles can author any document. At startup the Developer role is granted every registered document, and a document authored in Desk is granted to it immediately. Administrators can then narrow those grants; restarts keep their edits. Give business users their own roles rather than Developer.
 
+## Record scopes
+
+Permissions decide whether a user may read `Task`; a record scope decides which tasks: one branch, one school, a user's own clients. Register `BaobabRecordScope` beans that return filter conditions for the current user:
+
+```java
+@Component
+class BranchScope implements BaobabRecordScope {
+
+    @Override
+    public List<FilterCriterion> conditions(String documentType) {
+        if (!Set.of("LoanApplication", "Customer").contains(documentType) || Baobab.can(documentType, "DELETE"))
+            return List.of();
+        return List.of(new FilterCriterion("branch", SqlFilterOperator.IN, myBranches.of(Baobab.user().getUserEmail())));
+    }
+}
+```
+
+Every scope's conditions must hold. They are added to list queries and link pickers, so pages and counts stay correct, and checked before a single record is read, changed or deleted: a record outside the scope answers 404, so its existence is not revealed, and a save that would move a record out of the scope is refused with 403. `Baobab.get` applies them too. Work running as the framework, and document services called from code, are not scoped.
+
+## Field policies
+
+Permissions decide which documents a user reaches. A field policy decides what they see and may change inside one: hide a salary, mask all but the last four digits of an ID number, or keep a status that only a workflow may set. Register one or more `BaobabFieldPolicy` beans in your app:
+
+```java
+@Component
+class PayrollPrivacy implements BaobabFieldPolicy {
+
+    @Override
+    public void beforeResponse(String documentType, Map<String, Object> document) {
+        if ("Employee".equals(documentType) && !Baobab.can("Employee", "DELETE")) {
+            document.remove("salary");
+            document.computeIfPresent("national_id", (field, id) -> "****" + id.toString().substring(id.toString().length() - 4));
+        }
+    }
+
+    @Override
+    public Set<String> protectedFields(String documentType) {
+        return "Employee".equals(documentType) && !Baobab.can("Employee", "DELETE")
+                ? Set.of("salary", "national_id") : Set.of();
+    }
+}
+```
+
+`beforeResponse` runs on every record the document API and link pickers return, and may remove or replace values. Values sent for `protectedFields` on create or update are ignored, so a masked value a form sends back never overwrites the real one. Policies do not apply to work running as the framework (`Baobab.asSystem`, jobs, hooks in system mode).
+
+A form script that hides or masks a field only changes the screen: the browser still receives the value. Use a field policy whenever the value itself must stay on the server.
+
+A field policy does not yet cover change history (`Version` records show changed values), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
+
 ## What permissions do not cover
 
-Roles and document permissions do not express record ownership, approval eligibility or confidential fields. Enforce those in your app's services and filter what your endpoints return. Client scripts can hide fields in Desk using `frm.metadata`, but that only shapes the form; an API client still receives the full record.
+Roles and document permissions do not express record ownership or approval eligibility. Enforce those in your app's services, or with a field policy for what a user may see and change inside a record.
 
 A tenant header selects context; it never grants access to another tenant. Review [capabilities and limitations](/reference/status) before a regulated deployment.

@@ -194,6 +194,22 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
+    void inFiltersMatchAnyListedValueAndAnEmptyListMatchesNothing() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00002", "Globex", "Submitted");
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00003", "Initech", "Cancelled");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+
+        assertThat(baobabDB.getRawList(salesInvoiceDefinition,
+                List.of(new FilterCriterion("status", SqlFilterOperator.IN, List.of("Draft", "Submitted"))),
+                20, 0, RawSqlMode.TENANT_SCOPED))
+                .extracting(row -> row.get("customer")).containsExactlyInAnyOrder("Acme Corp", "Globex");
+        assertThat(baobabDB.getRawList(salesInvoiceDefinition,
+                List.of(new FilterCriterion("status", SqlFilterOperator.IN, List.of())), 20, 0, RawSqlMode.TENANT_SCOPED))
+                .isEmpty();
+    }
+
+    @Test
     void shouldExposeRawListWithoutMergingAdditionalDataIntoTopLevel() {
         seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));
@@ -259,7 +275,7 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
-    void shouldRunPrivilegedRawSqlWithoutADefinition() {
+    void rawSqlWithoutADefinitionIsScopedToTheTenantUnlessPrivileged() {
         seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
         seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
 
@@ -269,7 +285,31 @@ class BaobabDBIntegrationTest {
         assertThat(rows).hasSize(2);
         assertThatThrownBy(() -> baobabDB.sql(
                 null, "SELECT name, tenant_id FROM tabSalesInvoice", List.of(), RawSqlMode.TENANT_SCOPED))
-                .isInstanceOf(BaobabValidationException.class);
+                .as("no tenant is active").isInstanceOf(RuntimeException.class);
+
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+        assertThat(baobabDB.sql(null, "SELECT name, tenant_id FROM tabSalesInvoice", List.of(), RawSqlMode.TENANT_SCOPED))
+                .extracting(row -> row.get("name")).containsExactly("SINV-2026-00001");
+    }
+
+    @Test
+    void rawSqlCannotChangeDataEvenWhenTheStatementStartsWithSelect() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        List<String> writes = List.of(
+                "SELECT name FROM OLD TABLE (DELETE FROM tabSalesInvoice)",
+                "SELECT name FROM FINAL TABLE (UPDATE tabSalesInvoice SET status = 'Paid')",
+                "SELECT 1; DELETE FROM tabSalesInvoice",
+                "WITH gone AS (DELETE FROM tabSalesInvoice RETURNING name) SELECT name FROM gone");
+
+        for (String write : writes) {
+            try {
+                baobabDB.sql(null, write, List.of(), RawSqlMode.PRIVILEGED);
+            } catch (RuntimeException refused) {
+                // Refusing is fine; changing data is not.
+            }
+            assertThat(jdbcTemplate.queryForList("SELECT status FROM tabSalesInvoice", String.class))
+                    .as(write).containsExactly("Draft");
+        }
     }
 
     @Test

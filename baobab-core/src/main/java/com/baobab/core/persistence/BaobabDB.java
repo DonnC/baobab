@@ -23,6 +23,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,7 +38,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.time.Duration;
 
 import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
@@ -44,8 +46,6 @@ import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
  * Superpowered persistence gateway for Baobab's metadata-driven document model.
  */
 public class BaobabDB {
-
-    private static final Pattern READ_ONLY_SQL = Pattern.compile("(?is)^\\s*(select|with)\\b");
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -1011,19 +1011,14 @@ public class BaobabDB {
         Objects.requireNonNull(sql, "sql must not be null");
         Objects.requireNonNull(parameters, "parameters must not be null");
         Objects.requireNonNull(mode, "mode must not be null");
-        if (definition == null && mode == RawSqlMode.TENANT_SCOPED) {
-            throw new BaobabValidationException("Tenant-scoped raw SQL needs the document definition it reads");
-        }
 
-        // Catches accidental writes only; a data-modifying CTE still starts with WITH.
-        if (!READ_ONLY_SQL.matcher(sql).find()) {
-            throw new BaobabValidationException("BaobabDB.sql only allows read-only SELECT or WITH statements");
-        }
+        ReadOnlySql.requireReadOnly(sql);
 
         List<Object> effectiveParameters = new ArrayList<>(parameters);
         String effectiveSql = sql;
 
-        if (definition != null && definition.tenantScoped() && mode == RawSqlMode.TENANT_SCOPED) {
+        // Without a definition the query may read any table, so it is scoped like a tenant-owned one.
+        if ((definition == null || definition.tenantScoped()) && mode == RawSqlMode.TENANT_SCOPED) {
             if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
                 throw new BaobabValidationException(
                         "Tenant-scoped raw SQL must project tenant_id so it can be wrapped safely");
@@ -1032,7 +1027,25 @@ public class BaobabDB {
             effectiveParameters.add(TenantContext.requireTenantId());
         }
 
-        return jdbcTemplate.queryForList(effectiveSql, effectiveParameters.toArray());
+        String query = effectiveSql;
+        return readOnly(() -> jdbcTemplate.queryForList(query, effectiveParameters.toArray()));
+    }
+
+    /**
+     * Runs a raw read so that nothing it does can last: in its own transaction, or a savepoint
+     * inside the caller's, which is always rolled back. PostgreSQL also refuses writes outright.
+     */
+    private <T> T readOnly(java.util.function.Supplier<T> read) {
+        TransactionTemplate transaction = new TransactionTemplate(
+                new DataSourceTransactionManager(Objects.requireNonNull(jdbcTemplate.getDataSource())));
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+        return transaction.execute(status -> {
+            status.setRollbackOnly();
+            if (status.isNewTransaction() && !status.hasSavepoint() && sqlDialect == BaobabSqlDialect.POSTGRESQL) {
+                jdbcTemplate.execute("SET TRANSACTION READ ONLY");
+            }
+            return read.get();
+        });
     }
 
     private record QueryParts(String whereClause, List<Object> parameters) {
@@ -1078,14 +1091,10 @@ public class BaobabDB {
         }
         for (FilterCriterion filter : filters) {
             BFieldDefinition field = resolveField(definition, filter.field());
-            if (isJsonbBackedField(field)) {
-                where.append(" AND ").append(sqlDialect.jsonTextExpression(null, field.fieldname())).append(" ")
-                        .append(filter.operator().sqlSymbol()).append(" ?");
-            } else {
-                where.append(" AND ").append(field.fieldname()).append(" ").append(filter.operator().sqlSymbol())
-                        .append(" ?");
-            }
-            parameters.add(filter.value());
+            String expression = isJsonbBackedField(field)
+                    ? sqlDialect.jsonTextExpression(null, field.fieldname())
+                    : field.fieldname();
+            where.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
         }
         return new QueryParts(where.toString(), Collections.unmodifiableList(new ArrayList<>(parameters)));
     }

@@ -1,0 +1,69 @@
+package com.baobab.core.security;
+
+import com.baobab.core.persistence.FilterCriterion;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
+
+/** Combines every {@link BaobabRecordScope} an app registers; does nothing when there are none. */
+@Component
+public class BaobabRecordScopes {
+
+    private final List<BaobabRecordScope> scopes;
+
+    public BaobabRecordScopes(ObjectProvider<BaobabRecordScope> scopes) {
+        this.scopes = scopes.orderedStream().toList();
+    }
+
+    public List<FilterCriterion> conditions(String documentType) {
+        if (scopes.isEmpty() || TenantContext.current().map(TenantExecution::systemMode).orElse(false)) {
+            return List.of();
+        }
+        List<FilterCriterion> conditions = new ArrayList<>();
+        scopes.forEach(scope -> conditions.addAll(scope.conditions(documentType)));
+        return conditions;
+    }
+
+    /** Whether field values, such as a record about to be saved, meet every condition. */
+    public static boolean matches(List<FilterCriterion> conditions, Map<String, Object> values) {
+        return conditions.stream().allMatch(condition -> matches(condition, values.get(condition.field())));
+    }
+
+    private static boolean matches(FilterCriterion condition, Object actual) {
+        Object expected = condition.value();
+        return switch (condition.operator()) {
+            case EQ -> same(actual, expected);
+            case IN -> (expected instanceof Collection<?> options ? options : List.of(expected)).stream()
+                    .anyMatch(option -> same(actual, option));
+            case LIKE -> actual != null && Pattern.compile(
+                    Pattern.quote(expected.toString()).replace("%", "\\E.*\\Q").replace("_", "\\E.\\Q"),
+                    Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(actual.toString()).matches();
+            case GT -> compare(actual, expected) > 0;
+            case GTE -> compare(actual, expected) >= 0;
+            case LT -> actual != null && compare(actual, expected) < 0;
+            case LTE -> actual != null && compare(actual, expected) <= 0;
+        };
+    }
+
+    private static boolean same(Object actual, Object expected) {
+        return actual != null && (Objects.equals(actual, expected) || actual.toString().equals(expected.toString()));
+    }
+
+    private static int compare(Object actual, Object expected) {
+        if (actual == null) {
+            return -1;
+        }
+        try {
+            return new BigDecimal(actual.toString()).compareTo(new BigDecimal(expected.toString()));
+        } catch (NumberFormatException notNumbers) {
+            return actual.toString().compareTo(expected.toString());
+        }
+    }
+}
