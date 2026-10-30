@@ -3,7 +3,7 @@
     "module":  "core",
     "description":  "Role Permission",
     "version":  "1",
-    "is_child_doctype":  false,
+    "is_child_table":  false,
     "is_stepper":  false,
     "show_section_navigator":  false,
     "intro_color":  "blue",
@@ -99,7 +99,7 @@
                                              "id":  "generated_right",
                                              "fields":  [
                                                             {
-                                                                "id":  "role-permission-doctype",
+                                                                "id":  "role-permission-document-type",
                                                                 "fieldname":  "document_type",
                                                                 "fieldtype":  "Url",
                                                                 "label":  "Document Type",

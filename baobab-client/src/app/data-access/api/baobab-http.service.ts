@@ -34,8 +34,8 @@ import {
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
-  BaobabDocTypeAuthoringRequest,
-  BaobabDocTypeAuthoringRecord,
+  BaobabDocumentAuthoringRequest,
+  BaobabDocumentAuthoringRecord,
   BaobabResourceDefinition,
   BaobabStoredMedia,
   BaobabSystemStatus,
@@ -87,55 +87,55 @@ export class BaobabHttpService {
     });
   }
 
-  getSchema(doctype: string): Observable<BaobabResourceDefinition> {
-    return this.http.get<BaobabResourceDefinition>(this.toUrl(buildDocumentSchemaPath(doctype)));
+  getSchema(documentType: string): Observable<BaobabResourceDefinition> {
+    return this.http.get<BaobabResourceDefinition>(this.toUrl(buildDocumentSchemaPath(documentType)));
   }
 
-  getAuthoring(doctype: string): Observable<BaobabDocTypeAuthoringRecord> {
-    return this.http.get<BaobabDocTypeAuthoringRecord>(
-      this.toUrl(buildDocumentAuthoringPath(doctype))
+  getAuthoring(documentType: string): Observable<BaobabDocumentAuthoringRecord> {
+    return this.http.get<BaobabDocumentAuthoringRecord>(
+      this.toUrl(buildDocumentAuthoringPath(documentType))
     );
   }
 
   saveAuthoring(
-    doctype: string,
-    payload: BaobabDocTypeAuthoringRequest
-  ): Observable<BaobabDocTypeAuthoringRecord> {
-    return this.http.put<BaobabDocTypeAuthoringRecord>(
-      this.toUrl(buildDocumentAuthoringPath(doctype)),
+    documentType: string,
+    payload: BaobabDocumentAuthoringRequest
+  ): Observable<BaobabDocumentAuthoringRecord> {
+    return this.http.put<BaobabDocumentAuthoringRecord>(
+      this.toUrl(buildDocumentAuthoringPath(documentType)),
       payload
     );
   }
 
-  deleteDocumentDefinition(doctype: string): Observable<void> {
-    return this.http.delete<void>(this.toUrl(buildDocumentDefinitionPath(doctype)));
+  deleteDocumentDefinition(documentType: string): Observable<void> {
+    return this.http.delete<void>(this.toUrl(buildDocumentDefinitionPath(documentType)));
   }
 
-  getClientScript(doctype: string, silent = false): Observable<BaobabClientScriptDefinition> {
+  getClientScript(documentType: string, silent = false): Observable<BaobabClientScriptDefinition> {
     return this.http.get<BaobabClientScriptDefinition>(
-      this.toUrl(buildDocumentClientScriptPath(doctype)),
+      this.toUrl(buildDocumentClientScriptPath(documentType)),
       silent ? { context: silentHttpContext() } : undefined
     );
   }
 
   saveClientScript(
-    doctype: string,
+    documentType: string,
     payload: BaobabClientScriptDefinition
   ): Observable<BaobabClientScriptDefinition> {
     return this.http.put<BaobabClientScriptDefinition>(
-      this.toUrl(buildDocumentClientScriptPath(doctype)),
+      this.toUrl(buildDocumentClientScriptPath(documentType)),
       payload
     );
   }
 
-  getFormRuntime(doctype: string): Observable<BaobabDocumentRuntimeDescriptor> {
+  getFormRuntime(documentType: string): Observable<BaobabDocumentRuntimeDescriptor> {
     return this.http.get<BaobabDocumentRuntimeDescriptor>(
-      this.toUrl(buildDocumentFormRuntimePath(doctype))
+      this.toUrl(buildDocumentFormRuntimePath(documentType))
     );
   }
 
   getList(
-    doctype: string,
+    documentType: string,
     filters: Record<string, string | number> = {}
   ): Observable<BaobabDocument[]> {
     const params = Object.entries(filters).reduce((current, [key, value]) => {
@@ -146,50 +146,50 @@ export class BaobabHttpService {
       return current.set(key, value);
     }, new HttpParams());
 
-    return this.http.get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(doctype)), {
+    return this.http.get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(documentType)), {
       params
     });
   }
 
   getListPage(
-    doctype: string,
+    documentType: string,
     limit: number,
     offset: number,
     filters: Record<string, string | number> = {}
   ): Observable<BaobabDocument[]> {
-    return this.getList(doctype, {
+    return this.getList(documentType, {
       ...filters,
       limit,
       offset
     });
   }
 
-  getDocument(doctype: string, name: string): Observable<BaobabDocument> {
-    return this.http.get<BaobabDocument>(this.toUrl(buildDocumentItemPath(doctype, name)));
+  getDocument(documentType: string, name: string): Observable<BaobabDocument> {
+    return this.http.get<BaobabDocument>(this.toUrl(buildDocumentItemPath(documentType, name)));
   }
 
-  createDocument(doctype: string, payload: Record<string, unknown>): Observable<BaobabDocument> {
-    return this.http.post<BaobabDocument>(this.toUrl(buildDocumentCollectionPath(doctype)), payload);
+  createDocument(documentType: string, payload: Record<string, unknown>): Observable<BaobabDocument> {
+    return this.http.post<BaobabDocument>(this.toUrl(buildDocumentCollectionPath(documentType)), payload);
   }
 
   updateDocument(
-    doctype: string,
+    documentType: string,
     name: string,
     payload: Record<string, unknown>
   ): Observable<BaobabDocument> {
-    return this.http.put<BaobabDocument>(this.toUrl(buildDocumentItemPath(doctype, name)), payload);
+    return this.http.put<BaobabDocument>(this.toUrl(buildDocumentItemPath(documentType, name)), payload);
   }
 
   saveDocument(
-    doctype: string,
+    documentType: string,
     name: string | null,
     payload: Record<string, unknown>
   ): Observable<BaobabDocument> {
-    return name ? this.updateDocument(doctype, name, payload) : this.createDocument(doctype, payload);
+    return name ? this.updateDocument(documentType, name, payload) : this.createDocument(documentType, payload);
   }
 
-  deleteDocument(doctype: string, name: string): Observable<void> {
-    return this.http.delete<void>(this.toUrl(buildDocumentItemPath(doctype, name)));
+  deleteDocument(documentType: string, name: string): Observable<void> {
+    return this.http.delete<void>(this.toUrl(buildDocumentItemPath(documentType, name)));
   }
 
   uploadFile(

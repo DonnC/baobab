@@ -185,15 +185,15 @@ export class WebPageRuntimeComponent {
 
     const runtimeApi = {
       context: () => ({ tenantId: this.requestContext.tenantId(), actor: this.requestContext.actor() }),
-      get_doc: (doctype: string, name: string) => firstValueFrom(this.http.getDocument(doctype, name)),
+      get_doc: (documentType: string, name: string) => firstValueFrom(this.http.getDocument(documentType, name)),
       list: (
-        doctype: string,
+        documentType: string,
         limitOrOptions: number | ListOptions | Record<string, string | number> = 20,
         offset = 0,
         filters: Record<string, string | number> = {}
       ) => {
         if (typeof limitOrOptions === 'number') {
-          return firstValueFrom(this.http.getListPage(doctype, limitOrOptions, offset, filters));
+          return firstValueFrom(this.http.getListPage(documentType, limitOrOptions, offset, filters));
         }
 
         const options: ListOptions = isListOptions(limitOrOptions)
@@ -201,19 +201,19 @@ export class WebPageRuntimeComponent {
           : { filters: limitOrOptions };
         return firstValueFrom(
           this.http.getListPage(
-            doctype,
+            documentType,
             options.limit ?? 20,
             options.offset ?? 0,
             options.filters ?? {}
           )
         );
       },
-      create_doc: (doctype: string, payload: Record<string, unknown>) =>
-        firstValueFrom(this.http.createDocument(doctype, payload)),
-      update_doc: (doctype: string, name: string, payload: Record<string, unknown>) =>
-        firstValueFrom(this.http.updateDocument(doctype, name, payload)),
-      delete_doc: (doctype: string, name: string) =>
-        firstValueFrom(this.http.deleteDocument(doctype, name)),
+      create_doc: (documentType: string, payload: Record<string, unknown>) =>
+        firstValueFrom(this.http.createDocument(documentType, payload)),
+      update_doc: (documentType: string, name: string, payload: Record<string, unknown>) =>
+        firstValueFrom(this.http.updateDocument(documentType, name, payload)),
+      delete_doc: (documentType: string, name: string) =>
+        firstValueFrom(this.http.deleteDocument(documentType, name)),
       navigate: (path: string) => this.router.navigateByUrl(path),
       msgprint: (message: string, title = 'Baobab') => this.overlay.showInfo(title, message),
       notify: (message: string, title = 'Baobab') => this.overlay.showSuccess(title, message),

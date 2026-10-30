@@ -133,7 +133,7 @@
         @if (viewMode() === 'grid' && visibleFiles().length > 0) {
         <div class="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3 lg:grid-cols-5">
           @for (file of visibleFiles(); track file['name']) {
-          <button type="button" [routerLink]="['/', deskRoute, appRoute, doctype(), file['name']]"
+          <button type="button" [routerLink]="['/', deskRoute, appRoute, documentType(), file['name']]"
             class="group rounded-xl border border-border bg-card p-3 text-center transition-all hover:border-brand hover:shadow-sm">
             <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-muted">
               <app-icon [name]="$any(fileIcon(file))" [size]="20" class="text-muted-foreground"></app-icon>
@@ -175,7 +175,7 @@
               title="Open">
               <app-icon name="eye" [size]="14"></app-icon>
             </a>
-            <a [routerLink]="['/', deskRoute, appRoute, doctype(), file['name']]"
+            <a [routerLink]="['/', deskRoute, appRoute, documentType(), file['name']]"
               class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               title="Details">
               <app-icon name="more-horizontal" [size]="14"></app-icon>

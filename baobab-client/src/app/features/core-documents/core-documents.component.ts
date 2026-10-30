@@ -11,7 +11,7 @@ import { resolveDocumentPermission } from '../../utils/helpers/workspace-catalog
 import { ShellStateService } from '../shell/shell-state.service';
 
 interface CoreDocumentCard {
-  doctype: string;
+  documentType: string;
   label: string;
   description: string;
   icon: string;
@@ -35,8 +35,8 @@ export class CoreDocumentsComponent {
     this.shellState.status$.pipe(
       switchMap(status =>
         forkJoin(
-          status.loaded_doctypes.map(doctype =>
-            this.schemaCache.getSchema(doctype).pipe(catchError(() => of(null)))
+          status.loaded_document_types.map(documentType =>
+            this.schemaCache.getSchema(documentType).pipe(catchError(() => of(null)))
           )
         ).pipe(
           map(schemas => ({
@@ -46,13 +46,13 @@ export class CoreDocumentsComponent {
               .map(schema => {
                 const permission = resolveDocumentPermission(status, schema.resource_name);
                 return {
-                  doctype: schema.resource_name,
+                  documentType: schema.resource_name,
                   label: schema.resource_label,
                   description: schema.virtual_document
                     ? 'Virtual core document.'
                     : 'Core framework document available for inspection and authoring.',
                   icon: this.resolveIcon(schema),
-                  isChild: this.isChildDoctype(schema),
+                  isChild: this.isChildTable(schema),
                   canRead: permission.read,
                   canCreate: permission.create && !Boolean(schema.user_cannot_create),
                   canDesign: permission.design
@@ -101,7 +101,7 @@ export class CoreDocumentsComponent {
     return schema.virtual_document ? 'database' : 'book-open';
   }
 
-  private isChildDoctype(schema: BaobabResourceDefinition): boolean {
+  private isChildTable(schema: BaobabResourceDefinition): boolean {
     return schema.fields.some(field =>
       ['parent', 'parenttype', 'parentfield', 'idx'].includes(field.fieldname)
     );

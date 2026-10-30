@@ -95,7 +95,7 @@ public class AsyncHookDispatcher {
         try {
             logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Async hook failed: " + registration.description())
                     .source("hook")
-                    .referenceDoctype(registration.resource())
+                    .referenceType(registration.resource())
                     .referenceId(document == null ? null : document.getId())
                     .throwable(exception)
                     .build());

@@ -133,7 +133,7 @@ public class BaobabFileService {
         List<? extends BaobabDocument> attachments = baobabDB.getList(
                 fileDefinition(),
                 List.of(
-                        new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE, SqlFilterOperator.EQ, documentType),
+                        new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_TYPE, SqlFilterOperator.EQ, documentType),
                         new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, attachmentDraftId)),
                 1000,
                 0);
@@ -211,7 +211,7 @@ public class BaobabFileService {
     private BaobabStoredMediaResponse toStoredMedia(BaobabFileDescriptor descriptor) {
         GenericDocument document = descriptor.document();
         Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put(BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE, document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE));
+        metadata.put(BaobabConstants.FileFields.ATTACHED_TO_TYPE, document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_TYPE));
         metadata.put(BaobabConstants.FileFields.ATTACHED_TO_ID, document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_ID));
         metadata.put(BaobabConstants.FileFields.IS_PRIVATE, descriptor.privateFile());
         metadata.put(BaobabConstants.FileFields.STORAGE_PROVIDER, descriptor.storageProvider());
@@ -358,7 +358,7 @@ public class BaobabFileService {
         document.setResourceType(BaobabConstants.Resources.FILE);
         document.getData().put(BaobabConstants.FileFields.FILE_NAME, storedFile.fileName());
         document.getData().put(BaobabConstants.FileFields.IS_PRIVATE, storedFile.privateFile());
-        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE, command.documentType());
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_TYPE, command.documentType());
         document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentLinkId);
         document.getData().put(BaobabConstants.FileFields.STORAGE_PROVIDER, storedFile.providerKey());
         document.getData().put(BaobabConstants.FileFields.STORAGE_PATH, storedFile.storagePath());

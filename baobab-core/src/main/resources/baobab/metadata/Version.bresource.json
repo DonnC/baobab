@@ -8,9 +8,9 @@
   "user_cannot_create": true,
   "fields": [
     {
-      "field_id": "version-ref-doctype",
-      "fieldname": "ref_doctype",
-      "label": "Reference DocType",
+      "field_id": "version-ref-document-type",
+      "fieldname": "ref_type",
+      "label": "Reference Document Type",
       "fieldtype": "data",
       "storage": "physical",
       "required": true,

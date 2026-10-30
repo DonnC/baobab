@@ -1,6 +1,6 @@
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 
-const EXCEPTION_LOG_DOCTYPE = 'ExceptionLog';
+const EXCEPTION_LOG_DOCUMENT_TYPE = 'ExceptionLog';
 const HTML_FIELDS = ['request_details', 'snapshot', 'stack_trace'] as const;
 
 const escapeHtml = (value: string): string =>
@@ -76,10 +76,10 @@ const toRichText = (value: unknown): string => {
 };
 
 export const formatExceptionLogRecordForDisplay = (
-  doctype: string,
+  documentType: string,
   record: BaobabDocument | null
 ): BaobabDocument | null => {
-  if (!record || doctype !== EXCEPTION_LOG_DOCTYPE) {
+  if (!record || documentType !== EXCEPTION_LOG_DOCUMENT_TYPE) {
     return record;
   }
 

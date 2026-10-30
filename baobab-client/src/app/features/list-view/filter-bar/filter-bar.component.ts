@@ -8,6 +8,6 @@ import { ListViewColumn } from '../../../utils/helpers/list-view.helper';
   templateUrl: './filter-bar.component.html'
 })
 export class FilterBarComponent {
-  readonly doctype = input.required<string>();
+  readonly documentType = input.required<string>();
   readonly columns = input<ListViewColumn[]>([]);
 }

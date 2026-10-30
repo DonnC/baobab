@@ -94,22 +94,22 @@ export const resolveModulePermission = (
 
 export const resolveDocumentPermission = (
   status: BaobabSystemStatus | null | undefined,
-  doctype: string
+  documentType: string
 ): BaobabDocumentPermission =>
-  status?.security?.documents?.[doctype] ?? emptyDocumentPermission();
+  status?.security?.documents?.[documentType] ?? emptyDocumentPermission();
 
 export const canManageDocument = (
-  doctype: string,
+  documentType: string,
   module: string,
   status?: BaobabSystemStatus | null
 ): boolean => {
-  const documentPermission = resolveDocumentPermission(status, doctype);
+  const documentPermission = resolveDocumentPermission(status, documentType);
   if (documentPermission.design) {
     return true;
   }
 
   const modulePermission = resolveModulePermission(status, module);
-  return modulePermission.design || (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(doctype));
+  return modulePermission.design || (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(documentType));
 };
 
 const toDocumentSummary = (
@@ -121,7 +121,7 @@ const toDocumentSummary = (
   const permission = resolveDocumentPermission(status, schema.resource_name);
   const userCannotCreate = Boolean(schema.user_cannot_create);
   return {
-    doctype: schema.resource_name,
+    documentType: schema.resource_name,
     label: schema.resource_label,
     module: schema.module,
     description,
@@ -149,13 +149,13 @@ export const buildWorkspaceCatalog = (
       APP_DESCRIPTION_BY_ID[app.appId] ??
       `Open the ${app.appLabel} workspace and continue authoring documents.`
   })),
-  systemDocuments: status.loaded_doctypes
-    .filter(doctype => SYSTEM_DOCUMENT_NAMES.has(doctype))
-    .map(doctype =>
+  systemDocuments: status.loaded_document_types
+    .filter(documentType => SYSTEM_DOCUMENT_NAMES.has(documentType))
+    .map(documentType =>
       toDocumentSummary(
         {
-          resource_name: doctype,
-          resource_label: doctype,
+          resource_name: documentType,
+          resource_label: documentType,
           module: 'core'
         },
         status,
@@ -164,7 +164,7 @@ export const buildWorkspaceCatalog = (
       )
     )
     .sort(sortDocuments),
-  totalDocuments: status.loaded_doctypes.length,
+  totalDocuments: status.loaded_document_types.length,
   totalApps: apps.length
 });
 

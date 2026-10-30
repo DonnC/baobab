@@ -31,7 +31,7 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         this.appResourceLoader = appResourceLoader;
     }
 
-    public void writeBlueprint(BResourceDefinition definition, BaobabDocTypeAuthoringRecord record) {
+    public void writeBlueprint(BResourceDefinition definition, BaobabDocumentAuthoringRecord record) {
         Path resourceRoot = resolveResourceRoot(definition);
         Path metadataPath = resourceRoot.resolve(METADATA_DIRECTORY)
                 .resolve(definition.resourceName() + ".bresource.json");

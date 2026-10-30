@@ -3,7 +3,7 @@
   "module" : "core",
   "description" : "Exception Log",
   "version" : "1",
-  "is_child_doctype" : false,
+  "is_child_table" : false,
   "is_stepper" : false,
   "show_section_navigator" : false,
   "intro_color" : "red",
@@ -40,8 +40,8 @@
         "indexed" : true,
         "in_list_view" : true
       }, {
-        "id" : "exception-log-reference-doctype",
-        "fieldname" : "reference_doctype",
+        "id" : "exception-log-reference-type",
+        "fieldname" : "reference_type",
         "fieldtype" : "Url",
         "label" : "Reference Document",
         "options" : "Document",

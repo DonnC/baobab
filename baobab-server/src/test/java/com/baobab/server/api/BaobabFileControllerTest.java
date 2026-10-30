@@ -176,7 +176,7 @@ class BaobabFileControllerTest {
                         .param("isPrivate", "true"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("workspace-note.txt"))
-                .andExpect(jsonPath("$.metadata.attached_to_doctype").value("File"))
+                .andExpect(jsonPath("$.metadata.attached_to_type").value("File"))
                 .andExpect(jsonPath("$.metadata.folder_path").value("/workspace"))
                 .andReturn()
                 .getResponse()

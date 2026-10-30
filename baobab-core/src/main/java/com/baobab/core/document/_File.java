@@ -14,7 +14,7 @@ public abstract class _File extends BaobabDocument {
     private String fileName;
     private String fileUrl;
     private Boolean isPrivate;
-    private String attachedToDoctype;
+    private String attachedToType;
     private String attachedToId;
 
     public String getStorageProvider() {

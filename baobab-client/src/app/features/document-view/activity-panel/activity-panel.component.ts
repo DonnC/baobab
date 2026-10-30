@@ -8,7 +8,7 @@ import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { Datetime } from '../../../shared/ui/datetime/datetime';
 import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
-import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../../utils/constants/document-fields.const';
+import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../../utils/constants/document-fields.const';
 import {
   buildCodeDiff,
   CodeDiffLine,
@@ -212,7 +212,7 @@ export class ActivityPanelComponent {
   private readonly versionsLoadedKey = signal<string | null>(null);
 
   readonly items = input<ActivityItem[]>([]);
-  readonly doctype = input<string | null>(null);
+  readonly documentType = input<string | null>(null);
   readonly documentName = input<string | null>(null);
   readonly documentId = input<string | null>(null);
   readonly collapsed = input(false);
@@ -243,9 +243,9 @@ export class ActivityPanelComponent {
 
   constructor() {
     effect(() => {
-      const doctype = this.doctype();
+      const documentType = this.documentType();
       const target = this.documentId() ?? this.documentName();
-      const key = doctype && target ? `${doctype}:${target}` : null;
+      const key = documentType && target ? `${documentType}:${target}` : null;
       if (!key || this.loadedKey() === key) {
         return;
       }
@@ -258,21 +258,21 @@ export class ActivityPanelComponent {
     });
 
     effect(() => {
-      const doctype = this.doctype();
+      const documentType = this.documentType();
       const target = this.documentId() ?? this.documentName();
-      const key = doctype && target ? `${doctype}:${target}` : null;
+      const key = documentType && target ? `${documentType}:${target}` : null;
       if (!key || this.collapsed()) {
         return;
       }
 
       if (this.activeTab() === 'trail' && this.versionsLoadedKey() !== key) {
         this.versionsLoadedKey.set(key);
-        this.loadVersions(String(doctype), String(target), this.documentName());
+        this.loadVersions(String(documentType), String(target), this.documentName());
       }
 
       if (this.activeTab() === 'comments' && this.commentsLoadedKey() !== key) {
         this.commentsLoadedKey.set(key);
-        this.loadComments(String(doctype), String(target), this.documentName());
+        this.loadComments(String(documentType), String(target), this.documentName());
       }
     });
   }
@@ -282,28 +282,28 @@ export class ActivityPanelComponent {
   }
 
   protected refreshActiveTab(): void {
-    const doctype = this.doctype();
+    const documentType = this.documentType();
     const target = this.documentId() ?? this.documentName();
-    if (!doctype || !target) {
+    if (!documentType || !target) {
       return;
     }
 
-    const key = `${doctype}:${target}`;
+    const key = `${documentType}:${target}`;
     if (this.activeTab() === 'trail') {
       this.versionsLoadedKey.set(key);
-      this.loadVersions(String(doctype), String(target), this.documentName());
+      this.loadVersions(String(documentType), String(target), this.documentName());
       return;
     }
 
     this.commentsLoadedKey.set(key);
-    this.loadComments(String(doctype), String(target), this.documentName());
+    this.loadComments(String(documentType), String(target), this.documentName());
   }
 
   submitComment(): void {
     const content = this.newComment().trim();
-    const doctype = this.doctype();
+    const documentType = this.documentType();
     const target = this.documentId() ?? this.documentName();
-    if (!content || !doctype || !target) {
+    if (!content || !documentType || !target) {
       return;
     }
 
@@ -311,7 +311,7 @@ export class ActivityPanelComponent {
     this.http
       .createDocument('Comment', {
         comment_type: 'Comment',
-        reference_doctype: doctype,
+        reference_type: documentType,
         reference_id: target,
         comment_by: this.context.actor(),
         content
@@ -325,7 +325,7 @@ export class ActivityPanelComponent {
             label: file.name,
             href: '#'
           }));
-          this.uploadPendingFiles(commentId, String(target), String(doctype));
+          this.uploadPendingFiles(commentId, String(target), String(documentType));
           this.comments.update(current => [
             {
               id: commentId,
@@ -353,12 +353,12 @@ export class ActivityPanelComponent {
     this.pendingFiles.update(current => [...current, ...files]);
   }
 
-  private loadComments(doctype: string, documentReference: string, documentName?: string | null): void {
-    const requestKey = `${doctype}:${documentReference}`;
+  private loadComments(documentType: string, documentReference: string, documentName?: string | null): void {
+    const requestKey = `${documentType}:${documentReference}`;
     this.commentsRequestKey.set(requestKey);
     this.loadingComments.set(true);
     this.http
-      .getList('Comment', { reference_doctype: doctype, reference_id: documentReference })
+      .getList('Comment', { reference_type: documentType, reference_id: documentReference })
       .pipe(finalize(() => this.loadingComments.set(false)))
       .subscribe({
         next: records => {
@@ -366,7 +366,7 @@ export class ActivityPanelComponent {
             return;
           }
           const commentRecords = records.filter(record =>
-            this.matchesReferenceRecord(record, doctype, documentReference, documentName)
+            this.matchesReferenceRecord(record, documentType, documentReference, documentName)
           );
           if (commentRecords.length === 0) {
             this.comments.set([]);
@@ -376,7 +376,7 @@ export class ActivityPanelComponent {
           forkJoin(
             commentRecords.map(record =>
               this.http.getList('File', {
-                attached_to_doctype: 'Comment',
+                attached_to_type: 'Comment',
                 attached_to_id: String(record['id'] ?? record['name'])
               })
             )
@@ -415,12 +415,12 @@ export class ActivityPanelComponent {
       });
   }
 
-  private loadVersions(doctype: string, documentReference: string, documentName?: string | null): void {
-    const requestKey = `${doctype}:${documentReference}`;
+  private loadVersions(documentType: string, documentReference: string, documentName?: string | null): void {
+    const requestKey = `${documentType}:${documentReference}`;
     this.versionsRequestKey.set(requestKey);
     this.loadingVersions.set(true);
     this.http
-      .getList('Version', { ref_doctype: doctype, ref_id: documentReference })
+      .getList('Version', { ref_type: documentType, ref_id: documentReference })
       .pipe(finalize(() => this.loadingVersions.set(false)))
       .subscribe({
         next: records => {
@@ -429,12 +429,12 @@ export class ActivityPanelComponent {
           }
           this.versions.set(
             records
-              .filter(record => this.matchesReferenceRecord(record, doctype, documentReference, documentName))
+              .filter(record => this.matchesReferenceRecord(record, documentType, documentReference, documentName))
               .map(record => ({
               id: String(record['id'] ?? record['name']),
               changedBy: String(record['changed_by'] ?? 'Unknown'),
               createdAt: String(record['created_at'] ?? ''),
-              changes: this.normalizeChanges(String(record['ref_doctype'] ?? doctype), record['changes'])
+              changes: this.normalizeChanges(String(record['ref_type'] ?? documentType), record['changes'])
             }))
           );
         }
@@ -443,16 +443,11 @@ export class ActivityPanelComponent {
 
   private matchesReferenceRecord(
     record: Record<string, unknown>,
-    doctype: string,
+    documentType: string,
     documentReference: string,
     documentName?: string | null
   ): boolean {
-    const doctypeCandidates = [
-      record['reference_doctype'],
-      record['ref_doctype'],
-      record['doctype'],
-      record['referenceDoctype']
-    ]
+    const documentTypeCandidates = [record['reference_type'], record['ref_type']]
       .map(value => String(value ?? '').trim())
       .filter(Boolean);
     const referenceCandidates = [
@@ -468,21 +463,21 @@ export class ActivityPanelComponent {
       .map(value => String(value).trim())
       .filter(Boolean);
 
-    const doctypeMatches = doctypeCandidates.length === 0 || doctypeCandidates.includes(doctype);
+    const documentTypeMatches = documentTypeCandidates.length === 0 || documentTypeCandidates.includes(documentType);
     const referenceMatches = referenceCandidates.length === 0 || targetCandidates.some(target => referenceCandidates.includes(target));
-    return doctypeMatches && referenceMatches;
+    return documentTypeMatches && referenceMatches;
   }
 
   protected codeDiffPrefix(line: CodeDiffLine): string {
     return line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ';
   }
 
-  private normalizeChanges(doctype: string, value: unknown): VersionRecord['changes'] {
+  private normalizeChanges(documentType: string, value: unknown): VersionRecord['changes'] {
     return normalizeVersionChangesPayload(value).map(change => ({
       field: change.field,
       from: formatVersionChangeValue(change.oldValue),
       to: formatVersionChangeValue(change.newValue),
-      codeDiff: doctype === CLIENT_SCRIPT_DOCTYPE && change.field === CLIENT_SCRIPT_SCRIPT_FIELD
+      codeDiff: documentType === CLIENT_SCRIPT_DOCUMENT_TYPE && change.field === CLIENT_SCRIPT_SCRIPT_FIELD
         ? buildCodeDiff(change.oldValue, change.newValue)
         : undefined
     }));
@@ -498,7 +493,7 @@ export class ActivityPanelComponent {
     return buildFileContentPath(String(file['name'] ?? ''));
   }
 
-  private uploadPendingFiles(commentId: string, target: string, doctype: string): void {
+  private uploadPendingFiles(commentId: string, target: string, documentType: string): void {
     const files = this.pendingFiles();
     if (files.length === 0) {
       return;
@@ -509,7 +504,7 @@ export class ActivityPanelComponent {
         this.http.uploadFile(file, {
           documentType: 'Comment',
           documentId: commentId,
-          folderPath: `/comments/${doctype}/${target}`,
+          folderPath: `/comments/${documentType}/${target}`,
           isPrivate: true
         })
       )

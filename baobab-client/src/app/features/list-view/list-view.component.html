@@ -64,7 +64,7 @@
           </div>
           }
         </div>
-        @if (viewModel.doctype === 'RolePermission') {
+        @if (viewModel.documentType === 'RolePermission') {
         <a [routerLink]="['/', deskRoute, appRoute, 'RolePermission']"
           class="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent">
           <app-icon name="lock" [size]="14"></app-icon>
@@ -72,14 +72,14 @@
         </a>
         }
         @if (canDesignCurrentDocument()) {
-        <a [routerLink]="['/', deskRoute, appRoute, viewModel.doctype, 'new']" [queryParams]="builderQuery"
+        <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']" [queryParams]="builderQuery"
           class="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent">
           <app-icon name="hammer" [size]="14"></app-icon>
           Builder
         </a>
         }
         @if (canCreateCurrentDocument()) {
-        <a [routerLink]="['/', deskRoute, appRoute, viewModel.doctype, 'new']"
+        <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']"
           class="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90">
           <app-icon name="plus" [size]="14"></app-icon>
           New {{ viewModel.schema.resource_label }}
@@ -100,7 +100,7 @@
   </div>
 
   @if (isFileView()) {
-  <app-file-browser [rows]="viewModel.rows" [doctype]="viewModel.doctype" (changed)="refresh()"></app-file-browser>
+  <app-file-browser [rows]="viewModel.rows" [documentType]="viewModel.documentType" (changed)="refresh()"></app-file-browser>
   } @else {
   <div class="min-h-0 flex-1 overflow-auto bg-card">
     <table class="min-w-full text-xs">
@@ -154,7 +154,7 @@
           @for (column of activeColumns(); track column.key) {
           <td class="px-3 py-2.5 text-xs text-muted-foreground">
             @if (column.key === 'name') {
-            <a [routerLink]="['/', deskRoute, appRoute, viewModel.doctype, row['name']]"
+            <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, row['name']]"
               class="font-mono text-[11px] font-semibold text-brand transition hover:underline">
               {{ readValue(row, column.key) }}
             </a>

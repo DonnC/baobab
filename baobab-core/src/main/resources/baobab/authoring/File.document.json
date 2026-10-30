@@ -3,7 +3,7 @@
     "module":  "core",
     "description":  "File",
     "version":  "1",
-    "is_child_doctype":  false,
+    "is_child_table":  false,
     "is_stepper":  false,
     "show_section_navigator":  false,
     "intro_color":  "blue",
@@ -63,10 +63,10 @@
                                                                 "mandatory":  true
                                                             },
                                                             {
-                                                                "id":  "file-attached-to-doctype",
-                                                                "fieldname":  "attached_to_doctype",
+                                                                "id":  "file-attached-to-document-type",
+                                                                "fieldname":  "attached_to_type",
                                                                 "fieldtype":  "Data",
-                                                                "label":  "Attached To DocType",
+                                                                "label":  "Attached To Document Type",
                                                                 "mandatory":  true,
                                                                 "indexed":  true,
                                                                 "in_list_view":  true

@@ -296,7 +296,7 @@ class BaobabDBIntegrationTest {
                 List.of(
                         new BFieldDefinition("comment-type", "comment_type", "Comment Type", BFieldType.SELECT,
                                 FieldStorage.PHYSICAL, true, null, true, true),
-                        new BFieldDefinition("comment-ref-doctype", "reference_doctype", "Reference DocType",
+                        new BFieldDefinition("comment-ref-document-type", "reference_type", "Reference Document Type",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("comment-ref-id", "reference_id", "Reference Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
@@ -318,7 +318,7 @@ class BaobabDBIntegrationTest {
                                 FieldStorage.PHYSICAL, true, null, false, false),
                         new BFieldDefinition("file-private", "is_private", "Is Private", BFieldType.BOOLEAN,
                                 FieldStorage.PHYSICAL, true, null, false, false),
-                        new BFieldDefinition("file-attached-to-doctype", "attached_to_doctype", "Attached To DocType",
+                        new BFieldDefinition("file-attached-to-document-type", "attached_to_type", "Attached To Document Type",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("file-attached-to-id", "attached_to_id", "Attached To Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)));
@@ -330,7 +330,7 @@ class BaobabDBIntegrationTest {
                 true,
                 "UUID",
                 List.of(
-                        new BFieldDefinition("workflow-ref-doctype", "reference_doctype", "Reference DocType",
+                        new BFieldDefinition("workflow-ref-document-type", "reference_type", "Reference Document Type",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("workflow-ref-id", "reference_id", "Reference Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
@@ -362,7 +362,7 @@ class BaobabDBIntegrationTest {
                     docstatus INTEGER NOT NULL,
                     version BIGINT NOT NULL,
                     comment_type VARCHAR(64) NOT NULL,
-                    reference_doctype VARCHAR(140) NOT NULL,
+                    reference_type VARCHAR(140) NOT NULL,
                     reference_id UUID NOT NULL,
                     comment_by VARCHAR(140) NOT NULL,
                     additional_data CLOB NOT NULL DEFAULT '{}'
@@ -384,7 +384,7 @@ class BaobabDBIntegrationTest {
                     file_name VARCHAR(255) NOT NULL,
                     file_url VARCHAR(255) NOT NULL,
                     is_private BOOLEAN NOT NULL,
-                    attached_to_doctype VARCHAR(140) NOT NULL,
+                    attached_to_type VARCHAR(140) NOT NULL,
                     attached_to_id UUID NOT NULL,
                     additional_data CLOB NOT NULL DEFAULT '{}'
                 )
@@ -402,7 +402,7 @@ class BaobabDBIntegrationTest {
                     modified_by VARCHAR(140),
                     docstatus INTEGER NOT NULL,
                     version BIGINT NOT NULL,
-                    reference_doctype VARCHAR(140) NOT NULL,
+                    reference_type VARCHAR(140) NOT NULL,
                     reference_id UUID NOT NULL,
                     current_state VARCHAR(140) NOT NULL,
                     next_state VARCHAR(140) NOT NULL,
@@ -439,7 +439,7 @@ class BaobabDBIntegrationTest {
                 .isEqualTo(invoice.getId());
         assertThat(jdbcTemplate.queryForObject("SELECT attached_to_id FROM tabFile", UUID.class))
                 .isEqualTo(invoice.getId());
-        assertThat(jdbcTemplate.queryForObject("SELECT reference_doctype FROM tabWorkflowAction", String.class))
+        assertThat(jdbcTemplate.queryForObject("SELECT reference_type FROM tabWorkflowAction", String.class))
                 .isEqualTo("SalesInvoice");
     }
 

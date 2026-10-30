@@ -19,7 +19,7 @@ public class CommentService extends DocumentService<Comment> {
     @Override
     protected void beforeValidate(Comment doc) {
         doc.setCommentType(requireText(doc.getCommentType(), "Comment type"));
-        doc.setReferenceDoctype(requireText(doc.getReferenceDoctype(), "Reference document type"));
+        doc.setReferenceType(requireText(doc.getReferenceType(), "Reference document type"));
         doc.setReferenceId(requireText(doc.getReferenceId(), "Reference document id"));
         doc.setCommentBy(requireText(doc.getCommentBy(), "Comment author"));
         doc.setContent(requireText(doc.getContent(), "Comment content"));

@@ -7,7 +7,7 @@ package com.baobab.core.document;
 public record PendingRelatedDocument(
         String resourceName,
         BaobabDocument document,
-        String parentDoctypeField,
+        String parentDocumentTypeField,
         String parentIdField
 ) {
 }

@@ -3,7 +3,7 @@
     "module":  "core",
     "description":  "Client Script",
     "version":  "1",
-    "is_child_doctype":  false,
+    "is_child_table":  false,
     "is_stepper":  false,
     "show_section_navigator":  false,
     "intro_color":  "blue",

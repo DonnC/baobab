@@ -41,6 +41,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Changed
 
 - Desk uses the released Vant Flow `^1.1.0` instead of the moving `baobab` npm tag, and takes its Baobab integration from the `vant-flow/baobab` entry point. Opening a linked record now respects the path Desk is served from.
+- **Breaking:** document metadata, APIs and classes use one "document type" vocabulary. Existing databases and workspaces are not migrated; start from a fresh database and update custom app definitions and scripts to the new names.
+  - Fields that name another document's type: `reference_type` on Comment, WorkflowAction and ExceptionLog, `ref_type` on Version and `attached_to_type` on File. Generated accessors follow (`getReferenceType`, `getAttachedToType`).
+  - Document definitions mark child documents with `is_child_table`, the same flag Vant Flow uses. `/api/system/status` lists documents under `loaded_document_types`.
+  - Form metadata is served only under `/api/core/document`; the older alias path is removed.
+  - Server authoring classes are named `BaobabDocumentAuthoring*`.
 - CLI 0.2.0 has one command per task. A clone uses `up`, `down` and `setup`; a packaged runtime uses `start`, `stop` and `restart`; `status`, `logs`, `app` and `backup` work in both. In a clone, `start`, `stop` and `restart` now refuse and point to `up` and `down` instead of running the development stack. `setup local` is now `setup`, and `release status` is now `status --check`. Runtime snapshots use `backup create` and `backup restore`. The Linux installer and release check script use the new commands. Update scripts and runbooks when you install CLI 0.2.0.
 - The framework clone ignores `baobab-apps/` except the Task example, so app repositories inside it are never committed into Baobab.
 - Install state now lives only in `.baobab/installed-apps.json`. Installing or uninstalling an app no longer rewrites the app's own `baobab-app.json`. The `/apps` API reports registered apps as installed and enabled.

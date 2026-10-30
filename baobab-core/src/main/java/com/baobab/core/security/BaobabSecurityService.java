@@ -357,8 +357,8 @@ public class BaobabSecurityService {
                     .filter(field -> field.fieldtype() != null && field.fieldtype().toValue().equals("table"))
                     .map(field -> field.options())
                     .filter(option -> option != null && !option.isBlank())
-                    .forEach(childDoctype -> documentPermissions.merge(
-                            childDoctype,
+                    .forEach(childDocumentType -> documentPermissions.merge(
+                            childDocumentType,
                             new BaobabDocumentPermission(
                                     parentPermission.access(),
                                     parentPermission.read(),

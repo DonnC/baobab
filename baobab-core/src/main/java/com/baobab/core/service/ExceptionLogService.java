@@ -30,7 +30,7 @@ public class ExceptionLogService extends DocumentService<ExceptionLog> {
         doc.setMessage(message.trim());
         doc.setErrorCode(trimToNull(doc.getErrorCode()));
         doc.setExceptionClass(trimToNull(doc.getExceptionClass()));
-        doc.setReferenceDoctype(trimToNull(doc.getReferenceDoctype()));
+        doc.setReferenceType(trimToNull(doc.getReferenceType()));
         doc.setRequestMethod(trimToNull(doc.getRequestMethod()));
         doc.setRequestPath(trimToNull(doc.getRequestPath()));
         doc.setStackTrace(trimToNull(doc.getStackTrace()));

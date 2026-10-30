@@ -3,7 +3,7 @@
     "module":  "core",
     "description":  "Version",
     "version":  "1",
-    "is_child_doctype":  false,
+    "is_child_table":  false,
     "is_stepper":  false,
     "show_section_navigator":  false,
     "intro_color":  "blue",
@@ -26,10 +26,10 @@
                                              "id":  "generated_left",
                                              "fields":  [
                                                             {
-                                                                "id":  "version-ref-doctype",
-                                                                "fieldname":  "ref_doctype",
+                                                                "id":  "version-ref-document-type",
+                                                                "fieldname":  "ref_type",
                                                                 "fieldtype":  "Data",
-                                                                "label":  "Reference DocType",
+                                                                "label":  "Reference Document Type",
                                                                 "mandatory":  true,
                                                                 "indexed":  true,
                                                                 "in_list_view":  true

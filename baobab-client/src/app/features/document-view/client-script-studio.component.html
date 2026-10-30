@@ -47,8 +47,8 @@
           <select class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand"
             [ngModel]="selectedDocumentType()" (ngModelChange)="selectedDocumentType.set($event)">
             <option value="">Select a Document</option>
-            @for (document of normalDocuments(); track document.doctype) {
-            <option [value]="document.doctype">{{ document.label }}</option>
+            @for (document of normalDocuments(); track document.documentType) {
+            <option [value]="document.documentType">{{ document.label }}</option>
             }
           </select>
         </div>

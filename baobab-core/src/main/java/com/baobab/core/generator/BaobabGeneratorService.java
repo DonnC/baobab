@@ -271,7 +271,7 @@ public class BaobabGeneratorService {
                 .storage(effectiveStorage(field).name())
                 .dynamicAccessor(type != BFieldType.TABLE && type != BFieldType.LINK
                         && effectiveStorage(field) == FieldStorage.JSONB)
-                .referencedDocType(referencedDocumentType(ownerDefinition, field, type))
+                .referencedDocumentType(referencedDocumentType(ownerDefinition, field, type))
                 .managedLink(managedLink)
                 .options(field.options())
                 .build();
@@ -451,7 +451,7 @@ public class BaobabGeneratorService {
         private String storage;
         private String fieldType;
         private boolean dynamicAccessor;
-        private String referencedDocType;
+        private String referencedDocumentType;
         private boolean managedLink;
         private String options;
     }

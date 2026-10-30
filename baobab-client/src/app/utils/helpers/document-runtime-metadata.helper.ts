@@ -9,7 +9,7 @@ export interface BaobabDocumentChoice {
 }
 
 const toChoice = (document: WorkspaceDocumentSummary): BaobabDocumentChoice => ({
-  value: document.doctype,
+  value: document.documentType,
   label: document.label,
   module: document.module,
   isSystem: document.isSystem,

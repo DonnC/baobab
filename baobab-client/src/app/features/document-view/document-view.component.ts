@@ -39,7 +39,7 @@ function createAttachmentDraftId(): string {
 }
 
 import {
-  BaobabDocTypeAuthoringRequest,
+  BaobabDocumentAuthoringRequest,
   BaobabExtractedSchemaContract,
   BaobabDocument
 } from '../../data-access/models/baobab-api.models';
@@ -75,7 +75,7 @@ import {
 } from '../../utils/helpers/version-changes.helper';
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
-import { CLIENT_SCRIPT_DOCTYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
+import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 
 @Component({
   selector: 'app-document-view',
@@ -119,7 +119,7 @@ export class DocumentViewComponent {
     this.route.queryParamMap
   ]).pipe(
     map(([params, query]) => ({
-      doctype: params.get('doctype') ?? 'Task',
+      documentType: params.get('documentType') ?? 'Task',
       name: params.get('name'),
       mode: query.get(DEV_MODE_QUERY_PARAM)
     }))
@@ -127,7 +127,7 @@ export class DocumentViewComponent {
 
   protected readonly vm = toSignal(
     this.routeState$.pipe(
-      switchMap(({ doctype, name, mode }) => this.facade.load(doctype, name, mode))
+      switchMap(({ documentType, name, mode }) => this.facade.load(documentType, name, mode))
     ),
     { initialValue: null }
   );
@@ -138,16 +138,16 @@ export class DocumentViewComponent {
   protected readonly documentChoices = toSignal(
     combineLatest([this.shellState.status$, this.routeState$]).pipe(
       switchMap(([status, routeState]) => {
-        const needsDocumentChoices = routeState.mode === DEV_MODE_VALUE || routeState.doctype === CLIENT_SCRIPT_DOCTYPE;
-        if (!needsDocumentChoices || status.loaded_doctypes.length === 0) {
+        const needsDocumentChoices = routeState.mode === DEV_MODE_VALUE || routeState.documentType === CLIENT_SCRIPT_DOCUMENT_TYPE;
+        if (!needsDocumentChoices || status.loaded_document_types.length === 0) {
           return of([]);
         }
 
         return forkJoin(
-          status.loaded_doctypes.map(doctype =>
+          status.loaded_document_types.map(documentType =>
             combineLatest({
-              schema: this.schemaCache.getSchema(doctype).pipe(catchError(() => of(null))),
-              authoring: this.schemaCache.getAuthoring(doctype).pipe(catchError(() => of(null)))
+              schema: this.schemaCache.getSchema(documentType).pipe(catchError(() => of(null))),
+              authoring: this.schemaCache.getAuthoring(documentType).pipe(catchError(() => of(null)))
             })
           )
         ).pipe(
@@ -160,14 +160,14 @@ export class DocumentViewComponent {
               .map(
                 ({ schema, authoring }) =>
                   ({
-                    doctype: schema.resource_name,
+                    documentType: schema.resource_name,
                     label: schema.resource_label,
                     module: schema.module,
                     description: schema.resource_label,
                     icon: 'folder',
                     accent: 'slate',
                     isSystem: false,
-                    isChild: authoring?.extracted_schema?.is_child_doctype ?? false
+                    isChild: authoring?.extracted_schema?.is_child_table ?? false
                   }) satisfies WorkspaceDocumentSummary
               )
           )
@@ -198,8 +198,8 @@ export class DocumentViewComponent {
   protected readonly normalizedFormInitialData = computed(() =>
     normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
   );
-  protected readonly isClientScriptDesk = computed(() => this.vm()?.doctype === 'ClientScript' && !this.vm()?.builderMode);
-  protected readonly isWebPageDesk = computed(() => this.vm()?.doctype === 'WebPage' && !this.vm()?.builderMode);
+  protected readonly isClientScriptDesk = computed(() => this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
+  protected readonly isWebPageDesk = computed(() => this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
     if (!current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
@@ -227,7 +227,7 @@ export class DocumentViewComponent {
       return null;
     }
     return this.mediaService.createMediaHandler({
-      documentType: current.doctype,
+      documentType: current.documentType,
       documentId: current.record?.['id'] ? String(current.record['id']) : null,
       attachmentDraftId: current.record?.['id'] ? null : this.attachmentDraftId()
     });
@@ -251,17 +251,17 @@ export class DocumentViewComponent {
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
   });
-  protected readonly authoringIsChildDoctype = computed(() => {
+  protected readonly authoringIsChildTable = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
-    return Boolean(schema?.['is_child_doctype'] ?? metadata?.['is_child_doctype']);
+    return Boolean(schema?.['is_child_table'] ?? metadata?.['is_child_table']);
   });
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
-  protected readonly isVersionDocument = computed(() => this.vm()?.doctype === 'Version' && !this.vm()?.builderMode);
+  protected readonly isVersionDocument = computed(() => this.vm()?.documentType === 'Version' && !this.vm()?.builderMode);
   protected readonly showActivityPanel = computed(() => {
     const current = this.vm();
-    return Boolean(current && !current.builderMode && current.documentName && current.doctype !== 'Version');
+    return Boolean(current && !current.builderMode && current.documentName && current.documentType !== 'Version');
   });
   protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.versionChangesPayload()));
   private readonly savedFormFingerprint = signal('');
@@ -312,7 +312,7 @@ export class DocumentViewComponent {
       }
 
       this.draftSchema.set(current.schemaDocument);
-      const contextKey = `${current.doctype}:${current.documentName ?? 'new'}`;
+      const contextKey = `${current.documentType}:${current.documentName ?? 'new'}`;
       if (this.attachmentContextKey() !== contextKey) {
         this.attachmentContextKey.set(contextKey);
         this.attachmentDraftId.set(null);
@@ -322,11 +322,11 @@ export class DocumentViewComponent {
       } else if (!this.attachmentDraftId()) {
         this.attachmentDraftId.set(createAttachmentDraftId());
       }
-      const draftContextKey = `${current.doctype}:${current.documentName ?? NEW_DOCUMENT_KEY}`;
+      const draftContextKey = `${current.documentType}:${current.documentName ?? NEW_DOCUMENT_KEY}`;
       if (this.newRecordContextKey() !== draftContextKey) {
         this.newRecordContextKey.set(draftContextKey);
         if (!current.documentName) {
-          this.initialDraftRecord.set(this.documentDraftState.consumeDraft(current.doctype));
+          this.initialDraftRecord.set(this.documentDraftState.consumeDraft(current.documentType));
         } else {
           this.initialDraftRecord.set(null);
         }
@@ -336,7 +336,7 @@ export class DocumentViewComponent {
       );
       this.savedFormFingerprint.set(fingerprint);
       this.currentFormFingerprint.set(fingerprint);
-      this.scriptBridge.mount(current.doctype, current.documentName, this.builderMetadata());
+      this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata());
     });
   }
 
@@ -372,8 +372,8 @@ export class DocumentViewComponent {
       return;
     }
     this.optionsMenuOpen.set(false);
-    this.documentDraftState.clearDraft(current.doctype);
-    this.router.navigate(['/', this.deskRoute, this.appRoute, current.doctype, 'new']);
+    this.documentDraftState.clearDraft(current.documentType);
+    this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
 
   protected copyCurrentRecord(): void {
@@ -384,8 +384,8 @@ export class DocumentViewComponent {
 
     const copyPayload = this.sanitizedCopyPayload(current.record);
     this.optionsMenuOpen.set(false);
-    this.documentDraftState.setCopyDraft(current.doctype, copyPayload);
-    this.router.navigate(['/', this.deskRoute, this.appRoute, current.doctype, 'new']);
+    this.documentDraftState.setCopyDraft(current.documentType, copyPayload);
+    this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
 
   protected deleteCurrentRecord(): void {
@@ -401,9 +401,9 @@ export class DocumentViewComponent {
         return;
       }
 
-      this.http.deleteDocument(current.doctype, documentName).subscribe({
+      this.http.deleteDocument(current.documentType, documentName).subscribe({
         next: () => {
-          this.refreshWorkspaceForSecuritySensitiveChange(current.doctype);
+          this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
           this.overlay.showSuccess('Record Deleted', `${current.resourceLabel} was deleted.`);
           this.router.navigate(this.listRouteLink());
         }
@@ -447,17 +447,17 @@ export class DocumentViewComponent {
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { user_cannot_create: value }));
   }
 
-  protected updateChildDoctype(value: boolean): void {
+  protected updateIsChildTable(value: boolean): void {
     const schema = this.activeSchema();
     if (!schema) {
       return;
     }
 
-    if (!value && this.authoringIsChildDoctype()) {
+    if (!value && this.authoringIsChildTable()) {
       return;
     }
 
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { is_child_doctype: value }));
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { is_child_table: value }));
   }
 
   protected onFormAction(event: VfRendererButtonEvent): void {
@@ -473,19 +473,19 @@ export class DocumentViewComponent {
     };
 
     this.saving.set(true);
-    this.facade.saveDocument(current.doctype, current.documentName, payload).subscribe({
+    this.facade.saveDocument(current.documentType, current.documentName, payload).subscribe({
       next: saved => {
         this.saving.set(false);
         this.attachmentDraftId.set(null);
-        this.facade.primeDocument(current.doctype, saved);
-        this.refreshWorkspaceForSecuritySensitiveChange(current.doctype);
+        this.facade.primeDocument(current.documentType, saved);
+        this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         const fingerprint = buildDocumentRecordFingerprint(saved);
         this.savedFormFingerprint.set(fingerprint);
         this.currentFormFingerprint.set(fingerprint);
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
         if (!current.documentName && typeof saved['name'] === 'string') {
-          this.router.navigate(['/', this.deskRoute, this.appRoute, current.doctype, saved['name']]);
+          this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, saved['name']]);
         }
       },
       error: () => this.saving.set(false)
@@ -506,18 +506,18 @@ export class DocumentViewComponent {
       return;
     }
 
-    const request: BaobabDocTypeAuthoringRequest = {
+    const request: BaobabDocumentAuthoringRequest = {
       vant_schema: schema,
       extracted_schema: contract,
       client_script: null
     };
 
     this.saving.set(true);
-    this.facade.saveAuthoring(current.doctype, request).subscribe({
+    this.facade.saveAuthoring(current.documentType, request).subscribe({
       next: () => {
-        this.facade.invalidate(current.doctype);
+        this.facade.invalidate(current.documentType);
         this.saving.set(false);
-        this.refreshWorkspaceForSecuritySensitiveChange(current.doctype);
+        this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         this.overlay.showSuccess('Authoring Saved', 'Baobab refreshed the runtime schema.');
       },
       error: () => this.saving.set(false)
@@ -563,14 +563,14 @@ export class DocumentViewComponent {
     return ['/', this.deskRoute, 'module', this.vm()?.extractedContract.module ?? 'core'];
   }
 
-  private refreshWorkspaceForSecuritySensitiveChange(doctype: string): void {
-    if (['RolePermission', 'Role', 'User', 'WebPage', 'InstalledApp'].includes(doctype)) {
+  private refreshWorkspaceForSecuritySensitiveChange(documentType: string): void {
+    if (['RolePermission', 'Role', 'User', 'WebPage', 'InstalledApp'].includes(documentType)) {
       this.shellState.refreshWorkspace();
     }
   }
 
   protected listRouteLink(): string[] {
-    return ['/', this.deskRoute, this.appRoute, this.vm()?.doctype ?? 'Task'];
+    return ['/', this.deskRoute, this.appRoute, this.vm()?.documentType ?? 'Task'];
   }
 
   protected toggleVersionFallback(): void {
@@ -595,12 +595,12 @@ export class DocumentViewComponent {
   }
 
   protected versionDocumentLink(): string[] | null {
-    const doctype = this.versionMetaValueRaw('ref_doctype');
+    const documentType = this.versionMetaValueRaw('ref_type');
     const name = this.versionMetaValueRaw('ref_id');
-    if (!doctype || !name) {
+    if (!documentType || !name) {
       return null;
     }
-    return ['/', this.deskRoute, this.appRoute, doctype, name];
+    return ['/', this.deskRoute, this.appRoute, documentType, name];
   }
 
   protected currentDocumentId(): string | null {
@@ -645,7 +645,7 @@ export class DocumentViewComponent {
   }
 
   protected isClientScriptCodeChange(change: { field: string }): boolean {
-    return this.versionMetaValueRaw('ref_doctype') === CLIENT_SCRIPT_DOCTYPE
+    return this.versionMetaValueRaw('ref_type') === CLIENT_SCRIPT_DOCUMENT_TYPE
       && change.field === CLIENT_SCRIPT_SCRIPT_FIELD;
   }
 

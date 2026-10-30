@@ -12,7 +12,7 @@ interface LinkOptionRecord {
   title: string;
   description: string;
   _baobab_name: string;
-  _baobab_doctype: string;
+  _baobab_document_type: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -29,9 +29,9 @@ export class BaobabLinkDataSourceService {
       return this.loadEndpointOptions(request, endpoint);
     }
 
-    const doctype = this.resolveDocumentType(request);
-    if (doctype) {
-      return this.loadDocumentOptions(request, doctype);
+    const documentType = this.resolveDocumentType(request);
+    if (documentType) {
+      return this.loadDocumentOptions(request, documentType);
     }
 
     return [];
@@ -39,11 +39,11 @@ export class BaobabLinkDataSourceService {
 
   private async loadDocumentOptions(
     request: VfLinkDataSourceRequest,
-    doctype: string
+    documentType: string
   ): Promise<LinkOptionRecord[]> {
     const [schema, rows] = await Promise.all([
-      firstValueFrom(this.schemaCache.getSchema(doctype)),
-      firstValueFrom(this.http.getListPage(doctype, 50, 0))
+      firstValueFrom(this.schemaCache.getSchema(documentType)),
+      firstValueFrom(this.http.getListPage(documentType, 50, 0))
     ]);
 
     const query = (request.query ?? '').trim().toLowerCase();
@@ -54,7 +54,7 @@ export class BaobabLinkDataSourceService {
     return this.zone.run(() =>
       rows
         .filter(row => this.matchesQuery(row, query))
-        .map(row => this.toOption(row, titleFields, doctype))
+        .map(row => this.toOption(row, titleFields, documentType))
         .filter(option => option.id.length > 0)
         .slice(0, 20)
     );
@@ -80,7 +80,7 @@ export class BaobabLinkDataSourceService {
       title: String(item[request.config?.mapping?.title ?? 'title'] ?? item['title'] ?? ''),
       description: String(item[request.config?.mapping?.description ?? 'description'] ?? item['description'] ?? ''),
       _baobab_name: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
-      _baobab_doctype: typeof request.field.options === 'string' ? request.field.options.trim() : ''
+      _baobab_document_type: typeof request.field.options === 'string' ? request.field.options.trim() : ''
     }));
   }
 
@@ -120,7 +120,7 @@ export class BaobabLinkDataSourceService {
     return Object.values(row).some(value => String(value ?? '').toLowerCase().includes(query));
   }
 
-  private toOption(row: BaobabDocument, titleFields: string[], doctype: string): LinkOptionRecord {
+  private toOption(row: BaobabDocument, titleFields: string[], documentType: string): LinkOptionRecord {
     const id = String(row['id'] ?? row['name'] ?? '');
     const name = String(row['name'] ?? row['id'] ?? '');
     const primaryFields = ['name', ...titleFields];
@@ -136,7 +136,7 @@ export class BaobabLinkDataSourceService {
       title,
       description,
       _baobab_name: name,
-      _baobab_doctype: doctype
+      _baobab_document_type: documentType
     };
   }
 

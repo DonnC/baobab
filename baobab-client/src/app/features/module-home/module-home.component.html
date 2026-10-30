@@ -33,7 +33,7 @@
     }
 
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-    @for (document of viewModel.documents; track document.doctype) {
+    @for (document of viewModel.documents; track document.documentType) {
     <article class="group rounded-lg border border-border bg-card p-4 transition-all hover:border-brand hover:shadow-sm">
       <div class="flex items-start gap-3">
         <div class="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -47,19 +47,19 @@
 
       <div class="mt-4 flex items-center gap-1.5 border-t border-border pt-3">
         @if (document.canCreate) {
-        <a [routerLink]="['/', deskRoute, appRoute, document.doctype, 'new']" [title]="'New ' + document.label"
+        <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [title]="'New ' + document.label"
           class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
           <app-icon name="plus" [size]="14"></app-icon>
           <span>New</span>
         </a>
         }
-        <a [routerLink]="['/', deskRoute, appRoute, document.doctype]"
+        <a [routerLink]="['/', deskRoute, appRoute, document.documentType]"
           class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
           <app-icon name="list" [size]="14"></app-icon>
           <span>List</span>
         </a>
           @if (document.canDesign) {
-          <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.doctype }"
+          <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
             title="Client Script"
             class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
             <app-icon name="file-code-2" [size]="14"></app-icon>
@@ -67,7 +67,7 @@
           </a>
           }
           @if (document.canDesign && !document.isSystem) {
-          <button type="button" (click)="deleteDocumentDefinition(document.doctype, document.label)"
+          <button type="button" (click)="deleteDocumentDefinition(document.documentType, document.label)"
             title="Delete Document"
             class="ml-auto flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-rose-500 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600">
             <app-icon name="trash" [size]="14"></app-icon>

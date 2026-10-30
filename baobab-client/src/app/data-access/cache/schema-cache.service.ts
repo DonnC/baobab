@@ -4,7 +4,7 @@ import { Observable, shareReplay } from 'rxjs';
 import { BaobabHttpService } from '../api/baobab-http.service';
 import {
   BaobabDocumentRuntimeDescriptor,
-  BaobabDocTypeAuthoringRecord,
+  BaobabDocumentAuthoringRecord,
   BaobabResourceDefinition,
   BaobabSystemStatus,
   BaobabAppSummary
@@ -14,23 +14,23 @@ import {
 export class SchemaCacheService {
   private readonly http = inject(BaobabHttpService);
   private readonly schemaCache = new Map<string, { o: Observable<BaobabResourceDefinition>, t: any }>();
-  private readonly authoringCache = new Map<string, { o: Observable<BaobabDocTypeAuthoringRecord>, t: any }>();
+  private readonly authoringCache = new Map<string, { o: Observable<BaobabDocumentAuthoringRecord>, t: any }>();
   private readonly runtimeCache = new Map<string, { o: Observable<BaobabDocumentRuntimeDescriptor>, t: any }>();
   private readonly documentCache = new Map<string, { o: Observable<any>, t: any }>();
 
   private systemStatusCache?: { o: Observable<BaobabSystemStatus>, t: any };
   private appsCache?: { o: Observable<BaobabAppSummary[]>, t: any };
 
-  getSchema(doctype: string): Observable<BaobabResourceDefinition> {
-    return this.ensureCached(doctype, this.schemaCache, () => this.http.getSchema(doctype), 10 * 60 * 1000);
+  getSchema(documentType: string): Observable<BaobabResourceDefinition> {
+    return this.ensureCached(documentType, this.schemaCache, () => this.http.getSchema(documentType), 10 * 60 * 1000);
   }
 
-  getAuthoring(doctype: string): Observable<BaobabDocTypeAuthoringRecord> {
-    return this.ensureCached(doctype, this.authoringCache, () => this.http.getAuthoring(doctype), 10 * 60 * 1000);
+  getAuthoring(documentType: string): Observable<BaobabDocumentAuthoringRecord> {
+    return this.ensureCached(documentType, this.authoringCache, () => this.http.getAuthoring(documentType), 10 * 60 * 1000);
   }
 
-  getFormRuntime(doctype: string): Observable<BaobabDocumentRuntimeDescriptor> {
-    return this.ensureCached(doctype, this.runtimeCache, () => this.http.getFormRuntime(doctype), 10 * 60 * 1000);
+  getFormRuntime(documentType: string): Observable<BaobabDocumentRuntimeDescriptor> {
+    return this.ensureCached(documentType, this.runtimeCache, () => this.http.getFormRuntime(documentType), 10 * 60 * 1000);
   }
 
   getSystemStatus(): Observable<BaobabSystemStatus> {
@@ -53,9 +53,9 @@ export class SchemaCacheService {
     return req;
   }
 
-  getDocument(doctype: string, name: string): Observable<any> {
-    const key = `${doctype}:${name}`;
-    return this.ensureCached(key, this.documentCache, () => this.http.getDocument(doctype, name), 60 * 1000);
+  getDocument(documentType: string, name: string): Observable<any> {
+    const key = `${documentType}:${name}`;
+    return this.ensureCached(key, this.documentCache, () => this.http.getDocument(documentType, name), 60 * 1000);
   }
 
   private ensureCached<T>(
@@ -76,15 +76,15 @@ export class SchemaCacheService {
     return req;
   }
 
-  invalidate(doctype: string): void {
-    if (this.schemaCache.has(doctype)) clearTimeout(this.schemaCache.get(doctype)!.t);
-    this.schemaCache.delete(doctype);
+  invalidate(documentType: string): void {
+    if (this.schemaCache.has(documentType)) clearTimeout(this.schemaCache.get(documentType)!.t);
+    this.schemaCache.delete(documentType);
 
-    if (this.authoringCache.has(doctype)) clearTimeout(this.authoringCache.get(doctype)!.t);
-    this.authoringCache.delete(doctype);
+    if (this.authoringCache.has(documentType)) clearTimeout(this.authoringCache.get(documentType)!.t);
+    this.authoringCache.delete(documentType);
 
-    if (this.runtimeCache.has(doctype)) clearTimeout(this.runtimeCache.get(doctype)!.t);
-    this.runtimeCache.delete(doctype);
+    if (this.runtimeCache.has(documentType)) clearTimeout(this.runtimeCache.get(documentType)!.t);
+    this.runtimeCache.delete(documentType);
 
     if (this.systemStatusCache) clearTimeout(this.systemStatusCache.t);
     this.systemStatusCache = undefined;

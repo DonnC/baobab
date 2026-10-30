@@ -18,7 +18,7 @@
     "in_list_view" : true,
     "options" : "Role"
   }, {
-    "field_id" : "role-permission-doctype",
+    "field_id" : "role-permission-document-type",
     "fieldname" : "document_type",
     "label" : "Document Type",
     "fieldtype" : "link",

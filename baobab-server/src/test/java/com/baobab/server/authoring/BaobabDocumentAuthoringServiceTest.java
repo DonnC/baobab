@@ -32,7 +32,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class BaobabDocTypeAuthoringServiceTest {
+class BaobabDocumentAuthoringServiceTest {
 
     @TempDir
     Path tempDir;
@@ -41,8 +41,8 @@ class BaobabDocTypeAuthoringServiceTest {
     void shouldSaveAuthoringPayloadAndRefreshRuntimeSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         ObjectMapper objectMapper = new ObjectMapper();
-        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
-                new InMemoryBaobabDocTypeAuthoringStore(),
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
@@ -55,9 +55,9 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
-        BaobabDocTypeAuthoringRecord saved = service.save(
+        BaobabDocumentAuthoringRecord saved = service.save(
                 "Inspection",
-                new BaobabDocTypeAuthoringRequest(
+                new BaobabDocumentAuthoringRequest(
                         objectMapper.valueToTree(Map.of("name", "Inspection", "sections", List.of())),
                         new BaobabExtractedSchemaContract(
                                 "Inspection",
@@ -82,7 +82,7 @@ class BaobabDocTypeAuthoringServiceTest {
         assertThat(saved.clientScript()).isNotNull();
         assertThat(saved.clientScript().script()).contains("Inspection");
         assertThat(saved.vantSchema().get("name").asText()).isEqualTo("Inspection");
-        assertThat(saved.extractedSchema().isChildDoctype()).isFalse();
+        assertThat(saved.extractedSchema().isChildTable()).isFalse();
 
         assertThat(registry.find("Inspection"))
                 .get()
@@ -95,8 +95,8 @@ class BaobabDocTypeAuthoringServiceTest {
     void shouldExtractBackendContractFromRealVantSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         ObjectMapper objectMapper = new ObjectMapper();
-        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
-                new InMemoryBaobabDocTypeAuthoringStore(),
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
@@ -109,14 +109,14 @@ class BaobabDocTypeAuthoringServiceTest {
                 mock(BaobabSecurityBootstrapper.class),
                 ".baobab/test-runtime-schema");
 
-        BaobabDocTypeAuthoringRecord saved = service.save(
+        BaobabDocumentAuthoringRecord saved = service.save(
                 "WorkOrder",
-                new BaobabDocTypeAuthoringRequest(
+                new BaobabDocumentAuthoringRequest(
                         objectMapper.readTree("""
                                 {
                                   "name": "WorkOrder",
                                   "module": "field_service",
-                                  "is_child_doctype": false,
+                                  "is_child_table": false,
                                   "metadata": {
                                     "tenant_scoped": true,
                                     "autoname": "WO-{YYYY}-{#####}",
@@ -210,8 +210,8 @@ class BaobabDocTypeAuthoringServiceTest {
                         true,
                         true))));
         ObjectMapper objectMapper = new ObjectMapper();
-        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
-                new InMemoryBaobabDocTypeAuthoringStore(),
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),
@@ -226,7 +226,7 @@ class BaobabDocTypeAuthoringServiceTest {
 
         assertThatThrownBy(() -> service.save(
                 "User",
-                new BaobabDocTypeAuthoringRequest(
+                new BaobabDocumentAuthoringRequest(
                         objectMapper.valueToTree(Map.of("name", "User", "module", "core", "sections", List.of())),
                         null,
                         null)))
@@ -256,14 +256,14 @@ class BaobabDocTypeAuthoringServiceTest {
                         true,
                         true)));
         registry.register(project);
-        InMemoryBaobabDocTypeAuthoringStore store = new InMemoryBaobabDocTypeAuthoringStore();
+        InMemoryBaobabDocumentAuthoringStore store = new InMemoryBaobabDocumentAuthoringStore();
         ObjectMapper objectMapper = new ObjectMapper();
-        store.save(new BaobabDocTypeAuthoringRecord("Project", objectMapper.createObjectNode(), null, null));
+        store.save(new BaobabDocumentAuthoringRecord("Project", objectMapper.createObjectNode(), null, null));
         WorkspaceBaobabDocumentBlueprintWriter writer = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
         when(baobabDB.count(project, List.of())).thenReturn(0L);
 
-        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
                 store,
                 registry,
                 new BaobabExtractedSchemaMapper(),
@@ -310,8 +310,8 @@ class BaobabDocTypeAuthoringServiceTest {
         BaobabDB baobabDB = mock(BaobabDB.class);
         when(baobabDB.count(project, List.of())).thenReturn(2L);
 
-        BaobabDocTypeAuthoringService service = new BaobabDocTypeAuthoringService(
-                new InMemoryBaobabDocTypeAuthoringStore(),
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
                 new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper),

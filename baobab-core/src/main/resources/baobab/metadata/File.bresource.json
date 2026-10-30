@@ -37,9 +37,9 @@
       "in_list_view": true
     },
     {
-      "field_id": "file-attached-to-doctype",
-      "fieldname": "attached_to_doctype",
-      "label": "Attached To DocType",
+      "field_id": "file-attached-to-document-type",
+      "fieldname": "attached_to_type",
+      "label": "Attached To Document Type",
       "fieldtype": "data",
       "storage": "physical",
       "required": true,

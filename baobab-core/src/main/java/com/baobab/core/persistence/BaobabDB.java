@@ -1120,7 +1120,7 @@ public class BaobabDB {
             child.setModifiedAt(child.getModifiedAt() != null ? child.getModifiedAt() : parent.getModifiedAt());
             child.setDocstatus(child.getDocstatus() != null ? child.getDocstatus() : 0);
 
-            child.getData().put(related.parentDoctypeField(), definition.resourceName());
+            child.getData().put(related.parentDocumentTypeField(), definition.resourceName());
             child.getData().put(related.parentIdField(), parent.getId());
 
             save(childDefinition, child, SaveOptions.appendOnlyInsert());

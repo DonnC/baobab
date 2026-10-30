@@ -49,10 +49,10 @@ import { SchemaCacheService } from '../../../data-access/cache/schema-cache.serv
              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Filter Document</label>
              <select
                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:opacity-50"
-               [(ngModel)]="filterDoctype"
+               [(ngModel)]="filterDocumentType"
                [disabled]="!selectedRole()">
                <option value="">All Documents</option>
-               @for (doc of loadedDoctypes(); track doc) {
+               @for (doc of loadedDocumentTypes(); track doc) {
                  <option [value]="doc">{{ doc }}</option>
                }
              </select>
@@ -153,7 +153,7 @@ export class RolePermissionManagerComponent {
   public readonly appRoute = APP_ROUTE;
 
   public selectedRole = signal<string>('');
-  public filterDoctype = signal<string>('');
+  public filterDocumentType = signal<string>('');
 
   public permissions = signal<BaobabDocument[]>([]);
   public loading = signal<boolean>(false);
@@ -162,27 +162,27 @@ export class RolePermissionManagerComponent {
   private readonly systemStatus = toSignal(this.cache.getSystemStatus(), { initialValue: null });
 
   private rolesSource = signal<string[]>(['System Manager']);
-  private doctypesSource = signal<string[]>([]);
+  private documentTypesSource = signal<string[]>([]);
 
   public loadedRoles = computed(() => this.rolesSource().sort());
 
-  public loadedDoctypes = computed(() => {
-    const dt = this.doctypesSource();
-    return dt.length > 0 ? dt.sort() : (this.systemStatus()?.loaded_doctypes.sort() || []);
+  public loadedDocumentTypes = computed(() => {
+    const dt = this.documentTypesSource();
+    return dt.length > 0 ? dt.sort() : (this.systemStatus()?.loaded_document_types.sort() || []);
   });
 
   public displayMatrix = computed(() => {
     const role = this.selectedRole();
     if (!role) return [];
 
-    const filterDoctype = this.filterDoctype();
-    let allDocs = this.loadedDoctypes();
-    if (filterDoctype) {
-      allDocs = allDocs.filter(d => d === filterDoctype);
+    const filterDocumentType = this.filterDocumentType();
+    let allDocs = this.loadedDocumentTypes();
+    if (filterDocumentType) {
+      allDocs = allDocs.filter(d => d === filterDocumentType);
     }
 
     const perms = this.permissions();
-    const idToDocName = this.doctypeIdToName();
+    const idToDocName = this.documentTypeIdToName();
     const map = new Map<string, BaobabDocument>();
     perms.forEach(p => {
       // document_type is stored as UUID in DB — resolve it to the readable name
@@ -199,7 +199,7 @@ export class RolePermissionManagerComponent {
 
   // UUID → name lookup maps from the options API
   private roleIdToName = signal<Map<string, string>>(new Map());
-  private doctypeIdToName = signal<Map<string, string>>(new Map());
+  private documentTypeIdToName = signal<Map<string, string>>(new Map());
   // name → UUID maps for filtering
   private roleNameToId = signal<Map<string, string>>(new Map());
 
@@ -225,7 +225,7 @@ export class RolePermissionManagerComponent {
       }
     });
 
-    // Fetch doctypes: build id→name map
+    // Fetch documentTypes: build id→name map
     this.http.getLookupOptions('/api/core/document/Document/options', '', 1000).subscribe(res => {
       if (res.items) {
         const items = res.items as Array<Record<string, unknown>>;
@@ -237,8 +237,8 @@ export class RolePermissionManagerComponent {
           if (id) idToName.set(id, name);
           if (name) names.push(name);
         });
-        this.doctypeIdToName.set(idToName);
-        this.doctypesSource.set(names.filter(Boolean));
+        this.documentTypeIdToName.set(idToName);
+        this.documentTypesSource.set(names.filter(Boolean));
       }
     });
   }
@@ -248,7 +248,7 @@ export class RolePermissionManagerComponent {
   }
 
   public onRoleChange() {
-    this.filterDoctype.set('');
+    this.filterDocumentType.set('');
     this.fetchPermissions();
   }
 
@@ -282,17 +282,17 @@ export class RolePermissionManagerComponent {
     // document_type on unset rows is already the readable name (we put it there)
     // on existing DB rows it's a UUID — resolve to name for the payload
     const rawDoc = String(perm['document_type'] || perm['documentType'] || '');
-    const idToDocName = this.doctypeIdToName();
-    const doctypeName = idToDocName.has(rawDoc) ? idToDocName.get(rawDoc)! : rawDoc;
+    const idToDocName = this.documentTypeIdToName();
+    const documentTypeName = idToDocName.has(rawDoc) ? idToDocName.get(rawDoc)! : rawDoc;
 
     const id = perm['name'] || perm['id'];
     const wasNew = !id;
 
     if (wasNew) {
-      // Send role UUID + doctype name (backend resolves name → UUID via link field resolver)
+      // Send role UUID + documentType name (backend resolves name → UUID via link field resolver)
       const payload = {
         role: roleUuid,
-        document_type: doctypeName,
+        document_type: documentTypeName,
         has_read: field === 'has_read' ? value : false,
         has_write: field === 'has_write' ? value : false,
         has_create: field === 'has_create' ? value : false,

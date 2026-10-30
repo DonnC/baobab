@@ -3,8 +3,7 @@ export const WS_BASE_PATH = '/baobab-ws';
 export const SYSTEM_STATUS_PATH = '/api/system/status';
 export const SYSTEM_APPS_PATH = '/api/system/apps';
 export const DOCUMENT_API_PREFIX = '/api/document';
-export const DOCTYPE_API_PREFIX = '/api/core/document';
-export const LEGACY_DOCTYPE_API_PREFIX = '/api/core/doctype';
+export const DOCUMENT_TYPE_API_PREFIX = '/api/core/document';
 export const DOCUMENT_SCHEMA_SUFFIX = 'schema';
 export const DOCUMENT_AUTHORING_SUFFIX = 'authoring';
 export const DOCUMENT_CLIENT_SCRIPT_SUFFIX = 'client-script';
@@ -16,23 +15,23 @@ export const buildFileMetadataPath = (fileId: string): string => `/api/core/file
 export const buildFileContentPath = (fileId: string): string =>
   `/api/core/files/${encodeURIComponent(fileId)}/content`;
 
-export const buildDocumentCollectionPath = (doctype: string): string =>
-  `${DOCUMENT_API_PREFIX}/${encodeURIComponent(doctype)}`;
+export const buildDocumentCollectionPath = (documentType: string): string =>
+  `${DOCUMENT_API_PREFIX}/${encodeURIComponent(documentType)}`;
 
-export const buildDocumentItemPath = (doctype: string, name: string): string =>
-  `${buildDocumentCollectionPath(doctype)}/${encodeURIComponent(name)}`;
+export const buildDocumentItemPath = (documentType: string, name: string): string =>
+  `${buildDocumentCollectionPath(documentType)}/${encodeURIComponent(name)}`;
 
-export const buildDocumentSchemaPath = (doctype: string): string =>
-  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_SCHEMA_SUFFIX}`;
+export const buildDocumentSchemaPath = (documentType: string): string =>
+  `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_SCHEMA_SUFFIX}`;
 
-export const buildDocumentAuthoringPath = (doctype: string): string =>
-  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_AUTHORING_SUFFIX}`;
+export const buildDocumentAuthoringPath = (documentType: string): string =>
+  `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_AUTHORING_SUFFIX}`;
 
-export const buildDocumentDefinitionPath = (doctype: string): string =>
-  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_AUTHORING_SUFFIX}`;
+export const buildDocumentDefinitionPath = (documentType: string): string =>
+  `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_AUTHORING_SUFFIX}`;
 
-export const buildDocumentClientScriptPath = (doctype: string): string =>
-  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_CLIENT_SCRIPT_SUFFIX}`;
+export const buildDocumentClientScriptPath = (documentType: string): string =>
+  `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_CLIENT_SCRIPT_SUFFIX}`;
 
-export const buildDocumentFormRuntimePath = (doctype: string): string =>
-  `${DOCTYPE_API_PREFIX}/${encodeURIComponent(doctype)}/${DOCUMENT_FORM_RUNTIME_SUFFIX}`;
+export const buildDocumentFormRuntimePath = (documentType: string): string =>
+  `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_FORM_RUNTIME_SUFFIX}`;

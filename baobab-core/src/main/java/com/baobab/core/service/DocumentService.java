@@ -320,18 +320,18 @@ public abstract class DocumentService<T extends BaobabDocument> {
         throw new BaobabNotFoundException("Whitelisted method", methodName);
     }
 
-    private void fireHook(String docType, HookEvent event, T doc, HookContext lifecycleContext) {
+    private void fireHook(String documentType, HookEvent event, T doc, HookContext lifecycleContext) {
         if (hookManager != null) {
-            hookManager.fire(docType, event, doc, lifecycleContext);
+            hookManager.fire(documentType, event, doc, lifecycleContext);
         }
     }
 
-    private HookContext buildHookContext(String docType, T doc, T oldDoc) {
+    private HookContext buildHookContext(String documentType, T doc, T oldDoc) {
         return HookContext.fromTenantContext(
                 doc,
                 oldDoc,
                 HookEvent.BEFORE_VALIDATE,
-                Map.of(BaobabConstants.Metadata.DOCUMENT_TYPE, docType));
+                Map.of(BaobabConstants.Metadata.DOCUMENT_TYPE, documentType));
     }
 
     private T loadExistingDocumentForHooks(BResourceDefinition definition, String documentType, T doc) {
@@ -374,7 +374,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return true;
     }
 
-    protected boolean shouldLoadOldDocument(BResourceDefinition definition, String docType, T doc) {
+    protected boolean shouldLoadOldDocument(BResourceDefinition definition, String documentType, T doc) {
         if ((doc.getName() == null || doc.getName().isBlank()) && doc.getId() == null) {
             return false;
         }
@@ -382,7 +382,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return true;
         }
         return hookManager != null && hookManager.hasSyncHooks(
-                docType,
+                documentType,
                 HookEvent.BEFORE_SAVE,
                 HookEvent.AFTER_SAVE,
                 HookEvent.BEFORE_DELETE,
@@ -952,7 +952,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             source.getPendingRelatedDocuments().forEach(related -> target.queueRelatedDocument(
                     related.resourceName(),
                     related.document(),
-                    related.parentDoctypeField(),
+                    related.parentDocumentTypeField(),
                     related.parentIdField()));
             return target;
         } catch (ReflectiveOperationException exception) {

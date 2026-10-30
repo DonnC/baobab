@@ -2,8 +2,8 @@ package com.baobab.server.api;
 
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabConstants;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringRecord;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
+import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
+import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabInlineFileUploadCommand;
 import com.baobab.server.files.BaobabStoredMediaResponse;
@@ -35,11 +35,11 @@ public class BaobabDocumentPayloadNormalizer {
     private static final String DATA_URL_PREFIX = "data:";
     private static final String DATA_URL_BASE64_MARKER = ";base64,";
 
-    private final BaobabDocTypeAuthoringService authoringService;
+    private final BaobabDocumentAuthoringService authoringService;
     private final BaobabFileService fileService;
 
     public BaobabDocumentPayloadNormalizer(
-            BaobabDocTypeAuthoringService authoringService,
+            BaobabDocumentAuthoringService authoringService,
             BaobabFileService fileService) {
         this.authoringService = authoringService;
         this.fileService = fileService;
@@ -56,7 +56,7 @@ public class BaobabDocumentPayloadNormalizer {
         }
 
         normalized.putAll(payload);
-        Optional<BaobabDocTypeAuthoringRecord> authoring = authoringService.find(documentType);
+        Optional<BaobabDocumentAuthoringRecord> authoring = authoringService.find(documentType);
         if (authoring.isEmpty()) {
             normalized.remove(BaobabConstants.FileStorage.SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID);
             return normalized;
@@ -121,7 +121,7 @@ public class BaobabDocumentPayloadNormalizer {
                         Map<String, Object> childPayload = new LinkedHashMap<>();
                         rawRow.forEach((key, value) -> childPayload.put(String.valueOf(key), value));
                         JsonNode childSchema = authoringService.find(childDocumentType)
-                                .map(BaobabDocTypeAuthoringRecord::vantSchema)
+                                .map(BaobabDocumentAuthoringRecord::vantSchema)
                                 .orElse(null);
                         if (childSchema != null) {
                             normalizeFields(

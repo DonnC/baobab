@@ -25,23 +25,23 @@ export class SidebarComponent {
   protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly coreLinks = [
     { label: 'Documents', route: ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE], icon: 'book-open' },
-    { label: 'User', doctype: 'User', icon: 'users' },
-    { label: 'Files', doctype: 'File', icon: 'hard-drive' },
-    { label: 'Client Script', doctype: 'ClientScript', icon: 'file-code-2' },
-    { label: 'Web Pages', doctype: 'WebPage', icon: 'app-window' },
-    { label: 'Exception Log', doctype: 'ExceptionLog', icon: 'file-archive' },
-    { label: 'Apps', doctype: 'InstalledApp', icon: 'app-window' },
-    { label: 'App Events', doctype: 'InstalledAppEvent', icon: 'zap' },
-    { label: 'Role', doctype: 'Role', icon: 'shield-check' },
-    { label: 'Role Permission', doctype: 'RolePermission', icon: 'key-round' },
-    { label: 'Version', doctype: 'Version', icon: 'arrow-up-down' },
-    { label: 'Background Job', doctype: 'BackgroundJob', icon: 'timer' },
-    { label: 'Scheduled Job', doctype: 'ScheduledJob', icon: 'calendar-clock' },
-    { label: 'System Metrics', doctype: 'SystemMetric', icon: 'activity' }
+    { label: 'User', documentType: 'User', icon: 'users' },
+    { label: 'Files', documentType: 'File', icon: 'hard-drive' },
+    { label: 'Client Script', documentType: 'ClientScript', icon: 'file-code-2' },
+    { label: 'Web Pages', documentType: 'WebPage', icon: 'app-window' },
+    { label: 'Exception Log', documentType: 'ExceptionLog', icon: 'file-archive' },
+    { label: 'Apps', documentType: 'InstalledApp', icon: 'app-window' },
+    { label: 'App Events', documentType: 'InstalledAppEvent', icon: 'zap' },
+    { label: 'Role', documentType: 'Role', icon: 'shield-check' },
+    { label: 'Role Permission', documentType: 'RolePermission', icon: 'key-round' },
+    { label: 'Version', documentType: 'Version', icon: 'arrow-up-down' },
+    { label: 'Background Job', documentType: 'BackgroundJob', icon: 'timer' },
+    { label: 'Scheduled Job', documentType: 'ScheduledJob', icon: 'calendar-clock' },
+    { label: 'System Metrics', documentType: 'SystemMetric', icon: 'activity' }
   ] as const;
   protected readonly visibleCoreLinks = computed(() => {
-    const visibleDocuments = new Set(this.status()?.loaded_doctypes ?? []);
-    return this.coreLinks.filter(link => !('doctype' in link) || visibleDocuments.has(link.doctype));
+    const visibleDocuments = new Set(this.status()?.loaded_document_types ?? []);
+    return this.coreLinks.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType));
   });
 
   protected onToggle(): void {
@@ -65,6 +65,6 @@ export class SidebarComponent {
   }
 
   protected coreLinkRoute(link: (typeof this.coreLinks)[number]): readonly string[] {
-    return 'route' in link ? link.route : ['/', DESK_ROUTE, APP_ROUTE, link.doctype];
+    return 'route' in link ? link.route : ['/', DESK_ROUTE, APP_ROUTE, link.documentType];
   }
 }

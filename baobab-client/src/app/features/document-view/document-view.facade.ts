@@ -10,8 +10,8 @@ import {
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
-  BaobabDocTypeAuthoringRequest,
-  BaobabDocTypeAuthoringRecord
+  BaobabDocumentAuthoringRequest,
+  BaobabDocumentAuthoringRecord
 } from '../../data-access/models/baobab-api.models';
 import { buildDocumentDefinitionFromSchema } from '../../utils/helpers/document-schema.helper';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
@@ -37,7 +37,7 @@ export interface ActivityItem {
 }
 
 export interface DocumentViewVm {
-  doctype: string;
+  documentType: string;
   documentName: string | null;
   builderMode: boolean;
   schemaDocument: DocumentDefinition;
@@ -58,16 +58,16 @@ export class DocumentViewFacade {
   private readonly mediaService = inject(BaobabMediaService);
   private readonly primedDocuments = new Map<string, BaobabDocument>();
 
-  load(doctype: string, name: string | null, mode: string | null): Observable<DocumentViewVm> {
-    return this.cache.getSchema(doctype).pipe(
+  load(documentType: string, name: string | null, mode: string | null): Observable<DocumentViewVm> {
+    return this.cache.getSchema(documentType).pipe(
       switchMap(schema =>
         combineLatest({
           schema: of(schema),
-          authoring: this.cache.getAuthoring(doctype).pipe(catchError(() => of(null))),
-          runtime: this.cache.getFormRuntime(doctype).pipe(catchError(() => of(null))),
+          authoring: this.cache.getAuthoring(documentType).pipe(catchError(() => of(null))),
+          runtime: this.cache.getFormRuntime(documentType).pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY
-              ? this.loadDocumentRecord(doctype, name)
+              ? this.loadDocumentRecord(documentType, name)
               : of(null)
         })
       ),
@@ -89,8 +89,8 @@ export class DocumentViewFacade {
           switchMap(childSchemas => {
             const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas);
             return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
-              map(hydratedRecord => formatExceptionLogRecordForDisplay(doctype, hydratedRecord)),
-              map(hydratedRecord => this.toVm(doctype, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
+              map(hydratedRecord => formatExceptionLogRecordForDisplay(documentType, hydratedRecord)),
+              map(hydratedRecord => this.toVm(documentType, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
             );
           })
         );
@@ -99,38 +99,38 @@ export class DocumentViewFacade {
   }
 
   saveAuthoring(
-    doctype: string,
-    request: BaobabDocTypeAuthoringRequest
-  ): Observable<BaobabDocTypeAuthoringRecord> {
-    return this.http.saveAuthoring(doctype, request);
+    documentType: string,
+    request: BaobabDocumentAuthoringRequest
+  ): Observable<BaobabDocumentAuthoringRecord> {
+    return this.http.saveAuthoring(documentType, request);
   }
 
   saveDocument(
-    doctype: string,
+    documentType: string,
     name: string | null,
     payload: Record<string, unknown>
   ): Observable<BaobabDocument> {
-    return this.http.saveDocument(doctype, name, payload);
+    return this.http.saveDocument(documentType, name, payload);
   }
 
-  invalidate(doctype: string): void {
-    this.cache.invalidate(doctype);
+  invalidate(documentType: string): void {
+    this.cache.invalidate(documentType);
   }
 
-  primeDocument(doctype: string, record: BaobabDocument): void {
+  primeDocument(documentType: string, record: BaobabDocument): void {
     const name = typeof record['name'] === 'string' ? record['name'] : null;
     if (!name) {
       return;
     }
-    this.primedDocuments.set(this.documentKey(doctype, name), record);
+    this.primedDocuments.set(this.documentKey(documentType, name), record);
   }
 
   private toVm(
-    doctype: string,
+    documentType: string,
     name: string | null,
     mode: string | null,
     schema: BaobabResourceDefinition,
-    authoring: BaobabDocTypeAuthoringRecord | null,
+    authoring: BaobabDocumentAuthoringRecord | null,
     runtime: BaobabDocumentRuntimeDescriptor | null,
     record: BaobabDocument | null,
     schemaDocument: DocumentDefinition
@@ -148,7 +148,7 @@ export class DocumentViewFacade {
       ...runtimeMetadata,
       currentUser: runtimeMetadata['currentUser'] ?? { name: this.context.actor() },
       tenant: runtimeMetadata['tenant'] ?? { id: this.context.tenantId() },
-      document_type: runtimeMetadata['document_type'] ?? doctype,
+      document_type: runtimeMetadata['document_type'] ?? documentType,
       document_name: runtimeMetadata['document_name'] ?? name,
       document_id: record?.['id'] ?? runtimeMetadata['document_id'] ?? null,
       module: runtimeMetadata['module'] ?? schema.module,
@@ -156,7 +156,7 @@ export class DocumentViewFacade {
     };
 
     return {
-      doctype,
+      documentType,
       documentName: name && name !== NEW_DOCUMENT_KEY ? name : null,
       builderMode: mode === 'dev',
       schemaDocument,
@@ -199,17 +199,17 @@ export class DocumentViewFacade {
     ];
   }
 
-  private loadDocumentRecord(doctype: string, name: string): Observable<BaobabDocument | null> {
-    const key = this.documentKey(doctype, name);
+  private loadDocumentRecord(documentType: string, name: string): Observable<BaobabDocument | null> {
+    const key = this.documentKey(documentType, name);
     const primed = this.primedDocuments.get(key);
     if (primed) {
       this.primedDocuments.delete(key);
       return of(primed);
     }
-    return this.http.getDocument(doctype, name).pipe(catchError(() => of(null)));
+    return this.http.getDocument(documentType, name).pipe(catchError(() => of(null)));
   }
 
-  private documentKey(doctype: string, name: string): string {
-    return `${doctype}::${name}`;
+  private documentKey(documentType: string, name: string): string {
+    return `${documentType}::${name}`;
   }
 }

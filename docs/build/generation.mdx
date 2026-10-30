@@ -9,7 +9,7 @@ Authoring creates a document blueprint. Startup loads installed resources and sy
 
 The Desk sends Vant authoring JSON and an extracted document contract through the authoring API. `BaobabAuthoringContractFactory` normalizes that contract and separates inline client scripts from the form schema. `BaobabExtractedSchemaMapper` maps it to `BResourceDefinition`.
 
-`BaobabDocTypeAuthoringService.save` then checks authoring permissions/runtime restrictions, attempts to persist the blueprint, registers metadata, synchronizes the live schema, scaffolds source when a configured app manifest is available, and stores the authoring record.
+`BaobabDocumentAuthoringService.save` then checks authoring permissions/runtime restrictions, attempts to persist the blueprint, registers metadata, synchronizes the live schema, scaffolds source when a configured app manifest is available, and stores the authoring record.
 
 ```mermaid
 flowchart TD
@@ -68,7 +68,7 @@ Renames, removals, type changes and transformations need deliberate review; a fi
 
 ## Code entry points
 
-- [Authoring orchestration](https://github.com/DonnC/baobab/blob/main/baobab-server/src/main/java/com/baobab/server/authoring/BaobabDocTypeAuthoringService.java)
+- [Authoring orchestration](https://github.com/DonnC/baobab/blob/main/baobab-server/src/main/java/com/baobab/server/authoring/BaobabDocumentAuthoringService.java)
 - [Java and changelog generation](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/generator/BaobabGeneratorService.java)
 - [Startup schema passes](https://github.com/DonnC/baobab/blob/main/baobab-server/src/main/java/com/baobab/server/config/BaobabSchemaBootstrapper.java)
 - [Installed app changelogs](https://github.com/DonnC/baobab/blob/main/baobab-server/src/main/java/com/baobab/server/config/BaobabAppChangelogBootstrapper.java)

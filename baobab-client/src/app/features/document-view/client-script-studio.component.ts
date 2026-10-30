@@ -283,7 +283,7 @@ export class ClientScriptStudioComponent {
   ];
   protected readonly normalDocuments = computed(() =>
     this.documents().filter(
-      document => !document.isChild && document.module !== 'core' && document.doctype !== 'ClientScript'
+      document => !document.isChild && document.module !== 'core' && document.documentType !== 'ClientScript'
     )
   );
   private readonly currentScript = toSignal(
@@ -322,10 +322,10 @@ export class ClientScriptStudioComponent {
         }
 
         return forkJoin(
-          childTargets.map(doctype =>
-            this.cache.getFormRuntime(doctype).pipe(
-              map(childRuntime => [doctype, childRuntime] as const),
-              catchError(() => of([doctype, null] as const))
+          childTargets.map(documentType =>
+            this.cache.getFormRuntime(documentType).pipe(
+              map(childRuntime => [documentType, childRuntime] as const),
+              catchError(() => of([documentType, null] as const))
             )
           )
         ).pipe(map(entries => new Map(entries)));

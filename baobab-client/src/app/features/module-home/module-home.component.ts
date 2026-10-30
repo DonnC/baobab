@@ -60,7 +60,7 @@ export class ModuleHomeComponent {
     }[accent] ?? 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]';
   }
 
-  protected deleteDocumentDefinition(doctype: string, label: string): void {
+  protected deleteDocumentDefinition(documentType: string, label: string): void {
     this.overlay.confirm(
       `Delete the ${label} Document definition? This only works when it has no saved records and no other Documents still link to it.`,
       'Delete Document'
@@ -69,9 +69,9 @@ export class ModuleHomeComponent {
         return;
       }
 
-      this.http.deleteDocumentDefinition(doctype).subscribe({
+      this.http.deleteDocumentDefinition(documentType).subscribe({
         next: () => {
-          this.cache.invalidate(doctype);
+          this.cache.invalidate(documentType);
           this.overlay.showSuccess('Document Deleted', `${label} was removed from this module.`);
           this.refreshTick.update(value => value + 1);
         }

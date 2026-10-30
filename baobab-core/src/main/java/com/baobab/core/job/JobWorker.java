@@ -162,7 +162,7 @@ public class JobWorker {
             if (logger != null) {
                 logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Background job failed: " + job.getName())
                         .source("job")
-                        .referenceDoctype(BaobabConstants.Resources.BACKGROUND_JOB)
+                        .referenceType(BaobabConstants.Resources.BACKGROUND_JOB)
                         .referenceId(job.getId())
                         .throwable(failure)
                         .build());

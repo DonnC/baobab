@@ -123,7 +123,7 @@ Important current limitation: the controller's JSON `filters` parser returns an 
 
 ## Form metadata is separate from record data
 
-`/api/core/document/{document}` exposes `schema`, `options`, `authoring`, `client-script` and `form-runtime` subroutes with their respective checks. `/api/core/doctype` remains a compatibility alias.
+`/api/core/document/{document}` exposes `schema`, `options`, `authoring`, `client-script` and `form-runtime` subroutes with their respective checks.
 
 Desk loads a runtime descriptor containing `vant_schema`, `document_schema`, `client_script`, `script_editor` and `runtime_metadata`; then it fetches the record separately. A schema describes a document, not one customer's record.
 

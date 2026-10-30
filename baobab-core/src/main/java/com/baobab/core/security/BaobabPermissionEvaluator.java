@@ -26,9 +26,9 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
         if (targetDomainObject == null) {
             return false;
         }
-        String docType = targetDomainObject.toString();
+        String documentType = targetDomainObject.toString();
         String action = permission.toString();
-        return evaluatePermission(docType, action);
+        return evaluatePermission(documentType, action);
     }
 
     @Override
@@ -37,23 +37,23 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
         return evaluatePermission(targetType, permission.toString());
     }
 
-    private boolean evaluatePermission(String docType, String action) {
+    private boolean evaluatePermission(String documentType, String action) {
         TenantExecution execution = TenantContext.current().orElse(null);
         if (execution != null && execution.systemMode()) {
             return true;
         }
 
         BaobabLocal.Context ctx = BaobabLocal.get();
-        if (securityService.hasDocumentPermission(docType, action)) {
+        if (securityService.hasDocumentPermission(documentType, action)) {
             return true;
         }
         if (securityService.hasAuthoringAccess()
                 && ("DESIGN".equalsIgnoreCase(action) || "READ".equalsIgnoreCase(action))
-                && (resourceRegistry.find(docType).isPresent() || "DESIGN".equalsIgnoreCase(action))) {
+                && (resourceRegistry.find(documentType).isPresent() || "DESIGN".equalsIgnoreCase(action))) {
             return true;
         }
 
-        log.warn("Access Denied: DocType={}, Action={}, User={}", docType, action,
+        log.warn("Access Denied: DocumentType={}, Action={}, User={}", documentType, action,
                 ctx.getUserEmail());
         return false;
     }

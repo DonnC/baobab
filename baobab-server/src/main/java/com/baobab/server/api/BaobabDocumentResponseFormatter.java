@@ -1,7 +1,7 @@
 package com.baobab.server.api;
 
-import com.baobab.server.authoring.BaobabDocTypeAuthoringRecord;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
+import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
+import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabStoredMediaResponse;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,11 +27,11 @@ public class BaobabDocumentResponseFormatter {
 
     private static final Pattern FILE_ID_PATTERN = Pattern.compile("/api/core/files/([0-9a-fA-F\\-]{36})/");
 
-    private final BaobabDocTypeAuthoringService authoringService;
+    private final BaobabDocumentAuthoringService authoringService;
     private final BaobabFileService fileService;
 
     public BaobabDocumentResponseFormatter(
-            BaobabDocTypeAuthoringService authoringService,
+            BaobabDocumentAuthoringService authoringService,
             BaobabFileService fileService) {
         this.authoringService = authoringService;
         this.fileService = fileService;
@@ -41,7 +41,7 @@ public class BaobabDocumentResponseFormatter {
         if (payload == null || payload.isEmpty()) {
             return payload;
         }
-        Optional<BaobabDocTypeAuthoringRecord> authoring = authoringService.find(documentType);
+        Optional<BaobabDocumentAuthoringRecord> authoring = authoringService.find(documentType);
         if (authoring.isEmpty()) {
             return payload;
         }
@@ -69,7 +69,7 @@ public class BaobabDocumentResponseFormatter {
                     continue;
                 }
                 JsonNode childSchema = authoringService.find(childDocumentType)
-                        .map(BaobabDocTypeAuthoringRecord::vantSchema)
+                        .map(BaobabDocumentAuthoringRecord::vantSchema)
                         .orElse(null);
                 if (childSchema == null) {
                     continue;
