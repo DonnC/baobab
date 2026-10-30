@@ -5,6 +5,7 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from baobab_cli.interaction import confirm, prompt
 from baobab_cli.services.backup_service import backup_snapshot, restore_snapshot
 from baobab_cli.services.database_config import DatabaseConfig, resolve_database_config
 from baobab_cli.services.workspace import resolve_workspace, find_root
@@ -41,7 +42,7 @@ def create_backup(
             console.print(f'Matched database/runtime/config/files snapshot: {backup_runtime(workspace)}')
         return
     workspace = resolve_workspace()
-    if include_files is None: include_files = typer.confirm('Include files in this backup?', default=False)
+    if include_files is None: include_files = confirm('Include files in this backup?', default=False)
     db_config = build_database_config(workspace, db_url, db_username, db_password)
     result = backup_snapshot(workspace, db_config, output, include_files=include_files)
     console.print(
@@ -66,7 +67,7 @@ def restore_backup(
     if (input_file / 'snapshot.json').is_file():
         if target is None: raise ValueError('Restore a runtime snapshot into a NEW directory with --target.')
         from baobab_cli.services.managed_apps import restore_snapshot as restore_runtime
-        password = typer.prompt('Recovery database password', hide_input=True) if recovery_db_url else None
+        password = prompt('Recovery database password', hide_input=True) if recovery_db_url else None
         restored = restore_runtime(input_file, target, recovery_db_url, recovery_db_user, password)
         console.print(f'Snapshot restored and verified, left stopped: {restored}. The original runtime and database were not changed.')
         return
@@ -87,13 +88,13 @@ def build_database_config(
     db_password: str | None,
 ) -> DatabaseConfig:
     resolved = resolve_database_config(workspace)
-    url = first_not_none(db_url, resolved.url if resolved else None) or typer.prompt("Baobab datasource JDBC URL")
+    url = first_not_none(db_url, resolved.url if resolved else None) or prompt("Baobab datasource JDBC URL")
     username = first_not_none(db_username, resolved.username if resolved else None)
     if username is None:
-        username = typer.prompt("Database username")
+        username = prompt("Database username")
     password = first_not_none(db_password, resolved.password if resolved else None)
     if password is None:
-        password = typer.prompt("Database password", hide_input=True)
+        password = prompt("Database password", hide_input=True)
     driver_class_name = resolved.driver_class_name if resolved else None
     return DatabaseConfig(url=url, username=username, password=password, driver_class_name=driver_class_name)
 

@@ -2,6 +2,7 @@
 import typer
 from rich.console import Console
 
+from baobab_cli.errors import fail
 from baobab_cli.services.local_runtime import start_local, stop_local
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.operation_lock import workspace_operation
@@ -11,8 +12,8 @@ console = Console()
 
 def register(app: typer.Typer) -> None:
     @app.command()
-    def up(no_setup: bool = typer.Option(False, help="Use already-built backend and installed client dependencies."),
-           skip_tests: bool = typer.Option(False, help="Explicitly skip backend tests during setup."),
+    def up(no_setup: bool = typer.Option(False, "--no-setup", help="Use already-built backend and installed client dependencies."),
+           skip_tests: bool = typer.Option(False, "--skip-tests", help="Explicitly skip backend tests during setup."),
            timeout: float = typer.Option(300, min=1, help="Readiness timeout per service, in seconds.")) -> None:
         """Clone: prepare (setup) and start the backend and Desk on loopback."""
         try:
@@ -20,7 +21,7 @@ def register(app: typer.Typer) -> None:
             with workspace_operation(workspace):
                 start_local(workspace, no_setup=no_setup, skip_tests=skip_tests, timeout=timeout)
         except (ValueError, OSError) as error:
-            raise typer.BadParameter(str(error)) from error
+            raise fail(str(error)) from error
         console.print("[green]Baobab is ready[/green]\nDesk: http://127.0.0.1:4200\nAPI: http://127.0.0.1:8080\n"
                       "LOCAL DEVELOPMENT ONLY: actor headers are trusted and demo identities are enabled.\n"
                       "Logs: .baobab/logs/{engine,desk}.out.log\nStop: baobab down")
@@ -33,7 +34,7 @@ def register(app: typer.Typer) -> None:
             with workspace_operation(workspace):
                 stop_local(workspace)
         except (ValueError, OSError) as error:
-            raise typer.BadParameter(str(error)) from error
+            raise fail(str(error)) from error
         console.print("Baobab local services stopped; workspace data retained.")
 
     @app.command()
@@ -52,7 +53,7 @@ def register(app: typer.Typer) -> None:
             with workspace_operation(workspace):
                 start_local(workspace, no_setup=built)
         except (ValueError, OSError) as error:
-            raise typer.BadParameter(str(error)) from error
+            raise fail(str(error)) from error
 
         def build(workspace, modules):
             with workspace_operation(workspace):

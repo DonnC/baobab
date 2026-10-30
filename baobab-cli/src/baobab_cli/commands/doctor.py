@@ -54,7 +54,7 @@ def detect_java_version() -> int | None:
         completed = subprocess.run(
             [java_path, "-version"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
         )
     except OSError:
@@ -83,7 +83,7 @@ def detect_venv_status(venv_python: Path) -> tuple[str, str]:
         version_completed = subprocess.run(
             [str(venv_python), "-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
         )
     except OSError:
@@ -97,7 +97,7 @@ def detect_venv_status(venv_python: Path) -> tuple[str, str]:
     pip_completed = subprocess.run(
         [str(venv_python), "-m", "pip", "--version"],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         check=False,
     )
     pip_ready = pip_completed.returncode == 0

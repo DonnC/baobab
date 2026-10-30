@@ -25,6 +25,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Fixed
 
+- CLI errors print as a plain `Error:` line with exit status 1, instead of `Invalid value:` in a box wrapped to the terminal width. A failed Maven build shows its `[ERROR]` lines, not the last 45 lines of output, and says to run `baobab down` when the running server holds the JAR open.
+- CLI questions work without a terminal: a confirmation takes its default (so deletes decline), an optional value takes its default, and a required one stops with the option to pass. `backup create` no longer aborts in scripts. Windows' `NUL` no longer counts as a terminal.
+- `baobab status` in a clone prints one line per service (state, URL, process) instead of a Python dictionary.
+- `up --help` and similar no longer list `--no-no-setup`-style options; on/off switches are plain flags.
+- The CLI decodes tool output as UTF-8 on Windows. A non-ASCII byte in Desk or Maven output crashed a background reader thread with `UnicodeDecodeError`.
 - A document authored in Desk can be used immediately: saving it grants the Developer role the same document permissions it receives at startup, without overriding administrator edits. Previously, creating its first record failed with 403 until the server restarted.
 - `baobab setup` passes on a fresh clone. The server no longer fails to start when `.baobab/installed-apps.json` does not exist yet (no apps are installed). Server tests use their own fixture workspace with the Task example installed, instead of the developer's app state, and the build compiles the Task example before them. `app delete` refuses the Task example because the server tests need it; uninstall it instead.
 - Deleting a document also deletes its child-table rows. They were previously left behind.

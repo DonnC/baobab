@@ -60,7 +60,7 @@ def systemctl(workspace, config, action):
         raise ValueError('Unsupported runtime service action.')
     if not sys.platform.startswith('linux'): raise ValueError('systemd operations require Linux.')
     shown = subprocess.run(['systemctl', 'show', config['service'], '--property=WorkingDirectory', '--property=ExecStart'],
-                           capture_output=True, text=True, check=False)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     properties = dict(line.split('=', 1) for line in shown.stdout.splitlines() if '=' in line)
     jar_argument = re.search(r'(?<!\S)' + re.escape(str(workspace.server_dir / 'server.jar')) + r'(?=$|[\s;}])', properties.get('ExecStart', ''))
     if shown.returncode or properties.get('WorkingDirectory') != str(workspace.root) or not jar_argument:
@@ -69,7 +69,7 @@ def systemctl(workspace, config, action):
     command = ['systemctl', '--no-ask-password', action, config['service']]
     if config['service_sudo'] and action != 'is-active':
         command = ['sudo', '-n', '--', '/usr/bin/systemctl', '--no-ask-password', action, 'baobab.service']
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if result.returncode and not (action == 'is-active' and result.returncode == 3):
         raise ValueError(f'systemctl {action} failed: {result.stderr.strip()}. Check the installed service authorization; no interactive authentication or CLI fallback is attempted.')
     return result.stdout.strip() or f'{config["service"]}: {action}'
@@ -138,7 +138,7 @@ def logs(workspace, lines=100):
     if config['manager'] == 'systemd':
         systemctl(workspace, config, 'is-active')  # Validate unit ownership before showing logs.
         result = subprocess.run(['journalctl', '-u', config['service'], '-n', str(lines), '--no-pager'],
-                                capture_output=True, text=True, check=False)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
         if result.returncode: raise ValueError(result.stderr.strip())
         return result.stdout
     path = workspace.config_dir / 'logs/engine.out.log'

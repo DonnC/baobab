@@ -4,6 +4,7 @@ import subprocess
 import typer
 from rich.console import Console
 
+from baobab_cli.errors import fail
 from baobab_cli.services.portals import register_portal, build_portal, stage_portal, serve_portal, create_portal
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.portal_example import seed_task_portal, test_portal
@@ -20,7 +21,7 @@ def sdk_test() -> None:
     try:
         test_portal_sdk(resolve_workspace())
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print('Framework portal SDK tests passed.')
 
 
@@ -35,7 +36,7 @@ def configure(owner: str, name: str) -> None:
             raise ValueError('This command configures Angular portals only.')
         configure_angular_portal(workspace, source)
     except (ValueError, OSError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print('Shared SDK and Tailwind configured. Run portal install --update-lock, then import @baobab/portal-sdk.')
 
 
@@ -49,7 +50,7 @@ def e2e(owner: str, name: str, timeout: int = typer.Option(180, min=1)) -> None:
         with workspace_operation(workspace):
             result = run_portal_e2e(workspace, owner, name, timeout)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f'Portal end-to-end checks passed. Results and screenshots: {result}')
 
 
@@ -62,7 +63,7 @@ def format_source(owner: str, name: str) -> None:
         source, _ = portal_source(resolve_workspace(), owner, name)
         run_npm(['run', 'format'], cwd=source)
     except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print('Portal source formatted.')
 
 
@@ -72,7 +73,7 @@ def install(owner: str, name: str, update_lock: bool = typer.Option(False, '--up
     try:
         install_portal(resolve_workspace(), owner, name, update_lock)
     except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print('Portal dependencies installed.')
 
 
@@ -82,7 +83,7 @@ def test(owner: str, name: str) -> None:
     try:
         test_portal(resolve_workspace(), owner, name)
     except (ValueError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print('Portal browser unit tests passed. Run test run separately for isolated backend/CLI regressions.')
 
 
@@ -94,7 +95,7 @@ def seed_demo(owner: str, name: str, backend: str = 'http://127.0.0.1:8080', ten
     try:
         result = seed_task_portal(owner, name, backend, tenant, username, password)
     except (ValueError, OSError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f"Demo ready: created {result['projects_created']} projects and {result['tasks_created']} tasks; existing records preserved.")
 
 
@@ -104,7 +105,7 @@ def create(owner: str, name: str, prefix: str, install: bool = typer.Option(True
     try:
         source = create_portal(resolve_workspace(), owner, name, prefix, install)
     except (ValueError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f'Created Angular portal at {source}. Use portal dev to work locally, then portal build to ship.')
 
 
@@ -114,7 +115,7 @@ def register(owner: str, name: str, prefix: str, source: Path) -> None:
     try:
         portal = register_portal(resolve_workspace(), owner, name, prefix, source)
     except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f"Registered {name} at {portal['prefix']}/. Build before restarting Baobab.")
 
 
@@ -124,7 +125,7 @@ def build(owner: str, name: str) -> None:
     try:
         destination = build_portal(resolve_workspace(), owner, name)
     except (ValueError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f'Portal staged at {destination}. Package the owning app and restart the server to register new routes.')
 
 
@@ -134,7 +135,7 @@ def stage(owner: str, name: str, directory: Path) -> None:
     try:
         destination = stage_portal(resolve_workspace(), owner, name, directory)
     except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f'Portal staged at {destination}')
 
 
@@ -144,4 +145,4 @@ def dev(owner: str, name: str, port: int = 4300, backend: str = 'http://127.0.0.
     try:
         serve_portal(resolve_workspace(), owner, name, port, backend)
     except (ValueError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error

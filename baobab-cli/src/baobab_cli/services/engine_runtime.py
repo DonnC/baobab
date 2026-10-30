@@ -100,7 +100,7 @@ def stop_engine(workspace: Workspace, pid: int | None) -> bool:
         subprocess.run(
             ["taskkill", "/PID", str(pid), "/T", "/F"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             shell=False,
         )
@@ -125,7 +125,7 @@ def is_process_running(pid: int | None) -> bool:
         completed = subprocess.run(
             ["tasklist", "/FI", f"PID eq {pid}"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             shell=False,
         )

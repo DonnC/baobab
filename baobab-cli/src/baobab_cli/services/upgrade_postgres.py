@@ -49,7 +49,7 @@ class Postgres:
             raise ValueError(f'{name} required; install matching PostgreSQL client tools yourself.')
         try:
             result = subprocess.run([executable, *args], env=self.environment, capture_output=True,
-                                    text=True, timeout=timeout, check=False)
+                                    text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)
         except subprocess.TimeoutExpired:
             raise ValueError(f'{name} timed out; diagnostics redacted.') from None
         if result.returncode:

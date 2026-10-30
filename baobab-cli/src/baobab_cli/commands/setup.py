@@ -1,6 +1,7 @@
 import typer
 from rich.console import Console
 
+from baobab_cli.errors import fail
 from baobab_cli.services.local_setup import run_local_setup
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.operation_lock import workspace_operation
@@ -11,7 +12,7 @@ console = Console()
 
 def register(root: typer.Typer) -> None:
     @root.command("setup")
-    def setup(skip_tests: bool = typer.Option(False, help="Skip backend tests; not recommended for first setup.")) -> None:
+    def setup(skip_tests: bool = typer.Option(False, "--skip-tests", help="Skip backend tests; not recommended for first setup.")) -> None:
         """Prepare a clone for development: install dependencies, test and build. Does not start anything."""
         try:
             workspace = resolve_workspace()
@@ -20,7 +21,7 @@ def register(root: typer.Typer) -> None:
                     raise ValueError("Stop the running services with `baobab down` before rebuilding.")
                 result = run_local_setup(workspace, skip_tests=skip_tests)
         except (ValueError, OSError) as error:
-            raise typer.BadParameter(str(error)) from error
+            raise fail(str(error)) from error
 
         console.print(
             "[green]Baobab setup complete[/green]\n"
