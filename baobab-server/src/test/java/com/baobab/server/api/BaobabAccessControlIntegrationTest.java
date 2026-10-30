@@ -141,6 +141,15 @@ class BaobabAccessControlIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(task))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
+                        .header("Sec-Fetch-Site", "cross-site").contentType(MediaType.APPLICATION_JSON).content(task))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
+                        .contentType(MediaType.APPLICATION_JSON).content(task))
+                .andExpect(status().isCreated());
+        // Behind a proxy that rewrites Host, as the Desk dev server does.
+        mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
+                        .header("Origin", "http://127.0.0.1:4200").header("Host", "127.0.0.1:8080")
+                        .header("Sec-Fetch-Site", "same-site")
                         .contentType(MediaType.APPLICATION_JSON).content(task))
                 .andExpect(status().isCreated());
 

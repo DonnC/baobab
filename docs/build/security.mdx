@@ -70,7 +70,7 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and any `Origin` it sends must be this server; otherwise it gets 403. Signing out clears the cookie.
+Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and must not come from another site: the browser's `Sec-Fetch-Site` header decides, which survives proxies that rewrite `Host`, and browsers without it must send an `Origin` matching `Host` or `X-Forwarded-Host`. Otherwise the request gets 403. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 

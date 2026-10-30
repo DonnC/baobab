@@ -22,7 +22,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - System Metric records in Desk: each server publishes its metrics every minute (count, average and max ms per metric and tag set).
 - Several servers can share a database and all run the job worker and scheduler: queued jobs and scheduled runs are claimed with a conditional update, so each runs once. The worker now runs up to 10 jobs per poll, oldest first.
 - Jobs left `Running` by a stopped server are marked `Failed` with an "Interrupted" error at startup.
-- Desk stays signed in across reloads and new tabs. Sign-in sets an `HttpOnly`, `SameSite=Strict` session cookie that page scripts cannot read; changing data with it requires the tenant header and a same-origin request. API clients keep using the Bearer token.
+- Desk stays signed in across reloads and new tabs. Sign-in sets an `HttpOnly`, `SameSite=Strict` session cookie that page scripts cannot read; changing data with it requires the tenant header and a request from the same site. API clients keep using the Bearer token.
 - Sessions slide: activity keeps them alive, 15 idle minutes end them, and `baobab.security.sessions.max-lifetime-seconds` (default 12 hours) caps them. Previously every session ended 15 minutes after sign-in, however active the user was.
 
 ### Fixed
