@@ -1,0 +1,24 @@
+package com.baobab.core.security;
+
+import com.baobab.core.persistence.FilterCriterion;
+
+import java.util.List;
+
+/**
+ * Which records of a document the current user may reach, supplied by an app as a Spring bean.
+ * Role permissions answer "may this user read Task?"; a record scope answers "which Tasks?":
+ * one branch, one school, the user's own clients.
+ *
+ * <p>Conditions are ordinary filters ({@code EQ}, {@code IN}, ...), and every scope's conditions
+ * must hold. They are added to list queries and link pickers, so pages and counts stay right,
+ * and checked before a single record is read, changed or deleted. A record outside the scope
+ * answers 404, and a save that would move a record out of the scope is refused.</p>
+ *
+ * <p>Scopes apply to the document API and {@code Baobab.get}; work running as the framework,
+ * and document services called from code, are not scoped.</p>
+ */
+public interface BaobabRecordScope {
+
+    /** Conditions for the current user ({@code Baobab.user()}); empty when they see every record. */
+    List<FilterCriterion> conditions(String documentType);
+}

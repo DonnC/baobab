@@ -1091,14 +1091,10 @@ public class BaobabDB {
         }
         for (FilterCriterion filter : filters) {
             BFieldDefinition field = resolveField(definition, filter.field());
-            if (isJsonbBackedField(field)) {
-                where.append(" AND ").append(sqlDialect.jsonTextExpression(null, field.fieldname())).append(" ")
-                        .append(filter.operator().sqlSymbol()).append(" ?");
-            } else {
-                where.append(" AND ").append(field.fieldname()).append(" ").append(filter.operator().sqlSymbol())
-                        .append(" ?");
-            }
-            parameters.add(filter.value());
+            String expression = isJsonbBackedField(field)
+                    ? sqlDialect.jsonTextExpression(null, field.fieldname())
+                    : field.fieldname();
+            where.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
         }
         return new QueryParts(where.toString(), Collections.unmodifiableList(new ArrayList<>(parameters)));
     }
