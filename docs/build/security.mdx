@@ -70,7 +70,7 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and any `Origin` it sends must be this server; otherwise it gets 403. Signing out clears the cookie.
+Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and must not come from another site: the browser's `Sec-Fetch-Site` header decides, which survives proxies that rewrite `Host`, and browsers without it must send an `Origin` matching `Host` or `X-Forwarded-Host`. Otherwise the request gets 403. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 
@@ -142,8 +142,38 @@ The same checks apply to Desk, the generic document API, authoring and machine c
 
 The **System Manager** and **Developer** roles can author any document. At startup the Developer role is granted every registered document, and a document authored in Desk is granted to it immediately. Administrators can then narrow those grants; restarts keep their edits. Give business users their own roles rather than Developer.
 
+## Field policies
+
+Permissions decide which documents a user reaches. A field policy decides what they see and may change inside one: hide a salary, mask all but the last four digits of an ID number, or keep a status that only a workflow may set. Register one or more `BaobabFieldPolicy` beans in your app:
+
+```java
+@Component
+class PayrollPrivacy implements BaobabFieldPolicy {
+
+    @Override
+    public void beforeResponse(String documentType, Map<String, Object> document) {
+        if ("Employee".equals(documentType) && !Baobab.can("Employee", "DELETE")) {
+            document.remove("salary");
+            document.computeIfPresent("national_id", (field, id) -> "****" + id.toString().substring(id.toString().length() - 4));
+        }
+    }
+
+    @Override
+    public Set<String> protectedFields(String documentType) {
+        return "Employee".equals(documentType) && !Baobab.can("Employee", "DELETE")
+                ? Set.of("salary", "national_id") : Set.of();
+    }
+}
+```
+
+`beforeResponse` runs on every record the document API and link pickers return, and may remove or replace values. Values sent for `protectedFields` on create or update are ignored, so a masked value a form sends back never overwrites the real one. Policies do not apply to work running as the framework (`Baobab.asSystem`, jobs, hooks in system mode).
+
+A form script that hides or masks a field only changes the screen: the browser still receives the value. Use a field policy whenever the value itself must stay on the server.
+
+A field policy does not yet cover change history (`Version` records show changed values), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
+
 ## What permissions do not cover
 
-Roles and document permissions do not express record ownership, approval eligibility or confidential fields. Enforce those in your app's services and filter what your endpoints return. Client scripts can hide fields in Desk using `frm.metadata`, but that only shapes the form; an API client still receives the full record.
+Roles and document permissions do not express record ownership or approval eligibility. Enforce those in your app's services, or with a field policy for what a user may see and change inside a record.
 
 A tenant header selects context; it never grants access to another tenant. Review [capabilities and limitations](/reference/status) before a regulated deployment.

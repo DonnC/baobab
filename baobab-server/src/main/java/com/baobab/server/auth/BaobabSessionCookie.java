@@ -53,15 +53,20 @@ public final class BaobabSessionCookie {
         if (header == null || header.isBlank()) {
             return false;
         }
+        // Browsers state where a request came from, and proxies leave it alone, unlike Host.
+        String fetchSite = request.getHeader("Sec-Fetch-Site");
+        if (fetchSite != null && !fetchSite.isBlank()) {
+            return !"cross-site".equalsIgnoreCase(fetchSite);
+        }
         String origin = request.getHeader("Origin");
         if (origin == null || origin.isBlank()) {
             return true;
         }
-        String host = request.getHeader("Host");
         try {
             java.net.URI uri = java.net.URI.create(origin);
             String originHost = uri.getPort() < 0 ? uri.getHost() : uri.getHost() + ":" + uri.getPort();
-            return host != null && host.equalsIgnoreCase(originHost);
+            return originHost.equalsIgnoreCase(request.getHeader("Host"))
+                    || originHost.equalsIgnoreCase(request.getHeader("X-Forwarded-Host"));
         } catch (IllegalArgumentException exception) {
             return false;
         }

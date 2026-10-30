@@ -1,7 +1,8 @@
 import { AsyncPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { RequestContextService } from '../../core/auth/request-context.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
   DESK_ROUTE,
@@ -19,6 +20,14 @@ export class DevHomeComponent {
   protected readonly state = inject(ShellStateService);
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
+  private readonly actor = inject(RequestContextService).actor;
+
+  protected readonly greeting = computed(() => {
+    const hour = new Date().getHours();
+    const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const name = this.actor().split('@')[0].split(/[._-]/)[0];
+    return name ? `${part}, ${name.charAt(0).toUpperCase()}${name.slice(1)}` : part;
+  });
 
   protected accentClasses(accent: string): string {
     return {

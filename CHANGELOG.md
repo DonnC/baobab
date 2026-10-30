@@ -6,6 +6,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Added
 
+- Field policies. An app registers `BaobabFieldPolicy` beans to hide or mask fields in every record the document API and link pickers return, and to protect fields the current user may not set. Form scripts could only hide values on screen; a policy keeps them on the server.
 - App-to-app dependencies. `baobab-app.json` entries accept version constraints (`"customer >=0.2.0,<1.0.0"`), and `app create --depends-on <app>` declares them. Install, enable, uninstall, delete, deactivate and upgrade now check the resulting set of enabled apps before changing anything. Builds include dependency app modules. App releases leave out dependency app JARs. The server refuses to start when an enabled app's dependency is missing or disabled. `app list` shows dependencies.
 - The `baobab` command. The first `python baobab.py` run installs a small launcher (`~/.local/bin` on Linux and WSL, the user WindowsApps folder on Windows). It runs the CLI of the clone containing the current folder, or hands over to the packaged runtime CLI on servers. `python baobab.py` keeps working. Set `BAOBAB_NO_COMMAND=1` to opt out.
 - `baobab dev` starts the local stack and watches core, server and installed apps. Each Java or metadata change rebuilds only the affected modules with tests skipped and restarts the backend; an app-only change does not repackage the server, and a failed build is reported without stopping the watch.
@@ -22,11 +23,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - System Metric records in Desk: each server publishes its metrics every minute (count, average and max ms per metric and tag set).
 - Several servers can share a database and all run the job worker and scheduler: queued jobs and scheduled runs are claimed with a conditional update, so each runs once. The worker now runs up to 10 jobs per poll, oldest first.
 - Jobs left `Running` by a stopped server are marked `Failed` with an "Interrupted" error at startup.
-- Desk stays signed in across reloads and new tabs. Sign-in sets an `HttpOnly`, `SameSite=Strict` session cookie that page scripts cannot read; changing data with it requires the tenant header and a same-origin request. API clients keep using the Bearer token.
+- Desk stays signed in across reloads and new tabs. Sign-in sets an `HttpOnly`, `SameSite=Strict` session cookie that page scripts cannot read; changing data with it requires the tenant header and a request from the same site. API clients keep using the Bearer token.
 - Sessions slide: activity keeps them alive, 15 idle minutes end them, and `baobab.security.sessions.max-lifetime-seconds` (default 12 hours) caps them. Previously every session ended 15 minutes after sign-in, however active the user was.
 
 ### Fixed
 
+- Raw SQL is read-only in practice, not only by its first word. `SELECT * FROM OLD TABLE (DELETE ...)` on H2 and a data-changing `WITH` on PostgreSQL passed the `SELECT`/`WITH` check and changed data. Queries are now refused when they contain a second statement or anything that changes data, and each one runs in a transaction (or savepoint) that is rolled back, read-only on PostgreSQL.
 - Disabling a user ends their open sessions on the next request, and permission or role changes apply to open sessions at once. Sessions previously kept the roles and status they had at sign-in until they expired.
 - Design rights are scoped to the documents they name. A user who could design any one document could also read every document's records, including users and error logs, and design every other document.
 - User records no longer return the machine-client secret hash, and change history records that a secret changed without its value.
@@ -50,6 +52,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Changed
 
+- The Desk role permissions screen lists roles beside a grid of every document, grouped by module, with icon toggles for read, edit, create, delete and design. Column and module headers grant or remove a permission for every document shown, a module can be designable as a whole, and a filter shows only what a role can use. Each click saves at once without a notice; clicks on the same rule are sent one after another, so fast clicking never creates duplicates. Users who cannot change permission rules see the grid read-only.
+- The Desk sidebar groups core pages under Access, Build and Operations, each collapsible and remembered per browser. Sign-out moved into the account menu behind the avatar. List toolbars use icon buttons with tooltips, and the home page greets by time of day.
+- Desk loads the form engine and code editor only when a record or form opens, which cuts the JavaScript downloaded before sign-in from about 1.47 MB to 0.53 MB.
 - Resolved permissions are cached per user for `baobab.security.permission-cache-seconds` (default 30) and cleared when a `User`, `Role` or `RolePermission` changes. Authenticated requests no longer reload the user, roles and permission rules each time, and machine clients no longer check their BCrypt secret on every call (about 100 ms each); last use is recorded at most every ten minutes.
 - Desk uses the released Vant Flow `^1.1.0` instead of the moving `baobab` npm tag, and takes its Baobab integration from the `vant-flow/baobab` entry point. Opening a linked record now respects the path Desk is served from.
 - **Breaking:** document metadata, APIs and classes use one "document type" vocabulary. Existing databases and workspaces are not migrated; start from a fresh database and update custom app definitions and scripts to the new names.

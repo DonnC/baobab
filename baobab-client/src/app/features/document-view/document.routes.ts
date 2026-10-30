@@ -1,0 +1,40 @@
+import { EnvironmentProviders, Provider } from '@angular/core';
+import { Routes } from '@angular/router';
+import { provideMonacoEditor } from 'ngx-monaco-editor-v2';
+import { provideVfFlow } from 'vant-flow';
+import { baobabLinkHref } from 'vant-flow/baobab';
+
+import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+
+const MONACO_BASE_URL =
+  typeof window === 'undefined'
+    ? '/assets/monaco-editor/vs'
+    : new URL('assets/monaco-editor/vs', document.baseURI).href;
+
+// Linked records open inside Desk, under whatever path Desk is served from.
+const DESK_DOCUMENT_BASE =
+  typeof window === 'undefined'
+    ? `/${DESK_ROUTE}/${APP_ROUTE}`
+    : new URL(`${DESK_ROUTE}/${APP_ROUTE}`, document.baseURI).pathname;
+
+// The form engine and code editor are only needed once a record or form opens, so they load with these routes.
+const documentProviders: Array<Provider | EnvironmentProviders> = [
+  provideMonacoEditor({ baseUrl: MONACO_BASE_URL, requireConfig: { paths: { vs: MONACO_BASE_URL } } }),
+  provideVfFlow({ linkHref: baobabLinkHref(DESK_DOCUMENT_BASE) })
+];
+
+export const DOCUMENT_ROUTES: Routes = [
+  {
+    path: '',
+    providers: documentProviders,
+    loadComponent: () => import('./document-view.component').then(m => m.DocumentViewComponent)
+  }
+];
+
+export const NEW_DOCUMENT_ROUTES: Routes = [
+  {
+    path: '',
+    providers: documentProviders,
+    loadComponent: () => import('../new-document/new-document.component').then(m => m.NewDocumentComponent)
+  }
+];
