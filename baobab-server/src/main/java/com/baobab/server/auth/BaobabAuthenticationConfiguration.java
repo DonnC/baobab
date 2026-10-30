@@ -64,8 +64,10 @@ public class BaobabAuthenticationConfiguration {
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="baobab.security.authentication.local.enabled", havingValue="true")
     public LocalBaobabCredentials localBaobabCredentials(org.springframework.jdbc.core.JdbcTemplate jdbc,
-            PasswordEncoder encoder, com.baobab.core.security.BaobabSecurityService security, ObjectMapper mapper) {
-        return new LocalBaobabCredentials(jdbc, encoder, security, mapper);
+            PasswordEncoder encoder, com.baobab.core.security.BaobabSecurityService security, ObjectMapper mapper,
+            Environment environment) {
+        return new LocalBaobabCredentials(jdbc, encoder, security, mapper,
+                environment.getProperty("baobab.security.password.min-length", Integer.class, 12));
     }
     @Bean
     @org.springframework.core.annotation.Order(230)

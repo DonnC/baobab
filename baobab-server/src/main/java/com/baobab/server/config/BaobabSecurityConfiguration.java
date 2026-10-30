@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.security.BaobabSecurityContextHolder;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabTokenAuthenticator;
 import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.server.auth.BaobabSessionCookie;
@@ -112,8 +113,11 @@ public class BaobabSecurityConfiguration {
     @Bean
     public FastApiAuthFilter fastApiAuthFilter(BaobabSecurityService securityService,
             BaobabSessionStore sessions,
+            org.springframework.beans.factory.ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators,
             @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorAuthEnabled) {
-        return new FastApiAuthFilter(securityService, developmentActorAuthEnabled, sessions);
+        // Resolved per request: installed apps register their authenticators after startup.
+        return new FastApiAuthFilter(securityService, developmentActorAuthEnabled, sessions,
+                () -> tokenAuthenticators.orderedStream().toList());
     }
 
     @Bean
@@ -126,6 +130,7 @@ public class BaobabSecurityConfiguration {
         private final BaobabSecurityService securityService;
         private final boolean developmentActorAuthEnabled;
         private final BaobabSessionStore sessions;
+        private final java.util.function.Supplier<java.util.List<BaobabTokenAuthenticator>> tokenAuthenticators;
 
         public FastApiAuthFilter(BaobabSecurityService securityService) {
             this(securityService, false);
@@ -136,9 +141,27 @@ public class BaobabSecurityConfiguration {
         }
 
         public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled, BaobabSessionStore sessions) {
+            this(securityService, developmentActorAuthEnabled, sessions, java.util.List::of);
+        }
+
+        public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled,
+                BaobabSessionStore sessions,
+                java.util.function.Supplier<java.util.List<BaobabTokenAuthenticator>> tokenAuthenticators) {
             this.securityService = securityService;
             this.developmentActorAuthEnabled = developmentActorAuthEnabled;
             this.sessions = sessions;
+            this.tokenAuthenticators = tokenAuthenticators;
+        }
+
+        /** A bearer token Baobab did not issue, checked by the app's authenticators in order. */
+        private BaobabAuthenticatedUser authenticateForeignToken(String token, String tenant) {
+            for (BaobabTokenAuthenticator authenticator : tokenAuthenticators.get()) {
+                java.util.Optional<BaobabAuthenticatedUser> user = authenticator.authenticate(token, tenant);
+                if (user.isPresent()) {
+                    return tenant.equals(user.get().tenantId()) ? user.get() : null;
+                }
+            }
+            return null;
         }
 
         @Override
@@ -183,6 +206,10 @@ public class BaobabSecurityConfiguration {
                     writeError(new ObjectMapper(), request, response, 503, "Service Unavailable", "Authentication is temporarily unavailable", "ERR-AUTH-003");
                     return;
                 }
+            }
+            if (bearer && identity == null) {
+                try { identity = authenticateForeignToken(sessionToken, effectiveTenant); }
+                catch (RuntimeException rejected) { identity = null; }
             }
             if (bearer && identity == null) {
                 writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
