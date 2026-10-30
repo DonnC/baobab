@@ -1,5 +1,6 @@
 package com.baobab.server.api;
 
+import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
@@ -30,12 +31,15 @@ public class BaobabDocumentResponseFormatter {
 
     private final BaobabDocumentAuthoringService authoringService;
     private final BaobabFileService fileService;
+    private final BaobabFieldPolicies fieldPolicies;
 
     public BaobabDocumentResponseFormatter(
             BaobabDocumentAuthoringService authoringService,
-            BaobabFileService fileService) {
+            BaobabFileService fileService,
+            BaobabFieldPolicies fieldPolicies) {
         this.authoringService = authoringService;
         this.fileService = fileService;
+        this.fieldPolicies = fieldPolicies;
     }
 
     public Map<String, Object> format(String documentType, Map<String, Object> payload) {
@@ -46,7 +50,7 @@ public class BaobabDocumentResponseFormatter {
         formatted.keySet().removeAll(BaobabConstants.SECRET_FIELDS);
         authoringService.find(documentType)
                 .ifPresent(authoring -> formatFields(authoring.vantSchema(), formatted));
-        return formatted;
+        return fieldPolicies.beforeResponse(documentType, formatted);
     }
 
     @SuppressWarnings("unchecked")

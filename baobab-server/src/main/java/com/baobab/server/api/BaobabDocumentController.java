@@ -1,5 +1,6 @@
 package com.baobab.server.api;
 
+import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConflictException;
@@ -40,16 +41,19 @@ public class BaobabDocumentController {
     private final BaobabFileService fileService;
     private final BaobabDocumentPayloadNormalizer payloadNormalizer;
     private final BaobabDocumentResponseFormatter responseFormatter;
+    private final BaobabFieldPolicies fieldPolicies;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentPayloadNormalizer payloadNormalizer,
-            BaobabDocumentResponseFormatter responseFormatter) {
+            BaobabDocumentResponseFormatter responseFormatter,
+            BaobabFieldPolicies fieldPolicies) {
         this.documentService = documentService;
         this.fileService = fileService;
         this.payloadNormalizer = payloadNormalizer;
         this.responseFormatter = responseFormatter;
+        this.fieldPolicies = fieldPolicies;
     }
 
     @GetMapping("/{documentType}")
@@ -94,7 +98,7 @@ public class BaobabDocumentController {
         return withTenant(documentType, "create", () -> {
             String attachmentDraftId = readAttachmentDraftId(data);
             Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
-                    documentType, withoutServerOwnedFields(data, CREATE_SERVER_OWNED), null, attachmentDraftId);
+                    documentType, withoutServerOwnedFields(data, union(CREATE_SERVER_OWNED, fieldPolicies.protectedFields(documentType))), null, attachmentDraftId);
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
@@ -114,7 +118,7 @@ public class BaobabDocumentController {
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             requireCurrentVersion(documentType, doc, data);
             Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
-                    documentType, withoutServerOwnedFields(data, UPDATE_SERVER_OWNED), doc.getId(), attachmentDraftId);
+                    documentType, withoutServerOwnedFields(data, union(UPDATE_SERVER_OWNED, fieldPolicies.protectedFields(documentType))), doc.getId(), attachmentDraftId);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
             BaobabDocument saved = documentService.save(doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
