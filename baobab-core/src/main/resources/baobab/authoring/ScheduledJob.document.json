@@ -1,0 +1,128 @@
+{
+  "name": "ScheduledJob",
+  "module": "core",
+  "description": "Scheduled Job",
+  "version": "1",
+  "is_child_doctype": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "tenant_scoped": false,
+    "track_changes": false,
+    "table_name": "tabScheduledJob",
+    "autoname": "field:job_name"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "Generated from Baobab metadata.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "scheduled-job-job-name",
+              "fieldname": "job_name",
+              "fieldtype": "Data",
+              "label": "Job",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "scheduled-job-description",
+              "fieldname": "description",
+              "fieldtype": "Text",
+              "label": "Description"
+            },
+            {
+              "id": "scheduled-job-schedule",
+              "fieldname": "schedule",
+              "fieldtype": "Data",
+              "label": "Schedule",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "scheduled-job-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "in_list_view": true,
+              "default": true
+            },
+            {
+              "id": "scheduled-job-next-run-at",
+              "fieldname": "next_run_at",
+              "fieldtype": "Datetime",
+              "label": "Next Run",
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "scheduled-job-last-run-at",
+              "fieldname": "last_run_at",
+              "fieldtype": "Datetime",
+              "label": "Last Run",
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "scheduled-job-last-status",
+              "fieldname": "last_status",
+              "fieldtype": "Data",
+              "label": "Last Status",
+              "in_list_view": true
+            },
+            {
+              "id": "scheduled-job-last-job",
+              "fieldname": "last_job",
+              "fieldtype": "Data",
+              "label": "Last Background Job"
+            },
+            {
+              "id": "scheduled-job-bean-name",
+              "fieldname": "bean_name",
+              "fieldtype": "Data",
+              "label": "Bean",
+              "mandatory": true
+            },
+            {
+              "id": "scheduled-job-method-name",
+              "fieldname": "method_name",
+              "fieldtype": "Data",
+              "label": "Method",
+              "mandatory": true
+            },
+            {
+              "id": "scheduled-job-default-schedule",
+              "fieldname": "default_schedule",
+              "fieldtype": "Data",
+              "label": "Default Schedule"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

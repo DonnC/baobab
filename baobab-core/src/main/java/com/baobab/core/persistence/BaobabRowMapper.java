@@ -1,5 +1,8 @@
 package com.baobab.core.persistence;
 
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.core.utils.BaobabTimeUtils;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.utils.BaobabConstants;
@@ -8,9 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.jdbc.core.RowMapper;
-import org.postgresql.util.PGobject;
 
-import java.sql.Clob;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -45,7 +46,7 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             T instance = targetClass.getDeclaredConstructor().newInstance();
             instance.setResourceType(targetClass.getSimpleName());
 
-            instance.setId(readUuid(rs.getObject("id")));
+            instance.setId(BaobabUuidUtils.toUuid(rs.getObject("id")));
             instance.setTenantId(rs.getString("tenant_id"));
             instance.setName(rs.getString("name"));
             instance.setOwner(rs.getString("owner"));
@@ -53,11 +54,11 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
 
             Object createdAt = rs.getObject("created_at");
             if (createdAt != null) {
-                instance.setCreatedAt(readInstant(createdAt));
+                instance.setCreatedAt(BaobabTimeUtils.toInstant(createdAt));
             }
             Object modifiedAt = rs.getObject("modified_at");
             if (modifiedAt != null) {
-                instance.setModifiedAt(readInstant(modifiedAt));
+                instance.setModifiedAt(BaobabTimeUtils.toInstant(modifiedAt));
             }
 
             BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(instance);
@@ -115,31 +116,15 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
         return sb.toString();
     }
 
-    private UUID readUuid(Object value) {
-        if (value instanceof UUID uuid)
-            return uuid;
-        return value == null ? null : UUID.fromString(value.toString());
-    }
-
-    private Instant readInstant(Object value) {
-        if (value instanceof Instant instant)
-            return instant;
-        if (value instanceof OffsetDateTime odt)
-            return odt.toInstant();
-        if (value instanceof java.sql.Timestamp ts)
-            return ts.toInstant();
-        return value == null ? null : Instant.parse(value.toString());
-    }
-
     private Object convertValue(Object value, Class<?> targetType) {
         if (value == null || targetType == null || targetType.isInstance(value)) {
             return value;
         }
         if (targetType == UUID.class) {
-            return readUuid(value);
+            return BaobabUuidUtils.toUuid(value);
         }
         if (targetType == Instant.class) {
-            return readInstant(value);
+            return BaobabTimeUtils.toInstant(value);
         }
         if (targetType == LocalDate.class) {
             if (value instanceof java.sql.Date sqlDate) {
@@ -172,18 +157,10 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
     }
 
     private Map<String, Object> readAdditionalData(Object value) throws SQLException {
-        if (value == null) {
+        String json = BaobabJsonUtils.columnText(value);
+        if (json == null) {
             return Collections.emptyMap();
         }
-        String json;
-        if (value instanceof PGobject pgobject) {
-            json = pgobject.getValue();
-        } else if (value instanceof Clob clob) {
-            json = clob.getSubString(1, (int) clob.length());
-        } else {
-            json = value.toString();
-        }
-
         try {
             return objectMapper.readValue(json, new TypeReference<>() {
             });

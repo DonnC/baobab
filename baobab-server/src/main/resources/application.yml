@@ -55,7 +55,6 @@ baobab:
     public-base-url: ""
   exceptions:
     retention-days: 14
-    cleanup-interval-ms: 86400000
   datasource:
     url: "jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
     driverClassName: "org.h2.Driver"

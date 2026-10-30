@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 export type IconName =
+  | 'activity'
   | 'app-window'
   | 'arrow-right'
   | 'arrow-up-down'
   | 'bell'
+  | 'calendar-clock'
   | 'book-open'
   | 'blocks'
   | 'chevron-left'
@@ -57,6 +59,8 @@ export type IconName =
   | 'code';
 
 const ICON_PATHS: Record<IconName, string[]> = {
+  activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  'calendar-clock': ['M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5', 'M16 2v4', 'M8 2v4', 'M3 10h5', 'M17.5 17.5 16 16.3V14', 'M22 16a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z'],
   'app-window': ['M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14H4z', 'M4 8h16', 'M8 5h.01', 'M11 5h.01'],
   'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
   'arrow-up-down': ['m21 16-4 4-4-4', 'M17 20V4', 'm3 8 4-4 4 4', 'M7 4v16'],

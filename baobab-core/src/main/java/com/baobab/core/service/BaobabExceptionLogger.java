@@ -36,7 +36,6 @@ public class BaobabExceptionLogger {
     public ExceptionLog log(ExceptionLogCommand command) {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
-        TenantExecution previous = TenantContext.current().orElse(null);
         ExceptionLog entry = new ExceptionLog();
         entry.setTitle(command.title());
         entry.setLevel(command.level() == null || command.level().isBlank() ? "ERROR" : command.level());
@@ -55,16 +54,8 @@ public class BaobabExceptionLogger {
         entry.setOwner(execution.userId());
         entry.setCreatedBy(execution.userId());
         entry.setModifiedBy(execution.userId());
-        try {
-            TenantContext.setCurrent(execution);
-            return exceptionLogService.insert(BaobabConstants.Resources.EXCEPTION_LOG, entry);
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        return TenantContext.callAs(execution,
+                () -> exceptionLogService.insert(BaobabConstants.Resources.EXCEPTION_LOG, entry));
     }
 
     public ExceptionLog logException(
@@ -136,7 +127,8 @@ public class BaobabExceptionLogger {
         }
     }
 
-    private static String stackTraceOf(Throwable throwable) {
+    /** The full stack trace with causes, as printed; null for no throwable. */
+    public static String stackTraceOf(Throwable throwable) {
         if (throwable == null) {
             return null;
         }

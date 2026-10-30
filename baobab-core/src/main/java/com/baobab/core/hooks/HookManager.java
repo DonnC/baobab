@@ -260,10 +260,7 @@ public class HookManager {
         metrics.recordTimer(
                 BaobabConstants.Metrics.HOOK_EXECUTION,
                 java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
-                Map.of(
-                        "resource", registration.resource(),
-                        "event", registration.event().name(),
-                        "mode", registration.executionMode().name()));
+                registration.metricTags());
     }
 
     private void recordHookFailure(HookRegistration registration) {
@@ -272,9 +269,6 @@ public class HookManager {
         }
         metrics.incrementCounter(
                 BaobabConstants.Metrics.HOOK_FAILURE,
-                Map.of(
-                        "resource", registration.resource(),
-                        "event", registration.event().name(),
-                        "mode", registration.executionMode().name()));
+                registration.metricTags());
     }
 }

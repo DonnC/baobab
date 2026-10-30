@@ -86,6 +86,12 @@ export class CoreDocumentsComponent {
     if (/version/i.test(schema.resource_name)) {
       return 'arrow-up-down';
     }
+    if (/scheduledjob/i.test(schema.resource_name)) {
+      return 'calendar-clock';
+    }
+    if (/systemmetric/i.test(schema.resource_name)) {
+      return 'activity';
+    }
     if (/backgroundjob/i.test(schema.resource_name)) {
       return 'timer';
     }

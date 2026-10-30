@@ -1,13 +1,13 @@
 ---
 title: Background work
-description: Run work outside the request with asynchronous hooks and queued background jobs, and know what each guarantees.
+description: Run work outside the request with asynchronous hooks, queued background jobs and scheduled jobs, and know what each guarantees.
 ---
 
-Baobab has two ways to move work off the request thread. Pick by whether the work must survive a restart.
+Baobab has two ways to move work off the request thread, and runs recurring work as [scheduled jobs](#scheduled-jobs). Pick by whether the work must survive a restart.
 
 | | Asynchronous hook | Background job |
 | --- | --- | --- |
-| Trigger | A document lifecycle event, after the transaction commits | Your code queues it with `JobManager` |
+| Trigger | A document lifecycle event, after the transaction commits | Your code queues it with `JobManager`, or its schedule comes round |
 | Stored | No. Queued in memory; lost if the server stops | Yes. A `BackgroundJob` record with status, progress and error |
 | Runs as | The user who saved the document | The system, in the tenant that queued it |
 | Retries | None | None. A failed job stays `Failed` |
@@ -61,27 +61,67 @@ String jobName = jobManager.enqueue("monthlyStatements", "generate", Map.of("mon
 
 - **Bulk import.** A file upload stores the file and queues `imports.run` with the file id. The job validates each row, saves through the document services and writes a per-row result document.
 - **Month-end run.** A Desk action queues `statements.generate` with the month. The job is idempotent: it skips customers whose statement for that month already exists, so running it twice is safe.
-- **External sync.** A nightly scheduled method in your app queues `crm.syncCustomers`. The job pages through the remote API and upserts by external id.
+- **External sync.** `crm.syncCustomers` is a scheduled job that runs nightly. It pages through the remote API and upserts by external id.
 
 Make jobs idempotent and record progress in your own documents. Nothing retries a failed job automatically.
+
+## Scheduled jobs
+
+Give `@BaobabJob` a schedule and the method also runs on that schedule:
+
+```java
+@BaobabJob(schedule = "0 0 1 * * *", description = "Pulls changed customers from the CRM.")
+public void syncCustomers() {
+    // ...
+}
+```
+
+The schedule is a Spring cron expression with seconds (`second minute hour day month weekday`) or a macro: `@hourly`, `@daily`, `@weekly`, `@monthly`. It uses the server's time zone.
+
+At startup every scheduled method becomes a **Scheduled Job** record in Desk, named `<bean>.<method>`. Each shows its schedule, next and last run, and the status of its last run. When a run is due, the scheduler queues it as a background job, so each run also appears under **Background Job** with its outcome and, on failure, its stack trace.
+
+Administrators manage them in Desk:
+
+- **Pause** a job by clearing **Enabled**. Turning it back on schedules the next run.
+- **Change the schedule** by editing **Schedule**. The edit is kept across restarts and releases. A job whose schedule still equals the code's default follows a new default when the code changes; **Default Schedule** shows the code's value.
+- A job whose method was removed from the code is switched off with the status `Not found in code`.
+
+Baobab ships these scheduled jobs:
+
+| Job | Default | Does |
+| --- | --- | --- |
+| `exceptionLogRetention.purgeExpiredLogs` | `@daily` | Deletes exception log entries older than `baobab.exceptions.retention-days` (14) |
+| `backgroundJobCleanup.purgeFinishedJobs` | `0 30 2 * * *` | Deletes completed jobs after `baobab.jobs.completed-retention-days` (7) and failed jobs after `baobab.jobs.failed-retention-days` (30) |
+
+## Metrics in Desk
+
+Every minute each server copies its [metrics](/operate/configuration#metrics) into **System Metric** records: one per metric and tag set, with count, average and maximum milliseconds. **Instance** names the server, and values count from that server's start, shown as **Counting Since**. Set `baobab.metrics.publish-enabled=false` to stop publishing.
 
 ## Configuration
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `5000` | Milliseconds between job polls |
+| `baobab.jobs.poll-interval` | `5000` | Milliseconds between job polls; each poll runs up to 10 queued jobs |
 | `baobab.jobs.initial-delay` | `5000` | Milliseconds before the first poll |
-| `baobab.scheduling.enabled` | `true` | `false` stops the job worker on this instance |
+| `baobab.scheduler.tick-interval` | `30000` | Milliseconds between checks for due scheduled jobs |
+| `baobab.scheduling.enabled` | `true` | `false` stops the job worker and scheduler on this instance |
+| `baobab.jobs.completed-retention-days` | `7` | Age at which completed jobs are deleted |
+| `baobab.jobs.failed-retention-days` | `30` | Age at which failed jobs are deleted |
+| `baobab.metrics.publish-interval` | `60000` | Milliseconds between System Metric updates |
 | `baobab.async.core-pool-size` | `5` | Threads kept for async hooks and log writes |
 | `baobab.async.max-pool-size` | `20` | Upper thread limit |
 | `baobab.async.queue-capacity` | `500` | Waiting tasks before the pool grows |
 
 When the async pool and its queue are full, new work runs on the calling thread instead of being refused, so a burst slows requests rather than failing saves that already committed.
 
-Jobs do not run while an upgrade holds the maintenance gate.
+Jobs and scheduled runs do not start while an upgrade holds the maintenance gate.
+
+## Several servers
+
+Instances that share a database can all run the worker and scheduler. A queued job is claimed with a single conditional update before it runs, and a due scheduled run is claimed the same way, so each runs once. Queued jobs run oldest first.
 
 ## Limits
 
-- The worker takes one queued job per poll, so throughput is about one job per poll interval. Keep each job's work substantial rather than queuing thousands of tiny jobs.
-- Run the job worker on one instance only. It does not lock rows, so two instances polling the same database can start the same job. Set `baobab.scheduling.enabled=false` on the others.
-- A job that is `Running` when the server stops stays `Running`. Check for such jobs after an unplanned restart and queue them again.
+- A job that is `Running` when its server stops is marked `Failed` with an "Interrupted" error when the server starts again. Queue it again if it is still needed. With several servers, a restart marks all running jobs, including those another server is still running, so give long jobs to one worker instance.
+- Throughput is up to 10 jobs per poll interval per worker. Keep each job's work substantial rather than queuing thousands of tiny jobs.
+- A scheduled run that falls due while every server is stopped runs once on the next tick, not once per missed time.

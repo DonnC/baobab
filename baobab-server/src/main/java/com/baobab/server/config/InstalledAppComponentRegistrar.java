@@ -33,8 +33,6 @@ import java.util.stream.Stream;
 public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPostProcessor, Ordered, EnvironmentAware {
 
     private static final String INSTALLED_APPS_FILE = ".baobab/installed-apps.json";
-    private static final String APP_MANIFEST_FILE = "src/main/resources/baobab-app.json";
-    private static final String DEPLOYED_APP_MANIFEST_FILE = "baobab-app.json";
     private static final String WORKSPACE_PROPERTY = "baobab.bootstrap.workspaceRoot";
     private static final String WORKSPACE_PROPERTY_ALT = "baobab.bootstrap.workspace-root";
     private static final String WORKSPACE_ENV = "BAOBAB_WORKSPACE_ROOT";
@@ -129,7 +127,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         try (Stream<Path> stream = Files.list(appsRoot)) {
             List<Path> moduleDirs = stream.filter(Files::isDirectory).sorted().toList();
             for (Path moduleDir : moduleDirs) {
-                Path manifestPath = manifestPath(moduleDir);
+                Path manifestPath = WorkspaceAppResourceLoader.manifestPath(moduleDir);
                 if (!Files.isRegularFile(manifestPath)) {
                     continue;
                 }
@@ -149,7 +147,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
                     entry.appId(), entry.artifactId());
             return null;
         }
-        Path manifestPath = manifestPath(moduleDir);
+        Path manifestPath = WorkspaceAppResourceLoader.manifestPath(moduleDir);
         try {
             BaobabAppManifest manifest = objectMapper.readValue(manifestPath.toFile(), BaobabAppManifest.class);
             return new DiscoveredAppModule(manifest, moduleDir);
@@ -223,14 +221,6 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         } catch (IOException exception) {
             throw new IllegalStateException("Failed to register installed app jars from " + directory, exception);
         }
-    }
-
-    private Path manifestPath(Path moduleDir) {
-        Path sourceManifest = moduleDir.resolve(APP_MANIFEST_FILE).normalize();
-        if (Files.isRegularFile(sourceManifest)) {
-            return sourceManifest;
-        }
-        return moduleDir.resolve(DEPLOYED_APP_MANIFEST_FILE).normalize();
     }
 
     private record DiscoveredAppModule(BaobabAppManifest manifest, Path moduleDir) {

@@ -71,6 +71,20 @@ public abstract class BaobabDocument implements Document {
         additionalData.put(fieldname, value);
     }
 
+    /** A field's value by fieldname: the Java property when it holds one, otherwise the data map. */
+    public Object fieldValue(String fieldname) {
+        org.springframework.beans.BeanWrapper wrapper =
+                org.springframework.beans.PropertyAccessorFactory.forBeanPropertyAccess(this);
+        String propertyName = com.baobab.core.utils.BaobabTextUtils.toCamelCase(fieldname);
+        if (wrapper.isReadableProperty(propertyName)) {
+            Object propertyValue = wrapper.getPropertyValue(propertyName);
+            if (propertyValue != null) {
+                return propertyValue;
+            }
+        }
+        return getData().get(fieldname);
+    }
+
     @SuppressWarnings("unchecked")
     protected <T> T readDataValue(String fieldname, Class<T> valueType) {
         Object value = additionalData.get(fieldname);

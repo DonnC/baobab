@@ -231,6 +231,34 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
+    void shouldUpdateOnlyWhileExpectedValuesStillMatch() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+
+        boolean first = baobabDB.updateIf(salesInvoiceDefinition, "SINV-2026-00001",
+                Map.of("status", "Draft"), Map.of("status", "Submitted"));
+        boolean second = baobabDB.updateIf(salesInvoiceDefinition, "SINV-2026-00001",
+                Map.of("status", "Draft"), Map.of("status", "Cancelled"));
+
+        assertThat(first).isTrue();
+        assertThat(second).isFalse();
+        assertThat(baobabDB.getRawRow(salesInvoiceDefinition, "SINV-2026-00001", RawSqlMode.TENANT_SCOPED).orElseThrow())
+                .containsEntry("status", "Submitted");
+        assertThatThrownBy(() -> baobabDB.updateIf(salesInvoiceDefinition, "SINV-2026-00001",
+                Map.of(), Map.of("remarks", "jsonb field")))
+                .isInstanceOf(com.baobab.core.exception.BaobabConfigurationException.class);
+    }
+
+    @Test
+    void shouldNotUpdateAnotherTenantsRowConditionally() {
+        seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+
+        assertThat(baobabDB.updateIf(salesInvoiceDefinition, "SINV-2026-00002",
+                Map.of("status", "Draft"), Map.of("status", "Submitted"))).isFalse();
+    }
+
+    @Test
     void shouldRunPrivilegedRawSqlWithoutADefinition() {
         seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
         seedSalesInvoice("tenant-beta", "SINV-2026-00002", "Globex", "Draft");

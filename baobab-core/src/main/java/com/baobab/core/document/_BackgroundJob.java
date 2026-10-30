@@ -13,7 +13,22 @@ public abstract class _BackgroundJob extends BaobabDocument {
     private String status;
     private String jobClass;
     private String methodName;
-    private String argumentsJson;
     private Integer progress;
-    private String errorLog;
+
+    // Text fields are stored in additional_data, not in their own columns.
+    public String getArgumentsJson() {
+        return readDataValue("arguments_json", String.class);
+    }
+
+    public void setArgumentsJson(String argumentsJson) {
+        putDataValue("arguments_json", argumentsJson);
+    }
+
+    public String getErrorLog() {
+        return readDataValue("error_log", String.class);
+    }
+
+    public void setErrorLog(String errorLog) {
+        putDataValue("error_log", errorLog);
+    }
 }

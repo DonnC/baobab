@@ -21,9 +21,9 @@ class JobWorkerMaintenanceTest {
         worker.executeQueuedJobs();
         verifyNoInteractions(service);
         Files.delete(marker);
-        when(service.getQueuedJobsPrivileged(1)).thenReturn(List.of());
+        when(service.getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL)).thenReturn(List.of());
         worker.executeQueuedJobs();
-        verify(service).getQueuedJobsPrivileged(1);
+        verify(service).getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL);
     }
     @Test void rehearsalSchedulingFlagSuppressesFrameworkJobs() {
         var service = mock(BackgroundJobService.class);

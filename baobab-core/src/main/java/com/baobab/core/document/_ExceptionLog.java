@@ -17,7 +17,6 @@ public abstract class _ExceptionLog extends BaobabDocument {
     private String level;
     private String source;
     private String errorCode;
-    private String exceptionClass;
     private String referenceDoctype;
     private UUID referenceId;
     private String requestMethod;
@@ -53,5 +52,13 @@ public abstract class _ExceptionLog extends BaobabDocument {
 
     public void setRequestDetails(String requestDetails) {
         putDataValue("request_details", requestDetails);
+    }
+
+    public String getExceptionClass() {
+        return readDataValue("exception_class", String.class);
+    }
+
+    public void setExceptionClass(String exceptionClass) {
+        putDataValue("exception_class", exceptionClass);
     }
 }

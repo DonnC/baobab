@@ -128,7 +128,8 @@ public class WorkspaceAppResourceLoader {
         }
     }
 
-    private Path manifestPath(Path moduleDir) {
+    /** An app's manifest: under src/main/resources in a source checkout, at the root of a deployed app. */
+    static Path manifestPath(Path moduleDir) {
         Path sourceManifest = moduleDir.resolve("src/main/resources").resolve(APP_MANIFEST_FILE);
         if (Files.isRegularFile(sourceManifest)) {
             return sourceManifest;

@@ -12,11 +12,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Locale;
 
 import com.baobab.core.utils.BaobabTextUtils;
 
 import static com.baobab.core.utils.BaobabTextUtils.hasText;
+import static com.baobab.core.utils.BaobabTextUtils.humanize;
 
 @Component
 public class BaobabVantSchemaSynthesizer {
@@ -176,19 +176,4 @@ public class BaobabVantSchemaSynthesizer {
         linkConfig.put("page_size", 20);
     }
 
-    private String humanize(String fieldname) {
-        String[] parts = fieldname.split("_");
-        StringBuilder builder = new StringBuilder();
-        for (String part : parts) {
-            if (part.isBlank()) {
-                continue;
-            }
-            if (builder.length() > 0) {
-                builder.append(' ');
-            }
-            builder.append(part.substring(0, 1).toUpperCase(Locale.ROOT))
-                    .append(part.substring(1));
-        }
-        return builder.toString();
-    }
 }

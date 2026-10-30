@@ -1,5 +1,6 @@
 package com.baobab.core.persistence;
 
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.document.PendingRelatedDocument;
@@ -14,19 +15,18 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.core.utils.BaobabTimeUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
-import org.postgresql.util.PGobject;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Clob;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -316,7 +316,7 @@ public class BaobabDB {
                         String linkedResourceType = fieldDef.options();
                         BaobabDocument linkedDoc = null;
                         Class<? extends BaobabDocument> linkedClass = resolveRelatedDocumentClass(pkg, linkedResourceType);
-                        UUID linkId = readUuid(linkValue);
+                        UUID linkId = BaobabUuidUtils.toUuid(linkValue);
                         if (linkedClass == GenericDocument.class) {
                             linkedDoc = linkId != null
                                     ? getDocumentById(metadata().getRequired(linkedResourceType), linkId).orElse(null)
@@ -399,6 +399,19 @@ public class BaobabDB {
         return results.stream().findFirst();
     }
 
+    /**
+     * A raw row with its additional_data merged into the top level, as document values: the shape
+     * {@code hydrateDocument} expects.
+     */
+    public static Map<String, Object> flattenRawRow(Map<String, Object> row) {
+        Map<String, Object> flattened = new LinkedHashMap<>(row);
+        Object additionalData = flattened.remove(BaobabConstants.FIELD_ADDITIONAL_DATA);
+        if (additionalData instanceof Map<?, ?> values) {
+            values.forEach((key, value) -> flattened.put(String.valueOf(key), value));
+        }
+        return flattened;
+    }
+
     public Optional<Map<String, Object>> getRawRow(BResourceDefinition definition, String name, RawSqlMode mode) {
         requireJdbcTemplate();
         Objects.requireNonNull(definition, "definition must not be null");
@@ -424,6 +437,16 @@ public class BaobabDB {
             int limit,
             int offset,
             RawSqlMode mode) {
+        return getRawList(definition, filters, limit, offset, mode, false);
+    }
+
+    public List<Map<String, Object>> getRawList(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            int limit,
+            int offset,
+            RawSqlMode mode,
+            boolean oldestFirst) {
         requireJdbcTemplate();
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(filters, "filters must not be null");
@@ -436,7 +459,8 @@ public class BaobabDB {
                 limit,
                 offset,
                 tenantId,
-                mode == RawSqlMode.TENANT_SCOPED);
+                mode == RawSqlMode.TENANT_SCOPED,
+                oldestFirst);
         return jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> mapRawRow(resultSet), plan.parameters().toArray());
     }
 
@@ -487,6 +511,52 @@ public class BaobabDB {
         return result == null ? 0 : result;
     }
 
+    /**
+     * Changes column-backed fields of one document only while its current values still match
+     * {@code expected}, in a single statement. Returns false when another writer got there first,
+     * so callers can claim work safely across server instances. Hooks and caches are not involved.
+     */
+    public boolean updateIf(
+            BResourceDefinition definition,
+            String name,
+            Map<String, Object> expected,
+            Map<String, Object> changes) {
+        requireJdbcTemplate();
+        List<String> assignments = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        changes.forEach((fieldname, value) -> {
+            assignments.add(requireColumn(definition, fieldname) + " = ?");
+            parameters.add(sqlDialect.jdbcValue(value));
+        });
+        assignments.add("modified_at = ?");
+        parameters.add(sqlDialect.jdbcValue(Instant.now()));
+        StringBuilder sql = new StringBuilder("UPDATE ")
+                .append(sqlDialect.tableName(definition.tableName()))
+                .append(" SET ").append(String.join(", ", assignments))
+                .append(" WHERE name = ?");
+        parameters.add(name);
+        expected.forEach((fieldname, value) -> {
+            String column = requireColumn(definition, fieldname);
+            if (value == null) {
+                sql.append(" AND ").append(column).append(" IS NULL");
+            } else {
+                sql.append(" AND ").append(column).append(" = ?");
+                parameters.add(sqlDialect.jdbcValue(value));
+            }
+        });
+        appendTenantPredicate(definition, sql, parameters);
+        return jdbcTemplate.update(sql.toString(), parameters.toArray()) == 1;
+    }
+
+    private String requireColumn(BResourceDefinition definition, String fieldname) {
+        BFieldDefinition field = resolveField(definition, fieldname);
+        if (!isColumnBackedField(field)) {
+            throw new BaobabConfigurationException(
+                    definition.resourceName() + "." + fieldname + " is not stored in its own column");
+        }
+        return field.fieldname();
+    }
+
     public void delete(BResourceDefinition definition, String name) {
         requireJdbcTemplate();
         StringBuilder idSql = new StringBuilder("SELECT id FROM ")
@@ -494,7 +564,7 @@ public class BaobabDB {
                 .append(" WHERE name = ?");
         List<Object> idParameters = new ArrayList<>(List.of(name));
         appendTenantPredicate(definition, idSql, idParameters);
-        for (UUID id : jdbcTemplate.query(idSql.toString(), (resultSet, rowNum) -> readUuid(resultSet.getObject("id")),
+        for (UUID id : jdbcTemplate.query(idSql.toString(), (resultSet, rowNum) -> BaobabUuidUtils.toUuid(resultSet.getObject("id")),
                 idParameters.toArray())) {
             deleteChildRows(definition, id);
         }
@@ -517,7 +587,7 @@ public class BaobabDB {
             String scope = " WHERE parent_id = ? AND parenttype = ? AND parentfield = ?";
             Object[] parameters = { parentId, parent.resourceName(), field.fieldname() };
             for (UUID childId : jdbcTemplate.query("SELECT id FROM " + sqlDialect.tableName(childDef.tableName()) + scope,
-                    (resultSet, rowNum) -> readUuid(resultSet.getObject("id")), parameters)) {
+                    (resultSet, rowNum) -> BaobabUuidUtils.toUuid(resultSet.getObject("id")), parameters)) {
                 deleteChildRows(childDef, childId);
             }
             jdbcTemplate.update("DELETE FROM " + sqlDialect.tableName(childDef.tableName()) + scope, parameters);
@@ -615,7 +685,7 @@ public class BaobabDB {
                             + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ?";
                     List<UUID> existingIds = jdbcTemplate.query(
                             idSql,
-                            (resultSet, rowNum) -> readUuid(resultSet.getObject("id")),
+                            (resultSet, rowNum) -> BaobabUuidUtils.toUuid(resultSet.getObject("id")),
                             resource.getId(),
                             definition.resourceName(), field.fieldname());
 
@@ -773,12 +843,12 @@ public class BaobabDB {
     private BaobabDocument mapRow(ResultSet resultSet, int rowNum, BResourceDefinition definition) throws SQLException {
         GenericDocument resource = new GenericDocument();
         resource.setResourceType(definition.resourceName());
-        resource.setId(readUuid(resultSet.getObject("id")));
+        resource.setId(BaobabUuidUtils.toUuid(resultSet.getObject("id")));
         resource.setName(resultSet.getString("name"));
         resource.setTenantId(resultSet.getString("tenant_id"));
         resource.setOwner(resultSet.getString("owner"));
-        resource.setCreatedAt(readInstant(resultSet.getObject("created_at")));
-        resource.setModifiedAt(readInstant(resultSet.getObject("modified_at")));
+        resource.setCreatedAt(BaobabTimeUtils.toInstant(resultSet.getObject("created_at")));
+        resource.setModifiedAt(BaobabTimeUtils.toInstant(resultSet.getObject("modified_at")));
         resource.setCreatedBy(resultSet.getString("created_by"));
         resource.setModifiedBy(resultSet.getString("modified_by"));
         resource.setDocstatus((Integer) resultSet.getObject("docstatus"));
@@ -800,12 +870,12 @@ public class BaobabDB {
 
     private Map<String, Object> mapProjectionRow(ResultSet resultSet, BResourceDefinition definition) throws SQLException {
         Map<String, Object> projection = new LinkedHashMap<>();
-        projection.put("id", readUuid(resultSet.getObject("id")));
+        projection.put("id", BaobabUuidUtils.toUuid(resultSet.getObject("id")));
         projection.put("name", resultSet.getString("name"));
         projection.put("tenant_id", resultSet.getString("tenant_id"));
         projection.put("owner", resultSet.getString("owner"));
-        projection.put("created_at", readInstant(resultSet.getObject("created_at")));
-        projection.put("modified_at", readInstant(resultSet.getObject("modified_at")));
+        projection.put("created_at", BaobabTimeUtils.toInstant(resultSet.getObject("created_at")));
+        projection.put("modified_at", BaobabTimeUtils.toInstant(resultSet.getObject("modified_at")));
         projection.put("created_by", resultSet.getString("created_by"));
         projection.put("modified_by", resultSet.getString("modified_by"));
         projection.put("docstatus", resultSet.getObject("docstatus"));
@@ -828,11 +898,11 @@ public class BaobabDB {
             String columnName = metaData.getColumnName(i).toLowerCase();
             Object value = resultSet.getObject(i);
             if ("id".equals(columnName)) {
-                row.put(columnName, readUuid(value));
+                row.put(columnName, BaobabUuidUtils.toUuid(value));
                 continue;
             }
             if ("created_at".equals(columnName) || "modified_at".equals(columnName)) {
-                row.put(columnName, readInstant(value));
+                row.put(columnName, BaobabTimeUtils.toInstant(value));
                 continue;
             }
             if ("additional_data".equals(columnName)) {
@@ -878,36 +948,15 @@ public class BaobabDB {
         return definition.tenantScoped() ? TenantContext.requireTenantId() : null;
     }
 
-    private UUID readUuid(Object value) {
-        if (value instanceof UUID uuid)
-            return uuid;
-        return value == null ? null : UUID.fromString(value.toString());
-    }
-
-    private Instant readInstant(Object value) {
-        if (value instanceof Instant instant)
-            return instant;
-        if (value instanceof OffsetDateTime odt)
-            return odt.toInstant();
-        if (value instanceof java.sql.Timestamp ts)
-            return ts.toInstant();
-        return value == null ? null : Instant.parse(value.toString());
-    }
-
     private Map<String, Object> readAdditionalData(Object value) {
-        if (value == null)
-            return Collections.emptyMap();
         String json;
-        if (value instanceof PGobject pg)
-            json = pg.getValue();
-        else if (value instanceof Clob clob) {
-            try {
-                json = clob.getSubString(1, (int) clob.length());
-            } catch (SQLException e) {
-                throw new BaobabPersistenceException("Failed to read additional_data CLOB", e);
-            }
-        } else
-            json = value.toString();
+        try {
+            json = BaobabJsonUtils.columnText(value);
+        } catch (SQLException e) {
+            throw new BaobabPersistenceException("Failed to read additional_data CLOB", e);
+        }
+        if (json == null)
+            return Collections.emptyMap();
         try {
             return objectMapper.readValue(json, new TypeReference<>() {
             });
@@ -943,7 +992,7 @@ public class BaobabDB {
             return null;
         }
         if (field.fieldtype() == BFieldType.LINK && value instanceof String textValue) {
-            return readUuid(textValue);
+            return BaobabUuidUtils.toUuid(textValue);
         }
         return value;
     }

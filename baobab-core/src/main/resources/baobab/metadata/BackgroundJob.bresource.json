@@ -43,7 +43,7 @@
       "fieldname": "arguments_json",
       "label": "Arguments JSON",
       "fieldtype": "text",
-      "storage": "physical",
+      "storage": "jsonb",
       "required": false,
       "indexed": false,
       "in_list_view": false
@@ -64,7 +64,7 @@
       "fieldname": "error_log",
       "label": "Error Log",
       "fieldtype": "text",
-      "storage": "physical",
+      "storage": "jsonb",
       "required": false,
       "indexed": false,
       "in_list_view": false

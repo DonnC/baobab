@@ -60,4 +60,22 @@ public final class BaobabTextUtils {
         }
         return builder.toString();
     }
+
+    /** {@code due_date} becomes {@code Due Date}, a label for a field name. */
+    public static String humanize(String fieldname) {
+        if (!hasText(fieldname)) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (String part : fieldname.split("_")) {
+            if (part.isBlank()) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append(' ');
+            }
+            builder.append(part.substring(0, 1).toUpperCase(Locale.ROOT)).append(part.substring(1));
+        }
+        return builder.toString();
+    }
 }

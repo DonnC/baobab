@@ -1,0 +1,122 @@
+{
+  "resource_name": "ScheduledJob",
+  "resource_label": "Scheduled Job",
+  "module": "core",
+  "table_name": "tabScheduledJob",
+  "tenant_scoped": false,
+  "autoname": "field:job_name",
+  "user_cannot_create": true,
+  "fields": [
+    {
+      "field_id": "scheduled-job-job-name",
+      "fieldname": "job_name",
+      "label": "Job",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "scheduled-job-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "scheduled-job-schedule",
+      "fieldname": "schedule",
+      "label": "Schedule",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "scheduled-job-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": true
+    },
+    {
+      "field_id": "scheduled-job-next-run-at",
+      "fieldname": "next_run_at",
+      "label": "Next Run",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "scheduled-job-last-run-at",
+      "fieldname": "last_run_at",
+      "label": "Last Run",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "scheduled-job-last-status",
+      "fieldname": "last_status",
+      "label": "Last Status",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "scheduled-job-last-job",
+      "fieldname": "last_job",
+      "label": "Last Background Job",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "scheduled-job-bean-name",
+      "fieldname": "bean_name",
+      "label": "Bean",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "scheduled-job-method-name",
+      "fieldname": "method_name",
+      "label": "Method",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "scheduled-job-default-schedule",
+      "fieldname": "default_schedule",
+      "label": "Default Schedule",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

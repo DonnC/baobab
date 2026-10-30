@@ -7,7 +7,6 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.RawSqlMode;
 import com.baobab.core.security.TenantContext;
-import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -59,9 +58,7 @@ public class BackgroundJobSchemaBootstrapper implements ApplicationRunner {
         return hasLegacyValue(row, additionalData, BaobabConstants.JobFields.STATUS)
                 || hasLegacyValue(row, additionalData, BaobabConstants.JobFields.JOB_CLASS)
                 || hasLegacyValue(row, additionalData, BaobabConstants.JobFields.METHOD_NAME)
-                || hasLegacyValue(row, additionalData, BaobabConstants.JobFields.ARGUMENTS_JSON)
-                || hasLegacyValue(row, additionalData, BaobabConstants.JobFields.PROGRESS)
-                || hasLegacyValue(row, additionalData, BaobabConstants.JobFields.ERROR_LOG);
+                || hasLegacyValue(row, additionalData, BaobabConstants.JobFields.PROGRESS);
     }
 
     private boolean hasLegacyValue(Map<String, Object> row, Map<String, Object> additionalData, String fieldname) {
@@ -70,25 +67,10 @@ public class BackgroundJobSchemaBootstrapper implements ApplicationRunner {
 
     private void repairRow(BResourceDefinition definition, Map<String, Object> row) {
         BackgroundJob job = new BackgroundJob();
-        backgroundJobService.hydrateDocument(definition.resourceName(), job, flattenRow(row));
-        TenantExecution previous = TenantContext.current().orElse(null);
-        String tenantId = row.get(BaobabConstants.FIELD_TENANT_ID) == null
-                ? BaobabConstants.DEFAULT_TENANT
-                : row.get(BaobabConstants.FIELD_TENANT_ID).toString();
-        try {
-            TenantContext.setCurrent(new TenantExecution(
-                    tenantId,
-                    BaobabConstants.DEFAULT_ACTOR,
-                    java.util.Set.of(),
-                    true));
-            backgroundJobService.save(job);
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        backgroundJobService.hydrateDocument(definition.resourceName(), job, BaobabDB.flattenRawRow(row));
+        Object tenantId = row.get(BaobabConstants.FIELD_TENANT_ID);
+        TenantContext.runAs(TenantContext.system(tenantId == null ? null : tenantId.toString()),
+                () -> backgroundJobService.save(job));
     }
 
     @SuppressWarnings("unchecked")
@@ -102,9 +84,4 @@ public class BackgroundJobSchemaBootstrapper implements ApplicationRunner {
         return Map.of();
     }
 
-    private Map<String, Object> flattenRow(Map<String, Object> row) {
-        Map<String, Object> flattened = new LinkedHashMap<>(row);
-        flattened.putAll(additionalData(row));
-        return flattened;
-    }
 }

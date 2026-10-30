@@ -1,0 +1,91 @@
+{
+  "resource_name": "SystemMetric",
+  "resource_label": "System Metric",
+  "module": "core",
+  "table_name": "tabSystemMetric",
+  "tenant_scoped": false,
+  "autoname": "field:metric_key",
+  "user_cannot_create": true,
+  "fields": [
+    {
+      "field_id": "system-metric-metric-key",
+      "fieldname": "metric_key",
+      "label": "Metric Key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "system-metric-metric",
+      "fieldname": "metric",
+      "label": "Metric",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "system-metric-tags",
+      "fieldname": "tags",
+      "label": "Tags",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "system-metric-instance",
+      "fieldname": "instance",
+      "label": "Instance",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "system-metric-count",
+      "fieldname": "count",
+      "label": "Count",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "system-metric-average-ms",
+      "fieldname": "average_ms",
+      "label": "Average ms",
+      "fieldtype": "float",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "system-metric-max-ms",
+      "fieldname": "max_ms",
+      "label": "Max ms",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "system-metric-since",
+      "fieldname": "since",
+      "label": "Counting Since",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

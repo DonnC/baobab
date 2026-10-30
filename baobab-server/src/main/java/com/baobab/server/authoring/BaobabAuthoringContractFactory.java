@@ -7,14 +7,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 import static com.baobab.core.utils.BaobabTextUtils.hasText;
+import static com.baobab.core.utils.BaobabTextUtils.humanize;
 import static com.baobab.core.utils.BaobabTextUtils.normalizedKey;
+import static com.baobab.server.authoring.VantSchemaFields.forEachField;
+import static com.baobab.server.authoring.VantSchemaFields.indexFields;
+import static com.baobab.server.authoring.VantSchemaFields.text;
 
 @Component
 public class BaobabAuthoringContractFactory {
@@ -37,7 +39,7 @@ public class BaobabAuthoringContractFactory {
             String documentType,
             JsonNode vantSchema,
             BaobabExtractedSchemaContract requestedContract) {
-        Map<String, JsonNode> rawFieldsByName = indexRawFields(vantSchema);
+        Map<String, JsonNode> rawFieldsByName = indexFields(vantSchema);
         List<BaobabExtractedFieldContract> fields = hasFields(requestedContract)
                 ? enrichRequestedFields(requestedContract.fields(), rawFieldsByName)
                 : extractFields(vantSchema);
@@ -97,13 +99,13 @@ public class BaobabAuthoringContractFactory {
         String fieldname = field.fieldname();
         String label = hasText(field.label())
                 ? field.label()
-                : rawText(rawField, "label", humanize(fieldname));
+                : text(rawField, "label", humanize(fieldname));
         String fieldId = hasText(field.fieldId())
                 ? field.fieldId()
-                : rawText(rawField, "id", fieldname);
+                : text(rawField, "id", fieldname);
         String fieldtype = hasText(field.fieldtype())
                 ? normalizeFieldType(field.fieldtype())
-                : normalizeFieldType(rawText(rawField, "fieldtype", "Data"));
+                : normalizeFieldType(text(rawField, "fieldtype", "Data"));
         boolean virtual = rawField != null
                 ? resolveVirtual(rawField)
                 : field.virtual();
@@ -119,49 +121,30 @@ public class BaobabAuthoringContractFactory {
                 field.inListView(),
                 field.unique(),
                 virtual,
-                hasText(field.options()) ? field.options() : rawText(rawField, "options", null));
+                hasText(field.options()) ? field.options() : text(rawField, "options", null));
     }
 
     private List<BaobabExtractedFieldContract> extractFields(JsonNode vantSchema) {
         List<BaobabExtractedFieldContract> fields = new ArrayList<>();
-        JsonNode sections = collectSections(vantSchema);
-        if (sections == null || !sections.isArray()) {
-            return fields;
-        }
-        for (JsonNode section : sections) {
-            walkColumns(section.path("columns"), fields);
-        }
+        forEachField(vantSchema, field -> {
+            BaobabExtractedFieldContract extractedField = toExtractedField(field);
+            if (extractedField != null) {
+                fields.add(extractedField);
+            }
+        });
         return fields;
     }
 
-    private void walkColumns(JsonNode columns, List<BaobabExtractedFieldContract> fields) {
-        if (columns == null || !columns.isArray()) {
-            return;
-        }
-        for (JsonNode column : columns) {
-            JsonNode columnFields = column.path("fields");
-            if (columnFields.isArray()) {
-                for (JsonNode field : columnFields) {
-                    BaobabExtractedFieldContract extractedField = toExtractedField(field);
-                    if (extractedField != null) {
-                        fields.add(extractedField);
-                    }
-                }
-            }
-            walkColumns(column.path("columns"), fields);
-        }
-    }
-
     private BaobabExtractedFieldContract toExtractedField(JsonNode field) {
-        String fieldname = rawText(field, "fieldname", null);
-        String fieldtype = normalizeFieldType(rawText(field, "fieldtype", null));
+        String fieldname = text(field, "fieldname", null);
+        String fieldtype = normalizeFieldType(text(field, "fieldtype", null));
         if (!hasText(fieldname) || !hasText(fieldtype) || "Button".equalsIgnoreCase(fieldtype)) {
             return null;
         }
         return new BaobabExtractedFieldContract(
-                rawText(field, "id", fieldname),
+                text(field, "id", fieldname),
                 fieldname,
-                rawText(field, "label", humanize(fieldname)),
+                text(field, "label", humanize(fieldname)),
                 fieldtype,
                 field.path("mandatory").asBoolean(field.path("reqd").asBoolean(false)),
                 field.has("default") ? objectMapper.convertValue(field.get("default"), Object.class) : null,
@@ -169,54 +152,7 @@ public class BaobabAuthoringContractFactory {
                 field.path("in_list_view").asBoolean(false),
                 resolveUnique(field),
                 resolveVirtual(field),
-                rawText(field, "options", null));
-    }
-
-    private Map<String, JsonNode> indexRawFields(JsonNode vantSchema) {
-        Map<String, JsonNode> index = new LinkedHashMap<>();
-        JsonNode sections = collectSections(vantSchema);
-        if (sections == null || !sections.isArray()) {
-            return index;
-        }
-        for (JsonNode section : sections) {
-            indexColumns(section.path("columns"), index);
-        }
-        return index;
-    }
-
-    private void indexColumns(JsonNode columns, Map<String, JsonNode> index) {
-        if (columns == null || !columns.isArray()) {
-            return;
-        }
-        for (JsonNode column : columns) {
-            JsonNode columnFields = column.path("fields");
-            if (columnFields.isArray()) {
-                for (JsonNode field : columnFields) {
-                    String fieldname = rawText(field, "fieldname", null);
-                    if (hasText(fieldname)) {
-                        index.put(fieldname, field);
-                    }
-                }
-            }
-            indexColumns(column.path("columns"), index);
-        }
-    }
-
-    private JsonNode collectSections(JsonNode vantSchema) {
-        if (vantSchema == null || vantSchema.isNull()) {
-            return null;
-        }
-        if (vantSchema.path("is_stepper").asBoolean(false) && vantSchema.path("steps").isArray()) {
-            var sections = objectMapper.createArrayNode();
-            for (JsonNode step : vantSchema.path("steps")) {
-                JsonNode stepSections = step.path("sections");
-                if (stepSections.isArray()) {
-                    stepSections.forEach(sections::add);
-                }
-            }
-            return sections;
-        }
-        return vantSchema.path("sections");
+                text(field, "options", null));
     }
 
     private JsonNode metadataNode(JsonNode vantSchema) {
@@ -230,14 +166,14 @@ public class BaobabAuthoringContractFactory {
         if (requestedContract != null && hasText(requestedContract.resourceLabel())) {
             return requestedContract.resourceLabel();
         }
-        return rawText(vantSchema, "name", documentType);
+        return text(vantSchema, "name", documentType);
     }
 
     private String resolveModule(JsonNode vantSchema, BaobabExtractedSchemaContract requestedContract) {
         if (requestedContract != null && hasText(requestedContract.module())) {
             return requestedContract.module();
         }
-        return rawText(vantSchema, "module", null);
+        return text(vantSchema, "module", null);
     }
 
     private String resolveTableName(
@@ -247,7 +183,7 @@ public class BaobabAuthoringContractFactory {
         if (requestedContract != null && hasText(requestedContract.tableName())) {
             return requestedContract.tableName();
         }
-        String metadataValue = rawText(metadata, "table_name", null);
+        String metadataValue = text(metadata, "table_name", null);
         if (hasText(metadataValue)) {
             return metadataValue;
         }
@@ -265,7 +201,7 @@ public class BaobabAuthoringContractFactory {
         if (requestedContract != null && hasText(requestedContract.autoname())) {
             return requestedContract.autoname();
         }
-        return rawText(metadata, "autoname", null);
+        return text(metadata, "autoname", null);
     }
 
     private boolean resolveTrackChanges(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
@@ -293,7 +229,7 @@ public class BaobabAuthoringContractFactory {
         if (requestedContract != null && hasText(requestedContract.persistenceAdapter())) {
             return requestedContract.persistenceAdapter();
         }
-        return rawText(metadata, "persistence_adapter", null);
+        return text(metadata, "persistence_adapter", null);
     }
 
     private boolean resolveIsChildDoctype(JsonNode vantSchema, BaobabExtractedSchemaContract requestedContract) {
@@ -321,42 +257,12 @@ public class BaobabAuthoringContractFactory {
         if (field.has("virtual")) {
             return field.path("virtual").asBoolean(false);
         }
-        String normalizedFieldType = normalizedKey(rawText(field, "fieldtype", ""));
+        String normalizedFieldType = normalizedKey(text(field, "fieldtype", ""));
         return VIRTUAL_BY_DEFAULT.contains(normalizedFieldType);
-    }
-
-    private String rawText(JsonNode node, String field, String fallback) {
-        if (node == null || node.isMissingNode() || node.isNull()) {
-            return fallback;
-        }
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            return fallback;
-        }
-        String text = value.asText();
-        return hasText(text) ? text : fallback;
     }
 
     private String normalizeFieldType(String fieldtype) {
         return "Table".equals(fieldtype) ? "JSONTable" : fieldtype;
     }
 
-    private String humanize(String fieldname) {
-        if (!hasText(fieldname)) {
-            return "";
-        }
-        String[] parts = fieldname.split("_");
-        StringBuilder builder = new StringBuilder();
-        for (String part : parts) {
-            if (part.isBlank()) {
-                continue;
-            }
-            if (builder.length() > 0) {
-                builder.append(' ');
-            }
-            builder.append(part.substring(0, 1).toUpperCase(Locale.ROOT))
-                    .append(part.substring(1));
-        }
-        return builder.toString();
-    }
 }

@@ -43,9 +43,26 @@ class JobWorkerExecutionTest {
         job.setJobClass("reportJobs");
         job.setMethodName(method);
         job.setArgumentsJson(method.equals("rebuild") ? "{\"month\":\"2026-10\"}" : null);
-        when(service.getQueuedJobsPrivileged(1)).thenReturn(List.of(job));
+        when(service.getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL)).thenReturn(List.of(job));
+        when(service.claim(job)).thenReturn(true);
         new JobWorker(service, context, new ObjectMapper()).executeQueuedJobs();
         return job;
+    }
+
+    @Test
+    void shouldNotRunAJobAnotherWorkerClaimed() {
+        ReportJobs bean = new ReportJobs();
+        BackgroundJobService service = mock(BackgroundJobService.class);
+        ApplicationContext context = mock(ApplicationContext.class);
+        when(context.getBean("reportJobs")).thenReturn(bean);
+        BackgroundJob job = new BackgroundJob();
+        job.setName("JOB-2");
+        job.setJobClass("reportJobs");
+        job.setMethodName("rebuild");
+        when(service.getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL)).thenReturn(List.of(job));
+        when(service.claim(job)).thenReturn(false);
+        new JobWorker(service, context, new ObjectMapper()).executeQueuedJobs();
+        assertThat(bean.runs).isZero();
     }
 
     @Test

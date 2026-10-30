@@ -60,6 +60,19 @@ public class BaobabListQueryPlanner {
             String tenantId,
             boolean enforceTenantScope
     ) {
+        return planListQuery(definition, filters, limit, offset, tenantId, enforceTenantScope, false);
+    }
+
+    /** Lists newest first unless {@code oldestFirst}, which suits queues processed in arrival order. */
+    public ListQueryPlan planListQuery(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            int limit,
+            int offset,
+            String tenantId,
+            boolean enforceTenantScope,
+            boolean oldestFirst
+    ) {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(filters, "filters must not be null");
         if (limit <= 0) {
@@ -87,7 +100,7 @@ public class BaobabListQueryPlanner {
             appendFilter(sql, parameters, definition, filter, tenantId);
         }
 
-        sql.append(" ORDER BY created_at DESC LIMIT ? OFFSET ?");
+        sql.append(oldestFirst ? " ORDER BY created_at ASC" : " ORDER BY created_at DESC").append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
         return new ListQueryPlan(sql.toString(), List.copyOf(parameters));

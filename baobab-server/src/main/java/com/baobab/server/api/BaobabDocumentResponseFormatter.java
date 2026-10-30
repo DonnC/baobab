@@ -16,14 +16,15 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_ATTACH;
+import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_SIGNATURE;
+import static com.baobab.server.authoring.VantSchemaFields.indexFields;
+import static com.baobab.server.authoring.VantSchemaFields.isTableField;
+import static com.baobab.server.authoring.VantSchemaFields.text;
+
 @Component
 public class BaobabDocumentResponseFormatter {
 
-    private static final String FIELDTYPE_ATTACH = "Attach";
-    private static final String FIELDTYPE_SIGNATURE = "Signature";
-    private static final String FIELDTYPE_CHILD_TABLE = "ChildTable";
-    private static final String FIELDTYPE_TABLE = "Table";
-    private static final String FIELDTYPE_JSON_TABLE = "JSONTable";
     private static final Pattern FILE_ID_PATTERN = Pattern.compile("/api/core/files/([0-9a-fA-F\\-]{36})/");
 
     private final BaobabDocTypeAuthoringService authoringService;
@@ -57,13 +58,13 @@ public class BaobabDocumentResponseFormatter {
             if (field == null || entry.getValue() == null) {
                 continue;
             }
-            String fieldtype = textValue(field, "fieldtype");
+            String fieldtype = text(field, "fieldtype");
             if (isAttachField(fieldtype)) {
                 payload.put(entry.getKey(), expandAttachment(entry.getValue()));
                 continue;
             }
             if (isTableField(fieldtype) && entry.getValue() instanceof List<?> rows) {
-                String childDocumentType = textValue(field, "options");
+                String childDocumentType = text(field, "options");
                 if (childDocumentType == null || childDocumentType.isBlank()) {
                     continue;
                 }
@@ -124,64 +125,6 @@ public class BaobabDocumentResponseFormatter {
         return Optional.of(UUID.fromString(matcher.group(1)));
     }
 
-    private Map<String, JsonNode> indexFields(JsonNode schema) {
-        Map<String, JsonNode> index = new LinkedHashMap<>();
-        JsonNode sections = collectSections(schema);
-        if (sections == null || !sections.isArray()) {
-            return index;
-        }
-        sections.forEach(section -> indexColumns(section.path("columns"), index));
-        return index;
-    }
-
-    private void indexColumns(JsonNode columns, Map<String, JsonNode> index) {
-        if (columns == null || !columns.isArray()) {
-            return;
-        }
-        for (JsonNode column : columns) {
-            JsonNode fields = column.path("fields");
-            if (fields.isArray()) {
-                for (JsonNode field : fields) {
-                    String fieldname = textValue(field, "fieldname");
-                    if (fieldname != null && !fieldname.isBlank()) {
-                        index.put(fieldname, field);
-                    }
-                }
-            }
-            indexColumns(column.path("columns"), index);
-        }
-    }
-
-    private JsonNode collectSections(JsonNode schema) {
-        if (schema == null || schema.isMissingNode() || schema.isNull()) {
-            return null;
-        }
-        if (schema.path("is_stepper").asBoolean(false) && schema.path("steps").isArray()) {
-            com.fasterxml.jackson.databind.node.ArrayNode mergedSections =
-                    com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
-            for (JsonNode step : schema.path("steps")) {
-                JsonNode sections = step.path("sections");
-                if (sections.isArray()) {
-                    sections.forEach(mergedSections::add);
-                }
-            }
-            return mergedSections;
-        }
-        return schema.path("sections");
-    }
-
-    private String textValue(JsonNode node, String field) {
-        if (node == null || node.isMissingNode() || node.isNull()) {
-            return null;
-        }
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        String text = value.asText();
-        return text == null || text.isBlank() ? null : text;
-    }
-
     private boolean isAttachField(String fieldtype) {
         return FIELDTYPE_ATTACH.equalsIgnoreCase(fieldtype);
     }
@@ -189,11 +132,5 @@ public class BaobabDocumentResponseFormatter {
     @SuppressWarnings("unused")
     private boolean isSignatureField(String fieldtype) {
         return FIELDTYPE_SIGNATURE.equalsIgnoreCase(fieldtype);
-    }
-
-    private boolean isTableField(String fieldtype) {
-        return FIELDTYPE_CHILD_TABLE.equalsIgnoreCase(fieldtype)
-                || FIELDTYPE_TABLE.equalsIgnoreCase(fieldtype)
-                || FIELDTYPE_JSON_TABLE.equalsIgnoreCase(fieldtype);
     }
 }

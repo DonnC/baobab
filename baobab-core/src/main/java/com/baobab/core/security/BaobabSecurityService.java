@@ -11,8 +11,6 @@ import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.beans.BeanWrapper;
-import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
@@ -25,7 +23,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 
 @Service
 public class BaobabSecurityService {
@@ -70,9 +67,7 @@ public class BaobabSecurityService {
     public BaobabSecuritySnapshot resolveSnapshot(String tenantId, String actor, boolean systemMode) {
         String effectiveTenant = tenantId == null || tenantId.isBlank() ? BaobabConstants.DEFAULT_TENANT : tenantId;
         String effectiveActor = actor == null || actor.isBlank() ? BaobabConstants.DEFAULT_ACTOR : actor;
-        TenantExecution previous = TenantContext.current().orElse(null);
-        TenantContext.setCurrent(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true));
-        try {
+        return TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
             if (systemMode) {
                 return buildSystemSnapshot(effectiveTenant, effectiveActor);
             }
@@ -96,13 +91,7 @@ public class BaobabSecurityService {
                     currentUser,
                     Map.copyOf(modulePermissions),
                     Map.copyOf(documentPermissions));
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        });
     }
 
     public boolean hasDocumentPermission(String documentType, String action) {
@@ -185,9 +174,7 @@ public class BaobabSecurityService {
         }
 
         String effectiveTenant = tenantId == null || tenantId.isBlank() ? BaobabConstants.DEFAULT_TENANT : tenantId;
-        TenantExecution previous = TenantContext.current().orElse(null);
-        TenantContext.setCurrent(new TenantExecution(effectiveTenant, BaobabConstants.DEFAULT_ACTOR, Set.of(), true));
-        try {
+        return TenantContext.callAs(new TenantExecution(effectiveTenant, BaobabConstants.DEFAULT_ACTOR, Set.of(), true), () -> {
             Optional<BaobabDocument> user = resolveMachineClientUser(clientId.trim(), clientSecret.trim());
             if (user.isEmpty()) {
                 return Optional.empty();
@@ -198,13 +185,7 @@ public class BaobabSecurityService {
             }
             touchMachineClientLastUsed(user.get());
             return Optional.of(resolveSnapshot(effectiveTenant, actor, false));
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        });
     }
 
     private BaobabSecuritySnapshot buildSystemSnapshot(String tenantId, String actor) {
@@ -251,9 +232,7 @@ public class BaobabSecurityService {
 
     /** Resolve authorization from trusted provider roles, without requiring a local User mirror. */
     public BaobabSecuritySnapshot resolveAuthenticatedUserSnapshot(BaobabAuthenticatedUser identity) {
-        TenantExecution previous = TenantContext.current().orElse(null);
-        TenantContext.setCurrent(new TenantExecution(identity.tenantId(), identity.username(), Set.of(), true));
-        try {
+        return TenantContext.callAs(new TenantExecution(identity.tenantId(), identity.username(), Set.of(), true), () -> {
             List<String> roles = identity.roles().stream().sorted().toList();
             BaobabCurrentUser current = new BaobabCurrentUser(identity.username(), identity.email(),
                     identity.displayName(), true, "Active", roles, roles.isEmpty() ? null : roles.get(0));
@@ -273,9 +252,7 @@ public class BaobabSecurityService {
             mergeRolePermissions(resolved, modules, documents);
             ensureModuleVisibilityForDocumentPermissions(documents, modules);
             return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents));
-        } finally {
-            if (previous == null) TenantContext.clear(); else TenantContext.setCurrent(previous);
-        }
+        });
     }
 
     private List<ResolvedRole> resolveRoles(BaobabDocument user) {
@@ -284,7 +261,7 @@ public class BaobabSecurityService {
         }
 
         Map<UUID, ResolvedRole> resolved = new LinkedHashMap<>();
-        addResolvedRole(resolved, readDocumentFieldValue(user, "primary_role"));
+        addResolvedRole(resolved, user.fieldValue("primary_role"));
         for (Map<String, Object> row : readTableRows(user, "role_assignments")) {
             addResolvedRole(resolved, row.get("role"));
         }
@@ -422,12 +399,12 @@ public class BaobabSecurityService {
     }
 
     private String stringValue(BaobabDocument document, String fieldname) {
-        Object value = readDocumentFieldValue(document, fieldname);
+        Object value = document.fieldValue(fieldname);
         return value == null ? "" : value.toString().trim();
     }
 
     private boolean booleanValue(BaobabDocument document, String fieldname) {
-        Object value = readDocumentFieldValue(document, fieldname);
+        Object value = document.fieldValue(fieldname);
         if (value instanceof Boolean bool) {
             return bool;
         }
@@ -467,18 +444,6 @@ public class BaobabSecurityService {
                 .findFirst();
     }
 
-    private Object readDocumentFieldValue(BaobabDocument document, String fieldname) {
-        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
-        String propertyName = toCamelCase(fieldname);
-        if (wrapper.isReadableProperty(propertyName)) {
-            Object propertyValue = wrapper.getPropertyValue(propertyName);
-            if (propertyValue != null) {
-                return propertyValue;
-            }
-        }
-        return document.getData().get(fieldname);
-    }
-
     private void touchMachineClientLastUsed(BaobabDocument user) {
         if (!(user instanceof com.baobab.core.document.User typedUser)) {
             return;
@@ -497,7 +462,7 @@ public class BaobabSecurityService {
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> readTableRows(BaobabDocument document, String fieldname) {
-        Object value = readDocumentFieldValue(document, fieldname);
+        Object value = document.fieldValue(fieldname);
         if (!(value instanceof List<?> rows)) {
             return List.of();
         }

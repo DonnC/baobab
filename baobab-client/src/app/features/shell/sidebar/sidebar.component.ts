@@ -35,7 +35,9 @@ export class SidebarComponent {
     { label: 'Role', doctype: 'Role', icon: 'shield-check' },
     { label: 'Role Permission', doctype: 'RolePermission', icon: 'key-round' },
     { label: 'Version', doctype: 'Version', icon: 'arrow-up-down' },
-    { label: 'Background Job', doctype: 'BackgroundJob', icon: 'timer' }
+    { label: 'Background Job', doctype: 'BackgroundJob', icon: 'timer' },
+    { label: 'Scheduled Job', doctype: 'ScheduledJob', icon: 'calendar-clock' },
+    { label: 'System Metrics', doctype: 'SystemMetric', icon: 'activity' }
   ] as const;
   protected readonly visibleCoreLinks = computed(() => {
     const visibleDocuments = new Set(this.status()?.loaded_doctypes ?? []);
