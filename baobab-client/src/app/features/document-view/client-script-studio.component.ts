@@ -9,6 +9,7 @@ import {
   type DocumentDefinition,
   type DocumentField
 } from 'vant-flow';
+import { VF_BAOBAB_SCRIPT_NAMESPACE } from 'vant-flow/baobab';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -505,7 +506,7 @@ export class ClientScriptStudioComponent {
     this.scriptSupportRegistration?.dispose();
     this.scriptSupportRegistration = registerVfScriptEditorSupport(this.monacoInstance, {
       language: 'javascript',
-      includeBaobabApi: true
+      namespaces: [VF_BAOBAB_SCRIPT_NAMESPACE]
     });
   }
 
@@ -528,7 +529,7 @@ export class ClientScriptStudioComponent {
     }
 
     const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-    const match = matchVfScriptEditorCompletion(linePrefix, true);
+    const match = matchVfScriptEditorCompletion(linePrefix, [VF_BAOBAB_SCRIPT_NAMESPACE]);
     if (!match) {
       return false;
     }

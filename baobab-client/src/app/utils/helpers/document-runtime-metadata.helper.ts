@@ -38,11 +38,14 @@ export const mergeRuntimeMetadataWithDocumentChoices = (
       ? (base['baobab'] as Record<string, unknown>)
       : {};
 
+  const choices = buildBaobabDocumentChoices(documents);
+  // The builder reads `documents`; client scripts written earlier read `baobab.documents`.
   return {
     ...base,
+    documents: choices,
     baobab: {
       ...existingBaobab,
-      documents: buildBaobabDocumentChoices(documents)
+      documents: choices
     }
   };
 };

@@ -6,9 +6,7 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test",
-    "vant:sync": "npm install vant-flow@baobab",
-    "vant:refresh": "npm run vant:sync"
+    "test": "ng test"
   },
   "prettier": {
     "printWidth": 100,
@@ -41,7 +39,7 @@
     "quill-table-better": "^1.2.3",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
-    "vant-flow": "baobab",
+    "vant-flow": "^1.1.0",
     "zone.js": "~0.15.0"
   },
   "devDependencies": {
