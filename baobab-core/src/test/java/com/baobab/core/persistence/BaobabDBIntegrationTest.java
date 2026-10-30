@@ -194,6 +194,22 @@ class BaobabDBIntegrationTest {
     }
 
     @Test
+    void inFiltersMatchAnyListedValueAndAnEmptyListMatchesNothing() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00002", "Globex", "Submitted");
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00003", "Initech", "Cancelled");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+
+        assertThat(baobabDB.getRawList(salesInvoiceDefinition,
+                List.of(new FilterCriterion("status", SqlFilterOperator.IN, List.of("Draft", "Submitted"))),
+                20, 0, RawSqlMode.TENANT_SCOPED))
+                .extracting(row -> row.get("customer")).containsExactlyInAnyOrder("Acme Corp", "Globex");
+        assertThat(baobabDB.getRawList(salesInvoiceDefinition,
+                List.of(new FilterCriterion("status", SqlFilterOperator.IN, List.of())), 20, 0, RawSqlMode.TENANT_SCOPED))
+                .isEmpty();
+    }
+
+    @Test
     void shouldExposeRawListWithoutMergingAdditionalDataIntoTopLevel() {
         seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of("Administrator"), false));

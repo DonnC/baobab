@@ -1,6 +1,8 @@
 package com.baobab.server.api;
 
 import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.BaobabRecordScopes;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConflictException;
@@ -42,18 +44,21 @@ public class BaobabDocumentController {
     private final BaobabDocumentPayloadNormalizer payloadNormalizer;
     private final BaobabDocumentResponseFormatter responseFormatter;
     private final BaobabFieldPolicies fieldPolicies;
+    private final BaobabRecordScopes recordScopes;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentPayloadNormalizer payloadNormalizer,
             BaobabDocumentResponseFormatter responseFormatter,
-            BaobabFieldPolicies fieldPolicies) {
+            BaobabFieldPolicies fieldPolicies,
+            BaobabRecordScopes recordScopes) {
         this.documentService = documentService;
         this.fileService = fileService;
         this.payloadNormalizer = payloadNormalizer;
         this.responseFormatter = responseFormatter;
         this.fieldPolicies = fieldPolicies;
+        this.recordScopes = recordScopes;
     }
 
     @GetMapping("/{documentType}")
@@ -74,6 +79,7 @@ public class BaobabDocumentController {
                 }
                 filterCriteria.add(new FilterCriterion(key, com.baobab.core.persistence.SqlFilterOperator.EQ, value));
             });
+            filterCriteria.addAll(recordScopes.conditions(documentType));
             List<?> documents = documentService.getList(
                     documentType, filterCriteria, Math.min(limit, MAX_LIST_LIMIT), offset);
             return ResponseEntity.ok(documents.stream()
@@ -86,7 +92,7 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<?> getDocument(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "read", () -> {
-            return documentService.getDocument(documentType, name)
+            return findInScope(documentType, name)
                     .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
                     .orElse(ResponseEntity.notFound().build());
         });
@@ -102,6 +108,7 @@ public class BaobabDocumentController {
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
+            requireInScope(documentType, doc);
             BaobabDocument saved = documentService.insert(documentType, doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.status(HttpStatus.CREATED).body(toResponsePayload(documentType, saved));
@@ -114,12 +121,13 @@ public class BaobabDocumentController {
             @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "write", () -> {
             String attachmentDraftId = readAttachmentDraftId(data);
-            BaobabDocument doc = documentService.getDocument(documentType, name)
+            BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             requireCurrentVersion(documentType, doc, data);
             Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
                     documentType, withoutServerOwnedFields(data, union(UPDATE_SERVER_OWNED, fieldPolicies.protectedFields(documentType))), doc.getId(), attachmentDraftId);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
+            requireInScope(documentType, doc);
             BaobabDocument saved = documentService.save(doc);
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.ok(toResponsePayload(documentType, saved));
@@ -130,7 +138,7 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'DELETE')")
     public ResponseEntity<Void> delete(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "delete", () -> {
-            BaobabDocument doc = documentService.getDocument(documentType, name)
+            BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             documentService.delete(doc);
             return ResponseEntity.noContent().build();
@@ -144,11 +152,33 @@ public class BaobabDocumentController {
             @PathVariable String method,
             @RequestBody(required = false) Map<String, Object> args) {
         return withTenant(documentType, "write", () -> {
-            BaobabDocument doc = documentService.getDocument(documentType, name)
+            BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });
+    }
+
+    /** A record the user's scope excludes is treated as missing, so its existence is not revealed. */
+    private java.util.Optional<BaobabDocument> findInScope(String documentType, String name) {
+        List<FilterCriterion> conditions = recordScopes.conditions(documentType);
+        if (!conditions.isEmpty()) {
+            List<FilterCriterion> lookup = new ArrayList<>(conditions);
+            lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, com.baobab.core.persistence.SqlFilterOperator.EQ, name));
+            if (documentService.getList(documentType, lookup, 1, 0).isEmpty()) {
+                return java.util.Optional.empty();
+            }
+        }
+        return documentService.getDocument(documentType, name);
+    }
+
+    private void requireInScope(String documentType, BaobabDocument document) {
+        List<FilterCriterion> conditions = recordScopes.conditions(documentType);
+        if (!conditions.isEmpty()
+                && !BaobabRecordScopes.matches(conditions, documentService.toDocumentMap(documentType, document))) {
+            throw new BaobabPermissionDeniedException("This " + documentType
+                    + " would be outside the records you may work with.");
+        }
     }
 
     /** A client that sends the version it loaded is refused when someone saved the document since. */

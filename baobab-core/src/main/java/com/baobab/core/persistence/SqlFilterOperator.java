@@ -6,7 +6,9 @@ public enum SqlFilterOperator {
     GT(">"),
     GTE(">="),
     LT("<"),
-    LTE("<=");
+    LTE("<="),
+    /** The value is a collection; an empty one matches nothing. */
+    IN("IN");
 
     private final String sqlSymbol;
 
@@ -16,6 +18,20 @@ public enum SqlFilterOperator {
 
     public String sqlSymbol() {
         return sqlSymbol;
+    }
+
+    /** {@code expression} compared with {@code value}, binding the value into {@code parameters}. */
+    public String predicate(String expression, Object value, java.util.List<Object> parameters) {
+        if (this != IN) {
+            parameters.add(value);
+            return expression + " " + sqlSymbol + " ?";
+        }
+        java.util.Collection<?> values = value instanceof java.util.Collection<?> collection ? collection : java.util.List.of(value);
+        if (values.isEmpty()) {
+            return "1 = 0";
+        }
+        parameters.addAll(values);
+        return expression + " IN (" + String.join(", ", java.util.Collections.nCopies(values.size(), "?")) + ")";
     }
 }
 

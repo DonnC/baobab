@@ -6,6 +6,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Added
 
+- Record scopes. `BaobabRecordScope` beans limit which records of a document a user reaches, such as one branch or their own clients. Conditions are added to list queries and link pickers, records outside the scope answer 404, and saves that would move a record out are refused. Filters gain an `IN` operator.
+- Password management for local accounts: `POST /api/auth/password` for users changing their own, and `PUT /api/auth/users/{email}/password` for anyone allowed to edit users. `BaobabCredentialManager` lets an app provide its own. Previously a local account's password could only be set by the installer.
+- `BaobabTokenAuthenticator` accepts bearer tokens issued by other systems, such as an identity server or a partner, and maps them to a Baobab identity.
+- A sign-in provider can ask for another step, such as a one-time code, by throwing `BaobabSignInChallenge`; clients answer with `factors` on the next login request.
 - Field policies. An app registers `BaobabFieldPolicy` beans to hide or mask fields in every record the document API and link pickers return, and to protect fields the current user may not set. Form scripts could only hide values on screen; a policy keeps them on the server.
 - App-to-app dependencies. `baobab-app.json` entries accept version constraints (`"customer >=0.2.0,<1.0.0"`), and `app create --depends-on <app>` declares them. Install, enable, uninstall, delete, deactivate and upgrade now check the resulting set of enabled apps before changing anything. Builds include dependency app modules. App releases leave out dependency app JARs. The server refuses to start when an enabled app's dependency is missing or disabled. `app list` shows dependencies.
 - The `baobab` command. The first `python baobab.py` run installs a small launcher (`~/.local/bin` on Linux and WSL, the user WindowsApps folder on Windows). It runs the CLI of the clone containing the current folder, or hands over to the packaged runtime CLI on servers. `python baobab.py` keeps working. Set `BAOBAB_NO_COMMAND=1` to opt out.
@@ -28,6 +32,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Fixed
 
+- Servers sharing a database apply permission changes within `baobab.security.permission-sync-seconds` (default 2). Each server cleared only its own permission cache, so a disabled user or removed grant kept working on the others for up to 30 seconds.
 - Raw SQL is read-only in practice, not only by its first word. `SELECT * FROM OLD TABLE (DELETE ...)` on H2 and a data-changing `WITH` on PostgreSQL passed the `SELECT`/`WITH` check and changed data. Queries are now refused when they contain a second statement or anything that changes data, and each one runs in a transaction (or savepoint) that is rolled back, read-only on PostgreSQL.
 - Disabling a user ends their open sessions on the next request, and permission or role changes apply to open sessions at once. Sessions previously kept the roles and status they had at sign-in until they expired.
 - Design rights are scoped to the documents they name. A user who could design any one document could also read every document's records, including users and error logs, and design every other document.
