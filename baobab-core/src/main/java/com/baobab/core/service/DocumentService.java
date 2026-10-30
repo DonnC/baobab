@@ -289,7 +289,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         payload.put(BaobabConstants.FIELD_DOCSTATUS, document.getDocstatus());
 
         for (var field : definition.fields()) {
-            Object value = readDocumentFieldValue(document, field.fieldname());
+            Object value = document.fieldValue(field.fieldname());
             payload.put(field.fieldname(), serializeDocumentValue(field.options(), value));
         }
         return payload;
@@ -366,6 +366,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return null;
     }
 
+    /**
+     * Whether reads may be served from the shared document cache. Return false for documents that
+     * the framework also changes outside the lifecycle, such as job status claims.
+     */
+    protected boolean cachesDocuments() {
+        return true;
+    }
+
     protected boolean shouldLoadOldDocument(BResourceDefinition definition, String docType, T doc) {
         if ((doc.getName() == null || doc.getName().isBlank()) && doc.getId() == null) {
             return false;
@@ -429,7 +437,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             return Optional.empty();
         }
-        if (documentCacheManager == null || objectMapper == null || key == null || key.isBlank()) {
+        if (!cachesDocuments() || documentCacheManager == null || objectMapper == null || key == null || key.isBlank()) {
             return Optional.empty();
         }
         BaobabCacheRegion region = documentCacheManager.region(
@@ -444,7 +452,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private void cacheDocument(BResourceDefinition definition, String documentType, T document) {
-        if (documentCacheManager == null || objectMapper == null || document.getName() == null || document.getName().isBlank()) {
+        if (!cachesDocuments() || documentCacheManager == null || objectMapper == null
+                || document.getName() == null || document.getName().isBlank()) {
             return;
         }
         BaobabCacheRegion region = documentCacheManager.region(
@@ -568,7 +577,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         if (autoname.startsWith("field:")) {
             String fieldname = autoname.substring("field:".length()).trim();
-            Object value = readDocumentFieldValue(doc, fieldname);
+            Object value = doc.fieldValue(fieldname);
             if (value == null || value.toString().isBlank()) {
                 throw new BaobabValidationException("Document name field is blank: " + fieldname);
             }
@@ -596,7 +605,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return namingService.nextName(
                     definition,
                     tenantIdForNaming(definition, doc),
-                    fieldname -> readDocumentFieldValue(doc, fieldname));
+                    fieldname -> doc.fieldValue(fieldname));
         }
         return doc.getId().toString();
     }
@@ -630,24 +639,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return docClass == BaobabDocument.class ? GenericDocument.class : docClass;
     }
 
-    private Object readDocumentFieldValue(T doc, String fieldname) {
-        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(doc);
-        String propertyName = toCamelCase(fieldname);
-        if (wrapper.isReadableProperty(propertyName)) {
-            Object propertyValue = wrapper.getPropertyValue(propertyName);
-            if (propertyValue != null) {
-                return propertyValue;
-            }
-        }
-        return doc.getData().get(fieldname);
-    }
-
     private void applyDefaultValues(BResourceDefinition definition, T doc) {
         for (var field : definition.fields()) {
             if (field.defaultValue() == null) {
                 continue;
             }
-            Object currentValue = readDocumentFieldValue(doc, field.fieldname());
+            Object currentValue = doc.fieldValue(field.fieldname());
             if (currentValue == null || (currentValue instanceof String value && value.isBlank())) {
                 setDocumentFieldValue(doc, field, field.defaultValue());
             }

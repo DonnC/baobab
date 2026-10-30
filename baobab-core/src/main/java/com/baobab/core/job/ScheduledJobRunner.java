@@ -1,0 +1,120 @@
+package com.baobab.core.job;
+
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.RawSqlMode;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabTimeUtils;
+import com.baobab.core.utils.BaobabUpgradeMaintenance;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Queues each enabled ScheduledJob as a BackgroundJob when it is due, so every run appears in Desk
+ * with its outcome. A due run is claimed with a conditional update of its next run time, so
+ * instances sharing a database queue it once.
+ */
+@Component
+@Slf4j
+public class ScheduledJobRunner {
+
+    private static final Set<String> UNFINISHED = Set.of(
+            BaobabConstants.JOB_STATUS_QUEUED, BaobabConstants.JOB_STATUS_RUNNING);
+
+    private final BaobabDB baobabDB;
+    private final BResourceRegistry resourceRegistry;
+    private final JobManager jobManager;
+    @Value("${baobab.bootstrap.workspaceRoot:}")
+    private String workspaceRoot = "";
+    @Value("${baobab.scheduling.enabled:true}")
+    private boolean schedulingEnabled = true;
+
+    public ScheduledJobRunner(BaobabDB baobabDB, BResourceRegistry resourceRegistry, JobManager jobManager) {
+        this.baobabDB = baobabDB;
+        this.resourceRegistry = resourceRegistry;
+        this.jobManager = jobManager;
+    }
+
+    @Scheduled(
+            fixedDelayString = "${baobab.scheduler.tick-interval:30000}",
+            initialDelayString = "${baobab.scheduler.tick-interval:30000}")
+    public void tick() {
+        if (!schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) {
+            return;
+        }
+        try {
+            TenantContext.runAs(TenantContext.system(null), () -> runDue(Instant.now()));
+        } catch (Exception exception) {
+            log.warn("Scheduled job tick skipped: {}", exception.getMessage());
+        }
+    }
+
+    /** Returns how many runs were queued. */
+    public int runDue(Instant now) {
+        BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.SCHEDULED_JOB);
+        int queued = 0;
+        List<Map<String, Object>> rows = baobabDB.getRawList(definition,
+                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 1000, 0, RawSqlMode.PRIVILEGED);
+        for (Map<String, Object> row : rows) {
+            String name = (String) row.get(BaobabConstants.FIELD_NAME);
+            refreshLastStatus(definition, name, row);
+            Object storedNext = row.get("next_run_at");
+            Instant next = BaobabTimeUtils.toInstant(storedNext);
+            Instant scheduledNext = ScheduledJobService.nextRun((String) row.get("schedule"), now);
+            if (next == null || next.isAfter(scheduledNext)) {
+                // Missing, or the schedule was shortened: move the next run to where the schedule puts it.
+                baobabDB.updateIf(definition, name, expected(storedNext), Map.of("next_run_at", scheduledNext));
+                continue;
+            }
+            if (next.isAfter(now)) {
+                continue;
+            }
+            boolean claimed = baobabDB.updateIf(definition, name, expected(storedNext), Map.of(
+                    "next_run_at", scheduledNext,
+                    "last_run_at", now,
+                    "last_status", BaobabConstants.JOB_STATUS_QUEUED));
+            if (claimed) {
+                String jobName = jobManager.enqueue(
+                        (String) row.get("bean_name"), (String) row.get("method_name"), Map.of("scheduled_job", name));
+                baobabDB.updateIf(definition, name, Map.of(), Map.of("last_job", jobName));
+                queued++;
+            }
+        }
+        return queued;
+    }
+
+    private void refreshLastStatus(BResourceDefinition definition, String name, Map<String, Object> row) {
+        Object lastJob = row.get("last_job");
+        if (lastJob == null || !UNFINISHED.contains(row.get("last_status"))) {
+            return;
+        }
+        BResourceDefinition jobs = resourceRegistry.getRequired(BaobabConstants.Resources.BACKGROUND_JOB);
+        baobabDB.getRawList(jobs, List.of(new FilterCriterion(BaobabConstants.FIELD_NAME, SqlFilterOperator.EQ, lastJob)),
+                        1, 0, RawSqlMode.PRIVILEGED)
+                .stream()
+                .map(job -> job.get(BaobabConstants.JobFields.STATUS))
+                .filter(status -> status != null && !status.equals(row.get("last_status")))
+                .findFirst()
+                .ifPresent(status -> baobabDB.updateIf(definition, name, Map.of(), Map.of("last_status", status)));
+    }
+
+    private static Map<String, Object> expected(Object storedNext) {
+        Map<String, Object> expected = new HashMap<>();
+        // Compare as an Instant: drivers return zone-less timestamps that would not match exactly.
+        expected.put("next_run_at", BaobabTimeUtils.toInstant(storedNext));
+        return expected;
+    }
+}

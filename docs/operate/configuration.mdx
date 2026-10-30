@@ -132,12 +132,13 @@ exceptionLogger.logException(
         Map.of("operation", "nightly-sync"));
 ```
 
-Use it for failures someone needs to act on, not for routine logging. Old entries are deleted on a schedule:
+Use it for failures someone needs to act on, not for routine logging. The daily `exceptionLogRetention.purgeExpiredLogs` [scheduled job](/build/background-work#scheduled-jobs) deletes entries older than:
 
 ```properties
 baobab.exceptions.retention-days=14
-baobab.exceptions.cleanup-interval-ms=86400000
 ```
+
+Change when it runs on its Scheduled Job record in Desk.
 
 ## Metrics
 
@@ -151,7 +152,9 @@ Baobab times document operations, database calls and hooks, and counts hook fail
 | `baobab.db.morph` (typed row mapping) | `documentClass` |
 | `baobab.audit.save` | `documentType` |
 
-Only `health` and `info` are exposed by default. To read metrics, expose the endpoint to authenticated callers:
+Each server also copies them into **System Metric** records you can read in Desk; see [Metrics in Desk](/build/background-work#metrics-in-desk).
+
+For monitoring tools, only `health` and `info` are exposed by default. To read metrics there, expose the endpoint to authenticated callers:
 
 ```properties
 management.endpoints.web.exposure.include=health,info,metrics

@@ -1,0 +1,109 @@
+{
+  "name": "SystemMetric",
+  "module": "core",
+  "description": "System Metric",
+  "version": "1",
+  "is_child_doctype": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_type": "document",
+    "tenant_scoped": false,
+    "track_changes": false,
+    "table_name": "tabSystemMetric",
+    "autoname": "field:metric_key"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "Generated from Baobab metadata.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "system-metric-metric-key",
+              "fieldname": "metric_key",
+              "fieldtype": "Data",
+              "label": "Metric Key",
+              "mandatory": true,
+              "indexed": true
+            },
+            {
+              "id": "system-metric-metric",
+              "fieldname": "metric",
+              "fieldtype": "Data",
+              "label": "Metric",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "system-metric-tags",
+              "fieldname": "tags",
+              "fieldtype": "Data",
+              "label": "Tags",
+              "in_list_view": true
+            },
+            {
+              "id": "system-metric-instance",
+              "fieldname": "instance",
+              "fieldtype": "Data",
+              "label": "Instance",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "system-metric-count",
+              "fieldname": "count",
+              "fieldtype": "Int",
+              "label": "Count",
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "system-metric-average-ms",
+              "fieldname": "average_ms",
+              "fieldtype": "Float",
+              "label": "Average ms",
+              "in_list_view": true
+            },
+            {
+              "id": "system-metric-max-ms",
+              "fieldname": "max_ms",
+              "fieldtype": "Int",
+              "label": "Max ms",
+              "in_list_view": true
+            },
+            {
+              "id": "system-metric-since",
+              "fieldname": "since",
+              "fieldtype": "Datetime",
+              "label": "Counting Since"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": false,
+      "type": "primary"
+    }
+  }
+}

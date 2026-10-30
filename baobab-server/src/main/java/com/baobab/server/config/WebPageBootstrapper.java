@@ -56,23 +56,15 @@ public class WebPageBootstrapper implements ApplicationRunner {
     }
 
     private void seedWebPages(String tenantId, List<JsonNode> seeds) {
-        TenantExecution previous = TenantContext.current().orElse(null);
-        TenantContext.setCurrent(new TenantExecution(
+        TenantContext.runAs(new TenantExecution(
                 tenantId,
                 BaobabSecurityService.ADMIN_EMAIL,
                 Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER),
-                true));
-        try {
+                true), () -> {
             for (JsonNode seed : seeds) {
                 upsertWebPage(seed, tenantId);
             }
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        });
     }
 
     private void upsertWebPage(JsonNode seed, String tenantId) {

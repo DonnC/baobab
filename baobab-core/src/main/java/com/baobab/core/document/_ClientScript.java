@@ -14,8 +14,24 @@ import java.util.Map;
 public abstract class _ClientScript extends BaobabDocument {
 
     private String documentType;
-    private String script;
     private Boolean enabled;
     private String scriptVersion;
-    private Map<String, Object> metadata;
+
+    public String getScript() {
+        return readDataValue("script", String.class);
+    }
+
+    public void setScript(String script) {
+        putDataValue("script", script);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getMetadata() {
+        Object value = getData().get("metadata");
+        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
+    }
+
+    public void setMetadata(Map<String, Object> metadata) {
+        putDataValue("metadata", metadata);
+    }
 }

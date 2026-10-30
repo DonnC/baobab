@@ -54,50 +54,36 @@ public class AsyncHookDispatcher {
     }
 
     private void runRegistration(HookRegistration registration, BaobabDocument document, HookContext context) {
-        TenantExecution previous = TenantContext.current().orElse(null);
         TenantExecution execution = new TenantExecution(
                 context.tenantId(),
                 context.userId(),
                 context.roles(),
                 context.systemMode());
         long startedAt = System.nanoTime();
-
-        try {
-            TenantContext.setCurrent(execution);
-            registration.handler().run(document, context);
-        } catch (Exception exception) {
-            if (metrics != null) {
-                metrics.incrementCounter(
-                        BaobabConstants.Metrics.HOOK_FAILURE,
-                        java.util.Map.of(
-                                "resource", registration.resource(),
-                                "event", registration.event().name(),
-                                "mode", registration.executionMode().name()));
+        TenantContext.runAs(execution, () -> {
+            try {
+                registration.handler().run(document, context);
+            } catch (Exception exception) {
+                if (metrics != null) {
+                    metrics.incrementCounter(BaobabConstants.Metrics.HOOK_FAILURE, registration.metricTags());
+                }
+                log.warn(
+                        "Async hook [{}] failed for {}/{}: {}",
+                        registration.description(),
+                        registration.resource(),
+                        registration.event(),
+                        exception.getMessage(),
+                        exception);
+                recordFailure(registration, document, exception);
+            } finally {
+                if (metrics != null) {
+                    metrics.recordTimer(
+                            BaobabConstants.Metrics.HOOK_EXECUTION,
+                            java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                            registration.metricTags());
+                }
             }
-            log.warn(
-                    "Async hook [{}] failed for {}/{}: {}",
-                    registration.description(),
-                    registration.resource(),
-                    registration.event(),
-                    exception.getMessage(),
-                    exception);
-            recordFailure(registration, document, exception);
-        } finally {
-            if (metrics != null) {
-                metrics.recordTimer(
-                        BaobabConstants.Metrics.HOOK_EXECUTION,
-                        java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
-                        java.util.Map.of(
-                                "resource", registration.resource(),
-                                "event", registration.event().name(),
-                                "mode", registration.executionMode().name()));
-            }
-            if (previous == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrent(previous);
-            }
-        }
+        });
     }
 
     // Nothing else reports an async failure; a failing hook on ExceptionLog itself is not logged again.

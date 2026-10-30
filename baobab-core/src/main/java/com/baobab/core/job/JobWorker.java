@@ -4,7 +4,6 @@ import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.security.TenantContext;
-import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
@@ -21,13 +20,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import java.nio.file.Path;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -42,11 +37,11 @@ public class JobWorker {
     @Value("${baobab.scheduling.enabled:true}")
     private boolean schedulingEnabled = true;
 
+    static final int JOBS_PER_POLL = 10;
+
     /**
-     * Polling mechanism to execute asynchronous jobs.
-     * In a multi-node environment, this should incorporate database-level row
-     * locking (SKIP LOCKED)
-     * to prevent concurrent execution.
+     * Runs up to {@link #JOBS_PER_POLL} queued jobs. Each job is claimed with a conditional
+     * update first, so instances polling the same database never run the same job twice.
      */
     @Scheduled(
             fixedDelayString = "${baobab.jobs.poll-interval:5000}",
@@ -56,15 +51,13 @@ public class JobWorker {
             return;
         }
         try {
-            List<BackgroundJob> queued = jobService.getQueuedJobsPrivileged(1);
-
-            if (queued.isEmpty()) {
-                return;
+            for (BackgroundJob job : jobService.getQueuedJobsPrivileged(JOBS_PER_POLL)) {
+                executeWithinJobTenant(job, () -> {
+                    if (jobService.claim(job)) {
+                        processJob(job);
+                    }
+                });
             }
-
-            BackgroundJob job = queued.get(0);
-            executeWithinJobTenant(job, () -> processJob(job));
-
         } catch (Exception e) {
             if (e instanceof BaobabNotFoundException
                     && e.getMessage() != null
@@ -118,23 +111,18 @@ public class JobWorker {
     }
 
     private void processJob(BackgroundJob job) {
-        job.setStatus(BaobabConstants.JOB_STATUS_RUNNING);
-        jobService.save(job);
-
         try {
-            String beanName = job.getJobClass();
-            String methodName = job.getMethodName();
-            String argsJson = job.getArgumentsJson();
-
-            Object bean = context.getBean(beanName);
-            Method method = findMethod(bean, methodName);
-
-            if (argsJson != null && !argsJson.isBlank()) {
-                Map<String, Object> args = objectMapper.readValue(argsJson, new TypeReference<>() {
-                });
-                method.invoke(bean, args);
-            } else {
+            Object bean = context.getBean(job.getJobClass());
+            Method method = findMethod(bean, job.getMethodName());
+            if (method.getParameterCount() == 0) {
                 method.invoke(bean);
+            } else {
+                String argsJson = job.getArgumentsJson();
+                Map<String, Object> args = argsJson == null || argsJson.isBlank()
+                        ? Map.of()
+                        : objectMapper.readValue(argsJson, new TypeReference<>() {
+                        });
+                method.invoke(bean, args);
             }
 
             job.setStatus(BaobabConstants.JOB_STATUS_COMPLETED);
@@ -146,7 +134,7 @@ public class JobWorker {
                     : e;
             log.error("Background Job Failed: {}", job.getName(), failure);
             job.setStatus(BaobabConstants.JOB_STATUS_FAILED);
-            job.setErrorLog(stackTrace(failure));
+            job.setErrorLog(BaobabExceptionLogger.stackTraceOf(failure));
             recordFailure(job, failure);
         } finally {
             jobService.save(job);
@@ -154,24 +142,7 @@ public class JobWorker {
     }
 
     private void executeWithinJobTenant(BackgroundJob job, Runnable action) {
-        TenantExecution previous = TenantContext.current().orElse(null);
-        String tenantId = job.getTenantId() == null || job.getTenantId().isBlank()
-                ? BaobabConstants.DEFAULT_TENANT
-                : job.getTenantId();
-        TenantContext.setCurrent(new TenantExecution(
-                tenantId,
-                BaobabConstants.DEFAULT_ACTOR,
-                Set.of(),
-                true));
-        try {
-            action.run();
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        TenantContext.runAs(TenantContext.system(job.getTenantId()), action);
     }
 
     private Method findMethod(Object bean, String methodName) {
@@ -183,12 +154,6 @@ public class JobWorker {
         }
         throw new IllegalArgumentException("No @BaobabJob method " + methodName + " on " + beanClass.getSimpleName()
                 + ". Only methods marked @BaobabJob can run as background jobs.");
-    }
-
-    private String stackTrace(Throwable failure) {
-        StringWriter writer = new StringWriter();
-        failure.printStackTrace(new PrintWriter(writer));
-        return writer.toString();
     }
 
     private void recordFailure(BackgroundJob job, Throwable failure) {

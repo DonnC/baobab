@@ -21,4 +21,12 @@ public final class BaobabUuidUtils {
             return Optional.empty();
         }
     }
+
+    /** A stored id: a UUID, its text form, or null. Anything else is a malformed value and throws. */
+    public static UUID toUuid(Object value) {
+        if (value == null || value instanceof UUID) {
+            return (UUID) value;
+        }
+        return UUID.fromString(value.toString());
+    }
 }

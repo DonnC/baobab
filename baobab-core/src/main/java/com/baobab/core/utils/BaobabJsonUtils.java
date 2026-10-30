@@ -7,6 +7,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import org.postgresql.util.PGobject;
+
+import java.sql.Clob;
+import java.sql.SQLException;
 import java.util.Collections;
 import java.util.Map;
 
@@ -18,6 +22,20 @@ public class BaobabJsonUtils {
 
     public BaobabJsonUtils(ObjectMapper objectMapper) {
         BaobabJsonUtils.mapper = objectMapper;
+    }
+
+    /** Text of a JSON column as H2 (CLOB or string) or PostgreSQL (PGobject) returns it; null stays null. */
+    public static String columnText(Object value) throws SQLException {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof PGobject pgObject) {
+            return pgObject.getValue();
+        }
+        if (value instanceof Clob clob) {
+            return clob.getSubString(1, (int) clob.length());
+        }
+        return value.toString();
     }
 
     public static String toJson(Object obj) {

@@ -22,7 +22,7 @@
       "fieldname": "script",
       "label": "Script",
       "fieldtype": "text",
-      "storage": "physical",
+      "storage": "jsonb",
       "required": true,
       "indexed": false,
       "in_list_view": false

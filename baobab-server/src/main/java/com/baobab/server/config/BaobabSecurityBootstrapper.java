@@ -65,13 +65,11 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     }
 
     private void seedTenantSecurity(String tenantId) {
-        TenantExecution previous = TenantContext.current().orElse(null);
-        TenantContext.setCurrent(new TenantExecution(
+        TenantContext.runAs(new TenantExecution(
                 tenantId,
                 BaobabSecurityService.ADMIN_EMAIL,
                 Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER),
-                true));
-        try {
+                true), () -> {
             UUID systemManagerRoleId = upsertRole(
                     tenantId,
                     BaobabSecurityService.ROLE_SYSTEM_MANAGER,
@@ -98,13 +96,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
 
             upsertDeveloperPermissions(developerRoleId);
             log.info("Security bootstrap ensured default users and roles for tenant {}", tenantId);
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        });
     }
 
     private UUID upsertRole(String tenantId, String roleName, String description) {
@@ -187,25 +179,19 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
      * current tenant. Without this, a document authored in Desk is unusable until the next restart.
      */
     public void ensureDeveloperPermissions(BResourceDefinition definition) {
-        TenantExecution previous = TenantContext.current().orElse(null);
-        String tenantId = previous == null || previous.tenantId() == null ? "default" : previous.tenantId();
-        TenantContext.setCurrent(new TenantExecution(
+        String tenantId = TenantContext.current()
+                .map(TenantExecution::tenantId)
+                .orElse(BaobabConstants.DEFAULT_TENANT);
+        TenantContext.runAs(new TenantExecution(
                 tenantId,
                 BaobabSecurityService.ADMIN_EMAIL,
                 Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER),
-                true));
-        try {
+                true), () -> {
             documentService.getDocument(BaobabConstants.Resources.ROLE, BaobabSecurityService.ROLE_DEVELOPER)
                     .ifPresent(role -> upsertRolePermission(
                             role.getId(), definition.module(), definition.resourceName(),
                             true, true, true, true, true, true));
-        } finally {
-            if (previous != null) {
-                TenantContext.setCurrent(previous);
-            } else {
-                TenantContext.clear();
-            }
-        }
+        });
     }
 
     private void upsertDeveloperPermissions(UUID developerRoleId) {

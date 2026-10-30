@@ -17,6 +17,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Asynchronous hook and background job failures are recorded in `ExceptionLog` (sources `hook` and `job`), as are framework errors that return a 5xx status.
 - Async executor sizes are configurable with `baobab.async.core-pool-size`, `max-pool-size` and `queue-capacity`.
 - A Background work page covers asynchronous hooks and background jobs, with configuration and limits.
+- Scheduled jobs. `@BaobabJob(schedule = "@daily")` runs a method on a cron schedule. Each one is a Scheduled Job record in Desk with its next and last run and last status. Administrators can pause it or change its schedule, and the change survives restarts. Every run is queued as a background job, so its outcome and errors show in Desk.
+- Default scheduled jobs: exception log cleanup (daily) and background job cleanup (completed after 7 days, failed after 30; `baobab.jobs.completed-retention-days`, `baobab.jobs.failed-retention-days`).
+- System Metric records in Desk: each server publishes its metrics every minute (count, average and max ms per metric and tag set).
+- Several servers can share a database and all run the job worker and scheduler: queued jobs and scheduled runs are claimed with a conditional update, so each runs once. The worker now runs up to 10 jobs per poll, oldest first.
+- Jobs left `Running` by a stopped server are marked `Failed` with an "Interrupted" error at startup.
 
 ### Fixed
 
@@ -30,6 +35,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `ExceptionLog` retention works. It could not filter on `created_at`, so every run failed quietly and nothing was purged; it also covered only the default tenant and at most 500 entries. It now purges expired entries of every tenant in batches until none remain.
 - List filters accept the standard columns `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`, in the API and in `BaobabDB`.
 - A burst of asynchronous work no longer fails a request whose save already committed; the work runs on the calling thread when the pool is full.
+- Background job arguments and error logs are saved. They were text fields kept in Java fields while the schema stores text in `additional_data`, so both were silently dropped. The same applied to `ExceptionLog.exception_class` and to a client script's `script` and `metadata` when set through the typed class.
+- Job methods that take no arguments run when the job carries arguments, such as scheduled runs.
 
 ### Changed
 
@@ -54,6 +61,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - The document API ignores server-owned fields in request bodies: `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at` and `version`, plus `id` and `name` on `PUT`. A `PUT` could previously redirect the update to another record by sending its `id`.
 - List requests return at most 1000 rows; larger `limit` values are capped.
 - Shared text helpers (`BaobabTextUtils`) replace copies of the same checks in core services.
+- `baobab.exceptions.cleanup-interval-ms` is replaced by the cleanup's schedule, editable on its Scheduled Job record. `baobab.exceptions.retention-days` is unchanged.
+- Removed `BaobabVantSchemaInterpreter`, an unused second form-to-metadata mapper that rejected Url, Html, JSONTable and ChildTable fields. The persistence docs now list which field types get their own column.
+- More shared helpers replace copies: `TenantContext.runAs`/`callAs`/`system` for running as another tenant or as the system, `VantSchemaFields` for reading form schemas, `BaobabDocument.fieldValue`, and shared time, UUID and JSON-column conversion.
 
 ### Removed
 

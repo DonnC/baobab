@@ -16,7 +16,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -72,18 +71,12 @@ public class BaobabFileController {
             @PathVariable String tenantId,
             @PathVariable UUID fileId,
             @PathVariable String fileName) {
-        TenantExecution existing = TenantContext.current().orElse(null);
-        TenantContext.setCurrent(new TenantExecution(tenantId, BaobabConstants.DEFAULT_ACTOR, Set.of(), false));
-        try {
-            fileService.requirePublicFile(fileId);
-            return render(fileId, false);
-        } finally {
-            if (existing == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrent(existing);
-            }
-        }
+        return TenantContext.callAs(
+                new TenantExecution(tenantId, BaobabConstants.DEFAULT_ACTOR, Set.of(), false),
+                () -> {
+                    fileService.requirePublicFile(fileId);
+                    return render(fileId, false);
+                });
     }
 
     private ResponseEntity<Resource> render(UUID fileId, boolean download) {
