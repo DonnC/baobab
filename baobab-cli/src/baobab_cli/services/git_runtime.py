@@ -38,7 +38,7 @@ def run_git(args: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     completed = subprocess.run(
         ["git", *args],
         cwd=cwd,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
         shell=False,

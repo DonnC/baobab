@@ -26,7 +26,7 @@ def run_npm(
     completed = subprocess.run(
         command,
         cwd=cwd,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
         shell=False,

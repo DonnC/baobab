@@ -2,6 +2,7 @@
 import typer
 from pathlib import Path
 from rich.console import Console
+from baobab_cli.errors import fail
 from baobab_cli.services.workspace import resolve_workspace
 from baobab_cli.services.load_testing import run_load_test
 from baobab_cli.services.operation_lock import workspace_operation
@@ -20,7 +21,7 @@ def upgrade_test(baseline: Path = typer.Option(...), candidate: Path = typer.Opt
         with workspace_operation(workspace):
             result = run_upgrade_test(workspace, baseline.resolve(), candidate.resolve(), app_package.resolve() if app_package else None)
     except (ValueError, OSError) as error:
-        raise typer.BadParameter(str(error)) from None
+        raise fail(str(error)) from None
     console.print(f'Upgrade verification: {result / "verification.md"}')
 
 
@@ -44,7 +45,7 @@ def benchmark(paths: str = typer.Option("rest,service,db-save,db-append,sql-sing
                                 batch_size=batch_size, repetitions=repetitions, database=database,
                                 build=build, timeout=timeout, label=label)
     except (ValueError, OSError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f"Comparison: {result / 'comparison.md'}")
 
 
@@ -64,7 +65,7 @@ def load(users: int = typer.Option(5, min=1, max=10000),
             result = run_load_test(workspace, users=users, spawn_rate=spawn_rate,
                                    duration=duration, scenario=scenario, build=build, timeout=timeout, label=label, database=database)
     except (ValueError, OSError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print(f"Results: {result}")
 
 
@@ -108,7 +109,7 @@ def run(portals: bool = typer.Option(True, '--portals/--no-portals', help='Also 
                 for owner, name in built_portals:
                     test_portal(workspace, owner, name)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print("Backend, CLI and requested portal tests passed.")
 
 
@@ -123,5 +124,5 @@ def cli_tests() -> None:
             subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "baobab-cli/tests", "-t", "baobab-cli"],
                            cwd=workspace.root, check=True)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
     console.print("CLI tests passed.")

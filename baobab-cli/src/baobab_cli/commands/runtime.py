@@ -71,7 +71,11 @@ def register(root):
         _, production = find_root(target)
         if not production:
             if check or port is not None: raise ValueError('--check and --port apply to packaged runtimes.')
-            console.print(local_status(resolve_workspace(target)))
+            for name, service in local_status(resolve_workspace(target)).items():
+                label = 'API' if name == 'engine' else 'Desk'
+                state = 'ready' if service['ready'] else 'not responding' if service['running'] else 'stopped'
+                pid = f'  (pid {service["pid"]})' if service['pid'] else ''
+                console.print(f'{label:<5}{state:<16}{service["url"]}{pid}', markup=False)
             return
         workspace = operator.runtime(target)
         result = operator.status(workspace, port)

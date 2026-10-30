@@ -4,6 +4,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from baobab_cli.interaction import confirm, prompt
+from baobab_cli.errors import fail
 from baobab_cli.services.app_manifest import discover_apps
 from baobab_cli.services.app_install import delete_app, install_app_from_git, install_app_from_path, is_git_url, uninstall_app
 from baobab_cli.services.maven import build_modules
@@ -64,12 +66,12 @@ def create_app(
         [], "--depends-on", help="App this app calls into (repeatable). Must already be in baobab-apps."),
 ) -> None:
     workspace = resolve_workspace()
-    name = name or typer.prompt("App name")
-    description = description or typer.prompt("App description")
+    name = name or prompt("App name", option="--name")
+    description = description or prompt("App description", option="--description")
     default_module_path = "com.baobab." + package_segment(slugify(name))
-    module_path = module_path or typer.prompt("Java dotted module path", default=default_module_path)
-    notes = notes if notes is not None else typer.prompt("General notes", default="", show_default=False)
-    label = label if label is not None else typer.prompt("App label", default=name)
+    module_path = module_path or prompt("Java dotted module path", default=default_module_path)
+    notes = notes if notes is not None else prompt("General notes", default="", show_default=False)
+    label = label if label is not None else prompt("App label", default=name)
     try:
         scaffolded = scaffold_app(
             workspace,
@@ -81,7 +83,7 @@ def create_app(
             depends_on=depends_on,
         )
     except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
+        raise fail(str(error)) from error
 
     console.print(
         "[green]Scaffolded app[/green] "
@@ -123,7 +125,7 @@ def install_app(
         workspace = operator.runtime(target)
         with workspace_operation(workspace):
             from baobab_cli.services import managed_apps
-            password = typer.prompt('Empty rehearsal database password', hide_input=True) if rehearsal_db_url else None
+            password = prompt('Empty rehearsal database password', hide_input=True) if rehearsal_db_url else None
             snapshot = managed_apps.install_new(workspace, Path(source).expanduser().resolve(), restart=restart,
                 writers_paused=writers_paused, rehearsal_url=rehearsal_db_url,
                 rehearsal_user=rehearsal_db_user, rehearsal_password=password, side_effects_isolated=side_effects_isolated)
@@ -179,7 +181,7 @@ def delete_app_command(
     _, production = find_root(target)
     if production:
         if not backup: raise ValueError('Packaged app removal always requires a matched backup.')
-        if not force and not typer.confirm(f'Archive installed app {name}? Database rows will remain.'):
+        if not force and not confirm(f'Archive installed app {name}? Database rows will remain.'):
             raise typer.Abort()
         from baobab_cli.services.managed_apps import deactivate
         workspace = operator.runtime(target)
@@ -187,7 +189,7 @@ def delete_app_command(
             console.print(f'App artifacts archived; database rows retained. Backup: {deactivate(workspace, name, remove=True)}')
         return
     workspace = resolve_workspace()
-    if not force and not typer.confirm(f"Delete app {name} from this workspace?"):
+    if not force and not confirm(f"Delete app {name} from this workspace?"):
         raise typer.Abort()
 
     backup_result = None

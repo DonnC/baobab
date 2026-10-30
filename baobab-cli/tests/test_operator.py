@@ -101,9 +101,13 @@ class OperatorTest(unittest.TestCase):
         (dev.root / 'pom.xml').write_text('<project/>')
         with patch('pathlib.Path.cwd', return_value=self.runtime.root):
             self.assertEqual(dev.root.resolve(), resolve_workspace(dev.root).root)
-        with patch('pathlib.Path.cwd', return_value=dev.root), patch('baobab_cli.commands.runtime.local_status', return_value={'development': True}) as status:
+        with patch('pathlib.Path.cwd', return_value=dev.root), patch('baobab_cli.commands.runtime.local_status', return_value={
+                'engine': {'running': True, 'ready': True, 'pid': 42, 'url': 'http://127.0.0.1:8080'},
+                'desk': {'running': False, 'ready': False, 'pid': None, 'url': 'http://127.0.0.1:4200'}}) as status:
             result = self.runner.invoke(app, ['status'])
             self.assertEqual(0, result.exit_code, result.output)
+            self.assertIn('API  ready', result.output)
+            self.assertIn('Desk stopped', result.output)
             status.assert_called_once()
 
     def test_start_and_stop_are_runtime_only_in_a_clone(self):

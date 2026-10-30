@@ -66,7 +66,7 @@ def build_modules(
         completed = subprocess.run(
             command,
             cwd=workspace.root,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             capture_output=True,
             check=False,
             shell=False,
@@ -74,10 +74,18 @@ def build_modules(
         )
     log_path.write_text((completed.stdout or "") + "\n" + (completed.stderr or ""), encoding="utf-8")
     if completed.returncode != 0:
-        raise ValueError(
-            f"Maven build failed. Full output: {log_path}\n"
-            + "\n".join((completed.stdout or "").splitlines()[-45:])
-        )
+        raise ValueError(build_failure(completed.stdout or "", log_path))
+
+
+def build_failure(output: str, log_path: Path) -> str:
+    """The lines that explain a failed build, not the last screenful of it."""
+    lines = output.splitlines()
+    errors = [line for line in lines if line.startswith("[ERROR]") and line.strip() != "[ERROR]"]
+    summary = errors[:20] if errors else lines[-30:]
+    hint = ""
+    if "Unable to rename" in output and ".jar" in output:
+        hint = " The running server keeps its JAR open; stop it with `baobab down` and try again."
+    return f"Maven build failed.{hint}\n" + "\n".join(summary) + f"\nFull output: {log_path}"
 
 
 def maven_command_prefix(workspace: Workspace) -> list[str]:
@@ -107,7 +115,7 @@ def resolve_maven_command(workspace: Workspace) -> str:
     completed = subprocess.run(
         ["powershell.exe", "-NoProfile", "-Command", bootstrap],
         cwd=workspace.root,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
         shell=False,

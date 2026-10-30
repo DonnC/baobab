@@ -108,7 +108,7 @@ def run_pg_dump(command: list[str], password: str) -> None:
     completed = subprocess.run(
         command,
         env=environment,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
     )
@@ -126,7 +126,7 @@ def run_psql(command: list[str], password: str) -> None:
     completed = subprocess.run(
         command,
         env=environment,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
     )
@@ -171,7 +171,7 @@ def export_h2_database(db_config: DatabaseConfig, output_file: Path) -> None:
     ]
     completed = subprocess.run(
         command,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
     )
@@ -316,7 +316,7 @@ def restore_h2_database(db_config: DatabaseConfig, script_file: Path) -> None:
     ]
     completed = subprocess.run(
         command,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
     )

@@ -22,7 +22,7 @@ class OwnedPostgres:
         self.details = {}
 
     def command(self, args: list[str], *, timeout: int = 60) -> str:
-        result = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout,
+        result = subprocess.run(["docker", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                                 env=dict(os.environ, POSTGRES_PASSWORD=self.password), check=False)
         if result.returncode:
             # Docker diagnostics can include environment values. Never echo them through the CLI/report.

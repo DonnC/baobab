@@ -88,7 +88,7 @@ def scaffold_app(
 def git_author() -> str:
     import subprocess
     try:
-        completed = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, check=False)
+        completed = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
         return "Unknown"
     return completed.stdout.strip() or "Unknown"
@@ -100,7 +100,7 @@ def init_git_repository(module_dir: Path) -> bool:
     import subprocess
     if shutil.which("git") is None:
         return False
-    completed = subprocess.run(["git", "init", "--quiet"], cwd=module_dir, capture_output=True, text=True, check=False)
+    completed = subprocess.run(["git", "init", "--quiet"], cwd=module_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if completed.returncode == 0:
         subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=module_dir, capture_output=True, check=False)
     return completed.returncode == 0

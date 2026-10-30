@@ -30,7 +30,7 @@ def resolve_java() -> str:
         )
         where_java = subprocess.run(
             ["where.exe", "java"],
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             capture_output=True,
             check=False,
             shell=False,
@@ -67,7 +67,7 @@ def resolve_java() -> str:
 def java_major_version(java_executable: str) -> int | None:
     completed = subprocess.run(
         [java_executable, "-version"],
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         capture_output=True,
         check=False,
         shell=False,

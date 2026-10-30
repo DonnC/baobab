@@ -43,7 +43,7 @@ def provenance(workspace: Workspace, jar: Path) -> dict:
         for key, args in [("git_revision", ["git", "rev-parse", "HEAD"]),
                           ("git_dirty", ["git", "status", "--porcelain"]),
                           ("java_version", [resolve_java(), "-version"])]:
-            process = subprocess.run(args, cwd=workspace.root, capture_output=True, text=True,
+            process = subprocess.run(args, cwd=workspace.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                      timeout=10, check=False)
             if process.returncode == 0:
                 output = (process.stdout + process.stderr).strip()

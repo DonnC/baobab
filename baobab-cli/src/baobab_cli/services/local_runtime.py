@@ -43,7 +43,7 @@ def assert_owned(state: dict, marker: str) -> None:
         result = subprocess.run(
             ["powershell.exe", "-NoProfile", "-Command",
              f"(Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}').CommandLine"],
-            capture_output=True, text=True, check=False,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
         )
         command = result.stdout if result.returncode == 0 else ""
     else:
@@ -51,7 +51,7 @@ def assert_owned(state: dict, marker: str) -> None:
             command = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").replace("\0", " ")
         except OSError:
             # macOS has no /proc.
-            result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, check=False)
+            result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
             command = result.stdout if result.returncode == 0 else ""
     if marker.casefold() not in command.casefold():
         raise ValueError(f"PID {pid} no longer matches the tracked Baobab process. Refusing to adopt or terminate it.")

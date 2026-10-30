@@ -45,7 +45,7 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
         command = ['docker', 'exec', '--env', 'PGPASSWORD', '--env', 'PGHOST=127.0.0.1',
                    '--env', 'PGPORT=5432', '--env', 'PGUSER=baobab_test',
                    '--env', 'PGDATABASE=' + database.database, owned.container_id, name, *arguments]
-        try: result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=timeout)
+        try: result = subprocess.run(command, env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired: raise ValueError('Owned PostgreSQL test client timed out; diagnostics redacted') from None
         if result.returncode:
             # Retain no database output: it may include private record values.
