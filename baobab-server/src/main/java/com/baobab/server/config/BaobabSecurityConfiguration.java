@@ -6,6 +6,7 @@ import com.baobab.core.security.BaobabSecurityContextHolder;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.security.BaobabAuthenticatedUser;
+import com.baobab.server.auth.BaobabSessionCookie;
 import com.baobab.server.auth.BaobabSessionStore;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -173,8 +174,11 @@ public class BaobabSecurityConfiguration {
             }
             BaobabAuthenticatedUser identity = null;
             boolean bearer = authHeader != null && authHeader.startsWith("Bearer ");
-            if (bearer && sessions != null && clientIdHeader == null && clientSecretHeader == null) {
-                try { identity = sessions.resolve(authHeader.substring(7), effectiveTenant).orElse(null); }
+            boolean noCredentials = authHeader == null && clientIdHeader == null && clientSecretHeader == null;
+            String sessionToken = bearer ? authHeader.substring(7)
+                    : noCredentials && sessions != null ? BaobabSessionCookie.read(request).orElse(null) : null;
+            if (sessionToken != null && sessions != null && clientIdHeader == null && clientSecretHeader == null) {
+                try { identity = sessions.resolve(sessionToken, effectiveTenant).orElse(null); }
                 catch (RuntimeException exception) {
                     writeError(new ObjectMapper(), request, response, 503, "Service Unavailable", "Authentication is temporarily unavailable", "ERR-AUTH-003");
                     return;
@@ -182,6 +186,12 @@ public class BaobabSecurityConfiguration {
             }
             if (bearer && identity == null) {
                 writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                return;
+            }
+            // An expired cookie is ignored, so public pages still load; protected ones answer 401.
+            if (!bearer && identity != null
+                    && !BaobabSessionCookie.allowsCookieAuthentication(request, BaobabConstants.HEADER_TENANT)) {
+                writeError(new ObjectMapper(), request, response, 403, "Forbidden", "Cross-site request refused", "ERR-AUTH-004");
                 return;
             }
             MachineClientCredentials machineClient = resolveMachineClientCredentials(authHeader, clientIdHeader, clientSecretHeader);
@@ -208,9 +218,15 @@ public class BaobabSecurityConfiguration {
             String effectiveActor;
             if (identity != null) {
                 snapshot = securityService.resolveAuthenticatedUserSnapshot(identity);
+                if (!BaobabSecurityService.isActiveUser(snapshot)) {
+                    // Disabling a user ends their sessions at once, not when the token expires.
+                    sessions.revoke(sessionToken);
+                    writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                    return;
+                }
                 effectiveActor = identity.username();
             } else if (machineClient != null) {
-                snapshot = securityService.resolveMachineClientSnapshot(
+                snapshot = securityService.resolveMachineClientSnapshotCached(
                                 effectiveTenant,
                                 machineClient.clientId(),
                                 machineClient.clientSecret())
@@ -237,13 +253,9 @@ public class BaobabSecurityConfiguration {
             List<String> roles = snapshot.roles();
 
             BaobabLocal.setContext(BaobabLocal.Context.builder()
-                    .userId(1001L)
                     .userName(snapshot.currentUser().displayName())
                     .userEmail(snapshot.currentUser().email())
-                    .branch("Head Office")
-                    .manager("Senior Architect")
                     .tenantId(effectiveTenant)
-                    .orgId("org-123")
                     .roles(roles)
                     .build());
             TenantContext.setCurrent(new TenantExecution(

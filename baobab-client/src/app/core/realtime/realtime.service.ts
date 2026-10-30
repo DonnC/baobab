@@ -27,7 +27,7 @@ export class RealtimeService {
   connect(): void {
     // Native browser WebSockets cannot attach the REST Bearer header. Never downgrade a
     // signed-in human session to the old trusted-actor socket until a STOMP auth boundary exists.
-    if (this.context.accessToken() || !this.context.actor()) {
+    if (this.context.accessToken() || this.context.browserSession() || !this.context.actor()) {
       this.disconnect();
       return;
     }

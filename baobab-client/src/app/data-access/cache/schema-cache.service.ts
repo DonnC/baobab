@@ -25,8 +25,9 @@ export class SchemaCacheService {
     return this.ensureCached(documentType, this.schemaCache, () => this.http.getSchema(documentType), 10 * 60 * 1000);
   }
 
-  getAuthoring(documentType: string): Observable<BaobabDocumentAuthoringRecord> {
-    return this.ensureCached(documentType, this.authoringCache, () => this.http.getAuthoring(documentType), 10 * 60 * 1000);
+  /** Silent for screens that work without it: authoring needs design rights, which most users lack. */
+  getAuthoring(documentType: string, silent = false): Observable<BaobabDocumentAuthoringRecord> {
+    return this.ensureCached(documentType, this.authoringCache, () => this.http.getAuthoring(documentType, silent), 10 * 60 * 1000);
   }
 
   getFormRuntime(documentType: string): Observable<BaobabDocumentRuntimeDescriptor> {

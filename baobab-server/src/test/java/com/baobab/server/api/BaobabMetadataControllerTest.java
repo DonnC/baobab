@@ -231,7 +231,7 @@ class BaobabMetadataControllerTest {
                                     ]
                                   },
                                   "client_script": {
-                                    "script": "frappe.ui.form.on('Inspection', {});",
+                                    "script": "frm.set_intro('Inspection checklist');",
                                     "enabled": true,
                                     "version": "1"
                                   }
@@ -239,7 +239,7 @@ class BaobabMetadataControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.document_type").value("Inspection"))
-                .andExpect(jsonPath("$.client_script.script").value("frappe.ui.form.on('Inspection', {});"));
+                .andExpect(jsonPath("$.client_script.script").value("frm.set_intro('Inspection checklist');"));
 
         mockMvc.perform(get("/api/core/document/Inspection/schema")
                         .header("X-Baobab-Tenant", TENANT)
@@ -259,7 +259,7 @@ class BaobabMetadataControllerTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.script").value("frappe.ui.form.on('Inspection', {});"));
+                .andExpect(jsonPath("$.script").value("frm.set_intro('Inspection checklist');"));
     }
 
     @Test

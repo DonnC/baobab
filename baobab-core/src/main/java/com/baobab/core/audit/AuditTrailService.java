@@ -119,9 +119,10 @@ public class AuditTrailService {
             Object oldValue = readFieldValue(oldDocument, field);
             Object newValue = readFieldValue(newDocument, field);
             if (!Objects.equals(oldValue, newValue)) {
+                boolean secret = BaobabConstants.SECRET_FIELDS.contains(field.fieldname());
                 Map<String, Object> values = new LinkedHashMap<>();
-                values.put(BaobabConstants.VersionFields.DIFF_OLD, oldValue);
-                values.put(BaobabConstants.VersionFields.DIFF_NEW, newValue);
+                values.put(BaobabConstants.VersionFields.DIFF_OLD, secret && oldValue != null ? BaobabConstants.MASKED_VALUE : oldValue);
+                values.put(BaobabConstants.VersionFields.DIFF_NEW, secret && newValue != null ? BaobabConstants.MASKED_VALUE : newValue);
                 changes.put(field.fieldname(), values);
             }
         }

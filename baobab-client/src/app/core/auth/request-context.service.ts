@@ -21,6 +21,18 @@ export class RequestContextService {
   readonly tenantId = computed(() => this.state().tenantId);
   readonly actor = computed(() => this.state().actor);
   readonly accessToken = computed(() => this.state().accessToken);
+  /** Signed in through the browser session cookie rather than a token this page holds. */
+  readonly browserSession = signal(false);
+
+  startBrowserSession(actor: string): void {
+    this.browserSession.set(true);
+    this.updateContext({ actor, accessToken: null });
+  }
+
+  endBrowserSession(): void {
+    this.browserSession.set(false);
+    this.clearToken();
+  }
 
   updateContext(patch: Partial<RequestContext>): void {
     this.state.update(current => {

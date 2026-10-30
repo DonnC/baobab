@@ -15,7 +15,7 @@ describe('WebPageRuntimeComponent', () => {
       { provide: ActivatedRoute, useValue: { url: of([new UrlSegment('public', {})]) } },
       { provide: Router, useValue: { navigate: jasmine.createSpy(), navigateByUrl: jasmine.createSpy() } },
       { provide: BaobabHttpService, useValue: { resolveWebPage: resolve } },
-      { provide: RequestContextService, useValue: { accessToken: () => null, tenantId: () => 'test', actor: () => '' } },
+      { provide: RequestContextService, useValue: { accessToken: () => null, browserSession: () => false, tenantId: () => 'test', actor: () => '' } },
       { provide: OverlayManagerService, useValue: { showError: jasmine.createSpy() } }
     ] });
     const cleanup = jasmine.createSpy();

@@ -1,5 +1,6 @@
 package com.baobab.server.api;
 
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
@@ -41,12 +42,10 @@ public class BaobabDocumentResponseFormatter {
         if (payload == null || payload.isEmpty()) {
             return payload;
         }
-        Optional<BaobabDocumentAuthoringRecord> authoring = authoringService.find(documentType);
-        if (authoring.isEmpty()) {
-            return payload;
-        }
         Map<String, Object> formatted = new LinkedHashMap<>(payload);
-        formatFields(authoring.get().vantSchema(), formatted);
+        formatted.keySet().removeAll(BaobabConstants.SECRET_FIELDS);
+        authoringService.find(documentType)
+                .ifPresent(authoring -> formatFields(authoring.vantSchema(), formatted));
         return formatted;
     }
 

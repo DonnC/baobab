@@ -18,6 +18,10 @@ public final class BaobabConstants {
     public static final String FIELD_VERSION = "version";
     public static final String FIELD_ADDITIONAL_DATA = "additional_data";
 
+    /** Never returned by the API; change history records that they changed, not their values. */
+    public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash");
+    public static final String MASKED_VALUE = "********";
+
     // DocStatus Flags
     public static final int DOCSTATUS_DRAFT = 0;
     public static final int DOCSTATUS_SUBMITTED = 1;

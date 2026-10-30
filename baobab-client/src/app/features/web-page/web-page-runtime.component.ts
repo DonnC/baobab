@@ -139,7 +139,7 @@ export class WebPageRuntimeComponent {
 
   private resolvePageState(path: string) {
     // Anonymous visitors must use the guest resolver directly, not wait for a private 401.
-    if (!this.requestContext.accessToken()) {
+    if (!this.requestContext.accessToken() && !this.requestContext.browserSession()) {
       return this.http.resolveWebPage(path, true).pipe(
         map(page => ({ page, error: null } as RuntimePageState)),
         catchError(error => of<RuntimePageState>(this.buildResolveErrorState(path, error)))

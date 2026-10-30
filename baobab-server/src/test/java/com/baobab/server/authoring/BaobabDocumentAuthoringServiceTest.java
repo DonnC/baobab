@@ -76,7 +76,7 @@ class BaobabDocumentAuthoringServiceTest {
                                                 null, false, false, false, false, null),
                                         new BaobabExtractedFieldContract("customer", "customer", "Customer", "Link", false,
                                                 null, true, true, false, false, "Customer"))),
-                        new BaobabClientScriptDefinition("frappe.ui.form.on('Inspection', {});", true, "1", null)));
+                        new BaobabClientScriptDefinition("frm.set_intro('Inspection checklist');", true, "1", null)));
 
         assertThat(saved.documentType()).isEqualTo("Inspection");
         assertThat(saved.clientScript()).isNotNull();

@@ -5,6 +5,8 @@ import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -175,6 +177,12 @@ public class UserService extends DocumentService<User> {
 
         if (doc.getClientId() == null) {
             throw new BaobabValidationException("Client ID is required when Machine Client is enabled.");
+        }
+        boolean clientIdTaken = baobabDB.getList(User.class,
+                        java.util.List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, doc.getClientId()))).stream()
+                .anyMatch(other -> !java.util.Objects.equals(other.getId(), doc.getId()));
+        if (clientIdTaken) {
+            throw new BaobabValidationException("Client ID " + doc.getClientId() + " is already used by another user.");
         }
 
         if (rawSecret != null) {

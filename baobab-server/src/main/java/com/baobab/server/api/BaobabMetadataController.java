@@ -73,7 +73,7 @@ public class BaobabMetadataController {
     }
 
     @GetMapping("/{documentType}/schema")
-    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<BResourceDefinition> getSchema(@PathVariable String documentType) {
         BaobabCacheRegion cache = cacheManager.region("metadata.schema", CacheScope.GLOBAL);
         Object cached = cache.get(documentType).orElse(null);
@@ -220,7 +220,7 @@ public class BaobabMetadataController {
     }
 
     @GetMapping("/{documentType}/form-runtime")
-    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<BaobabDocumentRuntimeDescriptor> getFormRuntime(@PathVariable String documentType) {
         BaobabCacheRegion cache = cacheManager.region("metadata.form-runtime", CacheScope.TENANT);
         Object cached = cache.get(documentType).orElse(null);
