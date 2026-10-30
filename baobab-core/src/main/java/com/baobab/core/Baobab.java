@@ -12,7 +12,12 @@ import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.security.BaobabRecordScope;
+import com.baobab.core.security.BaobabRecordScopes;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.TenantContext;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
@@ -121,15 +126,24 @@ public class Baobab implements ApplicationContextAware {
     }
 
     /**
-     * Reads a document as the current user: empty when it does not exist, and
+     * Reads a document as the current user: empty when it does not exist or is outside their
+     * record scope ({@link BaobabRecordScope}), and
      * {@link BaobabPermissionDeniedException} when the user may not read it. Wrap trusted
      * work in {@link #asSystem(Supplier)}; services from {@link #service(Class)} never check.
      */
     public static Optional<BaobabDocument> get(String documentType, String name) {
         requirePermission(documentType, "READ");
+        List<FilterCriterion> scope = getInstance(BaobabRecordScopes.class).conditions(documentType);
         return DocumentServiceProvider.registry()
                 .getServiceByName(documentType)
+                .filter(svc -> scope.isEmpty() || !svc.getList(documentType, withName(scope, name), 1, 0).isEmpty())
                 .flatMap(svc -> svc.getDocument(documentType, name));
+    }
+
+    private static List<FilterCriterion> withName(List<FilterCriterion> scope, String name) {
+        List<FilterCriterion> lookup = new java.util.ArrayList<>(scope);
+        lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, SqlFilterOperator.EQ, name));
+        return lookup;
     }
 
     /** Whether the current user may perform {@code action} (READ, CREATE, WRITE, DELETE, DESIGN) on the document. */

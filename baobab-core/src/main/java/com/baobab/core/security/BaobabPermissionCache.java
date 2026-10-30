@@ -5,6 +5,7 @@ import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -16,7 +17,8 @@ import java.util.function.Supplier;
 /**
  * Resolved permissions, keyed by tenant and identity, so a request does not reload users, roles and
  * permission rows. Any change to a User, Role or RolePermission clears it on this server, and again
- * after the change commits; other servers pick changes up when their entries expire.
+ * after the change commits, when {@link PermissionsChanged} is published so other servers sharing
+ * the database can clear theirs too.
  */
 @Component
 public class BaobabPermissionCache {
@@ -27,8 +29,12 @@ public class BaobabPermissionCache {
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
     private final AtomicLong generation = new AtomicLong();
 
-    public BaobabPermissionCache(@Value("${baobab.security.permission-cache-seconds:30}") long ttlSeconds) {
+    private final ApplicationEventPublisher events;
+
+    public BaobabPermissionCache(@Value("${baobab.security.permission-cache-seconds:30}") long ttlSeconds,
+                                 ApplicationEventPublisher events) {
         this.ttl = Duration.ofSeconds(Math.max(0, ttlSeconds));
+        this.events = events;
     }
 
     @SuppressWarnings("unchecked")
@@ -55,7 +61,19 @@ public class BaobabPermissionCache {
 
     public void invalidateAll() {
         clear();
-        CommittedEffects.run(this::clear);
+        CommittedEffects.run(() -> {
+            clear();
+            events.publishEvent(new PermissionsChanged());
+        });
+    }
+
+    /** Clears this server's entries without announcing it, for a change another server made. */
+    public void clearLocal() {
+        clear();
+    }
+
+    /** Published once a permission-relevant change has committed on this server. */
+    public record PermissionsChanged() {
     }
 
     @BaobabHook(resource = BaobabConstants.Resources.USER, event = HookEvent.AFTER_SAVE)
