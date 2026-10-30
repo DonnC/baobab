@@ -30,12 +30,12 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },
       { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
-      { path: 'new-document', loadComponent: () => import('./features/new-document/new-document.component').then(m => m.NewDocumentComponent) },
+      { path: 'new-document', loadChildren: () => import('./features/document-view/document.routes').then(m => m.NEW_DOCUMENT_ROUTES) },
       { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: `${APP_ROUTE}/:documentType`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
-      { path: `${APP_ROUTE}/:documentType/:name`, loadComponent: () => import('./features/document-view/document-view.component').then(m => m.DocumentViewComponent) }
+      { path: `${APP_ROUTE}/:documentType/:name`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) }
     ]
   },
   {
