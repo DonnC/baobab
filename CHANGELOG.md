@@ -27,6 +27,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Fixed
 
+- Raw SQL is read-only in practice, not only by its first word. `SELECT * FROM OLD TABLE (DELETE ...)` on H2 and a data-changing `WITH` on PostgreSQL passed the `SELECT`/`WITH` check and changed data. Queries are now refused when they contain a second statement or anything that changes data, and each one runs in a transaction (or savepoint) that is rolled back, read-only on PostgreSQL.
 - Disabling a user ends their open sessions on the next request, and permission or role changes apply to open sessions at once. Sessions previously kept the roles and status they had at sign-in until they expired.
 - Design rights are scoped to the documents they name. A user who could design any one document could also read every document's records, including users and error logs, and design every other document.
 - User records no longer return the machine-client secret hash, and change history records that a secret changed without its value.
@@ -50,6 +51,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Changed
 
+- **Breaking:** `Baobab.sql(...)` is tenant-scoped: the query must select `tenant_id`, and other tenants' rows are dropped. It previously read every tenant. Use `Baobab.sqlAcrossTenants(...)` for that.
+- **Breaking:** `Baobab.get(...)` reads as the current user and throws `BaobabPermissionDeniedException` (403) when they may not read the document. `Baobab.can(...)`, `Baobab.requirePermission(...)` and `Baobab.asSystem(...)` let app code check rights or act as the framework explicitly. Document services still trust their caller.
 - Resolved permissions are cached per user for `baobab.security.permission-cache-seconds` (default 30) and cleared when a `User`, `Role` or `RolePermission` changes. Authenticated requests no longer reload the user, roles and permission rules each time, and machine clients no longer check their BCrypt secret on every call (about 100 ms each); last use is recorded at most every ten minutes.
 - Desk uses the released Vant Flow `^1.1.0` instead of the moving `baobab` npm tag, and takes its Baobab integration from the `vant-flow/baobab` entry point. Opening a linked record now respects the path Desk is served from.
 - **Breaking:** document metadata, APIs and classes use one "document type" vocabulary. Existing databases and workspaces are not migrated; start from a fresh database and update custom app definitions and scripts to the new names.

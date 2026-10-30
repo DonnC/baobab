@@ -46,7 +46,7 @@ For a validation or lookup that needs one field, read only that field:
 String status = baobabDB.getValue(definition, "Office refit", "status", String.class);
 ```
 
-For a read that metadata cannot express, use bound raw SQL. `TENANT_SCOPED` wraps your query and keeps only the active tenant's rows, so it must select `tenant_id`; `PRIVILEGED` reads across tenants:
+For a read that metadata cannot express, such as a report, an aggregate or a join, use bound raw SQL. `TENANT_SCOPED` wraps your query and keeps only the active tenant's rows, so it must select `tenant_id`. `Baobab.sql` is the short form and is always tenant-scoped; reading across tenants is a separate, explicitly named call:
 
 ```java
 List<Map<String, Object>> rows = baobabDB.sql(
@@ -55,11 +55,43 @@ List<Map<String, Object>> rows = baobabDB.sql(
         List.of("Planning"),
         RawSqlMode.TENANT_SCOPED);
 
-List<Map<String, Object>> totals = Baobab.sql(
+List<Map<String, Object>> open = Baobab.sql(
+        "SELECT status, tenant_id, COUNT(*) AS projects FROM tabProject GROUP BY tenant_id, status", List.of());
+
+List<Map<String, Object>> everyTenant = Baobab.sqlAcrossTenants(
         "SELECT tenant_id, COUNT(*) AS projects FROM tabProject GROUP BY tenant_id", List.of());
 ```
 
-Raw SQL accepts only statements that start with `SELECT` or `WITH`. That guards against mistakes, not hostile input: it is not a sandbox. Always bind values as parameters and never build SQL from request text.
+Only the outer result is filtered by tenant. When you join tenant-owned tables, give each one its own condition, for example `JOIN tabTask t ON t.project = p.name AND t.tenant_id = ?`, or another tenant's values can appear in the joined columns.
+
+Raw SQL is read-only. A query must be a single `SELECT` or `WITH` statement, and anything that could change data is refused with an explanation, including `INSERT`, `UPDATE`, `DELETE` or DDL inside a `WITH`, and `SELECT ... FOR UPDATE`. The database enforces the same: each query runs in a transaction that is rolled back afterwards (a savepoint when you are already inside one), and PostgreSQL runs it read-only. Change documents through their service so hooks, validation and change history apply.
+
+Always bind values as parameters and never build SQL from request text.
+
+### Acting for the user
+
+REST requests are checked against the caller's permissions before any code runs. Code inside your app is trusted, so decide whose rights it uses:
+
+```java
+Optional<BaobabDocument> task = Baobab.get("Task", name);   // as the current user: 403 if they cannot read Task
+if (Baobab.can("Invoice", "WRITE")) { /* show the action */ }
+Baobab.requirePermission("Invoice", "DELETE");               // 403 unless permitted
+
+// Trusted work, such as a hook updating a total the user cannot edit directly:
+Baobab.asSystem(() -> projectService.save(project));
+```
+
+Document services (`Baobab.service(...)`) apply hooks, validation and history but never check permissions. Before you call one with input from a request, check with `Baobab.requirePermission`.
+
+### Choosing between the document API and raw SQL
+
+| | Document API (`Baobab.get`, services) | Raw SQL (`Baobab.sql`) |
+| --- | --- | --- |
+| Hooks, validation, change history | Yes | No (reads only) |
+| Document cache | Used | Bypassed |
+| Joins, aggregates, reports | No | Yes |
+| Depends on storage layout | No | Yes: a field is a column or a key in `additional_data` |
+| Best for | Single records, short lists, every write | Reports and dashboards over many rows |
 
 Lazy or explicitly fetched relations can produce additional queries. Avoid traversing an entire related graph per list row; test actual query counts and latency with realistic data.
 
