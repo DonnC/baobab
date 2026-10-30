@@ -10,7 +10,7 @@ import java.lang.annotation.Target;
  * 
  * <p>
  * Methods marked with this annotation can be called via:
- * {@code POST /api/resource/{doctype}/{name}/method/{methodName}}
+ * {@code POST /api/resource/{documentType}/{name}/method/{methodName}}
  * </p>
  */
 @Retention(RetentionPolicy.RUNTIME)

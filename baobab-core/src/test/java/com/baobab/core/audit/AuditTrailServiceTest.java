@@ -66,7 +66,7 @@ class AuditTrailServiceTest {
                 true,
                 "UUID",
                 List.of(
-                        new BFieldDefinition("version-ref-doctype", "ref_doctype", "Reference DocType",
+                        new BFieldDefinition("version-ref-document-type", "ref_type", "Reference Document Type",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
                         new BFieldDefinition("version-ref-id", "ref_id", "Reference Id",
                                 BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
@@ -111,7 +111,7 @@ class AuditTrailServiceTest {
         assertThat(versionDocument.getName()).isNotBlank();
         assertThat(versionDocument.getTenantId()).isEqualTo("tenant-a");
         assertThat(versionDocument.getData())
-                .containsEntry("ref_doctype", "SalesInvoice")
+                .containsEntry("ref_type", "SalesInvoice")
                 .containsEntry("ref_id", documentId)
                 .containsEntry("changed_by", "alice");
         assertThat(versionDocument.getData().get("changes"))

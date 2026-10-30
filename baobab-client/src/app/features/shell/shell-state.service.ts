@@ -23,7 +23,7 @@ const EMPTY_STATUS: BaobabSystemStatus = {
   },
   loaded_apps: [],
   loaded_documents: [],
-  loaded_doctypes: [],
+  loaded_document_types: [],
   security: {
     current_user: {
       actor: 'developer@baobab.local',

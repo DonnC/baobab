@@ -17,7 +17,7 @@ public abstract class _ExceptionLog extends BaobabDocument {
     private String level;
     private String source;
     private String errorCode;
-    private String referenceDoctype;
+    private String referenceType;
     private UUID referenceId;
     private String requestMethod;
     private String requestPath;

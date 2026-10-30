@@ -4,14 +4,14 @@ import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } f
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import {
-  BaobabDocTypeAuthoringRecord,
+  BaobabDocumentAuthoringRecord,
   BaobabDocument,
   BaobabResourceDefinition
 } from '../../data-access/models/baobab-api.models';
 import { ListViewColumn, buildListColumns } from '../../utils/helpers/list-view.helper';
 
 export interface ListViewVm {
-  doctype: string;
+  documentType: string;
   schema: BaobabResourceDefinition;
   columns: ListViewColumn[];
   rows: BaobabDocument[];
@@ -26,19 +26,19 @@ export class ListViewFacade {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
 
-  load(doctype: string, page: number, pageSize: number): Observable<ListViewVm> {
+  load(documentType: string, page: number, pageSize: number): Observable<ListViewVm> {
     return combineLatest({
-      schema: this.cache.getSchema(doctype),
-      authoring: this.cache.getAuthoring(doctype).pipe(catchError(() => of(null))),
-      rows: this.http.getListPage(doctype, pageSize, page * pageSize).pipe(
+      schema: this.cache.getSchema(documentType),
+      authoring: this.cache.getAuthoring(documentType).pipe(catchError(() => of(null))),
+      rows: this.http.getListPage(documentType, pageSize, page * pageSize).pipe(
         catchError(() => of([]))
       )
     }).pipe(
       switchMap(({ schema, authoring, rows }) => {
         const mergedSchema = this.mergeSchemaWithAuthoring(schema, authoring);
-        return this.hydrateRows(doctype, mergedSchema, rows).pipe(
+        return this.hydrateRows(documentType, mergedSchema, rows).pipe(
           map(hydratedRows => ({
-            doctype,
+            documentType,
             schema: mergedSchema,
             columns: buildListColumns(mergedSchema),
             rows: hydratedRows,
@@ -54,7 +54,7 @@ export class ListViewFacade {
 
   private mergeSchemaWithAuthoring(
     schema: BaobabResourceDefinition,
-    authoring: BaobabDocTypeAuthoringRecord | null
+    authoring: BaobabDocumentAuthoringRecord | null
   ): BaobabResourceDefinition {
     if (!authoring?.extracted_schema?.fields?.length) {
       return schema;
@@ -83,7 +83,7 @@ export class ListViewFacade {
   }
 
   private hydrateRows(
-    _doctype: string,
+    _documentType: string,
     schema: BaobabResourceDefinition,
     rows: BaobabDocument[]
   ): Observable<BaobabDocument[]> {
@@ -115,8 +115,8 @@ export class ListViewFacade {
     }
 
     const lookups = linkFields.flatMap(field => {
-      const targetDoctype = field.options?.trim();
-      if (!targetDoctype) {
+      const targetDocumentType = field.options?.trim();
+      if (!targetDocumentType) {
         return [];
       }
 
@@ -126,7 +126,7 @@ export class ListViewFacade {
           .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
       )];
 
-      return uniqueNames.map(name => ({ fieldname: field.fieldname, targetDoctype, name }));
+      return uniqueNames.map(name => ({ fieldname: field.fieldname, targetDocumentType, name }));
     });
 
     if (lookups.length === 0) {
@@ -136,8 +136,8 @@ export class ListViewFacade {
     return forkJoin(
       lookups.map(lookup =>
         combineLatest([
-          this.cache.getSchema(lookup.targetDoctype),
-          this.cache.getDocument(lookup.targetDoctype, lookup.name).pipe(catchError(() => of(null)))
+          this.cache.getSchema(lookup.targetDocumentType),
+          this.cache.getDocument(lookup.targetDocumentType, lookup.name).pipe(catchError(() => of(null)))
         ]).pipe(
           map(([targetSchema, targetDocument]) => ({
             ...lookup,

@@ -79,15 +79,6 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
-    void shouldKeepLegacyDoctypeSchemaAliasWorkingDuringRename() throws Exception {
-        mockMvc.perform(get("/api/core/doctype/Task/schema")
-                        .header("X-Baobab-Tenant", TENANT)
-                        .header("X-Baobab-Actor", ACTOR))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resource_name").value("Task"));
-    }
-
-    @Test
     void shouldExposeLoadedAppsFromInstalledWorkspaceManifests() throws Exception {
         mockMvc.perform(get("/api/system/apps")
                         .header("X-Baobab-Tenant", TENANT)
@@ -174,8 +165,8 @@ class BaobabMetadataControllerTest {
     }
 
     @Test
-    void shouldSaveDocTypeAuthoringPayloadAndExposeDerivedSchema() throws Exception {
-        mockMvc.perform(put("/api/core/doctype/Inspection/authoring")
+    void shouldSaveDocumentAuthoringPayloadAndExposeDerivedSchema() throws Exception {
+        mockMvc.perform(put("/api/core/document/Inspection/authoring")
                         .header("X-Baobab-Tenant", "tenant-alpha")
                         .header("X-Baobab-Actor", ACTOR)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -218,7 +209,7 @@ class BaobabMetadataControllerTest {
                                     ]
                                   },
                                   "extracted_schema": {
-                                    "is_child_doctype": false,
+                                    "is_child_table": false,
                                     "fields": [
                                       {
                                         "fieldname": "url",
@@ -258,13 +249,13 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.fields[0].fieldtype").value("data"))
                 .andExpect(jsonPath("$.fields[1].fieldtype").value("table"));
 
-        mockMvc.perform(get("/api/core/doctype/Inspection/authoring")
+        mockMvc.perform(get("/api/core/document/Inspection/authoring")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vant_schema.name").value("Inspection"));
 
-        mockMvc.perform(get("/api/core/doctype/Inspection/client-script")
+        mockMvc.perform(get("/api/core/document/Inspection/client-script")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
@@ -336,9 +327,9 @@ class BaobabMetadataControllerTest {
         mockMvc.perform(get("/api/document/Version")
                 .header("X-Baobab-Tenant", TENANT)
                 .header("X-Baobab-Actor", ACTOR)
-                .param("ref_doctype", "ClientScript"))
+                .param("ref_type", "ClientScript"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].ref_doctype").value("ClientScript"))
+                .andExpect(jsonPath("$[0].ref_type").value("ClientScript"))
                 .andExpect(jsonPath("$[0].changes")
                         .value(containsString("frm.on('refresh', (value, frm) => frm.set_intro('Changed', 'green'));")));
     }

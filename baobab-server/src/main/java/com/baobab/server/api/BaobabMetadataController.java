@@ -9,9 +9,9 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.service.DocumentService;
 import com.baobab.server.authoring.BaobabClientScriptDefinition;
 import com.baobab.server.authoring.BaobabClientScriptService;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringRequest;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringRecord;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
+import com.baobab.server.authoring.BaobabDocumentAuthoringRequest;
+import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
+import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeDescriptor;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
@@ -38,14 +38,14 @@ import java.util.Locale;
 import java.util.Map;
 
 @RestController
-@RequestMapping({ "/api/core/document", "/api/core/doctype" })
+@RequestMapping("/api/core/document")
 public class BaobabMetadataController {
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;
     private final BaobabSecurityService securityService;
     private final DocumentService<BaobabDocument> documentService;
-    private final BaobabDocTypeAuthoringService authoringService;
+    private final BaobabDocumentAuthoringService authoringService;
     private final BaobabClientScriptService clientScriptService;
     private final BaobabDocumentRuntimeService documentRuntimeService;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
@@ -56,7 +56,7 @@ public class BaobabMetadataController {
             BaobabAppRegistry appRegistry,
             BaobabSecurityService securityService,
             DocumentService<BaobabDocument> documentService,
-            BaobabDocTypeAuthoringService authoringService,
+            BaobabDocumentAuthoringService authoringService,
             BaobabClientScriptService clientScriptService,
             BaobabDocumentRuntimeService documentRuntimeService,
             BaobabRuntimeModeGuard runtimeModeGuard,
@@ -153,12 +153,12 @@ public class BaobabMetadataController {
 
     @PutMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
-    public ResponseEntity<BaobabDocTypeAuthoringRecord> saveAuthoring(
+    public ResponseEntity<BaobabDocumentAuthoringRecord> saveAuthoring(
             @PathVariable String documentType,
-            @RequestBody BaobabDocTypeAuthoringRequest request) {
+            @RequestBody BaobabDocumentAuthoringRequest request) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
-        BaobabDocTypeAuthoringRecord record = authoringService.save(documentType, request);
+        BaobabDocumentAuthoringRecord record = authoringService.save(documentType, request);
         if (record.clientScript() != null) {
             clientScriptService.save(documentType, record.clientScript());
         }
@@ -172,11 +172,11 @@ public class BaobabMetadataController {
 
     @GetMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
-    public ResponseEntity<BaobabDocTypeAuthoringRecord> getAuthoring(@PathVariable String documentType) {
+    public ResponseEntity<BaobabDocumentAuthoringRecord> getAuthoring(@PathVariable String documentType) {
         BaobabCacheRegion cache = cacheManager.region("metadata.authoring", CacheScope.GLOBAL);
         Object cached = cache.get(documentType).orElse(null);
         if (cached != null) {
-            return ResponseEntity.ok((BaobabDocTypeAuthoringRecord) cached);
+            return ResponseEntity.ok((BaobabDocumentAuthoringRecord) cached);
         }
 
         return authoringService.find(documentType)

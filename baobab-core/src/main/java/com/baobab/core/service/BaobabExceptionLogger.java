@@ -42,7 +42,7 @@ public class BaobabExceptionLogger {
         entry.setSource(command.source() == null || command.source().isBlank() ? "application" : command.source());
         entry.setErrorCode(command.errorCode());
         entry.setExceptionClass(command.exceptionClass());
-        entry.setReferenceDoctype(command.referenceDoctype());
+        entry.setReferenceType(command.referenceType());
         entry.setReferenceId(command.referenceId());
         entry.setRequestMethod(command.requestMethod());
         entry.setRequestPath(command.requestPath());
@@ -143,7 +143,7 @@ public class BaobabExceptionLogger {
         private final String source;
         private final String errorCode;
         private final String exceptionClass;
-        private final String referenceDoctype;
+        private final String referenceType;
         private final UUID referenceId;
         private final String requestMethod;
         private final String requestPath;
@@ -161,7 +161,7 @@ public class BaobabExceptionLogger {
             this.exceptionClass = firstNonBlank(
                     builder.exceptionClass,
                     throwable == null ? null : throwable.getClass().getName());
-            this.referenceDoctype = builder.referenceDoctype;
+            this.referenceType = builder.referenceType;
             this.referenceId = builder.referenceId;
             this.requestMethod = builder.requestMethod;
             this.requestPath = builder.requestPath;
@@ -199,8 +199,8 @@ public class BaobabExceptionLogger {
             return exceptionClass;
         }
 
-        public String referenceDoctype() {
-            return referenceDoctype;
+        public String referenceType() {
+            return referenceType;
         }
 
         public UUID referenceId() {
@@ -237,7 +237,7 @@ public class BaobabExceptionLogger {
             private String source;
             private String errorCode;
             private String exceptionClass;
-            private String referenceDoctype;
+            private String referenceType;
             private UUID referenceId;
             private String requestMethod;
             private String requestPath;
@@ -276,8 +276,8 @@ public class BaobabExceptionLogger {
                 return this;
             }
 
-            public Builder referenceDoctype(String referenceDoctype) {
-                this.referenceDoctype = referenceDoctype;
+            public Builder referenceType(String referenceType) {
+                this.referenceType = referenceType;
                 return this;
             }
 

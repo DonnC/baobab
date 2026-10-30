@@ -27,8 +27,8 @@
     "indexed" : true,
     "in_list_view" : true
   }, {
-    "field_id" : "exception-log-reference-doctype",
-    "fieldname" : "reference_doctype",
+    "field_id" : "exception-log-reference-type",
+    "fieldname" : "reference_type",
     "label" : "Reference Document",
     "fieldtype" : "data",
     "storage" : "physical",

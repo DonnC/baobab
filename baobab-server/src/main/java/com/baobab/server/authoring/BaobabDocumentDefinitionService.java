@@ -8,12 +8,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class BaobabDocumentDefinitionService {
 
-    private final BaobabDocTypeAuthoringService authoringService;
+    private final BaobabDocumentAuthoringService authoringService;
     private final BResourceRegistry resourceRegistry;
     private final BaobabVantSchemaSynthesizer vantSchemaSynthesizer;
 
     public BaobabDocumentDefinitionService(
-            BaobabDocTypeAuthoringService authoringService,
+            BaobabDocumentAuthoringService authoringService,
             BResourceRegistry resourceRegistry,
             BaobabVantSchemaSynthesizer vantSchemaSynthesizer) {
         this.authoringService = authoringService;
@@ -23,7 +23,7 @@ public class BaobabDocumentDefinitionService {
 
     public JsonNode resolveForRuntime(String documentType) {
         return authoringService.find(documentType)
-                .map(BaobabDocTypeAuthoringRecord::vantSchema)
+                .map(BaobabDocumentAuthoringRecord::vantSchema)
                 .orElseGet(() -> resourceRegistry.find(documentType)
                         .map(vantSchemaSynthesizer::synthesize)
                         .orElseThrow(() -> new IllegalArgumentException("Unknown document: " + documentType)));

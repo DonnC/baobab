@@ -189,7 +189,7 @@ public abstract class BaobabDocument implements Document {
         queueRelatedDocument(
                 BaobabConstants.Resources.COMMENT,
                 comment,
-                BaobabConstants.CommentFields.REFERENCE_DOCTYPE,
+                BaobabConstants.CommentFields.REFERENCE_TYPE,
                 BaobabConstants.CommentFields.REFERENCE_ID);
         return (D) this;
     }
@@ -205,7 +205,7 @@ public abstract class BaobabDocument implements Document {
         queueRelatedDocument(
                 BaobabConstants.Resources.FILE,
                 file,
-                BaobabConstants.FileFields.ATTACHED_TO_DOCTYPE,
+                BaobabConstants.FileFields.ATTACHED_TO_TYPE,
                 BaobabConstants.FileFields.ATTACHED_TO_ID);
         return (D) this;
     }
@@ -226,7 +226,7 @@ public abstract class BaobabDocument implements Document {
         queueRelatedDocument(
                 BaobabConstants.Resources.WORKFLOW_ACTION,
                 workflowAction,
-                BaobabConstants.WorkflowActionFields.REFERENCE_DOCTYPE,
+                BaobabConstants.WorkflowActionFields.REFERENCE_TYPE,
                 BaobabConstants.WorkflowActionFields.REFERENCE_ID);
         return (D) this;
     }
@@ -234,12 +234,12 @@ public abstract class BaobabDocument implements Document {
     public void queueRelatedDocument(
             String resourceName,
             BaobabDocument relatedDocument,
-            String parentDoctypeField,
+            String parentDocumentTypeField,
             String parentIdField) {
         pendingRelatedDocuments.add(new PendingRelatedDocument(
                 resourceName,
                 relatedDocument,
-                parentDoctypeField,
+                parentDocumentTypeField,
                 parentIdField));
     }
 

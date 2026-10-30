@@ -2,8 +2,8 @@ package com.baobab.server.config;
 
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringRequest;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
+import com.baobab.server.authoring.BaobabDocumentAuthoringRequest;
+import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.authoring.BaobabVantSchemaSynthesizer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -23,12 +23,12 @@ import java.util.List;
 public class BaobabAuthoringBootstrapper implements ApplicationRunner {
 
     private final BResourceRegistry resourceRegistry;
-    private final BaobabDocTypeAuthoringService authoringService;
+    private final BaobabDocumentAuthoringService authoringService;
     private final BaobabVantSchemaSynthesizer vantSchemaSynthesizer;
 
     public BaobabAuthoringBootstrapper(
             BResourceRegistry resourceRegistry,
-            BaobabDocTypeAuthoringService authoringService,
+            BaobabDocumentAuthoringService authoringService,
             BaobabVantSchemaSynthesizer vantSchemaSynthesizer) {
         this.resourceRegistry = resourceRegistry;
         this.authoringService = authoringService;
@@ -52,7 +52,7 @@ public class BaobabAuthoringBootstrapper implements ApplicationRunner {
             }
             authoringService.seedBundled(
                     definition.resourceName(),
-                    new BaobabDocTypeAuthoringRequest(
+                    new BaobabDocumentAuthoringRequest(
                             vantSchemaSynthesizer.synthesize(definition),
                             null,
                             null));

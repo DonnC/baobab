@@ -11,7 +11,7 @@ import lombok.ToString;
 @NoArgsConstructor
 public abstract class _Version extends BaobabDocument {
 
-    private String refDoctype;
+    private String refType;
     private String refId;
     private String changedBy;
 

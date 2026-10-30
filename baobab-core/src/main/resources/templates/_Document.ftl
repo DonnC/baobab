@@ -27,10 +27,10 @@ public abstract class _${className} extends ${documentBaseClass} {
 
 <#list fields as field>
     <#if field.fieldType == 'TABLE'>
-    private List<${field.referencedDocType!"com.baobab.core.document.GenericDocument"}> ${field.propertyName} = new ArrayList<>();
+    private List<${field.referencedDocumentType!"com.baobab.core.document.GenericDocument"}> ${field.propertyName} = new ArrayList<>();
     <#elseif field.fieldType == 'LINK'>
     private ${field.javaType} ${field.propertyName};
-    private ${field.referencedDocType!"com.baobab.core.document.GenericDocument"} ${field.propertyName}Doc;
+    private ${field.referencedDocumentType!"com.baobab.core.document.GenericDocument"} ${field.propertyName}Doc;
     <#elseif field.storage == 'PHYSICAL' || field.storage == 'SYSTEM'>
     private ${field.javaType} ${field.propertyName};
     </#if>

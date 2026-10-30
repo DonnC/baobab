@@ -85,7 +85,7 @@ class WorkspaceBaobabDocumentBlueprintWriterTest {
 
         writer.writeBlueprint(
                 definition,
-                new BaobabDocTypeAuthoringRecord("Tasker", schema, null, null));
+                new BaobabDocumentAuthoringRecord("Tasker", schema, null, null));
 
         assertThat(appRoot.resolve("src/main/resources/baobab/metadata/Tasker.bresource.json")).exists();
         assertThat(appRoot.resolve("src/main/resources/baobab/authoring/Tasker.document.json")).exists();

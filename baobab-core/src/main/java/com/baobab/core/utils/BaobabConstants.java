@@ -172,7 +172,7 @@ public final class BaobabConstants {
 
     public static final class CommentFields {
         public static final String TYPE = "comment_type";
-        public static final String REFERENCE_DOCTYPE = "reference_doctype";
+        public static final String REFERENCE_TYPE = "reference_type";
         public static final String REFERENCE_ID = "reference_id";
         public static final String AUTHOR = "comment_by";
         public static final String CONTENT = "content";
@@ -185,7 +185,7 @@ public final class BaobabConstants {
         public static final String FILE_NAME = "file_name";
         public static final String FILE_URL = "file_url";
         public static final String IS_PRIVATE = "is_private";
-        public static final String ATTACHED_TO_DOCTYPE = "attached_to_doctype";
+        public static final String ATTACHED_TO_TYPE = "attached_to_type";
         public static final String ATTACHED_TO_ID = "attached_to_id";
         public static final String STORAGE_PROVIDER = "storage_provider";
         public static final String STORAGE_PATH = "storage_path";
@@ -220,7 +220,7 @@ public final class BaobabConstants {
     }
 
     public static final class WorkflowActionFields {
-        public static final String REFERENCE_DOCTYPE = "reference_doctype";
+        public static final String REFERENCE_TYPE = "reference_type";
         public static final String REFERENCE_ID = "reference_id";
         public static final String CURRENT_STATE = "current_state";
         public static final String NEXT_STATE = "next_state";
@@ -232,7 +232,7 @@ public final class BaobabConstants {
     }
 
     public static final class VersionFields {
-        public static final String REFERENCE_DOCTYPE = "ref_doctype";
+        public static final String REFERENCE_TYPE = "ref_type";
         public static final String REFERENCE_ID = "ref_id";
         public static final String CHANGED_BY = "changed_by";
         public static final String CHANGES = "changes";

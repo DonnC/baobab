@@ -4,17 +4,17 @@ import { Injectable } from '@angular/core';
 export class DocumentDraftStateService {
   private readonly drafts = new Map<string, Record<string, unknown>>();
 
-  setCopyDraft(doctype: string, payload: Record<string, unknown>): void {
-    this.drafts.set(doctype, structuredClone(payload));
+  setCopyDraft(documentType: string, payload: Record<string, unknown>): void {
+    this.drafts.set(documentType, structuredClone(payload));
   }
 
-  consumeDraft(doctype: string): Record<string, unknown> | null {
-    const draft = this.drafts.get(doctype) ?? null;
-    this.drafts.delete(doctype);
+  consumeDraft(documentType: string): Record<string, unknown> | null {
+    const draft = this.drafts.get(documentType) ?? null;
+    this.drafts.delete(documentType);
     return draft ? structuredClone(draft) : null;
   }
 
-  clearDraft(doctype: string): void {
-    this.drafts.delete(doctype);
+  clearDraft(documentType: string): void {
+    this.drafts.delete(documentType);
   }
 }

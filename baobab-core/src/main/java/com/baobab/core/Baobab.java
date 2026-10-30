@@ -113,13 +113,13 @@ public class Baobab implements ApplicationContextAware {
     }
 
     /**
-     * Shortcut for finding a document by doctype and name.
+     * Shortcut for finding a document by documentType and name.
      * Returns Optional.empty() if document not found.
      */
-    public static Optional<BaobabDocument> get(String doctype, String name) {
+    public static Optional<BaobabDocument> get(String documentType, String name) {
         return DocumentServiceProvider.registry()
-                .getServiceByName(doctype)
-                .flatMap(svc -> svc.getDocument(doctype, name));
+                .getServiceByName(documentType)
+                .flatMap(svc -> svc.getDocument(documentType, name));
     }
 
     private static <T> T getInstance(Class<T> beanClass) {

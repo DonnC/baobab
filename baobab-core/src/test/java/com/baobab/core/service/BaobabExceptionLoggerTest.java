@@ -35,7 +35,7 @@ class BaobabExceptionLoggerTest {
         BaobabExceptionLogger.ExceptionLogCommand command = BaobabExceptionLogger.ExceptionLogCommand.builder("Task hook failed")
                 .source("task")
                 .errorCode("ERR-TASK-001")
-                .referenceDoctype("Task")
+                .referenceType("Task")
                 .referenceId(UUID.fromString("0cd0e40d-4647-4fc1-bb68-349b5f01d218"))
                 .message("Custom task failure")
                 .throwable(new IllegalStateException("Original message"))

@@ -33,9 +33,9 @@ export const routes: Routes = [
       { path: 'new-document', loadComponent: () => import('./features/new-document/new-document.component').then(m => m.NewDocumentComponent) },
       { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
-      { path: `${APP_ROUTE}/RolePermission/list`, data: { doctype: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
-      { path: `${APP_ROUTE}/:doctype`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
-      { path: `${APP_ROUTE}/:doctype/:name`, loadComponent: () => import('./features/document-view/document-view.component').then(m => m.DocumentViewComponent) }
+      { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:documentType`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:documentType/:name`, loadComponent: () => import('./features/document-view/document-view.component').then(m => m.DocumentViewComponent) }
     ]
   },
   {

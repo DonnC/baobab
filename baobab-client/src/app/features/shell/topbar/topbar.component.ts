@@ -50,7 +50,7 @@ export class TopbarComponent {
         label: document.label,
         type: 'Core',
         meta: document.description,
-        route: ['/', DESK_ROUTE, APP_ROUTE, document.doctype]
+        route: ['/', DESK_ROUTE, APP_ROUTE, document.documentType]
       }))
     ];
 

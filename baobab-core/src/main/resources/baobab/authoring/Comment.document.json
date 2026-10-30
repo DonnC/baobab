@@ -3,7 +3,7 @@
     "module":  "core",
     "description":  "Comment",
     "version":  "1",
-    "is_child_doctype":  false,
+    "is_child_table":  false,
     "is_stepper":  false,
     "show_section_navigator":  false,
     "intro_color":  "blue",
@@ -57,10 +57,10 @@
                                              "id":  "generated_right",
                                              "fields":  [
                                                             {
-                                                                "id":  "comment-reference-doctype",
-                                                                "fieldname":  "reference_doctype",
+                                                                "id":  "comment-reference-type",
+                                                                "fieldname":  "reference_type",
                                                                 "fieldtype":  "Data",
-                                                                "label":  "Reference DocType",
+                                                                "label":  "Reference Document Type",
                                                                 "mandatory":  true,
                                                                 "indexed":  true,
                                                                 "in_list_view":  true

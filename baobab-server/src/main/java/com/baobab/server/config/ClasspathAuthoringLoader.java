@@ -1,7 +1,7 @@
 package com.baobab.server.config;
 
-import com.baobab.server.authoring.BaobabDocTypeAuthoringRequest;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringService;
+import com.baobab.server.authoring.BaobabDocumentAuthoringRequest;
+import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.ApplicationRunner;
@@ -21,7 +21,7 @@ public class ClasspathAuthoringLoader {
     @Bean
     @Order(110)
     public ApplicationRunner authoringBootstrapper(
-            BaobabDocTypeAuthoringService authoringService,
+            BaobabDocumentAuthoringService authoringService,
             ObjectMapper objectMapper,
             WorkspaceAppResourceLoader appResourceLoader) {
         return ignored -> {
@@ -30,11 +30,11 @@ public class ClasspathAuthoringLoader {
             for (Resource resource : resources) {
                 JsonNode schema = readSchema(resource, objectMapper);
                 String documentType = requiredName(resource, schema);
-                authoringService.seedBundled(documentType, new BaobabDocTypeAuthoringRequest(schema, null, null));
+                authoringService.seedBundled(documentType, new BaobabDocumentAuthoringRequest(schema, null, null));
             }
             for (JsonNode schema : appResourceLoader.loadInstalledAppAuthoringSchemas()) {
                 String documentType = requiredName(null, schema);
-                authoringService.seedBundled(documentType, new BaobabDocTypeAuthoringRequest(schema, null, null));
+                authoringService.seedBundled(documentType, new BaobabDocumentAuthoringRequest(schema, null, null));
             }
         };
     }

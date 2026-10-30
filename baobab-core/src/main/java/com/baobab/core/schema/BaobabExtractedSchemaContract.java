@@ -15,6 +15,6 @@ public record BaobabExtractedSchemaContract(
         @JsonProperty("user_cannot_create") boolean userCannotCreate,
         @JsonProperty("virtual_document") boolean virtualDocument,
         @JsonProperty("persistence_adapter") String persistenceAdapter,
-        @JsonProperty("is_child_doctype") boolean isChildDoctype,
+        @JsonProperty("is_child_table") boolean isChildTable,
         @JsonProperty("fields") List<BaobabExtractedFieldContract> fields) {
 }

@@ -28,9 +28,9 @@ import java.util.Optional;
 
 @Service
 @Slf4j
-public class BaobabDocTypeAuthoringService {
+public class BaobabDocumentAuthoringService {
 
-    private final BaobabDocTypeAuthoringStore store;
+    private final BaobabDocumentAuthoringStore store;
     private final BResourceRegistry resourceRegistry;
     private final BaobabExtractedSchemaMapper extractedSchemaMapper;
     private final BaobabAuthoringContractFactory contractFactory;
@@ -42,8 +42,8 @@ public class BaobabDocTypeAuthoringService {
     private final BaobabDB baobabDB;
     private final BaobabSecurityBootstrapper securityBootstrapper;
 
-    public BaobabDocTypeAuthoringService(
-            BaobabDocTypeAuthoringStore store,
+    public BaobabDocumentAuthoringService(
+            BaobabDocumentAuthoringStore store,
             BResourceRegistry resourceRegistry,
             BaobabExtractedSchemaMapper extractedSchemaMapper,
             BaobabAuthoringContractFactory contractFactory,
@@ -68,8 +68,8 @@ public class BaobabDocTypeAuthoringService {
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
-    public BaobabDocTypeAuthoringRecord save(String documentType, BaobabDocTypeAuthoringRequest request) {
-        BaobabDocTypeAuthoringRecord record = buildRecord(documentType, request);
+    public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {
+        BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
         persistBlueprintIfPossible(definition, record);
@@ -80,13 +80,13 @@ public class BaobabDocTypeAuthoringService {
         return store.save(record);
     }
 
-    public BaobabDocTypeAuthoringRecord seedBundled(String documentType, BaobabDocTypeAuthoringRequest request) {
-        BaobabDocTypeAuthoringRecord record = buildRecord(documentType, request);
+    public BaobabDocumentAuthoringRecord seedBundled(String documentType, BaobabDocumentAuthoringRequest request) {
+        BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         resourceRegistry.register(extractedSchemaMapper.map(record.extractedSchema()));
         return store.save(record);
     }
 
-    private BaobabDocTypeAuthoringRecord buildRecord(String documentType, BaobabDocTypeAuthoringRequest request) {
+    private BaobabDocumentAuthoringRecord buildRecord(String documentType, BaobabDocumentAuthoringRequest request) {
         JsonNode sanitizedSchema = contractFactory.stripDetachedClientScript(request.vantSchema());
         BaobabExtractedSchemaContract normalizedContract = contractFactory.build(
                 documentType,
@@ -101,7 +101,7 @@ public class BaobabDocTypeAuthoringService {
             }
         }
 
-        return new BaobabDocTypeAuthoringRecord(
+        return new BaobabDocumentAuthoringRecord(
                 documentType,
                 sanitizedSchema,
                 normalizedContract,
@@ -131,7 +131,7 @@ public class BaobabDocTypeAuthoringService {
                                 definition.module()));
     }
 
-    private void persistBlueprintIfPossible(BResourceDefinition definition, BaobabDocTypeAuthoringRecord record) {
+    private void persistBlueprintIfPossible(BResourceDefinition definition, BaobabDocumentAuthoringRecord record) {
         try {
             blueprintWriter.writeBlueprint(definition, record);
         } catch (BaobabConfigurationException exception) {
@@ -160,12 +160,12 @@ public class BaobabDocTypeAuthoringService {
         }
     }
 
-    public Optional<BaobabDocTypeAuthoringRecord> find(String documentType) {
+    public Optional<BaobabDocumentAuthoringRecord> find(String documentType) {
         return store.find(documentType);
     }
 
     public Optional<BaobabClientScriptDefinition> findClientScript(String documentType) {
-        return find(documentType).map(BaobabDocTypeAuthoringRecord::clientScript);
+        return find(documentType).map(BaobabDocumentAuthoringRecord::clientScript);
     }
 
     public void delete(String documentType) {

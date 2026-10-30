@@ -30,8 +30,8 @@ export class ModuleHomeFacade {
     }).pipe(
       switchMap(({ status, apps }) =>
         forkJoin(
-          status.loaded_doctypes.map(doctype =>
-            this.cache.getSchema(doctype).pipe(catchError(() => of(null)))
+          status.loaded_document_types.map(documentType =>
+            this.cache.getSchema(documentType).pipe(catchError(() => of(null)))
           )
         ).pipe(map(schemas => this.toVm(appId, status, apps, schemas.filter(this.isSchema))))
       )

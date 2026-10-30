@@ -46,7 +46,7 @@ public class BaobabVantSchemaSynthesizer {
         }
         document.put("description", definition.resourceLabel());
         document.put("version", "1");
-        document.put("is_child_doctype", isChildDocument(definition));
+        document.put("is_child_table", isChildDocument(definition));
         document.put("is_stepper", false);
         document.put("show_section_navigator", false);
         document.put("intro_color", DEFAULT_INTRO_COLOR);

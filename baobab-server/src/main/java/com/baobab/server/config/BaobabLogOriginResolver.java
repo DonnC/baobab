@@ -13,8 +13,7 @@ public class BaobabLogOriginResolver {
 
     private static final List<String> DOCUMENT_PREFIXES = List.of(
             "/api/document/",
-            "/api/core/document/",
-            "/api/core/doctype/");
+            "/api/core/document/");
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;

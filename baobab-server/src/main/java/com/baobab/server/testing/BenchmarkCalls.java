@@ -157,7 +157,7 @@ public class BenchmarkCalls {
                 " WHERE tenant_id=? AND name LIKE ? AND status='Done'", Long.class, tenant, PREFIX + "%");
         Long versions = jdbc.queryForObject("SELECT COUNT(*) FROM " +
                 dialect.tableName(registry.getRequired("Version").tableName()) +
-                " WHERE tenant_id=? AND ref_doctype='Project'", Long.class, tenant);
+                " WHERE tenant_id=? AND ref_type='Project'", Long.class, tenant);
         return Map.of("rows", rows, "malformedRows", malformed, "updatedRows", updated, "auditVersions", versions,
                 "sql", BenchmarkSqlCounters.snapshot(), "jvm", Map.of(
                         "heapUsedBytes", Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),

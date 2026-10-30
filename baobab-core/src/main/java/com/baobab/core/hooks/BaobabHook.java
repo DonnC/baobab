@@ -24,7 +24,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 public @interface BaobabHook {
     /**
-     * The resource name (DocType) to hook into.
+     * The resource name (document type) to hook into.
      */
     String resource();
 

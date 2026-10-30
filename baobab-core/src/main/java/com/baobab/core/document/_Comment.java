@@ -12,7 +12,7 @@ import lombok.ToString;
 public abstract class _Comment extends BaobabDocument {
 
     private String commentType;
-    private String referenceDoctype;
+    private String referenceType;
     private String referenceId;
     private String commentBy;
 

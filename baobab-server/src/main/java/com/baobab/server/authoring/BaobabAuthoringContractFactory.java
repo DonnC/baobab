@@ -56,7 +56,7 @@ public class BaobabAuthoringContractFactory {
                 resolveUserCannotCreate(metadata, requestedContract),
                 resolveVirtualDocument(metadata, requestedContract),
                 resolvePersistenceAdapter(metadata, requestedContract),
-                resolveIsChildDoctype(vantSchema, requestedContract),
+                resolveIsChildTable(vantSchema, requestedContract),
                 fields);
     }
 
@@ -232,11 +232,11 @@ public class BaobabAuthoringContractFactory {
         return text(metadata, "persistence_adapter", null);
     }
 
-    private boolean resolveIsChildDoctype(JsonNode vantSchema, BaobabExtractedSchemaContract requestedContract) {
-        if (requestedContract != null && requestedContract.isChildDoctype()) {
+    private boolean resolveIsChildTable(JsonNode vantSchema, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.isChildTable()) {
             return true;
         }
-        return vantSchema != null && vantSchema.path("is_child_doctype").asBoolean(false);
+        return vantSchema != null && vantSchema.path("is_child_table").asBoolean(false);
     }
 
     private boolean resolveIndexed(JsonNode field) {

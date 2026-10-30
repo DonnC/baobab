@@ -56,7 +56,7 @@ public class BaobabSystemController {
                 runtimeModeGuard.allowsCoreDocumentAuthoring()));
         status.put("loaded_apps", visibleApps);
         status.put("loaded_documents", visibleDocuments);
-        status.put("loaded_doctypes", visibleDocuments);
+        status.put("loaded_document_types", visibleDocuments);
         status.put("security", Map.of(
                 "current_user", snapshot.currentUser(),
                 "modules", snapshot.modules(),

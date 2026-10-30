@@ -57,7 +57,7 @@ export interface BaobabSystemStatus {
   capabilities: BaobabSystemCapabilities;
   loaded_apps: string[];
   loaded_documents: string[];
-  loaded_doctypes: string[];
+  loaded_document_types: string[];
   security: BaobabSecuritySummary;
 }
 
@@ -113,7 +113,7 @@ export interface BaobabExtractedSchemaContract {
   user_cannot_create?: boolean;
   virtual_document: boolean;
   persistence_adapter: string | null;
-  is_child_doctype: boolean;
+  is_child_table: boolean;
   fields: BaobabExtractedFieldContract[];
 }
 
@@ -152,7 +152,7 @@ export interface BaobabStoredMedia {
 }
 
 export interface WorkspaceDocumentSummary {
-  doctype: string;
+  documentType: string;
   label: string;
   module: string;
   description: string;
@@ -193,14 +193,14 @@ export interface RealtimeMessage<T = Record<string, unknown>> {
   payload: T;
 }
 
-export interface BaobabDocTypeAuthoringRecord {
+export interface BaobabDocumentAuthoringRecord {
   document_type: string;
   vant_schema: DocumentDefinition;
   extracted_schema: BaobabExtractedSchemaContract;
   client_script: BaobabClientScriptDefinition | null;
 }
 
-export interface BaobabDocTypeAuthoringRequest {
+export interface BaobabDocumentAuthoringRequest {
   vant_schema: DocumentDefinition;
   extracted_schema: BaobabExtractedSchemaContract;
   client_script: BaobabClientScriptDefinition | null;

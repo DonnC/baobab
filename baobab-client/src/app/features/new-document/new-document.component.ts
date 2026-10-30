@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, take } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
-import { BaobabDocTypeAuthoringRequest } from '../../data-access/models/baobab-api.models';
+import { BaobabDocumentAuthoringRequest } from '../../data-access/models/baobab-api.models';
 import { ShellStateService } from '../shell/shell-state.service';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import {
@@ -88,7 +88,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">Is Child Table</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Use this only for child document rows selected by ChildTable fields.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="is_child_doctype">
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="is_child_table">
               </label>
 
               <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
@@ -149,7 +149,7 @@ export class NewDocumentComponent {
     module: ['', Validators.required],
     autoname: [''],
     track_changes: [false],
-    is_child_doctype: [false],
+    is_child_table: [false],
     readonly_after_save: [true],
     user_cannot_create: [false]
   });
@@ -173,7 +173,7 @@ export class NewDocumentComponent {
     const moduleId = String(this.form.value.module ?? '').trim();
     const autoname = String(this.form.value.autoname ?? '').trim();
     const trackChanges = Boolean(this.form.value.track_changes);
-    const isChild = Boolean(this.form.value.is_child_doctype);
+    const isChild = Boolean(this.form.value.is_child_table);
     const readonlyAfterSave = Boolean(this.form.value.readonly_after_save);
     const userCannotCreate = Boolean(this.form.value.user_cannot_create);
     const documentType = this.toDocumentType(resourceLabel);
@@ -187,7 +187,7 @@ export class NewDocumentComponent {
       readonlyAfterSave,
       userCannotCreate
     );
-    const request: BaobabDocTypeAuthoringRequest = {
+    const request: BaobabDocumentAuthoringRequest = {
       vant_schema: schema,
       extracted_schema: extractBaobabContract(schema),
       client_script: null
@@ -244,7 +244,7 @@ export class NewDocumentComponent {
       name: documentType,
       module: moduleId,
       description: resourceLabel,
-      is_child_doctype: isChild,
+      is_child_table: isChild,
       autoname: autoname || null,
       track_changes: trackChanges,
       readonly_after_save: readonlyAfterSave,
@@ -254,7 +254,7 @@ export class NewDocumentComponent {
         tenant_scoped: true,
         autoname: autoname || null,
         track_changes: trackChanges,
-        is_child_doctype: isChild,
+        is_child_table: isChild,
         readonly_after_save: readonlyAfterSave,
         user_cannot_create: userCannotCreate
       },

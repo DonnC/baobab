@@ -256,12 +256,12 @@ class BaobabDocumentControllerTest {
                 mockMvc.perform(get("/api/document/File")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR)
-                        .param("attached_to_doctype", "Comment")
+                        .param("attached_to_type", "Comment")
                         .param("attached_to_id", firstCommentId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].file_name").value("comment-a.txt"))
-                .andExpect(jsonPath("$[0].attached_to_doctype").value("Comment"))
+                .andExpect(jsonPath("$[0].attached_to_type").value("Comment"))
                 .andExpect(jsonPath("$[0].attached_to_id").value(firstCommentId));
     }
 
@@ -367,7 +367,7 @@ class BaobabDocumentControllerTest {
                                     "table_name": "tabFieldVisit",
                                     "tenant_scoped": true,
                                     "track_changes": true,
-                                    "is_child_doctype": false,
+                                    "is_child_table": false,
                                     "fields": [
                                       {
                                         "field_id": "task_name",

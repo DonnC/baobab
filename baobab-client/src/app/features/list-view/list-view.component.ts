@@ -43,13 +43,13 @@ export class ListViewComponent {
   protected readonly columnMenuOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);
 
-  private readonly doctype$ = this.route.paramMap.pipe(
-    map(params => params.get('doctype') ?? this.route.snapshot.data['doctype'] ?? 'Task')
+  private readonly documentType$ = this.route.paramMap.pipe(
+    map(params => params.get('documentType') ?? this.route.snapshot.data['documentType'] ?? 'Task')
   );
 
   protected readonly vm = toSignal(
-    combineLatest([this.doctype$, toObservable(this.page), toObservable(this.refreshKey)]).pipe(
-      switchMap(([doctype, page]) => this.facade.load(doctype, page, DEFAULT_LIST_PAGE_SIZE))
+    combineLatest([this.documentType$, toObservable(this.page), toObservable(this.refreshKey)]).pipe(
+      switchMap(([documentType, page]) => this.facade.load(documentType, page, DEFAULT_LIST_PAGE_SIZE))
     ),
     { initialValue: null }
   );
@@ -79,15 +79,15 @@ export class ListViewComponent {
   });
   protected readonly canDesignCurrentDocument = computed(() => {
     const current = this.vm();
-    return current ? canManageDocument(current.doctype, current.schema.module, this.status()) : false;
+    return current ? canManageDocument(current.documentType, current.schema.module, this.status()) : false;
   });
   protected readonly canCreateCurrentDocument = computed(() => {
     const current = this.vm();
     return current
-      ? resolveDocumentPermission(this.status(), current.doctype).create && !Boolean(current.schema.user_cannot_create)
+      ? resolveDocumentPermission(this.status(), current.documentType).create && !Boolean(current.schema.user_cannot_create)
       : false;
   });
-  protected readonly isFileView = computed(() => this.vm()?.doctype === 'File');
+  protected readonly isFileView = computed(() => this.vm()?.documentType === 'File');
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {
     const current = this.vm();
     if (!current) {
@@ -179,12 +179,12 @@ export class ListViewComponent {
 
   constructor() {
     effect(() => {
-      const doctype = this.vm()?.doctype;
-      if (!doctype) {
+      const documentType = this.vm()?.documentType;
+      if (!documentType) {
         return;
       }
 
-      const stored = globalThis.localStorage?.getItem(`baobab:list-columns:${doctype}`);
+      const stored = globalThis.localStorage?.getItem(`baobab:list-columns:${documentType}`);
       if (!stored) {
         this.selectedColumnKeys.set([]);
         return;
@@ -298,9 +298,9 @@ export class ListViewComponent {
   }
 
   protected resetColumns(): void {
-    const doctype = this.vm()?.doctype;
-    if (doctype) {
-      globalThis.localStorage?.removeItem(`baobab:list-columns:${doctype}`);
+    const documentType = this.vm()?.documentType;
+    if (documentType) {
+      globalThis.localStorage?.removeItem(`baobab:list-columns:${documentType}`);
     }
     this.selectedColumnKeys.set([]);
     this.columnMenuOpen.set(false);
@@ -321,7 +321,7 @@ export class ListViewComponent {
     const rows = allVisibleRows.slice(0, 200).map(row =>
       Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
     );
-    const filename = `${current.doctype}-${new Date().toISOString().slice(0, 10)}`;
+    const filename = `${current.documentType}-${new Date().toISOString().slice(0, 10)}`;
     if (allVisibleRows.length > 200) {
       this.overlay.showInfo('CSV Export Limited', 'This export includes the first 200 loaded rows only.');
     }
@@ -333,12 +333,12 @@ export class ListViewComponent {
   }
 
   private persistSelectedColumns(keys: string[]): void {
-    const doctype = this.vm()?.doctype;
-    if (!doctype) {
+    const documentType = this.vm()?.documentType;
+    if (!documentType) {
       return;
     }
     this.selectedColumnKeys.set(keys);
-    globalThis.localStorage?.setItem(`baobab:list-columns:${doctype}`, JSON.stringify(keys));
+    globalThis.localStorage?.setItem(`baobab:list-columns:${documentType}`, JSON.stringify(keys));
   }
 
   private toCsv(headers: string[], rows: Array<Record<string, string>>): string {

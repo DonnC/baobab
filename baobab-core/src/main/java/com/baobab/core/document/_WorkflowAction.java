@@ -11,7 +11,7 @@ import lombok.ToString;
 @NoArgsConstructor
 public abstract class _WorkflowAction extends BaobabDocument {
 
-    private String referenceDoctype;
+    private String referenceType;
     private String referenceId;
     private String currentState;
     private String nextState;

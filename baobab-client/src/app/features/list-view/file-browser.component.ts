@@ -46,7 +46,7 @@ export class FileBrowserComponent {
   private readonly overlay = inject(OverlayManagerService);
 
   readonly rows = input<BaobabDocument[]>([]);
-  readonly doctype = input.required<string>();
+  readonly documentType = input.required<string>();
   readonly changed = output<void>();
 
   protected readonly deskRoute = DESK_ROUTE;
@@ -92,10 +92,10 @@ export class FileBrowserComponent {
 
   constructor() {
     effect((onCleanup) => {
-      const doctype = this.doctype();
+      const documentType = this.documentType();
       this.rows();
 
-      if (doctype !== 'File') {
+      if (documentType !== 'File') {
         this.folderMarkerRows.set([]);
         return;
       }
@@ -169,7 +169,7 @@ export class FileBrowserComponent {
     const marker = new File(['folder'], FOLDER_MARKER_FILENAME, { type: FOLDER_MARKER_CONTENT_TYPE });
     this.uploading.set(true);
     this.http.uploadFile(marker, {
-      documentType: this.doctype(),
+      documentType: this.documentType(),
       folderPath,
       isPrivate: true
     }).pipe(finalize(() => this.uploading.set(false))).subscribe({
@@ -214,7 +214,7 @@ export class FileBrowserComponent {
 
     this.uploading.set(true);
     this.http.uploadFile(file, {
-      documentType: this.doctype(),
+      documentType: this.documentType(),
       folderPath: this.activeFolder(),
       isPrivate: this.uploadPrivate()
     }).pipe(finalize(() => this.uploading.set(false))).subscribe({

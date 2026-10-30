@@ -33,8 +33,8 @@ import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
-import com.baobab.server.authoring.BaobabDocTypeAuthoringStore;
-import com.baobab.server.authoring.InMemoryBaobabDocTypeAuthoringStore;
+import com.baobab.server.authoring.BaobabDocumentAuthoringStore;
+import com.baobab.server.authoring.InMemoryBaobabDocumentAuthoringStore;
 import com.baobab.server.files.BaobabFileStorageProvider;
 import com.baobab.server.files.BaobabFileStorageProviderRegistry;
 import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
@@ -78,8 +78,8 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabDocTypeAuthoringStore baobabDocTypeAuthoringStore() {
-        return new InMemoryBaobabDocTypeAuthoringStore();
+    public BaobabDocumentAuthoringStore baobabDocumentAuthoringStore() {
+        return new InMemoryBaobabDocumentAuthoringStore();
     }
 
     @Bean

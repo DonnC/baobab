@@ -22,7 +22,7 @@ public class FileService extends DocumentService<File> {
     protected void beforeValidate(File doc) {
         doc.setFileName(requireText(doc.getFileName(), "File name"));
         doc.setFileUrl(requireText(doc.getFileUrl(), "File url"));
-        doc.setAttachedToDoctype(requireText(doc.getAttachedToDoctype(), "Attached document type"));
+        doc.setAttachedToType(requireText(doc.getAttachedToType(), "Attached document type"));
         doc.setAttachedToId(requireText(doc.getAttachedToId(), "Attached document id"));
         if (doc.getIsPrivate() == null) {
             doc.setIsPrivate(Boolean.TRUE);
