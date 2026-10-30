@@ -23,14 +23,14 @@
       [class.justify-center]="collapsed()">
       <app-icon name="layout-grid" [size]="16"></app-icon>
       @if (!collapsed()) {
-      <span class="flex-1 truncate text-left">Workspace Home</span>
+      <span class="flex-1 truncate text-left">Home</span>
       }
     </a>
 
     @if (!collapsed()) {
     <button type="button" (click)="toggleModulesExpanded()"
       class="flex w-full items-center gap-2 px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40 transition-opacity hover:opacity-70">
-      <span class="flex-1 text-left">Main Modules</span>
+      <span class="flex-1 text-left">Modules</span>
       <app-icon [name]="modulesExpanded() ? 'chevron-down' : 'chevron-right'" [size]="12"></app-icon>
     </button>
     } @else {
@@ -52,17 +52,20 @@
     </div>
     }
 
+    @for (group of visibleCoreGroups(); track group.label) {
     @if (!collapsed()) {
-    <div class="px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40">
-      Core
-    </div>
+    <button type="button" (click)="toggleGroup(group.label)" [attr.aria-expanded]="isGroupOpen(group.label)"
+      class="flex w-full items-center gap-2 px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40 transition-opacity hover:opacity-70">
+      <span class="flex-1 text-left">{{ group.label }}</span>
+      <app-icon [name]="isGroupOpen(group.label) ? 'chevron-down' : 'chevron-right'" [size]="12"></app-icon>
+    </button>
     } @else {
     <div class="my-1.5 border-t border-sidebar-border opacity-40"></div>
     }
-
+    @if (collapsed() || isGroupOpen(group.label)) {
     <div class="space-y-0.5">
-      @for (link of visibleCoreLinks(); track link.label) {
-      <a [routerLink]="coreLinkRoute(link)"
+      @for (link of group.links; track link.label) {
+      <a [routerLink]="coreLinkRoute(link)" routerLinkActive="bg-slate-800/60 text-white"
         class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
         [class.justify-center]="collapsed()" [attr.title]="link.label">
         <app-icon [name]="$any(link.icon)" [size]="16"></app-icon>
@@ -72,18 +75,18 @@
       </a>
       }
     </div>
+    }
+    }
   </nav>
 
   <div class="flex flex-shrink-0 items-center border-t border-sidebar-border px-3 py-2.5"
     [class.justify-center]="collapsed()" [class.gap-2]="!collapsed()">
     <div class="flex flex-shrink-0 items-center gap-1.5">
-      <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+      <span class="h-1.5 w-1.5 rounded-full" [class]="status() ? 'bg-emerald-400' : 'bg-slate-500'"
+        [attr.title]="status() ? 'Connected to the server' : 'Not connected'"></span>
       @if (!collapsed()) {
-      <span class="text-[10px] text-sidebar-foreground opacity-50">Server: Online</span>
+      <span class="text-[10px] text-sidebar-foreground opacity-50">{{ status() ? 'Connected' : 'Offline' }}</span>
       }
     </div>
-    @if (!collapsed()) {
-    <span class="ml-auto text-[10px] text-sidebar-foreground opacity-30">v1.4.2</span>
-    }
   </div>
 </aside>

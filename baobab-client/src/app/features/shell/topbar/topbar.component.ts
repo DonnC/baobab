@@ -32,6 +32,7 @@ export class TopbarComponent {
   readonly toggleSidebar = output<void>();
 
   protected readonly trayOpen = signal(false);
+  protected readonly accountOpen = signal(false);
   protected readonly searchOpen = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly activeTab = signal<NotificationTab>('all');
@@ -92,7 +93,13 @@ export class TopbarComponent {
   }
 
   protected toggleTray(): void {
+    this.accountOpen.set(false);
     this.trayOpen.update(current => !current);
+  }
+
+  protected toggleAccount(): void {
+    this.trayOpen.set(false);
+    this.accountOpen.update(current => !current);
   }
 
   protected openSearch(): void {
@@ -138,8 +145,10 @@ export class TopbarComponent {
       event.preventDefault();
       this.openSearch();
     }
-    if (event.key === 'Escape' && this.searchOpen()) {
-      this.closeSearch();
+    if (event.key === 'Escape') {
+      if (this.searchOpen()) this.closeSearch();
+      this.trayOpen.set(false);
+      this.accountOpen.set(false);
     }
   }
 
@@ -152,6 +161,7 @@ export class TopbarComponent {
 
     if (!this.host.nativeElement.contains(target)) {
       this.trayOpen.set(false);
+      this.accountOpen.set(false);
       return;
     }
 
@@ -161,5 +171,6 @@ export class TopbarComponent {
     }
 
     this.trayOpen.set(false);
+    this.accountOpen.set(false);
   }
 }

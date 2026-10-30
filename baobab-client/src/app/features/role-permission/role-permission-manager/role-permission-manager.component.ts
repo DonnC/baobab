@@ -1,355 +1,415 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
-import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
-import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE } from '../../../utils/constants/routes.const';
-import { ShellStateService } from '../../shell/shell-state.service';
 import { SchemaCacheService } from '../../../data-access/cache/schema-cache.service';
+import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
+import { IconComponent, IconName } from '../../../shared/ui/icon/icon.component';
+import { APP_ROUTE, DESK_ROUTE } from '../../../utils/constants/routes.const';
 
+type Flag = 'has_read' | 'has_write' | 'has_create' | 'has_delete' | 'can_design';
+type Flags = Record<Flag, boolean>;
+type Coverage = 'all' | 'some' | 'none';
+
+interface RoleOption { id: string; name: string; }
+interface DocumentOption { name: string; module: string; }
+interface Rule { id?: string; flags: Flags; }
+interface ModuleGroup { module: string; documents: DocumentOption[]; }
+
+const FLAGS: ReadonlyArray<{ key: Flag; icon: IconName; label: string }> = [
+  { key: 'has_read', icon: 'eye', label: 'Read' },
+  { key: 'has_write', icon: 'pencil', label: 'Edit' },
+  { key: 'has_create', icon: 'file-plus', label: 'Create' },
+  { key: 'has_delete', icon: 'trash', label: 'Delete' },
+  { key: 'can_design', icon: 'pencil-ruler', label: 'Design' }
+];
+const NO_FLAGS: Flags = { has_read: false, has_write: false, has_create: false, has_delete: false, can_design: false };
+const MODULE_KEY = 'module:';
+
+/**
+ * One role at a time, every document at once. Each click saves straight away; saves for the
+ * same rule run one after another and collapse, so fast clicking never creates duplicate rules.
+ */
 @Component({
   selector: 'app-role-permission-manager',
-  imports: [FormsModule, RouterLink, IconComponent],
+  imports: [RouterLink, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden'
+  },
   template: `
-    <section class="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50">
-      <div class="flex-shrink-0 border-b border-slate-200 bg-white px-8 pb-4 pt-5">
-        <div class="flex items-center justify-between">
-          <div>
-            <h1 class="text-xl font-semibold tracking-tight text-slate-900">Role Permissions Manager</h1>
-            <p class="mt-1 text-xs text-slate-500">Configure read, write, and granular permissions for each user Role.</p>
-          </div>
-          <a [routerLink]="['/', deskRoute, appRoute, 'RolePermission', 'list']"
-             class="flex items-center gap-1.5 rounded border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50">
-            <app-icon name="list" [size]="14"></app-icon>
-            Advanced List View
+    <section class="flex min-h-0 flex-1 overflow-hidden bg-background">
+      <aside class="flex w-60 flex-shrink-0 flex-col border-r border-border bg-card">
+        <div class="flex items-center gap-2 border-b border-border px-3 py-2.5">
+          <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
+          <input class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            placeholder="Roles" aria-label="Search roles"
+            [value]="roleQuery()" (input)="roleQuery.set($any($event.target).value)">
+          <a [routerLink]="['/', deskRoute, appRoute, 'Role', 'new']" title="New role" aria-label="New role"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+            <app-icon name="plus" [size]="15"></app-icon>
           </a>
         </div>
+        <nav class="flex-1 overflow-y-auto p-1.5" aria-label="Roles">
+          @for (role of visibleRoles(); track role.id) {
+            <button type="button" (click)="selectRole(role.id)" [attr.aria-current]="role.id === roleId()"
+              class="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-sm transition-colors"
+              [class]="role.id === roleId() ? 'bg-brand-muted font-medium text-brand' : 'text-foreground hover:bg-accent'">
+              <app-icon name="shield-check" [size]="15" class="flex-shrink-0 opacity-70"></app-icon>
+              <span class="truncate">{{ role.name }}</span>
+            </button>
+          } @empty {
+            <p class="px-2.5 py-6 text-center text-xs text-muted-foreground">No roles match.</p>
+          }
+        </nav>
+      </aside>
 
-        <div class="mt-6 flex flex-wrap items-end gap-6">
-          <div class="w-64">
-            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Select Role</label>
-            <select
-              class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
-              [(ngModel)]="selectedRole"
-              (ngModelChange)="onRoleChange()">
-              <option value="">-- Choose a Role --</option>
-              @for (role of loadedRoles(); track role) {
-                <option [value]="role">{{ role }}</option>
-              }
-            </select>
-          </div>
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-5 py-2.5">
+          <h1 class="truncate text-base font-semibold text-foreground">{{ selectedRoleName() || 'Permissions' }}</h1>
+          <span class="flex h-6 w-6 items-center justify-center text-muted-foreground" aria-live="polite"
+            [title]="saving() ? 'Saving' : !canEdit() ? 'View only: you cannot change permissions' : 'All changes saved'">
+            @if (saving()) {
+              <app-icon name="loader" [size]="14" class="animate-spin"></app-icon>
+            } @else if (!canEdit()) {
+              <app-icon name="lock" [size]="14"></app-icon>
+            } @else if (roleId()) {
+              <app-icon name="check" [size]="14" class="text-brand"></app-icon>
+            }
+          </span>
 
-          <div class="w-64">
-             <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Filter Document</label>
-             <select
-               class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:opacity-50"
-               [(ngModel)]="filterDocumentType"
-               [disabled]="!selectedRole()">
-               <option value="">All Documents</option>
-               @for (doc of loadedDocumentTypes(); track doc) {
-                 <option [value]="doc">{{ doc }}</option>
-               }
-             </select>
+          <div class="ml-auto flex items-center gap-1.5">
+            <label class="flex w-56 items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5">
+              <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
+              <input class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                placeholder="Documents" aria-label="Search documents"
+                [value]="documentQuery()" (input)="documentQuery.set($any($event.target).value)">
+            </label>
+            <button type="button" (click)="grantedOnly.set(!grantedOnly())" [attr.aria-pressed]="grantedOnly()"
+              [title]="grantedOnly() ? 'Show every document' : 'Show only documents this role can use'"
+              class="flex h-8 w-8 items-center justify-center rounded transition-colors"
+              [class]="grantedOnly() ? 'bg-brand-muted text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'">
+              <app-icon name="key-round" [size]="15"></app-icon>
+            </button>
+            <a [routerLink]="['/', deskRoute, appRoute, 'RolePermission', 'list']" title="Every rule as a list"
+              aria-label="Every rule as a list"
+              class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+              <app-icon name="list" [size]="15"></app-icon>
+            </a>
           </div>
-        </div>
-      </div>
+        </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-8 py-6">
-        @if (!selectedRole()) {
-          <div class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white py-20 text-center">
-            <app-icon name="lock" [size]="40" class="text-slate-300"></app-icon>
-            <h3 class="mt-4 text-sm font-semibold text-slate-900">No Role Selected</h3>
-            <p class="mt-1 text-xs text-slate-500">Select a role from the dropdown above to manage its permissions.</p>
-          </div>
-        } @else if (loading()) {
-          <div class="flex items-center justify-center py-20">
-            <div class="h-6 w-6 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent"></div>
-          </div>
-        } @else {
-          <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
-            <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-sm">
-                <thead>
-                  <tr class="bg-slate-50">
-                    <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Document Type</th>
-                    <th class="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500" title="Read Access">Read</th>
-                    <th class="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500" title="Write/Edit Access">Write</th>
-                    <th class="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500" title="Create Access">Create</th>
-                    <th class="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500" title="Delete Access">Delete</th>
-                    <th class="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500" title="Form Definition Designer">Design</th>
-                    <th class="px-4 py-3 text-right"></th>
+        <div class="min-h-0 flex-1 overflow-auto">
+          @if (!roleId()) {
+            <div class="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+              <app-icon name="shield-check" [size]="32" class="opacity-40"></app-icon>
+              <p class="text-sm">Pick a role.</p>
+            </div>
+          } @else if (loading()) {
+            <div class="flex justify-center py-20 text-muted-foreground">
+              <app-icon name="loader" [size]="20" class="animate-spin"></app-icon>
+            </div>
+          } @else {
+            <table class="w-full text-sm [&_button:disabled]:cursor-default [&_button:disabled]:hover:bg-transparent">
+              <thead class="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)]">
+                <tr>
+                  <th class="px-5 py-2 text-left text-xs font-medium text-muted-foreground">Document</th>
+                  @for (flag of flags; track flag.key) {
+                    <th class="w-16 px-1 py-1.5">
+                      <button type="button" (click)="toggleMany(visibleDocuments(), flag.key)" [disabled]="!canEdit()"
+                        [title]="flag.label + ': every document shown'"
+                        class="mx-auto flex flex-col items-center gap-0.5 rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                        <app-icon [name]="flag.icon" [size]="15"></app-icon>
+                        <span class="text-[10px] font-medium">{{ flag.label }}</span>
+                      </button>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              @for (group of groups(); track group.module) {
+                <tbody class="border-b border-border">
+                  <tr class="bg-muted">
+                    <td class="px-3 py-1.5">
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" (click)="toggleCollapsed(group.module)"
+                          [title]="isCollapsed(group.module) ? 'Expand' : 'Collapse'"
+                          class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent">
+                          <app-icon [name]="isCollapsed(group.module) ? 'chevron-right' : 'chevron-down'" [size]="14"></app-icon>
+                        </button>
+                        <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.module }}</span>
+                        <span class="text-[11px] text-muted-foreground opacity-70">{{ group.documents.length }}</span>
+                        <button type="button" (click)="toggleModuleDesign(group.module)" [disabled]="!canEdit()"
+                          [attr.aria-pressed]="moduleDesign(group.module)"
+                          [title]="moduleDesign(group.module)
+                            ? 'Designs every ' + group.module + ' document, including new ones. Click to remove.'
+                            : 'Let this role design every ' + group.module + ' document, including new ones'"
+                          class="ml-1 flex h-6 items-center gap-1 rounded px-1.5 text-[11px] transition-colors"
+                          [class]="moduleDesign(group.module) ? 'bg-brand-muted text-brand' : 'text-muted-foreground opacity-50 hover:bg-accent hover:opacity-100'">
+                          <app-icon name="pencil-ruler" [size]="13"></app-icon>
+                          @if (moduleDesign(group.module)) { <span>Module</span> }
+                        </button>
+                      </div>
+                    </td>
+                    @for (flag of flags; track flag.key) {
+                      <td class="px-1 py-1 text-center">
+                        @let coverage = coverageOf(group.documents, flag.key);
+                        <button type="button" (click)="toggleMany(group.documents, flag.key)" [disabled]="!canEdit()"
+                          [title]="flag.label + ': ' + (coverage === 'all' ? 'remove from' : 'grant to') + ' every ' + group.module + ' document shown'"
+                          class="mx-auto flex h-6 w-6 items-center justify-center rounded transition-colors"
+                          [class]="coverage === 'all' ? 'bg-brand-muted text-brand'
+                            : coverage === 'some' ? 'text-brand ring-1 ring-emerald-600/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
+                          <app-icon [name]="flag.icon" [size]="13"></app-icon>
+                        </button>
+                      </td>
+                    }
                   </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 bg-white">
-                  @for (perm of displayMatrix(); track perm['document_type'] || perm['documentType']) {
-                    <tr class="transition-colors hover:bg-slate-50">
-                      <td class="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">
-                        {{ perm['document_type'] || perm['documentType'] || 'All (Global)' }}
-                      </td>
-                      <td class="px-4 py-3 text-center">
-                        <input type="checkbox"
-                          class="h-4 w-4 rounded border-slate-300 accent-emerald-600"
-                          [ngModel]="booleanValue(perm['has_read'] ?? perm['hasRead'])"
-                          (ngModelChange)="togglePermission(perm, 'has_read', $event)">
-                      </td>
-                      <td class="px-4 py-3 text-center">
-                        <input type="checkbox"
-                          class="h-4 w-4 rounded border-slate-300 accent-emerald-600"
-                          [ngModel]="booleanValue(perm['has_write'] ?? perm['hasWrite'])"
-                          (ngModelChange)="togglePermission(perm, 'has_write', $event)">
-                      </td>
-                      <td class="px-4 py-3 text-center">
-                        <input type="checkbox"
-                          class="h-4 w-4 rounded border-slate-300 accent-emerald-600"
-                          [ngModel]="booleanValue(perm['has_create'] ?? perm['hasCreate'])"
-                          (ngModelChange)="togglePermission(perm, 'has_create', $event)">
-                      </td>
-                      <td class="px-4 py-3 text-center">
-                        <input type="checkbox"
-                          class="h-4 w-4 rounded border-slate-300 accent-emerald-600"
-                          [ngModel]="booleanValue(perm['has_delete'] ?? perm['hasDelete'])"
-                          (ngModelChange)="togglePermission(perm, 'has_delete', $event)">
-                      </td>
-                      <td class="px-4 py-3 text-center">
-                        <input type="checkbox"
-                          class="h-4 w-4 rounded border-slate-300 accent-emerald-600"
-                          [ngModel]="booleanValue(perm['can_design'] ?? perm['canDesign'])"
-                          (ngModelChange)="togglePermission(perm, 'can_design', $event)">
-                      </td>
-                      <td class="px-4 py-3 text-right">
-                        @if (perm['name'] || perm['id']) {
-                          <button type="button" (click)="deleteRule(perm)"
-                            title="Reset Document Rules"
-                            class="inline-flex h-7 w-7 items-center justify-center rounded text-slate-400 transition hover:bg-rose-50 hover:text-rose-600">
-                            <app-icon name="trash" [size]="14"></app-icon>
-                          </button>
-                        } @else {
-                          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Unset</span>
+                  @if (!isCollapsed(group.module)) {
+                    @for (document of group.documents; track document.name) {
+                      <tr class="border-t border-border hover:bg-muted">
+                        <td class="truncate py-1.5 pl-12 pr-3 text-foreground">{{ document.name }}</td>
+                        @for (flag of flags; track flag.key) {
+                          @let on = flagOf(document.name, flag.key);
+                          <td class="px-1 py-1 text-center">
+                            <button type="button" (click)="toggle(document, flag.key)" [attr.aria-pressed]="on" [disabled]="!canEdit()"
+                              [attr.aria-label]="flag.label + ' ' + document.name"
+                              [title]="(on ? 'Can ' : 'Cannot ') + flag.label.toLowerCase() + ' ' + document.name"
+                              class="mx-auto flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                              [class]="on ? 'bg-brand-muted text-brand ring-1 ring-emerald-600/25' : 'text-muted-foreground opacity-25 hover:bg-accent hover:opacity-70'">
+                              <app-icon [name]="flag.icon" [size]="14"></app-icon>
+                            </button>
+                          </td>
                         }
-                      </td>
-                    </tr>
+                      </tr>
+                    }
                   }
                 </tbody>
-              </table>
-            </div>
-          </div>
-        }
+              } @empty {
+                <tbody>
+                  <tr><td [attr.colspan]="flags.length + 1" class="py-16 text-center text-sm text-muted-foreground">
+                    {{ grantedOnly() ? 'This role has no permissions yet.' : 'No documents match.' }}
+                  </td></tr>
+                </tbody>
+              }
+            </table>
+          }
+        </div>
       </div>
     </section>
   `
 })
 export class RolePermissionManagerComponent {
   private readonly http = inject(BaobabHttpService);
-  private readonly shell = inject(ShellStateService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly status = toSignal(inject(SchemaCacheService).getSystemStatus(), { initialValue: null });
 
-  public readonly deskRoute = DESK_ROUTE;
-  public readonly appRoute = APP_ROUTE;
+  protected readonly deskRoute = DESK_ROUTE;
+  protected readonly appRoute = APP_ROUTE;
+  protected readonly flags = FLAGS;
 
-  public selectedRole = signal<string>('');
-  public filterDocumentType = signal<string>('');
+  protected readonly roles = signal<RoleOption[]>([]);
+  protected readonly roleId = signal('');
+  protected readonly roleQuery = signal('');
+  protected readonly documentQuery = signal('');
+  protected readonly grantedOnly = signal(false);
+  protected readonly loading = signal(false);
+  private readonly documents = signal<DocumentOption[]>([]);
+  private readonly rules = signal<ReadonlyMap<string, Rule>>(new Map());
+  private readonly collapsed = signal<ReadonlySet<string>>(new Set());
+  private readonly inFlight = signal<ReadonlySet<string>>(new Set());
+  private readonly dirty = new Set<string>();
 
-  public permissions = signal<BaobabDocument[]>([]);
-  public loading = signal<boolean>(false);
-
-  private readonly cache = inject(SchemaCacheService);
-  private readonly systemStatus = toSignal(this.cache.getSystemStatus(), { initialValue: null });
-
-  private rolesSource = signal<string[]>(['System Manager']);
-  private documentTypesSource = signal<string[]>([]);
-
-  public loadedRoles = computed(() => this.rolesSource().sort());
-
-  public loadedDocumentTypes = computed(() => {
-    const dt = this.documentTypesSource();
-    return dt.length > 0 ? dt.sort() : (this.systemStatus()?.loaded_document_types.sort() || []);
+  /** Without the right to change rules the grid is shown, not offered. */
+  protected readonly canEdit = computed(() => {
+    const rights = this.status()?.security?.documents?.['RolePermission'];
+    return !!rights && rights.create && rights.write && rights.delete;
   });
-
-  public displayMatrix = computed(() => {
-    const role = this.selectedRole();
-    if (!role) return [];
-
-    const filterDocumentType = this.filterDocumentType();
-    let allDocs = this.loadedDocumentTypes();
-    if (filterDocumentType) {
-      allDocs = allDocs.filter(d => d === filterDocumentType);
+  protected readonly saving = computed(() => this.inFlight().size > 0);
+  protected readonly selectedRoleName = computed(() => this.roles().find(role => role.id === this.roleId())?.name ?? '');
+  protected readonly visibleRoles = computed(() => {
+    const query = this.roleQuery().trim().toLowerCase();
+    return query ? this.roles().filter(role => role.name.toLowerCase().includes(query)) : this.roles();
+  });
+  protected readonly visibleDocuments = computed(() => {
+    const query = this.documentQuery().trim().toLowerCase();
+    const rules = this.rules();
+    return this.documents().filter(document =>
+      (!query || document.name.toLowerCase().includes(query) || document.module.toLowerCase().includes(query))
+      && (!this.grantedOnly() || hasAny(rules.get(document.name)?.flags)));
+  });
+  protected readonly groups = computed<ModuleGroup[]>(() => {
+    const byModule = new Map<string, DocumentOption[]>();
+    for (const document of this.visibleDocuments()) {
+      byModule.set(document.module, [...(byModule.get(document.module) ?? []), document]);
     }
-
-    const perms = this.permissions();
-    const idToDocName = this.documentTypeIdToName();
-    const map = new Map<string, BaobabDocument>();
-    perms.forEach(p => {
-      // document_type is stored as UUID in DB — resolve it to the readable name
-      let dt = String(p['document_type'] || p['documentType'] || '');
-      if (dt && idToDocName.has(dt)) dt = idToDocName.get(dt)!;
-      if (dt) map.set(dt, p);
-    });
-
-    return allDocs.map(doc => {
-      const existing = map.get(doc);
-      return existing || { document_type: doc, role: role };
-    });
+    return [...byModule].sort(([a], [b]) => a.localeCompare(b)).map(([module, documents]) => ({ module, documents }));
   });
-
-  // UUID → name lookup maps from the options API
-  private roleIdToName = signal<Map<string, string>>(new Map());
-  private documentTypeIdToName = signal<Map<string, string>>(new Map());
-  // name → UUID maps for filtering
-  private roleNameToId = signal<Map<string, string>>(new Map());
 
   constructor() {
-    // Fetch roles via getList to get the actual UUIDs
-    this.http.getList('Role', { limit: 100 }).subscribe({
-      next: (res) => {
-        if (res) {
-          const idToName = new Map<string, string>();
-          const nameToId = new Map<string, string>();
-          const names: string[] = [];
-          res.forEach((i: any) => {
-            const id = String(i.id || '');
-            const name = String(i.role_name || i.name || i.id || '');
-            if (id) idToName.set(id, name);
-            if (name && id) nameToId.set(name, id);
-            if (name) names.push(name);
-          });
-          this.roleIdToName.set(idToName);
-          this.roleNameToId.set(nameToId);
-          this.rolesSource.set(names.filter(Boolean));
+    this.http.getList('Role', { limit: 1000 }).subscribe(rows => {
+      const roles = rows
+        .map(row => ({ id: String(row['id'] ?? ''), name: String(row['role_name'] ?? row['name'] ?? '') }))
+        .filter(role => role.id && role.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      this.roles.set(roles);
+      if (!this.roleId() && roles.length) this.selectRole(roles[0].id);
+    });
+    this.http.getLookupOptions('/api/core/document/Document/options', '', 100).subscribe(response => {
+      const items = (response.items ?? []) as Array<Record<string, unknown>>;
+      this.documents.set(items
+        .map(item => ({ name: String(item['id'] ?? ''), module: String(item['description'] || 'other') }))
+        .filter(document => document.name)
+        .sort((a, b) => a.name.localeCompare(b.name)));
+    });
+  }
+
+  protected selectRole(roleId: string): void {
+    if (roleId === this.roleId()) return;
+    this.roleId.set(roleId);
+    void this.loadRules();
+  }
+
+  protected flagOf(documentType: string, flag: Flag): boolean {
+    return this.rules().get(documentType)?.flags[flag] ?? false;
+  }
+
+  protected moduleDesign(module: string): boolean {
+    return this.rules().get(MODULE_KEY + module)?.flags.can_design ?? false;
+  }
+
+  protected coverageOf(documents: DocumentOption[], flag: Flag): Coverage {
+    const granted = documents.filter(document => this.flagOf(document.name, flag)).length;
+    return granted === 0 ? 'none' : granted === documents.length ? 'all' : 'some';
+  }
+
+  protected isCollapsed(module: string): boolean {
+    return this.collapsed().has(module);
+  }
+
+  protected toggleCollapsed(module: string): void {
+    this.collapsed.update(current => {
+      const next = new Set(current);
+      if (!next.delete(module)) next.add(module);
+      return next;
+    });
+  }
+
+  protected toggle(document: DocumentOption, flag: Flag): void {
+    this.apply([document], flag, !this.flagOf(document.name, flag));
+  }
+
+  /** Grants the permission to every document given, or takes it away when they all have it already. */
+  protected toggleMany(documents: DocumentOption[], flag: Flag): void {
+    if (documents.length) this.apply(documents, flag, this.coverageOf(documents, flag) !== 'all');
+  }
+
+  protected toggleModuleDesign(module: string): void {
+    const key = MODULE_KEY + module;
+    this.updateRule(key, { ...NO_FLAGS, can_design: !this.moduleDesign(module) });
+    this.schedule(key);
+  }
+
+  private apply(documents: DocumentOption[], flag: Flag, value: boolean): void {
+    for (const document of documents) {
+      const flags = { ...(this.rules().get(document.name)?.flags ?? NO_FLAGS), [flag]: value };
+      // Mirrors the server: editing or deleting a record means reading it first.
+      if (value && (flag === 'has_write' || flag === 'has_delete')) flags.has_read = true;
+      if (!value && flag === 'has_read') flags.has_write = flags.has_delete = false;
+      this.updateRule(document.name, flags);
+      this.schedule(document.name);
+    }
+  }
+
+  private updateRule(key: string, flags: Flags): void {
+    this.rules.update(current => new Map(current).set(key, { ...current.get(key), flags }));
+  }
+
+  /** At most one request per rule in flight; clicks made meanwhile are sent together afterwards. */
+  private schedule(key: string): void {
+    const roleId = this.roleId();
+    const slot = `${roleId}|${key}`;
+    this.dirty.add(slot);
+    if (this.inFlight().has(slot)) return;
+    this.setInFlight(slot, true);
+    void (async () => {
+      try {
+        while (this.dirty.delete(slot)) {
+          await this.persist(roleId, key);
         }
+      } catch {
+        // The interceptor has already explained the failure; show what the server really holds.
+        this.dirty.delete(slot);
+        if (roleId === this.roleId()) await this.loadRules();
+      } finally {
+        this.setInFlight(slot, false);
       }
-    });
-
-    // Fetch documentTypes: build id→name map
-    this.http.getLookupOptions('/api/core/document/Document/options', '', 1000).subscribe(res => {
-      if (res.items) {
-        const items = res.items as Array<Record<string, unknown>>;
-        const idToName = new Map<string, string>();
-        const names: string[] = [];
-        items.forEach((i: any) => {
-          const id = String(i.id || '');
-          const name = String(i.name || i.id || '');
-          if (id) idToName.set(id, name);
-          if (name) names.push(name);
-        });
-        this.documentTypeIdToName.set(idToName);
-        this.documentTypesSource.set(names.filter(Boolean));
-      }
-    });
+    })();
   }
 
-  public booleanValue(val: unknown): boolean {
-    return val === true || val === 1 || val === '1' || val === 'true';
-  }
-
-  public onRoleChange() {
-    this.filterDocumentType.set('');
-    this.fetchPermissions();
-  }
-
-  private fetchPermissions() {
-    const roleName = this.selectedRole();
-    if (!roleName) {
-      this.permissions.set([]);
+  private async persist(roleId: string, key: string): Promise<void> {
+    const rule = roleId === this.roleId() ? this.rules().get(key) : undefined;
+    if (!rule) return;
+    const isModule = key.startsWith(MODULE_KEY);
+    if (!hasAny(rule.flags)) {
+      if (!rule.id) return;
+      await firstValueFrom(this.http.deleteDocument('RolePermission', rule.id));
+      if (roleId === this.roleId()) this.setRuleId(key, undefined);
       return;
     }
+    const payload: Record<string, unknown> = { ...rule.flags, has_access: true };
+    if (rule.id) {
+      await firstValueFrom(this.http.updateDocument('RolePermission', rule.id, payload));
+      return;
+    }
+    const target = isModule ? { module: key.slice(MODULE_KEY.length) } : { document_type: key };
+    const created = await firstValueFrom(this.http.createDocument('RolePermission', { role: roleId, ...target, ...payload }));
+    if (roleId === this.roleId()) this.setRuleId(key, ruleIdOf(created));
+  }
 
-    // Resolve role name → UUID for server-side filtering (DB stores UUIDs)
-    const roleUuid = this.roleNameToId().get(roleName) ?? roleName;
-
-    this.loading.set(true);
-    this.http.getList('RolePermission', { role: roleUuid, limit: 1000 }).subscribe({
-      next: (rows) => {
-        this.permissions.set(rows);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.overlay.showError('Error', 'Failed to load permissions');
-        this.loading.set(false);
-      }
+  private setRuleId(key: string, id: string | undefined): void {
+    this.rules.update(current => {
+      const rule = current.get(key);
+      return rule ? new Map(current).set(key, { ...rule, id }) : current;
     });
   }
 
-  public togglePermission(perm: BaobabDocument, field: string, value: boolean) {
-    const roleName = this.selectedRole();
-    const roleUuid = this.roleNameToId().get(roleName) ?? roleName;
+  private setInFlight(key: string, active: boolean): void {
+    this.inFlight.update(current => {
+      const next = new Set(current);
+      if (active) next.add(key); else next.delete(key);
+      return next;
+    });
+  }
 
-    // document_type on unset rows is already the readable name (we put it there)
-    // on existing DB rows it's a UUID — resolve to name for the payload
-    const rawDoc = String(perm['document_type'] || perm['documentType'] || '');
-    const idToDocName = this.documentTypeIdToName();
-    const documentTypeName = idToDocName.has(rawDoc) ? idToDocName.get(rawDoc)! : rawDoc;
-
-    const id = perm['name'] || perm['id'];
-    const wasNew = !id;
-
-    if (wasNew) {
-      // Send role UUID + documentType name (backend resolves name → UUID via link field resolver)
-      const payload = {
-        role: roleUuid,
-        document_type: documentTypeName,
-        has_read: field === 'has_read' ? value : false,
-        has_write: field === 'has_write' ? value : false,
-        has_create: field === 'has_create' ? value : false,
-        has_delete: field === 'has_delete' ? value : false,
-        has_access: field === 'has_access' ? value : false,
-        can_design: field === 'can_design' ? value : false
-      };
-      perm[field] = value;
-      this.permissions.update(p => [...p, perm]);
-
-      this.http.createDocument('RolePermission', payload).subscribe({
-        next: (newPerm) => {
-          this.permissions.update(p => [...p.filter(x => x !== perm), newPerm]);
-          this.overlay.showSuccess('Created', 'Permission rule attached.');
-        },
-        error: () => {
-          this.permissions.update(p => p.filter(x => x !== perm));
-          this.overlay.showError('Error', 'Failed to create rule.');
-        }
-      });
-    } else {
-      const prevVal = perm[field] ?? perm[this.snakeToCamel(field)];
-      perm[field] = value;
-      this.permissions.set([...this.permissions()]);
-
-      this.http.updateDocument('RolePermission', String(id), { [field]: value }).subscribe({
-        next: () => this.overlay.showSuccess('Updated', 'Permission rule updated.'),
-        error: () => {
-          perm[field] = prevVal;
-          this.permissions.set([...this.permissions()]);
-          this.overlay.showError('Error', 'Failed to update rule.');
-        }
-      });
+  private async loadRules(): Promise<void> {
+    const roleId = this.roleId();
+    this.loading.set(true);
+    try {
+      const rows = await firstValueFrom(this.http.getList('RolePermission', { role: roleId, limit: 1000 }));
+      if (roleId !== this.roleId()) return;
+      const rules = new Map<string, Rule>();
+      for (const row of rows) {
+        const documentType = String(row['document_type'] ?? '');
+        const key = documentType || (row['module'] ? MODULE_KEY + row['module'] : '');
+        if (key) rules.set(key, { id: ruleIdOf(row), flags: flagsOf(row) });
+      }
+      this.rules.set(rules);
+    } finally {
+      if (roleId === this.roleId()) this.loading.set(false);
     }
   }
+}
 
-  private snakeToCamel(str: string): string {
-    return str.replace(/([-_][a-z])/ig, ($1) => {
-      return $1.toUpperCase()
-        .replace('-', '')
-        .replace('_', '');
-    });
-  }
+function flagsOf(row: BaobabDocument): Flags {
+  const flags = { ...NO_FLAGS };
+  for (const { key } of FLAGS) flags[key] = row[key] === true || row[key] === 1 || row[key] === '1';
+  return flags;
+}
 
-  public deleteRule(perm: BaobabDocument) {
-    const id = perm['name'] || perm['id'];
-    if (!id) return;
+function hasAny(flags: Flags | undefined): boolean {
+  return !!flags && FLAGS.some(({ key }) => flags[key]);
+}
 
-    this.overlay.confirm('Reset Permissions?', 'Remove all custom rules for this document under this role?').subscribe(res => {
-      if (!res) return;
-      this.http.deleteDocument('RolePermission', String(id)).subscribe({
-        next: () => {
-          this.permissions.update(p => p.filter(r => (r['name'] || r['id']) !== id));
-          this.overlay.showSuccess('Deleted', 'Rule reset to defaults.');
-        },
-        error: () => this.overlay.showError('Error', 'Failed to remove rules.')
-      });
-    });
-  }
+function ruleIdOf(row: BaobabDocument): string {
+  return String(row['name'] ?? row['id']);
 }

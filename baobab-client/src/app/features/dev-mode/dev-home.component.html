@@ -8,7 +8,7 @@
           <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace</span>
         </div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          Good afternoon, builder
+          {{ greeting() }}
         </h1>
         <p class="mt-1 text-sm text-muted-foreground">
           Choose a module to get started.
@@ -17,7 +17,7 @@
 
       <div class="flex items-center gap-1.5 rounded border border-border px-2.5 py-1.5 text-[11px] text-muted-foreground">
         <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
-        <span>{{ workspace.totalApps }} apps installed</span>
+        <span>{{ workspace.totalApps }} {{ workspace.totalApps === 1 ? 'app' : 'apps' }}</span>
       </div>
     </div>
 
@@ -50,7 +50,7 @@
             <div class="mt-4 flex items-center justify-between border-t border-border pt-3">
               <span class="text-[11px] text-muted-foreground">Module workspace</span>
               <span class="flex items-center gap-1 text-[11px] font-semibold text-brand opacity-0 transition-opacity group-hover:opacity-100">
-                OPEN MODULE <app-icon name="arrow-right" [size]="12"></app-icon>
+                Open <app-icon name="arrow-right" [size]="12"></app-icon>
               </span>
             </div>
           </a>
