@@ -39,7 +39,7 @@ public final class LocalBaobabCredentials {
         var user = snapshot.currentUser();
         if (user == null || !user.enabled() || !"Active".equals(user.status()) || !name.equalsIgnoreCase(user.email())) throw rejected();
         return new BaobabAuthenticatedUser(user.actor(), user.email(), user.email(), user.displayName(),
-                tenant, Set.copyOf(snapshot.roles()), Map.of("source", "local"));
+                tenant, Set.copyOf(snapshot.roles()), Map.of("source", BaobabSecurityService.LOCAL_IDENTITY_SOURCE));
     }
 
     /** Initialize missing accounts only, transactionally; reruns never overwrite operator credentials. */

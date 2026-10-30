@@ -1,24 +1,25 @@
 package com.baobab.core.security;
 
 import com.baobab.core.context.BaobabLocal;
-import com.baobab.core.metadata.BResourceRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import java.io.Serializable;
+import java.util.Locale;
 
 @Component
 @Slf4j
 public class BaobabPermissionEvaluator implements PermissionEvaluator {
 
-    private final BaobabSecurityService securityService;
-    private final BResourceRegistry resourceRegistry;
+    /** Reading a document's form metadata (schema, form runtime), as opposed to its records. */
+    public static final String ACTION_SCHEMA = "SCHEMA";
 
-    public BaobabPermissionEvaluator(BaobabSecurityService securityService, BResourceRegistry resourceRegistry) {
+    private final BaobabSecurityService securityService;
+
+    public BaobabPermissionEvaluator(BaobabSecurityService securityService) {
         this.securityService = securityService;
-        this.resourceRegistry = resourceRegistry;
     }
 
     @Override
@@ -44,12 +45,16 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
         }
 
         BaobabLocal.Context ctx = BaobabLocal.get();
-        if (securityService.hasDocumentPermission(documentType, action)) {
-            return true;
-        }
-        if (securityService.hasAuthoringAccess()
-                && ("DESIGN".equalsIgnoreCase(action) || "READ".equalsIgnoreCase(action))
-                && (resourceRegistry.find(documentType).isPresent() || "DESIGN".equalsIgnoreCase(action))) {
+        boolean allowed = switch (action.trim().toUpperCase(Locale.ROOT)) {
+            // Form metadata, not records: anyone who works with the document or designs it.
+            case ACTION_SCHEMA -> securityService.hasDocumentPermission(documentType, "READ")
+                    || securityService.hasDocumentPermission(documentType, "CREATE")
+                    || securityService.hasDocumentPermission(documentType, "WRITE")
+                    || securityService.canDesign(documentType);
+            case "DESIGN" -> securityService.canDesign(documentType);
+            default -> securityService.hasDocumentPermission(documentType, action);
+        };
+        if (allowed) {
             return true;
         }
 

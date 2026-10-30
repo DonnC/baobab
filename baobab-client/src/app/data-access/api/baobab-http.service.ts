@@ -91,9 +91,10 @@ export class BaobabHttpService {
     return this.http.get<BaobabResourceDefinition>(this.toUrl(buildDocumentSchemaPath(documentType)));
   }
 
-  getAuthoring(documentType: string): Observable<BaobabDocumentAuthoringRecord> {
+  getAuthoring(documentType: string, silent = false): Observable<BaobabDocumentAuthoringRecord> {
     return this.http.get<BaobabDocumentAuthoringRecord>(
-      this.toUrl(buildDocumentAuthoringPath(documentType))
+      this.toUrl(buildDocumentAuthoringPath(documentType)),
+      silent ? { context: silentHttpContext() } : undefined
     );
   }
 

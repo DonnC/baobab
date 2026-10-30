@@ -79,12 +79,14 @@ public class BaobabAuthenticationConfiguration {
     @Bean @ConditionalOnMissingBean(BaobabSessionStore.class)
     public BaobabSessionStore baobabSessionStore(Clock clock,
             @Value("${baobab.security.sessions.ttl-seconds:900}") long ttl,
+            @Value("${baobab.security.sessions.max-lifetime-seconds:43200}") long maxLifetime,
             @Value("${baobab.security.sessions.capacity:10000}") int capacity,
             Environment environment, ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> templates, ObjectMapper mapper) {
         if (jdbcStorage(environment.getProperty("baobab.security.sessions.storage", "memory"))) {
-            return new JdbcBaobabSessionStore(templates.getObject(), mapper, clock, Duration.ofSeconds(ttl), capacity);
+            return new JdbcBaobabSessionStore(templates.getObject(), mapper, clock, Duration.ofSeconds(ttl),
+                    Duration.ofSeconds(maxLifetime), capacity);
         }
-        return new BaobabSessionStore(clock, Duration.ofSeconds(ttl), capacity);
+        return new BaobabSessionStore(clock, Duration.ofSeconds(ttl), Duration.ofSeconds(maxLifetime), capacity);
     }
     @Bean @ConditionalOnMissingBean(LoginRateLimiter.class)
     public LoginRateLimiter loginRateLimiter(Clock clock, Environment environment,

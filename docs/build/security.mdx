@@ -70,18 +70,19 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Desk and portals keep the token in memory only, so reloading the page asks the user to sign in again.
+Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and any `Origin` it sends must be this server; otherwise it gets 403. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 
-Sessions default to a 15-minute lifetime and 10,000 concurrent sessions in process memory, so a restart signs everyone out. With more than one server node, store sessions and sign-in limits in the database:
+A session ends after 15 minutes without requests, and in any case 12 hours after sign-in; activity keeps it alive in between. Disabling a user, or changing their status away from Active, ends their sessions on the next request. Sessions are held in process memory by default, up to 10,000 at a time, so a restart signs everyone out. With more than one server node, store sessions and sign-in limits in the database:
 
 ```yaml
 baobab:
   security:
     sessions:
       storage: jdbc
-      ttl-seconds: 900
+      ttl-seconds: 900             # idle timeout
+      max-lifetime-seconds: 43200  # sign in again after this, however active
       capacity: 10000
     login-rate-limit:
       storage: jdbc
@@ -105,7 +106,7 @@ X-Baobab-Client-Id: billing-sync
 X-Baobab-Client-Secret: …
 ```
 
-The request runs with that user's roles and permissions, exactly like a person. Give each integration its own user so access can be scoped, attributed and revoked. Browser code must never contain a client secret.
+The request runs with that user's roles and permissions, exactly like a person. Give each integration its own user so access can be scoped, attributed and revoked. Client IDs are unique. The secret's hash is never returned by the API, and change history records that it changed without its value. `client_last_used_at` is updated at most every ten minutes. Browser code must never contain a client secret.
 
 ## Initial users
 
@@ -129,15 +130,17 @@ A permission applies either to a whole module (app) or to one document:
 | Action | Module | Document | Allows |
 | --- | --- | --- | --- |
 | `access` | ✓ | ✓ | The module or document appears for the user. |
-| `read` | | ✓ | Lists, records and form metadata. |
-| `create`, `write`, `delete` | | ✓ | The matching record operations. |
-| `design` | ✓ | ✓ | Authoring the document or module in Desk. |
+| `read` | | ✓ | Lists and records. |
+| `create`, `write`, `delete` | | ✓ | The matching record operations. `write` and `delete` also grant `read`. |
+| `design` | ✓ | ✓ | Authoring the document, or every document of the module, in Desk. |
 
-Any document action implies `access`. A module stays visible while any of its documents is granted, so hide a module by removing its module grant and every document grant inside it.
+Form metadata (schema and form runtime) is available to anyone who may read, create or write the document, or design it. Designing a document does not grant access to its records or to any other document.
 
-The same checks apply to Desk, the generic document API, authoring and machine clients. Desk refreshes the workspace after you save a `Role`, `RolePermission` or `User`, so changes show up without signing out.
+A role has at most one permission rule per module and per document; saving a second one for the same target is refused, so edit the existing rule instead. Any document action implies `access`. A module stays visible while any of its documents is granted, so hide a module by removing its module grant and every document grant inside it.
 
-The **System Manager** and **Developer** roles can always author documents. At startup the Developer role is granted every registered document, and a document authored in Desk is granted to it immediately. Administrators can then narrow those grants; restarts keep their edits. Give business users their own roles rather than Developer.
+The same checks apply to Desk, the generic document API, authoring and machine clients. Saving a `Role`, `RolePermission` or `User` applies to open sessions on their next request, without signing out. Each server caches resolved permissions; with several servers, the others pick a change up within `baobab.security.permission-cache-seconds` (default 30, `0` disables the cache).
+
+The **System Manager** and **Developer** roles can author any document. At startup the Developer role is granted every registered document, and a document authored in Desk is granted to it immediately. Administrators can then narrow those grants; restarts keep their edits. Give business users their own roles rather than Developer.
 
 ## What permissions do not cover
 

@@ -22,9 +22,19 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - System Metric records in Desk: each server publishes its metrics every minute (count, average and max ms per metric and tag set).
 - Several servers can share a database and all run the job worker and scheduler: queued jobs and scheduled runs are claimed with a conditional update, so each runs once. The worker now runs up to 10 jobs per poll, oldest first.
 - Jobs left `Running` by a stopped server are marked `Failed` with an "Interrupted" error at startup.
+- Desk stays signed in across reloads and new tabs. Sign-in sets an `HttpOnly`, `SameSite=Strict` session cookie that page scripts cannot read; changing data with it requires the tenant header and a same-origin request. API clients keep using the Bearer token.
+- Sessions slide: activity keeps them alive, 15 idle minutes end them, and `baobab.security.sessions.max-lifetime-seconds` (default 12 hours) caps them. Previously every session ended 15 minutes after sign-in, however active the user was.
 
 ### Fixed
 
+- Disabling a user ends their open sessions on the next request, and permission or role changes apply to open sessions at once. Sessions previously kept the roles and status they had at sign-in until they expired.
+- Design rights are scoped to the documents they name. A user who could design any one document could also read every document's records, including users and error logs, and design every other document.
+- User records no longer return the machine-client secret hash, and change history records that a secret changed without its value.
+- `RolePermission` is defined once. A second copy without change tracking could replace it depending on classpath order, so permission edits went unaudited on some machines. Two bundled definitions with the same name now stop startup.
+- A role can no longer hold two permission rules for the same document or module, which Desk created when two boxes were ticked quickly; a document rule always records its module. `write` and `delete` also grant `read`.
+- Machine-client IDs are unique, and a client ID is looked up directly instead of scanning up to 500 users.
+- Check fields default to a real boolean. Their `"0"` or `"1"` default reached the runtime definition as text, so creating a `RolePermission` through the API without every flag failed with 400.
+- The request context no longer carries placeholder values (a fixed user id, branch, manager and organization); `Baobab.user()` exposes the user's email, name, tenant and roles.
 - A document authored in Desk can be used immediately: saving it grants the Developer role the same document permissions it receives at startup, without overriding administrator edits. Previously, creating its first record failed with 403 until the server restarted.
 - `baobab setup` passes on a fresh clone. The server no longer fails to start when `.baobab/installed-apps.json` does not exist yet (no apps are installed). Server tests use their own fixture workspace with the Task example installed, instead of the developer's app state, and the build compiles the Task example before them. `app delete` refuses the Task example because the server tests need it; uninstall it instead.
 - Deleting a document also deletes its child-table rows. They were previously left behind.
@@ -40,6 +50,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Changed
 
+- Resolved permissions are cached per user for `baobab.security.permission-cache-seconds` (default 30) and cleared when a `User`, `Role` or `RolePermission` changes. Authenticated requests no longer reload the user, roles and permission rules each time, and machine clients no longer check their BCrypt secret on every call (about 100 ms each); last use is recorded at most every ten minutes.
 - Desk uses the released Vant Flow `^1.1.0` instead of the moving `baobab` npm tag, and takes its Baobab integration from the `vant-flow/baobab` entry point. Opening a linked record now respects the path Desk is served from.
 - **Breaking:** document metadata, APIs and classes use one "document type" vocabulary. Existing databases and workspaces are not migrated; start from a fresh database and update custom app definitions and scripts to the new names.
   - Fields that name another document's type: `reference_type` on Comment, WorkflowAction and ExceptionLog, `ref_type` on Version and `attached_to_type` on File. Generated accessors follow (`getReferenceType`, `getAttachedToType`).
