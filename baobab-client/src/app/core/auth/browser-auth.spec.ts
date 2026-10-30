@@ -34,7 +34,7 @@ describe('Browser authentication', () => {
       request.flush({});
     }
   });
-  it('authenticates against the selected tenant and keeps tokens out of storage', async () => {
+  it('authenticates against the selected tenant and never holds the session token', async () => {
     const pending = auth.login('alice', ' password ', 'tenant-a');
     const request = http.expectOne('/api/auth/login');
     expect(request.request.body.password).toBe(' password ');
@@ -44,8 +44,20 @@ describe('Browser authentication', () => {
       user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: { department: 'Ops' } } });
     await pending;
     expect(auth.hasSession()).toBeTrue();
-    expect(TestBed.inject(RequestContextService).accessToken()).toBe('opaque-token');
+    expect(TestBed.inject(RequestContextService).accessToken()).toBeNull();
+    expect(TestBed.inject(RequestContextService).browserSession()).toBeTrue();
     expect(localStorage.getItem(STORAGE_CONTEXT_KEY)).not.toContain('opaque-token');
+  });
+  it('restores a cookie session after a reload, or reports none', async () => {
+    const restored = auth.restore();
+    http.expectOne('/api/auth/me').flush({ id: 'id', username: 'alice', tenantId: 'default', roles: [], metadata: {} });
+    expect(await restored).toBeTrue();
+    expect(auth.user()?.username).toBe('alice');
+    auth.clear();
+    const missing = auth.restore();
+    http.expectOne('/api/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(await missing).toBeFalse();
+    expect(auth.hasSession()).toBeFalse();
   });
   it('does not grant a session or change tenant on failed login', async () => {
     const pending = auth.login('alice', 'wrong', 'tenant-a');
@@ -54,14 +66,14 @@ describe('Browser authentication', () => {
     expect(auth.hasSession()).toBeFalse();
     expect(TestBed.inject(RequestContextService).tenantId()).toBe('default');
   });
-  it('revokes the server token on logout and clears local authentication', async () => {
+  it('revokes the server session on logout and clears local authentication', async () => {
     const pending = auth.login('alice', 'password', 'default');
     http.expectOne('/api/auth/login').flush({ accessToken: 'opaque-token', expiresAt: new Date(Date.now() + 60000).toISOString(),
       user: { id: 'id', username: 'alice', tenantId: 'default', roles: [], metadata: {} } });
     await pending;
     const logout = auth.logout();
     const request = http.expectOne('/api/auth/logout');
-    expect(request.request.headers.get('Authorization')).toBe('Bearer opaque-token');
+    expect(request.request.headers.has('Authorization')).toBeFalse();
     request.flush(null, { status: 204, statusText: 'No Content' });
     await logout;
     expect(auth.hasSession()).toBeFalse();
@@ -83,7 +95,10 @@ describe('Browser authentication', () => {
     request.flush({});
   });
   it('clears the browser even when server logout fails', async () => {
-    TestBed.inject(RequestContextService).updateContext({ accessToken: 'private-token' });
+    const login = auth.login('alice', 'password', 'default');
+    http.expectOne('/api/auth/login').flush({ expiresAt: new Date(Date.now() + 60000).toISOString(),
+      user: { id: 'id', username: 'alice', tenantId: 'default', roles: [], metadata: {} } });
+    await login;
     const pending = auth.logout();
     http.expectOne('/api/auth/logout').flush({}, { status: 503, statusText: 'Unavailable' });
     await expectAsync(pending).toBeRejected();

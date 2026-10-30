@@ -10,8 +10,12 @@ export interface AuthenticatedUser {
   id: string; username: string; email?: string; displayName?: string; tenantId: string;
   roles: string[]; metadata: Record<string, unknown>;
 }
-interface LoginSession { accessToken: string; expiresAt: string; user: AuthenticatedUser; }
+interface LoginSession { expiresAt: string; user: AuthenticatedUser; }
 
+/**
+ * Desk signs in with an HttpOnly session cookie: scripts never hold the token, a reload restores the
+ * session and activity keeps it alive. The server decides expiry and answers 401 when it ends.
+ */
 @Injectable({
   providedIn: 'root',
 })
@@ -21,35 +25,43 @@ export class BrowserAuth {
   private readonly router = inject(Router);
   private readonly realtime = inject(RealtimeService);
   private readonly identity = signal<AuthenticatedUser | null>(null);
-  private expiry = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private restoring: Promise<boolean> | null = null;
   readonly user = this.identity.asReadonly();
 
-  constructor() { inject(DestroyRef).onDestroy(() => clearTimeout(this.timer)); }
+  constructor() { inject(DestroyRef).onDestroy(() => this.clear()); }
 
   hasSession(): boolean {
-    return !!this.context.accessToken() && !!this.user() && this.expiry > Date.now()
-      && this.user()?.tenantId === this.context.tenantId();
+    return !!this.user() && this.user()?.tenantId === this.context.tenantId();
+  }
+
+  /** Resumes a session from the cookie after a reload or in a new tab. */
+  restore(): Promise<boolean> {
+    if (this.hasSession()) return Promise.resolve(true);
+    this.restoring ??= firstValueFrom(this.http.get<AuthenticatedUser>('/api/auth/me', { context: silentHttpContext() }))
+      .then(user => {
+        if (user?.tenantId !== this.context.tenantId()) return false;
+        this.start(user);
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => { this.restoring = null; });
+    return this.restoring;
   }
 
   async login(username: string, password: string, tenant: string): Promise<void> {
     const response = await firstValueFrom(this.http.post<LoginSession>('/api/auth/login', { username, password },
       { headers: new HttpHeaders({ 'X-Baobab-Tenant': tenant }), context: silentHttpContext() }));
-    const expires = Date.parse(response.expiresAt);
-    if (!response.accessToken || response.user?.tenantId !== tenant || !Number.isFinite(expires) || expires <= Date.now()) {
+    if (response.user?.tenantId !== tenant) {
       throw new Error('Invalid authentication response');
     }
     this.clear();
-    this.identity.set(response.user);
-    this.expiry = expires;
-    this.context.updateContext({ tenantId: tenant, actor: response.user.username, accessToken: response.accessToken });
-    this.timer = setTimeout(() => { this.clear(); void this.router.navigateByUrl('/login'); },
-      Math.min(expires - Date.now(), 2147483647));
+    this.context.updateContext({ tenantId: tenant });
+    this.start(response.user);
   }
 
   async logout(): Promise<void> {
     try {
-      if (this.context.accessToken()) await firstValueFrom(this.http.post('/api/auth/logout', {}, { context: silentHttpContext() }));
+      if (this.hasSession()) await firstValueFrom(this.http.post('/api/auth/logout', {}, { context: silentHttpContext() }));
     } finally {
       this.clear();
       await this.router.navigateByUrl('/login');
@@ -57,10 +69,13 @@ export class BrowserAuth {
   }
 
   clear(): void {
-    clearTimeout(this.timer);
-    this.expiry = 0;
     this.identity.set(null);
-    this.context.clearToken();
+    this.context.endBrowserSession();
     this.realtime.disconnect();
+  }
+
+  private start(user: AuthenticatedUser): void {
+    this.identity.set(user);
+    this.context.startBrowserSession(user.username);
   }
 }

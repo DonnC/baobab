@@ -35,15 +35,9 @@ public class BaobabLocal {
     @Data
     @Builder
     public static class Context {
-        private Long userId;
         private String userEmail;
         private String userName;
-        private String branch;
-        private String manager;
         private String tenantId;
-        private String orgId;
-        private String timezone;
-        private String language;
         @lombok.Builder.Default
         private java.util.List<String> roles = new java.util.ArrayList<>();
     }

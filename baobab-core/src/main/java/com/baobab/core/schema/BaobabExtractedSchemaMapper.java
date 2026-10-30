@@ -42,10 +42,22 @@ public class BaobabExtractedSchemaMapper {
                 mappedType,
                 mapStorage(mappedType, field),
                 field.required(),
-                field.defaultValue(),
+                defaultValue(mappedType, field.defaultValue()),
                 field.indexed(),
                 field.inListView(),
                 field.options());
+    }
+
+    /** Check fields keep their default as "0" or "1"; the runtime field is a boolean. */
+    private Object defaultValue(BFieldType fieldType, Object value) {
+        if (fieldType != BFieldType.BOOLEAN || value == null || value instanceof Boolean) {
+            return value;
+        }
+        if (value instanceof Number number) {
+            return number.doubleValue() != 0;
+        }
+        String text = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
     private BFieldType mapFieldType(String fieldtype) {

@@ -21,11 +21,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Superpowered singleton access point for the Baobab framework,
- * styled after the 'frappe' object for ultimate developer productivity.
+ * Static access point to the framework's services from app code.
  *
  * Usage: Baobab.db().sql(...) | Baobab.get("Task", "TASK-001") |
- * Baobab.user().getUserId()
+ * Baobab.user().getUserEmail()
  */
 @Component
 public class Baobab implements ApplicationContextAware {

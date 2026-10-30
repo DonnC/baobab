@@ -13,15 +13,23 @@ import com.baobab.core.utils.BaobabUuidUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 
 @Service
@@ -31,6 +39,8 @@ public class BaobabSecurityService {
     public static final String ROLE_DEVELOPER = "Developer";
     public static final String ADMIN_EMAIL = "admin@baobab.local";
     public static final String DEVELOPER_EMAIL = "developer@baobab.local";
+    public static final String LOCAL_IDENTITY_SOURCE = "local";
+    private static final Duration MACHINE_CLIENT_TOUCH_INTERVAL = Duration.ofMinutes(10);
     public static final List<String> COMPATIBILITY_SEED_TENANTS = List.of(
             BaobabConstants.DEFAULT_TENANT,
             "tenant-alpha");
@@ -39,16 +49,20 @@ public class BaobabSecurityService {
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;
     private final PasswordEncoder passwordEncoder;
+    private final BaobabPermissionCache permissionCache;
+    private final Map<UUID, Instant> machineClientLastTouched = new ConcurrentHashMap<>();
 
     public BaobabSecurityService(
             DocumentService<BaobabDocument> documentService,
             BResourceRegistry resourceRegistry,
             BaobabAppRegistry appRegistry,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            BaobabPermissionCache permissionCache) {
         this.documentService = documentService;
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
         this.passwordEncoder = passwordEncoder;
+        this.permissionCache = permissionCache;
     }
 
     public BaobabSecuritySnapshot currentSnapshot() {
@@ -67,11 +81,11 @@ public class BaobabSecurityService {
     public BaobabSecuritySnapshot resolveSnapshot(String tenantId, String actor, boolean systemMode) {
         String effectiveTenant = tenantId == null || tenantId.isBlank() ? BaobabConstants.DEFAULT_TENANT : tenantId;
         String effectiveActor = actor == null || actor.isBlank() ? BaobabConstants.DEFAULT_ACTOR : actor;
-        return TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
-            if (systemMode) {
-                return buildSystemSnapshot(effectiveTenant, effectiveActor);
-            }
-
+        if (systemMode) {
+            return buildSystemSnapshot(effectiveTenant, effectiveActor);
+        }
+        return permissionCache.get(cacheKey("user", effectiveTenant, effectiveActor),
+                () -> TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
             Optional<BaobabDocument> user = resolveUser(effectiveActor);
             List<ResolvedRole> resolvedRoles = resolveRoles(user.orElse(null));
             List<String> roles = resolvedRoles.stream().map(ResolvedRole::name).toList();
@@ -91,7 +105,13 @@ public class BaobabSecurityService {
                     currentUser,
                     Map.copyOf(modulePermissions),
                     Map.copyOf(documentPermissions));
-        });
+        }));
+    }
+
+    /** Whether a snapshot belongs to a user who may still act: present, enabled and Active. */
+    public static boolean isActiveUser(BaobabSecuritySnapshot snapshot) {
+        BaobabCurrentUser user = snapshot == null ? null : snapshot.currentUser();
+        return user != null && user.enabled() && "Active".equals(user.status());
     }
 
     public boolean hasDocumentPermission(String documentType, String action) {
@@ -168,6 +188,23 @@ public class BaobabSecurityService {
                 || snapshot.documents().values().stream().anyMatch(BaobabDocumentPermission::design);
     }
 
+    /**
+     * Design rights on one document: its own grant, its module's grant or the Developer role.
+     * A document that does not exist yet needs a design right somewhere.
+     */
+    public boolean canDesign(String documentType) {
+        BaobabSecuritySnapshot snapshot = currentSnapshot();
+        if (snapshot.systemMode() || snapshot.roles().contains(ROLE_DEVELOPER)) {
+            return true;
+        }
+        Optional<BResourceDefinition> definition = resourceRegistry.find(documentType);
+        if (definition.isEmpty()) {
+            return hasAuthoringAccess();
+        }
+        return snapshot.canAccessDocument(documentType, "DESIGN")
+                || snapshot.canDesignModule(definition.get().module());
+    }
+
     public Optional<BaobabSecuritySnapshot> resolveMachineClientSnapshot(String tenantId, String clientId, String clientSecret) {
         if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()) {
             return Optional.empty();
@@ -186,6 +223,19 @@ public class BaobabSecurityService {
             touchMachineClientLastUsed(user.get());
             return Optional.of(resolveSnapshot(effectiveTenant, actor, false));
         });
+    }
+
+    /**
+     * Machine clients are verified once per cache period: checking a BCrypt hash on every request
+     * costs tens of milliseconds. The key holds a digest of the secret, never the secret itself.
+     */
+    public Optional<BaobabSecuritySnapshot> resolveMachineClientSnapshotCached(String tenantId, String clientId, String clientSecret) {
+        if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()) {
+            return Optional.empty();
+        }
+        String effectiveTenant = tenantId == null || tenantId.isBlank() ? BaobabConstants.DEFAULT_TENANT : tenantId;
+        return permissionCache.get(cacheKey("client", effectiveTenant, clientId.trim(), sha256(clientSecret.trim())),
+                () -> resolveMachineClientSnapshot(effectiveTenant, clientId, clientSecret));
     }
 
     private BaobabSecuritySnapshot buildSystemSnapshot(String tenantId, String actor) {
@@ -232,6 +282,16 @@ public class BaobabSecurityService {
 
     /** Resolve authorization from trusted provider roles, without requiring a local User mirror. */
     public BaobabSecuritySnapshot resolveAuthenticatedUserSnapshot(BaobabAuthenticatedUser identity) {
+        if (LOCAL_IDENTITY_SOURCE.equals(identity.metadata().get("source"))) {
+            // Local accounts live in this tenant, so their current status and roles apply immediately.
+            return resolveSnapshot(identity.tenantId(), identity.username(), false);
+        }
+        String roles = String.join(",", new TreeSet<>(identity.roles()));
+        return permissionCache.get(cacheKey("provider", identity.tenantId(), identity.username(), roles),
+                () -> resolveProviderSnapshot(identity));
+    }
+
+    private BaobabSecuritySnapshot resolveProviderSnapshot(BaobabAuthenticatedUser identity) {
         return TenantContext.callAs(new TenantExecution(identity.tenantId(), identity.username(), Set.of(), true), () -> {
             List<String> roles = identity.roles().stream().sorted().toList();
             BaobabCurrentUser current = new BaobabCurrentUser(identity.username(), identity.email(),
@@ -428,28 +488,35 @@ public class BaobabSecurityService {
                 .filter(candidate -> booleanValue(candidate, "client_auth_enabled"))
                 .filter(candidate -> matchesClientSecret(candidate, clientSecret))
                 .findFirst();
-        if (directMatch.isPresent()) {
-            return directMatch;
-        }
-
-        return documentService.getList(
-                        BaobabConstants.Resources.USER,
-                        List.of(),
-                        500,
-                        0).stream()
-                .filter(candidate -> clientId.equals(stringValue(candidate, "client_id")))
-                .filter(candidate -> booleanValue(candidate, "enabled"))
-                .filter(candidate -> booleanValue(candidate, "client_auth_enabled"))
-                .filter(candidate -> matchesClientSecret(candidate, clientSecret))
-                .findFirst();
+        return directMatch;
     }
 
+    /** Records machine-client use at most every ten minutes; a save per request would make every call a write. */
     private void touchMachineClientLastUsed(BaobabDocument user) {
-        if (!(user instanceof com.baobab.core.document.User typedUser)) {
+        if (!(user instanceof com.baobab.core.document.User typedUser) || typedUser.getId() == null) {
             return;
         }
+        Instant now = Instant.now();
+        Instant previous = machineClientLastTouched.get(typedUser.getId());
+        if (previous != null && previous.isAfter(now.minus(MACHINE_CLIENT_TOUCH_INTERVAL))) {
+            return;
+        }
+        machineClientLastTouched.put(typedUser.getId(), now);
         typedUser.setClientLastUsedAt(LocalDateTime.now());
         documentService.save(typedUser);
+    }
+
+    private static String cacheKey(String... parts) {
+        return String.join("\u0000", parts);
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private boolean matchesClientSecret(BaobabDocument user, String providedSecret) {

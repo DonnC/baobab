@@ -29,7 +29,7 @@ export class ListViewFacade {
   load(documentType: string, page: number, pageSize: number): Observable<ListViewVm> {
     return combineLatest({
       schema: this.cache.getSchema(documentType),
-      authoring: this.cache.getAuthoring(documentType).pipe(catchError(() => of(null))),
+      authoring: this.cache.getAuthoring(documentType, true).pipe(catchError(() => of(null))),
       rows: this.http.getListPage(documentType, pageSize, page * pageSize).pipe(
         catchError(() => of([]))
       )
