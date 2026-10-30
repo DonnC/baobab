@@ -62,6 +62,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - List requests return at most 1000 rows; larger `limit` values are capped.
 - Shared text helpers (`BaobabTextUtils`) replace copies of the same checks in core services.
 - `baobab.exceptions.cleanup-interval-ms` is replaced by the cleanup's schedule, editable on its Scheduled Job record. `baobab.exceptions.retention-days` is unchanged.
+- Removed `BaobabVantSchemaInterpreter`, an unused second form-to-metadata mapper that rejected Url, Html, JSONTable and ChildTable fields. The persistence docs now list which field types get their own column.
 - More shared helpers replace copies: `TenantContext.runAs`/`callAs`/`system` for running as another tenant or as the system, `VantSchemaFields` for reading form schemas, `BaobabDocument.fieldValue`, and shared time, UUID and JSON-column conversion.
 
 ### Removed

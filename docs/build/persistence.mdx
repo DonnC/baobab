@@ -11,6 +11,20 @@ A service prepares the document and chooses a `DocumentPersistenceAdapter`. The 
 
 The JDBC path divides document values between physical columns and the `additional_data` JSON payload according to metadata. System fields and relation storage are part of that mapping. PostgreSQL uses its dialect-specific JSON binding; H2 compatibility is not a complete PostgreSQL emulator.
 
+## Which fields get a column
+
+When a document is saved from its form, the server decides each field's storage:
+
+| Form field type | Stored in |
+| --- | --- |
+| Data, Password, Url, Select, Int, Float, Date, Datetime, Time, Check, Link | Its own column |
+| Text, Text Editor, Html, JSONTable | `additional_data` |
+| Attach, Signature | `additional_data` (the file itself is a File record) |
+| ChildTable | Rows of the child document's table |
+| Any field marked virtual | `additional_data` |
+
+Filter, index and constrain only fields with their own column. In a typed document class, read and write `additional_data` fields through `readDataValue` and `putDataValue`, as generated classes do; a plain Java field would not be saved.
+
 The database save path handles its metadata-aware write strategy and configured relation work. It does not automatically repeat service validation, hook dispatch, Version tracking or service cache invalidation.
 
 ## Reads and hydration
