@@ -62,7 +62,7 @@
               "default": "Todo",
               "indexed": true,
               "in_list_view": true,
-              "options": "Todo\nOption2"
+              "options": "Todo\nIn Progress\nDone"
             },
             {
               "id": "sub-task-assigned-to",

@@ -1,5 +1,6 @@
 .idea/
 .vscode/
+*.code-workspace
 target/
 .tools/
 *.log
@@ -10,8 +11,6 @@ __pycache__/
 .baobab/*
 baobab-server/.baobab/*
 /.baobab-reactor-*.xml
-/baobab-client/design/baobab-react-client
-/.codex-tmp
 **/node_modules/
 **/.angular/
 **/.baobab-proxy.json
