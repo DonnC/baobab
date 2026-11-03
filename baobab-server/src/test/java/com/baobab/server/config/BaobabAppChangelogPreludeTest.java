@@ -19,7 +19,7 @@ class BaobabAppChangelogPreludeTest {
         var migrations = mock(BaobabMigrationService.class);
         when(loader.installedAppModules()).thenReturn(List.of(new WorkspaceAppResourceLoader.InstalledAppModule(null, root, List.of(history))));
         new BaobabAppChangelogBootstrapper(loader, migrations).run(null);
-        verify(migrations).executeMigration(history.toString());
+        verify(migrations).executeMigrationIfChanged("app/" + root.getFileName() + "/001.xml", history.toString());
     }
     @Test void executesExplicitCompatibilityPreludeBeforeUnmodifiedHistory() throws Exception {
         Path directory = root.resolve("src/main/resources/db/changelog/updates");
@@ -33,7 +33,8 @@ class BaobabAppChangelogPreludeTest {
         when(loader.installedAppModules()).thenReturn(List.of(new WorkspaceAppResourceLoader.InstalledAppModule(null, root, List.of(history))));
         new BaobabAppChangelogBootstrapper(loader, migrations).run(null);
         var order = inOrder(migrations);
-        order.verify(migrations).executeMigration(prelude.toString());
-        order.verify(migrations).executeMigration(history.toString());
+        order.verify(migrations).executeMigrationIfChanged(
+                "app/" + root.getFileName() + "/postgresql-bootstrap.xml", prelude.toString());
+        order.verify(migrations).executeMigrationIfChanged("app/" + root.getFileName() + "/20260101.xml", history.toString());
     }
 }

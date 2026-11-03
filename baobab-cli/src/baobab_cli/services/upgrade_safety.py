@@ -199,6 +199,27 @@ def inventory(root):
     return result
 
 
+def check_library_versions(workspace, supplied):
+    """Refuse packages whose libraries would clash once everything supplied is installed together."""
+    import io
+    import zipfile
+    from baobab_cli.services import library_conflicts
+    framework = library_conflicts.framework_libraries(workspace)
+    for kind, _, _, _, files in supplied:
+        if kind == 'server' and 'server.jar' in files:
+            with zipfile.ZipFile(io.BytesIO(files['server.jar'])) as server:
+                framework = library_conflicts.versions(
+                    n for n in server.namelist() if n.startswith('BOOT-INF/lib/') and n.endswith('.jar'))
+    apps = [(manifest['artifact_id'], [n for n in files if n.startswith('lib/') and n.endswith('.jar')])
+            for kind, _, _, manifest, files in supplied if kind == 'app']
+    installed = library_conflicts.installed_libraries(workspace, excluding={artifact for artifact, _ in apps})
+    for artifact, libraries in apps:
+        library_conflicts.check_against_framework(libraries, framework, artifact)
+        library_conflicts.check_against_apps(libraries, installed, artifact)
+        for name, version in library_conflicts.versions(libraries).items():
+            installed.setdefault(name, (version, artifact))
+
+
 def prepare(workspace, contract_path, packages, output, writers_paused, *, new_app_install=False):
     from baobab_cli.services import release
     if not writers_paused: raise ValueError('Confirm proxy/jobs/external writers are paused with --writers-paused.')
@@ -225,6 +246,7 @@ def prepare(workspace, contract_path, packages, output, writers_paused, *, new_a
                 if kind == 'app' and 'baobab-app.json' in files]
     app_dependencies.check(app_dependencies.resulting_set(current, add=[m for m in incoming
                            if m['app_id'] in enabled or m['app_id'] not in known]), 'Supply the required app packages together.')
+    check_library_versions(workspace, supplied)
     destinations = []
     for kind, _, _, manifest, files in supplied:
         destination = workspace.server_dir if kind == 'server' else workspace.apps_dir / manifest['artifact_id']

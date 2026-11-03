@@ -1,5 +1,5 @@
 import { AsyncPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { RequestContextService } from '../../core/auth/request-context.service';
@@ -21,6 +21,15 @@ export class DevHomeComponent {
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
   private readonly actor = inject(RequestContextService).actor;
+
+  protected readonly query = signal('');
+
+  protected matching<T extends { appLabel: string; appId: string; description?: string }>(sections: T[]): T[] {
+    const query = this.query().trim().toLowerCase();
+    return query
+      ? sections.filter(section => `${section.appLabel} ${section.appId} ${section.description ?? ''}`.toLowerCase().includes(query))
+      : sections;
+  }
 
   protected readonly greeting = computed(() => {
     const hour = new Date().getHours();

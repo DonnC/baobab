@@ -79,26 +79,49 @@ public class BaobabGeneratorService {
         migrationService.executeMigration(changelogPath.toString());
     }
 
-    public void syncSchema(BResourceDefinition definition, Path bootstrapRoot, SchemaSyncOptions options) {
+    /** Brings the document's table in line with its definition; returns whether anything had to run. */
+    public boolean syncSchema(BResourceDefinition definition, Path bootstrapRoot, SchemaSyncOptions options) {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(bootstrapRoot, "bootstrapRoot must not be null");
         Objects.requireNonNull(options, "options must not be null");
         if (definition.virtualDocument()) {
             log.debug("Skipping runtime schema sync for virtual document {}", definition.resourceName());
-            return;
+            return false;
         }
         try {
+            String changelogName = options.getFilePrefix() + "_" + definition.resourceName().toLowerCase() + ".xml";
+            // Same definition, same options and same template as the last successful run: the table
+            // already matches, so skip reading its structure and generating the changelog again.
+            String inputsKey = "inputs/" + changelogName;
+            String inputs = definition + "|" + options + "|" + changelogTemplate();
+            if (migrationService.alreadyApplied(inputsKey, inputs)) {
+                return false;
+            }
             Files.createDirectories(bootstrapRoot);
             Map<String, Object> model = prepareModel(definition, options.getBasePackage(), options);
-            Path changelogPath = bootstrapRoot.resolve(options.getFilePrefix()
-                    + "_" + definition.resourceName().toLowerCase() + ".xml");
+            Path changelogPath = bootstrapRoot.resolve(changelogName);
             generateFile(model, "Changelog.ftl", changelogPath);
-            migrationService.executeMigration(changelogPath.toString());
+            // The generated file reflects the definition and the table as it is now, so the same
+            // content means there is nothing to change.
+            boolean applied = migrationService.executeMigrationIfChanged(
+                    "runtime/" + changelogName, changelogPath.toString());
+            migrationService.markApplied(inputsKey, inputs);
+            return applied;
         } catch (Exception exception) {
             throw new BaobabConfigurationException(
                     "Failed to sync schema for " + definition.resourceName(),
                     exception);
         }
+    }
+
+    private volatile String changelogTemplate;
+
+    /** The changelog template's source, so a framework release that changes it regenerates every table. */
+    private String changelogTemplate() throws java.io.IOException {
+        if (changelogTemplate == null) {
+            changelogTemplate = freemarkerConfig.getTemplate("Changelog.ftl").toString();
+        }
+        return changelogTemplate;
     }
 
     public void createModule(String moduleName, String basePackage) throws Exception {

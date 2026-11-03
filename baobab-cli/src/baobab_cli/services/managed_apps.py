@@ -38,6 +38,13 @@ def new_app(workspace, package):
     incoming = json.loads(files['baobab-app.json'])
     app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), add=[incoming]),
                            'Install the required apps first. No runtime was stopped.')
+    from baobab_cli.services import library_conflicts
+    libraries = [name for name in files if name.startswith('lib/') and name.endswith('.jar')]
+    try:
+        library_conflicts.check_against_framework(libraries, library_conflicts.framework_libraries(workspace), manifest['app_id'])
+        library_conflicts.check_against_apps(libraries, library_conflicts.installed_libraries(workspace), manifest['app_id'])
+    except ValueError as conflict:
+        raise ValueError(f'{conflict} No runtime was stopped.') from None
     return manifest
 
 

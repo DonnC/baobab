@@ -190,7 +190,10 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         List<URL> entries = new ArrayList<>();
         for (DiscoveredAppModule appModule : installedApps) {
             addIfExists(entries, appModule.moduleDir().resolve("target").resolve("classes"));
-            addIfExists(entries, appModule.moduleDir().resolve("target").resolve("test-classes"));
+            // An app's test code is for its own tests and the framework's; a running server never loads it.
+            if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("test"))) {
+                addIfExists(entries, appModule.moduleDir().resolve("target").resolve("test-classes"));
+            }
             addIfExists(entries, appModule.moduleDir().resolve("classes"));
             addJarsIfExists(entries, appModule.moduleDir());
             addJarsIfExists(entries, appModule.moduleDir().resolve("lib"));

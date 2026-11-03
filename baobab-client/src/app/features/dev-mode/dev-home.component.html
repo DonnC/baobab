@@ -32,8 +32,16 @@
         </p>
       </article>
     } @else {
+      @if (workspace.appSections.length > 8) {
+      <label class="mb-4 flex w-full max-w-sm items-center gap-2 rounded-md border border-border bg-card px-3 py-2">
+        <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
+        <input class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          placeholder="Find a module" aria-label="Find a module"
+          [value]="query()" (input)="query.set($any($event.target).value)">
+      </label>
+      }
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        @for (section of workspace.appSections; track section.appId) {
+        @for (section of matching(workspace.appSections); track section.appId) {
           <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
             class="group rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-brand hover:shadow-sm">
             <div

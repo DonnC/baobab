@@ -28,6 +28,8 @@ spring.servlet.multipart.max-request-size=22MB
 
 Spring environment variables are also supported. Keep datasource settings consistent with the managed configuration used by backup and upgrade commands. Database/schema changes follow the [update procedure](/operate/updates).
 
+At startup Baobab brings every document's table and every installed app's changelogs up to date. It records the content of each changelog it applied, in `baobab_applied_changelog`, and skips a changelog whose content has not changed since, so starting a server with many apps costs about the same as starting one with few. Changelogs with `runAlways` change sets or `<include>`s always run. Set `baobab.schema.skip-unchanged=false` to run every changelog on each start, for example while investigating a schema problem.
+
 ## Nginx
 
 Add these locations inside your existing `server` block. Keep its listener, hostname and other application routes.
@@ -107,7 +109,9 @@ curl -I https://<host>/baobab/desk-ui/login
 
 The same proxy route serves Desk, APIs, WebSockets and installed app portals. Adding a portal does not require another Nginx location.
 
-Keep uploads behind Baobab's authorized file routes rather than a public filesystem alias. Route missing frontend assets to the backend; an Angular catch-all must not return login HTML for a missing JavaScript file. Entry HTML should revalidate; cache content-hashed assets separately if you add a cache policy.
+Keep uploads behind Baobab's authorized file routes rather than a public filesystem alias. Route missing frontend assets to the backend; an Angular catch-all must not return login HTML for a missing JavaScript file.
+
+Portal files carry their own caching headers. Files whose names contain a build hash, such as `main-6MLDFMPZ.js`, are sent with `Cache-Control: public, max-age=31536000, immutable`, because a new build gives them new names. `index.html` and other files are sent with `no-cache`, so a redeployed portal reaches users on their next visit. A proxy or CDN in front can honour those headers as they are.
 
 ## Errors and ExceptionLog
 

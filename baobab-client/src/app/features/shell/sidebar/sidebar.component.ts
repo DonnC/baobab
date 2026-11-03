@@ -25,6 +25,16 @@ export class SidebarComponent {
   readonly status = input<BaobabSystemStatus | null>(null);
   readonly toggle = output<void>();
   protected readonly modulesExpanded = signal(true);
+  // A long module list gets a filter; a short one is easier to scan as it is.
+  protected readonly moduleFilterThreshold = 8;
+  protected readonly moduleQuery = signal('');
+  protected readonly modules = computed(() => this.catalog()?.appSections ?? []);
+  protected readonly visibleModules = computed(() => {
+    const query = this.collapsed() ? '' : this.moduleQuery().trim().toLowerCase();
+    return query
+      ? this.modules().filter(section => `${section.appLabel} ${section.appId}`.toLowerCase().includes(query))
+      : this.modules();
+  });
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;

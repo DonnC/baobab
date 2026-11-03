@@ -1,7 +1,6 @@
 package com.baobab.core.generator;
 
 import com.baobab.core.exception.BaobabPersistenceException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import liquibase.Liquibase;
 import liquibase.Scope;
@@ -12,10 +11,20 @@ import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.DirectoryResourceAccessor;
 import liquibase.ui.LoggerUIService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.util.HexFormat;
+import java.util.regex.Pattern;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -28,11 +37,57 @@ import java.util.Set;
 import java.util.logging.Level;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class BaobabMigrationService {
 
+    /** Changelogs applied successfully, by key and content hash, shared by every server on the database. */
+    static final String LEDGER = "baobab_applied_changelog";
+    private static final Pattern ALWAYS_RERUN = Pattern.compile("runAlways\\s*=\\s*\"true\"|<include", Pattern.CASE_INSENSITIVE);
+
     private final DataSource dataSource;
+    private final boolean skipUnchanged;
+    private volatile boolean ledgerReady;
+
+    public BaobabMigrationService(DataSource dataSource) {
+        this(dataSource, true);
+    }
+
+    @Autowired
+    public BaobabMigrationService(DataSource dataSource,
+                                  @Value("${baobab.schema.skip-unchanged:true}") boolean skipUnchanged) {
+        this.dataSource = dataSource;
+        this.skipUnchanged = skipUnchanged;
+    }
+
+    /**
+     * Applies a changelog unless the same content was applied successfully before under {@code key}.
+     * Starting Liquibase takes its lock and reads its history, about 80 ms a file, which every boot
+     * paid for every document and app changelog even when nothing had changed. Files with
+     * {@code runAlways} change sets or {@code <include>}s always run, because their content
+     * alone does not say whether running them again would change anything.
+     *
+     * @return whether Liquibase ran
+     */
+    public boolean executeMigrationIfChanged(String key, String changelogPath) {
+        String hash;
+        String content;
+        try {
+            byte[] bytes = Files.readAllBytes(Path.of(changelogPath));
+            content = new String(bytes, StandardCharsets.UTF_8);
+            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Cannot read changelog " + changelogPath, exception);
+        }
+        boolean skippable = skipUnchanged && !ALWAYS_RERUN.matcher(content).find();
+        if (skippable && hash.equals(appliedHash(key))) {
+            return false;
+        }
+        executeMigration(changelogPath);
+        if (skippable) {
+            recordApplied(key, hash);
+        }
+        return true;
+    }
 
     public void executeMigration(String changelogPath) {
         File changelogFile = new File(changelogPath);
@@ -53,6 +108,83 @@ public class BaobabMigrationService {
         } catch (Exception e) {
             log.error("Migration failed for {}: {}", changelogFile.getName(), e.getMessage());
             throw new BaobabPersistenceException("Live migration failed for " + changelogPath, e);
+        }
+    }
+
+    /**
+     * Whether {@code inputs} (a fingerprint of what a changelog would be generated from) were already
+     * brought to the database under {@code key}, so generating the changelog again can be skipped.
+     */
+    public boolean alreadyApplied(String key, String inputs) {
+        return skipUnchanged && sha256(inputs).equals(appliedHash(key));
+    }
+
+    /** Records that the changelog generated from {@code inputs} was applied under {@code key}. */
+    public void markApplied(String key, String inputs) {
+        if (skipUnchanged) {
+            recordApplied(key, sha256(inputs));
+        }
+    }
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private String appliedHash(String key) {
+        ensureLedger();
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT content_sha256 FROM " + LEDGER + " WHERE changelog_key = ?")) {
+            statement.setString(1, key);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getString(1) : null;
+            }
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Cannot read applied changelog " + key, exception);
+        }
+    }
+
+    private void recordApplied(String key, String hash) {
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(true);
+            try (PreparedStatement update = connection.prepareStatement(
+                    "UPDATE " + LEDGER + " SET content_sha256 = ?, applied_at = ? WHERE changelog_key = ?")) {
+                update.setString(1, hash);
+                update.setLong(2, System.currentTimeMillis());
+                update.setString(3, key);
+                if (update.executeUpdate() > 0) {
+                    return;
+                }
+            }
+            try (PreparedStatement insert = connection.prepareStatement(
+                    "INSERT INTO " + LEDGER + " (changelog_key, content_sha256, applied_at) VALUES (?, ?, ?)")) {
+                insert.setString(1, key);
+                insert.setString(2, hash);
+                insert.setLong(3, System.currentTimeMillis());
+                insert.executeUpdate();
+            }
+        } catch (java.sql.SQLIntegrityConstraintViolationException anotherServerRecordedIt) {
+            // Two servers applied the same file at once; either record is right.
+        } catch (Exception exception) {
+            // Not recording only means the file runs again next time, which Liquibase makes harmless.
+            log.warn("Could not record applied changelog {}: {}", key, exception.getMessage());
+        }
+    }
+
+    private void ensureLedger() {
+        if (ledgerReady) {
+            return;
+        }
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE IF NOT EXISTS " + LEDGER + " (changelog_key VARCHAR(400) PRIMARY KEY, "
+                    + "content_sha256 VARCHAR(64) NOT NULL, applied_at BIGINT NOT NULL)");
+            ledgerReady = true;
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Cannot prepare the applied changelog table", exception);
         }
     }
 

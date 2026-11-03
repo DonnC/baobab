@@ -49,10 +49,15 @@ class PortalHostingIntegrationTest {
     @Test void servesAnonymousShellAndDeepLinksWithoutOpeningDocumentApis() throws Exception {
         for (String path : List.of("/customer", "/customer/", "/customer/requests/123")) {
             mvc.perform(get(path)).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-cache"))
                     .andExpect(content().string(containsString("portal-fixture")));
         }
         mvc.perform(get("/customer/main.js")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-cache"))
                 .andExpect(content().string("console.log('portal-fixture')"));
+        // A build's hashed bundle never changes under its name, so browsers keep it.
+        mvc.perform(get("/customer/main-6MLDFMPZ.js")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "public, max-age=31536000, immutable"));
         mvc.perform(get("/customer/missing.js")).andExpect(status().isNotFound());
         mvc.perform(get("/api/document/User")).andExpect(status().isUnauthorized());
         mvc.perform(post("/customer/requests")).andExpect(status().isUnauthorized());
@@ -72,6 +77,7 @@ class PortalHostingIntegrationTest {
             Files.writeString(resources.resolve("portals/customer/index.html"),
                     "<base href=\"/customer/\"><p>portal-fixture</p>");
             Files.writeString(resources.resolve("portals/customer/main.js"), "console.log('portal-fixture')");
+            Files.writeString(resources.resolve("portals/customer/main-6MLDFMPZ.js"), "console.log('hashed')");
             var loader = mock(WorkspaceAppResourceLoader.class);
             when(loader.installedAppModules()).thenReturn(List.of(
                     new WorkspaceAppResourceLoader.InstalledAppModule(null, module, List.of())));

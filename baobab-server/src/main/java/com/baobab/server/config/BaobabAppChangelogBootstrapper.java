@@ -29,33 +29,42 @@ public class BaobabAppChangelogBootstrapper implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        long started = System.nanoTime();
         int processed = 0;
-        workspaceAppResourceLoader.installedAppModules().forEach(appModule -> {
-            Path changelogDirectory = changelogDirectory(appModule.moduleDir());
-            if (!Files.isDirectory(changelogDirectory)) {
-                return;
-            }
-            // Optional app-owned compatibility prelude; historical files retain their order/checksums.
-            Path postgresPrelude = changelogDirectory.getParent().resolve("postgresql-bootstrap.xml");
-            if (Files.isRegularFile(postgresPrelude)) {
-                migrationService.executeMigration(postgresPrelude.toString());
-            }
-            appModule.changelogFiles().forEach(changelog -> {
-                migrationService.executeMigration(changelog.toString());
-            });
-        });
+        int applied = 0;
         for (var appModule : workspaceAppResourceLoader.installedAppModules()) {
             Path changelogDirectory = changelogDirectory(appModule.moduleDir());
             if (!Files.isDirectory(changelogDirectory)) {
                 continue;
             }
-            processed += appModule.changelogFiles().size();
+            String app = appModule.manifest() != null
+                    ? appModule.manifest().appId()
+                    : appModule.moduleDir().getFileName().toString();
+            // Optional app-owned compatibility prelude; historical files retain their order/checksums.
+            Path postgresPrelude = changelogDirectory.getParent().resolve("postgresql-bootstrap.xml");
+            if (Files.isRegularFile(postgresPrelude)) {
+                processed++;
+                if (migrationService.executeMigrationIfChanged(key(app, postgresPrelude), postgresPrelude.toString())) {
+                    applied++;
+                }
+            }
+            for (Path changelog : appModule.changelogFiles()) {
+                processed++;
+                if (migrationService.executeMigrationIfChanged(key(app, changelog), changelog.toString())) {
+                    applied++;
+                }
+            }
         }
         if (processed > 0) {
-            log.info("Processed {} installed app changelog file(s)", processed);
+            log.info("Installed app changelogs: {} of {} needed applying ({} ms)",
+                    applied, processed, (System.nanoTime() - started) / 1_000_000);
         } else {
             log.info("No installed app changelog files were processed.");
         }
+    }
+
+    private static String key(String app, Path changelog) {
+        return "app/" + app + "/" + changelog.getFileName();
     }
 
     private Path changelogDirectory(Path moduleDir) {

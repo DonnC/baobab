@@ -121,6 +121,9 @@ def package_compiled_app(workspace: Workspace, name: str, output: Path, *, build
     for dependency in sorted((module / 'target/runtime-lib').glob('*.jar')):
         if any(re.fullmatch(re.escape(artifact) + r'-\d.*\.jar', dependency.name) for artifact in apps): continue
         if dependency.name not in provided: files['lib/' + dependency.name] = dependency.read_bytes()
+    from baobab_cli.services import library_conflicts
+    library_conflicts.check_against_framework([name for name in files if name.startswith('lib/')],
+                                              library_conflicts.versions(provided), manifest.app_id)
     return write_bundle(output, 'app', files, app_id=manifest.app_id, artifact_id=manifest.artifact_id,
                         version=manifest.version)
 
