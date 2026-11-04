@@ -36,12 +36,13 @@ Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-a
 ## Build releases
 
 ```bash
-baobab release server --output server-release.zip
+baobab release bundle --output dist                 # Everything a server needs to install Baobab
+baobab release server --output server-release.zip   # The framework alone, for upgrades
 baobab release app task --output task-release.zip
 baobab release cli --output cli-wheel
 ```
 
-Build in your clone with fresh output names. Existing runtimes change only through [guarded updates](/operate/updates).
+`release bundle` writes `baobab-linux.zip`, its checksum and `install.sh` into an empty folder; see [install on Linux](/operate/install). Existing runtimes change only through [guarded updates](/operate/updates).
 
 ## Operate a packaged runtime
 
@@ -56,7 +57,7 @@ baobab app install task-release.zip
 baobab runtime configure --help
 ```
 
-systemd-managed installations control their unit and read the journal.
+systemd-managed installations control their unit and read the journal. With [several sites](/operate/install#add-further-sites) on one server, each has its own command (`baobab-acme status`), and `baobab site list` shows them all.
 
 ## Back up and restore
 

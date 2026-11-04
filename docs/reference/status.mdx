@@ -45,6 +45,6 @@ These are known limits of the current release, in rough priority order. Contribu
 | Authoring | Saving a document definition updates files, schema and the registry in separate steps, not one transaction. |
 | Caching | The document cache is local to each node and unbounded. |
 | Identity | Baobab provides the extension points for second factors and tokens from an identity server, but no built-in one-time codes, SSO or self-service "forgot password" flow. Desk does not yet have screens for changing or setting passwords; use the [password endpoints](/build/security#passwords). |
-| Desk | Realtime notifications are not delivered to users signed in to Desk. |
 | Field policies | Change history (`Version` records) and list filters on a protected field are not covered. |
+| Change history | A `Version` record stores its `changes` as text rather than JSON, so a value containing `,` or `=` cannot be read back reliably. |
 | Platform | Built on Spring Boot 3.3 (3.3.13), whose open-source support has ended. Migration to a supported Spring Boot line is planned. |

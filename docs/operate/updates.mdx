@@ -9,16 +9,18 @@ Framework and app updates use a matched backup and a PostgreSQL rehearsal before
 
 | Component | Package | Procedure |
 | --- | --- | --- |
-| Framework | Compiled server ZIP | Guarded upgrade |
-| Custom app | Compiled app ZIP | Guarded upgrade |
-| App portal | Owning app ZIP with the new frontend build | Guarded app upgrade |
-| CLI | Python wheel | CLI update below |
+| Framework | `server-release.zip` (`baobab release server`) | Guarded upgrade |
+| Custom app | App ZIP (`baobab release app`) | Guarded upgrade |
+| App portal | The owning app's ZIP, with the new frontend build | Guarded app upgrade |
+| CLI | The wheel in a bundle's `cli/` folder | CLI update below |
+
+On a server with [several sites](/operate/install#add-further-sites), update each site on its own, with its own command (`baobab-acme`) and paths (`/srv/baobab-acme`).
 
 A new app uses [app install](/operate/apps). Replacing an installed app uses the upgrade procedure, including after deactivation.
 
 ## Prepare an upgrade
 
-Obtain the release packages, checksums and publisher's supported upgrade contract. The contract identifies the exact starting installation, target packages and next upgrade epoch.
+Build the target packages in a clone, and obtain the supported upgrade contract from the release's publisher. The contract identifies the exact starting installation, the target packages and the next upgrade epoch.
 
 Use compatible PostgreSQL client tools and a separate empty rehearsal database named `baobab_rehearsal_*`. Pause Baobab traffic and external writers, and isolate rehearsal jobs and integrations.
 
@@ -79,16 +81,17 @@ Recovery returns to the snapshot point. Reconcile any later writes before cutove
 
 ## Update the CLI
 
-Verify the wheel's supplied checksum, retain the previous wheel and dependency versions, and stop other CLI operations. For the server-installed CLI:
+The wheel comes in a new bundle, whose checksums cover it. Extract it, stop other CLI operations, then for each site's CLI (`/opt/baobab-cli`, or `/opt/baobab-cli-<site>`):
 
 ```bash
-sha256sum --strict --check baobab_cli-<version>-py3-none-any.whl.sha256
+sha256sum --strict --check baobab-linux.zip.sha256
+python3 -m zipfile -e baobab-linux.zip bundle
 baobab stop
-sudo /opt/baobab-cli/venv/bin/python -m pip install ./baobab_cli-<version>-py3-none-any.whl
+sudo /opt/baobab-cli/venv/bin/python -m pip install bundle/cli/baobab_cli-*.whl
 sudo chmod -R a+rX /opt/baobab-cli
 baobab --version
 baobab start
 baobab status
 ```
 
-Use the wheel version supplied with your release. A CLI update changes management tooling, not the framework JAR, database or app packages.
+A CLI update changes the management tooling only, not the framework, database or apps.

@@ -73,7 +73,7 @@ location ^~ /baobab/ {
 }
 ```
 
-The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener. Add the locations manually or include the installer-generated configuration, not both.
+The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener. The installer writes the same locations, for its site's path and port, to `/srv/baobab/.baobab/config/nginx-baobab.locations.conf`; add them by hand or `include` that file, not both. Its `Connection "upgrade"` header replaces the map above. With [several sites](/operate/install#add-further-sites), include each site's file in the server block for that site's host name.
 
 ```bash
 sudo nginx -t

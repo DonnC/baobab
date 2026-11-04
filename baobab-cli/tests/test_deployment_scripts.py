@@ -12,7 +12,7 @@ import zipfile
 class ServicePolicyTest(unittest.TestCase):
     def test_policy_contains_only_three_exact_service_commands(self):
         repo = Path(__file__).resolve().parents[2]
-        script = (repo / 'deploy/install.sh').read_text()
+        script = (repo / 'deploy/install-runtime.sh').read_text()
         policy = script.split('<<SUDOERS\n', 1)[1].split('\nSUDOERS', 1)[0]
         # Each site's account may start, stop and restart its own unit, and nothing else.
         self.assertEqual('$account ALL=(root) NOPASSWD: ' + ', '.join(
@@ -54,7 +54,7 @@ class DeploymentScriptsTest(unittest.TestCase):
         path.chmod(0o755)
 
     def run_installer(self, *args, data=''):
-        return subprocess.run(['bash', str(self.repo / 'deploy/install.sh'), '--release-dir',
+        return subprocess.run(['bash', str(self.repo / 'deploy/install-runtime.sh'), '--release-dir',
                                str(self.release), '--user', '--prefix', str(self.prefix), *args],
                               input=data, text=True, capture_output=True, env=self.env, timeout=30)
 
@@ -67,7 +67,7 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.assertFalse(list(self.root.glob('baobab-install-failed.*')))
 
     def test_installer_configures_both_datasource_namespaces(self):
-        script = (self.repo / 'deploy/install.sh').read_text()
+        script = (self.repo / 'deploy/install-runtime.sh').read_text()
         for namespace in ('spring.datasource', 'baobab.datasource'):
             self.assertIn(namespace + '.url=$jdbc', script)
             self.assertIn(namespace + '.username=$db_user', script)
@@ -104,34 +104,46 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.assertFalse(self.prefix.exists())
         self.assertFalse(Path(str(self.prefix) + '-cli').exists())
 
-    def test_bootstrap_rejects_corruption_before_extracting(self):
-        archive = self.root / 'release.zip'
-        archive.write_bytes(b'corrupted')
-        Path(str(archive) + '.sha256').write_text('0' * 64 + '  release.zip\n')
-        result = subprocess.run(['bash', str(self.repo / 'deploy/bootstrap.sh'), str(archive)],
-                                capture_output=True, text=True, timeout=15)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('checksum mismatch', result.stderr)
+    def installer(self, bundle, *args):
+        return subprocess.run(['bash', str(self.repo / 'deploy/install.sh'), '--bundle', str(bundle), *args],
+                              capture_output=True, text=True, timeout=15)
 
-    def test_bootstrap_validates_runs_and_cleans_staging_on_failure(self):
-        script = b'#!/usr/bin/env bash\necho "STAGE=$(dirname -- \"$(dirname -- \"${BASH_SOURCE[0]}\")\")"\nexit 37\n'
-        archive = self.root / 'valid.zip'
+    def test_installer_rejects_a_damaged_bundle_before_extracting(self):
+        archive = self.root / 'baobab-linux.zip'
+        archive.write_bytes(b'corrupted')
+        Path(str(archive) + '.sha256').write_text('0' * 64 + '  baobab-linux.zip\n')
+        result = self.installer(archive)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('does not match its checksum', result.stderr)
+
+    def test_installer_refuses_a_bundle_without_its_checksum(self):
+        archive = self.root / 'baobab-linux.zip'
+        archive.write_bytes(b'anything')
+        result = self.installer(archive)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('baobab-linux.zip.sha256', result.stderr)
+
+    def test_installer_validates_runs_and_cleans_staging_on_failure(self):
+        script = (b'#!/usr/bin/env bash\n'
+                  b'echo "STAGE=$(dirname -- "$(dirname -- "${BASH_SOURCE[0]}")")"\n'
+                  b'echo "ARGS=$*"\n'
+                  b'exit 37\n')
+        archive = self.root / 'baobab-linux.zip'
         with zipfile.ZipFile(archive, 'w') as package:
-            package.writestr('deploy/install.sh', script)
-            package.writestr('SHA256SUMS', hashlib.sha256(script).hexdigest() + '  deploy/install.sh\n')
-        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  valid.zip\n')
-        result = subprocess.run(['bash', str(self.repo / 'deploy/bootstrap.sh'), str(archive)],
-                                capture_output=True, text=True, timeout=15)
+            package.writestr('deploy/install-runtime.sh', script)
+            package.writestr('SHA256SUMS', hashlib.sha256(script).hexdigest() + '  deploy/install-runtime.sh\n')
+        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  baobab-linux.zip\n')
+        result = self.installer(archive, '--site', 'acme', '--port', '8082')
         self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
         stage = next(line.split('=', 1)[1] for line in result.stdout.splitlines() if line.startswith('STAGE='))
         self.assertFalse(Path(stage).exists())
+        self.assertIn('--site acme --port 8082', result.stdout)
 
-    def test_bootstrap_rejects_traversal_even_with_matching_outer_digest(self):
-        archive = self.root / 'unsafe.zip'
+    def test_installer_rejects_traversal_even_with_matching_outer_digest(self):
+        archive = self.root / 'baobab-linux.zip'
         with zipfile.ZipFile(archive, 'w') as package:
             package.writestr('../escaped', 'not allowed')
-        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  unsafe.zip\n')
-        result = subprocess.run(['bash', str(self.repo / 'deploy/bootstrap.sh'), str(archive)],
-                                capture_output=True, text=True, timeout=15)
+        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  baobab-linux.zip\n')
+        result = self.installer(archive)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Unsafe ZIP entry', result.stderr)
+        self.assertIn('unsafe path', result.stderr)

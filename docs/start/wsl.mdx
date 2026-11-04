@@ -1,9 +1,9 @@
 ---
 title: Local deployment with WSL
-description: Run the compiled Linux package in Ubuntu with persistent H2 storage.
+description: Try the compiled Linux installation on Windows, in Ubuntu, with H2 storage.
 ---
 
-Use WSL to try a packaged deployment on Windows. This path uses H2 and needs no PostgreSQL, Nginx, Node.js or Maven.
+WSL lets you try a packaged installation on Windows before using a server. This path uses H2 and needs no PostgreSQL, Nginx, Node.js or Maven inside Ubuntu.
 
 ## Prepare Ubuntu
 
@@ -17,40 +17,54 @@ Inside Ubuntu:
 
 ```bash
 sudo apt-get update
-sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils curl iproute2
+sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils curl
 ```
 
-Keep the runtime in Ubuntu's filesystem rather than under `/mnt/c`.
+## Build and copy the bundle
+
+In your clone on Windows, [build the bundle](/operate/install#build-the-bundle):
+
+```powershell
+baobab release bundle --output dist
+```
+
+Copy the three files into Ubuntu's own filesystem, not under `/mnt/c`, so the runtime stays fast:
+
+```bash
+mkdir -p ~/baobab-bundle
+cp /mnt/c/path/to/your/clone/dist/{install.sh,baobab-linux.zip,baobab-linux.zip.sha256} ~/baobab-bundle/
+```
 
 ## Install
 
-Place the compiled release ZIP, SHA-256 sidecar and companion installer together in `~/baobab-downloads`. Run inside Ubuntu:
+Install as your own user, without systemd:
 
 ```bash
-cd "$HOME/baobab-downloads"
-bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip \
-  --user --prefix "$HOME/baobab-wsl"
+bash ~/baobab-bundle/install.sh --user --prefix "$HOME/baobab-wsl"
 export PATH="$HOME/baobab-wsl-cli/bin:$PATH"
 ```
 
-Choose H2 and set passwords for `admin@baobab.local` and `developer@baobab.local`.
+Choose H2 and set passwords for `admin@baobab.local` and `developer@baobab.local`. Add the `PATH` line to `~/.bashrc` to keep the `baobab` command in new terminals.
 
-The installer starts core with no custom apps. Open [Desk](http://localhost:8081/baobab/desk-ui/login) from Windows and sign in with workspace `default` and your chosen password.
+Open [Desk](http://localhost:8081/baobab/desk-ui/login) from Windows and sign in with workspace `default`.
 
-Add the PATH line to `~/.bashrc` to retain the CLI command in new terminals.
+If your Ubuntu runs systemd and you want the server layout instead, `sudo bash ~/baobab-bundle/install.sh` installs exactly as on a [Linux server](/operate/install), including [further sites](/operate/install#add-further-sites).
 
 ## Install Task
 
-Verify and install the separate app package:
+Build the Task release in your clone and copy it over the same way:
+
+```powershell
+baobab release app task --output dist/task-release.zip
+```
 
 ```bash
-cd "$HOME/baobab-downloads"
-sha256sum --strict --check task-release-20261018.zip.sha256
-baobab app install "$HOME/baobab-downloads/task-release-20261018.zip"
+cp /mnt/c/path/to/your/clone/dist/task-release.zip ~/baobab-bundle/
+baobab app install ~/baobab-bundle/task-release.zip
 baobab app list
 ```
 
-The CLI backs up the runtime, rehearses on a cloned H2 database, then installs and restarts. Open [Task Operations](http://localhost:8081/baobab/task-portal/) with the same credentials as Desk.
+The CLI backs up the runtime, rehearses on a copy of the H2 database, then installs and restarts. Open [Task Operations](http://localhost:8081/baobab/task-portal/) with the same credentials as Desk.
 
 ## Daily commands
 
@@ -61,7 +75,7 @@ baobab start
 baobab logs --lines 100
 ```
 
-User-mode installation does not configure boot startup. Run `baobab start` after WSL shuts down. Stopping preserves data, configuration and uploaded files.
+A user-mode installation does not start at boot; run `baobab start` after WSL restarts. Stopping keeps data, configuration and uploaded files.
 
 ## Check connectivity
 
@@ -69,9 +83,6 @@ Inside Ubuntu:
 
 ```bash
 curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
-ss -ltn '( sport = :8081 )'
 ```
 
-Readiness should report `UP`. If Ubuntu responds but Windows does not, check [WSL localhost forwarding](https://learn.microsoft.com/en-us/windows/wsl/networking) and Windows port ownership.
-
-For server deployment, use [Linux installation](/operate/install). For changes to an existing package, see [updates](/operate/updates).
+It should report `UP`. If Ubuntu answers but Windows does not, check [WSL localhost forwarding](https://learn.microsoft.com/en-us/windows/wsl/networking) and whether another Windows program owns the port.

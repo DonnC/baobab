@@ -43,6 +43,20 @@ def build_cli(output: Path = typer.Option(..., help='Directory for the installab
     console.print(f'Install the CLI wheel on the production host: {output}')
 
 
+@app.command('bundle')
+@command_errors
+def build_bundle(output: Path = typer.Option(..., help='Empty folder for baobab-linux.zip, its checksum and install.sh.'),
+                 build: bool = typer.Option(True, '--build/--no-build', help='Rebuild the server and Desk first.'),
+                 contract: Path | None = typer.Option(None, help='Reviewed upgrade contract to include.')):
+    """Clone: build everything a Linux server needs to install Baobab, under fixed file names."""
+    from baobab_cli.services.linux_bundle import build_linux_bundle
+    workspace = resolve_workspace()
+    with workspace_operation(workspace):
+        bundle, checksum, installer = build_linux_bundle(workspace, output, build=build, contract=contract)
+    console.print(f'Copy these three files to the server, then run `sudo bash install.sh`:\n'
+                  f'  {bundle}\n  {checksum}\n  {installer}', markup=False)
+
+
 @app.command('app')
 @command_errors
 def build_app(name: str, output: Path = typer.Option(...), build: bool = typer.Option(True, '--build/--no-build')):

@@ -1,75 +1,68 @@
 ---
 title: Install on Linux
-description: Install a compiled Baobab release and open Desk through your reverse proxy.
+description: Build the Linux bundle, install Baobab on a server, and add further sites beside it.
 ---
 
-The Linux installer creates a service account, installs the CLI and compiled framework, and starts Baobab with no custom apps. The server needs no source checkout, Maven or Node.js.
+A Linux installation is compiled: the server needs no source checkout, Maven or Node.js. The installer creates a service account, installs the CLI and the framework, and starts Baobab with no custom apps.
 
 ## Requirements
 
-- Java 17+ and Python 3.10+ with venv/ensurepip.
-- systemd, sudo and the host tools reported by the installer.
-- An empty dedicated PostgreSQL database and compatible `psql`, `pg_dump` and `pg_restore` tools, or persistent H2 for local evaluation.
-- Access to the Python package registry.
+- Java 17+ and Python 3.10+ with venv.
+- systemd and sudo.
+- An empty PostgreSQL database for each site, with matching `psql`, `pg_dump` and `pg_restore`, or H2 for evaluation.
+- Access to the Python package registry, for the CLI's dependencies.
 
-The installer checks prerequisites but does not install OS packages. On Ubuntu:
+The installer checks these but never installs OS packages. On Ubuntu:
 
 ```bash
 sudo apt-get update
-sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils sudo curl iproute2
+sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils sudo curl
 ```
 
-For PostgreSQL, install the client package matching your database server.
+For PostgreSQL, also install the client package matching your database server.
 
-## Download the release
+## Build the bundle
 
-Obtain the compiled Linux ZIP, SHA-256 sidecar and matching companion installer from the [release downloads](https://github.com/DonnC/baobab/releases). Place them together on the server. A GitHub source archive is not a deployment package.
-
-During the developer preview no packages are published yet. Build them from a clone instead with `baobab release server` and `baobab release cli` (see the [CLI reference](/reference/cli)).
-
-The commands below use the 20261020 package filenames. Use the matching files supplied with your release.
-
-## Run setup
+On your development machine, in a clone:
 
 ```bash
-sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip --check
-sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip
+baobab release bundle --output dist
 ```
 
-Choose the database and enter passwords for:
+`dist/` then holds three files, always with these names:
 
-- `admin@baobab.local`: protected system administrator.
-- `developer@baobab.local`: editable test account.
+| File | Contents |
+| --- | --- |
+| `baobab-linux.zip` | The server release, the CLI, the installer, operator docs and a checksum of every file. `bundle.json` inside records the framework and CLI versions. |
+| `baobab-linux.zip.sha256` | The checksum of the ZIP, checked before anything is extracted. |
+| `install.sh` | Checks the ZIP beside it, then runs the installer inside it. |
 
-The installer verifies the package, creates the non-login `baobab` account, configures systemd and starts the service.
+Copy the three files together to the server. A GitHub source archive is not a deployment package.
+
+## Install
+
+```bash
+sudo bash install.sh --check     # prerequisites, port and checksums; changes nothing
+sudo bash install.sh
+```
+
+Choose the database, then set passwords (12–72 characters) for:
+
+- `admin@baobab.local`: the protected system administrator.
+- `developer@baobab.local`: an editable test account.
+
+The installer creates the non-login `baobab` account, the service and the `baobab` command, then starts Baobab:
 
 | Resource | Path |
 | --- | --- |
 | Runtime | `/srv/baobab` |
-| CLI | `/opt/baobab-cli/venv` |
+| CLI | `/opt/baobab-cli` |
 | Command | `/usr/local/bin/baobab` |
 | Configuration | `/srv/baobab/.baobab/production.properties` |
 | Service | `baobab.service` |
+| Address | `127.0.0.1:8081/baobab` |
 
-## Several sites on one server
-
-A site is a complete, separate Baobab installation: its own OS account, systemd service, runtime folder, CLI, database and port. Sites on one server share nothing but the machine, much as separate servers would, so one site's data, apps, backups and upgrades never touch another's. Inside a site, [tenants](/start/architecture#tenants) can still divide data further.
-
-Install the first site as above. Add each further site with a name and its own port, and give it its own empty PostgreSQL database when asked:
-
-```bash
-sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip --site acme --port 8082
-```
-
-This creates the `baobab-acme` account, `baobab-acme.service`, `/srv/baobab-acme` and the `baobab-acme` command. The installer refuses a site name, port or database another registered site already uses, and any port that is already taken. Sites are registered in `/etc/baobab/sites/`; an installation made with an earlier installer is not registered, so check its port and database yourself before adding a site beside it. Each site's Nginx snippet in `.baobab/config/nginx-baobab.locations.conf` points at its port; include it in the `server {}` block for that site's host name.
-
-```bash
-baobab site list                 # every site on this server, its port, service and state
-baobab-acme status               # operate one site with its own command
-baobab-acme app install crm-release.zip --writers-paused --side-effects-isolated
-```
-
-Sites talk to each other like any two systems: through the other site's REST API with a [machine client](/build/security#machine-clients) it issues, so each site's own permissions decide what the other may see.
+`install.sh --help` lists the options: `--port` and `--context-path` change the address, and `--user --prefix DIR` installs a runtime you manage yourself, without systemd or sudo.
 
 ## Check the runtime
 
@@ -78,18 +71,31 @@ baobab status
 baobab app list
 ```
 
-Expect a healthy runtime and no installed custom apps. Server installations start automatically through systemd.
+Expect a ready runtime and no installed apps. The service starts at boot.
 
-The backend listens on `127.0.0.1:8081` under `/baobab`. [Configure Nginx](/operate/configuration) or an SSH tunnel, then open `/baobab/desk-ui/login`. Sign in with workspace `default` and your chosen password.
+Baobab listens on loopback only. Include `/srv/baobab/.baobab/config/nginx-baobab.locations.conf` in your Nginx `server {}` block ([configuration](/operate/configuration#nginx)), or use an SSH tunnel, then open `/baobab/desk-ui/login` and sign in with workspace `default`.
 
-## Install apps
+## Add further sites
 
-PostgreSQL app management requires CLI 0.1.7+. Check `baobab --version` and [update the CLI](/operate/updates#update-the-cli) if needed before adding an app.
+A site is a complete, separate installation: its own OS account, service, runtime, CLI, database and port. Sites on one server share nothing but the machine, so one site's data, apps, backups and upgrades never touch another's. Inside a site, [tenants](/start/architecture#tenants) can divide data further.
 
-[Install Task or another custom app](/operate/apps) separately. The framework does not require Task.
+```bash
+sudo bash install.sh --site acme --port 8082
+```
 
-## Existing installations
+Give each site its own empty PostgreSQL database when asked. This creates the `baobab-acme` account, `baobab-acme.service`, `/srv/baobab-acme`, `/opt/baobab-cli-acme` and the `baobab-acme` command. The installer refuses a site name, port or database that another site uses, and any port that is taken.
 
-Use [updates and recovery](/operate/updates) to change an existing installation. Setup requires unused installation paths and an empty database.
+```bash
+baobab site list            # every site on this server, its address, service and state
+baobab-acme status          # each site has its own command
+```
 
-For packaged local testing on Windows, see [WSL deployment](/start/wsl).
+Each site's Nginx snippet points at its own port; include it in the `server {}` block for that site's host name. Sites talk to each other like any two systems: through the other site's REST API, with a [machine client](/build/security#machine-clients) that site issues, so each site's own permissions decide what the other may see.
+
+Sites are registered in `/etc/baobab/sites/`. An installation made before sites existed is not registered; check its port and database yourself before adding a site beside it.
+
+## Next steps
+
+- [Install apps](/operate/apps): Task or your own. The framework does not need Task.
+- [Update an installation](/operate/updates): the installer only ever creates new ones.
+- [Try a packaged install on Windows](/start/wsl) with WSL.

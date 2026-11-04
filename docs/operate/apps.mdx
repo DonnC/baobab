@@ -11,25 +11,24 @@ Install the apps it [depends on](/build/documents#depend-on-another-app) first. 
 
 ## Install an app
 
-Obtain the app ZIP and checksum from its publisher. These examples use Task.
+Build the app's release in a clone, or obtain it from its publisher. These examples use Task:
 
 ```bash
-sha256sum --strict --check task-release-20261018.zip.sha256
-baobab --version
+baobab release app task --output task-release.zip
 ```
 
-PostgreSQL app installation requires CLI 0.1.7+. See [CLI updates](/operate/updates#update-the-cli).
+On a server with [several sites](/operate/install#add-further-sites), use that site's own command, such as `baobab-acme`, and its own folders under `/srv/baobab-acme`. Apps are installed per site.
 
 ### Stage the package
 
-On a server installation, place the ZIP where the service account can read it:
+On a server installation, place the ZIP where the site's service account can read it:
 
 ```bash
-sudo install -d -o baobab -g baobab -m 750 /srv/baobab/.baobab/releases/task-packages
-sudo install -o baobab -g baobab -m 600 ./task-release-20261018.zip /srv/baobab/.baobab/releases/task-packages/
+sudo install -d -o baobab -g baobab -m 750 /srv/baobab/.baobab/releases
+sudo install -o baobab -g baobab -m 600 ./task-release.zip /srv/baobab/.baobab/releases/
 ```
 
-Package ZIPs belong under `.baobab/releases/`. Installed app directories belong under `baobab-apps/`; the CLI creates them.
+Package ZIPs belong under `.baobab/releases/`. Installed app folders belong under `baobab-apps/`; the CLI creates them.
 
 ### PostgreSQL
 
@@ -38,7 +37,7 @@ Pause Baobab traffic and external writers. Isolate jobs and integrations that mu
 Then install:
 
 ```bash
-baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip   --writers-paused --side-effects-isolated
+baobab app install /srv/baobab/.baobab/releases/task-release.zip --writers-paused --side-effects-isolated
 ```
 
 If the runtime's database role may create databases (`CREATEDB`), the CLI creates an empty `baobab_rehearsal_<app>_<id>` database on the same server, rehearses there and drops it after a successful installation. A failed installation keeps it for inspection and prints its name.
@@ -47,7 +46,7 @@ If the role cannot create databases, ask an administrator for an empty database 
 
 ```bash
 sudo -u postgres createdb --owner=baobab --template=template0 baobab_rehearsal_task
-baobab app install /srv/baobab/.baobab/releases/task-packages/task-release-20261018.zip   --writers-paused --side-effects-isolated   --rehearsal-db-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_task   --rehearsal-db-user baobab
+baobab app install /srv/baobab/.baobab/releases/task-release.zip --writers-paused --side-effects-isolated   --rehearsal-db-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_task --rehearsal-db-user baobab
 ```
 
 Use your configured database role in place of `baobab`, and enter its password when prompted. Either way, the check happens before Baobab is stopped.
@@ -59,14 +58,14 @@ The confirmation flags record your precautions; they do not stop external writer
 For a user-mode packaged installation:
 
 ```bash
-baobab app install /absolute/path/task-release-20261018.zip
+baobab app install /absolute/path/task-release.zip
 ```
 
 The CLI creates and uses a cloned H2 database for rehearsal.
 
 ## What installation does
 
-1. Validate the package and current runtime.
+1. Validate the package and current runtime, including that its libraries do not clash with the framework's or another app's.
 2. Stop the managed runtime and capture a matched backup.
 3. Restore the backup into an isolated candidate and install the app there.
 4. Compare existing records and constraints.

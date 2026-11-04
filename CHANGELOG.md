@@ -47,4 +47,4 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - One `baobab` command: `up`, `down`, `dev`, `setup` and `test` in a clone; `start`, `stop` and `restart` on a packaged server; `status`, `logs`, `app` and `backup` in both.
 - `baobab dev` rebuilds and restarts only what changed.
 - `baobab app install` takes a backup and rehearses the installation on a copy of the database before installing, on H2 and PostgreSQL.
-- Compiled releases, a Linux installer, and guarded updates with backup and recovery. See [Deploy on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).
+- `baobab release bundle --output dist` builds everything a Linux server needs under fixed names: `baobab-linux.zip`, its checksum, and `install.sh`, which checks the ZIP and installs from it (`sudo bash install.sh`). Versions are recorded inside the ZIP. Updates are guarded, with backup and recovery. See [Install on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).

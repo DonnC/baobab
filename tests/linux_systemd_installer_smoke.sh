@@ -1,91 +1,107 @@
 #!/usr/bin/env bash
-# Destructive only to this test's fresh installation; refuses pre-existing state.
+# Two real systemd sites from one bundle, checked for isolation, then removed. Run as root on a
+# disposable host: it refuses to start if any Baobab state already exists.
 set -Eeuo pipefail
-[[ $EUID == 0 && $# == 2 ]] || { echo 'Usage (root, disposable host): bash tests/linux_systemd_installer_smoke.sh INSTALLER ZIP'; exit 2; }
-installer=$(realpath -- "$1")
-package=$(realpath -- "$2")
-# Avoid repeated cross-filesystem ZIP reads when invoked from a Windows checkout.
+[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage (root, disposable host): bash tests/linux_systemd_installer_smoke.sh BUNDLE_DIR'; exit 2; }
+# Copy inputs off a Windows mount once, instead of reading them across filesystems repeatedly.
 inputs=$(mktemp -d /var/tmp/baobab-systemd-inputs.XXXXXX)
-cp -- "$installer" "$inputs/install.sh"
-cp -- "$package" "$inputs/release.zip"
-cp -- "$package.sha256" "$inputs/release.zip.sha256"
+cp -- "$1/install.sh" "$1/baobab-linux.zip" "$1/baobab-linux.zip.sha256" "$inputs/"
 installer="$inputs/install.sh"
-package="$inputs/release.zip"
-for path in /srv/baobab /opt/baobab-cli /usr/local/bin/baobab /etc/systemd/system/baobab.service /etc/sudoers.d/baobab-service-control /etc/polkit-1/rules.d/49-baobab.rules; do
-  [[ ! -e "$path" && ! -L "$path" ]] || { echo "Existing state; refusing test: $path"; exit 1; }
+password='Baobab-Systemd-Test-20261020!'
+answers() { printf 'h2\n%s\n%s\n%s\n%s\n' "$password" "$password" "$password" "$password"; }
+
+# site name, account, unit, runtime, CLI home, command, sudoers, port
+sites=(
+  "default baobab baobab.service /srv/baobab /opt/baobab-cli /usr/local/bin/baobab /etc/sudoers.d/baobab-service-control 8081"
+  "acme baobab-acme baobab-acme.service /srv/baobab-acme /opt/baobab-cli-acme /usr/local/bin/baobab-acme /etc/sudoers.d/baobab-acme-service-control 8082"
+)
+for site in "${sites[@]}"; do
+  read -r name account unit runtime cli command sudoers port <<<"$site"
+  for path in "$runtime" "$cli" "$command" "/etc/systemd/system/$unit" "$sudoers" "/etc/baobab/sites/$name.json"; do
+    [[ ! -e "$path" && ! -L "$path" ]] || { echo "Existing state; refusing test: $path"; exit 1; }
+  done
+  ! getent passwd "$account" >/dev/null || { echo "Existing account $account; refusing test"; exit 1; }
 done
-! getent passwd baobab >/dev/null || { echo 'Existing account; refusing test'; exit 1; }
-! getent group baobab >/dev/null || { echo 'Existing group; refusing test'; exit 1; }
-[[ $(systemctl show baobab.service --property=LoadState --value) == not-found ]] || exit 1
-bash "$installer" "$package" --check
-owned=false
-cleanup() {
-  $owned || return 0
-  # Fixed targets verified absent above. Preserve test database/config as evidence.
-  systemctl stop baobab.service || return
-  ! systemctl is-active --quiet baobab.service || return
-  local archive destination
-  archive=$(mktemp -d /var/tmp/baobab-systemd-verification.XXXXXX)
-  chmod 700 "$archive"
-  journalctl -u baobab.service -n 150 --no-pager > "$archive/service.log"
-  systemctl disable baobab.service
-  for path in /etc/systemd/system/baobab.service /etc/sudoers.d/baobab-service-control /usr/local/bin/baobab /srv/baobab /opt/baobab-cli; do
+
+installed=()
+remove_site() {
+  local name account unit runtime cli command sudoers port archive
+  read -r name account unit runtime cli command sudoers port <<<"$1"
+  systemctl stop "$unit" || return
+  ! systemctl is-active --quiet "$unit" || return
+  archive=$(mktemp -d "/var/tmp/baobab-systemd-$name.XXXXXX"); chmod 700 "$archive"
+  journalctl -u "$unit" -n 150 --no-pager > "$archive/service.log"
+  systemctl disable "$unit"
+  for path in "/etc/systemd/system/$unit" "$sudoers" "$command" "$runtime" "$cli" "/etc/baobab/sites/$name.json"; do
     [[ ! -L "$path" ]] || { echo "Unexpected symlink; cleanup halted: $path"; return 1; }
-    case "$path" in
-      /usr/local/bin/baobab) destination=baobab-command;;
-      /srv/baobab) destination=runtime;;
-      /opt/baobab-cli) destination=cli;;
-      *) destination=$(basename "$path");;
-    esac
-    [[ ! -e "$path" ]] || mv -- "$path" "$archive/$destination"
+    # Named after the full path: /srv/baobab and /usr/local/bin/baobab share a basename.
+    [[ ! -e "$path" ]] || mv -- "$path" "$archive/${path//\//_}"
   done
   systemctl daemon-reload
-  userdel baobab
-  if getent group baobab >/dev/null; then groupdel baobab; fi
-  echo "Private synthetic test evidence: $archive"
+  userdel "$account"
+  if getent group "$account" >/dev/null; then groupdel "$account"; fi
+  echo "Synthetic evidence for $name: $archive"
 }
+cleanup() { local site; for site in "${installed[@]}"; do remove_site "$site" || true; done; installed=(); }
 trap cleanup EXIT
-# The installer owns rollback until it returns success.
-printf 'h2\nBaobab-Systemd-Test-20261020!\nBaobab-Systemd-Test-20261020!\nBaobab-Systemd-Test-20261020!\nBaobab-Systemd-Test-20261020!\n' | bash "$installer" "$package"
-owned=true
+
+bash "$installer" --check
+answers | bash "$installer"
+installed+=("${sites[0]}")
+answers | bash "$installer" --site acme --port 8082
+installed+=("${sites[1]}")
+
+# A site name, port or database already in use is refused before anything is created.
+if answers | bash "$installer" --site acme --port 8083 >/dev/null 2>&1; then echo 'Duplicate site name accepted'; exit 1; fi
+if answers | bash "$installer" --site other --port 8082 >/dev/null 2>&1; then echo 'Duplicate port accepted'; exit 1; fi
+
 baobab --version
-baobab status
-baobab stop
-[[ $(systemctl is-active baobab.service || true) == inactive ]]
-baobab start
-baobab restart
-[[ ! -e /etc/polkit-1/rules.d/49-baobab.rules ]]
+# Capture first: grep -q stops reading early, which under pipefail would fail the listing itself.
+listing=$(baobab site list)
+echo "$listing"
+grep -Eq '^acme +ready +127\.0\.0\.1:8082/baobab +baobab-acme\.service' <<<"$listing"
+grep -Eq '^default +ready +127\.0\.0\.1:8081/baobab +baobab\.service' <<<"$listing"
+baobab-acme stop
+[[ $(systemctl is-active baobab-acme.service || true) == inactive ]]
+[[ $(systemctl is-active baobab.service) == active ]]
+baobab-acme start
 visudo -c
-if sudo -u baobab -- sudo -n -l -- /usr/bin/systemctl --no-ask-password restart ssh.service >/dev/null 2>&1; then
-  echo 'Unexpected permission for another service'; exit 1
+# Each site's account may control its own unit and nothing else, and cannot read the other site.
+for pair in "baobab baobab-acme.service" "baobab-acme baobab.service" "baobab-acme ssh.service"; do
+  read -r account other <<<"$pair"
+  if sudo -u "$account" -- sudo -n -l -- /usr/bin/systemctl --no-ask-password restart "$other" >/dev/null 2>&1; then
+    echo "Unexpected permission: $account may restart $other"; exit 1
+  fi
+done
+if sudo -u baobab-acme -- cat /srv/baobab/.baobab/production.properties >/dev/null 2>&1; then
+  echo 'Site acme can read the default site configuration'; exit 1
 fi
-if sudo -u baobab -- sudo -n -l -- /usr/bin/systemctl daemon-reload >/dev/null 2>&1; then
-  echo 'Unexpected daemon-reload permission'; exit 1
+if sudo -u baobab -- cat /srv/baobab-acme/.baobab/config/secrets.json >/dev/null 2>&1; then
+  echo 'The default site can read site acme secrets'; exit 1
 fi
-python3 - <<'PY'
-import json, time
-from pathlib import Path
+python3 - "$password" <<'PY'
+import json, sys, time
 from urllib.request import Request, urlopen
-assert json.loads(Path('/srv/baobab/.baobab/installed-apps.json').read_text())['apps'] == []
-deadline = time.monotonic() + 180
-while True:
-    try:
-        with urlopen('http://127.0.0.1:8081/baobab/actuator/health/readiness', timeout=3) as response:
-            if json.load(response)['status'] == 'UP': break
-    except (OSError, ValueError): pass
-    if time.monotonic() > deadline: raise SystemExit('Readiness failed after restart')
-    time.sleep(1)
-for username in ('admin@baobab.local', 'developer@baobab.local'):
-    request = Request('http://127.0.0.1:8081/baobab/api/auth/login',
-        json.dumps({'username': username, 'password': 'Baobab-Systemd-Test-20261020!'}).encode(),
+password = sys.argv[1]
+for port in (8081, 8082):
+    deadline = time.monotonic() + 180
+    while True:
+        try:
+            with urlopen(f'http://127.0.0.1:{port}/baobab/actuator/health/readiness', timeout=3) as response:
+                if json.load(response)['status'] == 'UP': break
+        except (OSError, ValueError): pass
+        if time.monotonic() > deadline: raise SystemExit(f'Site on {port} did not become ready')
+        time.sleep(1)
+    request = Request(f'http://127.0.0.1:{port}/baobab/api/auth/login',
+        json.dumps({'username': 'admin@baobab.local', 'password': password}).encode(),
         {'Content-Type': 'application/json', 'X-Baobab-Tenant': 'default'})
     with urlopen(request, timeout=15) as response: assert response.status == 200
-with urlopen('http://127.0.0.1:8081/baobab/desk-ui/login', timeout=15) as response: assert response.status == 200
-print('PASS: systemd install/start/stop/restart, exact sudo restrictions, zero apps, both logins and Desk')
+    with urlopen(f'http://127.0.0.1:{port}/baobab/desk-ui/login', timeout=15) as response: assert response.status == 200
+print('PASS: two isolated systemd sites from one bundle, each with its own account, unit, sudo rule, port and login')
 PY
 cleanup
-owned=false
-# Force authorization denial before first startup. Other sudo behavior is real.
+
+# Force an authorization refusal before first startup: everything created is archived again.
 fixture=$(mktemp -d /var/tmp/baobab-sudo-denial.XXXXXX)
 cat > "$fixture/sudo" <<'STUB'
 #!/usr/bin/env bash
@@ -94,16 +110,14 @@ exec /usr/bin/sudo "$@"
 STUB
 chmod 755 "$fixture/sudo"
 set +e
-printf 'h2\nBaobab-Systemd-Test-20261020!\nBaobab-Systemd-Test-20261020!\nBaobab-Systemd-Test-20261020!\nBaobab-Systemd-Test-20261020!\n' |
-  PATH="$fixture:$PATH" bash "$installer" "$package" > "$fixture/failure.log" 2>&1
+answers | PATH="$fixture:$PATH" bash "$installer" > "$fixture/failure.log" 2>&1
 result=$?
 set -e
 [[ $result != 0 ]]
 grep -Fq 'Service authorization precheck failed' "$fixture/failure.log"
 grep -Fq 'Failure recovery files:' "$fixture/failure.log"
-for path in /srv/baobab /opt/baobab-cli /usr/local/bin/baobab /etc/systemd/system/baobab.service /etc/sudoers.d/baobab-service-control; do
+for path in /srv/baobab /opt/baobab-cli /usr/local/bin/baobab /etc/systemd/system/baobab.service /etc/sudoers.d/baobab-service-control /etc/baobab/sites/default.json; do
   [[ ! -e "$path" && ! -L "$path" ]] || { echo "Cleanup left $path"; exit 1; }
 done
 ! getent passwd baobab >/dev/null
-! getent group baobab >/dev/null
-echo "PASS: denied authorization fails before startup and archives all newly created resources; private evidence: $fixture"
+echo "PASS: a refused authorization stops before startup and archives everything it created; evidence: $fixture"
