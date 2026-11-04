@@ -39,7 +39,7 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 
 ### Command line and operations
 
-- Several separate sites on one server. `install.sh --site NAME --port PORT` installs a site with its own OS account, service, runtime, CLI, database and port, refusing a name, port or database another site uses, and `baobab site list` shows every site and whether it is answering.
+- Several separate sites on one server. `sudo baobab site add NAME --port PORT` adds a site with its own OS account, service, runtime, CLI, database and port, refusing a name, port or database another site uses, and `baobab site list` shows every site and whether it is answering.
 - Starting a server with many apps stays fast. Baobab records each schema and app changelog it applied and skips unchanged ones, so an unchanged boot no longer pays for every document: schema sync for 300 documents went from 77 s to under 0.1 s in a measured run. `baobab.schema.skip-unchanged=false` runs everything on each start.
 - Every app shares one classloader, so `release app` and `app install` refuse an app whose bundled libraries clash with the framework's or another app's versions; `app install` does so before the server is stopped, and upgrades before anything is changed.
 - Portal files whose names carry a build hash are cached by browsers for a year; `index.html` is re-checked on every visit.
@@ -47,4 +47,4 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - One `baobab` command: `up`, `down`, `dev`, `setup` and `test` in a clone; `start`, `stop` and `restart` on a packaged server; `status`, `logs`, `app` and `backup` in both.
 - `baobab dev` rebuilds and restarts only what changed.
 - `baobab app install` takes a backup and rehearses the installation on a copy of the database before installing, on H2 and PostgreSQL.
-- `baobab release bundle --output dist` builds everything a Linux server needs under fixed names: `baobab-linux.zip`, its checksum, and `install.sh`, which checks the ZIP and installs from it (`sudo bash install.sh`). Versions are recorded inside the ZIP. Updates are guarded, with backup and recovery. See [Install on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).
+- One file deploys Baobab to a Linux server. `baobab release bundle` writes `dist/baobab-install.sh`, the installer with the whole release inside; `sudo bash baobab-install.sh` checks every file and installs. The release is kept on the server, so afterwards everything is a `baobab` command: `sudo baobab site add` for a further site and `sudo baobab release import` for a newer release, which also updates every site's CLI. Versions are recorded inside the file. Updates are guarded, with backup and recovery. See [Install on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).

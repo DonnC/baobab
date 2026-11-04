@@ -8,7 +8,9 @@ from urllib.request import urlopen
 import typer
 from rich.console import Console
 
-app = typer.Typer(help="See the separate Baobab sites installed on this server.")
+from baobab_cli.errors import fail
+
+app = typer.Typer(help="The separate Baobab sites on this server: list them, or add one.")
 console = Console()
 
 SYSTEM_REGISTRY = Path('/etc/baobab/sites')
@@ -56,3 +58,21 @@ def list_sites() -> None:
         command = Path(str(site.get('command') or 'baobab')).name
         console.print(f"{site['name']:<{width}}  {readiness(site):<8}  127.0.0.1:{site.get('port')}{site.get('context_path') or ''}"
                       f"  {site.get('unit') or 'cli-managed'}  {command}", markup=False, highlight=False)
+
+
+@app.command('add')
+def add_site(name: str = typer.Argument(..., help='Site name: 2-31 lowercase letters, digits or hyphens.'),
+             port: int = typer.Option(..., help='Its own loopback port, such as 8082.'),
+             context_path: str = typer.Option('/baobab', help='URL path it is served under.')) -> None:
+    """Server: add a separate site with its own account, service, database and port. Run with sudo."""
+    from baobab_cli.services import linux_bundle
+    if not linux_bundle.is_root():
+        raise fail('Adding a site creates an OS account and a service: run `sudo baobab site add ...`.')
+    store = linux_bundle.SYSTEM_RELEASE
+    installer = store / 'deploy/install-runtime.sh'
+    if not installer.is_file():
+        raise fail(f'No release is kept at {store}. Install Baobab with baobab-install.sh first, '
+                   'or take a release with `sudo baobab release import baobab-install.sh`.')
+    # The installer asks for the database and passwords, so it keeps this terminal.
+    os.execvp('bash', ['bash', str(installer), '--release-dir', str(store), '--site', name,
+                       '--port', str(port), '--context-path', context_path])

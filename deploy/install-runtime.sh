@@ -84,7 +84,7 @@ while (($#)); do
     --context-path) context_path=$2; shift 2;;
     --user) user_mode=true; shift;;
     --check) check_only=true; shift;;
-    --help) echo 'Run through install.sh, which verifies the bundle first: sudo bash install.sh --help'; exit 0;;
+    --help) echo 'Run through baobab-install.sh, which checks the release first: sudo bash baobab-install.sh --help'; exit 0;;
     *) fail "Unknown option: $1";;
   esac
 done
@@ -257,7 +257,15 @@ created_entry=true
 if $user_mode; then
   printf '#!/usr/bin/env bash\nexec "%s/venv/bin/python" "%s/launch.py" "%s" "%s/venv/bin/baobab" "$@"\n' "$cli_home" "$cli_home" "$prefix" "$cli_home" > "$entry"
 else
-  printf '#!/usr/bin/env bash\nexec sudo -u %s -- "%s/venv/bin/python" "%s/launch.py" "%s" "%s/venv/bin/baobab" "$@"\n' "$account" "$cli_home" "$cli_home" "$prefix" "$cli_home" > "$entry"
+  cat > "$entry" <<ENTRY
+#!/usr/bin/env bash
+# Adding a site and importing a release act for the whole server, so they run as root (with sudo);
+# every other command runs as this site's own account.
+case "\${1:-} \${2:-}" in
+  'site add'|'release import') exec "$cli_home/venv/bin/baobab" "\$@";;
+esac
+exec sudo -u $account -- "$cli_home/venv/bin/python" "$cli_home/launch.py" "$prefix" "$cli_home/venv/bin/baobab" "\$@"
+ENTRY
 fi
 chmod 755 "$cli_home" "$cli_home/launch.py" "$entry"
 if ! $user_mode; then chmod -R a+rX "$cli_home"; fi
@@ -333,13 +341,13 @@ fi
 created_registration=true
 # Every site's account reads the registry (baobab site list), so it must not inherit umask 077.
 if $user_mode; then mkdir -p "$registry"; else install -d -m 755 /etc/baobab "$registry"; fi
-python3 - "$registration" "$site_name" "$prefix" "$port" "$context_path" "$unit" "$entry" "$jdbc" "$user_mode" <<'PY'
+python3 - "$registration" "$site_name" "$prefix" "$port" "$context_path" "$unit" "$entry" "$jdbc" "$user_mode" "$cli_home" <<'PY'
 import json, sys
 from pathlib import Path
-path, name, prefix, port, context_path, unit, entry, database, user_mode = sys.argv[1:]
+path, name, prefix, port, context_path, unit, entry, database, user_mode, cli = sys.argv[1:]
 Path(path).write_text(json.dumps({'name': name, 'prefix': prefix, 'port': port, 'context_path': context_path,
                                   'unit': None if user_mode == 'true' else unit, 'command': entry,
-                                  'database': database}, indent=2) + '\n')
+                                  'cli': cli, 'database': database}, indent=2) + '\n')
 PY
 chmod 644 "$registration"
 "$entry" start --target "$prefix"
@@ -357,8 +365,19 @@ else:
     raise SystemExit('Readiness failed; inspect baobab logs before retrying.')
 PY
 "$entry" status --check --target "$prefix"
+release_store=/var/lib/baobab/release
+if ! $user_mode && [[ "$(realpath -- "$release_dir")" != "$release_store" ]]; then
+  # Keep the verified release on the server: `baobab site add` and CLI updates come from it.
+  install -d -m 755 /var/lib/baobab
+  rm -rf -- "$release_store.pending"
+  cp -R -- "$release_dir" "$release_store.pending"
+  chmod -R u=rwX,go=rX "$release_store.pending"
+  rm -rf -- "$release_store"
+  mv -- "$release_store.pending" "$release_store"
+fi
 complete=true
 printf '\nReady: http://127.0.0.1:%s%s/desk-ui/login\nCommands: %s status\n' "$port" "$context_path" "$(basename "$entry")"
+$user_mode || printf 'Add a separate site later with: sudo baobab site add NAME --port PORT\n'
 printf 'Framework installed with no custom apps. Install trusted apps separately through baobab app management.\n'
 $user_mode && printf 'Add %s to PATH for this user.\n' "$(dirname "$entry")"
 printf 'Nginx: include %s/.baobab/config/nginx-baobab.locations.conf inside your existing server block; nginx -t before reload. Existing Nginx settings were not changed. Use HTTPS before exposing passwords beyond loopback.\n' "$prefix"

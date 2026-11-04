@@ -1,5 +1,6 @@
 """Linux failure-path tests. All installation paths are disposable test fixtures."""
 import hashlib
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -104,46 +105,49 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.assertFalse(self.prefix.exists())
         self.assertFalse(Path(str(self.prefix) + '-cli').exists())
 
-    def installer(self, bundle, *args):
-        return subprocess.run(['bash', str(self.repo / 'deploy/install.sh'), '--bundle', str(bundle), *args],
-                              capture_output=True, text=True, timeout=15)
+    def build(self, files):
+        """A baobab-install.sh: the installer script with a release ZIP appended, as release bundle builds it."""
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, 'w') as package:
+            for name, data in files.items():
+                package.writestr(name, data)
+        installer = self.root / 'baobab-install.sh'
+        installer.write_bytes((self.repo / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n') + payload.getvalue())
+        return installer
 
-    def test_installer_rejects_a_damaged_bundle_before_extracting(self):
-        archive = self.root / 'baobab-linux.zip'
-        archive.write_bytes(b'corrupted')
-        Path(str(archive) + '.sha256').write_text('0' * 64 + '  baobab-linux.zip\n')
-        result = self.installer(archive)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('does not match its checksum', result.stderr)
+    def run_bundle(self, installer, *args):
+        return subprocess.run(['bash', str(installer), *args], capture_output=True, text=True, timeout=15)
 
-    def test_installer_refuses_a_bundle_without_its_checksum(self):
-        archive = self.root / 'baobab-linux.zip'
-        archive.write_bytes(b'anything')
-        result = self.installer(archive)
+    def test_installer_without_an_appended_release_is_refused(self):
+        installer = self.root / 'baobab-install.sh'
+        installer.write_bytes((self.repo / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n'))
+        result = self.run_bundle(installer)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('baobab-linux.zip.sha256', result.stderr)
+        self.assertIn('incomplete or damaged', result.stderr)
+
+    def test_installer_refuses_a_damaged_file_in_the_release(self):
+        script = b'#!/usr/bin/env bash\nexit 0\n'
+        installer = self.build({'deploy/install-runtime.sh': script,
+                                'SHA256SUMS': ('0' * 64 + '  deploy/install-runtime.sh\n').encode()})
+        result = self.run_bundle(installer)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('damaged: deploy/install-runtime.sh', result.stderr)
 
     def test_installer_validates_runs_and_cleans_staging_on_failure(self):
         script = (b'#!/usr/bin/env bash\n'
                   b'echo "STAGE=$(dirname -- "$(dirname -- "${BASH_SOURCE[0]}")")"\n'
                   b'echo "ARGS=$*"\n'
                   b'exit 37\n')
-        archive = self.root / 'baobab-linux.zip'
-        with zipfile.ZipFile(archive, 'w') as package:
-            package.writestr('deploy/install-runtime.sh', script)
-            package.writestr('SHA256SUMS', hashlib.sha256(script).hexdigest() + '  deploy/install-runtime.sh\n')
-        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  baobab-linux.zip\n')
-        result = self.installer(archive, '--site', 'acme', '--port', '8082')
+        installer = self.build({'deploy/install-runtime.sh': script,
+                                'SHA256SUMS': (hashlib.sha256(script).hexdigest() + '  deploy/install-runtime.sh\n').encode()})
+        result = self.run_bundle(installer, '--port', '8082')
         self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
         stage = next(line.split('=', 1)[1] for line in result.stdout.splitlines() if line.startswith('STAGE='))
         self.assertFalse(Path(stage).exists())
-        self.assertIn('--site acme --port 8082', result.stdout)
+        self.assertIn('--port 8082', result.stdout)
 
-    def test_installer_rejects_traversal_even_with_matching_outer_digest(self):
-        archive = self.root / 'baobab-linux.zip'
-        with zipfile.ZipFile(archive, 'w') as package:
-            package.writestr('../escaped', 'not allowed')
-        Path(str(archive) + '.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  baobab-linux.zip\n')
-        result = self.installer(archive)
+    def test_installer_rejects_traversal(self):
+        installer = self.build({'../escaped': b'not allowed', 'SHA256SUMS': b''})
+        result = self.run_bundle(installer)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('unsafe path', result.stderr)

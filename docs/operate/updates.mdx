@@ -9,10 +9,10 @@ Framework and app updates use a matched backup and a PostgreSQL rehearsal before
 
 | Component | Package | Procedure |
 | --- | --- | --- |
-| Framework | `server-release.zip` (`baobab release server`) | Guarded upgrade |
+| Framework | `server-release.zip`, kept by `release import` | Guarded upgrade |
 | Custom app | App ZIP (`baobab release app`) | Guarded upgrade |
 | App portal | The owning app's ZIP, with the new frontend build | Guarded app upgrade |
-| CLI | The wheel in a bundle's `cli/` folder | CLI update below |
+| CLI | A newer `baobab-install.sh` | `sudo baobab release import` |
 
 On a server with [several sites](/operate/install#add-further-sites), update each site on its own, with its own command (`baobab-acme`) and paths (`/srv/baobab-acme`).
 
@@ -20,7 +20,7 @@ A new app uses [app install](/operate/apps). Replacing an installed app uses the
 
 ## Prepare an upgrade
 
-Build the target packages in a clone, and obtain the supported upgrade contract from the release's publisher. The contract identifies the exact starting installation, the target packages and the next upgrade epoch.
+For a framework upgrade, copy the newer `baobab-install.sh` to the server and run `sudo baobab release import baobab-install.sh`; its server package is then at `/var/lib/baobab/release/server-release.zip`. Build app packages in a clone. Obtain the supported upgrade contract from the release's publisher. The contract identifies the exact starting installation, the target packages and the next upgrade epoch.
 
 Use compatible PostgreSQL client tools and a separate empty rehearsal database named `baobab_rehearsal_*`. Pause Baobab traffic and external writers, and isolate rehearsal jobs and integrations.
 
@@ -36,7 +36,7 @@ Prepare a private service-user-owned directory outside the runtime, such as `/sr
 ```bash
 baobab release upgrade prepare --target /srv/baobab \
   --contract /srv/releases/upgrade-contract.json \
-  --package /srv/releases/server-release.zip \
+  --package /var/lib/baobab/release/server-release.zip \
   --snapshot /srv/baobab-upgrades/step-001 --writers-paused
 
 baobab release upgrade rehearse --snapshot /srv/baobab-upgrades/step-001 \
@@ -81,17 +81,8 @@ Recovery returns to the snapshot point. Reconcile any later writes before cutove
 
 ## Update the CLI
 
-The wheel comes in a new bundle, whose checksums cover it. Extract it, stop other CLI operations, then for each site's CLI (`/opt/baobab-cli`, or `/opt/baobab-cli-<site>`):
-
 ```bash
-sha256sum --strict --check baobab-linux.zip.sha256
-python3 -m zipfile -e baobab-linux.zip bundle
-baobab stop
-sudo /opt/baobab-cli/venv/bin/python -m pip install bundle/cli/baobab_cli-*.whl
-sudo chmod -R a+rX /opt/baobab-cli
-baobab --version
-baobab start
-baobab status
+sudo baobab release import baobab-install.sh
 ```
 
-A CLI update changes the management tooling only, not the framework, database or apps.
+Importing a release checks the file and installs its CLI for every site on the server. Stop other CLI operations first. A CLI update changes the management tooling only, not the framework, database or apps.

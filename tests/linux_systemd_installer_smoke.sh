@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Two real systemd sites from one bundle, checked for isolation, then removed. Run as root on a
+# The operator's path on a real systemd host: one file for the first deployment, then baobab commands
+# for a second site and a release import, checked for isolation and then removed. Run as root on a
 # disposable host: it refuses to start if any Baobab state already exists.
 set -Eeuo pipefail
-[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage (root, disposable host): bash tests/linux_systemd_installer_smoke.sh BUNDLE_DIR'; exit 2; }
-# Copy inputs off a Windows mount once, instead of reading them across filesystems repeatedly.
+[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage (root, disposable host): bash tests/linux_systemd_installer_smoke.sh dist/baobab-install.sh'; exit 2; }
+# Copy off a Windows mount once, as an operator copies the file to a server.
 inputs=$(mktemp -d /var/tmp/baobab-systemd-inputs.XXXXXX)
-cp -- "$1/install.sh" "$1/baobab-linux.zip" "$1/baobab-linux.zip.sha256" "$inputs/"
-installer="$inputs/install.sh"
+cp -- "$1" "$inputs/baobab-install.sh"
+installer="$inputs/baobab-install.sh"
 password='Baobab-Systemd-Test-20261020!'
 answers() { printf 'h2\n%s\n%s\n%s\n%s\n' "$password" "$password" "$password" "$password"; }
 
@@ -22,6 +23,7 @@ for site in "${sites[@]}"; do
   done
   ! getent passwd "$account" >/dev/null || { echo "Existing account $account; refusing test"; exit 1; }
 done
+[[ ! -e /var/lib/baobab/release ]] || { echo 'Existing kept release; refusing test: /var/lib/baobab/release'; exit 1; }
 
 installed=()
 remove_site() {
@@ -42,18 +44,27 @@ remove_site() {
   if getent group "$account" >/dev/null; then groupdel "$account"; fi
   echo "Synthetic evidence for $name: $archive"
 }
-cleanup() { local site; for site in "${installed[@]}"; do remove_site "$site" || true; done; installed=(); }
+cleanup() {
+  local site
+  for site in "${installed[@]}"; do remove_site "$site" || true; done
+  installed=()
+  [[ ! -d /var/lib/baobab/release ]] || mv -- /var/lib/baobab/release "$(mktemp -d /var/tmp/baobab-release-kept.XXXXXX)/release"
+}
 trap cleanup EXIT
 
 bash "$installer" --check
 answers | bash "$installer"
 installed+=("${sites[0]}")
-answers | bash "$installer" --site acme --port 8082
-installed+=("${sites[1]}")
+[[ -f /var/lib/baobab/release/deploy/install-runtime.sh ]] || { echo 'The first installation did not keep its release'; exit 1; }
 
-# A site name, port or database already in use is refused before anything is created.
-if answers | bash "$installer" --site acme --port 8083 >/dev/null 2>&1; then echo 'Duplicate site name accepted'; exit 1; fi
-if answers | bash "$installer" --site other --port 8082 >/dev/null 2>&1; then echo 'Duplicate port accepted'; exit 1; fi
+# Everything after the first deployment is a baobab command.
+answers | baobab site add acme --port 8082
+installed+=("${sites[1]}")
+if answers | baobab site add acme --port 8083 >/dev/null 2>&1; then echo 'Duplicate site name accepted'; exit 1; fi
+if answers | baobab site add other --port 8082 >/dev/null 2>&1; then echo 'Duplicate port accepted'; exit 1; fi
+if sudo -u baobab -- /usr/local/bin/baobab site add other --port 8084 </dev/null >/dev/null 2>&1; then
+  echo 'A site account could add a site'; exit 1
+fi
 
 baobab --version
 # Capture first: grep -q stops reading early, which under pipefail would fail the listing itself.
@@ -61,6 +72,9 @@ listing=$(baobab site list)
 echo "$listing"
 grep -Eq '^acme +ready +127\.0\.0\.1:8082/baobab +baobab-acme\.service' <<<"$listing"
 grep -Eq '^default +ready +127\.0\.0\.1:8081/baobab +baobab\.service' <<<"$listing"
+imported=$(baobab release import "$installer")
+echo "$imported"
+grep -Fq 'CLI updated for: default, acme' <<<"$imported" || grep -Fq 'CLI updated for: acme, default' <<<"$imported"
 baobab-acme stop
 [[ $(systemctl is-active baobab-acme.service || true) == inactive ]]
 [[ $(systemctl is-active baobab.service) == active ]]
@@ -97,7 +111,8 @@ for port in (8081, 8082):
         {'Content-Type': 'application/json', 'X-Baobab-Tenant': 'default'})
     with urlopen(request, timeout=15) as response: assert response.status == 200
     with urlopen(f'http://127.0.0.1:{port}/baobab/desk-ui/login', timeout=15) as response: assert response.status == 200
-print('PASS: two isolated systemd sites from one bundle, each with its own account, unit, sudo rule, port and login')
+print('PASS: one file deployed the first site; baobab site add, site list and release import ran the rest; '
+      'the two sites are isolated, each with its own account, unit, sudo rule, port and login')
 PY
 cleanup
 
@@ -116,7 +131,7 @@ set -e
 [[ $result != 0 ]]
 grep -Fq 'Service authorization precheck failed' "$fixture/failure.log"
 grep -Fq 'Failure recovery files:' "$fixture/failure.log"
-for path in /srv/baobab /opt/baobab-cli /usr/local/bin/baobab /etc/systemd/system/baobab.service /etc/sudoers.d/baobab-service-control /etc/baobab/sites/default.json; do
+for path in /srv/baobab /opt/baobab-cli /usr/local/bin/baobab /etc/systemd/system/baobab.service /etc/sudoers.d/baobab-service-control /etc/baobab/sites/default.json /var/lib/baobab/release; do
   [[ ! -e "$path" && ! -L "$path" ]] || { echo "Cleanup left $path"; exit 1; }
 done
 ! getent passwd baobab >/dev/null

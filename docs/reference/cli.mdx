@@ -36,13 +36,13 @@ Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-a
 ## Build releases
 
 ```bash
-baobab release bundle --output dist                 # Everything a server needs to install Baobab
+baobab release bundle                               # dist/baobab-install.sh: one file for a server
 baobab release server --output server-release.zip   # The framework alone, for upgrades
 baobab release app task --output task-release.zip
 baobab release cli --output cli-wheel
 ```
 
-`release bundle` writes `baobab-linux.zip`, its checksum and `install.sh` into an empty folder; see [install on Linux](/operate/install). Existing runtimes change only through [guarded updates](/operate/updates).
+`release bundle` writes `dist/baobab-install.sh`, the installer with the whole release inside; see [install on Linux](/operate/install). Existing runtimes change only through [guarded updates](/operate/updates).
 
 ## Operate a packaged runtime
 
@@ -57,7 +57,17 @@ baobab app install task-release.zip
 baobab runtime configure --help
 ```
 
-systemd-managed installations control their unit and read the journal. With [several sites](/operate/install#add-further-sites) on one server, each has its own command (`baobab-acme status`), and `baobab site list` shows them all.
+systemd-managed installations control their unit and read the journal.
+
+## Manage a server
+
+```bash
+sudo baobab site add acme --port 8082            # A separate site, with its own account, service and database
+baobab site list                                 # Every site on this server
+sudo baobab release import baobab-install.sh     # A newer release: for new sites and every site's CLI
+```
+
+Each site has its own command, such as `baobab-acme status`. Commands that act for the whole server need `sudo`.
 
 ## Back up and restore
 

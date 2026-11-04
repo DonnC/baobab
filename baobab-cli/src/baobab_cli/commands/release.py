@@ -45,16 +45,31 @@ def build_cli(output: Path = typer.Option(..., help='Directory for the installab
 
 @app.command('bundle')
 @command_errors
-def build_bundle(output: Path = typer.Option(..., help='Empty folder for baobab-linux.zip, its checksum and install.sh.'),
+def build_bundle(output: Path = typer.Option(Path('dist'), help='Folder for baobab-install.sh.'),
                  build: bool = typer.Option(True, '--build/--no-build', help='Rebuild the server and Desk first.'),
                  contract: Path | None = typer.Option(None, help='Reviewed upgrade contract to include.')):
-    """Clone: build everything a Linux server needs to install Baobab, under fixed file names."""
-    from baobab_cli.services.linux_bundle import build_linux_bundle
+    """Clone: build baobab-install.sh, the one file a Linux server needs for its first deployment."""
+    from baobab_cli.services.linux_bundle import build_installer
     workspace = resolve_workspace()
     with workspace_operation(workspace):
-        bundle, checksum, installer = build_linux_bundle(workspace, output, build=build, contract=contract)
-    console.print(f'Copy these three files to the server, then run `sudo bash install.sh`:\n'
-                  f'  {bundle}\n  {checksum}\n  {installer}', markup=False)
+        installer = build_installer(workspace, output, build=build, contract=contract)
+    console.print('Copy this one file to the server and run `sudo bash baobab-install.sh`:', markup=False)
+    console.print(f'  {installer}', markup=False, highlight=False, soft_wrap=True)
+
+
+@app.command('import')
+@command_errors
+def import_bundle(installer: Path):
+    """Server: take a newer baobab-install.sh. New sites use it, and every site's CLI is updated from it. Run with sudo."""
+    from baobab_cli.services import linux_bundle
+    from baobab_cli.commands.site import load_sites, SYSTEM_REGISTRY
+    if not linux_bundle.is_root():
+        raise ValueError("Importing a release updates every site's CLI: run it with sudo.")
+    bundle = linux_bundle.import_release(installer.expanduser().resolve())
+    updated = linux_bundle.update_site_clis(linux_bundle.SYSTEM_RELEASE, load_sites([SYSTEM_REGISTRY]))
+    console.print(f"Release imported: framework {bundle.get('framework')}, CLI {bundle.get('cli')}.", markup=False)
+    console.print(f"CLI updated for: {', '.join(updated) or 'no sites'}.", markup=False)
+    console.print('To move a site to this framework release, follow the guarded upgrade in docs/updates.md.', markup=False)
 
 
 @app.command('app')
