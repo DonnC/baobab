@@ -25,9 +25,9 @@ export class RealtimeService {
   readonly connection$: Observable<'idle' | 'connecting' | 'connected'> = this.connectionSubject.asObservable();
 
   connect(): void {
-    // Native browser WebSockets cannot attach the REST Bearer header. Never downgrade a
-    // signed-in human session to the old trusted-actor socket until a STOMP auth boundary exists.
-    if (this.context.accessToken() || this.context.browserSession() || !this.context.actor()) {
+    // A browser WebSocket cannot send the Bearer header, but it does send the session cookie, which
+    // the server checks at the handshake. A page holding a bare token therefore stays offline.
+    if (this.context.accessToken() || !this.context.actor()) {
       this.disconnect();
       return;
     }
@@ -39,13 +39,14 @@ export class RealtimeService {
     this.disconnect();
     this.connectionSubject.next('connecting');
 
+    const signedIn = this.context.browserSession();
     this.client = new Client({
-      brokerURL: socketUrl(),
+      // The handshake cannot carry headers, so the tenant travels in the URL; the cookie proves who it is.
+      brokerURL: `${socketUrl()}?tenant=${encodeURIComponent(tenantId)}`,
       reconnectDelay: 5000,
-      connectHeaders: {
-        'X-Baobab-Tenant': tenantId,
-        'X-Baobab-Actor': this.context.actor()
-      }
+      connectHeaders: signedIn
+        ? { 'X-Baobab-Tenant': tenantId }
+        : { 'X-Baobab-Tenant': tenantId, 'X-Baobab-Actor': this.context.actor() }
     });
 
     this.client.onConnect = () => {

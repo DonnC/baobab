@@ -22,6 +22,8 @@ class StompRealtimePublisherTest {
         publisher.publishToTenant("tenant-a", "/topic/documents", message);
 
         verify(messagingTemplate).convertAndSendToUser("alice", "/queue/notifications", message);
-        verify(messagingTemplate).convertAndSend("/topic/tenant/tenant-a/documents", message);
+        // Document events carry their type, so delivery can skip users who may not read it.
+        verify(messagingTemplate).convertAndSend("/topic/tenant/tenant-a/documents", message,
+                Map.<String, Object>of(BaobabRealtimeSecurity.DOCUMENT_TYPE_HEADER, "Task"));
     }
 }

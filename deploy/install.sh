@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Fresh, compiled-only Linux deployment. Never upgrades or overwrites an existing runtime.
+# --site NAME installs an additional, fully separate site: its own OS account, service, runtime,
+# database and port, so sites on one server share nothing but the machine.
 set -Eeuo pipefail
 umask 077
 fail() { printf '%s\n' "Setup failed: $*" >&2; exit 1; }
 install_owner=$BASHPID
 created_user=false; created_cli=false; created_runtime=false
-created_entry=false; created_unit=false; created_sudoers=false
+created_entry=false; created_unit=false; created_sudoers=false; created_registration=false
 complete=false
 rollback() {
   local result=$?
@@ -24,22 +26,23 @@ rollback() {
   fi
   chmod 700 "$archive"
   if $created_unit; then
-    systemctl stop baobab.service || { printf 'Service stop failed; resources retained for safety.\n' >&2; return; }
-    if systemctl is-active --quiet baobab.service; then
-      printf 'Service did not stop; cleanup halted. Inspect baobab.service.\n' >&2; return
+    systemctl stop "$unit" || { printf 'Service stop failed; resources retained for safety.\n' >&2; return; }
+    if systemctl is-active --quiet "$unit"; then
+      printf 'Service did not stop; cleanup halted. Inspect %s.\n' "$unit" >&2; return
     fi
-    journalctl -u baobab.service -n 150 --no-pager > "$archive/service.log" 2>/dev/null
-    systemctl disable baobab.service >/dev/null 2>&1
-    mv -- /etc/systemd/system/baobab.service "$archive/baobab.service"
+    journalctl -u "$unit" -n 150 --no-pager > "$archive/service.log" 2>/dev/null
+    systemctl disable "$unit" >/dev/null 2>&1
+    mv -- "/etc/systemd/system/$unit" "$archive/$unit"
     systemctl daemon-reload
-    systemctl reset-failed baobab.service >/dev/null 2>&1
+    systemctl reset-failed "$unit" >/dev/null 2>&1
   elif $created_runtime && [[ -x "$cli_home/venv/bin/baobab" ]]; then
     "$cli_home/venv/bin/baobab" stop --target "$prefix"
     if [[ -f "$prefix/.baobab/state/engine.json" ]]; then
       printf 'Tracked process remains; cleanup halted for safety.\n' >&2; return
     fi
   fi
-  $created_sudoers && mv -- /etc/sudoers.d/baobab-service-control "$archive/baobab-service-control.sudoers"
+  $created_sudoers && mv -- "$sudoers" "$archive/$(basename "$sudoers").sudoers"
+  $created_registration && [[ -f "$registration" ]] && mv -- "$registration" "$archive/site.json"
   $created_entry && [[ -f "$entry" && ! -L "$entry" ]] && mv -- "$entry" "$archive/baobab-command"
   # Paths were resolved, checked absent, and marked owned before creation.
   # Move rather than delete: even a failed boot may have written an H2 database.
@@ -48,14 +51,14 @@ rollback() {
   if { $created_runtime && [[ -e "$prefix" ]]; } || { $created_cli && [[ -e "$cli_home" ]]; }; then
     printf 'Archiving was incomplete; account retained. Recovery directory: %s\n' "$archive" >&2; return
   fi
-  if { $created_sudoers && [[ -e /etc/sudoers.d/baobab-service-control || -L /etc/sudoers.d/baobab-service-control ]]; } ||
-     { $created_unit && [[ -e /etc/systemd/system/baobab.service || -L /etc/systemd/system/baobab.service ]]; } ||
+  if { $created_sudoers && [[ -e "$sudoers" || -L "$sudoers" ]]; } ||
+     { $created_unit && [[ -e "/etc/systemd/system/$unit" || -L "/etc/systemd/system/$unit" ]]; } ||
      { $created_entry && [[ -e "$entry" || -L "$entry" ]]; }; then
     printf 'Service/launcher archiving was incomplete; account retained. Recovery directory: %s\n' "$archive" >&2; return
   fi
   if $created_user; then
-    if userdel baobab; then
-      getent group baobab >/dev/null && groupdel baobab
+    if userdel "$account"; then
+      getent group "$account" >/dev/null && groupdel "$account"
     else printf 'Service account could not be removed; inspect it before retrying.\n' >&2; fi
   fi
   printf 'Failure recovery files: %s (private; may contain credentials).\n' "$archive" >&2
@@ -66,30 +69,59 @@ trap 'printf "Failure at installer line %s.\n" "$LINENO" >&2' ERR
 trap 'exit 130' INT
 trap 'exit 143' TERM
 release_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-prefix=/srv/baobab
-cli_home=/opt/baobab-cli
-entry=/usr/local/bin/baobab
+prefix=''
+site=''
+port=''
+context_path=/baobab
 user_mode=false
 check_only=false
 while (($#)); do
   case "$1" in
     --release-dir) release_dir=$(realpath -- "$2"); shift 2;;
     --prefix) prefix=$(realpath -m -- "$2"); shift 2;;
+    --site) site=$2; shift 2;;
+    --port) port=$2; shift 2;;
+    --context-path) context_path=$2; shift 2;;
     --user) user_mode=true; shift;;
     --check) check_only=true; shift;;
-    --help) echo 'Usage: bash deploy/install.sh [--release-dir DIR] [--prefix DIR] [--user] [--check]'; exit 0;;
+    --help) echo 'Usage: bash deploy/install.sh [--site NAME --port PORT] [--context-path /PATH] [--release-dir DIR] [--prefix DIR] [--user] [--check]'; exit 0;;
     *) fail "Unknown option: $1";;
   esac
 done
+if [[ -n "$site" ]]; then
+  [[ "$site" =~ ^[a-z][a-z0-9-]{1,30}$ && "$site" != default ]] || fail 'Site names use 2-31 lowercase letters, digits or hyphens, start with a letter, and are not "default".'
+  [[ -n "$port" ]] || fail '--site needs its own --port; each site listens on a separate loopback port.'
+  account="baobab-$site"; unit="baobab-$site.service"; sudoers="/etc/sudoers.d/baobab-$site-service-control"
+  cli_home="/opt/baobab-cli-$site"; entry="/usr/local/bin/baobab-$site"; prefix=${prefix:-/srv/baobab-$site}
+  site_name=$site
+else
+  account=baobab; unit=baobab.service; sudoers=/etc/sudoers.d/baobab-service-control
+  cli_home=/opt/baobab-cli; entry=/usr/local/bin/baobab; prefix=${prefix:-/srv/baobab}; port=${port:-8081}
+  site_name=default
+fi
+[[ "$port" =~ ^[0-9]+$ ]] && ((port >= 1024 && port <= 65535)) || fail 'Choose a port between 1024 and 65535.'
+[[ "$context_path" =~ ^/[a-z0-9][a-z0-9/-]*$ && "$context_path" != */ ]] || fail 'The context path is like /baobab: lowercase letters, digits, hyphens and slashes, no trailing slash.'
+if $user_mode; then registry=${XDG_CONFIG_HOME:-$HOME/.config}/baobab/sites; else registry=/etc/baobab/sites; fi
+registration="$registry/$site_name.json"
 [[ "$prefix" != / && "$prefix" != /home && "$prefix" != "$HOME" ]] || fail 'Choose a dedicated runtime directory.'
 [[ "$prefix" =~ ^/[a-zA-Z0-9_./-]+$ ]] || fail 'Runtime path must use letters, numbers, dots, slashes, hyphens or underscores.'
 if $user_mode; then
-  [[ "$prefix" != /srv/baobab ]] || fail '--user requires --prefix pointing to your own new directory.'
+  [[ "$prefix" != /srv/baobab* ]] || fail '--user requires --prefix pointing to your own new directory.'
   cli_home="${prefix}-cli"; entry="$cli_home/bin/baobab"
 else
   [[ $EUID == 0 ]] || fail 'Run with sudo, or use --user --prefix /your/new/runtime.'
 fi
 [[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. Update an existing installation with the guarded upgrade process instead.'
+[[ ! -e "$registration" ]] || fail "A site named $site_name is already registered in $registry; choose another name."
+# Sites must not share a port or a database: that would make them one deployment, not two.
+site_values() { python3 - "$registry" "$1" <<'PY'
+import json, sys
+from pathlib import Path
+for path in sorted(Path(sys.argv[1]).glob('*.json')) if Path(sys.argv[1]).is_dir() else []:
+    print(json.loads(path.read_text()).get(sys.argv[2], ''))
+PY
+}
+site_values port | grep -qx "$port" && fail "Port $port belongs to another registered site."
 for artifact in server-release.zip SHA256SUMS; do
   [[ -f "$release_dir/$artifact" ]] || fail "Missing release artifact $artifact"
 done
@@ -121,17 +153,17 @@ python3 -c 'import sys; assert sys.version_info >= (3,10), "Python 3.10+ require
 python3 -c 'import subprocess,re; output=subprocess.run(["java","-version"],capture_output=True,text=True,check=True).stderr; version=re.search(r"version \"(\d+)", output); assert version and int(version.group(1)) >= 17, "Java 17+ required"; print(output.splitlines()[0])'
 if ! $user_mode; then
   systemctl show-environment >/dev/null || fail 'A running systemd host is required; use --user for a CLI-managed runtime.'
-  [[ $(systemctl show baobab.service --property=LoadState --value) == not-found ]] || fail 'An existing systemd unit named baobab.service is already registered; not adopted.'
-  ! getent passwd baobab >/dev/null || fail 'Existing baobab account is not adopted or removed.'
-  ! getent group baobab >/dev/null || fail 'Existing baobab group is not adopted or removed.'
-  [[ ! -e /etc/systemd/system/baobab.service && ! -L /etc/systemd/system/baobab.service ]] || fail 'Existing unit will not be overwritten.'
+  [[ $(systemctl show "$unit" --property=LoadState --value) == not-found ]] || fail "An existing systemd unit named $unit is already registered; not adopted."
+  ! getent passwd "$account" >/dev/null || fail "Existing $account account is not adopted or removed."
+  ! getent group "$account" >/dev/null || fail "Existing $account group is not adopted or removed."
+  [[ ! -e "/etc/systemd/system/$unit" && ! -L "/etc/systemd/system/$unit" ]] || fail 'Existing unit will not be overwritten.'
   [[ ! -e /etc/polkit-1/rules.d/49-baobab.rules && ! -L /etc/polkit-1/rules.d/49-baobab.rules ]] || fail 'Existing polkit rule will not be overwritten.'
-  [[ ! -e /etc/sudoers.d/baobab-service-control && ! -L /etc/sudoers.d/baobab-service-control ]] || fail 'Existing service sudo authorization will not be overwritten.'
+  [[ ! -e "$sudoers" && ! -L "$sudoers" ]] || fail 'Existing service sudo authorization will not be overwritten.'
   [[ -x /usr/bin/systemctl && -d /etc/sudoers.d && ! -L /etc/sudoers.d ]] || fail 'Expected /usr/bin/systemctl and a regular /etc/sudoers.d directory.'
   visudo -c >/dev/null || fail 'Existing sudo configuration is invalid; ask your administrator to repair it.'
 fi
-python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",8081)); s.close()' || fail 'Loopback port 8081 is occupied; stop the conflicting service or select a separate deployment.'
-printf '[OK] Port 8081 available; release checksums passed\n'
+python3 -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1",int(sys.argv[1]))); s.close()' "$port" || fail "Loopback port $port is occupied; choose another --port."
+printf '[OK] Port %s available; release checksums passed\n' "$port"
 $check_only && { complete=true; echo 'Preflight passed. Database authentication is checked after selecting PostgreSQL during install.'; exit 0; }
 read -r -p 'Database: persistent local H2 or existing PostgreSQL? [h2/postgres; default h2] ' database
 database=${database:-h2}
@@ -152,7 +184,9 @@ case "$database" in
   existing_objects=$(PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=5 psql -X -w -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" -Atqc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','v','m','S')")
   [[ "$existing_objects" == 0 ]] || fail 'Fresh install requires an empty dedicated PostgreSQL database. Existing data was not modified; use migration/recovery for an existing installation.'
   printf '[OK] PostgreSQL endpoint and authentication\n'
-  jdbc="jdbc:postgresql://$db_host:$db_port/$db_name"; driver=org.postgresql.Driver;;
+  jdbc="jdbc:postgresql://$db_host:$db_port/$db_name"; driver=org.postgresql.Driver
+  site_values database | grep -qxF "$jdbc" && fail 'Another registered site uses this database; give every site its own database.'
+  ;;
  *) fail 'Choose h2 or postgres.';;
 esac
 password_hash() {
@@ -166,9 +200,9 @@ password_hash() {
 admin_hash=$(password_hash 'admin@baobab.local')
 test_hash=$(password_hash 'developer@baobab.local (editable test user)')
 if ! $user_mode; then
-  ! getent passwd baobab >/dev/null || fail 'The baobab OS user already exists; review it manually rather than reusing an unknown account.'
-  [[ ! -e /etc/systemd/system/baobab.service ]] || fail 'Existing baobab.service will not be overwritten.'
-  useradd --system --user-group --home-dir "$prefix" --shell /usr/sbin/nologin baobab
+  ! getent passwd "$account" >/dev/null || fail "The $account OS user already exists; review it manually rather than reusing an unknown account."
+  [[ ! -e "/etc/systemd/system/$unit" ]] || fail "Existing $unit will not be overwritten."
+  useradd --system --user-group --home-dir "$prefix" --shell /usr/sbin/nologin "$account"
   created_user=true
 fi
 created_cli=true
@@ -195,8 +229,8 @@ baobab.datasource.username=$db_user
 baobab.datasource.password=\${BAOBAB_DB_PASSWORD}
 baobab.datasource.driver-class-name=$driver
 server.address=127.0.0.1
-server.port=8081
-server.servlet.context-path=/baobab
+server.port=$port
+server.servlet.context-path=$context_path
 server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=45s
 baobab.security.authentication.local.enabled=true
@@ -223,21 +257,21 @@ created_entry=true
 if $user_mode; then
   printf '#!/usr/bin/env bash\nexec "%s/venv/bin/python" "%s/launch.py" "%s" "%s/venv/bin/baobab" "$@"\n' "$cli_home" "$cli_home" "$prefix" "$cli_home" > "$entry"
 else
-  printf '#!/usr/bin/env bash\nexec sudo -u baobab -- "%s/venv/bin/python" "%s/launch.py" "%s" "%s/venv/bin/baobab" "$@"\n' "$cli_home" "$cli_home" "$prefix" "$cli_home" > "$entry"
+  printf '#!/usr/bin/env bash\nexec sudo -u %s -- "%s/venv/bin/python" "%s/launch.py" "%s" "%s/venv/bin/baobab" "$@"\n' "$account" "$cli_home" "$cli_home" "$prefix" "$cli_home" > "$entry"
 fi
 chmod 755 "$cli_home" "$cli_home/launch.py" "$entry"
 if ! $user_mode; then chmod -R a+rX "$cli_home"; fi
 chmod 600 "$prefix/.baobab/config/"*.json "$prefix/.baobab/production.properties"
-cat > "$prefix/.baobab/config/nginx-baobab.locations.conf" <<'NGINX'
-# Include inside your existing server {}. Prefix is preserved; no trailing slash on proxy_pass.
-location = /baobab { return 308 /baobab/; }
-location /baobab/ {
-    proxy_pass http://127.0.0.1:8081;
+cat > "$prefix/.baobab/config/nginx-baobab.locations.conf" <<NGINX
+# Include inside the server {} for this site's host name. Prefix is preserved; no trailing slash on proxy_pass.
+location = $context_path { return 308 $context_path/; }
+location $context_path/ {
+    proxy_pass http://127.0.0.1:$port;
     proxy_http_version 1.1;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Host \$http_host;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_set_header Upgrade \$http_upgrade;
     proxy_set_header Connection "upgrade";
     client_max_body_size 25m;
     proxy_read_timeout 120s;
@@ -246,13 +280,13 @@ NGINX
 if ! $user_mode; then
   java_bin=$(readlink -f "$(command -v java)")
   created_unit=true
-  cat > /etc/systemd/system/baobab.service <<EOF
+  cat > "/etc/systemd/system/$unit" <<EOF
 [Unit]
-Description=Baobab compiled runtime
+Description=Baobab compiled runtime ($site_name)
 After=network-online.target
 [Service]
-User=baobab
-Group=baobab
+User=$account
+Group=$account
 WorkingDirectory=$prefix
 ExecStart=$cli_home/venv/bin/python $cli_home/launch.py $prefix $java_bin -Dbaobab.bootstrap.workspaceRoot=$prefix -jar $prefix/runtime/server.jar --spring.config.additional-location=file:$prefix/.baobab/production.properties --baobab.runtime.mode=live --baobab.runtime.allow-core-document-authoring=false --baobab.security.development-actor-auth-enabled=false --baobab.security.seed-demo-users=false --spring.h2.console.enabled=false
 Restart=on-failure
@@ -267,31 +301,42 @@ EOF
   # Exact commands only: compatible with legacy Polkit hosts, without granting
   # a shell, arbitrary units, daemon-reload, enable, or editable root helpers.
   created_sudoers=true
-  cat > /etc/sudoers.d/baobab-service-control <<'SUDOERS'
-baobab ALL=(root) NOPASSWD: /usr/bin/systemctl --no-ask-password start baobab.service, /usr/bin/systemctl --no-ask-password stop baobab.service, /usr/bin/systemctl --no-ask-password restart baobab.service
+  cat > "$sudoers" <<SUDOERS
+$account ALL=(root) NOPASSWD: /usr/bin/systemctl --no-ask-password start $unit, /usr/bin/systemctl --no-ask-password stop $unit, /usr/bin/systemctl --no-ask-password restart $unit
 SUDOERS
-  chmod 440 /etc/sudoers.d/baobab-service-control
-  chmod 644 /etc/systemd/system/baobab.service
+  chmod 440 "$sudoers"
+  chmod 644 "/etc/systemd/system/$unit"
   visudo -c >/dev/null || fail 'Service sudo authorization failed validation.'
-  chown -R baobab:baobab "$prefix"
+  chown -R "$account:$account" "$prefix"
   chmod 750 "$prefix"
   systemctl daemon-reload
   for action in start stop restart; do
-    sudo -u baobab -- sudo -n -l -- /usr/bin/systemctl --no-ask-password "$action" baobab.service >/dev/null || fail 'Service authorization precheck failed; no interactive login will be attempted.'
+    sudo -u "$account" -- sudo -n -l -- /usr/bin/systemctl --no-ask-password "$action" "$unit" >/dev/null || fail 'Service authorization precheck failed; no interactive login will be attempted.'
   done
-  "$entry" runtime configure --target "$prefix" --manager systemd --service baobab.service --service-sudo --port 8081 --context-path /baobab
-  systemctl enable baobab.service
+  "$entry" runtime configure --target "$prefix" --manager systemd --service "$unit" --service-sudo --port "$port" --context-path "$context_path"
+  systemctl enable "$unit"
 else
-  "$entry" runtime configure --target "$prefix" --manager cli --port 8081 --context-path /baobab
+  "$entry" runtime configure --target "$prefix" --manager cli --port "$port" --context-path "$context_path"
 fi
+created_registration=true
+mkdir -p "$registry"
+python3 - "$registration" "$site_name" "$prefix" "$port" "$context_path" "$unit" "$entry" "$jdbc" "$user_mode" <<'PY'
+import json, sys
+from pathlib import Path
+path, name, prefix, port, context_path, unit, entry, database, user_mode = sys.argv[1:]
+Path(path).write_text(json.dumps({'name': name, 'prefix': prefix, 'port': port, 'context_path': context_path,
+                                  'unit': None if user_mode == 'true' else unit, 'command': entry,
+                                  'database': database}, indent=2) + '\n')
+PY
+chmod 644 "$registration"
 "$entry" start --target "$prefix"
-python3 - <<'PY'
-import json,time
+python3 - "http://127.0.0.1:$port$context_path/actuator/health/readiness" <<'PY'
+import json,sys,time
 from urllib.request import urlopen
 deadline = time.monotonic() + 180
 while time.monotonic() < deadline:
     try:
-        with urlopen('http://127.0.0.1:8081/baobab/actuator/health/readiness', timeout=3) as response:
+        with urlopen(sys.argv[1], timeout=3) as response:
             if json.load(response).get('status') == 'UP': break
     except (OSError, ValueError): pass
     time.sleep(1)
@@ -300,7 +345,7 @@ else:
 PY
 "$entry" status --check --target "$prefix"
 complete=true
-printf '\nReady: http://127.0.0.1:8081/baobab/desk-ui/login\nCommands: cd %s && baobab status\n' "$prefix"
+printf '\nReady: http://127.0.0.1:%s%s/desk-ui/login\nCommands: %s status\n' "$port" "$context_path" "$(basename "$entry")"
 printf 'Framework installed with no custom apps. Install trusted apps separately through baobab app management.\n'
 $user_mode && printf 'Add %s to PATH for this user.\n' "$(dirname "$entry")"
 printf 'Nginx: include %s/.baobab/config/nginx-baobab.locations.conf inside your existing server block; nginx -t before reload. Existing Nginx settings were not changed. Use HTTPS before exposing passwords beyond loopback.\n' "$prefix"

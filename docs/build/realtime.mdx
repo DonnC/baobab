@@ -47,7 +47,15 @@ The Spring server exposes `/baobab-ws`, with `/topic` and `/queue` broker prefix
 
 The configured broker is Spring's in-process simple broker. It is not a distributed message broker: shared JDBC authentication sessions do not make subscriptions or broadcasts cluster-wide automatically.
 
-Reverse proxies must forward WebSocket upgrades. The endpoint configuration currently permits broad origin patterns; production deployment should review origin restriction and connection/subscription authorization instead of treating a tenant-looking topic name as sufficient isolation.
+Reverse proxies must forward WebSocket upgrades.
+
+### Who receives what
+
+- **Connecting.** The handshake is an ordinary authenticated request: Desk's session cookie, a Bearer token or a machine client. Anonymous connections are refused. Browsers cannot add headers to a WebSocket handshake, so they pass the tenant as `?tenant=<id>` on the socket URL.
+- **Origins.** Only same-origin sockets are accepted, so another website cannot open one with a signed-in user's cookie. List extra origins in `baobab.realtime.allowed-origins` (comma separated); the `local` profile allows the Desk dev server.
+- **Subscriptions.** A connection may subscribe to its own user destinations (`/user/...`) and to its own tenant's topics (`/topic/tenant/<its tenant>/...`). Anything else is refused.
+- **Publishing.** Clients cannot send messages; only the server publishes. A tenant publication always goes to the publishing tenant's topics, even if the destination names another tenant.
+- **Document events** reach only users who may read that document type, checked when each message is delivered, so a permission change applies at once. Record scopes are not applied to events; an event carries a document's type, name and id, and the app's title and message, so keep confidential values out of event text.
 
 ## Transaction and delivery guarantees
 

@@ -13,16 +13,20 @@ class ServicePolicyTest(unittest.TestCase):
     def test_policy_contains_only_three_exact_service_commands(self):
         repo = Path(__file__).resolve().parents[2]
         script = (repo / 'deploy/install.sh').read_text()
-        policy = script.split("<<'SUDOERS'\n", 1)[1].split('\nSUDOERS', 1)[0]
-        self.assertEqual('baobab ALL=(root) NOPASSWD: ' + ', '.join(
-            '/usr/bin/systemctl --no-ask-password ' + action + ' baobab.service'
+        policy = script.split('<<SUDOERS\n', 1)[1].split('\nSUDOERS', 1)[0]
+        # Each site's account may start, stop and restart its own unit, and nothing else.
+        self.assertEqual('$account ALL=(root) NOPASSWD: ' + ', '.join(
+            '/usr/bin/systemctl --no-ask-password ' + action + ' $unit'
             for action in ('start', 'stop', 'restart')), policy)
+        self.assertIn('account=baobab; unit=baobab.service; sudoers=/etc/sudoers.d/baobab-service-control', script)
+        self.assertIn('account="baobab-$site"; unit="baobab-$site.service"; sudoers="/etc/sudoers.d/baobab-$site-service-control"', script)
+        self.assertIn('[[ "$site" =~ ^[a-z][a-z0-9-]{1,30}$ && "$site" != default ]]', script)
         self.assertNotIn('polkit.addRule', script)
         self.assertIn('SuccessExitStatus=143', script)
         self.assertIn('visudo -c', script)
-        self.assertIn('sudo -u baobab -- sudo -n -l --', script)
-        self.assertLess(script.index('sudo -u baobab -- sudo -n -l --'), script.index('"$entry" start --target'))
-        self.assertIn('"$archive/baobab-service-control.sudoers"', script)
+        self.assertIn('sudo -u "$account" -- sudo -n -l --', script)
+        self.assertLess(script.index('sudo -u "$account" -- sudo -n -l --'), script.index('"$entry" start --target'))
+        self.assertIn('"$archive/$(basename "$sudoers").sudoers"', script)
 
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'Exercises Linux Bash scripts')

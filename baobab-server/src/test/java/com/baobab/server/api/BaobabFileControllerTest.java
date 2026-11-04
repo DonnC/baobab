@@ -119,9 +119,14 @@ class BaobabFileControllerTest {
                 .andExpect(jsonPath("$.metadata.attached_to_id").value(savedDocumentId));
 
         mockMvc.perform(get("/api/core/files/{fileId}/content", fileId)
-                        .param("tenant", "tenant-alpha"))
+                        .param("tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(content().string("branch reconciliation"));
+        // Private content needs a caller who may read the task, not just any request.
+        mockMvc.perform(get("/api/core/files/{fileId}/content", fileId)
+                        .param("tenant", "tenant-alpha"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

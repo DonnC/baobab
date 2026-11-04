@@ -51,6 +51,26 @@ The installer verifies the package, creates the non-login `baobab` account, conf
 | Configuration | `/srv/baobab/.baobab/production.properties` |
 | Service | `baobab.service` |
 
+## Several sites on one server
+
+A site is a complete, separate Baobab installation: its own OS account, systemd service, runtime folder, CLI, database and port. Sites on one server share nothing but the machine, much as separate servers would, so one site's data, apps, backups and upgrades never touch another's. Inside a site, [tenants](/start/architecture#tenants) can still divide data further.
+
+Install the first site as above. Add each further site with a name and its own port, and give it its own empty PostgreSQL database when asked:
+
+```bash
+sudo bash baobab-install-20261020.sh ./baobab-linux-wizard-20261020.zip --site acme --port 8082
+```
+
+This creates the `baobab-acme` account, `baobab-acme.service`, `/srv/baobab-acme` and the `baobab-acme` command. The installer refuses a site name, port or database another registered site already uses, and any port that is already taken. Sites are registered in `/etc/baobab/sites/`; an installation made with an earlier installer is not registered, so check its port and database yourself before adding a site beside it. Each site's Nginx snippet in `.baobab/config/nginx-baobab.locations.conf` points at its port; include it in the `server {}` block for that site's host name.
+
+```bash
+baobab site list                 # every site on this server, its port, service and state
+baobab-acme status               # operate one site with its own command
+baobab-acme app install crm-release.zip --writers-paused --side-effects-isolated
+```
+
+Sites talk to each other like any two systems: through the other site's REST API with a [machine client](/build/security#machine-clients) it issues, so each site's own permissions decide what the other may see.
+
 ## Check the runtime
 
 ```bash
