@@ -1,0 +1,201 @@
+---
+name: baobab-data-access
+description: Read and write Baobab data. Use when calling the document REST API, uploading files, using the Baobab static API, BaobabDB, FilterCriterion, Fetch or raw SQL, choosing between the document API and SQL, handling edit conflicts, or building reports and dashboards.
+---
+
+# Baobab data access
+
+Choose the path by the guarantees you need.
+
+| Path | Use for | Hooks, validation, history | Permissions |
+| --- | --- | --- | --- |
+| REST document API | Desk, external CRUD clients | Yes | Checked |
+| `Baobab.get`, `Baobab.can` | Code acting for the user | Reads | Checked |
+| Document service | Internal commands, every write from code | Yes | **Not checked** |
+| `BaobabDB` | Controlled lower-level work | **No** | **Not checked** |
+| `Baobab.sql` | Reports, joins, aggregates | Read-only | **Not checked** |
+
+Raw SQL is faster because it skips work. Compare guarantees as well as time.
+
+## REST API
+
+Root: `/api/document`, with the deployment prefix before it (`/baobab/api/document` by default on a server). `/api/resource` is a compatibility alias.
+
+| Request | Permission | Result |
+| --- | --- | --- |
+| `GET /api/document/{document}` | READ | List |
+| `GET /api/document/{document}/{name}` | READ | Record or 404 |
+| `POST /api/document/{document}` | CREATE | Insert, 201 |
+| `PUT /api/document/{document}/{name}` | WRITE | Save |
+| `DELETE /api/document/{document}/{name}` | DELETE | Delete, 204 |
+| `POST /api/document/{document}/{name}/method/{method}` | WRITE | Call a `@BaobabMethod` |
+
+The key is the record's `name`, which is not always its UUID.
+
+```bash
+BASE=http://127.0.0.1:8080
+AUTH="-u developer-client:developer-secret -H X-Baobab-Tenant:default"
+
+curl $AUTH -H "Content-Type: application/json" \
+  -d '{"subject": "Prepare onboarding pack", "status": "Open", "priority": "Medium"}' \
+  $BASE/api/document/Task
+curl $AUTH "$BASE/api/document/Task?limit=20&offset=0&status=Open"
+curl $AUTH $BASE/api/document/Task/TSK-2026-00001
+curl $AUTH -X PUT -H "Content-Type: application/json" \
+  -d '{"status": "Closed"}' $BASE/api/document/Task/TSK-2026-00001
+curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
+```
+
+### Listing
+
+- `limit` defaults to 20 and is capped at 1000; page with `offset`.
+- Every other query parameter is an **equality filter** on that field.
+- The JSON `filters` parameter is **not implemented** and returns nothing useful. There is no sort parameter.
+- For anything richer, write a command endpoint or a report query.
+- A list is not an ownership policy. Use a record scope.
+
+### Server-owned fields
+
+`tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at` and `version` cannot be set from a request. On `PUT`, `id` and `name` in the body are ignored.
+
+### Edit conflicts
+
+Send back the `version` you loaded. A newer save answers `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and retry. Without `version` the save overwrites.
+
+```bash
+curl $AUTH -X PUT -H "Content-Type: application/json" \
+  -d '{"status": "Closed", "version": 3}' $BASE/api/document/Task/TSK-2026-00001
+```
+
+### Errors
+
+The body has a status, message and code. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
+
+### Form metadata
+
+`/api/core/document/{document}/schema`, `/options`, `/authoring`, `/client-script` and `/form-runtime`. A schema describes a document type, not a record.
+
+Other routes: `GET /api/system/status`, `GET /api/system/apps`.
+
+## Files
+
+```bash
+curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>" \
+  $BASE/api/core/files/upload
+```
+
+Files are private unless `isPrivate=false`.
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/core/files/{fileId}` | Metadata |
+| `GET /api/core/files/{fileId}/content`, `/download` | Bytes |
+| `GET /files/public/{tenantId}/{fileId}/{fileName}` | A public file, no sign-in |
+
+A private file is readable by whoever may read its record, within their scope; an unattached one only by its uploader. Others get 404. Uploading needs create or edit rights on the document type. The default size limit is 20 MB (`spring.servlet.multipart.max-file-size`).
+
+From code: `document.attachFile(fileName, fileUrl, isPrivate)`.
+
+## The Baobab class
+
+`com.baobab.core.Baobab`, static helpers for app code:
+
+```java
+Optional<BaobabDocument> task = Baobab.get("Task", name);   // As the user: 403 if they cannot read; applies scopes
+boolean allowed = Baobab.can("Invoice", "WRITE");
+Baobab.requirePermission("Invoice", "DELETE");              // 403 unless permitted
+
+Baobab.service(Task.class);     // The typed service
+Baobab.db();                    // BaobabDB
+Baobab.meta();                  // Metadata registry
+Baobab.user();                  // Current user: getUserEmail(), getUserName(), getRoles()
+Baobab.tenant();                // Current tenant id
+Baobab.realtime();              // RealtimeService
+Baobab.cache(); Baobab.hooks(); Baobab.metrics(); Baobab.registry();
+
+Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
+```
+
+Prefer constructor injection in services; use these where injection does not fit.
+
+`asSystem` passes every permission check, record scope and field policy. Use it narrowly, after validating input.
+
+## Read the smallest thing
+
+| Need | Use |
+| --- | --- |
+| One field | `baobabDB.getValue(definition, name, "status", String.class)` |
+| Existence | `baobabDB.exists(definition, name)` |
+| A count | `baobabDB.count(definition, filters)` |
+| A hydrated record | `service.getDocument(...)`, which uses the cache |
+| A list | `service.getList(documentType, filters, limit, offset)` |
+| Rows as maps, no hydration | `baobabDB.getMapList(definition, filters, limit, offset)` |
+| Joins, aggregates, reports | `Baobab.sql` |
+
+Get a definition with `Baobab.meta().find("Task")`, which returns an `Optional`.
+
+```java
+var filters = List.of(
+    new FilterCriterion("status", SqlFilterOperator.EQ, "Open"),
+    new FilterCriterion("due_date", SqlFilterOperator.LT, LocalDate.now()));
+List<Task> overdue = taskService.getList("Task", filters, 20, 0);
+```
+
+`SqlFilterOperator`: `EQ`, `LIKE`, `GT`, `GTE`, `LT`, `LTE`, `IN`. An empty `IN` matches nothing. Filter on fields with their own column.
+
+Fetch relations explicitly:
+
+```java
+Task task = baobabDB.get(Task.class, name, Fetch.link("project"), Fetch.table("sub_task_items"));
+```
+
+Each fetched relation can add queries. Do not walk a graph per list row. Test real query counts.
+
+`baobabDB.updateIf(definition, name, expected, changes)` updates only when the row still holds the expected values, and returns whether it did. Use it to claim work or settle racing transitions.
+
+## BaobabDB writes
+
+`baobabDB.save(...)` persists with metadata but skips service validation, hooks, `Version` history and cache invalidation. Use it deliberately, and own the coherence, audit and notifications yourself.
+
+## Raw SQL
+
+Tables are `tab<Document>`, fields are columns or keys in `additional_data`. This couples you to storage.
+
+```java
+List<Map<String, Object>> rows = Baobab.sql(
+    "SELECT status, tenant_id, COUNT(*) AS projects FROM tabProject GROUP BY tenant_id, status",
+    List.of());
+```
+
+- `Baobab.sql` is always tenant-scoped: it wraps your query and keeps the active tenant's rows, so **the query must select `tenant_id`**.
+- **Only the outer result is filtered.** Give each joined table its own condition, or another tenant's values can appear:
+  ```sql
+  JOIN tabTask t ON t.project = p.name AND t.tenant_id = ?
+  ```
+- Bind values with `?`. Never build SQL from request text.
+- It is read-only: one `SELECT` or `WITH`. `INSERT`, `UPDATE`, `DELETE`, DDL and `FOR UPDATE` are refused, and each query runs in a transaction rolled back afterwards.
+- `Baobab.sqlAcrossTenants` is the explicit cross-tenant read. Require a reason and a permission check.
+- `baobabDB.sql(definition, query, params, RawSqlMode.TENANT_SCOPED)` is the longer form; `PRIVILEGED` is for framework-internal reads.
+- Raw SQL skips the document cache, record scopes and field policies. Check `Baobab.requirePermission` first, and never expose an unrestricted SQL endpoint.
+
+| | Document API | Raw SQL |
+| --- | --- | --- |
+| Hooks, validation, history | Yes | No (reads only) |
+| Cache | Used | Bypassed |
+| Joins, aggregates | No | Yes |
+| Depends on storage layout | No | Yes |
+| Best for | Single records, short lists, every write | Reports over many rows |
+
+## Tenant and cache
+
+Tenant-scoped work needs a trusted `TenantContext`. Requests set it; jobs and async hooks restore it. To work in a tenant from a background thread:
+
+```java
+TenantContext.runAs(TenantContext.system(tenantId), () -> { /* ... */ });
+```
+
+The document cache is per server. A direct write can leave it stale. Across several servers, assume it can lag.
+
+## Performance
+
+Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. `baobab test benchmark` compares paths. H2 results say nothing about PostgreSQL.

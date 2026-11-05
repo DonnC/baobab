@@ -10,13 +10,13 @@ Framework and app updates use a matched backup and a PostgreSQL rehearsal before
 | Component | Package | Procedure |
 | --- | --- | --- |
 | Framework | `server-release.zip`, kept by `release import` | Guarded upgrade |
-| Custom app | App ZIP (`baobab release app`) | Guarded upgrade |
-| App portal | The owning app's ZIP, with the new frontend build | Guarded app upgrade |
+| Custom app | App ZIP (`baobab release app`) | [`baobab app update`](/operate/apps#update-an-app-or-portal) |
+| App portal | The owning app's ZIP, with the new frontend build | [`baobab app update`](/operate/apps#update-an-app-or-portal) |
 | CLI | A newer `baobab-install.sh` | `sudo baobab release import` |
 
 On a server with [several sites](/operate/install#add-further-sites), update each site on its own, with its own command (`baobab-acme`) and paths (`/srv/baobab-acme`).
 
-A new app uses [app install](/operate/apps). Replacing an installed app uses the upgrade procedure, including after deactivation.
+A new app uses [app install](/operate/apps). A newer release of an installed app, including one that was deactivated, uses `baobab app update`, which runs the steps below for you. Run them by hand only for the framework or for packages that must change together.
 
 ## Prepare an upgrade
 
@@ -50,7 +50,7 @@ baobab release upgrade accept --target /srv/baobab \
   --snapshot /srv/baobab-upgrades/step-001 --writers-paused
 ```
 
-For an app or portal update, pass its app ZIP instead of the server ZIP. Repeat `--package` for coordinated updates listed in the contract.
+For coordinated updates listed in the contract, repeat `--package`.
 
 The CLI prompts for the rehearsal password. It restores the snapshot, runs the target packages separately, compares existing data and constraints, then applies the same artifacts. Acceptance checks the managed service before removing maintenance mode.
 

@@ -38,6 +38,8 @@ export class BaobabScriptBridgeService {
       get_form_runtime: (type: string) => firstValueFrom(this.http.getFormRuntime(type)),
       get_meta: (type: string) => firstValueFrom(this.http.getSchema(type)),
       get_current_doc: () => this.activeContext,
+      call_method: (type: string, key: string, method: string, args: Record<string, unknown> = {}) =>
+        firstValueFrom(this.http.callMethod(type, key, method, args)),
       msgprint: (message: string, title = 'Baobab') => this.overlay.showInfo(title, message),
       notify: (message: string, title = 'Baobab') => this.overlay.showSuccess(title, message),
       confirm: (message: string) => firstValueFrom(this.overlay.confirm(message)),

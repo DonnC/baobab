@@ -48,6 +48,7 @@
     {"group": "Technical reference", "tab": "reference", "pages": [
       {"title": "Reference and source", "href": "/reference"},
       {"title": "CLI command guide", "href": "/reference/cli"},
+      {"title": "Agent skills", "href": "/reference/agent-skills"},
       {"title": "Capabilities and limitations", "href": "/reference/status"},
       {"title": "Upgrade policy and contracts", "href": "/reference/upgrade-policy"},
       {"title": "Contributing to the docs", "href": "/reference/documentation"}

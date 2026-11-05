@@ -146,6 +146,33 @@ def install_app(
     )
 
 
+@app.command("update")
+@command_errors
+def update_app(
+    package: Path,
+    target: Path | None = typer.Option(None),
+    restart: bool = typer.Option(True, '--restart/--no-restart'),
+    writers_paused: bool = typer.Option(False, '--writers-paused'),
+    rehearsal_db_url: str | None = typer.Option(None, help='PostgreSQL: an empty baobab_rehearsal_* database. Omit to have '
+                                                         'one created when the runtime role may create databases.'),
+    rehearsal_db_user: str | None = typer.Option(None, help='PostgreSQL: user for --rehearsal-db-url.'),
+    side_effects_isolated: bool = typer.Option(False, '--side-effects-isolated'),
+) -> None:
+    """Server: replace an installed app with a newer release ZIP, including its migrations and portals."""
+    _, production = find_root(target)
+    if not production:
+        raise ValueError('In a clone an app is source: pull its changes, then run `baobab up` or use `baobab dev`. '
+                         'Migrations apply when the server starts.')
+    workspace = operator.runtime(target)
+    with workspace_operation(workspace):
+        from baobab_cli.services import managed_apps
+        password = prompt('Empty rehearsal database password', hide_input=True) if rehearsal_db_url else None
+        snapshot = managed_apps.update_app(workspace, package.expanduser().resolve(), restart=restart,
+            writers_paused=writers_paused, rehearsal_url=rehearsal_db_url, rehearsal_user=rehearsal_db_user,
+            rehearsal_password=password, side_effects_isolated=side_effects_isolated)
+        console.print(f'App updated through the managed workflow. Matched backup and evidence: {snapshot}')
+
+
 @app.command("uninstall")
 @command_errors
 def uninstall_app_command(name: str, target: Path | None = typer.Option(None)) -> None:

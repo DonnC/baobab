@@ -1,0 +1,110 @@
+---
+name: baobab
+description: Start here for any work on the Baobab framework or an app built on it. Explains what Baobab is, its vocabulary, how a clone differs from a packaged runtime, the rules that apply everywhere, and which Baobab skill covers each task. Use whenever a project contains baobab-app.json, baobab-apps/, baobab.py or a baobab command, or the user mentions Baobab, Desk, a document, a portal or a bresource file.
+---
+
+# Baobab
+
+Baobab is a framework for business applications on Spring Boot 3.3 / Java 17 with Angular. It does the shared work once: sign-in, permissions, data models, migrations, screens, files, realtime, jobs and server operations. Developers build **apps** that hold only their own documents, rules and screens.
+
+Baobab is plumbing. It gives interfaces and enforcement points; it holds no domain policy. Approval rules, ownership, currency, warehousing and the like belong in apps, and an app can become another app's dependency.
+
+## Which skill to use
+
+| Task | Skill |
+| --- | --- |
+| Create an app, structure it, depend on another app, add a library, build a release ZIP | `baobab-apps` |
+| Define or change a document, fields, naming, links, child tables, migrations | `baobab-documents` |
+| Business rules, services, hooks, `@BaobabMethod`, commands, approvals | `baobab-business-logic` |
+| REST API, files, `Baobab.*`, `BaobabDB`, raw SQL, filtering, performance of reads | `baobab-data-access` |
+| Sign-in, identity providers, tokens, roles, record scopes, field policies, tenants | `baobab-security` |
+| Desk forms, form layout, client scripts, `frm`, custom buttons | `baobab-forms` |
+| Custom frontends, the portal SDK, Web Pages, guest pages | `baobab-portals` |
+| Async hooks, background and scheduled jobs, realtime, metrics, error logs | `baobab-background-work` |
+| Calling other systems, external clients, virtual documents | `baobab-integrations` |
+| Deploy, sites, Nginx, configuration, install or update apps on a server, backup, recovery | `baobab-operations` |
+| Exact commands and flags | `baobab-cli` |
+| Tests, load tests, reading logs, diagnosing failures | `baobab-testing` |
+
+## Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| Clone | A checkout of the Baobab repository, where the framework and apps are developed. Uses `baobab up` and `baobab down`. |
+| Runtime | A packaged installation on a server, built from compiled releases, with no source. Uses `baobab start`, `stop` and `restart`. |
+| App | A unit of functionality: documents, services, hooks, portals. Its own git repository inside `baobab-apps/`. Trusted Java code, not a sandboxed plugin. |
+| Document | A business record type (`Task`) and its records, defined by metadata. Say document or document type. |
+| Metadata | `<Document>.bresource.json`: identity, fields, storage, naming, relations. |
+| Authoring | `<Document>.document.json`: the form layout. |
+| Service | The Java class that owns a document's rules. Every lifecycle save runs through it. |
+| Hook | Code run at a lifecycle stage, synchronously or asynchronously after commit. |
+| Desk | The ready-made Angular workspace: lists, forms, form builder, history. |
+| Client script | JavaScript on a Desk form. Shapes the experience; never enforces a rule. |
+| Portal | A custom frontend shipped in an app and served by the same server. |
+| Web Page | A page stored as a document, lighter than a portal. |
+| Virtual document | A document whose records live elsewhere, reached through a persistence adapter. |
+| Tenant | A set of data, users and permissions inside one installation. Row-level. |
+| Site | A complete separate installation on a server: own account, service, database and port. |
+| Release | A compiled ZIP of the server or an app. |
+| Guarded upgrade | Replacing an installed release after a backup, a rehearsal on a copy and a data comparison. |
+
+## Repository map
+
+| Path | Owns |
+| --- | --- |
+| `baobab-core/` | Document contracts, metadata, services, hooks, persistence, generation, jobs |
+| `baobab-server/` | Spring hosting, request security, REST APIs, bootstrap, portal hosting |
+| `baobab-client/` | Desk (Angular 20) |
+| `baobab-portal-sdk/` | `@baobab/portal-sdk`, the browser transport |
+| `baobab-cli/` | The Python `baobab` command |
+| `baobab-apps/` | Apps, each its own repository. Ignored by the clone, except the Task example |
+| `baobab-apps/baobab-task/` | The reference app: read it for working examples of everything |
+| `docs/` | The documentation site |
+| `deploy/`, `tests/` | Installer and smoke, load and upgrade tests |
+
+Business rules never go in `baobab-core`, `baobab-server` or `baobab-client`. If a change is specific to one domain, it goes in an app.
+
+## Clone or runtime
+
+Work out which you are in before running a command. A clone contains `baobab.py`; a runtime has `.baobab/production.properties` and no source.
+
+| | Clone | Runtime |
+| --- | --- | --- |
+| Start and stop | `baobab up`, `baobab down` | `baobab start`, `baobab stop`, `baobab restart` |
+| Database | H2 in `.baobab/local-db/` | PostgreSQL (H2 for evaluation) |
+| Backend URL | `http://127.0.0.1:8080` | `http://127.0.0.1:8081/baobab` (default) |
+| Desk URL | `http://127.0.0.1:4200/login` | `/baobab/desk-ui/login` through the proxy |
+| Mode | `builder`: document authoring allowed | `live`: authoring refused |
+| An app is | Source in `baobab-apps/` | A compiled release |
+
+Fresh clone sign-in: workspace `default`, `developer@baobab.local` / `developer-secret`. Machine client: `developer-client` / `developer-secret`. These exist only in fresh local clones. Packaged installs use passwords chosen during setup.
+
+## Rules that apply everywhere
+
+1. **Server rules are authoritative.** Hiding a field or disabling a button in a script enforces nothing. Validation, ownership, state transitions and confidentiality go in Java.
+2. **Writes go through the lifecycle.** Use the REST API or a document service. Raw SQL is read-only by design.
+3. **Code is trusted; check permissions yourself.** REST requests are checked before your code runs, but services never check permissions. Use `Baobab.requirePermission` when acting on request input.
+4. **Never edit generated files.** `_Document.java` is regenerated. Put code in `Document.java` and `DocumentService.java`.
+5. **Never edit a migration that has run.** Add a new one. Migrations for a released app must be additive.
+6. **Hooks are not delivery guarantees.** Async hooks and realtime are in memory and lost on restart. Durable work is a background job or an outbox the app builds.
+7. **Never overwrite a runtime by hand.** Do not unpack a release over an install or copy loose portal files. Use `baobab app update` or the guarded upgrade.
+8. **Never put a machine-client secret or token in browser code**, and never put secrets in `metadata` fields returned to browsers.
+9. **Stop before rebuilding.** Run `baobab down` first on Windows, where a running server locks its JAR.
+10. **Do not erase `.baobab/local-db/` or `.baobab/files/`** to work around a startup problem.
+
+## Known gaps
+
+State these honestly rather than promising them:
+
+- The JSON `filters` parameter on the list API is not implemented; field equality parameters work. The list API has no sort parameter.
+- Async hooks are not durable and there is no built-in outbox.
+- Saving a document definition updates files, schema and registry in separate steps, not one transaction.
+- The document cache is local to each server and unbounded.
+- No built-in one-time codes, SSO or forgotten-password flow, only extension points. Desk has no password-change screens yet; use the password endpoints.
+- Field policies do not cover `Version` history, list filters on the protected field, or raw SQL.
+- Realtime uses an in-process broker, so it does not span servers.
+- Built on Spring Boot 3.3.13, whose open-source support has ended; a migration is planned.
+- No demonstrated capacity figure. Size with workload-specific tests.
+- Baobab is a developer preview, under active development.
+
+Check `docs/reference/status.mdx` for the current list.

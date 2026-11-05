@@ -53,7 +53,8 @@ baobab start
 baobab restart
 baobab stop
 baobab logs --lines 100
-baobab app install task-release.zip
+baobab app install task-release.zip    # An app the runtime does not have yet
+baobab app update task-release.zip --writers-paused --side-effects-isolated   # A newer release of an installed app
 baobab runtime configure --help
 ```
 

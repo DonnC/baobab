@@ -122,6 +122,7 @@ Instances that share a database can all run the worker and scheduler. A queued j
 
 ## Limits
 
+- A scheduled run always runs in the `default` tenant, because scheduled jobs belong to the installation. To work in another tenant, wrap the work in `TenantContext.runAs(TenantContext.system(tenantId), ...)`.
 - A job that is `Running` when its server stops is marked `Failed` with an "Interrupted" error when the server starts again. Queue it again if it is still needed. With several servers, a restart marks all running jobs, including those another server is still running, so give long jobs to one worker instance.
 - Throughput is up to 10 jobs per poll interval per worker. Keep each job's work substantial rather than queuing thousands of tiny jobs.
 - A scheduled run that falls due while every server is stopped runs once on the next tick, not once per missed time.

@@ -135,6 +135,22 @@ Removal takes a matched backup and archives the app files. It does not drop app 
 
 ## Update an app or portal
 
-Use the [guarded upgrade process](/operate/updates). A portal update is shipped in its owning app ZIP, keeping frontend assets, API contracts and the release manifest together.
+`app install` is for an app the server does not have yet, and refuses one it does. A newer release of an installed app, with or without new migrations or portal changes, takes one command:
 
-For source development, see the [quickstart](/start/quickstart#install-the-task-example).
+```bash
+baobab app update /srv/baobab/.baobab/releases/task-release.zip --writers-paused --side-effects-isolated
+```
+
+Build the new ZIP with `baobab release app` and [stage it](#stage-the-package) as before. Everything travels inside it: the JAR, metadata, Liquibase migrations and portal build, so there is no separate step for any of them and no loose files to copy. The same rules apply as for a PostgreSQL install: pause traffic and external writers first, and pass `--rehearsal-db-url` and `--rehearsal-db-user` if the database role cannot create databases.
+
+The command checks the app's dependencies and libraries, stops the runtime, takes a matched backup, rehearses on a copy of the database, compares existing data, then applies the release and reopens access. If the rehearsal fails, nothing live has changed.
+
+Rules for the new release:
+
+- **Migrations are added, never edited.** Migrations that have run must stay exactly as they were; add a new file instead.
+- **Migrations are additive.** Add tables, columns, indexes and constraints. Anything that changes or removes existing data is refused; see [allowed migrations](/reference/upgrade-policy#allowed-migrations).
+- **PostgreSQL only.** H2 runtimes can install an app but not update one, so use PostgreSQL for anything you intend to keep.
+
+Update each [site](/operate/install#add-further-sites) on its own, with its own command, such as `baobab-acme app update`.
+
+In a clone an app is source, not a release: pull its changes and run `baobab up`, or keep `baobab dev` running. Migrations apply when the server starts, and `baobab portal build` rebuilds a portal.

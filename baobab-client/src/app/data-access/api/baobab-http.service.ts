@@ -189,6 +189,19 @@ export class BaobabHttpService {
     return name ? this.updateDocument(documentType, name, payload) : this.createDocument(documentType, payload);
   }
 
+  /** Calls a server method marked @BaobabMethod on one record. */
+  callMethod(
+    documentType: string,
+    name: string,
+    method: string,
+    args: Record<string, unknown> = {}
+  ): Observable<unknown> {
+    return this.http.post(
+      this.toUrl(`${buildDocumentItemPath(documentType, name)}/method/${encodeURIComponent(method)}`),
+      args
+    );
+  }
+
   deleteDocument(documentType: string, name: string): Observable<void> {
     return this.http.delete<void>(this.toUrl(buildDocumentItemPath(documentType, name)));
   }

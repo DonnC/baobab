@@ -214,6 +214,8 @@ export class WebPageRuntimeComponent {
         firstValueFrom(this.http.updateDocument(documentType, name, payload)),
       delete_doc: (documentType: string, name: string) =>
         firstValueFrom(this.http.deleteDocument(documentType, name)),
+      call_method: (documentType: string, name: string, method: string, args: Record<string, unknown> = {}) =>
+        firstValueFrom(this.http.callMethod(documentType, name, method, args)),
       navigate: (path: string) => this.router.navigateByUrl(path),
       msgprint: (message: string, title = 'Baobab') => this.overlay.showInfo(title, message),
       notify: (message: string, title = 'Baobab') => this.overlay.showSuccess(title, message),

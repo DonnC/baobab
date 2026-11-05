@@ -32,11 +32,11 @@ It does not verify triggers, functions, views, roles and grants, indexes, perfor
 
 Supported storage is managed local files only: no symlinks, external file roots or object storage. The datasource must be one canonical JDBC URL with one host, an explicit ASCII database name and at most an `sslmode` option. URLs with credentials, multiple hosts or routing options are refused so the JDBC driver and PostgreSQL tools cannot inspect different databases.
 
-H2 runtimes cannot be upgraded; they support fresh installs and new apps only.
+H2 runtimes cannot be upgraded or have an installed app updated; they support fresh installs and new apps only.
 
 ## Upgrade contracts
 
-The publisher supplies a contract for each supported transition. It binds the exact starting installation (framework and every installed app), the next sequential epoch and the exact package bytes:
+The publisher supplies a contract for each supported framework transition; `baobab app update` writes its own for one app package. A contract binds the exact starting installation (framework and every installed app), the next sequential epoch and the exact package bytes:
 
 ```json
 {

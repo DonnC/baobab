@@ -78,6 +78,7 @@ Apps run as trusted code in a shared JVM. Baobab is under active development; se
 - [Architecture](docs/start/architecture.mdx): generation, request handling and persistence.
 - [Deploy on Linux](docs/operate/install.mdx): compiled packages, configuration and Nginx.
 - [Updates and recovery](docs/operate/updates.mdx): framework, apps, portals and CLI.
+- [Agent skills](skills/README.md): teach a coding agent how to build with Baobab.
 - [Changelog](CHANGELOG.md)
 
 ## Contributing

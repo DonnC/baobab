@@ -1,0 +1,166 @@
+---
+name: baobab-integrations
+description: Connect Baobab to other systems. Use when calling an external API from a hook or service, exposing APIs to external clients, using machine clients, building imports, wrapping a shared integration in an app, connecting two sites, adding a persistence adapter, or presenting another system's data as a virtual document.
+---
+
+# Baobab integrations
+
+## Choose the shape
+
+| Workload | Prefer | Why |
+| --- | --- | --- |
+| Customer self-service | Customer-scoped summary and command endpoints | Ownership is checked per operation |
+| Approvals | A transactional command using services | Validates the transition, with hooks and history |
+| Dashboards | Authorized aggregate queries | Count in the database, not the browser |
+| Bulk imports | Bounded jobs with validation, idempotency and per-row results | Large uploads must not exhaust request threads |
+| Third-party systems | One machine client per system, versioned APIs | Attribute and revoke each independently |
+| Sensitive documents | Restricted services plus protected file storage | Retention, encryption and audit are separate needs |
+
+The generic REST API is an entry point, not a business API. Commands, jobs and these controls are what your app builds on Baobab's services.
+
+## Which system owns the data?
+
+| Pattern | Source of truth | Baobab stores rows | Use when |
+| --- | --- | --- | --- |
+| Enrich a document | Baobab | Yes | Another system supplies lookups or checks |
+| Virtual document | The other system | No | The other system owns the records |
+
+Make enrichment the default.
+
+## Enrich a document
+
+```java
+@Component
+public class CustomerDocumentListener implements BaobabDocumentListener<Customer> {
+
+    private final CoreCustomerClient coreCustomers;
+
+    public CustomerDocumentListener(CoreCustomerClient coreCustomers) {
+        this.coreCustomers = coreCustomers;
+    }
+
+    @Override
+    public void onBeforeValidate(HookContext context) {
+        Customer customer = context.doc(Customer.class);
+        var record = coreCustomers.find(customer.getCustomerNumber())
+                .orElseThrow(() -> new BaobabValidationException("Unknown customer number."));
+        customer.setFullName(record.fullName());
+    }
+}
+```
+
+A synchronous call runs inside the save, holding a request thread and a database transaction:
+
+- Always set connect and read timeouts.
+- Decide whether an outage blocks the save or is retried separately.
+- A rollback cannot undo a call that reached the other system.
+
+## Reliable delivery
+
+Hooks do not guarantee delivery. For it, build a durable outbox: in the same transaction, save a document describing the message; a scheduled job sends pending ones, marks them, and retries. Consumers must be idempotent. Decide whether a downstream failure blocks the business action or becomes a separately retried operation.
+
+## Virtual documents
+
+Normal definition, routes, permissions and Desk forms, but reads and writes go to an adapter you write.
+
+```json
+{
+  "resource_name": "PartnerOrder",
+  "resource_label": "Partner Order",
+  "module": "partner-integration",
+  "table_name": "tabPartnerOrder",
+  "tenant_scoped": true,
+  "virtual_document": true,
+  "persistence_adapter": "partner-order-api",
+  "fields": [
+    { "field_id": "order-number", "fieldname": "order_number", "label": "Order Number",
+      "fieldtype": "data", "storage": "physical", "in_list_view": true },
+    { "field_id": "order-status", "fieldname": "status", "label": "Status",
+      "fieldtype": "select", "storage": "physical", "in_list_view": true }
+  ]
+}
+```
+
+Implement `DocumentPersistenceAdapter` as a component. `key()` must match `persistence_adapter`.
+
+```java
+@Component
+public class PartnerOrderApiAdapter implements DocumentPersistenceAdapter {
+
+    private final RestClient api;
+
+    public PartnerOrderApiAdapter(RestClient.Builder builder) {
+        this.api = builder.baseUrl("https://partner.example.org/api").build();
+    }
+
+    @Override public String key() { return "partner-order-api"; }
+
+    @Override
+    public <T extends BaobabDocument> Optional<T> getDocument(BResourceDefinition definition, Class<T> type, String name) {
+        return Optional.ofNullable(api.get().uri("/orders/{name}", name).retrieve().body(type));
+    }
+
+    @Override
+    public <T extends BaobabDocument> List<T> getList(BResourceDefinition definition, Class<T> type,
+                                                      List<FilterCriterion> filters, int limit, int offset) {
+        // Translate the filters you support; reject the rest clearly.
+        PartnerOrder[] orders = api.get()
+                .uri(uri -> uri.path("/orders").queryParam("limit", limit).queryParam("offset", offset).build())
+                .retrieve().body(PartnerOrder[].class);
+        return Arrays.stream(orders).map(type::cast).toList();
+    }
+
+    @Override
+    public <T extends BaobabDocument> T save(BResourceDefinition definition, Class<T> type, T document) {
+        return api.post().uri("/orders").body(document).retrieve().body(type);
+    }
+
+    @Override
+    public <T extends BaobabDocument> Optional<T> findById(BResourceDefinition definition, Class<T> type, UUID id) {
+        return Optional.empty();
+    }
+
+    @Override
+    public void delete(BResourceDefinition definition, Class<? extends BaobabDocument> type, String name) {
+        api.delete().uri("/orders/{name}", name).retrieve().toBodilessEntity();
+    }
+}
+```
+
+The same seam works for another SQL database (a separate `DataSource`), gRPC or a messaging facade.
+
+Permissions run first, then the adapter. Hooks still run around save and delete. A missing adapter fails with a configuration error rather than falling back to Baobab's database. Virtual documents have no table and skip schema sync.
+
+Responsibilities:
+
+- **Filtering and paging:** push down what the system supports; refuse the rest rather than returning a partial list.
+- **Names:** return the other system's identifier as `name`.
+- **History:** only changes through the adapter are seen.
+- **Child tables and files:** keep read-only, or store in Baobab beside the external header.
+- **Tenancy:** the adapter must keep tenant meaning. Read `TenantContext`.
+
+## External clients
+
+Give each integration its own `User` with a machine client and narrow roles (`baobab-security`). Then:
+
+- Bound request sizes and paginate reads.
+- Define timeouts and retries.
+- Design idempotency where a repeat could create a duplicate. Generic CRUD provides none.
+- Send `version` on updates to detect conflicts.
+- Large imports use a job with per-row outcomes, not one huge HTTP transaction.
+
+Never give a frontend a machine-client secret.
+
+## Site to site
+
+Sites share nothing. One site calls another's REST API with a machine client that site issued, so each site's permissions decide what the other sees. Treat it like any external system: timeouts, retries, stored URLs and secrets in configuration.
+
+## Shared integrations
+
+Wrap a shared integration, such as a core-system lookup or a messaging gateway, in its own app with a small service API. Others declare a dependency and inject it. See `baobab-apps`.
+
+Expose settings with Spring `@ConfigurationProperties`, and put values in `production.properties`, not in the release. Restart after changing them.
+
+## Existing services
+
+Do not move every service into Baobab, or let services edit its database directly. Preserve service ownership and stable contracts. For a read-only dashboard, an authorized aggregate can avoid hydration. For a business write, use the lifecycle unless you deliberately own what it skips.

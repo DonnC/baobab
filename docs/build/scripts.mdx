@@ -51,6 +51,30 @@ frm.on('status', (value, frm) => {
 | `frm.msgprint(text)` | Show a message. |
 | `frm.set_filter(linkField, filters)` then `frm.refresh_link(linkField)` | Narrow the records a link field offers. |
 | `frm.is_new()` | Whether the record has not been saved yet. |
+| `frm.get_value(field)`, `frm.has_field(field)` | Read a field, or check that the form has it. |
+| `frm.add_custom_button(label, action, type)` | Add a button; `frm.clear_custom_buttons()` removes them. |
+| `frm.set_button_label(id, label)`, `frm.set_button_property(id, property, value)`, `frm.set_button_action(id, action)` | Change the form's own buttons, such as `submit`. |
+| `frm.prompt(fields, callback, title)` | Ask for values in a dialog. |
+| `frm.confirm(text, onConfirm, onCancel)`, `frm.throw(text)` | Confirm an action, or stop with a message. |
+| `frm.add_row(table, row)`, `frm.remove_row(table, index)` | Change a child table's rows. |
+| `frm.set_section_property(id, property, value)` | Change a section. |
+| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form. |
+
+Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `today`, `now` and `format_date`.
+
+To run server logic from a button, call a [document method](/build/document-api#document-methods). The caller needs WRITE permission on the document:
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  if (frm.is_new()) return;
+  frm.add_custom_button('Approve', async () => {
+    await baobab.call_method(frm.metadata.document_type, frm.metadata.document_name, 'approve', {});
+    baobab.notify('Approved');
+  }, 'primary');
+});
+```
+
+`frm.call` posts to `/api/method/<method>`, which Baobab does not provide unless your app maps that route; use `baobab.call_method` for document methods.
 
 `frm.metadata` describes who is using the form, so scripts never hardcode it:
 

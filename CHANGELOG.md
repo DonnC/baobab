@@ -19,6 +19,7 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 ### Desk
 
 - An Angular workspace with list views, forms, a form builder, client scripts and change history, with no frontend code to write.
+- Client scripts and Web Pages call server methods with `baobab.call_method`.
 - A role permissions grid: roles beside every document, grouped by module, with icon toggles, bulk grants per column or module, and saves that never create duplicate rules.
 - Sign-in uses an `HttpOnly`, `SameSite=Strict` session cookie, so reloads and new tabs stay signed in. Sessions slide with activity, end after 15 idle minutes and last at most 12 hours.
 - The form engine and code editor load only when a record or form opens.
@@ -37,6 +38,10 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - Machine clients with hashed secrets for integrations.
 - Safe defaults: the H2 console, development actor headers and demo credentials are off unless the `local` profile is active.
 
+### Agent skills
+
+- Skills in `skills/` teach a coding agent how to build with Baobab, covering apps, documents, business logic, data access, security, forms, portals, background work, integrations, operations, the CLI and testing. See [agent skills](docs/reference/agent-skills.mdx).
+
 ### Command line and operations
 
 - Several separate sites on one server. `sudo baobab site add NAME --port PORT` adds a site with its own OS account, service, runtime, CLI, database and port, refusing a name, port or database another site uses, and `baobab site list` shows every site and whether it is answering.
@@ -47,4 +52,5 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - One `baobab` command: `up`, `down`, `dev`, `setup` and `test` in a clone; `start`, `stop` and `restart` on a packaged server; `status`, `logs`, `app` and `backup` in both.
 - `baobab dev` rebuilds and restarts only what changed.
 - `baobab app install` takes a backup and rehearses the installation on a copy of the database before installing, on H2 and PostgreSQL.
+- `baobab app update` replaces an installed app with a newer release in one command on PostgreSQL. New migrations and portal builds travel in the app's ZIP, and the update is rehearsed the same way.
 - One file deploys Baobab to a Linux server. `baobab release bundle` writes `dist/baobab-install.sh`, the installer with the whole release inside; `sudo bash baobab-install.sh` checks every file and installs. The release is kept on the server, so afterwards everything is a `baobab` command: `sudo baobab site add` for a further site and `sudo baobab release import` for a newer release, which also updates every site's CLI. Versions are recorded inside the file. Updates are guarded, with backup and recovery. See [Install on Linux](docs/operate/install.mdx) and [Updates and recovery](docs/operate/updates.mdx).
