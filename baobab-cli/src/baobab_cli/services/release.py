@@ -153,6 +153,19 @@ def package_server(workspace: Workspace, output: Path, *, build: bool = True) ->
     return write_bundle(output, 'server', files, version=jar.stem)
 
 
+def replace_file(source: Path, target: Path) -> None:
+    """Move source to target, a file or a folder. On Windows a virus scanner can briefly hold a file just written or
+    copied, which fails the replace with access denied; wait for it rather than failing the operation."""
+    import time
+    for attempt in range(20 if os.name == 'nt' else 1):
+        try:
+            source.replace(target)
+            return
+        except PermissionError:
+            if os.name != 'nt' or attempt == 19: raise
+            time.sleep(0.5)
+
+
 def runtime_workspace(root: Path, *, create: bool = False) -> Workspace:
     root = root.expanduser().resolve()
     if (root / 'pom.xml').exists() or (root / 'baobab-core/src').exists():
@@ -201,13 +214,13 @@ def install_compiled_app(workspace: Workspace, package: Path) -> Path:
         (staged / 'release.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
         previous = workspace.config_dir / 'releases' / str(uuid4()) / artifact
         if target.exists():
-            previous.parent.mkdir(parents=True); target.rename(previous)
+            previous.parent.mkdir(parents=True); replace_file(target, previous)
         try:
-            staged.rename(target)
+            replace_file(staged, target)
             upsert_installed_app(workspace, manifest['app_id'], artifact)
         except BaseException:
-            if target.exists(): target.rename(Path(temporary) / 'failed')
-            if previous.exists(): previous.rename(target)
+            if target.exists(): replace_file(target, Path(temporary) / 'failed')
+            if previous.exists(): replace_file(previous, target)
             raise
     return target
 
@@ -231,7 +244,7 @@ def setup_runtime(package: Path, root: Path) -> Workspace:
         require_mutation_allowed(workspace)
         backup = workspace.config_dir / 'releases' / str(uuid4()); backup.mkdir(parents=True)
         shutil.copytree(workspace.server_dir, backup / 'server')
-    temporary = target.with_suffix('.pending'); temporary.write_bytes(files['server.jar']); temporary.replace(target)
+    temporary = target.with_suffix('.pending'); temporary.write_bytes(files['server.jar']); replace_file(temporary, target)
     for name, data in files.items():
         if name == 'server.jar': continue
         path = workspace.server_dir / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)

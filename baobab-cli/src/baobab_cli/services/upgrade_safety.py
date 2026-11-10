@@ -239,12 +239,12 @@ def prepare(workspace, contract_path, packages, output, writers_paused, *, new_a
     # Check the final app set once, so packages upgraded together never fail on an intermediate state.
     from baobab_cli.services import app_dependencies
     from baobab_cli.services.installed_apps_state import load_installed_apps_state
-    current = app_dependencies.enabled_manifests(workspace)
-    enabled = {m['app_id'] for m in current}
+    enabled_apps = app_dependencies.enabled_manifests(workspace)
+    enabled = {m['app_id'] for m in enabled_apps}
     known = {entry.app_id for entry in load_installed_apps_state(workspace).apps}
     incoming = [json.loads(files['baobab-app.json']) for kind, _, _, _, files in supplied
                 if kind == 'app' and 'baobab-app.json' in files]
-    app_dependencies.check(app_dependencies.resulting_set(current, add=[m for m in incoming
+    app_dependencies.check(app_dependencies.resulting_set(enabled_apps, add=[m for m in incoming
                            if m['app_id'] in enabled or m['app_id'] not in known]), 'Supply the required app packages together.')
     check_library_versions(workspace, supplied)
     destinations = []

@@ -195,10 +195,15 @@ def update_app(workspace, package, *, restart=True, writers_paused=False, rehear
         raise ValueError('App updates require --writers-paused and --side-effects-isolated. No runtime was stopped.')
     if bool(rehearsal_url) != bool(rehearsal_user):
         raise ValueError('Pass both --rehearsal-db-url and --rehearsal-db-user, or neither. No runtime was stopped.')
+    installed = workspace.apps_dir / manifest['artifact_id'] / 'release.json'
+    old = ({name: (installed.parent / name).read_bytes() for name in json.loads(installed.read_text())['sha256']}
+           if installed.is_file() else {})
     try:
         safety.check_library_versions(workspace, [('app', None, package, manifest, files)])
-    except ValueError as conflict:
-        raise ValueError(f'{conflict} No runtime was stopped.') from None
+        # The same check runs again in prepare; failing here costs no downtime.
+        safety.check_migrations(old, files)
+    except ValueError as refused:
+        raise ValueError(f'{refused} No runtime was stopped.') from None
     enabled = app_dependencies.enabled_manifests(workspace)
     if any(item['app_id'] == manifest['app_id'] for item in enabled):
         app_dependencies.check(app_dependencies.resulting_set(enabled, add=[json.loads(files['baobab-app.json'])]),

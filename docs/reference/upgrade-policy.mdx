@@ -81,4 +81,4 @@ baobab test upgrade --baseline old-server-release.zip \
   --app-package task-release.zip
 ```
 
-This starts its own PostgreSQL 16 container and runs the full prepare, rehearse, apply, accept and restore cycle against fixture data, including deliberately damaging changes that must be refused. It never connects to another database. It tests integrity, not throughput.
+This starts its own PostgreSQL 16 container and runs the full prepare, rehearse, apply, accept and restore cycle against fixture data, including deliberately damaging changes that must be refused. With `--app-package`, it then runs `baobab app update` twice: a release whose executed migration was edited must be refused before anything stops, and a release adding a column must apply and keep every existing row. It never connects to another database. It tests integrity, not throughput.

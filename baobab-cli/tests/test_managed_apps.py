@@ -180,6 +180,20 @@ class ManagedAppTest(unittest.TestCase):
                     managed_apps.update_app(runtime, package)
                 lifecycle.assert_not_called()
 
+    def test_update_refuses_an_edited_migration_before_stopping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, package = self.installed_app(root)
+            manifest, files = release.read_bundle(package, 'app')
+            changelog = next(name for name in files if name.startswith('db/changelog/'))
+            files[changelog] = files[changelog] + b'\n<!-- edited after release -->\n'
+            edited = release.write_bundle(root / 'edited.zip', 'app', files, app_id=manifest['app_id'],
+                                          artifact_id=manifest['artifact_id'], version=manifest['version'])
+            with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
+                with self.assertRaisesRegex(ValueError, 'append-only.*No runtime was stopped'):
+                    managed_apps.update_app(runtime, edited, writers_paused=True, side_effects_isolated=True)
+                lifecycle.assert_not_called()
+
     def test_update_runs_the_guarded_steps_and_checks_migrations(self):
         with tempfile.TemporaryDirectory() as temp:
             runtime, package = self.installed_app(Path(temp))

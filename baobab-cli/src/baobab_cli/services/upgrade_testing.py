@@ -12,7 +12,10 @@ import time
 from unittest.mock import patch
 from uuid import uuid4
 
-from baobab_cli.services import release, operator, upgrade_safety as upgrade
+import io
+import zipfile
+
+from baobab_cli.services import managed_apps, release, operator, upgrade_safety as upgrade
 from baobab_cli.services.postgres_testing import OwnedPostgres
 from baobab_cli.services.upgrade_postgres import Postgres
 
@@ -74,7 +77,8 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
         source = Postgres(settings['baobab.datasource.url'], 'baobab_test', owned.password)
         scratch_name = 'baobab_rehearsal_' + run_id.replace('-', '')
         recovery_name = 'baobab_recovery_' + run_id.replace('-', '')
-        for name in (scratch_name, recovery_name):
+        app_scratch_name = 'baobab_rehearsal_app_' + run_id.replace('-', '')
+        for name in (scratch_name, recovery_name, app_scratch_name):
             sql(source, 'CREATE DATABASE "' + name + '"')
             databases.add(name)
         base_url = source.url.rsplit('/', 1)[0]
@@ -158,6 +162,9 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
             finally: operator.lifecycle(restored_runtime, 'stop')
             check('Recovery startup preserves both credential hashes and populated business fixtures',
                   lambda: assert_recovered_business(original, recovery))
+            if app_package:
+                check_app_update(root, runtime, app_package, source, base_url + '/' + app_scratch_name,
+                                 owned.password, original, check)
         report['status'] = 'passed'
     except BaseException as error:
         report['status'] = 'failed'
@@ -181,6 +188,84 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
         (root / 'verification.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         if cleanup_errors: raise ValueError('Upgrade test cleanup incomplete; inspect its private report before proceeding')
     return root
+
+
+APP_UPDATE_COLUMN = 'baobab_upgrade_check'
+
+
+def check_app_update(root, runtime, app_package, source, scratch_url, password, original, check):
+    """Run `baobab app update` itself: an edited migration is refused, an additive one applies."""
+    def table_of(files):
+        metadata = sorted(name for name in files if name.startswith('baobab/metadata/') and name.endswith('.bresource.json'))
+        if not metadata: raise ValueError('The app package has no documents to extend')
+        return json.loads(files[metadata[0]])['table_name']
+
+    manifest, files = release.read_bundle(app_package, 'app')
+    table = table_of(files)
+    edited = dict(files)
+    changelog = sorted(name for name in files if name.startswith('db/changelog/'))[0]
+    edited[changelog] = files[changelog] + b'\n<!-- edited after release -->\n'
+    edited['app.jar'] = with_jar_member(files['app.jar'], changelog, edited[changelog])
+    edited_package = derived_release(root / 'app-edited-migration.zip', manifest, edited)
+    check('App update refuses an edited migration before stopping anything',
+          lambda: expect_refusal(lambda: managed_apps.update_app(
+              runtime, edited_package, writers_paused=True, side_effects_isolated=True,
+              rehearsal_url=scratch_url, rehearsal_user='baobab_test', rehearsal_password=password),
+              'No runtime was stopped'))
+
+    name = 'db/changelog/updates/29990101000000_baobab_upgrade_check.xml'
+    migration = f"""<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.4.xsd">
+    <changeSet id="29990101000000-baobab-upgrade-check" author="baobab-test">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="{table}" columnName="{APP_UPDATE_COLUMN}"/></not>
+        </preConditions>
+        <addColumn tableName="{table}">
+            <column name="{APP_UPDATE_COLUMN}" type="varchar(140)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
+""".encode('utf-8')
+    additive = dict(files)
+    additive[name] = migration
+    additive['app.jar'] = with_jar_member(files['app.jar'], name, migration)
+    additive_package = derived_release(root / 'app-additive-migration.zip', manifest, additive)
+
+    def apply_update():
+        managed_apps.update_app(runtime, additive_package, writers_paused=True, side_effects_isolated=True,
+                                rehearsal_url=scratch_url, rehearsal_user='baobab_test', rehearsal_password=password)
+        operator.lifecycle(runtime, 'stop')
+    check('App update with an additive migration rehearses, applies and restarts', apply_update)
+    check('App update added its column on the live database', lambda: assert_equal(
+        1, source.query(f"SELECT count(*) FROM information_schema.columns WHERE table_name = '{table}' "
+                          f"AND column_name = '{APP_UPDATE_COLUMN}'")))
+    check('App update kept every existing row', lambda: upgrade.assert_preserved(original, source.capture(original)))
+
+
+def derived_release(output, manifest, files):
+    return release.write_bundle(output, 'app', files, app_id=manifest['app_id'],
+                                artifact_id=manifest['artifact_id'], version=manifest['version'])
+
+
+def with_jar_member(jar, name, data):
+    """The JAR keeps its own copy of each changelog; change both, as a real build would."""
+    source, target = zipfile.ZipFile(io.BytesIO(jar)), io.BytesIO()
+    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED) as rebuilt:
+        for item in source.infolist():
+            if item.filename != name: rebuilt.writestr(item, source.read(item))
+        rebuilt.writestr(name, data)
+    return target.getvalue()
+
+
+def expect_refusal(operation, message):
+    try:
+        operation()
+    except ValueError as refused:
+        if message not in str(refused): raise ValueError(f'Refused for an unexpected reason: {refused}') from None
+        return
+    raise ValueError('Expected refusal did not occur')
 
 
 def assert_equal(expected, actual):

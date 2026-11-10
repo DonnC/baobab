@@ -55,6 +55,8 @@ class UpgradeSafetyTest(unittest.TestCase):
                     upgrade.prepare(runtime, contract, [package], root / 'blocked', True)
                 upgrade.prepare(runtime, contract, [package], root / 'new-app', True, new_app_install=True)
                 self.assertEqual('prepared', upgrade.load_snapshot(root / 'new-app')['phase'])
+                # apply compares this with the live identity; anything else refuses every apply.
+                self.assertEqual(identity, upgrade.load_snapshot(root / 'new-app')['source_identity'])
                 from baobab_cli.services.installed_apps_state import upsert_installed_app
                 upsert_installed_app(runtime, 'example', 'example')
                 with self.assertRaisesRegex(ValueError, 'new app'):
