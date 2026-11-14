@@ -5,6 +5,16 @@ description: Scaffold an app and learn where its document definitions, business 
 
 A custom app packages documents, Spring components and optional portals. This guide creates an app shell, then shows where its document definitions and business code belong.
 
+```mermaid
+flowchart LR
+    C[baobab app create] --> D[Define documents<br/>in Desk or JSON]
+    D --> G[Generated Java<br/>+ migrations]
+    G --> R[Write rules in<br/>services and hooks]
+    R --> T[baobab up<br/>check in Desk]
+    T --> Z[baobab release app<br/>ZIP]
+    Z --> I[Install on a server]
+```
+
 ## Create an app
 
 From a prepared source workspace, stop the development stack and run:
@@ -72,6 +82,19 @@ From then on, use plain `git pull` and `git push` inside the app folder. `app de
 Metadata can distinguish physical columns from JSON payload fields. Choose storage for query and integrity requirements, not only authoring convenience. Indexed business queries and constraints still need database design.
 
 For example, Task's `Project` definition stores `project_name` as an indexed physical field and `description` in the JSON payload. It names records from `project_name` and enables change tracking. The corresponding `ProjectService` is the extension point for server-side business rules.
+
+You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, naming rule and options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app.
+
+<Tabs>
+  <TabItem label="1. Create the document" value="create">
+    <Image zoom src="/assets/screens/desk-new-document.png" alt="The Create New Baobab Document form" caption="Label, module, naming rule and behaviour options." />
+  </TabItem>
+  <TabItem label="2. Lay out the form" value="builder">
+    <Image zoom src="/assets/screens/desk-builder.png" alt="The form builder showing Task's fields" caption="Drag fields from the palette into sections and columns. Task's form is shown here." />
+  </TabItem>
+</Tabs>
+
+To open the builder for an existing document, use **Builder** on its card under **Documents**, or open `/desk/app/<Document>/new?mode=dev`.
 
 Use [Vant authoring](/build/scripts) for the form layout and [document generation](/build/generation) for the metadata, Java and schema path. Keep mandatory rules in the [document lifecycle](/build/lifecycle).
 

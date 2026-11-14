@@ -10,6 +10,13 @@ Baobab has two relation field types. Declare them in metadata; generation, persi
 | `link` | Points to one other document | A `Task` belongs to a `Project` |
 | `table` | Owns many child rows | A `Task` has `SubTaskItem` rows |
 
+```mermaid
+erDiagram
+    Project ||--o{ Task : "link: project"
+    User ||--o{ Task : "link: assigned_to"
+    Task ||--|{ SubTaskItem : "table: sub_task_items"
+```
+
 `options` names the target or child document:
 
 ```json

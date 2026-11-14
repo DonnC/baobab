@@ -29,18 +29,29 @@ The first run installs the `baobab` command; use `baobab <command>` from then on
 
 Requires Java JDK 17, Python 3.10+ and Node.js 22.12+ (22.x). Local development uses H2.
 
-![Task Operations overview](/assets/task-portal-overview.png)
+<Image zoom src="/assets/screens/desk-form.png" alt="A Task record in Desk" caption="Desk: forms, lists and history for every document, with no frontend code." />
+
+<Image zoom src="/assets/task-portal-overview.png" alt="Task Operations overview" caption="A custom portal shipped inside the Task app, over the same records." />
 
 ## Learn the framework
 
-1. [Quickstart](/start/quickstart): start Desk and install Task.
-2. [Concepts](/start/concepts): the terms used throughout the docs.
-3. [Explore Task](/start/task-example): work with the same records in a custom portal and Desk.
-4. [Build an app](/build): define documents, write business rules and add a portal.
-5. [Architecture](/start/architecture): follow generation, requests and persistence through the framework.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/start/quickstart">Start Desk and install Task.</Card>
+  <Card title="Concepts" icon="book" href="/start/concepts">The terms used throughout the docs.</Card>
+  <Card title="Explore Task" icon="table-columns" href="/start/task-example">The same records in a custom portal and Desk.</Card>
+  <Card title="Build an app" icon="cube" href="/build">Documents, business rules and portals.</Card>
+  <Card title="Architecture" icon="diagram-project" href="/start/architecture">Generation, requests and persistence.</Card>
+  <Card title="Agent skills" icon="robot" href="/reference/agent-skills">Give a coding agent Baobab's rules and APIs.</Card>
+</CardGroup>
 
 ## Deploy and operate
 
-[Install compiled releases on Linux](/operate/install), [manage apps](/operate/apps) and [update an existing installation](/operate/updates). For a local deployment trial on Windows, use [WSL with H2](/start/wsl).
+<CardGroup cols={3}>
+  <Card title="Install on Linux" icon="server" href="/operate/install">Deploy from one file.</Card>
+  <Card title="Manage apps" icon="puzzle-piece" href="/operate/apps">Install, update and remove apps.</Card>
+  <Card title="Updates" icon="arrows-rotate" href="/operate/updates">Guarded upgrades and recovery.</Card>
+</CardGroup>
+
+For a local deployment trial on Windows, use [WSL with H2](/start/wsl).
 
 Baobab is under active development. Read [capabilities and limitations](/reference/status) when planning a deployment.

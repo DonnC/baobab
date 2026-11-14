@@ -29,7 +29,11 @@ Desk provides a script bridge with document/list operations, runtime metadata, m
 
 ## Write a client script
 
-Open a document in Desk and choose **Client Script**. Scripts register handlers with `frm.on`: `refresh` runs when the form loads, and a field name runs when that field changes.
+Open a document's module in Desk and choose **Script**, or go to **Client Scripts** and pick the target document. The editor lists the document's fields on the right and offers snippets for every call below.
+
+<Image zoom src="/assets/screens/desk-client-script.png" alt="The client script editor in Desk" caption="Client script editor for Task, with its fields listed on the right." />
+
+Scripts register handlers with `frm.on`: `refresh` runs when the form loads, and a field name runs when that field changes.
 
 ```javascript
 frm.on('refresh', (_value, frm) => {

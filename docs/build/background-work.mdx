@@ -13,6 +13,16 @@ Baobab has two ways to move work off the request thread, and runs recurring work
 | Retries | None | None. A failed job stays `Failed` |
 | Typical use | Notifications, realtime updates, cache warming | Imports, report generation, recalculations, external sync |
 
+```mermaid
+flowchart TB
+    SAVE[Document save commits] --> AH[Asynchronous hook<br/>in memory, runs as user]
+    CODE[Your code: JobManager] --> BJ[(BackgroundJob record)]
+    CRON[Schedule comes round] --> BJ
+    BJ --> RUN[Runs as system<br/>status, progress, error]
+    AH -. failure .-> EL[(ExceptionLog)]
+    RUN -. failure .-> EL
+```
+
 Failures of both are recorded in `ExceptionLog` with source `hook` or `job`.
 
 ## Asynchronous hooks

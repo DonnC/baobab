@@ -5,48 +5,63 @@ description: Try the compiled Linux installation on Windows, in Ubuntu, with H2 
 
 WSL lets you try a packaged installation on Windows before using a server. This path uses H2 and needs no PostgreSQL, Nginx, Node.js or Maven inside Ubuntu.
 
-## Prepare Ubuntu
-
-From PowerShell:
-
-```powershell
-wsl -d Ubuntu
+```mermaid
+flowchart LR
+    subgraph win["Windows"]
+        C[Clone] -->|baobab release bundle| B[/baobab-install.sh/]
+        W[Browser]
+    end
+    subgraph ubu["Ubuntu in WSL"]
+        I[~/baobab-bundle] --> R["~/baobab-wsl<br/>runtime + H2"]
+    end
+    B -->|copy| I
+    W -->|localhost:8081| R
 ```
 
-Inside Ubuntu:
+<Steps>
+  <Step title="Prepare Ubuntu" icon="terminal">
+    From PowerShell, open Ubuntu:
 
-```bash
-sudo apt-get update
-sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils curl
-```
+    ```powershell
+    wsl -d Ubuntu
+    ```
 
-## Build and copy the installer
+    Inside Ubuntu, install the prerequisites:
 
-In your clone on Windows, [build the installer](/operate/install#build-the-installer):
+    ```bash
+    sudo apt-get update
+    sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils curl
+    ```
+  </Step>
+  <Step title="Build the installer on Windows" icon="box">
+    In your clone, [build the installer](/operate/install#first-deployment):
 
-```powershell
-baobab release bundle
-```
+    ```powershell
+    baobab release bundle
+    ```
+  </Step>
+  <Step title="Copy it into Ubuntu" icon="copy">
+    Copy `dist/baobab-install.sh` into Ubuntu's own filesystem, not under `/mnt/c`, so the runtime stays fast:
 
-Copy `dist/baobab-install.sh` into Ubuntu's own filesystem, not under `/mnt/c`, so the runtime stays fast:
+    ```bash
+    mkdir -p ~/baobab-bundle
+    cp /mnt/c/path/to/your/clone/dist/baobab-install.sh ~/baobab-bundle/
+    ```
+  </Step>
+  <Step title="Install as your own user" icon="download">
+    No systemd needed:
 
-```bash
-mkdir -p ~/baobab-bundle
-cp /mnt/c/path/to/your/clone/dist/baobab-install.sh ~/baobab-bundle/
-```
+    ```bash
+    bash ~/baobab-bundle/baobab-install.sh --user --prefix "$HOME/baobab-wsl"
+    export PATH="$HOME/baobab-wsl-cli/bin:$PATH"
+    ```
 
-## Install
-
-Install as your own user, without systemd:
-
-```bash
-bash ~/baobab-bundle/baobab-install.sh --user --prefix "$HOME/baobab-wsl"
-export PATH="$HOME/baobab-wsl-cli/bin:$PATH"
-```
-
-Choose H2 and set passwords for `admin@baobab.local` and `developer@baobab.local`. Add the `PATH` line to `~/.bashrc` to keep the `baobab` command in new terminals.
-
-Open [Desk](http://localhost:8081/baobab/desk-ui/login) from Windows and sign in with workspace `default`.
+    Choose H2 and set passwords for `admin@baobab.local` and `developer@baobab.local`. Add the `PATH` line to `~/.bashrc` to keep the `baobab` command in new terminals.
+  </Step>
+  <Step title="Open Desk" icon="globe">
+    Open [Desk](http://localhost:8081/baobab/desk-ui/login) from Windows and sign in with workspace `default`.
+  </Step>
+</Steps>
 
 If your Ubuntu runs systemd and you want the server layout instead, `sudo bash ~/baobab-bundle/baobab-install.sh` installs exactly as on a [Linux server](/operate/install), and `sudo baobab site add` then adds [further sites](/operate/install#add-further-sites).
 

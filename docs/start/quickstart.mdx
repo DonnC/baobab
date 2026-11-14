@@ -16,53 +16,77 @@ This tutorial starts a local development workspace using H2, then adds Task as a
 
 The first build downloads dependencies from Python, Maven and npm registries.
 
-## Start Baobab
+## What you will run
 
-```bash
-git clone https://github.com/DonnC/baobab.git
-cd baobab
-python baobab.py up
+```mermaid
+flowchart LR
+    B[Browser] -->|:4200| D[Desk]
+    B -->|:8080/task-portal| P[Task portal]
+    D --> A[Baobab API :8080]
+    P --> A
+    A --> H[(H2 database<br/>.baobab/local-db)]
 ```
 
-The first run installs the `baobab` command (in `~/.local/bin` on Linux and WSL, or your user WindowsApps folder on Windows). From then on, run `baobab <command>` from the clone or any folder inside it. The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
+Desk and the Task portal are two frontends over the same server and database.
 
-## Open Desk
+<Steps>
+  <Step title="Start Baobab" icon="rocket">
+    ```bash
+    git clone https://github.com/DonnC/baobab.git
+    cd baobab
+    python baobab.py up
+    ```
 
-Open [http://127.0.0.1:4200/login](http://127.0.0.1:4200/login).
+    The first run installs the `baobab` command (in `~/.local/bin` on Linux and WSL, or your user WindowsApps folder on Windows). From then on, run `baobab <command>` from the clone or any folder inside it. The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
+  </Step>
+  <Step title="Sign in to Desk" icon="right-to-bracket">
+    Open [http://127.0.0.1:4200/login](http://127.0.0.1:4200/login).
 
-| Field | Value |
-| --- | --- |
-| Workspace | `default` |
-| Email | `developer@baobab.local` |
-| Password | `developer-secret` |
+    | Field | Value |
+    | --- | --- |
+    | Workspace | `default` |
+    | Email | `developer@baobab.local` |
+    | Password | `developer-secret` |
 
-These credentials apply to fresh source-development workspaces. Packaged installations use passwords chosen during setup. Keep the development profile on loopback.
+    <Image zoom src="/assets/screens/desk-login.png" alt="The Desk sign-in screen" />
 
-Desk initially contains core documents such as User, Role and Apps. No custom app is installed automatically.
+    These credentials apply to fresh source-development workspaces. Packaged installations use passwords chosen during setup. Keep the development profile on loopback.
 
-## Install the Task example
+    Desk initially contains core documents such as User, Role and Apps. No custom app is installed automatically.
 
-Stop the development stack, install Task, then rebuild:
+    <Image zoom src="/assets/screens/desk-home.png" alt="Desk after signing in" caption="Desk after signing in." />
+  </Step>
+  <Step title="Install the Task example" icon="puzzle-piece">
+    Stop the development stack, install Task, then rebuild:
 
-```bash
-baobab down
-baobab app install baobab-apps/baobab-task --no-build
-baobab setup
-baobab up --no-setup
-```
+    ```bash
+    baobab down
+    baobab app install baobab-apps/baobab-task --no-build
+    baobab setup
+    baobab up --no-setup
+    ```
 
-Task follows the same installation process as other source apps. To add a team app from its repository, pass the git URL: `baobab app install https://github.com/team/baobab-expenses.git`. It is cloned into `baobab-apps/` as a working repository.
+    Task follows the same installation process as other source apps. To add a team app from its repository, pass the git URL: `baobab app install https://github.com/team/baobab-expenses.git`. It is cloned into `baobab-apps/` as a working repository.
+  </Step>
+  <Step title="Create a Project and a Task in Desk" icon="pen-to-square">
+    Open the Task module from the sidebar. Each document has **New**, **List** and **Script** actions.
 
-Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and use the same credentials. Desk and the portal share backend records but have separate sign-in sessions.
+    <Image zoom src="/assets/screens/desk-module.png" alt="The Task module page in Desk" caption="The Task module and its documents." />
 
-## Follow a record through the app
+    Create a Project, then create a Task linked to it.
 
-1. Open the Task module in Desk and create a Project.
-2. Create a Task linked to that Project.
-3. Open the portal's work queue and find the Task.
-4. Change the Task in Desk, refresh the portal and check the updated record.
+    <Image zoom src="/assets/screens/desk-list.png" alt="The Task list in Desk" caption="The Task list. Use + New to create a record." />
 
-![Baobab Desk workspace](/assets/desk-workspace.png)
+    <Image zoom src="/assets/screens/desk-form.png" alt="A Task form in Desk" caption="A Task form. Project is a link field to the Project document." />
+  </Step>
+  <Step title="Find it in the portal" icon="table-columns">
+    Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and sign in with the same credentials. Open the work queue and find your Task. Change it in Desk, refresh the portal and check the updated record.
+
+    <Image zoom src="/assets/task-portal-work-queue.png" alt="Task Operations work queue" caption="The same records in the Task portal's work queue." />
+
+    Desk and the portal share backend records but have separate sign-in sessions.
+  </Step>
+</Steps>
 
 The portal is a custom Angular frontend, not a separate backend. Both interfaces use Baobab document services and the same database. [Explore Task](/start/task-example) explains the app's structure.
 
@@ -76,4 +100,10 @@ baobab up --no-setup
 
 Stopping preserves your data. While changing code, use `baobab dev`: it rebuilds and restarts the backend each time you save.
 
-Next: [create an app](/build/documents), [follow a document save](/build/lifecycle), or [deploy compiled packages](/operate/install).
+## Next
+
+<CardGroup cols={3}>
+  <Card title="Create an app" icon="cube" href="/build/documents">Define documents and generate code.</Card>
+  <Card title="Follow a save" icon="diagram-project" href="/build/lifecycle">Hooks, validation and persistence.</Card>
+  <Card title="Deploy" icon="server" href="/operate/install">Install compiled packages on Linux.</Card>
+</CardGroup>

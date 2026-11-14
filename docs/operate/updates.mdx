@@ -33,26 +33,48 @@ Prepare a private service-user-owned directory outside the runtime, such as `/sr
 
 ## Rehearse and apply
 
-```bash
-baobab release upgrade prepare --target /srv/baobab \
-  --contract /srv/releases/upgrade-contract.json \
-  --package /var/lib/baobab/release/server-release.zip \
-  --snapshot /srv/baobab-upgrades/step-001 --writers-paused
-
-baobab release upgrade rehearse --snapshot /srv/baobab-upgrades/step-001 \
-  --scratch-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_step001 \
-  --scratch-user baobab --side-effects-isolated
-
-baobab release upgrade apply --target /srv/baobab \
-  --snapshot /srv/baobab-upgrades/step-001 --writers-paused
-
-baobab release upgrade accept --target /srv/baobab \
-  --snapshot /srv/baobab-upgrades/step-001 --writers-paused
+```mermaid
+flowchart LR
+    I[identity] --> P[prepare<br/>backup snapshot]
+    P --> R[rehearse<br/>on scratch DB]
+    R --> A[apply<br/>same artifacts]
+    A --> C[accept<br/>check service]
+    C --> O((Reopen traffic))
+    P -. if anything goes wrong .-> X[restore<br/>into new runtime]
 ```
 
-For coordinated updates listed in the contract, repeat `--package`.
+<Steps>
+  <Step title="Prepare" icon="box-archive">
+    Captures a matched snapshot of the stopped installation and checks the contract.
 
-The CLI prompts for the rehearsal password. It restores the snapshot, runs the target packages separately, compares existing data and constraints, then applies the same artifacts. Acceptance checks the managed service before removing maintenance mode.
+    ```bash
+    baobab release upgrade prepare --target /srv/baobab       --contract /srv/releases/upgrade-contract.json       --package /var/lib/baobab/release/server-release.zip       --snapshot /srv/baobab-upgrades/step-001 --writers-paused
+    ```
+
+    For coordinated updates listed in the contract, repeat `--package`.
+  </Step>
+  <Step title="Rehearse" icon="flask">
+    Restores the snapshot into the empty rehearsal database, runs the target packages separately and compares existing data and constraints. The CLI prompts for the rehearsal password.
+
+    ```bash
+    baobab release upgrade rehearse --snapshot /srv/baobab-upgrades/step-001       --scratch-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_step001       --scratch-user baobab --side-effects-isolated
+    ```
+  </Step>
+  <Step title="Apply" icon="play">
+    Applies the same artifacts that passed the rehearsal.
+
+    ```bash
+    baobab release upgrade apply --target /srv/baobab       --snapshot /srv/baobab-upgrades/step-001 --writers-paused
+    ```
+  </Step>
+  <Step title="Accept" icon="circle-check">
+    Checks the managed service before removing maintenance mode.
+
+    ```bash
+    baobab release upgrade accept --target /srv/baobab       --snapshot /srv/baobab-upgrades/step-001 --writers-paused
+    ```
+  </Step>
+</Steps>
 
 Check login, app APIs, portals and business operations before reopening traffic. Copy the snapshot to protected off-host storage.
 
@@ -77,7 +99,7 @@ baobab release upgrade restore --snapshot /srv/baobab-upgrades/step-001 \
 
 Recovery leaves the new runtime stopped. Configure its port and service ownership, verify database grants and business operations, then switch the proxy deliberately. The original installation remains unchanged.
 
-Recovery returns to the snapshot point. Reconcile any later writes before cutover; replacing a JAR alone does not reverse a database migration.
+<Warning>Recovery returns to the snapshot point. Reconcile any later writes before cutover; replacing a JAR alone does not reverse a database migration.</Warning>
 
 ## Update the CLI
 

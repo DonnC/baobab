@@ -5,6 +5,18 @@ description: Plug in your identity provider, then control what each role can see
 
 Baobab separates **who you are** from **what you may do**. An authentication provider verifies credentials and returns one uniform identity. Baobab then issues a tenant-bound session and checks roles and permissions on every request.
 
+```mermaid
+flowchart LR
+    L[Sign in] --> P[Authentication<br/>provider]
+    P -->|BaobabAuthenticatedUser| S[Tenant-bound<br/>session]
+    S --> R[Request]
+    R --> PM{Role<br/>permission?}
+    PM -->|no| F[403]
+    PM -->|yes| SC{Record<br/>scope?}
+    SC -->|outside| NF[404]
+    SC -->|inside| FP[Field policies] --> OK[Response]
+```
+
 ## The identity contract
 
 Every provider returns a `BaobabAuthenticatedUser`:
@@ -171,6 +183,10 @@ The installer asks for both passwords. `developer-secret` exists only in fresh l
 ## Roles and permissions
 
 `Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their effective permissions are the **union** of every assigned role.
+
+In Desk, the **Role Permission** manager edits these grants for a role, module by module:
+
+<Image zoom src="/assets/screens/desk-role-permission.png" alt="The Role Permission manager in Desk" caption="Role Permission manager: tick the actions each role may perform." />
 
 Permissions grant; nothing denies. Without a matching grant, access is refused, and there is no deny rule that overrides another role's grant.
 

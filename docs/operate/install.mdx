@@ -21,29 +21,70 @@ sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils 
 
 For PostgreSQL, also install the client package matching your database server.
 
-## Build the installer
+## How a deployment travels
 
-On your development machine, in a clone:
-
-```bash
-baobab release bundle
+```mermaid
+flowchart TB
+    C[Clone on your machine] -->|baobab release bundle| B[/"dist/baobab-install.sh"/]
+    B -->|copy one file, run once| R
+    subgraph srv["Linux server"]
+        R["/srv/baobab<br/>runtime + service"] --- K[(PostgreSQL or H2)]
+        N[Nginx] -->|/baobab/| R
+    end
+    U((Users)) --> N
 ```
 
-This writes `dist/baobab-install.sh`: the installer with the whole release inside it (server, Desk, CLI and operator docs). The name never changes; the versions are recorded inside. Copy that one file to the server. A GitHub source archive is not a deployment package.
+You build one file on your machine, copy it to the server and run it once. From then on the server has the `baobab` command and keeps a copy of the release for adding sites.
 
 ## First deployment
 
-```bash
-sudo bash baobab-install.sh --check     # prerequisites, port and contents; changes nothing
-sudo bash baobab-install.sh
-```
+<Steps>
+  <Step title="Build the installer" icon="box">
+    In a clone on your development machine:
 
-The installer checks every file inside it before installing. Choose the database, then set passwords (12–72 characters) for:
+    ```bash
+    baobab release bundle
+    ```
 
-- `admin@baobab.local`: the protected system administrator.
-- `developer@baobab.local`: an editable test account.
+    This writes `dist/baobab-install.sh`: the installer with the whole release inside it (server, Desk, CLI and operator docs). The name never changes; the versions are recorded inside. Copy that one file to the server.
 
-It creates the non-login `baobab` account, the service and the `baobab` command, starts Baobab, and keeps the release in `/var/lib/baobab/release` for the commands below.
+    <Warning>A GitHub source archive is not a deployment package. Always deploy the bundle.</Warning>
+  </Step>
+  <Step title="Check the server" icon="list-check">
+    ```bash
+    sudo bash baobab-install.sh --check
+    ```
+
+    Checks prerequisites, the port and the bundle's contents. It changes nothing.
+  </Step>
+  <Step title="Install" icon="download">
+    ```bash
+    sudo bash baobab-install.sh
+    ```
+
+    The installer checks every file inside it before installing. Choose the database, then set passwords (12–72 characters) for:
+
+    - `admin@baobab.local`: the protected system administrator.
+    - `developer@baobab.local`: an editable test account.
+
+    It creates the non-login `baobab` account, the service and the `baobab` command, starts Baobab, and keeps the release in `/var/lib/baobab/release` for the commands below.
+  </Step>
+  <Step title="Check the runtime" icon="heart-pulse">
+    ```bash
+    baobab status
+    baobab app list
+    ```
+
+    Expect a ready runtime and no installed apps. The service starts at boot.
+  </Step>
+  <Step title="Open Desk" icon="globe">
+    Baobab listens on loopback only. Include `/srv/baobab/.baobab/config/nginx-baobab.locations.conf` in your Nginx `server {}` block ([configuration](/operate/configuration#nginx)), or use an SSH tunnel, then open `/baobab/desk-ui/login` and sign in with workspace `default`.
+
+    <Image zoom src="/assets/screens/desk-login.png" alt="The Desk sign-in screen" caption="Desk sign-in. Use workspace default and an account set during install." />
+  </Step>
+</Steps>
+
+### What the installer creates
 
 | Resource | Path |
 | --- | --- |
@@ -56,20 +97,22 @@ It creates the non-login `baobab` account, the service and the `baobab` command,
 
 `sudo bash baobab-install.sh --help` lists the options: `--port` and `--context-path` change the address, and `--user --prefix DIR` installs a runtime you manage yourself, without systemd or sudo.
 
-## Check the runtime
-
-```bash
-baobab status
-baobab app list
-```
-
-Expect a ready runtime and no installed apps. The service starts at boot.
-
-Baobab listens on loopback only. Include `/srv/baobab/.baobab/config/nginx-baobab.locations.conf` in your Nginx `server {}` block ([configuration](/operate/configuration#nginx)), or use an SSH tunnel, then open `/baobab/desk-ui/login` and sign in with workspace `default`.
-
 ## Add further sites
 
 A site is a complete, separate installation: its own OS account, service, runtime, CLI, database and port. Sites on one server share nothing but the machine, so one site's data, apps, backups and upgrades never touch another's. Inside a site, [tenants](/start/architecture#tenants) can divide data further.
+
+```mermaid
+flowchart TB
+    N[Nginx] -->|ops.example.com| A
+    N -->|acme.example.com| B
+    subgraph A["Site: baobab (port 8081)"]
+        A1[baobab.service] --- A2[(database)]
+    end
+    subgraph B["Site: acme (port 8082)"]
+        B1[baobab-acme.service] --- B2[(database)]
+    end
+    B1 -. REST API + machine client .-> A1
+```
 
 ```bash
 sudo baobab site add acme --port 8082
@@ -86,16 +129,20 @@ Each site's Nginx snippet points at its own port; include it in the `server {}` 
 
 ## Take a newer release
 
-Copy the newer `baobab-install.sh` to the server, then:
+Copy the newer `baobab-install.sh` to the server, then import it:
 
 ```bash
 sudo baobab release import baobab-install.sh
 ```
 
-It checks the file, keeps it as the release that new sites use, and updates every site's CLI. Moving a site's framework to the new release is a separate, [guarded upgrade](/operate/updates). Never run `baobab-install.sh` over an existing installation: it only ever creates new ones.
+It checks the file, keeps it as the release that new sites use, and updates every site's CLI. Moving a site's framework to the new release is a separate, [guarded upgrade](/operate/updates).
+
+<Warning>Never run `baobab-install.sh` over an existing installation: it only ever creates new ones.</Warning>
 
 ## Next steps
 
-- [Install apps](/operate/apps): Task or your own. The framework does not need Task.
-- [Update an installation](/operate/updates).
-- [Try a packaged install on Windows](/start/wsl) with WSL.
+<CardGroup cols={3}>
+  <Card title="Install apps" icon="puzzle-piece" href="/operate/apps">Task or your own. The framework does not need Task.</Card>
+  <Card title="Update" icon="arrows-rotate" href="/operate/updates">Upgrade the framework, apps and CLI safely.</Card>
+  <Card title="Try it on Windows" icon="windows" href="/start/wsl">A packaged install inside WSL.</Card>
+</CardGroup>
