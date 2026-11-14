@@ -20,15 +20,23 @@ Skills that teach a coding agent how Baobab works, so it builds apps the way the
 
 ## Use them
 
-Copy the folders into the directory your agent loads skills from. For a project-level setup, that is usually a skills folder at the root of your clone or app:
+**Over MCP, nothing to copy.** The documentation site serves these skills, and every docs page, from a read-only MCP server. Add it to any agent that supports remote MCP servers:
 
-```bash
-cp -r skills/baobab* /path/to/your/agent/skills/
+```text
+https://docs.page/DonnC/baobab/mcp
 ```
 
-An agent working inside a Baobab clone can also read them directly here; [AGENTS.md](../AGENTS.md) points it to this folder.
+The skills are its resources (`docs-page://skills/baobab`, `docs-page://skills/baobab-apps`, and so on), and its tools list and read the documentation pages. It always serves the default branch, so it stays current.
 
-Each skill is plain Markdown with `name` and `description` frontmatter, so any agent that reads this common format can use them. Update your copies when you update Baobab.
+**As local files.** Copy the folders into the directory your agent loads skills from:
+
+```bash
+cp -r .agents/skills/baobab* /path/to/your/agent/skills/
+```
+
+An agent working inside a clone can read them where they are; [AGENTS.md](../../AGENTS.md) points it here.
+
+Each skill is plain Markdown with `name` and `description` frontmatter. Local copies need updating when you update Baobab.
 
 ## Keep them accurate
 

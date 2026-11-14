@@ -1,9 +1,37 @@
 ---
 title: Agent skills
-description: Teach a coding agent how to build with Baobab, using the skills in the repository.
+description: Give a coding agent Baobab's skills and documentation, over MCP or as local files.
 ---
 
-The [`skills/`](https://github.com/DonnC/baobab/tree/main/skills) folder holds skills for coding agents. Each one tells an agent when it applies, then gives the rules, APIs and commands for one area of Baobab, so it works with the framework rather than around it.
+Baobab ships skills for coding agents in [`.agents/skills/`](https://github.com/DonnC/baobab/tree/main/.agents/skills). Each one tells an agent when it applies, then gives the rules, APIs and commands for one area of Baobab, so it works with the framework rather than around it.
+
+## Connect over MCP
+
+This documentation site runs a read-only MCP server that serves both the skills and every page. Add it to any agent that supports remote MCP servers (streamable HTTP):
+
+```text
+https://docs.page/DonnC/baobab/mcp
+```
+
+Most agents take it in a configuration file like this:
+
+```json
+{
+  "mcpServers": {
+    "baobab": { "url": "https://docs.page/DonnC/baobab/mcp" }
+  }
+}
+```
+
+| It provides | |
+| --- | --- |
+| Skills, as resources | `docs-page://skills/baobab`, `docs-page://skills/baobab-apps`, and one per skill below |
+| `list_doc_files` | Lists the documentation pages |
+| `read_doc_page` | Returns a page's source, such as `docs/build/security.mdx` |
+
+It serves the default branch, so an agent always reads the current skills with nothing to update. The page menu on this site also offers **Install with MCP**.
+
+## The skills
 
 | Skill | Covers |
 | --- | --- |
@@ -21,14 +49,22 @@ The [`skills/`](https://github.com/DonnC/baobab/tree/main/skills) folder holds s
 | `baobab-cli` | Every command and flag |
 | `baobab-testing` | Tests, diagnosis, load testing |
 
-## Use them
+## Use them as files
 
 Copy the folders into the directory your agent loads skills from:
 
 ```bash
-cp -r skills/baobab* /path/to/your/agent/skills/
+cp -r .agents/skills/baobab* /path/to/your/agent/skills/
 ```
 
-Each skill is a plain `SKILL.md` file with `name` and `description` frontmatter. An agent working inside a clone can also read them where they are; `AGENTS.md` at the repository root points to them.
+An agent working inside a clone can read them where they are; `AGENTS.md` at the repository root points to them. Local copies need updating when you update Baobab.
 
-Update your copies when you update Baobab.
+## Documentation as plain text
+
+Every page is also available as Markdown, for agents and tools that do not use MCP:
+
+| URL | Contents |
+| --- | --- |
+| `https://docs.page/DonnC/baobab/llms.txt` | An index of every page, with summaries and links |
+| `https://docs.page/DonnC/baobab/llms-full.txt` | The full text of every page |
+| Any page URL plus `.md` | That page's Markdown source |

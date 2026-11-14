@@ -40,7 +40,7 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 
 ### Agent skills
 
-- Skills in `skills/` teach a coding agent how to build with Baobab, covering apps, documents, business logic, data access, security, forms, portals, background work, integrations, operations, the CLI and testing. See [agent skills](docs/reference/agent-skills.mdx).
+- Skills in `.agents/skills/` teach a coding agent how to build with Baobab, covering apps, documents, business logic, data access, security, forms, portals, background work, integrations, operations, the CLI and testing. The documentation site serves them, and every docs page, to agents over MCP at `https://docs.page/DonnC/baobab/mcp`. See [agent skills](docs/reference/agent-skills.mdx).
 
 ### Command line and operations
 

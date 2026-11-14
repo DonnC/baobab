@@ -2,6 +2,16 @@
   "$schema": "https://docs.page/schema.json",
   "name": "Baobab",
   "description": "Build business applications with Spring Boot and Angular, and run many of them on one platform.",
+  "logo": {"light": "/docs/assets/baobab-logo.png", "dark": "/docs/assets/baobab-logo.png"},
+  "favicon": "/docs/assets/favicon.svg",
+  "theme": {"primaryLight": "#059669", "primaryDark": "#34d399"},
+  "header": {"links": [
+    {"title": "GitHub", "href": "https://github.com/DonnC/baobab", "cta": true}
+  ]},
+  "anchors": [
+    {"icon": "github", "title": "Source", "href": "https://github.com/DonnC/baobab"},
+    {"icon": "list", "title": "Changelog", "href": "https://github.com/DonnC/baobab/blob/main/CHANGELOG.md"}
+  ],
   "tabs": [
     {"id": "start", "title": "Start", "href": "/"},
     {"id": "build", "title": "Build", "href": "/build"},
@@ -54,5 +64,5 @@
       {"title": "Contributing to the docs", "href": "/reference/documentation"}
     ]}
   ],
-  "social": {"github": "DonnC"}
+  "social": {"github": "https://github.com/DonnC/baobab"}
 }
