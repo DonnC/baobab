@@ -1,0 +1,418 @@
+---
+title: Automation orchestration design
+description: Design baseline, scenario matrix, state transitions and proposed contracts for native Baobab automation.
+---
+
+## Status and agreement
+
+Design baseline dated 2026-11-29. This page records the target architecture and proposed detailed contracts. The disabled-by-default [experimental runtime](/build/automation) includes automatic dispatch/recovery, CLI scaffolds and Desk management, using a separate `experimental-1` protocol. The richer SDK/JSON examples below remain design contracts, not current API instructions. Every scenario ID has framework lifecycle checks on H2 and the PostgreSQL-dialect mock; see [test evidence and deployment boundaries](/reference/automation-verification).
+
+Agreed principles:
+
+- Automation is native to Baobab. Normal Java apps can supply implementations discovered through the existing app mechanism. Other languages connect through one common execution protocol.
+- Developers choose their targets, languages, libraries, browser and GUI/headless mode. The framework does not infer a site's structure or require Selenium, Playwright or any browser.
+- Apps may supply reusable capabilities, resource providers and workflows for other apps to depend on. Business policy belongs in those apps.
+- The manager owns workflow progression and durable execution state. Executors perform assigned operations and report facts; they cannot select their own next workflow node.
+- Live resources remain in their executor process. Only JSON context and durable artifact references cross the protocol.
+- Business outcomes, technical failures, waits, blocked prerequisites and uncertain external effects are distinct.
+- Pause and stop are cooperative. There is no generic rollback or exactly-once guarantee for external actions.
+
+The original standalone Python/FastAPI manager and SQLite default are superseded by the Baobab-native direction. Python is a worker SDK option. Persistence uses Baobab's configured database; SQLite support is not implied. Existing `BackgroundJob` and async-hook behavior remains as documented in [background work](/build/background-work); neither is assumed to implement this design.
+
+## Architecture and ownership
+
+| Boundary | Responsibility |
+| --- | --- |
+| Orchestration engine | Validate/pin definitions; accept submissions; resolve bindings; persist transitions; coordinate waits, controls, ownership and recovery |
+| Native Java adapter | Invoke app-registered handlers on bounded executor capacity, with explicit execution authority |
+| External worker adapter | Authenticated work claims, assignment acknowledgement, heartbeats, checkpoints, results and resource commands |
+| App | Workflow definitions, business outcomes, integration code, configuration schemas and reconciliation logic |
+| Resource provider | Acquire, validate and release a browser, desktop session, API client or other runtime resource |
+| Submission strategy | Adapt REST, schedules, MQ, database polling or another workflow to durable acceptance |
+| Delivery strategy | Deliver persisted notification/integration intents independently from business execution |
+
+The engine is a dedicated framework capability, not a new meaning for every `BackgroundJob`. Java builders and JSON authoring must compile to the same validated definition model. Optional RPA libraries and target integrations remain app dependencies. Engine module placement and persistence implementation are still review decisions.
+
+Each state transition is a short transaction. No database transaction is held while browsing, calling an external service, waiting for an operator or holding a live session. Durable dispatch and recovery must not depend solely on an in-memory executor or an after-commit callback.
+
+## Identity and reproducibility
+
+| Identity | Meaning and uniqueness |
+| --- | --- |
+| Request ID | Deduplicates source delivery within an authenticated source and tenant |
+| Instance key | Identifies a business operation within tenant and workflow identity, across ingress sources |
+| Instance ID | Manager identity for the accepted business operation |
+| Run ID | One execution of the instance; restart creates a new run with lineage |
+| Visit ID | One traversal of a workflow node; a loop creates another visit |
+| Attempt ID | One execution assignment for a visit; a retry creates another attempt |
+| Assignment ID/generation | Ownership grant, bound to one executor process incarnation |
+| Operation key | Stable key for the same intended external effect, preserved across retries and reconciliation |
+
+Identical duplicate submission returns the original instance; conflicting input or pinned configuration for the same instance key returns a conflict. It never implicitly restarts a failed run. Compare normalized validated input, not JSON key ordering. Persist the source identity, input digest and acceptance receipt.
+
+A run pins workflow version/digest, capability contract versions, implementation versions/digests and non-secret configuration revisions. A job definition is immutable once published. A new app release cannot silently change active runs. Restart requires explicit start/checkpoint selection and effect review; it must not mint a new operation key for an already attempted effect merely because the run ID changed.
+
+An execution binding chooses a particular approved implementation and executor pool. Compatible capability names alone do not authorize automatic substitution. A missing pinned implementation blocks dispatch. Source digests identify artifacts; they do not provide process isolation or make malicious workers trustworthy.
+
+## Scenario matrix
+
+IDs below map to `AutomationScenarioTest` lifecycle regressions. Read the verification record for which boundaries are controlled fixtures or adapter responsibilities rather than real deployed integrations. READY means durable work eligible for dispatch.
+
+| ID | Scenario | Required manager behavior | App, adapter or provider responsibility |
+| --- | --- | --- | --- |
+| IN-01 | REST submission accepted but response lost | Deduplicate retry and return the same receipt | Caller repeats its request ID |
+| IN-02 | MQ message redelivered | One accepted instance; source acknowledgement follows commit | Adapter defines broker acknowledgement and poison-message handling |
+| IN-03 | Two pollers select one DB record | Deduplicate/claim source work; retain cursor evidence | Adapter owns source-specific atomic claims and recovery of claims |
+| IN-04 | REST and MQ identify the same business request | Same instance for equivalent input; conflicting input rejected | Agree business-key construction across sources |
+| IN-05 | Schedule overlaps or misses downtime | Follow explicit overlap and catch-up policy | Workflow owner selects skip, queue or reject; define schedule timezone |
+| IN-06 | A step needs fresh data | Execute a declared fetch capability; persist relevant result/checkpoint | Fetch from any API, DB or source with bounded calls |
+| FLOW-01 | Customer lookup finds no customer | COMPLETED attempt with NOT_FOUND; follow creation edge | Lookup defines valid outcomes and output schemas |
+| FLOW-02 | Customer exists | Follow FOUND edge, bypass creation | Return a stable external reference |
+| FLOW-03 | Loan declined or account hold refused by business policy | Complete with declared business outcome if graph says so | App decides whether this is a business completion or a fault |
+| FLOW-04 | Result code is unmapped, or output invalid | Preserve evidence and block progression; never guess an edge | Correct contract/implementation; uncertain effects still require review |
+| RES-01 | Consecutive steps share one CBS login | Keep affinity to the owning executor and renew separate resource lease | Provider validates that session remains usable |
+| RES-02 | Concurrent runs use the same single-session CBS user | At most one active reservation in the managed domain | Map credential aliases to one canonical target identity |
+| RES-03 | Different tenants share a target credential | Enforce the explicitly shared reservation scope without exposing tenant data | Administrator authorizes cross-tenant resource sharing |
+| RES-04 | Another Baobab site or unmanaged tool uses the same CBS user | Do not claim installation-local locks provide global exclusion | Use separate identities or an authoritative shared reservation service |
+| RES-05 | GUI requested on a headless-only worker | Keep READY with capacity reason, or BLOCKED for invalid binding; never change mode | Worker advertises compatible environment; config schema defines requirements |
+| RES-06 | Session expires before work begins | Reacquire if declared safe and within budget | Provider classifies session expiry and authenticates again |
+| RES-07 | Credentials expire, target role missing or manual challenge required | BLOCKED with actionable reason after cleanup | Credential owner resolves it; no infinite authentication retry |
+| RES-08 | Authorizer must differ from creator | Enforce declared execution/resource handoff | App supplies maker/checker eligibility rules; target system authorizes |
+| RES-09 | Credential rotated while a run is waiting | Preserve logical credential identity and audit the version used at next acquisition | Credential provider resolves the authorized current secret revision; never replay an old secret from a checkpoint |
+| WAIT-01 | EOD begins before a write | Persist timer/event wait and checkpoint; release resources | Provider reports EOD and app defines when/how to recheck |
+| WAIT-02 | EOD/disconnection interrupts an attempted write | RECONCILING when outcome cannot be established | Read back target state before another write |
+| WAIT-03 | Documents or approval arrive later | WAITING without occupying an execution slot | Trusted event producer supplies authorized correlated evidence |
+| WAIT-04 | Event arrives before wait or arrives twice | Durable inbox retains eligible early event; consume only once per declared rule | Define correlation, freshness and event-consumption policy |
+| WAIT-05 | Event arrives while paused, or deadline expires | Record readiness/expiry; no dispatch while paused | Deadline policy selects timeout edge, block or failure |
+| WAIT-06 | Account remains in an external authorization queue | Wait for a trusted event or bounded status polling; release browser between checks | App verifies actual target approval; receiving an event alone is not proof the target account is active |
+| CTRL-01 | Pause during a read or before external submit | Record request, checkpoint and cleanup; PAUSED only when effective | Handler observes controls at safe boundaries |
+| CTRL-02 | Pause/stop races with successful submit | Record completed effect; inhibit further dispatch; do not repeat it | Handler returns outcome/evidence and cooperates with cleanup |
+| CTRL-03 | Handler ignores stop or cleanup never acknowledges | Keep request pending; expire attempt into recovery and quarantine resource | Supervisor may terminate process, but termination is not rollback |
+| REC-01 | External creation succeeds but worker dies before result | Mark attempt OUTCOME_UNKNOWN and run RECONCILING | Reconciler finds existing object by operation key/business evidence |
+| REC-02 | Result accepted but acknowledgement lost | Same result retry receives same receipt; no duplicate transition | SDK retains result until acknowledged |
+| REC-03 | Late result/checkpoint from old worker incarnation | Reject state mutation; retain authenticated late evidence separately | Reconciler may use evidence; worker stops acting when ownership lost |
+| REC-04 | Known safe transient failure | Bounded retry with new attempt and same operation key | Capability declares effect/retry safety; budget includes backoff |
+| REC-05 | Manager restarts during dispatch or wait | Recover durable pending work/waits; do not replay business step blindly | Executor reconnects with incarnation/assignment identity |
+| EFFECT-01 | Account created, SMS/email unavailable | Keep business result; retry delivery intent separately | Recipient deduplicates stable delivery event ID where possible |
+| EFFECT-02 | Business result must also be saved elsewhere | Track separate persistence effect or explicit barrier | App chooses ordering and recovery for the destination |
+| EFFECT-03 | Duplicate callback creates duplicate recipient effect | Expose at-least-once semantics and delivery evidence | Recipient supports idempotency or app supplies reconciliation |
+| VER-01 | Shared app or worker updated during active runs | Preserve pinned versions or block/drain update before removal | Release plan retains implementations or migrates explicitly |
+| SEC-01 | Worker claims another tenant's attempt or capability | Reject without revealing execution data | Worker identity is scoped to approved pools/capabilities/tenants |
+| SEC-02 | Artifact/log includes customer data or credentials | Apply access, redaction, retention and size policy | App classifies outputs and evidence; do not rely on name-only masking |
+
+## State model
+
+Use separate state machines. One status field cannot describe business progress, operator intent, external effect certainty and session cleanup correctly.
+
+### Run state and requested control
+
+`desired_control` is RUN, PAUSE or STOP. It is recorded with command identity, actor, reason and revision. The effective run state is:
+
+| State | Meaning |
+| --- | --- |
+| READY | Durable next action exists; waiting for eligible capacity/reservations is recorded as a reason |
+| RUNNING | One active node visit is executing in the initial sequential model |
+| QUIESCING | Checkpoint, attempt settlement or resource cleanup is pending before a recorded destination |
+| WAITING | Durable wake condition is pending; required resource releases have settled |
+| BLOCKED | Prerequisite or contract intervention needed; reason and intended continuation persisted |
+| PAUSED | Pause is effective; no active business action or retained session requiring release |
+| RECONCILING | External effect uncertain; ordinary business dispatch prohibited |
+| COMPLETED | Declared terminal node reached, with a business outcome |
+| FAILED | Known terminal execution fault, with settled ownership and effect evidence |
+| STOPPED | Stop is effective; settled effects retained, no further ordinary dispatch |
+
+COMPLETED, FAILED and STOPPED are terminal for a run. Restart creates another run. A declined application can be COMPLETED with APPLICATION_DECLINED. Terminal execution status does not mean every independent notification has been delivered.
+
+| From | Trigger/guard | To/effect |
+| --- | --- | --- |
+| Accepted submission | Definition/input/authority validated and durably accepted | READY |
+| READY | Desired RUN, binding/capacity valid, resources reserved, ownership granted | RUNNING |
+| RUNNING | Valid completed result, next node exists | READY, or QUIESCING then READY if resource handoff requires cleanup; persist exports and next visit atomically |
+| RUNNING | Valid completed result reaches terminal node | QUIESCING then COMPLETED after required cleanup |
+| RUNNING | Valid wait result | QUIESCING then WAITING; wait registration is durable before cleanup |
+| WAITING | Eligible event/timer consumed, desired RUN | READY at declared continuation |
+| READY/RUNNING/WAITING/BLOCKED | Pause requested | QUIESCING if needed, then PAUSED; preserve continuation/wait |
+| BLOCKED | Prerequisite resolved and resolution authorized | Revalidate pinned binding/configuration, then apply pending control or restore saved continuation |
+| PAUSED | Resume authorized | READY, WAITING or BLOCKED according to saved continuation and prerequisites |
+| Nonterminal | Stop requested | QUIESCING then STOPPED only when attempt/effect uncertainty and cleanup are settled |
+| RUNNING | Known failure, retry demonstrably safe and budget remains | QUIESCING if needed, then WAITING for retry backoff, then READY |
+| RUNNING | Known terminal fault | QUIESCING then FAILED after required cleanup |
+| RUNNING/QUIESCING | Possible external effect with insufficient evidence | RECONCILING; preserve desired control |
+| Nonterminal | Missing credentials/binding, invalid result or policy prerequisite, with no uncertain external effect | BLOCKED after any required settlement; retain reason and continuation |
+| RECONCILING | Authorized determination EFFECT_CONFIRMED | Persist verified result, then apply pending control or normal transition |
+| RECONCILING | Authorized determination NO_EFFECT_CONFIRMED | Retry only if allowed and desired RUN; otherwise settle pause/stop |
+| RECONCILING | Evidence still inconclusive | Remain RECONCILING; escalation never implies safe retry |
+
+STOP takes precedence over PAUSE, and both inhibit new business dispatch. A result from the currently valid assignment may settle a completed effect after a control request. It must not automatically schedule the next step. Event readiness can be recorded while paused. Timer and control races serialize through expected-state revisions; there is one accepted transition, with the competing command receiving the recorded outcome or conflict.
+
+Malformed or rejected output after a possible write preserves the attempt evidence and enters RECONCILING; schema rejection does not prove that the write failed. Likewise, a failure reporting `effect.certainty=unknown` follows reconciliation rather than ordinary retry.
+
+Reconciliation can itself require credentials or a human. Keep the run RECONCILING with a blocker reason rather than concealing uncertainty behind PAUSED or STOPPED. Pending notification failure is tracked separately. An explicitly declared delivery barrier may keep a workflow WAITING.
+
+### Visit and attempt state
+
+A visit has READY, RUNNING, WAITING, BLOCKED, RECONCILING, COMPLETED, FAILED or STOPPED state. Its history includes all attempts. An attempt moves through ASSIGNED, ACCEPTED, RUNNING and exactly one terminal outcome: COMPLETED, WAITING, FAILED, INTERRUPTED or OUTCOME_UNKNOWN. Failure before acceptance can be recorded as unaccepted ownership expiry; redispatch is safe only when no execution was permitted/started under the protocol.
+
+A retry creates another attempt for the same visit. Re-entering a node through a graph edge creates another visit. WAITING with `retry_same_visit` preserves the visit/operation key; `continue` requires a validated destination. Interrupted work is only safely retryable when effect evidence establishes safety. Lease timeout alone never establishes NO_EFFECT.
+
+### Resource state
+
+AVAILABLE -> ACQUIRING -> ACTIVE -> RELEASING -> AVAILABLE is the normal path. Acquisition/renewal/release uncertainty moves the reservation to QUARANTINED. Assignment and resource leases are independent: a session can remain active between steps.
+
+Only one owner/generation may hold an exclusive canonical reservation. Identity includes target-system identifier, environment and actual target account; a URL alone is insufficient because multiple hosts may expose the same system. Reservation scope is explicit: tenant-local, authorized installation-shared, or externally coordinated. Never expose shared resource metadata across tenants merely because a lock is shared.
+
+Consecutive compatible steps explicitly sharing a scope may retain the resource. Leaving that scope releases it before an incompatible executor/identity is allowed to proceed. Retaining resources across unrelated steps must be an explicit bounded policy, not an accidental consequence of holding an object in memory.
+
+Generation fencing protects manager state, not an external browser. An expired lease does not make an old browser incapable of clicking. Reuse after quarantine requires provider evidence or authorized operator action with a recorded reason; absent proof of exclusivity, manual release must remain a visible risk requiring policy approval. Releasing a resource does not reconcile an uncertain business write, and reconciling a write does not prove logout.
+
+## Waiting, control and recovery rules
+
+Persist wait intent before releasing the executor's resources. If a matching event already exists, record it as ready, but finish cleanup before dispatch. Waits have immutable identity, correlation, acceptable event types/sources, eligibility timestamp, deadline, consumption mode and continuation. Default proposal: one event satisfies one wait; broadcast requires an explicit declaration.
+
+Manager time in UTC determines lease/deadline expiry. Target business calendars, EOD windows and schedule timezones are app configuration. A document wait uses an authorized document-change adapter or polling strategy; generic document saves do not already guarantee durable wake events.
+
+Checkpoint acknowledgement means Baobab committed that checkpoint and its intents. It does not prove the external operation's outcome. The SDK must wait for acknowledgement when the handler declares a checkpoint a recovery boundary.
+
+Retries require classification and policy: read-only, target-idempotent, or reconcilable. Validate retry budget, deadline, backoff and operation key. A handler doing several non-idempotent writes must expose recoverable checkpoints/evidence or be split into meaningful steps. Compensation is an app-defined forward operation with its own failures; there is no generic undo.
+
+## Persistence and common SDK contracts
+
+Proposed durable records: immutable automation definitions, instances, runs, node visits, attempts, execution events, worker registrations/incarnations, resource reservations, waits, inbox events, delivery intents/attempts and reconciliation decisions. These may use dedicated engine repositories behind controlled services; they must not be freely editable through generic document CRUD. Desk exposes permitted commands and read models. Text-based Version diffs are not the execution journal.
+
+Atomic boundaries include submission acceptance/deduplication; assignment ownership; checkpoint plus intents; result plus exports/next state/intents; and wake consumption plus continuation. Enforce uniqueness and expected revisions in the database. Delivery and target actions happen outside these transactions. On manager restart, reconstruct work from durable state rather than only an in-memory queue.
+
+### Strategy interfaces
+
+These are semantic contracts; language-specific signatures remain proposed.
+
+| Interface | Contract |
+| --- | --- |
+| StepHandler.execute(context) | Perform one capability operation; return a validated StepResult |
+| ResourceProvider | Acquire, ensure valid and release a process-local resource; report classified failure and cleanup evidence |
+| CredentialProvider | Resolve a narrowly authorized protected reference; credentials never enter durable JSON context |
+| SubmissionAdapter | Validate/normalize source data, durably submit and retain receipt; own source ack/cursor semantics |
+| ExecutionAdapter | Claim/accept/invoke and settle assignments locally or over the common protocol |
+| ReconciliationHandler | Determine EFFECT_CONFIRMED, NO_EFFECT_CONFIRMED or INCONCLUSIVE, with evidence |
+| DeliveryAdapter | Deliver a stable event identity; report receipt, safe retry or uncertain delivery |
+| ArtifactClient | Upload/download protected durable evidence with tenant/execution ownership |
+
+StepContext supplies validated input, pinned configuration, explicit metadata, authorized execution identity, operation key, last acknowledged checkpoint, resource access, control checks, correlation-aware logging, artifact client and durable-intent staging. No browser library or target-site API is built into it.
+
+`checkpoint(data, intents)` persists JSON with an expected sequence and awaits a receipt. `checkControl()` exposes pending control/ownership loss at safe boundaries. `stageIntent(...)` buffers an intent until an acknowledged checkpoint/result; it does not promise durability immediately. External code persists business data through an authorized app endpoint or an explicit adapter, never by editing the manager database.
+
+StepResult has `completed`, `waiting`, `failed` or `outcome_unknown` status. `failed` includes effect certainty and a classified reason, including blocked prerequisites; the manager owns the resulting run state. `completed` has a declared business code and schema-valid output. `waiting` has a typed wake condition and continuation. `outcome_unknown` includes effect evidence/reconciliation context. Pause/stop acknowledgement is a separate control-settlement message, not an invented business outcome.
+
+Effect certainty uses `none`, `confirmed` or `unknown`. `none` asserts no relevant external effect occurred; it requires evidence appropriate to the operation, not just a caught exception. `confirmed` records a known effect (including a partial effect on a failed operation). `unknown` prohibits automatic repeat of a non-idempotent write. A failed result with a confirmed partial effect follows declared recovery/reconciliation policy rather than automatically retrying the entire handler.
+
+### Proposed SDK surface
+
+| Context operation | Input | Acknowledged meaning |
+| --- | --- | --- |
+| input/configuration | Validated typed values | Immutable assignment snapshot; no live credential values |
+| resource(scope) | Declared resource-scope name | Locally held compatible resource under current ownership |
+| checkpoint(data, intents, expectedSequence) | JSON data, logical intents, last receipt | Checkpoint and intents committed, with new sequence and receipt |
+| checkControl() | Current assignment | Current control revision, deadline and ownership status; SDK makes loss/request visible to handler |
+| artifacts.put(...) | Bytes plus classification/ownership | Durable artifact identity, subject to access and retention policy |
+| logger | Structured redacted event | Operational logging; use execution events/checkpoints for recovery evidence |
+| result | Status-specific validated fields | Buffered locally until the manager acknowledges result acceptance |
+
+Java may map these to records/interfaces and Python to typed objects; other languages implement the same schemas. Provider resources are process-local types and are never part of the result. Cancellation/ownership exceptions from `checkControl()` are handled by the adapter to produce control settlement or uncertain-outcome evidence; they must not be converted into an unrelated business FAILED code.
+
+Conceptual Java handler (types are proposed):
+
+```java
+StepResult execute(StepContext context) {
+    context.checkControl();
+    var session = context.resource("operations", CustomerPortal.class);
+    var customer = session.find(context.input().requiredText("customer_key"));
+    return customer == null
+        ? StepResult.completed("NOT_FOUND", Map.of())
+        : StepResult.completed("FOUND", Map.of("customer_reference", customer.reference()));
+}
+```
+
+Equivalent external handler with a proposed Python SDK:
+
+```python
+def execute(context):
+    context.check_control()
+    session = context.resource("operations")
+    customer = session.find(context.input["customer_key"])
+    return StepResult.completed(
+        "FOUND" if customer else "NOT_FOUND",
+        output={"customer_reference": customer.reference} if customer else {},
+    )
+```
+
+The app supplies `CustomerPortal` or the Python session implementation and its library choice. Registration binds the handler to the published capability. SDKs provide no assumed selectors, login screens or target customer model.
+
+The Java adapter obeys the same validation, ownership and state rules, with explicit tenant context and bounded capacity. In-process Java code is trusted and cannot be forcibly isolated by a lease. External SDKs add authenticated connection, claim/ack, heartbeat, sequence, checkpoint/result retry and reconnect handling. They retain an unacknowledged result until receipt and never rerun business code solely because acknowledgement was lost.
+
+## JSON contract proposal
+
+Protocol family `baobab.automation`, version `1` below is a design identifier, not a shipped version. Publish formal JSON Schemas and compatibility tests before implementation. Use JSON-compatible values, UTC RFC 3339 timestamps, opaque string identities and nonnegative integral revisions. Financial precision uses schema-defined decimal strings/minor units rather than language-dependent floating-point behavior. Binary data and large outputs use artifact references.
+
+Every wire message includes protocol/version, message type, message ID, correlation ID and body. Authenticated transport establishes worker/source identity and permitted tenant/pool; body fields cannot override it. Client timestamps are evidence only. Reject unsupported major versions, unknown required extensions, invalid field types and conflicting duplicate messages. Metadata is namespaced, bounded and non-executable; it cannot override control fields.
+
+### Submission and definition
+
+```json
+{
+  "protocol": "baobab.automation",
+  "version": 1,
+  "type": "submit",
+  "message_id": "submission-001",
+  "correlation_id": "application-001",
+  "body": {
+    "request_id": "mq-message-001",
+    "instance_key": "application-001",
+    "workflow": {"name": "account-opening.open", "version": "1"},
+    "input": {"customer_key": "SYNTHETIC-001"},
+    "execution_profile": "customer-uat",
+    "metadata": {"example": {"source": "application-queue"}}
+  }
+}
+```
+
+Acceptance derives tenant/submitter from authenticated context, checks execution authority and returns instance/run identities, pinned definition digest and durable receipt. A duplicate returns the same receipt; changed content under the same deduplication identity is a conflict.
+
+Canonical definition shape:
+
+```json
+{
+  "definition_version": 1,
+  "name": "account-opening.open",
+  "version": "1",
+  "start": "lookup",
+  "resource_scopes": {
+    "operations": {"provider": "customer-integration.portal", "version": "1",
+      "binding": "customer-uat", "release_on": ["waiting", "paused", "stopped", "terminal"]}
+  },
+  "nodes": {
+    "lookup": {"type": "action", "capability": "customer-integration.lookup", "version": "1",
+      "resource_scope": "operations", "input": {"customer_key": {"ref": "/input/customer_key"}},
+      "on_completed": {"FOUND": "done", "NOT_FOUND": "create"}},
+    "create": {"type": "action", "capability": "customer-integration.create", "version": "1",
+      "resource_scope": "operations", "input": {"customer_key": {"ref": "/input/customer_key"}},
+      "on_completed": {"CREATED": "done"}},
+    "done": {"type": "end", "outcome": "CUSTOMER_READY"}
+  }
+}
+```
+
+This is a small customer flow, not the complete account-opening business process. Full flows add KYC, account creation, waits, role handoff and verification using the same node contracts. Initial node types proposed: action, wait, notify and end. Reconciliation is an engine recovery state/policy, not an accidental next business edge. A state may require an operator without making the operator the workflow manager.
+
+Bindings use explicit JSON Pointer references or typed literals, not executable expressions. Proposed context roots are `/input` and `/vars`; a node's explicit `exports` maps result `/output/...` into declared variables. A loop's later export may replace a declared variable, while visit outputs remain immutable history. Missing references fail validation before dispatch. Conditional routing initially uses declared outcome codes; richer expressions require a bounded declarative language and review.
+
+### Capability and worker registration
+
+Capability contracts declare owner app, name/version, input/output/configuration schema identities/digests, valid outcomes, effect classification and resource-provider compatibility. Implementation bindings add artifact digest, executor kind and supported resource/configuration versions. The same capability can have several approved implementations without automatic fallback.
+
+Worker registration includes protocol range, process incarnation, implementation digests, pool and bounded concurrent slots, resource-provider versions and environment capabilities. The server verifies these against the worker's grants. Browser/GUI requirements are app-defined requirements matched to declared worker capabilities, not framework defaults. A worker cannot obtain grants by advertising them.
+
+### Assignment, checkpoint and result
+
+```json
+{
+  "protocol": "baobab.automation",
+  "version": 1,
+  "type": "assignment",
+  "message_id": "dispatch-001",
+  "correlation_id": "application-001",
+  "body": {
+    "assignment_id": "assignment-001", "generation": 1,
+    "instance_id": "instance-001", "run_id": "run-001",
+    "visit_id": "create-visit-001", "attempt_id": "attempt-001",
+    "worker_id": "worker-001", "incarnation_id": "process-001",
+    "capability": {"name": "customer-integration.create", "version": "1"},
+    "implementation": {"id": "customer-rpa.create", "version": "1", "digest": "sha256:EXAMPLE"},
+    "operation_key": "customer-create-SYNTHETIC-001",
+    "input": {"customer_key": "SYNTHETIC-001"},
+    "configuration": {"revision": "profile-rev-001", "values": {"browser": "edge", "headless": false}},
+    "checkpoint": {"sequence": 0, "data": {}},
+    "lease": {"expires_at": "2026-12-01T10:00:30Z"},
+    "resource_assignments": [{"scope": "operations", "reservation_id": "resource-001",
+      "generation": 1, "session_execution_id": "session-001"}],
+    "metadata": {}
+  }
+}
+```
+
+Example digest/operation identities are illustrative. Real digests bind actual released bytes. A secret grant, if required, is scoped to this worker, assignment and resource; no reusable credential value is embedded in the message. Resource lease expiry is supplied by the resource assignment/renewal contract independently of the attempt lease.
+
+```json
+{
+  "protocol": "baobab.automation",
+  "version": 1,
+  "type": "result",
+  "message_id": "result-001",
+  "correlation_id": "application-001",
+  "body": {
+    "assignment_id": "assignment-001", "generation": 1,
+    "run_id": "run-001", "visit_id": "create-visit-001", "attempt_id": "attempt-001",
+    "worker_id": "worker-001", "incarnation_id": "process-001",
+    "sequence": 2, "expected_checkpoint_sequence": 1,
+    "status": "completed", "code": "CREATED",
+    "output": {"customer_reference": "SYNTHETIC-CUST-001"},
+    "checkpoint": {"verified_customer_reference": "SYNTHETIC-CUST-001"},
+    "effect": {"certainty": "confirmed", "evidence_refs": ["artifact-001"]},
+    "intents": [{"key": "customer-created", "type": "customer.created",
+      "payload": {"customer_reference": "SYNTHETIC-CUST-001"}}],
+    "metadata": {}
+  }
+}
+```
+
+This result follows an acknowledged checkpoint with sequence 1; it is not the first message. The manager checks ownership, incarnation, generation, expected revision and schema before acceptance. Duplicate identity with identical content returns the committed receipt; conflicting content is rejected. A receipt includes accepted message ID, resulting revision and durable event ID. A terminal result seals that attempt against later checkpoint mutation.
+
+Checkpoint messages carry the same assignment identity, monotonically increasing sequence, expected checkpoint sequence, data and optional intents. Delivery event IDs derive from stable logical intent keys, not transport-message IDs. Replaying a retry must not create a second notification for the same logical intent; a deliberate repeat needs a different intent identity.
+
+### Remaining message contracts
+
+| Type | Required body beyond common identity |
+| --- | --- |
+| assignment_accept | Assignment/generation/incarnation and acceptance acknowledgement; execution starts only under accepted ownership |
+| heartbeat | Assignment/resource ownership renewals, last accepted control revision and progress; progress does not imply completion |
+| wait result | `status=waiting`, checkpoint, condition kind/time or event match, deadline policy and `retry_same_visit` or declared continuation |
+| failure result | `status=failed`, classified code, effect certainty, redacted error/evidence and recovery hint; manager decides retry/block/fail |
+| unknown result | `status=outcome_unknown`, operation key, last safe boundary, evidence and reconciliation capability/context |
+| control request | Idempotent command ID, run ID, expected control revision, desired control, actor and reason |
+| control settlement | Assignment identity, observed control revision, safe boundary, effect evidence, acknowledged checkpoint and resource state |
+| resource release/ack | Reservation/session identity, owner generation, release command ID, cleanup outcome/evidence |
+| wake event | Event ID, type, correlation, producer identity, occurrence/expiry timestamps and schema-valid payload |
+| reconciliation decision | Operation/attempt identities, expected revision, authorized decision, evidence, actor and reason |
+
+Transport proposal: authenticated HTTPS claim/long-poll and idempotent message submission. Exact endpoint names remain open. SDK transport is replaceable; semantics are not dependent on MQ, WebSocket or a particular language. HTTP success must distinguish received from durably accepted. Retry receipt loss, not the external business operation.
+
+## Security, configuration and operations
+
+Execution identity is explicit and separate from submitter, worker identity and target account. Do not inherit existing jobs' system privileges by accident. Apps authorize business commands; worker grants restrict capabilities, tenant, pool, resources and artifact access. Manager-derived tenant context is authoritative. Existing Baobab service calls still need deliberate permission enforcement when acting on request input.
+
+Because the current app runtime shares a classloader, its Java code is not a security sandbox. Worker capability grants limit protocol access but cannot prevent a trusted in-process app from invoking other Java code. Strong isolation requires a separately hosted executor and appropriately restricted external credentials.
+
+Input/config/output/checkpoint/error schemas define sizes, sensitivity and retention. Logs and artifacts require independent authorization; an operator allowed to pause a run need not see customer data. Evidence should identify facts without storing credentials, browser cookies or session objects. Global/shared reservations need administrator-controlled identities without tenant-visible secrets.
+
+Per-worker capacity, per-target rate/concurrency limits, credential exclusivity and per-tenant quotas are separate constraints. GUI execution requires a suitable desktop environment. Capacity advertising is not remote process supervision: installing, updating or killing an external bot requires an explicit supervisor integration.
+
+App dependency/version checks extend to capability and provider compatibility. A shared app may supply lookup while another supplies account creation. App updates/uninstalls must account for active/waiting runs and retained implementations. Java classloader constraints mean side-by-side historical implementations are not automatic; draining or supported migration may be required. A server release cannot advertise a pinned digest while executing newer bytecode.
+
+Current scaffolding extends `baobab app create` with `--rpa java|python|external`. Java receives workflow/handler registration, Python receives a worker with a bundled SDK snapshot, and external receives workflow/grant configuration and a protocol descriptor. No automation library is installed implicitly. See the runtime guide for exact current commands; richer schema authoring remains a design direction.
+
+Reports derive from durable events: business outcome, execution duration, resource wait, EOD/document/approval wait, attempts, uncertain effects, operator actions, cleanup and delivery status. Realtime is only a hint to refresh durable records. Preserve who requested and who performed each control/recovery action.
+
+## Acceptance gates and decisions still open
+
+Remaining design and production acceptance gates (the experimental slice is not an exemption):
+
+1. Review this state model and scenario matrix, including terminal states with pending independent deliveries.
+2. Finalize JSON Schemas, digest/canonicalization rules, error/receipt semantics and schema evolution. Define concrete message/input/output limits and lease/heartbeat defaults with configurable bounds.
+3. Finalize the control-safe-start handshake, retry/effect classifications and quarantine-release authority. Claims must not allow an old executor to start after ownership expires.
+4. Specify inbox freshness/consumption/deadline races, source-adapter acknowledgement/cursor recovery and checkpoint/intent atomicity.
+5. Define permission names, execution identities, secret grants, shared reservations, retention and artifact policies.
+6. Select engine module placement, database support and repository implementation; define active-run app-update/draining policy and SDK distribution/version support.
+
+Initial implementation scope proposal: sequential flows with branching/explicit bounded loops, Java-native and external execution, durable timer/event waits, checkpoints, shared resources, cooperative controls, reconciliation and durable intent delivery. Parallel joins, visual graph authoring, generic process supervision and a broad catalog of ingress/delivery adapters are subsequent scope, not forbidden extensions.
+
+The first proof joins a Java app, another app's lookup/provider, and an external worker. It must pass the matrix's relevant cases, especially loss after external creation, result-ack loss, early events, pause/stop races and uncertain session release. Run protocol conformance tests across native and external adapters, plus restart/fault-injection, tenant/access and resource-contention tests. Demonstrate committed state and target-side evidence rather than only HTTP responses or console logs.
+
+The earlier RPA proposal reports existing v2 workers. Their source and exact contracts still need inspection; this page does not certify compatibility or prescribe migration until that assessment occurs.

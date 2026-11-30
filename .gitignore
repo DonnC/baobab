@@ -15,7 +15,8 @@ baobab-server/.baobab/*
 **/.angular/
 **/.baobab-proxy.json
 /.runtime/
-# Apps are their own repositories (cloned or created into baobab-apps/); only the Task example ships here.
+# Custom apps stay separate. These optional reference apps ship as source, never auto-installed.
 /baobab-apps/*
 !/baobab-apps/baobab-task/
+!/baobab-apps/baobab-browser-demo/
 /dist/

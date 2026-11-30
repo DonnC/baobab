@@ -1,0 +1,123 @@
+<section class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground" (keydown.escape)="detailsOpen.set(false)">
+  <header class="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
+    <app-icon name="activity" [size]="19" class="text-brand"></app-icon>
+    <div class="min-w-0 flex-1"><h1 class="truncate text-base font-semibold">Automation</h1><p class="hidden truncate text-xs text-muted-foreground sm:block">Operations overview / bots, workers and run evidence</p></div>
+    @if (selected() && !detailsOpen()) { <button type="button" aria-label="Open run details" title="Open run details" (click)="detailsOpen.set(true)" class="rounded-md border border-border p-2"><app-icon name="panel-right" [size]="16"></app-icon></button> }
+    <button type="button" aria-label="Refresh automation" title="Refresh" [disabled]="busy()" (click)="refresh()" class="rounded-md border border-border p-2 hover:bg-accent disabled:opacity-40"><app-icon name="refresh-cw" [size]="16"></app-icon></button>
+    @if (api.access().operate) { <button type="button" aria-label="New run" title="New run" (click)="detailsOpen.set(false);creating.set(!creating())" class="inline-flex items-center gap-2 rounded-md bg-brand px-3 py-2 text-xs text-white"><app-icon name="plus" [size]="14"></app-icon><span class="hidden sm:inline">New run</span></button> }
+  </header>
+  @if (!api.access().read) { <p class="p-6 text-sm text-muted-foreground">Automation is disabled or you do not have access.</p> }
+  @if (error()) { <p role="alert" class="border-b border-amber-500/20 bg-amber-500/10 px-5 py-3 text-sm text-amber-800">{{ error() }}</p> }
+  @if (creating()) {
+    <form (ngSubmit)="submit()" class="grid gap-3 border-b border-border bg-card p-4 sm:grid-cols-2">
+      <label class="text-xs">Workflow<select aria-label="Workflow" name="workflow" [ngModel]="workflow()" (ngModelChange)="workflow.set($event)" class="mt-1 w-full rounded border border-border bg-background p-2"><option value="">Choose a workflow</option>@for (definition of definitions(); track definition.name + '@' + definition.version) { <option [value]="definition.name + '@' + definition.version">{{ definition.name }} / {{ definition.version }}</option> }</select></label>
+      <label class="text-xs">Business instance key<input name="instanceKey" [ngModel]="instanceKey()" (ngModelChange)="instanceKey.set($event)" class="mt-1 w-full rounded border border-border bg-background p-2" required></label>
+      <label class="text-xs sm:col-span-2">Input (JSON)<textarea name="input" [ngModel]="input()" (ngModelChange)="input.set($event)" rows="3" class="mt-1 w-full rounded border border-border bg-background p-2 font-mono"></textarea></label>
+      <p class="text-xs text-muted-foreground">The same key deduplicates the business operation. Never include passwords.</p><button type="submit" [disabled]="busy()" class="justify-self-end rounded bg-brand px-4 py-2 text-xs text-white disabled:opacity-40">Submit</button>
+    </form>
+  }
+  @if (api.access().read) {
+  <div class="stats-overview max-h-[42vh] shrink-0 overflow-auto border-b border-border bg-gradient-to-br from-brand/5 via-card to-card px-4 py-4 sm:px-6">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><p class="text-[10px] font-semibold uppercase tracking-[.18em] text-muted-foreground">Control room</p><p class="text-[10px] text-muted-foreground">Tenant-wide counters / auto refresh 10s</p></div>
+    <div class="stats-grid grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+      @for (counter of counters(); track counter.label) {
+        <article class="min-w-0 rounded-lg border border-border bg-card/90 px-3 py-3"><div class="flex items-center justify-between gap-2 text-muted-foreground"><p class="text-[10px] font-medium">{{ counter.label }}</p><app-icon [name]="counter.icon" [size]="14"></app-icon></div><p class="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{{ counter.value }}</p><p class="mt-1 hidden text-[10px] text-muted-foreground sm:block">{{ counter.note }}</p></article>
+      }
+    </div>
+  </div>
+  <nav aria-label="Automation views" class="flex shrink-0 items-center gap-1 border-b border-border bg-card px-4 py-2">
+    @for (view of ['runs','bots','workers']; track view) { <button type="button" (click)="tab.set($any(view))" [attr.aria-pressed]="tab() === view" [class.bg-accent]="tab() === view" class="rounded-md px-4 py-2 text-xs capitalize">{{ view }}</button> }
+    <p class="ml-auto hidden text-[10px] text-muted-foreground md:block">{{ overview()?.bots?.length ?? 0 }} workflows / {{ overview()?.nativeImplementations ?? 0 }} in-app handlers</p>
+  </nav>
+  @if (tab() !== 'runs') {
+    <div class="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+      @if (tab() === 'bots') {
+        <div class="mb-4"><h2 class="text-sm font-semibold">Registered bots</h2><p class="mt-1 text-xs text-muted-foreground">Execution kind comes from app handlers and explicit worker grants, not naming guesses.</p></div>
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">@for (bot of overview()?.bots ?? []; track bot.name + '@' + bot.version) {
+          <article class="rounded-lg border border-border bg-card p-4"><div class="flex items-start justify-between gap-2"><app-icon name="blocks" [size]="18" class="text-brand"></app-icon><span class="rounded bg-accent px-2 py-1 text-[10px]">{{ runtimeLabel(bot.runtime) }}</span></div><h3 class="mt-4 text-sm font-semibold">{{ bot.name }}</h3><p class="mt-1 text-xs text-muted-foreground">Version {{ bot.version }} / {{ bot.steps }} steps</p><div class="mt-4 flex items-center justify-between border-t border-border pt-3"><span class="text-xs">{{ bot.runs }} runs</span><button type="button" (click)="tab.set('runs'); filter('',bot.name)" class="text-xs font-medium text-brand">View runs <span aria-hidden="true">&rarr;</span></button></div></article>
+        } @empty { <p class="text-xs text-muted-foreground">No workflow definitions registered.</p> }</div>
+      } @else {
+        <div class="mb-4"><h2 class="text-sm font-semibold">Connected external workers</h2><p class="mt-1 text-xs text-muted-foreground">Each row is an authenticated process incarnation. Online means a heartbeat within 90 seconds, not proof the target website is healthy.</p></div>
+        <div class="space-y-3">@for (worker of overview()?.workers ?? []; track worker.principal + worker.incarnation) {
+          <article class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-4"><span class="h-2 w-2 rounded-full" [class.bg-emerald-500]="worker.online" [class.bg-zinc-400]="!worker.online"></span><div class="min-w-0 flex-1"><h3 class="text-xs font-semibold">{{ worker.label }}</h3><p class="mt-1 break-all text-[10px] text-muted-foreground">{{ worker.principal }} / {{ worker.incarnation }}</p><p class="mt-2 break-words text-[10px] text-muted-foreground">{{ worker.implementations.join(', ') }}</p></div><div class="text-right text-[10px]"><p>{{ runtimeLabel(worker.runtime) }} / {{ worker.online ? 'Online' : 'Offline' }}</p><p class="mt-1 text-muted-foreground">Last seen {{ worker.lastSeen | date:'dd MMM, HH:mm:ss' }}</p></div></article>
+        } @empty { <div class="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">No external worker heartbeats yet. A registered workflow alone does not mean a worker is connected.</div> }</div>
+      }
+    </div>
+  } @else {
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div class="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3">
+      <select aria-label="Run state" [ngModel]="stateFilter()" (ngModelChange)="filter($event,workflowFilter())" class="max-w-44 rounded border border-border bg-background px-3 py-2 text-xs"><option value="">All states</option>@for (state of states; track state) { <option [value]="state">{{ state }}</option> }</select>
+      <select aria-label="Workflow filter" [ngModel]="workflowFilter()" (ngModelChange)="filter(stateFilter(),$event)" class="max-w-52 rounded border border-border bg-background px-3 py-2 text-xs"><option value="">All workflows</option>@for (definition of definitions(); track definition.name + definition.version) { <option [value]="definition.name">{{ definition.name }}</option> }</select><p class="ml-auto text-[10px] text-muted-foreground">Select any row to inspect</p>
+    </div>
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div class="min-h-0 flex-1 overflow-auto"><table class="w-full text-left text-xs"><thead class="sticky top-0 z-10 bg-card text-muted-foreground"><tr><th class="px-4 py-3 font-medium">Workflow / business key</th><th class="px-3 py-3 font-medium">State</th><th class="hidden px-3 py-3 font-medium sm:table-cell">Execution</th><th class="hidden px-3 py-3 font-medium md:table-cell">Current step</th><th class="hidden px-3 py-3 font-medium lg:table-cell">Created</th></tr></thead><tbody class="divide-y divide-border">
+      @for (run of runs(); track run.id) { <tr tabindex="0" (click)="select(run.id)" (keydown.enter)="select(run.id)" (keydown.space)="$event.preventDefault();select(run.id)" class="cursor-pointer outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand" [class.bg-accent]="selected()?.id === run.id"><td class="px-4 py-4"><button type="button" (click)="$event.stopPropagation();select(run.id)" class="text-left"><span class="font-semibold text-brand">{{ run.workflow }}</span><span class="mt-1 block max-w-56 truncate text-[10px] text-muted-foreground">{{ run.instanceKey || run.id }}</span><span class="sr-only">{{ run.id }}</span></button></td><td class="px-3 py-4"><span class="whitespace-nowrap rounded px-2 py-1 text-[10px] font-medium" [class]="color(run.state)">{{ run.state }}</span></td><td class="hidden px-3 py-4 sm:table-cell"><span class="rounded border border-border px-2 py-1 text-[10px]">{{ runtimeLabel(runtime(run.workflow)) }}</span></td><td class="hidden px-3 py-4 text-muted-foreground md:table-cell">{{ run.node }}</td><td class="hidden whitespace-nowrap px-3 py-4 text-muted-foreground lg:table-cell">{{ run.createdAt | date:'dd MMM, HH:mm' }}</td></tr> } @empty { <tr><td colspan="5" class="px-5 py-14 text-center text-muted-foreground">{{ busy() ? 'Loading runs...' : 'No runs match these filters.' }}</td></tr> }
+      </tbody></table></div>
+      <footer class="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 text-xs"><span class="text-muted-foreground">Page {{ offset() / 50 + 1 }}</span><div class="flex gap-2"><button type="button" (click)="page(-1)" [disabled]="busy() || offset() === 0" class="rounded border border-border px-3 py-1.5 disabled:opacity-30">Previous</button><button type="button" (click)="page(1)" [disabled]="busy() || runs().length < 50" class="rounded border border-border px-3 py-1.5 disabled:opacity-30">Next</button></div></footer>
+    </div>
+  </div>
+  }
+    @if (detailsOpen()) {
+    <div class="absolute inset-x-0 bottom-0 top-16 z-30 bg-foreground/10 md:hidden" (click)="detailsOpen.set(false)"></div>
+    <aside aria-label="Run details" class="absolute bottom-0 right-0 top-16 z-40 w-full min-w-0 overflow-auto border-l border-border bg-card p-5 shadow-2xl sm:max-w-xl">
+      <div class="sticky top-0 z-10 mb-4 flex items-center justify-between border-b border-border bg-card pb-3"><p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Run inspector</p><button type="button" aria-label="Close run details" title="Collapse inspector" (click)="detailsOpen.set(false)" class="rounded p-2 hover:bg-accent"><app-icon name="x" [size]="16"></app-icon></button></div>
+      @if (selected(); as run) {
+        <div class="flex items-start justify-between gap-2"><div><h2 class="text-sm font-semibold">{{ run.definition.name }}</h2><p class="mt-1 break-all font-mono text-[10px] text-muted-foreground">{{ run.id }}</p></div><span class="rounded px-2 py-1 text-[10px]" [class]="color(run.state)">{{ run.state }}</span></div>
+        @if (run.reason) { <p class="mt-3 rounded border border-border bg-background p-3 text-xs">{{ run.reason }}</p> }
+        @if (api.access().operate && !terminal(run.state)) {
+          <div class="my-4 flex flex-wrap gap-2">
+            <button type="button" (click)="request('control/PAUSE')" [disabled]="busy()" class="rounded border border-border px-3 py-1.5 text-xs">Pause</button><button type="button" (click)="request('control/RUN')" [disabled]="busy()" class="rounded border border-border px-3 py-1.5 text-xs">Resume</button><button type="button" (click)="request('control/STOP')" [disabled]="busy()" class="rounded border border-red-500/30 px-3 py-1.5 text-xs text-red-600">Stop</button>
+            @if (run.state === 'BLOCKED') { <button type="button" (click)="request('retry')" class="rounded border border-border px-3 py-1.5 text-xs">Repair prerequisite</button> }
+            @if (run.state === 'RECONCILING') { <button type="button" (click)="request(run.resource ? 'cleanup' : 'reconcile')" class="rounded border border-amber-500/30 px-3 py-1.5 text-xs text-amber-700">{{ run.resource ? 'Verify cleanup' : 'Reconcile effect' }}</button> }
+          </div>
+        }
+        @if (confirmation(); as action) {
+          <form (ngSubmit)="confirm()" class="my-4 space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+            <h3 class="text-xs font-semibold">Confirm {{ action }}</h3>
+            <p class="text-xs text-muted-foreground">Controls are cooperative. Stopping is not a rollback. Never retry an uncertain external effect without verification.</p>
+            @if (['cleanup','reconcile','retry'].includes(action) || action.startsWith('deliveries/')) {
+              <label class="block text-xs">Evidence<textarea aria-label="Evidence" name="evidence" [ngModel]="evidence()" (ngModelChange)="evidence.set($event)" class="mt-1 w-full rounded border border-border bg-card p-2" required></textarea></label>
+            }
+            @if (action === 'reconcile') {
+              <label class="block text-xs">Verified outcome (blank only for proven no effect)<input name="outcome" [ngModel]="outcome()" (ngModelChange)="outcome.set($event)" class="mt-1 w-full rounded border border-border bg-card p-2"></label>
+              <label class="block text-xs">Verified output (JSON)<textarea aria-label="Verified output" name="verifiedOutput" [ngModel]="verifiedOutput()" (ngModelChange)="verifiedOutput.set($event)" class="mt-1 w-full rounded border border-border bg-card p-2 font-mono" rows="3"></textarea></label>
+            }
+            <div class="flex justify-end gap-2"><button type="button" (click)="confirmation.set(null)" class="px-2 text-xs">Cancel</button><button type="submit" [disabled]="busy()" class="rounded bg-brand px-3 py-1.5 text-xs text-white">Confirm</button></div>
+          </form>
+        }
+        <h3 class="mt-5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Steps</h3>
+        <ol class="mt-2 space-y-2">
+          @for (step of steps(run.definition); track step.key) {
+            <li class="rounded border border-border p-2 text-xs" [class.bg-accent]="run.node === step.key">
+              <div class="flex items-center justify-between gap-2"><span class="font-medium">{{ step.key }}</span><span class="text-[10px] text-muted-foreground">{{ run.outputs?.[step.key] ? 'Recorded' : run.node === step.key ? 'Current' : 'Pending' }}</span></div>
+              @if (step.value.resource) { <p class="mt-1 break-all text-[10px] text-muted-foreground">Shared resource: {{ step.value.resource }}</p> }
+              @if (api.access().operate && run.outputs?.[step.key]; as output) {
+                <details class="mt-2"><summary class="cursor-pointer text-brand">Output</summary><pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-background p-2 font-mono text-[10px]">{{ output | json }}</pre></details>
+              }
+            </li>
+          }
+        </ol>
+        @if (api.access().operate && run.checkpoint; as checkpoint) {
+          <details class="mt-3 text-xs"><summary class="cursor-pointer text-muted-foreground">Latest checkpoint</summary><pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-background p-2 font-mono text-[10px]">{{ checkpoint | json }}</pre></details>
+        }
+        @if (api.access().operate) {
+          <h3 class="mt-5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Files &amp; exceptions</h3>
+          @for (item of run.evidence ?? []; track item.messageId) {
+            <a [href]="item.kind === 'file' ? api.fileUrl(item.reference) : '/desk/app/ExceptionLog/' + item.reference" target="_blank" rel="noopener" class="mt-2 flex items-center gap-3 rounded border border-border p-3 text-xs hover:bg-accent"><app-icon [name]="item.kind === 'file' ? 'file-image' : 'file-text'" [size]="16" class="text-brand"></app-icon><span class="min-w-0 flex-1"><span class="block font-medium">{{ item.title }}</span><span class="mt-1 block text-[10px] text-muted-foreground">{{ item.node }} / {{ item.kind === 'file' ? 'Private Baobab File' : 'ExceptionLog (async)' }} / {{ item.at | date:'HH:mm:ss' }}</span></span><app-icon name="arrow-right" [size]="14"></app-icon></a>
+          } @empty { <p class="mt-2 text-xs text-muted-foreground">No linked evidence yet.</p> }
+        }
+        <h3 class="mt-5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Deliveries</h3>
+        @for (delivery of run.deliveries; track delivery.id) {
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-border p-2 text-xs">
+            <span>{{ delivery.destination }} <span class="text-muted-foreground">/ {{ delivery.attempts }} attempts</span></span><span>{{ delivery.state }}</span>
+            @if (api.access().operate && delivery.state === 'FAILED') {
+              <button type="button" title="Repair failed delivery" aria-label="Repair failed delivery" (click)="repairDelivery(delivery.id)" class="rounded p-1 text-brand hover:bg-accent"><app-icon name="refresh-cw" [size]="14"></app-icon></button>
+            }
+          </div>
+        } @empty { <p class="mt-2 text-xs text-muted-foreground">No delivery intents.</p> }
+        <h3 class="mt-6 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Activity</h3><ol class="mt-3 space-y-4">@for (event of run.history.slice().reverse(); track $index) { <li class="border-l-2 border-brand/20 pl-3"><p class="text-xs font-medium capitalize">{{ eventLabel(event.type) }}</p><p class="mt-1 break-words text-xs text-muted-foreground">{{ eventDetail(event.detail) }}</p><p class="mt-1 text-[10px] text-muted-foreground">{{ event.at | date:'dd MMM, HH:mm:ss' }} / {{ event.actor }}</p></li> }</ol>
+      } @else { <div class="py-16 text-center text-muted-foreground"><app-icon name="activity" [size]="24"></app-icon><p class="mt-3 text-sm">Select a run to inspect its progress.</p></div> }
+    </aside>
+    }
+  }
+</section>

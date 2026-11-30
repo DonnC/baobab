@@ -62,10 +62,13 @@ def create_app(
     module_path: str | None = None,
     notes: str | None = None,
     label: str | None = None,
+    rpa: str | None = typer.Option(None, help="Automation template: java, python or external. No browser library is assumed."),
     depends_on: list[str] = typer.Option(
         [], "--depends-on", help="App this app calls into (repeatable). Must already be in baobab-apps."),
 ) -> None:
     workspace = resolve_workspace()
+    if rpa not in (None, 'java', 'python', 'external'):
+        raise fail('--rpa must be java, python or external')
     name = name or prompt("App name", option="--name")
     description = description or prompt("App description", option="--description")
     default_module_path = "com.baobab." + package_segment(slugify(name))
@@ -81,6 +84,7 @@ def create_app(
             notes=notes,
             label=label,
             depends_on=depends_on,
+            rpa=rpa,
         )
     except ValueError as error:
         raise fail(str(error)) from error

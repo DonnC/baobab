@@ -2,6 +2,7 @@
 # Fresh, compiled-only Linux deployment. Never upgrades or overwrites an existing runtime.
 # --site NAME installs an additional, fully separate site: its own OS account, service, runtime,
 # database and port, so sites on one server share nothing but the machine.
+# --replace first removes every Baobab installation on this server, with its data, then installs fresh.
 set -Eeuo pipefail
 umask 077
 fail() { printf '%s\n' "Setup failed: $*" >&2; exit 1; }
@@ -9,13 +10,17 @@ install_owner=$BASHPID
 created_user=false; created_cli=false; created_runtime=false
 created_entry=false; created_unit=false; created_sudoers=false; created_registration=false
 complete=false
+removing_existing=false
 rollback() {
   local result=$?
   [[ $BASHPID == "$install_owner" ]] || return "$result"
   trap - EXIT ERR INT TERM
   if ((result == 0)) || $complete; then return; fi
   if ! $created_user && ! $created_cli && ! $created_runtime && ! $created_entry && ! $created_unit && ! $created_sudoers; then
-    printf 'Preflight failed; no installation resources were created.\n' >&2; return
+    if $removing_existing; then
+      printf 'Failed while removing the old installation. Run the installer with --replace again to finish.\n' >&2
+    else printf 'Preflight failed; no installation resources were created.\n' >&2; fi
+    return
   fi
   set +e
   printf '\nInstallation failed; cleaning only resources created by this attempt.\n' >&2
@@ -75,6 +80,7 @@ port=''
 context_path=/baobab
 user_mode=false
 check_only=false
+replace=false
 while (($#)); do
   case "$1" in
     --release-dir) release_dir=$(realpath -- "$2"); shift 2;;
@@ -84,6 +90,7 @@ while (($#)); do
     --context-path) context_path=$2; shift 2;;
     --user) user_mode=true; shift;;
     --check) check_only=true; shift;;
+    --replace) replace=true; shift;;
     --help) echo 'Run through baobab-install.sh, which checks the release first: sudo bash baobab-install.sh --help'; exit 0;;
     *) fail "Unknown option: $1";;
   esac
@@ -99,6 +106,9 @@ else
   cli_home=/opt/baobab-cli; entry=/usr/local/bin/baobab; prefix=${prefix:-/srv/baobab}; port=${port:-8081}
   site_name=default
 fi
+if $replace && { [[ -n "$site" ]] || $user_mode; }; then
+  fail '--replace removes every Baobab installation on this server and installs the main site; run it without --site or --user.'
+fi
 [[ "$port" =~ ^[0-9]+$ ]] && ((port >= 1024 && port <= 65535)) || fail 'Choose a port between 1024 and 65535.'
 [[ "$context_path" =~ ^/[a-z0-9][a-z0-9/-]*$ && "$context_path" != */ ]] || fail 'The context path is like /baobab: lowercase letters, digits, hyphens and slashes, no trailing slash.'
 if $user_mode; then registry=${XDG_CONFIG_HOME:-$HOME/.config}/baobab/sites; else registry=/etc/baobab/sites; fi
@@ -111,8 +121,10 @@ if $user_mode; then
 else
   [[ $EUID == 0 ]] || fail 'Run with sudo, or use --user --prefix /your/new/runtime.'
 fi
-[[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. Update an existing installation with the guarded upgrade process instead.'
-[[ ! -e "$registration" ]] || fail "A site named $site_name is already registered in $registry; choose another name."
+if ! $replace; then
+  [[ ! -e "$prefix" && ! -L "$prefix" && ! -e "$cli_home" && ! -L "$cli_home" && ! -e "$entry" && ! -L "$entry" ]] || fail 'Fresh installs only: existing resources were not touched. To remove the old installation and its data and install fresh, add --replace. To keep its data, use the guarded upgrade process.'
+  [[ ! -e "$registration" ]] || fail "A site named $site_name is already registered in $registry; choose another name."
+fi
 # Sites must not share a port or a database: that would make them one deployment, not two.
 site_values() { python3 - "$registry" "$1" <<'PY'
 import json, sys
@@ -121,7 +133,8 @@ for path in sorted(Path(sys.argv[1]).glob('*.json')) if Path(sys.argv[1]).is_dir
     print(json.loads(path.read_text()).get(sys.argv[2], ''))
 PY
 }
-site_values port | grep -qx "$port" && fail "Port $port belongs to another registered site."
+# --replace removes the registered sites, so their ports and databases are free again.
+if ! $replace && site_values port | grep -qx "$port"; then fail "Port $port belongs to another registered site."; fi
 for artifact in server-release.zip SHA256SUMS; do
   [[ -f "$release_dir/$artifact" ]] || fail "Missing release artifact $artifact"
 done
@@ -143,7 +156,7 @@ if command -v java >/dev/null && python3 -c 'import subprocess,re; p=subprocess.
   printf '[OK] Java 17+\n'
 else printf '[MISSING] Java 17+ — install a JRE/JDK before retrying.\n'; missing=true; fi
 if ! $user_mode; then
-  for command in sudo visudo systemctl useradd userdel groupdel getent journalctl; do check_command "$command" 'Install sudo/systemd prerequisites.'; done
+  for command in sudo visudo systemctl useradd userdel groupdel getent journalctl $($replace && echo pkill pgrep); do check_command "$command" 'Install sudo/systemd prerequisites.'; done
 fi
 if $missing; then
   printf 'Ubuntu/Debian example (run yourself after reviewing):\nsudo apt-get install python3 python3-venv openjdk-17-jre-headless apache2-utils sudo\n'
@@ -153,18 +166,63 @@ python3 -c 'import sys; assert sys.version_info >= (3,10), "Python 3.10+ require
 python3 -c 'import subprocess,re; output=subprocess.run(["java","-version"],capture_output=True,text=True,check=True).stderr; version=re.search(r"version \"(\d+)", output); assert version and int(version.group(1)) >= 17, "Java 17+ required"; print(output.splitlines()[0])'
 if ! $user_mode; then
   systemctl show-environment >/dev/null || fail 'A running systemd host is required; use --user for a CLI-managed runtime.'
-  [[ $(systemctl show "$unit" --property=LoadState --value) == not-found ]] || fail "An existing systemd unit named $unit is already registered; not adopted."
-  ! getent passwd "$account" >/dev/null || fail "Existing $account account is not adopted or removed."
-  ! getent group "$account" >/dev/null || fail "Existing $account group is not adopted or removed."
-  [[ ! -e "/etc/systemd/system/$unit" && ! -L "/etc/systemd/system/$unit" ]] || fail 'Existing unit will not be overwritten.'
-  [[ ! -e /etc/polkit-1/rules.d/49-baobab.rules && ! -L /etc/polkit-1/rules.d/49-baobab.rules ]] || fail 'Existing polkit rule will not be overwritten.'
-  [[ ! -e "$sudoers" && ! -L "$sudoers" ]] || fail 'Existing service sudo authorization will not be overwritten.'
+  if ! $replace; then
+    [[ $(systemctl show "$unit" --property=LoadState --value) == not-found ]] || fail "An existing systemd unit named $unit is already registered; not adopted. Add --replace to remove the old installation."
+    ! getent passwd "$account" >/dev/null || fail "Existing $account account is not adopted or removed. Add --replace to remove the old installation."
+    ! getent group "$account" >/dev/null || fail "Existing $account group is not adopted or removed."
+    [[ ! -e "/etc/systemd/system/$unit" && ! -L "/etc/systemd/system/$unit" ]] || fail 'Existing unit will not be overwritten.'
+    [[ ! -e /etc/polkit-1/rules.d/49-baobab.rules && ! -L /etc/polkit-1/rules.d/49-baobab.rules ]] || fail 'Existing polkit rule will not be overwritten. Add --replace to remove the old installation.'
+    [[ ! -e "$sudoers" && ! -L "$sudoers" ]] || fail 'Existing service sudo authorization will not be overwritten.'
+  fi
   [[ -x /usr/bin/systemctl && -d /etc/sudoers.d && ! -L /etc/sudoers.d ]] || fail 'Expected /usr/bin/systemctl and a regular /etc/sudoers.d directory.'
   visudo -c >/dev/null || fail 'Existing sudo configuration is invalid; ask your administrator to repair it.'
 fi
-python3 -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1",int(sys.argv[1]))); s.close()' "$port" || fail "Loopback port $port is occupied; choose another --port."
-printf '[OK] Port %s available; release checksums passed\n' "$port"
-$check_only && { complete=true; echo 'Preflight passed. Database authentication is checked after selecting PostgreSQL during install.'; exit 0; }
+port_free() { python3 -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1",int(sys.argv[1]))); s.close()' "$port" 2>/dev/null; }
+if $replace; then
+  existing_units=(); existing_accounts=(); existing_paths=()
+  existing=$(python3 "$release_dir/deploy/existing-install.py") || fail 'Could not inspect this server for an existing installation; nothing was removed.'
+  while IFS=$'\t' read -r kind value; do
+    case "$kind" in
+      unit) existing_units+=("$value");; account) existing_accounts+=("$value");; path) existing_paths+=("$value");;
+    esac
+  done <<< "$existing"
+  for value in "${existing_paths[@]}"; do
+    [[ "$release_dir" != "$value" && "$release_dir" != "$value"/* ]] || fail "The release being installed is inside $value, which --replace removes. Run the baobab-install.sh file instead."
+  done
+  if ((${#existing_units[@]} + ${#existing_accounts[@]} + ${#existing_paths[@]})); then
+    printf '\nExisting Baobab installation, removed completely with its data:\n'
+    for value in "${existing_units[@]}"; do printf '  service  %s\n' "$value"; done
+    for value in "${existing_accounts[@]}"; do printf '  account  %s\n' "$value"; done
+    for value in "${existing_paths[@]}"; do printf '  path     %s\n' "$value"; done
+  else
+    printf '[OK] No existing Baobab installation on this server\n'
+  fi
+  printf '[OK] Release checksums passed\n'
+else
+  port_free || fail "Loopback port $port is occupied; choose another --port."
+  printf '[OK] Port %s available; release checksums passed\n' "$port"
+fi
+if $check_only; then
+  complete=true
+  if $replace; then echo 'Preflight passed. Run again without --check to remove what is listed and install fresh.'
+  else echo 'Preflight passed. Database authentication is checked after selecting PostgreSQL during install.'; fi
+  exit 0
+fi
+replace_confirmed=false
+confirm_replace() {
+  $replace_confirmed && return
+  read -r -p "$1 Type replace to continue: " answer
+  [[ "$answer" == replace ]] || fail 'Nothing was removed.'
+  replace_confirmed=true
+}
+if $replace && ((${#existing_units[@]} + ${#existing_accounts[@]} + ${#existing_paths[@]})); then
+  confirm_replace 'Everything listed above is deleted, including its data and uploaded files.'
+fi
+empty_database=false
+pg() { PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=5 psql -X -w -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" "$@"; }
+count_objects() {
+  pg -Atqc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','v','m','S')"
+}
 read -r -p 'Database: persistent local H2 or existing PostgreSQL? [h2/postgres; default h2] ' database
 database=${database:-h2}
 case "$database" in
@@ -181,11 +239,17 @@ case "$database" in
   done
   $missing && fail 'Install the reported PostgreSQL client prerequisites first; no local installation was created.'
   PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=5 psql -X -w -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" -Atqc 'SELECT 1' >/dev/null || fail 'PostgreSQL connection/authentication check failed; no local installation was created.'
-  existing_objects=$(PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=5 psql -X -w -h "$db_host" -p "$db_port" -U "$db_user" -d "$db_name" -Atqc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','v','m','S')")
-  [[ "$existing_objects" == 0 ]] || fail 'Fresh install requires an empty dedicated PostgreSQL database. Existing data was not modified; use migration/recovery for an existing installation.'
-  printf '[OK] PostgreSQL endpoint and authentication\n'
+  existing_objects=$(count_objects)
+  if [[ "$existing_objects" != 0 ]]; then
+    $replace || fail 'Fresh install requires an empty dedicated PostgreSQL database. Existing data was not modified. Add --replace to empty it and install fresh, or use migration/recovery to keep it.'
+    confirm_replace "Database $db_name holds $existing_objects tables and other objects; they are deleted."
+    empty_database=true
+    printf '[OK] PostgreSQL endpoint and authentication; %s is emptied before installing\n' "$db_name"
+  else
+    printf '[OK] PostgreSQL endpoint and authentication\n'
+  fi
   jdbc="jdbc:postgresql://$db_host:$db_port/$db_name"; driver=org.postgresql.Driver
-  site_values database | grep -qxF "$jdbc" && fail 'Another registered site uses this database; give every site its own database.'
+  if ! $replace && site_values database | grep -qxF "$jdbc"; then fail 'Another registered site uses this database; give every site its own database.'; fi
   ;;
  *) fail 'Choose h2 or postgres.';;
 esac
@@ -199,6 +263,58 @@ password_hash() {
 }
 admin_hash=$(password_hash 'admin@baobab.local')
 test_hash=$(password_hash 'developer@baobab.local (editable test user)')
+remove_existing() {
+  local unit account path
+  removing_existing=true
+  for unit in "${existing_units[@]}"; do systemctl disable --now "$unit" >/dev/null 2>&1 || true; done
+  for account in "${existing_accounts[@]}"; do
+    pkill -TERM -u "$account" 2>/dev/null || true
+    for _ in {1..30}; do pgrep -u "$account" >/dev/null || break; sleep 1; done
+    pkill -KILL -u "$account" 2>/dev/null || true
+  done
+  for path in "${existing_paths[@]}"; do rm -rf -- "$path"; done
+  systemctl daemon-reload
+  for unit in "${existing_units[@]}"; do systemctl reset-failed "$unit" >/dev/null 2>&1 || true; done
+  for account in "${existing_accounts[@]}"; do
+    userdel "$account" || fail "Could not remove the old $account account."
+    if getent group "$account" >/dev/null; then groupdel "$account"; fi
+  done
+  for path in "${existing_paths[@]}"; do
+    [[ ! -e "$path" && ! -L "$path" ]] || fail "Could not remove $path."
+  done
+  printf '[OK] Old installation removed\n'
+}
+if $replace; then
+  ((${#existing_units[@]} + ${#existing_accounts[@]} + ${#existing_paths[@]})) && remove_existing
+  port_free || fail "Loopback port $port is occupied by another program; choose another --port."
+  if $empty_database; then
+    # Drop what this database user owns: its schemas whole, and its tables in schemas it does not own.
+    pg -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL' || fail "Could not empty database $db_name."
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT nspname FROM pg_namespace
+           WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_%'
+             AND pg_get_userbyid(nspowner) = current_user LOOP
+    EXECUTE format('DROP SCHEMA %I CASCADE', r.nspname);
+  END LOOP;
+  FOR r IN SELECT n.nspname, c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%'
+             AND c.relkind IN ('r','p','v','m','S') AND pg_get_userbyid(c.relowner) = current_user LOOP
+    EXECUTE format('DROP %s IF EXISTS %I.%I CASCADE',
+      CASE r.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END,
+      r.nspname, r.relname);
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'public') THEN
+    CREATE SCHEMA public;
+  END IF;
+END $$;
+SQL
+    [[ "$(count_objects)" == 0 ]] || fail "Tables owned by other database users remain in $db_name. Ask your database administrator to recreate it empty, then run the installer again."
+    printf '[OK] Database %s emptied\n' "$db_name"
+  fi
+  removing_existing=false
+fi
 if ! $user_mode; then
   ! getent passwd "$account" >/dev/null || fail "The $account OS user already exists; review it manually rather than reusing an unknown account."
   [[ ! -e "/etc/systemd/system/$unit" ]] || fail "Existing $unit will not be overwritten."
@@ -376,6 +492,10 @@ if ! $user_mode && [[ "$(realpath -- "$release_dir")" != "$release_store" ]]; th
   mv -- "$release_store.pending" "$release_store"
 fi
 complete=true
+if $replace && command -v nginx >/dev/null && grep -rqsF -- "$prefix/.baobab/config/nginx-baobab.locations.conf" /etc/nginx; then
+  if nginx -t >/dev/null 2>&1 && systemctl reload nginx; then printf '[OK] Nginx reloaded\n'
+  else printf 'Nginx did not reload; run sudo nginx -t to see why.\n'; fi
+fi
 printf '\nReady: http://127.0.0.1:%s%s/desk-ui/login\nCommands: %s status\n' "$port" "$context_path" "$(basename "$entry")"
 $user_mode || printf 'Add a separate site later with: sudo baobab site add NAME --port PORT\n'
 printf 'Framework installed with no custom apps. Install trusted apps separately through baobab app management.\n'

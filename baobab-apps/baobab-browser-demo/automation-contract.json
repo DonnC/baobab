@@ -1,0 +1,8 @@
+{
+  "protocol": "experimental-1",
+  "workflow": "browser-demo",
+  "version": "1",
+  "implementations": ["browser-demo.login@1", "browser-demo.inspect@1", "browser-demo.review@1", "browser-demo.recovery@1", "browser-demo.finish@1"],
+  "language": "python",
+  "managerOwnsRouting": true
+}

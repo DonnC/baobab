@@ -15,7 +15,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URL;
@@ -29,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-@Component
 public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPostProcessor, Ordered, EnvironmentAware {
 
     private static final String INSTALLED_APPS_FILE = ".baobab/installed-apps.json";
@@ -57,6 +55,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
                 Thread.currentThread().getContextClassLoader());
 
         ClassPathBeanDefinitionScanner scanner = new ClassPathBeanDefinitionScanner(registry, true);
+        if (environment != null) scanner.setEnvironment(environment);
         scanner.setResourceLoader(new PathMatchingResourcePatternResolver(installedAppClassLoader));
 
         for (DiscoveredAppModule appModule : installedApps) {
@@ -75,6 +74,8 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
             beanFactory.setBeanClassLoader(installedAppClassLoader);
         }
     }
+
+    ClassLoader installedClassLoader() { return installedAppClassLoader; }
 
     @Override
     public int getOrder() {

@@ -57,7 +57,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `baobab-client/` | Desk (Angular 20) |
 | `baobab-portal-sdk/` | `@baobab/portal-sdk`, the browser transport |
 | `baobab-cli/` | The Python `baobab` command |
-| `baobab-apps/` | Apps, each its own repository. Ignored by the clone, except the Task example |
+| `baobab-apps/` | Custom apps use separate repositories. Task and Browser Demo are optional reference sources tracked in the framework |
 | `baobab-apps/baobab-task/` | The reference app: read it for working examples of everything |
 | `docs/` | The documentation site |
 | `deploy/`, `tests/` | Installer and smoke, load and upgrade tests |

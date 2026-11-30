@@ -25,3 +25,6 @@ baobab = "baobab_cli.main:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/baobab_cli"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../baobab-rpa-sdk/src/baobab_rpa" = "baobab_cli/_rpa_sdk/baobab_rpa"

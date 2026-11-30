@@ -1,6 +1,7 @@
 package com.baobab.server.files;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.BaobabCacheRegion;
 import com.baobab.core.document.BaobabDocument;
@@ -316,8 +317,8 @@ public class BaobabFileService {
     }
 
     private String currentActor() {
-        String userName = Baobab.user().getUserName();
-        return userName == null || userName.isBlank() ? BaobabConstants.DEFAULT_ACTOR : userName;
+        return TenantContext.current().map(execution -> execution.userId())
+                .filter(value -> value != null && !value.isBlank()).orElse(BaobabConstants.DEFAULT_ACTOR);
     }
 
     private BaobabStoredMediaResponse storeFile(

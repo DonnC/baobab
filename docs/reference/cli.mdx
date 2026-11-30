@@ -21,10 +21,13 @@ baobab logs
 
 While you work, `baobab dev` watches core, server and installed apps. A Java or metadata change rebuilds only what changed, with tests skipped, and restarts the backend; a failed build is reported and the next save retries. Desk reloads frontend changes by itself. Ctrl+C stops watching and leaves Baobab running. Run `baobab setup` (with tests) before you commit.
 
+First interactive clone setup offers optional Task and Browser Demo reference apps, defaulting to no. For unattended setup, use `baobab setup --example task --example browser-demo` or `baobab setup --no-examples`. Existing installations are preserved; the choice does not start a bot or install Python/browser dependencies. The reference sources ship in the clone, but packaged servers still install separate app releases. The Browser Demo worker has independent `start/status/stop` process controls described in [automation](/build/automation#live-browser-sample).
+
 ## Apps
 
 ```bash
 baobab app create --depends-on customer          # New app, already its own git repository
+baobab app create --rpa java                     # Or python / external; ordinary automation app template
 baobab app install https://github.com/team/baobab-expenses.git
 baobab app install ../baobab-expenses            # Copy a local folder
 baobab app list
@@ -37,6 +40,7 @@ Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-a
 
 ```bash
 baobab release bundle                               # dist/baobab-install.sh: one file for a server
+sudo bash baobab-install.sh --replace               # On a server: remove any old installation and its data, install fresh
 baobab release server --output server-release.zip   # The framework alone, for upgrades
 baobab release app task --output task-release.zip
 baobab release cli --output cli-wheel

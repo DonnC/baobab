@@ -47,6 +47,17 @@ class BaobabFileControllerTest {
     }
 
     @Test
+    void uploadedFileOwnerIsTheCanonicalActorNotADisplayName() throws Exception {
+        var file = new MockMultipartFile("file", "ownership.txt", "text/plain", "synthetic".getBytes(StandardCharsets.UTF_8));
+        String json = mockMvc.perform(multipart("/api/core/files/upload").file(file)
+                .header("X-Baobab-Tenant",TENANT).header("X-Baobab-Actor",ACTOR)
+                .param("documentType","File").param("isPrivate","true"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json).get("fileId").asText();
+        org.junit.jupiter.api.Assertions.assertEquals(ACTOR,jdbcTemplate.queryForObject("SELECT owner FROM tabFile WHERE id=?",String.class,UUID.fromString(id)));
+    }
+
+    @Test
     void shouldPrefixPrivateAndPublicMediaUrlsWithServletContext() throws Exception {
         for (boolean privateFile : new boolean[] { true, false }) {
             var file = new MockMultipartFile("file", "prefix.txt", "text/plain", "prefix media".getBytes(StandardCharsets.UTF_8));

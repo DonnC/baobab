@@ -43,6 +43,7 @@ This release came inside baobab-install.sh. On a fresh server:
 
     sudo bash baobab-install.sh --check     prerequisites, port and contents; changes nothing
     sudo bash baobab-install.sh             install Baobab
+    sudo bash baobab-install.sh --replace   remove any old installation and its data, then install
 
 Afterwards, use the baobab command:
 
@@ -78,6 +79,7 @@ def build_installer(workspace, output_dir: Path, *, build: bool = True, contract
             'server-release.zip': server.read_bytes(),
             f'cli/{wheel.name}': wheel.read_bytes(),
             'deploy/install-runtime.sh': _lf(root / 'deploy/install-runtime.sh'),
+            'deploy/existing-install.py': _lf(root / 'deploy/existing-install.py'),
             'README.md': README.encode('utf-8'),
             'CHANGELOG.md': (root / 'CHANGELOG.md').read_bytes(),
             'bundle.json': json.dumps({

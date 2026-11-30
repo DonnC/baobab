@@ -37,6 +37,7 @@ public class BaobabExceptionLogger {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
         ExceptionLog entry = new ExceptionLog();
+        if (command.entryId() != null) { entry.setId(command.entryId()); entry.setName(command.entryId().toString()); }
         entry.setTitle(command.title());
         entry.setLevel(command.level() == null || command.level().isBlank() ? "ERROR" : command.level());
         entry.setSource(command.source() == null || command.source().isBlank() ? "application" : command.source());
@@ -138,6 +139,7 @@ public class BaobabExceptionLogger {
     }
 
     public static final class ExceptionLogCommand {
+        private final UUID entryId;
         private final String title;
         private final String level;
         private final String source;
@@ -153,6 +155,7 @@ public class BaobabExceptionLogger {
         private final Map<String, Object> requestDetails;
 
         private ExceptionLogCommand(Builder builder) {
+            this.entryId = builder.entryId;
             Throwable throwable = builder.throwable;
             this.title = builder.title;
             this.level = builder.level;
@@ -182,6 +185,7 @@ public class BaobabExceptionLogger {
         public String title() {
             return title;
         }
+        public UUID entryId() { return entryId; }
 
         public String level() {
             return level;
@@ -232,6 +236,7 @@ public class BaobabExceptionLogger {
         }
 
         public static final class Builder {
+            private UUID entryId;
             private final String title;
             private String level;
             private String source;
@@ -260,6 +265,8 @@ public class BaobabExceptionLogger {
                 this.level = level;
                 return this;
             }
+            /** Optional correlation identity for asynchronously referenced framework logs. */
+            public Builder entryId(UUID entryId) { this.entryId=entryId; return this; }
 
             public Builder source(String source) {
                 this.source = source;

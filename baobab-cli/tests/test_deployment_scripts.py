@@ -30,6 +30,71 @@ class ServicePolicyTest(unittest.TestCase):
         self.assertIn('"$archive/$(basename "$sudoers").sudoers"', script)
 
 
+class ReplaceTest(unittest.TestCase):
+    """`baobab-install.sh --replace`: find every old installation, and remove nothing before every answer is in."""
+
+    def setUp(self):
+        self.repo = Path(__file__).resolve().parents[2]
+        self.temp = tempfile.TemporaryDirectory(prefix='baobab-replace-test-')
+        self.addCleanup(self.temp.cleanup)
+        self.server = Path(self.temp.name)
+
+    def make(self, path, content=''):
+        target = self.server / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+
+    def discover(self):
+        result = subprocess.run([sys.executable, str(self.repo / 'deploy/existing-install.py'), '--root', str(self.server)],
+                                capture_output=True, text=True, check=True)
+        found = {}
+        for line in result.stdout.splitlines():
+            kind, value = line.split('\t')
+            found.setdefault(kind, set()).add(value)
+        return found
+
+    def test_finds_every_part_of_an_old_installation_and_nothing_else(self):
+        self.make('srv/baobab/.baobab/data/baobab.mv.db')
+        self.make('opt/baobab-cli/venv/bin/baobab')
+        self.make('usr/local/bin/baobab')
+        self.make('etc/sudoers.d/baobab-service-control')
+        self.make('etc/polkit-1/rules.d/49-baobab.rules')
+        self.make('var/lib/baobab/release/bundle.json')
+        self.make('etc/systemd/system/baobab.service',
+                  'User=baobab\nWorkingDirectory=/srv/baobab\nExecStart=/opt/baobab-cli/venv/bin/python launch.py\n')
+        # A site with a custom runtime path, known from its unit file and the registry.
+        self.make('data/erp/.baobab/production.properties')
+        self.make('etc/systemd/system/baobab-acme.service', 'User=baobab-acme\nWorkingDirectory=/data/erp\n')
+        self.make('etc/baobab/sites/acme.json', '{"prefix": "/data/erp", "unit": "baobab-acme.service"}')
+        # Damaged or unrelated entries must never be removed.
+        self.make('etc/systemd/system/baobab-bad.service', 'User=root\nWorkingDirectory=/\nExecStart=/usr/venv/bin/python x\n')
+        self.make('etc/baobab/sites/bad.json', '{"prefix": "/home", "cli": "/opt"}')
+        self.make('srv/other/keep-me')
+        self.make('etc/passwd', 'root:x:0:0::/root:/bin/bash\nbaobab:x:998:998::/srv/baobab:/usr/sbin/nologin\n'
+                                'baobab-acme:x:997:997::/data/erp:/usr/sbin/nologin\nbaobabfan:x:1000:1000::/home/b:/bin/bash\n')
+        found = self.discover()
+        self.assertEqual({'baobab.service', 'baobab-acme.service', 'baobab-bad.service'}, found['unit'])
+        self.assertEqual({'baobab', 'baobab-acme'}, found['account'])
+        self.assertEqual({'/srv/baobab', '/opt/baobab-cli', '/usr/local/bin/baobab', '/etc/sudoers.d/baobab-service-control',
+                          '/etc/polkit-1/rules.d/49-baobab.rules', '/var/lib/baobab', '/etc/baobab', '/data/erp',
+                          '/etc/systemd/system/baobab.service', '/etc/systemd/system/baobab-acme.service',
+                          '/etc/systemd/system/baobab-bad.service'}, found['path'])
+
+    def test_a_clean_server_lists_nothing(self):
+        self.make('srv/other/keep-me')
+        self.assertEqual({}, self.discover())
+
+    def test_nothing_is_removed_before_every_answer_is_in(self):
+        script = (self.repo / 'deploy/install-runtime.sh').read_text()
+        removal = script.index('&& remove_existing')
+        for question in ("read -r -p 'Database:", "test_hash=$(password_hash", 'confirm_replace '):
+            self.assertLess(script.index(question), removal, question)
+        self.assertLess(script.index('if $check_only; then'), removal)
+        self.assertIn('[[ "$answer" == replace ]] || fail \'Nothing was removed.\'', script)
+        self.assertLess(removal, script.index('useradd --system'))
+        self.assertIn("'deploy/existing-install.py'", (self.repo / 'baobab-cli/src/baobab_cli/services/linux_bundle.py').read_text())
+
+
 @unittest.skipUnless(sys.platform.startswith('linux'), 'Exercises Linux Bash scripts')
 class DeploymentScriptsTest(unittest.TestCase):
     def setUp(self):
@@ -66,6 +131,11 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.assertIn('[MISSING] Java 17+', result.stdout)
         self.assertFalse(self.prefix.exists())
         self.assertFalse(list(self.root.glob('baobab-install-failed.*')))
+
+    def test_replace_refuses_a_user_mode_install(self):
+        result = self.run_installer('--replace', '--check')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('run it without --site or --user', result.stderr)
 
     def test_installer_configures_both_datasource_namespaces(self):
         script = (self.repo / 'deploy/install-runtime.sh').read_text()

@@ -137,7 +137,19 @@ sudo baobab release import baobab-install.sh
 
 It checks the file, keeps it as the release that new sites use, and updates every site's CLI. Moving a site's framework to the new release is a separate, [guarded upgrade](/operate/updates).
 
-<Warning>Never run `baobab-install.sh` over an existing installation: it only ever creates new ones.</Warning>
+## Replace an old installation
+
+To throw away an earlier installation, with its data, and start fresh, run the new installer with `--replace`:
+
+```bash
+sudo bash baobab-install.sh --replace
+```
+
+It lists everything Baobab has on the server: every site's service, account, runtime, CLI, command, sudo rule and registry entry, and the kept release. You type `replace` to confirm, then answer the usual database and password questions. Only then does it remove the old installation and, for PostgreSQL, delete everything in the database you chose, and install fresh. If Nginx already includes the site, it reloads Nginx too.
+
+Add `--check` to see the list without changing anything. Other PostgreSQL databases, OS packages and your Nginx configuration are left alone.
+
+<Warning>`--replace` deletes data and uploaded files permanently. To keep them, use a [guarded upgrade](/operate/updates) instead. Without `--replace`, the installer refuses to touch an existing installation.</Warning>
 
 ## Next steps
 

@@ -25,7 +25,10 @@ def scaffold_app(
     notes: str = "",
     label: str | None = None,
     depends_on: list[str] = (),
+    rpa: str | None = None,
 ) -> ScaffoldedApp:
+    if rpa not in (None, 'java', 'python', 'external'):
+        raise ValueError('RPA template must be java, python or external')
     slug = slugify(name)
     artifact_id = f"baobab-{slug}"
     package_name = normalize_module_path(module_path)
@@ -37,8 +40,11 @@ def scaffold_app(
     app_label = (label or name).strip()
     app_id = slug
     required = resolve_dependencies(workspace, depends_on)
+    if rpa == 'python':
+        from baobab_cli.services.rpa_scaffold import sdk_sources
+        sdk_sources()  # Validate packaged SDK availability before creating any files.
 
-    write_text(module_dir / "pom.xml", pom_xml(artifact_id, required))
+    write_text(module_dir / "pom.xml", pom_xml(artifact_id, required, automation=bool(rpa)))
     write_json(
         module_dir / "src/main/resources/baobab-app.json",
         {
@@ -73,6 +79,9 @@ def scaffold_app(
     )
 
     write_text(module_dir / ".gitignore", "target/\nnode_modules/\n.angular/\ndist/\n.env*\n.baobab-proxy.json\n")
+    if rpa:
+        from baobab_cli.services.rpa_scaffold import scaffold_rpa
+        scaffold_rpa(module_dir, package_name, slug, rpa)
     init_git_repository(module_dir)
 
     upsert_installed_app(workspace, app_id, artifact_id)
@@ -162,7 +171,7 @@ def write_text(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def pom_xml(artifact_id: str, required: list[dict] = ()) -> str:
+def pom_xml(artifact_id: str, required: list[dict] = (), *, automation: bool = False) -> str:
     # Dependency apps are provided at runtime by their own installed release.
     app_dependencies = "".join(f"""
         <dependency>
@@ -187,7 +196,12 @@ def pom_xml(artifact_id: str, required: list[dict] = ()) -> str:
     <artifactId>{artifact_id}</artifactId>
     <name>{artifact_id}</name>
 
-    <dependencies>
+    <dependencies>{'''
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <scope>provided</scope>
+        </dependency>''' if automation else ''}
         <dependency>
             <groupId>com.baobab</groupId>
             <artifactId>baobab-core</artifactId>

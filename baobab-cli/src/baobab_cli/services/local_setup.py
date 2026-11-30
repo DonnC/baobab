@@ -20,11 +20,13 @@ class LocalSetupResult:
     client_dependencies_installed: bool
 
 
-def run_local_setup(workspace: Workspace, *, skip_tests: bool = False) -> LocalSetupResult:
+def run_local_setup(workspace: Workspace, *, skip_tests: bool = False, examples=None, no_examples=False) -> LocalSetupResult:
     check_prerequisites(workspace)
     client = workspace.root / "baobab-client"
     if not (client / "package-lock.json").exists():
         raise ValueError("package-lock.json is required for reproducible client installation.")
+    from baobab_cli.services.examples import select_examples
+    select_examples(workspace, examples, skip=no_examples)
     print("Building the framework and explicitly installed apps...", flush=True)
     build_installed_portals(workspace)
     # Apps are loaded at runtime, not Maven dependencies of the host. Build them first.

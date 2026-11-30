@@ -1,0 +1,241 @@
+---
+title: Automation orchestration (experimental)
+description: The opt-in sequential engine, Java app contracts, external Python worker and current verification boundaries.
+---
+
+## Availability
+
+This feature branch contains an opt-in sequential automation engine and Desk management. It is disabled by default and remains a developer preview. The [design](/reference/automation-design) is the longer-term contract; use this page for the actual `experimental-1` API.
+
+Set `baobab.automation.enabled=true` to register the engine, repository and `/api/automation` endpoints. It adds isolated run, resource, immutable-definition and schedule-cursor tables to the configured datasource. Existing jobs, hooks and document APIs are unchanged. Additive `CREATE TABLE/ALTER TABLE ... IF NOT EXISTS` upgrades the experimental schema. Real PostgreSQL and packaged upgrade certification remain separate from the H2 PostgreSQL-dialect mock tests.
+
+Implemented: durable sequential outcome routing, submission/result/release deduplication, worker-incarnation leases, sequenced checkpoints, prior-node outputs, early/expiring events, wait deadlines, timer waits, cooperative pause/stop, explicit prerequisite repair, bounded no-effect transient retries/backoff, exclusive shared resource reservations, cleanup quarantine and evidence-based reconciliation. Completed effects can atomically persist independent delivery intents.
+
+Also available: bounded automatic dispatch/recovery scans, external-worker polling, durable delivery retries, fixed-interval schedules with overlap/catch-up policies, immutable workflow/native-artifact pins, Java/Python/external CLI templates, and a permission-gated Desk screen. All 39 scenario IDs have framework lifecycle regressions in normal H2 and PostgreSQL compatibility mode; this is not proof of 39 real-world deployments. Broker acknowledgements, target role enforcement, secrets, notification recipients and external idempotency remain app-owned adapters. Generic process supervision, parallel joins, worker fleet enrollment, visual graph authoring and JSON-pointer bindings are not implemented.
+
+## Dispatch, Recovery and Scheduling
+
+Enabling automation starts durable discovery after Spring's application-ready event. `baobab.automation.concurrency` defaults to 4 (1-64); the execution queue is bounded to the same size. `baobab.automation.scan-interval-ms` defaults to 1000 (minimum 100). Set `baobab.automation.dispatch-enabled=false` to retain management/worker APIs without the scanner. `baobab.automation.environments` is an optional comma-separated set of native host capabilities such as `gui`; no browser/mode is selected implicitly. Node `options.requirements` must be satisfied by a claiming worker's advertised environment.
+
+Runs route to stable single-threaded worker slots, preserving thread-affine native sessions across visits as well as process affinity. Queue capacity is bounded across slots; hash collisions can affect utilization, so configured concurrency is not a capacity guarantee. Direct callers of the native executor must preserve their own resource/thread discipline.
+
+The scanner restores tenant and submitter identity without adding system privileges, discovers READY work, wakes durable waits, expires lost assignments into reconciliation, and settles owned native cleanup. No DB transaction spans a handler or delivery call. A restarted manager never blindly replays an uncertain write. External workers use `POST /claims` to poll granted implementations in their own tenant. Resources remain affine to their acquiring process.
+
+Dispatch and schedule scans respect the existing upgrade-maintenance gate, including work queued just before the gate changes. This prevents new dispatch; it does not preempt already-running handlers or supervise remote processes. Drain external/native writers before a backup or upgrade. Background execution bounds tenant/actor/correlation logging context to each run and restores the thread's previous context afterward.
+
+Apps register `AutomationSchedule` beans with a UTC first instant, interval seconds, explicit `Overlap.QUEUE/SKIP/REJECT`, and `CatchUp.EACH/LATEST`. Cursors survive restart. A crash after acceptance reuses the same slot business key. QUEUE retains a slot until the previous workflow is no longer active; SKIP and REJECT advance the cursor and record the decision. Calendar/cron/timezone rules can be app adapters using existing scheduled jobs and `AutomationIngress`; the built-in interval is UTC, not a DST-aware cron interpreter.
+
+`AutomationIngress.accept(definition, businessKey, input, acknowledge)` acknowledges the source only after durable acceptance. REST, MQ and database pollers must agree on business keys. Their source cursors, poison-message handling and external claim recovery remain adapter responsibilities.
+
+## CLI and Desk
+
+```sh
+baobab app create --name customer-bot --description "Customer automation" --module-path com.example.customerbot --label "Customer Bot" --notes "" --rpa java
+# Alternatively: --rpa python or --rpa external
+```
+
+Java scaffolding supplies a normal Spring workflow/step configuration. Python and external scaffolds supply a workflow and tenant/principal-specific worker grant. Configuration and bean names are app-prefixed so multiple generated apps can coexist. Python also receives a `worker/` project with the SDK snapshot copied from the CLI's bundled single-source SDK assets. It does not need an unpublished PyPI package. Its `run-bot` entry point polls the manager. Pin the snapshot in the app's version control; framework updates never overwrite existing bot SDKs. No Selenium/Playwright dependency or browser choice is added. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN`, and private `BAOBAB_RESULT_SPOOL` before running a worker. Grants do not create accounts or issue tokens.
+
+Open `/desk/automation`. The sidebar link appears only when enabled and authorized. `Automation Viewer` can inspect redacted state/history; `Automation Operator` can submit/control runs. Existing `Developer` and `System Manager` roles can operate it. Create/assign named roles through normal user administration. Server checks are authoritative; worker grants never imply management access.
+
+The screen provides submission, refresh, pagination, activity, delivery status, confirmed controls and evidence-required recovery. Viewer snapshots strip input, checkpoints, outputs, pending results and delivery payloads. Framework history stores output codes rather than raw customer output. Operators remain privileged; apps must classify sensitive data and keep credentials out of payloads/artifacts.
+
+Invalid/late results retain privileged evidence without advancing a visit; viewers do not receive those payloads. Reconciliation must satisfy required output fields as well as a declared outcome. The repair form accepts verified JSON output, and failed deliveries can be repaired without replaying the business action. Summary pages are ordered by creation time descending, including subsecond timestamps.
+
+## Live browser sample
+
+`baobab-apps/baobab-browser-demo` is optional reference-app source tracked alongside Task in the framework repository. Its source manifest is not installed/enabled by default; the installation registry is authoritative. First interactive clone setup offers these examples without selecting them automatically. Unattended setup uses `baobab setup --example browser-demo` (repeatable with `--example task`) or `--no-examples`. Source presence does not start an app, worker or browser. Packaged servers still install independent app releases; the clone-only prompt is not a packaged-server wizard. Deploy the separate Python worker project to its chosen host rather than assuming a Java app ZIP starts a Python service. Its Java configuration registers five steps; the worker owns its pinned Playwright dependency and CLI-vendored SDK. Its fixed target is [The Internet login test site](https://the-internet.herokuapp.com/login), using only published synthetic test credentials.
+
+`login` authenticates, and `inspect` reloads the secure page with the same browser context and session ID. Both use `browser-demo-public-site`. The context closes before `review`; no live browser is serialized or carried across restart. `review` waits 5-300 seconds (45 by default), giving an operator time to pause. `recovery` deliberately reports an unknown effect by default, without performing an external write. `finish` consumes the verified outputs.
+
+After building the installed app and host, Windows clone startup is `baobab-apps/baobab-browser-demo/tools/start-local.ps1`. It enables automation and explicitly grants the local developer identity the five implementations. This is local-only convenience, not production worker enrollment. On Linux, set `BAOBAB_AUTOMATION_ENABLED=true` and `JAVA_TOOL_OPTIONS=-Dbaobab.rpa.browser-demo.principal=<authenticated-user-id>` before `baobab up --no-setup`. Deployed workers require their own authenticated identity and matching tenant/principal grant.
+
+Create a worker virtual environment, install `baobab-apps/baobab-browser-demo/worker`, and install its browser with `python -m playwright install chromium` (or set `BAOBAB_BOT_BROWSER`). From the app folder, use that environment's Python for `tools/worker_process.py start`, `status`, or `stop`. Start prompts for credentials unless `BAOBAB_TOKEN` is supplied; credentials are inherited only in process memory/environment, never written to its PID state file. The detached worker writes `.demo/worker.log` and runs independently of Desk. `tools/run_worker.py` is the foreground alternative. `BAOBAB_BOT_HEADLESS=false` displays the target browser, separate from Desk. Host-process stop is not workflow rollback: pause/drain and confirm cleanup first. Use a real service manager on deployed hosts; this launcher is not a fleet supervisor. Expired tokens/crashed workers need appropriate authentication/reconciliation, not blind business retries. Protect the ignored `.demo/` spool and screenshots as potentially sensitive data.
+
+In Desk Automation, submit `browser-demo / 1`, a unique business key, and:
+
+```json
+{"reviewSeconds":45,"simulateUncertain":true}
+```
+
+Refresh to observe progress. Expand step outputs to compare the two session IDs. At `WAITING / review`, pause and confirm. Resume is cooperative; elapsed timers do not override pause. After resuming, the injected uncertainty enters `RECONCILING`, never an automatic replay. Inspect the latest checkpoint (`externalWrites:false`, `sessionClosed:true`), the worker log and the secure-page screenshot. Choose **Reconcile effect**, enter the evidence, declared outcome `VERIFIED` and verified output `{"externalWrites":false,"operatorVerified":true}`. The final step should complete. Do not reuse this sample evidence for a real uncertain transaction. Set `simulateUncertain:false` for the normal path, or Stop during review for the stopped path.
+
+The opt-in `tools/verify_desk.py` reproduces the run using real Desk controls, including a restart of the CLI-owned local backend and worker while paused, and compares persisted checkpoints and outputs. It needs `BAOBAB_BOT_USERNAME` and `BAOBAB_BOT_PASSWORD` in its process environment, the CLI virtual environment in this clone, and the two local services already running. It writes screenshots and `verification.json` under `.demo/`. It changes local process state: do not run it against a shared or production server. Pausing during an in-flight external action may require reconciliation; this sample intentionally pauses after confirmed session cleanup.
+
+Set `BAOBAB_DEMO_LEAVE_OPEN=1` to leave a visible Desk browser with a fresh run paused at `review`. Its ID/PID are recorded in `.demo/handoff.json`. The harness closes the entire Desk browser, checks the worker survives, signs in afresh and reopens the paused run. After handoff, closing Desk does **not** stop the worker; stop it explicitly with the controls above. The harness waits for confirmation receipts before asserting state. Existing-run recovery requires `BAOBAB_DEMO_NO_EFFECT_EVIDENCE`; a timeout alone is never proof of no effect.
+
+## Java app contracts
+
+### Dashboard Reports
+
+The overview aggregates the whole tenant, not only the current run page: total/last-24-hour runs, running, waiting/paused, attention needed, completed share of terminal runs (including failed/stopped), and recent external-worker heartbeats. Runs have server-side state/workflow filters and whole-row keyboard/click selection; their inspector collapses. Bots distinguish in-app Java, explicit Python grants, generic external, hybrid and unassigned implementations. Worker rows are authenticated process incarnations, not workflows guessed to be online. Online means heartbeat within 90 seconds, not proof of target health; the latest 200 processes are displayed and heartbeats prune entries older than 30 days. The visible page refreshes every 10 seconds except while editing submission/confirmation forms.
+
+### Framework Operations
+
+```python
+# Existing lifecycle APIs: permissions, validation and hooks still apply.
+saved = ctx.client.save_document("Task", {"subject": "Synthetic review", "status": "Open", "priority": "Medium"})
+current = ctx.client.get_document("Task", saved["name"])
+ctx.client.save_document("Task", {"status": "Closed", "version": current["version"]}, name=current["name"])
+page.screenshot(path="review.png")  # Browser choice stays app-owned.
+ctx.attach_file("review.png", "Review screenshot")
+try:
+    raise ValueError("Synthetic failure")
+except ValueError as error:
+    ctx.log_exception("Review failed", error, message="Custom safe explanation")
+```
+
+`save_document` returns the save response without refetching; read explicitly only when needed, and include the read version on updates. No write is automatically retried. A worker grant does not grant document/File permissions. The Task example requires the optional Task app. `attach_file` uses normal private Baobab File storage/file-manager providers (SDK cap 8 MiB) and registers the run/step reference. `register_file(fileId,title,message_id=...)` can link an existing upload. Files stay standalone unless a real document type/id is supplied; the evidence reference is not a fake business-document attachment.
+
+`log_exception` queues the existing asynchronous ExceptionLog event, correlated to run, step, worker and operation key, and returns its generated entry reference. Async logging remains best-effort, not an outbox: a link may be pending or missing after process loss. New evidence requires a live owned assignment; stable message IDs replay accepted references, conflicting reuse is rejected, and each run is bounded to 100 entries. File references must be private and owned by that worker. Operator-only evidence links still enforce normal File/ExceptionLog read permissions when opened; viewers never receive these payloads. Never include credentials in screenshots/messages/stacks/titles. Lost upload acknowledgement is not proof no upload occurred; do not blindly retry it.
+
+Java handlers reuse normal Baobab document services and `BaobabExceptionLogger`, not a second persistence API. `ctx.runId()` supplies correlation for `.referenceType("AutomationRun").referenceId(UUID.fromString(ctx.runId()))`. Trusted Java services still require entry-point authorization. Any language can call the same document/file/automation HTTP contracts.
+
+Ordinary installed apps supply Spring beans. Another app can depend on an app that exports a step or resource provider. Do not put target-specific browser code in the framework. No browser library is included or required by the core contracts.
+
+```java
+@Configuration
+@ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "true")
+public class CustomerAutomation {
+    @Bean
+    AutomationDefinition customerOpening() {
+        return new AutomationDefinition("customers.open", "1", "lookup", Map.of(
+            "lookup", new AutomationDefinition.Node("customers.lookup@1",
+                Map.of("FOUND", "done", "NOT_FOUND", "create"), "cbs-service-account"),
+            "create", new AutomationDefinition.Node("customers.create@1",
+                Map.of("CREATED", "done"), "cbs-service-account")
+        ), Set.of("done"));
+    }
+
+    @Bean
+    AutomationStep lookupCustomer(CustomerLookup lookup) {
+        return new AutomationStep() {
+            public String implementation() { return "customers.lookup@1"; }
+            public StepResult execute(AutomationStepContext ctx) {
+                ctx.checkControl();
+                var session = ctx.resource(CustomerSession.class);
+                var found = lookup.find(session, (String) ctx.input().get("customerKey"));
+                return StepResult.completed(found == null ? "NOT_FOUND" : "FOUND",
+                    found == null ? Map.of() : Map.of("customerReference", found.reference()));
+            }
+        };
+    }
+}
+```
+
+`CustomerLookup` and `CustomerSession` above are app-owned examples, not framework types. Register a second `AutomationStep` for `customers.create@1`. That handler owns target validation and must use `ctx.operationKey()` as the target's idempotency key where supported. A framework key alone cannot make a non-idempotent website safe.
+
+Register an `AutomationResourceProvider` with `key()`, `acquire()`, `ensureValid(Object)` and `release(Object)`. It can return a Selenium driver, Playwright context, API session, desktop handle or another app-defined object. The provider chooses browser and headless/GUI configuration. A live session stays in its worker process. Consecutive nodes using the same key retain it; a wait, pause, stop, terminal outcome, resource change or uncertain failure requires release. Unconfirmed cleanup quarantines the key. Resource keys are installation-wide so different tenants cannot accidentally double-use the same target account; names must not contain credentials.
+
+`NativeAutomationExecutor.execute(runId)` executes **one** visit on its caller's thread. The dispatcher invokes it on bounded background capacity, never on a request thread. Direct callers must provide the same discipline. Reinvoke only when READY or to settle owned QUIESCING cleanup. Call `checkControl()` at safe boundaries, within the 300-second lease, and before external actions. Arbitrary handler exceptions mean the effect is unknown; return `StepResult.failed(code, "none")` only when no effect is provable. A provider may throw `AutomationSessionExpiredException` before business execution for one bounded release/reacquisition, not a general business-operation retry.
+
+`ctx.input()` contains submission input, `ctx.outputs()` contains latest outputs per node, and `ctx.checkpoint()` contains the prior checkpoint. Loops replace latest output but retain history. `ctx.saveCheckpoint(map)` persists a sequenced, owned mid-step checkpoint. An empty result checkpoint preserves it. Node `options.requiredOutput` declares required output keys. `options.retries` and `retryDelaySeconds` apply only to explicitly no-effect `TRANSIENT` failures. Other failures block or reconcile.
+
+Workflow name/version pairs are immutable. Native implementations pin their containing JAR or compiled-class tree, not only a handler method. Changed code needs new implementation IDs/versions. Startup refuses removal of a pinned native implementation needed by active runs. Drain/migrate before removing an app. This is not hot classloader versioning or proof of an external worker's claimed binary contents.
+
+## Delivery Intents
+
+Return completed `StepResult` values with `DeliveryIntent(key, destination, payload)` entries. They persist atomically with business progression and checkpoints. Apps register `AutomationDelivery` destinations. Stable operation-derived IDs, independent leases, bounded retries and delivery status prevent a failed email from repeating account creation. Delivery is at least once: recipients must deduplicate IDs. After five unsuccessful attempts, an operator can call the delivery retry endpoint with repair evidence. For a barrier, wait on `delivery:<delivery-id>`; successful delivery publishes a durable wake event. Cleanup uncertainty does not discard accepted pending intents.
+
+## External worker contract
+
+Authenticate through Baobab's existing authentication mechanism. An app must register a trusted grant matching tenant, principal and exact implementation:
+
+```java
+@Bean
+AutomationWorkerGrant customerWorkerGrant() {
+    return new AutomationWorkerGrant("tenant-a", "customer-worker",
+        Set.of("customers.lookup@1", "customers.create@1"), "python");
+}
+```
+
+Grants do not create accounts, issue tokens or authorize another tenant. Operator/viewer roles govern management access; workers cannot read complete management snapshots or report another worker's assignment. Authenticated principal supplies worker identity, never a body field. Trusted Java engine calls are not a permission boundary: app entry points must authorize their callers.
+
+Every route requires `X-Baobab-Automation-Protocol: experimental-1`. These endpoints deliberately do not claim compatibility with the richer proposed `baobab.automation.v1` design. The Python SDK is local prerelease `0.1.0a1`, not a published package. Install it from this checkout into a worker-owned virtual environment:
+
+```sh
+python -m pip install ./baobab-rpa-sdk
+```
+
+```python
+import os
+from baobab_rpa import Client, Worker, completed, waiting, failed
+
+client = Client(os.environ["BAOBAB_MANAGER_URL"],
+                os.environ["BAOBAB_TENANT"], os.environ["BAOBAB_TOKEN"])
+worker = Worker(client, os.environ["BAOBAB_RESULT_SPOOL"])
+
+def lookup(ctx):
+    ctx.check_control()
+    # Your integration chooses its own library and target.
+    return completed("FOUND", {"customerReference": "synthetic-001"})
+
+worker.deliver_pending()
+receipt = worker.execute(os.environ["BAOBAB_RUN_ID"], "customers.lookup@1", lookup)
+```
+
+Keep tokens out of source control. Remote manager URLs require HTTPS; loopback HTTP is accepted for testing. Redirects are rejected so credentials are not forwarded. The manager URL may include the deployed servlet context path. SDK requests append `/api/automation/...`.
+
+The SDK atomically spools a result before sending it. Lost acknowledgements replay the same result/message ID, not the handler. Cleanup evidence is also spooled before release acknowledgement. After a process dies, a session that cannot be verified as closed is not assumed clean: it is quarantined. Protect the spool with host ACLs and encrypted storage where needed; results can contain sensitive data. One worker/spool is single-owner and sequential; do not share it between concurrent processes. Long handlers must explicitly renew/check control within their assignment lease. No background heartbeat thread or remote process supervisor is installed.
+
+A Python provider implements `acquire()`, `ensure_valid(session)` and `release(session)` and is passed as `resource_providers={"cbs-service-account": provider}`. `ctx.resource` holds the live object. `ctx.input`, `ctx.outputs`, `ctx.checkpoint`, and `ctx.operation_key` have the same meanings as the Java context. Any language can implement the HTTP contract without the Python SDK.
+
+## HTTP messages
+
+Paths are relative to `/api/automation`. Reads are marked `GET`; other entries use `POST`. JSON field names match the Java records. Three-argument grants remain generic `external`; the optional fourth argument is `python` or `external` for explicit runtime classification, not executable attestation.
+
+| Path | Body / behavior |
+| --- | --- |
+| `GET /access` | Enabled/read/operate capabilities for Desk |
+| `GET /runs?limit=50&offset=0` | Tenant-scoped summary page; no input/output payloads |
+| `GET /definitions` | Read registered definitions; operator only |
+| `GET /overview` | Tenant-wide counters, bot kinds and recent authenticated worker processes |
+| `/workers/heartbeat` | `{incarnation,label,implementations}`; all implementations must be granted to this tenant/principal |
+| `/runs/{id}/artifacts` | `{assignmentId,incarnation,messageId,title,fileId}`; owned private File reference |
+| `/runs/{id}/exceptions` | `{assignmentId,incarnation,messageId,title,message,exceptionClass,stackTrace}`; bounded async ExceptionLog correlation |
+| `/runs` | `{workflow, version, instanceKey, input}`; select exactly one registered definition |
+| `GET /runs/{id}` | Read durable state; operator only, tenant-scoped |
+| `/runs/{id}/claim` | `{implementation, incarnation, leaseSeconds}`; return assignment, input, outputs, checkpoint and resource key |
+| `/claims` | Same claim body, optionally `environment`; poll next authorized tenant-local READY assignment |
+| `/runs/{id}/checkpoint` | `{assignmentId, incarnation, messageId, sequence, checkpoint}`; monotonic per assignment |
+| `/runs/{id}/heartbeat` | `{assignmentId, incarnation, leaseSeconds}`; return desired control and lease expiry |
+| `/runs/{id}/result` | `{assignmentId, incarnation, messageId, result}`; return state, revision, cleanupRequired |
+| `/runs/{id}/release` | `{assignmentId, incarnation, cleaned}`; same release is replayable, conflicting evidence is rejected |
+| `/runs/{id}/control/{RUN\|PAUSE\|STOP}` | Operator requests cooperative control; stop cannot be revoked |
+| `/runs/{id}/events` | `{eventId, key}`; durable early-or-late wake signal |
+| `/runs/{id}/tick` | Expire a lost assignment and check timer/event eligibility; operator only |
+| `/runs/{id}/retry` | `{evidence}`; repair a proven no-effect `BLOCKED` prerequisite, preserving operation key |
+| `/runs/{id}/deadline` | `{at}` ISO-8601; expired wait blocks without dispatching while paused |
+| `/runs/{id}/timed-event` | `{eventId, key, expiresAt}`; expired evidence does not wake a wait |
+| `/runs/{id}/deliveries/{deliveryId}/retry` | `{evidence}`; reset an exhausted delivery budget without replaying business work |
+| `/runs/{id}/cleanup` | `{evidence}`; verify target cleanup, not business success |
+| `/runs/{id}/reconcile` | `{effectConfirmed, result, evidence}`; verified declared outcome or proof of no effect |
+
+A successful result example:
+
+```json
+{
+  "assignmentId": "manager-issued-id",
+  "incarnation": "worker-process-uuid",
+  "messageId": "stable-result-uuid",
+  "result": {
+    "status": "completed",
+    "code": "FOUND",
+    "output": {"customerReference": "synthetic-001"},
+    "eventKey": null,
+    "wakeAt": null,
+    "effect": "confirmed",
+    "checkpoint": {}
+  }
+}
+```
+
+Result statuses are `completed`, `waiting`, `failed`, `outcome_unknown`. Effect certainty is `none`, `confirmed`, `unknown`. Completed and failed results require a code. A wait specifies exactly one `eventKey` or ISO-8601 `wakeAt`. Outcomes choose manager-defined routes, never an arbitrary worker-provided destination. Unknown effects and undeclared outcomes enter `RECONCILING`, never an automatic retry. Cleanup and business reconciliation are separate operations.
+
+Instance keys deduplicate within tenant and workflow name; conflicting input/definition is a conflict. Duplicate messages/releases cannot advance a visit twice. A new visit gets a new operation key; retries retain it. Input map and terminal-set ordering do not change submission digests. This is not a cross-language canonical JSON standard or a remote executable attestation mechanism.
+
+Safety limits: leases 1-300 seconds, 200 attempts per run, up to 20 declared transient retries per visit and a 1 MiB UTF-8 snapshot. History/payloads share the budget; use references for large files. Full input and prior outputs go to the assigned trusted implementation; per-node least-data bindings remain pending. Events have run-local keys and optional expiry, not rich event-payload schemas. The H2 PostgreSQL-mode suite mocks dialect compatibility, not PostgreSQL transaction isolation, driver behavior or production capacity.
+
+## Verification and reproducibility
+
+See [automation verification](/reference/automation-verification) for actual scenarios, commands, environment and gaps. Public websites test browser integrations; they do not certify financial safety, production capacity, permission completeness or every state transition.

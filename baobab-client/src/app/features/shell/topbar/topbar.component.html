@@ -1,10 +1,10 @@
 <header class="flex h-11 flex-shrink-0 items-center gap-3 border-b border-border bg-card px-4">
-  <nav class="flex max-w-sm flex-shrink-0 items-center gap-1 overflow-hidden" aria-label="Breadcrumb">
+  <nav class="hidden max-w-sm flex-shrink-0 items-center gap-1 overflow-hidden sm:flex" aria-label="Breadcrumb">
     <button type="button" class="truncate text-xs font-medium text-foreground">Workspace</button>
   </nav>
 
   <button type="button" (click)="openSearch()"
-    class="mx-auto flex max-w-md flex-1 items-center gap-2.5 rounded-md border border-border bg-muted px-3.5 py-1.5 text-muted-foreground transition-all hover:bg-accent"
+    class="mx-auto flex min-w-0 max-w-md flex-1 items-center gap-2.5 rounded-md border border-border bg-muted px-3.5 py-1.5 text-muted-foreground transition-all hover:bg-accent"
     title="Search">
     <app-icon name="search" [size]="14"></app-icon>
     <span class="flex-1 truncate text-left text-xs opacity-70">Search records, docs, actions...</span>
@@ -32,7 +32,7 @@
       </button>
 
       @if (trayOpen()) {
-      <section data-notification-panel="tray" class="absolute right-0 top-10 z-20 w-[24rem] overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+      <section data-notification-panel="tray" class="absolute right-0 top-10 z-20 w-[min(24rem,calc(100vw-4rem))] overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
         <div class="flex items-center justify-between border-b border-border px-4 py-3">
           <p class="text-sm font-medium text-foreground">Notifications</p>
           <button type="button" class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"

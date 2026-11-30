@@ -2,14 +2,16 @@
 # The first Baobab deployment on a Linux server: one file, with the release appended after this script.
 #   sudo bash baobab-install.sh --check   check prerequisites, port and contents; changes nothing
 #   sudo bash baobab-install.sh           install Baobab
+#   sudo bash baobab-install.sh --replace remove every existing Baobab installation and its data, then install
 # Everything afterwards is a baobab command: `sudo baobab site add`, `sudo baobab release import`, ...
 set -Eeuo pipefail
 umask 077
 self=$(realpath -- "${BASH_SOURCE[0]}")
 case "${1:-}" in
   -h|--help)
-    echo 'Usage: sudo bash baobab-install.sh [--check] [--port PORT] [--context-path /PATH] [--user --prefix DIR]'
+    echo 'Usage: sudo bash baobab-install.sh [--check] [--replace] [--port PORT] [--context-path /PATH] [--user --prefix DIR]'
     echo 'Installs Baobab from the release inside this file. Add further sites later with: sudo baobab site add NAME --port PORT'
+    echo '--replace removes every Baobab installation on this server first, with its data, and empties the chosen database.'
     exit 0;;
 esac
 command -v python3 >/dev/null || { echo '[MISSING] Python 3.10+: install python3 first.'; exit 1; }

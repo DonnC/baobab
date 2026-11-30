@@ -1,0 +1,88 @@
+package com.baobab.core.automation;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Executes one step per call, outside a DB transaction. Invoke from bounded app-owned execution capacity. */
+public final class NativeAutomationExecutor {
+    private final AutomationEngine engine;
+    private final String incarnation = UUID.randomUUID().toString();
+    private final Map<String, AutomationStep> handlers;
+    private final Map<String, AutomationResourceProvider> providers;
+    private final Map<String, Object> sessions = new ConcurrentHashMap<>();
+    private final java.util.Set<String> environment;
+    public NativeAutomationExecutor(AutomationEngine engine, List<AutomationStep> handlers, List<AutomationResourceProvider> providers) {
+        this(engine, handlers, providers, java.util.Set.of());
+    }
+    public NativeAutomationExecutor(AutomationEngine engine, List<AutomationStep> handlers, List<AutomationResourceProvider> providers, java.util.Set<String> environment) {
+        this.engine = engine;
+        this.environment = java.util.Set.copyOf(environment);
+        this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(AutomationStep::implementation, Function.identity()));
+        this.providers = providers.stream().collect(Collectors.toUnmodifiableMap(AutomationResourceProvider::key, Function.identity()));
+        engine.requireRetainedNativeImplementations(this.handlers.keySet());
+        handlers.forEach(handler -> engine.pinImplementation(handler.implementation(), org.springframework.util.ClassUtils.getUserClass(handler)));
+    }
+    public boolean canExecute(AutomationRun run) {
+        if (run.resourceOwner != null && (!run.resourceOwner.worker().equals("native") || !run.resourceOwner.incarnation().equals(incarnation))) return false;
+        if (run.state == AutomationRun.State.QUIESCING) return run.resource != null;
+        var node = run.definition.nodes().get(run.node);
+        return node != null && handlers.containsKey(node.implementation()) && environment.containsAll(node.options().requirements())
+            && (node.resource() == null || providers.containsKey(node.resource()));
+    }
+    public AutomationRun execute(String runId) {
+        AutomationRun before = engine.get(runId);
+        if (before.state == AutomationRun.State.QUIESCING && before.resource != null)
+            return releaseSession(before);
+        if (before.state != AutomationRun.State.READY) throw new IllegalStateException("Run is not ready for native execution");
+        String implementation = before.definition.nodes().get(before.node).implementation();
+        AutomationStep handler = handlers.get(implementation);
+        if (handler == null) throw new IllegalStateException("No native handler: " + implementation);
+        String resource = before.definition.nodes().get(before.node).resource();
+        if (resource != null && !providers.containsKey(resource)) throw new IllegalStateException("No resource provider: " + resource);
+        var assignment = engine.claim(runId, "native", incarnation, implementation, 300, environment);
+        StepResult result;
+        var sequence = new java.util.concurrent.atomic.AtomicLong();
+        try {
+            Object session = null;
+            if (resource != null) {
+                session = sessions.get(runId);
+                if (session == null) { session = providers.get(resource).acquire(); sessions.put(runId, session); }
+                try { providers.get(resource).ensureValid(session); }
+                catch (AutomationSessionExpiredException expired) {
+                    providers.get(resource).release(session);
+                    sessions.remove(runId);
+                    session = providers.get(resource).acquire(); sessions.put(runId, session);
+                    providers.get(resource).ensureValid(session);
+                }
+            }
+            result = handler.execute(new AutomationStepContext(before.input, before.checkpoint, before.outputs, assignment.operationKey(), session, () -> {
+                var current = engine.get(runId);
+                if (current.control != AutomationRun.Control.RUN || current.active == null || !current.active.id().equals(assignment.id()))
+                    throw new IllegalStateException("Execution control requested or ownership lost");
+                engine.heartbeat(runId, assignment.id(), "native", incarnation, 300);
+            }, checkpoint -> engine.checkpoint(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), sequence.incrementAndGet(), checkpoint)));
+        } catch (Exception failure) {
+            // Arbitrary handler code may have produced an external effect before throwing.
+            result = StepResult.failed("HANDLER_EXCEPTION", "unknown");
+        }
+        AutomationRun after = engine.result(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), result);
+        if (after.state == AutomationRun.State.QUIESCING && resource != null) after = releaseSession(after);
+        return after;
+    }
+
+    private AutomationRun releaseSession(AutomationRun run) {
+        var owner = run.resourceOwner;
+        if (owner == null || !owner.worker().equals("native") || !owner.incarnation().equals(incarnation))
+            throw new IllegalStateException("Session belongs to another native executor");
+        boolean cleaned = false;
+        try {
+            Object session = sessions.remove(run.id);
+            if (session != null) { providers.get(run.resource).release(session); cleaned = true; }
+        } catch (Exception failure) { /* Engine quarantines uncertain cleanup. */ }
+        return engine.release(run.id, owner.id(), "native", incarnation, cleaned);
+    }
+}

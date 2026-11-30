@@ -1,0 +1,154 @@
+import { ChangeDetectionStrategy, Component, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DatePipe, JsonPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationService, AutomationSummary } from './automation.service';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
+
+@Component({
+  selector: 'app-automation', imports: [DatePipe, JsonPipe, FormsModule, IconComponent],
+  templateUrl: './automation.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`@media (max-height: 700px) {
+    .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stats-grid article { padding: .5rem; }
+    .stats-grid article > p:last-child { display: none; }
+    .stats-overview { padding-top: .5rem; padding-bottom: .5rem; }
+  }`],
+  host: { class: 'flex min-h-0 flex-1 flex-col overflow-hidden' }
+})
+export class AutomationComponent {
+  protected readonly api = inject(AutomationService);
+  private readonly zone = inject(NgZone);
+  protected readonly overview = signal<AutomationOverview | null>(null);
+  protected readonly tab = signal<'runs' | 'bots' | 'workers'>('runs');
+  protected readonly detailsOpen = signal(false);
+  protected readonly stateFilter = signal('');
+  protected readonly workflowFilter = signal('');
+  protected readonly states = ['READY','RUNNING','QUIESCING','WAITING','PAUSED','RECONCILING','BLOCKED','COMPLETED','FAILED','STOPPED'];
+  protected readonly counters = computed(() => {
+    const report = this.overview(), states = report?.states ?? {};
+    return [
+      { label: 'Total runs', value: report?.total ?? 0, note: `${report?.last24Hours ?? 0} created in 24h`, icon: 'layers' as const },
+      { label: 'Running', value: states['RUNNING'] ?? 0, note: 'Executing a step', icon: 'activity' as const },
+      { label: 'Waiting / paused', value: (states['WAITING'] ?? 0) + (states['PAUSED'] ?? 0), note: 'Progress safely retained', icon: 'timer' as const },
+      { label: 'Needs attention', value: (states['RECONCILING'] ?? 0) + (states['BLOCKED'] ?? 0) + (states['FAILED'] ?? 0), note: 'Review before retrying', icon: 'shield-check' as const },
+      { label: 'Completion rate', value: `${Math.round(report?.completionRate ?? 0)}%`, note: 'Completed / terminal runs', icon: 'check' as const },
+      { label: 'Connected workers', value: report?.workers.filter(w => w.online).length ?? 0, note: 'External heartbeat within 90s', icon: 'users' as const },
+    ];
+  });
+  protected readonly runs = signal<AutomationSummary[]>([]);
+  protected readonly definitions = signal<AutomationDefinition[]>([]);
+  protected readonly selected = signal<AutomationRun | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly offset = signal(0);
+  protected readonly creating = signal(false);
+  protected readonly confirmation = signal<string | null>(null);
+  protected readonly workflow = signal('');
+  protected readonly instanceKey = signal('');
+  protected readonly input = signal('{}');
+  protected readonly evidence = signal('');
+  protected readonly outcome = signal('');
+  protected readonly verifiedOutput = signal('{}');
+  private generation = 0;
+  constructor() { effect(onCleanup => {
+    if (this.api.access().read) {
+      untracked(() => void this.refresh());
+      const timer = this.zone.runOutsideAngular(() => window.setInterval(() => {
+        if (document.visibilityState === 'visible' && !this.busy() && !this.creating() && !this.confirmation())
+          this.zone.run(() => void this.refresh());
+      }, 10_000));
+      onCleanup(() => window.clearInterval(timer));
+    }
+    else { this.generation++; this.runs.set([]); this.selected.set(null); this.detailsOpen.set(false); this.overview.set(null); this.definitions.set([]); this.offset.set(0); }
+  }); }
+  protected async refresh() {
+    const generation = ++this.generation;
+    this.busy.set(true); this.error.set('');
+    try {
+      const [runs, definitions, overview] = await Promise.all([firstValueFrom(this.api.list(this.offset(), this.stateFilter(), this.workflowFilter())), firstValueFrom(this.api.definitions()), firstValueFrom(this.api.overview())]);
+      if (generation !== this.generation) return;
+      this.runs.set(runs); this.definitions.set(definitions); this.overview.set(overview);
+      const id = this.selected()?.id;
+      if (id) {
+        const detail = await firstValueFrom(this.api.read(id));
+        if (generation === this.generation && this.selected()?.id === id) this.selected.set(detail);
+      }
+    } catch (failure) { if (generation === this.generation) this.fail(failure); } finally { if (generation === this.generation) this.busy.set(false); }
+  }
+  protected async select(id: string) {
+    const generation = ++this.generation;
+    this.busy.set(true); this.error.set(''); this.confirmation.set(null);
+    try {
+      const detail = await firstValueFrom(this.api.read(id));
+      if (generation !== this.generation) return;
+      this.selected.set(detail); this.detailsOpen.set(true);
+    } catch (failure) { if (generation === this.generation) this.fail(failure); }
+    finally { if (generation === this.generation) this.busy.set(false); }
+  }
+  protected page(delta: number) { this.offset.update(value => Math.max(0, value + delta * 50)); void this.refresh(); }
+  protected async submit() {
+    this.busy.set(true); this.error.set('');
+    try {
+      const definition = this.definitions().find(d => `${d.name}@${d.version}` === this.workflow());
+      if (!definition || !this.instanceKey().trim()) throw new Error('Choose a workflow and enter a business instance key.');
+      const input: unknown = JSON.parse(this.input());
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Input must be a JSON object.');
+      this.selected.set(await firstValueFrom(this.api.submit({ workflow: definition.name, version: definition.version, instanceKey: this.instanceKey().trim(), input })));
+      this.creating.set(false); this.offset.set(0); await this.refresh();
+      this.detailsOpen.set(true);
+    } catch (failure) { this.fail(failure); } finally { this.busy.set(false); }
+  }
+  protected request(action: string) { this.confirmation.set(action); this.evidence.set(''); this.outcome.set(''); this.verifiedOutput.set('{}'); }
+  protected repairDelivery(id: string) { this.request(`deliveries/${encodeURIComponent(id)}/retry`); }
+  protected async confirm() {
+    const run = this.selected(), action = this.confirmation();
+    if (!run || !action) return;
+    if ((['cleanup', 'retry', 'reconcile'].includes(action) || action.startsWith('deliveries/')) && !this.evidence().trim()) { this.error.set('Evidence is required.'); return; }
+    let body: unknown = {};
+    if (action === 'cleanup' || action === 'retry' || action.startsWith('deliveries/')) body = { evidence: this.evidence() };
+    if (action === 'reconcile') {
+      const code = this.outcome().trim();
+      if (code && !run.definition.nodes[run.node]?.outcomes[code]) { this.error.set('Choose a declared outcome, or leave blank only if no effect is proven.'); return; }
+      let output: unknown;
+      try { output = JSON.parse(this.verifiedOutput()); } catch { this.error.set('Verified output must be valid JSON.'); return; }
+      if (!output || typeof output !== 'object' || Array.isArray(output)) { this.error.set('Verified output must be a JSON object.'); return; }
+      body = { effectConfirmed: !!code, evidence: this.evidence(), result: code ? { status: 'completed', code, output, effect: 'confirmed', checkpoint: {} } : null };
+    }
+    this.busy.set(true); this.error.set('');
+    try {
+      this.selected.set(await firstValueFrom(this.api.action(run.id, action, body)));
+      this.confirmation.set(null); await this.refresh();
+    } catch (failure) { this.fail(failure); } finally { this.busy.set(false); }
+  }
+  protected terminal(state: string) { return ['COMPLETED', 'FAILED', 'STOPPED'].includes(state); }
+  protected filter(state: string, workflow: string) { this.stateFilter.set(state); this.workflowFilter.set(workflow); this.offset.set(0); void this.refresh(); }
+  protected runtime(name: string) { return this.overview()?.bots.find(bot => bot.name === name)?.runtime ?? 'unassigned'; }
+  protected runtimeLabel(kind: string) { return ({ in_app: 'In-app Java', python: 'External Python', external: 'External worker', hybrid: 'Hybrid', unassigned: 'Unassigned' } as Record<string,string>)[kind] ?? kind; }
+  protected eventLabel(type: string) { return type.replaceAll('_', ' '); }
+  protected eventDetail(detail: string) { return detail === 'waiting:null' ? 'Waiting for the configured signal or timer' : detail; }
+  protected steps(definition: AutomationDefinition) {
+    const queue = definition.start ? [definition.start] : [];
+    const seen = new Set<string>();
+    const ordered: { key: string; value: AutomationDefinition['nodes'][string] }[] = [];
+    // Follow declared routes instead of depending on JSON map iteration order; loops appear once.
+    for (const key of [...queue, ...Object.keys(definition.nodes).sort()]) {
+      const visit = [key];
+      for (let i = 0; i < visit.length; i++) {
+        const name = visit[i], node = definition.nodes[name];
+        if (!node || seen.has(name)) continue;
+        seen.add(name); ordered.push({ key: name, value: node });
+        visit.push(...Object.values(node.outcomes).sort());
+      }
+    }
+    return ordered;
+  }
+  protected color(state: string) {
+    return state === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-700' : ['BLOCKED', 'RECONCILING', 'FAILED'].includes(state)
+      ? 'bg-amber-500/10 text-amber-700' : state === 'RUNNING' ? 'bg-sky-500/10 text-sky-700' : 'bg-muted text-muted-foreground';
+  }
+  private fail(failure: unknown) {
+    const message = failure as { error?: { message?: string }; message?: string };
+    this.error.set(message.error?.message ?? message.message ?? 'Automation request failed.');
+  }
+}

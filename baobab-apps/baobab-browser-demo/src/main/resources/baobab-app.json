@@ -1,0 +1,17 @@
+{
+  "app_id": "browser-demo",
+  "app_name": "baobab-browser-demo",
+  "app_label": "Browser Demo",
+  "package_name": "com.example.browserdemo",
+  "artifact_id": "baobab-browser-demo",
+  "version": "0.1.0",
+  "manifest_version": "1",
+  "dependencies": [
+    "baobab-core"
+  ],
+  "installed": false,
+  "enabled": false,
+  "author": "Donald Chinhuru",
+  "description": "Browser session and recovery demonstration against The Internet test site",
+  "notes": "Public test data only"
+}

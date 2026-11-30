@@ -18,6 +18,12 @@
   </button>
 
   <nav class="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-1.5 py-2">
+    @if (automation.access().read) {
+      <a [routerLink]="['/', deskRoute, 'automation']" routerLinkActive="bg-slate-800/60 text-white" title="Automation"
+        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 hover:bg-sidebar-accent" [class.justify-center]="collapsed()">
+        <app-icon name="activity" [size]="16"></app-icon>@if (!collapsed()) { <span>Automation</span> }
+      </a>
+    }
     <a [routerLink]="['/', deskRoute, devRoute]" routerLinkActive="bg-slate-800/60 text-white"
       class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
       [class.justify-center]="collapsed()">

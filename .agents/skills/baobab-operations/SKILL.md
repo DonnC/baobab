@@ -21,7 +21,7 @@ Confirm with the user before stopping a production service, importing a release 
 | Newer framework on a site | Guarded upgrade, below |
 | Configuration | Edit `production.properties`, then `baobab restart` |
 
-`app install` refuses an app that exists. Never run `baobab-install.sh` over an install, and never unpack a release over a runtime.
+`app install` refuses an app that exists. Never unpack a release over a runtime. `baobab-install.sh` refuses an existing installation; `sudo bash baobab-install.sh --replace` removes every Baobab installation on the server, with its data, then installs fresh. Use it only when the user confirms the old data is not needed.
 
 ## Build and deploy
 
@@ -39,6 +39,7 @@ Server requirements: Java 17+, Python 3.10+ with venv, systemd, sudo, registry a
 sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils sudo curl
 sudo bash baobab-install.sh --check     # Changes nothing
 sudo bash baobab-install.sh
+sudo bash baobab-install.sh --replace   # Removes any old installation and its data first
 ```
 
 It asks for the database and passwords (12 to 72 characters) for `admin@baobab.local` and `developer@baobab.local`, then creates the account and service, and starts Baobab. `--port` and `--context-path` change the address. `--user --prefix DIR` installs without systemd or sudo.

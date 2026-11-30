@@ -20,7 +20,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab up --skip-tests` | Skip backend tests |
 | `baobab up --timeout SECONDS` | Readiness timeout per service |
 | `baobab down` | Stop; data is kept |
-| `baobab setup` | Dependencies, tests, build; starts nothing |
+| `baobab setup` | Dependencies, tests, build; starts nothing. First interactive clone setup offers optional examples; `--example task --example browser-demo` selects explicitly, `--no-examples` skips. Noninteractive setup never selects implicitly |
 | `baobab dev [--interval SECONDS]` | Start, then rebuild and restart the backend on save. Ctrl+C leaves Baobab running |
 | `baobab doctor` | Check prerequisites and workspace health |
 
@@ -44,7 +44,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | Command | Where | Purpose |
 | --- | --- | --- |
 | `baobab app list [--target PATH]` | Both | Installed apps |
-| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--depends-on` (repeatable) |
+| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--depends-on` (repeatable), optional `--rpa java\|python\|external` |
 | `baobab app install SOURCE` | Both | A git URL, local folder or release ZIP |
 | `baobab app update RELEASE.zip` | Server | A newer release of an installed app, including migrations and portals |
 | `baobab app uninstall NAME [--target PATH]` | Both | Deactivate; files and rows kept |

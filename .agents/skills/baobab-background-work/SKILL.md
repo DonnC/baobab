@@ -5,6 +5,10 @@ description: Run work outside the request in Baobab and publish events. Use when
 
 # Baobab background work and realtime
 
+Automation Desk includes tenant-wide aggregates, explicit in-app/Python/external runtime kinds and authenticated worker heartbeats (online within 90s). `Context.attach_file` reuses normal private File upload with ordinary permissions and run/step evidence; `Context.log_exception` queues the existing best-effort asynchronous ExceptionLog pipeline. Evidence requires a live owned assignment and is hidden from viewers. Python Client `get_document/save_document` uses the normal lifecycle API; grants never bypass document/File permissions. The optional Browser Demo worker must outlive Desk and is controlled separately, not by closing its browser.
+
+Opt-in automation lives under `com.baobab.core.automation`, with server routes and `baobab-rpa-sdk/`. Read `docs/build/automation.mdx` and `docs/reference/automation-verification.mdx`. It requires `baobab.automation.enabled=true` and the `experimental-1` header; it does not replace jobs. Application-ready starts bounded dispatch/recovery scanning unless `baobab.automation.dispatch-enabled=false`. Apps supply steps, resource providers, delivery destinations and optional UTC interval schedules. Sequenced checkpoints, bounded no-effect retries, durable delivery intents and native artifact/version guards are available. Desk is `/desk/automation`; roles are Automation Operator/Viewer (Developer/System Manager can operate). CLI `app create --rpa java|python|external` creates ordinary apps; Python gets a bundled SDK snapshot. H2 PostgreSQL-mode scenario tests are a dialect mock, not real PostgreSQL certification. The richer proposed v1 JSON remains a design, not the current protocol.
+
 Pick by whether the work must survive a restart.
 
 | | Async hook | Background job |

@@ -5,7 +5,7 @@ description: Create and structure Baobab apps. Use when creating a new app, unde
 
 # Baobab apps
 
-An app packages documents, Spring components and optional portals. It is its own git repository inside `baobab-apps/`, which the clone ignores (apart from the Task example). Apps are compiled into the shared server and run with the framework's privileges.
+An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Browser Demo are optional reference sources tracked in the framework; neither source manifest implies installation. Clone setup can offer them or select with `--example`. Apps run with the framework's privileges. The Browser Demo's Python worker is a separate process; `tools/worker_process.py start/status/stop` controls it independently of Desk.
 
 ## Create an app
 
@@ -18,6 +18,8 @@ baobab app create --name expenses --description "Employee expense requests" \
 ```
 
 This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`.
+
+For automation, append `--rpa java`, `--rpa python` or `--rpa external`. These are ordinary apps with workflow configuration; Java gets a native step and other languages get a scoped worker grant. Python gets a separate worker project with the CLI-bundled SDK snapshot, without browser dependencies. See `docs/build/automation.mdx`; enable the experimental engine explicitly. Do not assume a published SDK package or overwrite an existing bot's vendored SDK during updates.
 
 ```text
 baobab-expenses/
