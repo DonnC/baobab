@@ -15,8 +15,8 @@ public class ScaffoldContextCheck {
             for (String name : configurations) context.register(Class.forName(name));
             context.refresh();
             var definitions = context.getBeansOfType(AutomationDefinition.class);
-            if (definitions.size() != 3 || context.getBeansOfType(AutomationStep.class).size() != 1
-                || context.getBeansOfType(AutomationWorkerGrant.class).size() != 2)
+            if (definitions.size() != 2 || context.getBeansOfType(AutomationStep.class).size() != 2
+                || !context.getBeansOfType(AutomationWorkerGrant.class).isEmpty())
                 throw new AssertionError("Generated apps did not register independently");
             var mapper = new ObjectMapper().findAndRegisterModules();
             var store = new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:scaffold;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "")), mapper);
@@ -28,7 +28,7 @@ public class ScaffoldContextCheck {
                 var run = engine.submit(definition, "scaffold", Map.of());
                 if (executor.execute(run.id).state != AutomationRun.State.COMPLETED) throw new AssertionError("Generated Java handler did not complete");
             } finally { TenantContext.clear(); }
-            System.out.println("Three generated apps wired together; generated Java workflow completed");
+            System.out.println("Two generated native apps wired together; Java workflow completed");
         }
     }
 }

@@ -12,6 +12,31 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.*;
 
 class NativeAutomationExecutorTest {
+    @Test void classifiesExpectedAutomationFailuresWithoutPretendingUnexpectedEffectsAreSafe() {
+        TenantContext.setCurrent(new TenantExecution("tenant-a","alice",Set.of(),false));
+        try {
+            var mapper=new ObjectMapper().findAndRegisterModules();
+            var store=new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","")),mapper);
+            var engine=new AutomationEngine(store,mapper,Clock.systemUTC());
+            List<AutomationStep> handlers=new ArrayList<>();
+            for (String mode:List.of("validation","unknown","framework")) handlers.add(new AutomationStep() {
+                public String implementation(){return "typed."+mode+"@1";}
+                public StepResult execute(AutomationStepContext context){
+                    if (mode.equals("validation")) throw new AutomationValidationException("INVALID_CUSTOMER","Known before external effects");
+                    if (mode.equals("framework")) throw new com.baobab.core.exception.BaobabValidationException("Could have happened after an external action");
+                    throw new RuntimeException("Unexpected target failure");
+                }
+            });
+            var executor=new NativeAutomationExecutor(engine,handlers,List.of());
+            for (var handler:handlers) {
+                var definition=new AutomationDefinition(handler.implementation().replace('@','-'),"1","run",Map.of(
+                    "run",new AutomationDefinition.Node(handler.implementation(),Map.of("DONE","done"))),Set.of("done"));
+                var run=engine.submit(definition,"test",Map.of());
+                var after=executor.execute(run.id);
+                assertThat(after.state).isEqualTo(handler.implementation().contains("validation")?AutomationRun.State.BLOCKED:AutomationRun.State.RECONCILING);
+            }
+        } finally {TenantContext.clear();}
+    }
     @Test void reusesSessionAcrossAppHandlersAndReleasesBeforeCompletion() { exercise(false); }
     @Test void pauseBetweenStepsReleasesSessionBeforeResume() { exercise(true); }
     private void exercise(boolean pause) {

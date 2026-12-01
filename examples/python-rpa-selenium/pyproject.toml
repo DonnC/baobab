@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+[project]
+name = "python-rpa-selenium"
+dynamic = ["version"]
+requires-python = ">=3.10"
+dependencies = ["selenium==4.38.0", "baobab-rpa-sdk==0.1.0a1"]
+description = "Standalone Selenium bot, optionally connected to Baobab management"
+[project.optional-dependencies]
+desk-test = ["playwright==1.56.0"]
+[project.scripts]
+run-bot = "bot:main"
+[tool.hatch.version]
+path = "rpa.json"
+pattern = '"version":\s*"(?P<version>[^"]+)"'
+[tool.hatch.build.targets.wheel]
+packages = ["src/bot"]
+[tool.hatch.build.targets.wheel.force-include]
+"rpa.json" = "bot/rpa.json"

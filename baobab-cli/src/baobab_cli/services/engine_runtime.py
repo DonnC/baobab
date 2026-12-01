@@ -51,12 +51,12 @@ def start_engine(workspace: Workspace, *, profile: str | None = None) -> EngineL
     log_path = workspace.config_dir / "logs" / "engine.out.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     java = resolve_java()
+    from baobab_cli.services.app_classpath import server_launch_arguments
     command = [
         java,
         *workspace_java_args(workspace.root),
         f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}",
-        "-jar",
-        str(jar_path),
+        *server_launch_arguments(workspace, jar_path),
     ]
     if profile:
         command.append(f"--spring.profiles.active={profile}")

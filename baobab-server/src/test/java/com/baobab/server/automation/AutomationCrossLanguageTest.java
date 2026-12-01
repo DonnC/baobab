@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 class AutomationCrossLanguageTest {
     @Test void javaAppAndPythonWorkerExecuteTheSameDurableFlowOverHttp() throws Exception {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-        if (!Files.isDirectory(root.resolve("baobab-rpa-sdk"))) root = root.getParent();
+        if (!Files.isDirectory(root.resolve("sdk/python/rpa"))) root = root.getParent();
         Path python = System.getenv("BAOBAB_TEST_PYTHON") == null
             ? root.resolve("baobab-cli/.venv/Scripts/python.exe") : Path.of(System.getenv("BAOBAB_TEST_PYTHON"));
         if (!Files.isRegularFile(python)) python = root.resolve("baobab-cli/.venv/bin/python");
@@ -63,7 +63,7 @@ class AutomationCrossLanguageTest {
         server.start();
         try {
             var process = new ProcessBuilder(python.toString(), root.resolve("tests/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
-            process.environment().put("PYTHONPATH", root.resolve("baobab-rpa-sdk/src").toString());
+            process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
             process.environment().put("AUTOMATION_TEST_URL", "http://127.0.0.1:" + server.getAddress().getPort());
             process.environment().put("AUTOMATION_TEST_RUN", run.id);
             var child = process.start();

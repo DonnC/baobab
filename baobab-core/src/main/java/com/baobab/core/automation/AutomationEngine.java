@@ -33,7 +33,8 @@ public final class AutomationEngine {
         run.id = id(); run.tenant = execution.tenantId(); run.actor = execution.userId();
         run.definition = definition; run.instanceKey = instanceKey;
         store.pinDefinition(definition.name(), definition.version(), digest(definition));
-        definition.nodes().values().stream().map(AutomationDefinition.Node::resource).filter(java.util.Objects::nonNull).distinct().forEach(store::registerResource);
+        Map<String,Object> supplied=input;
+        definition.nodes().values().stream().map(node -> com.baobab.rpa.ResourceKeys.resolve(node,supplied)).filter(java.util.Objects::nonNull).distinct().forEach(store::registerResource);
         run.createdAt = clock.instant().toString(); run.updatedAt = run.createdAt;
         run.input = mapper.convertValue(input, new com.fasterxml.jackson.core.type.TypeReference<>() {});
         run.submissionDigest = digest(Map.of("definition", definition, "input", input));
@@ -42,6 +43,25 @@ public final class AutomationEngine {
         return store.insert(instanceKey, run);
     }
     public AutomationRun get(String id) { return store.get(TenantContext.requireTenantId(), id); }
+    public void registerDefinition(AutomationDefinition definition) {
+        store.pinDefinition(definition.name(), definition.version(), digest(definition));
+    }
+    public AutomationRun updateData(String id, long expectedRevision, Map<String, Object> data) {
+        if (data == null) throw new AutomationValidationException("INVALID_DATA", "Data container is required");
+        try {
+            if (mapper.writeValueAsBytes(data).length > 65536)
+                throw new AutomationValidationException("DATA_TOO_LARGE", "Run data exceeds 64 KiB");
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new AutomationValidationException("INVALID_DATA", "Data must be JSON serializable");
+        }
+        return store.mutate(TenantContext.requireTenantId(), id, run -> {
+            if (run.revision != expectedRevision || run.active != null || run.resource != null
+                    || !java.util.Set.of(State.PAUSED, State.WAITING, State.BLOCKED).contains(run.state))
+                throw new IllegalStateException("Run data changed or execution is not at a safe boundary");
+            run.data = mapper.convertValue(data, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            record(run, "data_updated", Integer.toString(data.size()));
+        });
+    }
     public void requireRetainedNativeImplementations(java.util.Set<String> available) { store.requireRetainedNativeImplementations(available); }
     public AutomationRun retryDelivery(String id, String delivery, String evidence) {
         if (evidence == null || evidence.isBlank()) throw new IllegalArgumentException("Delivery recovery evidence required");
@@ -100,10 +120,11 @@ public final class AutomationEngine {
             if (state.attempts.size() >= 200) { state.state = State.BLOCKED; state.reason = "ATTEMPT_BUDGET_EXHAUSTED"; return; }
             String required = state.definition.nodes().get(state.node).implementation();
             if (!required.equals(implementation)) throw new IllegalStateException("Implementation does not match pinned node");
-            String resource = state.definition.nodes().get(state.node).resource();
+            var node=state.definition.nodes().get(state.node);
+            String resource = com.baobab.rpa.ResourceKeys.resolve(node,state.input);
             if (state.resourceOwner != null && !Instant.parse(state.resourceOwner.expiresAt()).isAfter(clock.instant()))
                 throw new IllegalStateException("Retained resource lease expired; recovery required");
-            if (resource != null) { store.reserve(resource, state.id, worker, incarnation); state.resource = resource; }
+            if (resource != null) { store.reserve(resource, state.id, worker, incarnation); state.resource = resource; state.resourceProvider=node.resource(); }
             state.active = new Assignment(id(), worker, incarnation, implementation, state.operationKey, clock.instant().plusSeconds(leaseSeconds).toString());
             state.checkpointSequence = 0;
             state.reason = null;
@@ -172,7 +193,7 @@ public final class AutomationEngine {
                 store.quarantine(run.resource, run.id); run.state = State.RECONCILING;
                 run.active = null; run.reason = "Resource cleanup unconfirmed";
             } else {
-                store.release(run.resource, run.id); run.resource = null; run.resourceOwner = null;
+                store.release(run.resource, run.id); run.resource = null; run.resourceOwner = null; run.resourceProvider=null;
                 StepResult pending = run.pendingResult; run.pendingResult = null;
                 if (pending != null) apply(run, pending);
                 else { run.state = State.READY; settleControl(run); }
@@ -186,7 +207,7 @@ public final class AutomationEngine {
         if (evidence == null || evidence.isBlank()) throw new IllegalArgumentException("Cleanup evidence required");
         return store.mutate(TenantContext.requireTenantId(), id, run -> {
             if (run.state != State.RECONCILING || run.resource == null) throw new IllegalStateException("No quarantined resource");
-            store.confirmCleanup(run.resource, run.id); run.resource = null; run.resourceOwner = null;
+            store.confirmCleanup(run.resource, run.id); run.resource = null; run.resourceOwner = null; run.resourceProvider=null;
             record(run, "cleanup_verified", evidence);
             // Business uncertainty is deliberately not resolved by confirming logout.
         });
@@ -197,7 +218,8 @@ public final class AutomationEngine {
         String destination = result.code() == null ? null : run.definition.nodes().get(run.node).outcomes().get(result.code());
         return run.control != Control.RUN || !result.status().equals("completed") || destination == null
             || run.definition.ends().contains(destination)
-            || !run.resource.equals(run.definition.nodes().get(destination).resource());
+            || !run.resource.equals(com.baobab.rpa.ResourceKeys.resolve(run.definition.nodes().get(destination),run.input))
+            || !(run.resourceProvider==null?run.resource:run.resourceProvider).equals(run.definition.nodes().get(destination).resource());
     }
 
     public AutomationRun control(String id, Control requested) {

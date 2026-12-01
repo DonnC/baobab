@@ -72,10 +72,10 @@ class AutomationHttpIntegrationTest {
         assertThat(mapper.readTree(request("GET", "/api/automation/runs/" + id, viewer, null).body()).get("input").isEmpty()).isTrue();
         assertThat(request("POST", "/api/automation/runs/" + id + "/control/STOP", viewer, Map.of()).statusCode()).isEqualTo(403);
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-        if (!Files.isDirectory(root.resolve("baobab-rpa-sdk"))) root = root.getParent();
+        if (!Files.isDirectory(root.resolve("sdk/python/rpa"))) root = root.getParent();
         Path python = System.getenv("BAOBAB_TEST_PYTHON") == null ? root.resolve("baobab-cli/.venv/" + (System.getProperty("os.name").startsWith("Windows") ? "Scripts/python.exe" : "bin/python")) : Path.of(System.getenv("BAOBAB_TEST_PYTHON"));
         var process = new ProcessBuilder(python.toString(), root.resolve("tests/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
-        process.environment().put("PYTHONPATH", root.resolve("baobab-rpa-sdk/src").toString());
+        process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
         process.environment().put("AUTOMATION_TEST_URL", url()); process.environment().put("AUTOMATION_TEST_RUN", id);
         process.environment().put("AUTOMATION_TEST_TOKEN", worker); process.environment().put("AUTOMATION_TEST_TENANT", "tenant-a");
         run(process, 60);

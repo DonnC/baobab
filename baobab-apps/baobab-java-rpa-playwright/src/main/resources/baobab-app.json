@@ -1,0 +1,14 @@
+{
+  "app_id": "java-rpa-playwright",
+  "app_name": "baobab-java-rpa-playwright",
+  "app_label": "Java Playwright Demo",
+  "package_name": "com.example.playwrightdemo",
+  "artifact_id": "baobab-java-rpa-playwright",
+  "version": "0.1.0",
+  "manifest_version": "1",
+  "dependencies": ["baobab-core"],
+  "installed": false,
+  "enabled": false,
+  "author": "Donald Chinhuru",
+  "description": "Native Java Playwright shared-session and recovery example; public test data only"
+}

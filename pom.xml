@@ -20,10 +20,21 @@
     <description>Baobab document-driven business application framework</description>
 
     <modules>
+        <module>sdk/java/rpa</module>
         <module>baobab-core</module>
         <module>baobab-apps/baobab-task</module>
         <module>baobab-server</module>
     </modules>
+
+    <profiles>
+        <profile>
+            <id>rpa-examples</id>
+            <activation><file><exists>baobab-apps/baobab-java-rpa-playwright/pom.xml</exists></file></activation>
+            <modules>
+                <module>baobab-apps/baobab-java-rpa-playwright</module>
+            </modules>
+        </profile>
+    </profiles>
 
     <properties>
         <java.version>17</java.version>

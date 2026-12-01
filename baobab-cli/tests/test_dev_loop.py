@@ -1,7 +1,7 @@
 import tempfile
-import threading
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from baobab_cli.services import dev_loop
@@ -34,15 +34,21 @@ class DevLoopTest(unittest.TestCase):
         def report(cycle):
             reports.append(cycle)
 
-        def edit():
-            time.sleep(0.15)
-            change()
-
-        threading.Thread(target=edit, daemon=True).start()
+        # Edit after the baseline has actually been observed, not after a wall-clock guess.
+        original_snapshot = dev_loop.snapshot
+        remaining = len(dev_loop.watched_modules(workspace))
+        def initial_then_edit(paths):
+            nonlocal remaining
+            observed = original_snapshot(paths)
+            remaining -= 1
+            if remaining == 0:
+                change()
+            return observed
         deadline = time.monotonic() + 10
-        dev_loop.run_dev(workspace, build=build, restart=lambda _: restarted.append(True), report=report,
-                         interval=0.05, settle=0.1,
-                         should_stop=lambda: len(reports) >= cycles or time.monotonic() > deadline)
+        with patch.object(dev_loop, 'snapshot', side_effect=initial_then_edit):
+            dev_loop.run_dev(workspace, build=build, restart=lambda _: restarted.append(True), report=report,
+                             interval=0.05, settle=0.1,
+                             should_stop=lambda: len(reports) >= cycles or time.monotonic() > deadline)
         return built, restarted, reports
 
     def test_watches_server_and_installed_apps_but_not_build_output_or_portals(self):

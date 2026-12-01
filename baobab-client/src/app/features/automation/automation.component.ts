@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, NgZone, computed, effect, inject, s
 import { DatePipe, JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { ActivatedRoute } from '@angular/router';
 import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationService, AutomationSummary } from './automation.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
@@ -19,6 +20,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 export class AutomationComponent {
   protected readonly api = inject(AutomationService);
   private readonly zone = inject(NgZone);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   protected readonly overview = signal<AutomationOverview | null>(null);
   protected readonly tab = signal<'runs' | 'bots' | 'workers'>('runs');
   protected readonly detailsOpen = signal(false);
@@ -69,10 +71,14 @@ export class AutomationComponent {
       const [runs, definitions, overview] = await Promise.all([firstValueFrom(this.api.list(this.offset(), this.stateFilter(), this.workflowFilter())), firstValueFrom(this.api.definitions()), firstValueFrom(this.api.overview())]);
       if (generation !== this.generation) return;
       this.runs.set(runs); this.definitions.set(definitions); this.overview.set(overview);
-      const id = this.selected()?.id;
+      const linked = !this.selected() ? this.route?.snapshot.queryParamMap.get('run') : null;
+      const id = this.selected()?.id ?? linked;
       if (id) {
         const detail = await firstValueFrom(this.api.read(id));
-        if (generation === this.generation && this.selected()?.id === id) this.selected.set(detail);
+        if (generation === this.generation && (!this.selected() || this.selected()?.id === id)) {
+          this.selected.set(detail);
+          if (linked) this.detailsOpen.set(true);
+        }
       }
     } catch (failure) { if (generation === this.generation) this.fail(failure); } finally { if (generation === this.generation) this.busy.set(false); }
   }
@@ -124,7 +130,7 @@ export class AutomationComponent {
   protected terminal(state: string) { return ['COMPLETED', 'FAILED', 'STOPPED'].includes(state); }
   protected filter(state: string, workflow: string) { this.stateFilter.set(state); this.workflowFilter.set(workflow); this.offset.set(0); void this.refresh(); }
   protected runtime(name: string) { return this.overview()?.bots.find(bot => bot.name === name)?.runtime ?? 'unassigned'; }
-  protected runtimeLabel(kind: string) { return ({ in_app: 'In-app Java', python: 'External Python', external: 'External worker', hybrid: 'Hybrid', unassigned: 'Unassigned' } as Record<string,string>)[kind] ?? kind; }
+  protected runtimeLabel(kind: string) { return ({ in_app: 'In-app Java', java: 'External Java', python: 'External Python', external: 'External worker', hybrid: 'Hybrid', unassigned: 'Unassigned' } as Record<string,string>)[kind] ?? kind; }
   protected eventLabel(type: string) { return type.replaceAll('_', ' '); }
   protected eventDetail(detail: string) { return detail === 'waiting:null' ? 'Waiting for the configured signal or timer' : detail; }
   protected steps(definition: AutomationDefinition) {

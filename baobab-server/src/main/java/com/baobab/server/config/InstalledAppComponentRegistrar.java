@@ -72,6 +72,10 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
         if (installedAppClassLoader != null) {
             beanFactory.setBeanClassLoader(installedAppClassLoader);
+            if (beanFactory instanceof org.springframework.beans.factory.support.DefaultSingletonBeanRegistry singletons
+                    && installedAppClassLoader instanceof URLClassLoader loader) {
+                singletons.registerDisposableBean("baobabInstalledAppClassLoader", loader::close);
+            }
         }
     }
 
@@ -191,6 +195,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         List<URL> entries = new ArrayList<>();
         for (DiscoveredAppModule appModule : installedApps) {
             addIfExists(entries, appModule.moduleDir().resolve("target").resolve("classes"));
+            addJarsIfExists(entries, appModule.moduleDir().resolve("target").resolve("runtime-lib"));
             // An app's test code is for its own tests and the framework's; a running server never loads it.
             if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("test"))) {
                 addIfExists(entries, appModule.moduleDir().resolve("target").resolve("test-classes"));

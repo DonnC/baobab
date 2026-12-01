@@ -304,8 +304,9 @@ def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) ->
     log = workspace.config_dir / 'logs/engine.out.log'; log.parent.mkdir(parents=True, exist_ok=True)
     from baobab_cli.services import operator
     prefix = operator.settings(workspace)['context_path']
+    from baobab_cli.services.app_classpath import server_launch_arguments
     command = [resolve_java(), *workspace_java_args(workspace.root), f'-Dbaobab.bootstrap.workspaceRoot={workspace.root}',
-               '-jar', str(jar), f'--spring.config.additional-location={config.as_uri()}',
+               *server_launch_arguments(workspace, jar), f'--spring.config.additional-location={config.as_uri()}',
                '--server.address=127.0.0.1', f'--server.port={port}', f'--server.servlet.context-path={prefix}', '--baobab.runtime.mode=live',
                '--baobab.runtime.allow-core-document-authoring=false',
                '--baobab.security.development-actor-auth-enabled=false', '--baobab.security.seed-demo-users=false',

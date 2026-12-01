@@ -1,19 +1,30 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of, throwError, Subject } from 'rxjs';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { AutomationComponent } from './automation.component';
 import { AutomationService } from './automation.service';
 
 describe('Automation management', () => {
   const summary = { id: 'run-1', workflow: 'synthetic', version: '1', state: 'PAUSED', control: 'PAUSE', node: 'lookup', createdAt: '2026-11-29T10:00:00Z', updatedAt: '', reason: null, revision: 1, pendingDeliveries: 0 };
   const run = { ...summary, resource: null, definition: { name: 'synthetic', version: '1', nodes: { lookup: { outcomes: { FOUND: 'done' } } } }, deliveries: [], history: [] };
-  function setup(operate = true) {
+  function setup(operate = true, linkedRun?: string) {
     const api = { access: signal({ enabled: true, read: true, operate }), overview: () => of({ total: 90, states: { PAUSED: 1 }, last24Hours: 3, completionRate: 80, nativeImplementations: 1, workers: [], bots: [{name:'synthetic',version:'1',runtime:'python',steps:1,runs:90}] }), fileUrl: (id: string) => '/api/core/files/' + id + '/download', list: jasmine.createSpy().and.returnValue(of([summary])), definitions: () => of([run.definition]), read: () => of(run), action: jasmine.createSpy().and.returnValue(of(run)), submit: jasmine.createSpy().and.returnValue(of(run)) };
-    TestBed.configureTestingModule({ imports: [AutomationComponent], providers: [{ provide: AutomationService, useValue: api }] });
+    TestBed.configureTestingModule({ imports: [AutomationComponent], providers: [{ provide: AutomationService, useValue: api },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(linkedRun ? { run: linkedRun } : {}) } } }] });
     const fixture = TestBed.createComponent(AutomationComponent);
     fixture.detectChanges();
     return { fixture, api };
   }
+  it('opens an SDK management URL and respects a manually collapsed inspector afterward', async () => {
+    const { fixture } = setup(true, 'run-1');
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('aside')).not.toBeNull();
+    fixture.nativeElement.querySelector('[aria-label="Close run details"]').click();
+    fixture.nativeElement.querySelector('[aria-label="Refresh automation"]').click();
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('aside')).toBeNull();
+  });
   it('loads rows and requires confirmation before issuing controls', async () => {
     const { fixture, api } = setup(); await fixture.whenStable(); fixture.detectChanges();
     (fixture.nativeElement.querySelector('tbody button') as HTMLButtonElement).click();

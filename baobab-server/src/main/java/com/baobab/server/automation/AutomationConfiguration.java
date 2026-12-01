@@ -19,11 +19,19 @@ public class AutomationConfiguration {
     @Bean AutomationEngine automationEngine(JdbcAutomationStore store, ObjectMapper mapper) { return new AutomationEngine(store, mapper, Clock.systemUTC()); }
     @Bean @Lazy NativeAutomationExecutor nativeAutomationExecutor(AutomationEngine engine, JdbcAutomationStore store,
             ObjectProvider<AutomationStep> handlers, ObjectProvider<AutomationResourceProvider> providers,
+            ObjectProvider<com.baobab.core.service.BaobabExceptionLogger> exceptionLoggers,
             @org.springframework.beans.factory.annotation.Value("${baobab.automation.environments:}") String environments) {
         var resources = providers.orderedStream().toList();
         resources.forEach(provider -> store.registerResource(provider.key()));
         return new NativeAutomationExecutor(engine, handlers.orderedStream().toList(), resources,
-            java.util.Arrays.stream(environments.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet()));
+            java.util.Arrays.stream(environments.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet()))
+            .onFailure((context,failure)->{
+                var logger=exceptionLoggers.getIfAvailable();
+                if (logger!=null) logger.logAsync(com.baobab.core.service.BaobabExceptionLogger.ExceptionLogCommand.builder("Automation step failed")
+                    .source("automation").errorCode(failure instanceof AutomationException expected?expected.code():"HANDLER_EXCEPTION")
+                    .throwable(failure).referenceType("AutomationRun").referenceId(java.util.UUID.fromString(context.runId()))
+                    .snapshot(java.util.Map.of("operationKey",context.operationKey())).build());
+            });
     }
     @Bean(destroyMethod = "close") @Lazy AutomationDispatcher automationDispatcher(JdbcAutomationStore store, AutomationEngine engine,
             NativeAutomationExecutor executor, ObjectProvider<AutomationDelivery> destinations,

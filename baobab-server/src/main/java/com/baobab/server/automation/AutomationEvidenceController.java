@@ -18,6 +18,9 @@ public class AutomationEvidenceController extends AutomationEndpoint {
     private final AutomationEngine engine;
     private final JdbcAutomationStore store;
     private final ObjectProvider<AutomationWorkerGrant> grants;
+    private AutomationCatalog catalog;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void catalog(AutomationCatalog value) { catalog = value; }
     private final BaobabExceptionLogger logger;
     private final BaobabFileService files;
     public AutomationEvidenceController(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationWorkerGrant> grants,
@@ -36,7 +39,7 @@ public class AutomationEvidenceController extends AutomationEndpoint {
         if(body.messageId()==null || !body.messageId().matches("[a-zA-Z0-9_.-]{1,120}") || body.title()==null || body.title().isBlank() || body.title().length()>140
             || size(body.message())>4000 || size(body.stackTrace())>32000 || size(body.exceptionClass())>200)
             throw new IllegalArgumentException("Invalid evidence payload");
-        AutomationAuthorization.assigned(engine,grants,id,body.assignmentId());
+        AutomationAuthorization.assigned(engine,grants,catalog,id,body.assignmentId());
         String fingerprint;
         try { fingerprint=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(
             new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(List.of(kind,body)))); }

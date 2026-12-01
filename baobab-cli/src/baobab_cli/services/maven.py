@@ -20,6 +20,10 @@ def reactor_descriptor(workspace: Workspace, modules: list[str]):
     namespace = root.tag.split('}', 1)[0] + '}' if '}' in root.tag else ''
     entries = root.find(namespace + 'modules')
     existing = {entry.text for entry in entries} if entries is not None else set()
+    for profile in root.findall(namespace + 'profiles/' + namespace + 'profile'):
+        activation = profile.find(namespace + 'activation/' + namespace + 'file/' + namespace + 'exists')
+        if activation is not None and (workspace.root / (activation.text or '')).is_file():
+            existing.update(entry.text for entry in profile.findall(namespace + 'modules/' + namespace + 'module'))
     additional = [module for module in modules if module.startswith('baobab-apps/') and module not in existing]
     if not additional:
         yield None
@@ -46,7 +50,8 @@ def build_modules(
 ) -> None:
     command = maven_command_prefix(workspace)
     command.extend(["-pl", ",".join(modules), "-am", "package"])
-    if runtime_dependencies:
+    # Source apps need their third-party libraries at host startup too, not only in release ZIPs.
+    if runtime_dependencies or any(module.startswith('baobab-apps/') for module in modules):
         command.extend(['dependency:copy-dependencies', '-DincludeScope=runtime',
                         '-DoutputDirectory=${project.build.directory}/runtime-lib'])
     java_args = workspace_java_args(workspace.root)

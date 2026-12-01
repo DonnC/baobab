@@ -20,6 +20,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class BaobabApiExceptionHandlerTest {
+    @Test void shouldRenderTypedAutomationFailuresOutsideAutomationControllers() {
+        var logger=Mockito.mock(BaobabExceptionLogger.class);
+        var advice=new BaobabApiExceptionHandler(logger);
+        var request=new ServletWebRequest(new MockHttpServletRequest("POST","/api/method/other-app"));
+        var response=advice.handleAutomationException(new com.baobab.core.automation.AutomationValidationException("INVALID_CREDENTIAL_REFERENCE","Use an approved reference"),request);
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().code()).isEqualTo("INVALID_CREDENTIAL_REFERENCE");
+        verify(logger,never()).logAsync(any());
+    }
 
     private BaobabExceptionLogger exceptionLogger;
     private BaobabApiExceptionHandler handler;

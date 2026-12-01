@@ -30,6 +30,7 @@ public final class AutomationRun {
     public State resumeState;
     public Control control = Control.RUN;
     public Map<String, Object> input = new LinkedHashMap<>(), checkpoint = new LinkedHashMap<>();
+    public Map<String, Object> data = new LinkedHashMap<>();
     public Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
     public List<Assignment> attempts = new ArrayList<>();
     public Map<String, String> receipts = new LinkedHashMap<>(), events = new LinkedHashMap<>();
@@ -39,6 +40,7 @@ public final class AutomationRun {
     public Assignment active;
     public Assignment resourceOwner;
     public String resource;
+    public String resourceProvider;
     public StepResult pendingResult;
     public StepResult rejectedResult;
     public Map<String, StepResult> lateResults = new LinkedHashMap<>();

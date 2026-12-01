@@ -19,6 +19,10 @@ public class AutomationController extends AutomationEndpoint {
     private final JdbcAutomationStore store;
     private final ObjectProvider<AutomationDefinition> definitions;
     private final ObjectProvider<AutomationWorkerGrant> grants;
+    private AutomationCatalog catalog;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void catalog(AutomationCatalog value) { catalog = value; }
+    private List<AutomationDefinition> registeredDefinitions() { return catalog == null ? definitions.orderedStream().toList() : catalog.definitions(); }
     public AutomationController(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationDefinition> definitions,
             ObjectProvider<AutomationWorkerGrant> grants) {
         this.engine = engine; this.store = store; this.definitions = definitions; this.grants = grants;
@@ -39,7 +43,16 @@ public class AutomationController extends AutomationEndpoint {
     @GetMapping("/access") public Map<String, Boolean> access() {
         return Map.of("enabled", true, "read", canRead(), "operate", canOperate());
     }
-    @GetMapping("/definitions") public List<AutomationDefinition> definitions() { reader(); return definitions.orderedStream().toList(); }
+    @GetMapping("/definitions") public List<AutomationDefinition> definitions() { reader(); return registeredDefinitions(); }
+    @PostMapping("/external/workflows") public AutomationCatalog.Registration register(@RequestBody AutomationCatalog.Registration body) {
+        operator();
+        if (catalog == null) throw new IllegalStateException("External workflow registration is unavailable");
+        return catalog.register(body, engine);
+    }
+    public record DataUpdate(long expectedRevision, Map<String,Object> data) {}
+    @PostMapping("/runs/{id}/data") public AutomationRun updateData(@PathVariable String id, @RequestBody DataUpdate body) {
+        operator(); return engine.updateData(id, body.expectedRevision(), body.data());
+    }
     public record Summary(String id, String workflow, String version, String state, String control, String node, String reason, String createdAt, String updatedAt, long revision, long pendingDeliveries, String instanceKey) {}
     public List<Summary> list(int limit, int offset) { return list(limit,offset,null,null); }
     @GetMapping("/runs") public List<Summary> list(@RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
@@ -50,7 +63,7 @@ public class AutomationController extends AutomationEndpoint {
     }
     @PostMapping("/runs") public AutomationRun submit(@RequestBody Submission body) {
         operator();
-        var matches = definitions.orderedStream().filter(d -> d.name().equals(body.workflow()) && d.version().equals(body.version())).toList();
+        var matches = registeredDefinitions().stream().filter(d -> d.name().equals(body.workflow()) && d.version().equals(body.version())).toList();
         if (matches.size() != 1) throw new IllegalArgumentException("Exactly one registered definition required");
         matches.get(0).nodes().values().stream().map(AutomationDefinition.Node::resource).filter(java.util.Objects::nonNull).distinct().forEach(store::registerResource);
         return engine.submit(matches.get(0), body.instanceKey(), body.input());
@@ -59,7 +72,7 @@ public class AutomationController extends AutomationEndpoint {
         reader(); var run = engine.get(id);
         if (!canOperate()) {
             run.input = Map.of(); run.outputs = Map.of(); run.checkpoint = Map.of(); run.pendingResult = null; run.rejectedResult = null; run.lateResults = Map.of();
-            run.evidence = List.of();
+            run.evidence = List.of(); run.data = Map.of();
             run.deliveries = run.deliveries.stream().map(d -> new AutomationRun.Delivery(d.id(), d.destination(), Map.of(), d.state(), d.attempts(), d.retryAt(), d.owner(), d.leaseUntil())).toList();
         }
         return run;
@@ -72,7 +85,10 @@ public class AutomationController extends AutomationEndpoint {
         Map<String, Object> response = new java.util.LinkedHashMap<>();
         response.put("assignment", assignment); response.put("input", run.input); response.put("checkpoint", run.checkpoint);
         response.put("outputs", run.outputs);
+        response.put("data", run.data);
+        response.put("metadata",Map.of("runId",id,"tenant",run.tenant,"actor",run.actor));
         response.put("resource", run.resource);
+        response.put("resourceProvider", run.resourceProvider==null?run.resource:run.resourceProvider);
         response.put("runId", id);
         return response;
     }
@@ -130,10 +146,10 @@ public class AutomationController extends AutomationEndpoint {
         operator(); return engine.event(id, body.get("eventId"), body.get("key"), body.get("expiresAt"));
     }
     private void assignedWorker(String id, String assignment) {
-        AutomationAuthorization.assigned(engine,grants,id,assignment);
+        AutomationAuthorization.assigned(engine,grants,catalog,id,assignment);
     }
     private void worker(String implementation) {
-        AutomationAuthorization.worker(grants,implementation);
+        AutomationAuthorization.worker(grants,catalog,implementation);
     }
     private void operator() {
         AutomationAuthorization.operator();

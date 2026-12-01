@@ -5,7 +5,7 @@ description: Create and structure Baobab apps. Use when creating a new app, unde
 
 # Baobab apps
 
-An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Browser Demo are optional reference sources tracked in the framework; neither source manifest implies installation. Clone setup can offer them or select with `--example`. Apps run with the framework's privileges. The Browser Demo's Python worker is a separate process; `tools/worker_process.py start/status/stop` controls it independently of Desk.
+An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Java Playwright are optional reference apps; source presence does not imply installation. Apps run with the framework's privileges. `examples/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
 
 ## Create an app
 
@@ -19,7 +19,7 @@ baobab app create --name expenses --description "Employee expense requests" \
 
 This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`.
 
-For automation, append `--rpa java`, `--rpa python` or `--rpa external`. These are ordinary apps with workflow configuration; Java gets a native step and other languages get a scoped worker grant. Python gets a separate worker project with the CLI-bundled SDK snapshot, without browser dependencies. See `docs/build/automation.mdx`; enable the experimental engine explicitly. Do not assume a published SDK package or overwrite an existing bot's vendored SDK during updates.
+For native automation, append `--rpa java`: an ordinary app with separate workflow configuration and step. For independent projects use `baobab rpa create --name NAME --directory PATH --language java|python`; these never enter the installed-app registry. Independent Python scaffolds include a pinned SDK under their own `sdk/`; Java depends only on `com.baobab:baobab-rpa-sdk`. Workflow versions derive from one app manifest or external descriptor. Operator-approved `baobab rpa register` enrolls external workers. Optional examples: `java-rpa-playwright` (native app) and `python-rpa-selenium` (standalone source). Enable the experimental engine explicitly. SDK artifacts are local preview builds, not promised public packages.
 
 ```text
 baobab-expenses/
@@ -139,6 +139,8 @@ An app can also react to another app's documents with no compile dependency: tak
 ## Libraries
 
 Add any Java library to the app's `pom.xml` as usual. `baobab release app` copies runtime dependencies into the release's `lib/`, leaving out JARs the framework provides and JARs of apps you depend on.
+
+Normal CLI source-app builds also collect `target/runtime-lib`. CLI clone and packaged startup place app-only libraries in Boot's launch classloader before optional auto-configuration runs; framework duplicates and version conflicts are excluded/refused. App classes remain registered from installed apps. Do not work around a missing app dependency by adding it to the framework POM or assume raw `java -jar` provides CLI library discovery.
 
 **All apps share one classloader, so only one version of each library can load**, and the framework's own version always wins. `baobab release app` and `baobab app install` refuse an app bundling a different version of a framework library. Installing also refuses a clash with an installed app, before the server stops. To resolve a conflict, align the versions, or move the library into a shared app that others depend on.
 

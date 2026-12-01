@@ -18,5 +18,7 @@ baobab-server/.baobab/*
 # Custom apps stay separate. These optional reference apps ship as source, never auto-installed.
 /baobab-apps/*
 !/baobab-apps/baobab-task/
-!/baobab-apps/baobab-browser-demo/
+!/baobab-apps/baobab-java-rpa-playwright/
+examples/**/.demo/
+examples/**/.venv/
 /dist/

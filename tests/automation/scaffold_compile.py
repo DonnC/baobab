@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from baobab_cli.services.app_scaffold import scaffold_app
+from baobab_cli.services.external_rpa_scaffold import scaffold_external
 from baobab_cli.services.workspace import Workspace
 
 root = Path(__file__).resolve().parents[2]
@@ -24,22 +25,27 @@ with tempfile.TemporaryDirectory(prefix='baobab-rpa-scaffold-') as temp:
                           root / 'mvnw', folder / '.baobab', folder / '.baobab/state', folder / '.baobab/backups', folder / '.baobab/files')
     workspace.apps_dir.mkdir()
     compiled, configurations = [], []
-    for language in ('java', 'python', 'external'):
-        app = scaffold_app(workspace, f'Compile {language}', 'Synthetic RPA fixture', f'com.example.{language}bot', rpa=language)
+    for language in ('java', 'secondjava'):
+        app = scaffold_app(workspace, f'Compile {language}', 'Synthetic RPA fixture', f'com.example.{language}bot', rpa='java')
         classes = app.module_dir / 'target/classes'
         classes.mkdir(parents=True)
+        shutil.copy2(app.module_dir / 'src/main/resources/baobab-app.json',classes / 'baobab-app.json')
         sources = [str(file) for file in (app.module_dir / 'src/main/java').rglob('*.java')]
         result = subprocess.run([javac, '--release', '17', '-cp', classpath, '-d', str(classes), *sources], capture_output=True, text=True, timeout=60)
         assert result.returncode == 0, result.stdout + result.stderr
         assert list(classes.rglob('BotConfiguration.class'))
         compiled.append(str(classes))
         configurations.append(f'com.example.{language}bot.automation.BotConfiguration')
-        if language == 'python':
-            built = subprocess.run([sys.executable, '-m', 'pip', 'wheel', '--no-deps', '--wheel-dir', str(folder / 'wheels'),
-                                    str(app.module_dir / 'worker')], capture_output=True, text=True, timeout=120)
-            assert built.returncode == 0, built.stdout + built.stderr
-            assert list((folder / 'wheels').glob('compile_python_worker-*.whl'))
-        print(f'{language}: generated Java compiled' + ('; worker wheel built' if language == 'python' else ''), flush=True)
+        print(f'{language}: generated native Java compiled', flush=True)
+    external = scaffold_external(folder / 'external-python','Compile Python','python')
+    built = subprocess.run([sys.executable,'-m','pip','wheel','--no-deps','--wheel-dir',str(folder/'wheels'),str(external)],capture_output=True,text=True,timeout=120)
+    assert built.returncode == 0, built.stdout+built.stderr
+    assert list((folder/'wheels').glob('compile_python-*.whl'))
+    external_java = scaffold_external(folder/'external-java','Compile External Java','java','com.example.externalbot')
+    sources = [str(file) for file in (external_java/'src/main/java').rglob('*.java')]
+    external_classes=folder/'external-classes'; external_classes.mkdir()
+    result=subprocess.run([javac,'--release','17','-cp',classpath,'-d',str(external_classes),*sources],capture_output=True,text=True,timeout=60)
+    assert result.returncode == 0,result.stdout+result.stderr
     proof = folder / 'context-proof'
     proof.mkdir()
     combined = os.pathsep.join([classpath, *compiled, str(proof)])
@@ -48,4 +54,4 @@ with tempfile.TemporaryDirectory(prefix='baobab-rpa-scaffold-') as temp:
     java = str(Path(javac).with_name('java.exe' if os.name == 'nt' else 'java'))
     verified = subprocess.run([java, '-cp', combined, 'ScaffoldContextCheck', *configurations], capture_output=True, text=True, timeout=60)
     assert verified.returncode == 0, verified.stdout + verified.stderr
-    print('Three generated apps wired together; generated Java workflow completed', flush=True)
+    print('Two native apps coexist; standalone Java compiled; standalone Python wheel built', flush=True)

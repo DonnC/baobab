@@ -12,15 +12,22 @@ final class AutomationAuthorization {
     static void reader() { if (!reads()) throw new BaobabPermissionDeniedException("Automation read permission required"); }
     static void operator() { if (!operates()) throw new BaobabPermissionDeniedException("Automation management permission required"); }
     static void worker(ObjectProvider<AutomationWorkerGrant> grants, String implementation) {
+        worker(grants, null, implementation);
+    }
+    static void worker(ObjectProvider<AutomationWorkerGrant> grants, AutomationCatalog catalog, String implementation) {
         var current = TenantContext.requireCurrent();
-        if (implementation == null || grants.orderedStream().noneMatch(g -> g.tenant().equals(current.tenantId())
+        var available = catalog == null ? grants.orderedStream() : catalog.grants().stream();
+        if (implementation == null || available.noneMatch(g -> g.tenant().equals(current.tenantId())
                 && g.principal().equals(current.userId()) && g.implementations().contains(implementation)))
             throw new BaobabPermissionDeniedException("Worker implementation not granted");
     }
     static void assigned(AutomationEngine engine, ObjectProvider<AutomationWorkerGrant> grants, String id, String assignment) {
+        assigned(engine, grants, null, id, assignment);
+    }
+    static void assigned(AutomationEngine engine, ObjectProvider<AutomationWorkerGrant> grants, AutomationCatalog catalog, String id, String assignment) {
         var run = engine.get(id);
         var owned = run.attempts.stream().filter(a -> a.id().equals(assignment) && a.worker().equals(TenantContext.requireCurrent().userId()))
             .findFirst().orElseThrow(() -> new BaobabPermissionDeniedException("Assignment belongs to another worker"));
-        worker(grants, owned.implementation());
+        worker(grants, catalog, owned.implementation());
     }
 }

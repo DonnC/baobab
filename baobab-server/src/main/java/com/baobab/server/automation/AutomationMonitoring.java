@@ -20,6 +20,9 @@ public class AutomationMonitoring extends AutomationEndpoint {
     private final ObjectProvider<AutomationDefinition> definitions;
     private final ObjectProvider<AutomationWorkerGrant> grants;
     private final ObjectProvider<AutomationStep> nativeSteps;
+    private AutomationCatalog catalog;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void catalog(AutomationCatalog value) { catalog = value; }
     public AutomationMonitoring(JdbcAutomationStore store, JdbcTemplate jdbc, ObjectMapper mapper,
             ObjectProvider<AutomationDefinition> definitions, ObjectProvider<AutomationWorkerGrant> grants,
             ObjectProvider<AutomationStep> nativeSteps) {
@@ -36,7 +39,7 @@ public class AutomationMonitoring extends AutomationEndpoint {
         if (body.incarnation()==null || !body.incarnation().matches("[a-zA-Z0-9_.-]{1,200}") || body.label()==null || body.label().isBlank()
                 || body.label().length()>140 || body.implementations()==null || body.implementations().isEmpty() || body.implementations().size()>100)
             throw new IllegalArgumentException("Invalid worker presence");
-        body.implementations().forEach(i -> AutomationAuthorization.worker(grants,i));
+        body.implementations().forEach(i -> AutomationAuthorization.worker(grants,catalog,i));
         String tenant=TenantContext.requireTenantId(), user=TenantContext.requireCurrent().userId(), now=Instant.now().toString();
         String json;
         try { json=mapper.writeValueAsString(new TreeSet<>(body.implementations())); }
@@ -64,7 +67,8 @@ public class AutomationMonitoring extends AutomationEndpoint {
             return new Worker(principal,rs.getString("incarnation"),rs.getString("label"),kind(implementations,natives,tenant,principal),seen,
                 Instant.parse(seen).isAfter(Instant.now().minusSeconds(90)),implementations);
         },tenant);
-        var bots=definitions.orderedStream().map(d -> new Bot(d.name(),d.version(),kind(d.nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(java.util.stream.Collectors.toSet()),natives,tenant,null),d.nodes().size(),workflows.getOrDefault(d.name(),0L))).toList();
+        var available = catalog == null ? definitions.orderedStream() : catalog.definitions().stream();
+        var bots=available.map(d -> new Bot(d.name(),d.version(),kind(d.nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(java.util.stream.Collectors.toSet()),natives,tenant,null),d.nodes().size(),workflows.getOrDefault(d.name(),0L))).toList();
         Long recent=jdbc.queryForObject("SELECT COUNT(*) FROM baobab_automation_run WHERE tenant=? AND created_at>=?",Long.class,tenant,
             new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter().format(Instant.now().minus(Duration.ofDays(1))));
         return new Overview(total,states,recent==null?0:recent,terminal==0?0:100.0*states.getOrDefault("COMPLETED",0L)/terminal,natives.size(),workers,bots);
@@ -73,7 +77,8 @@ public class AutomationMonitoring extends AutomationEndpoint {
         Set<String> kinds=new HashSet<>();
         for(String implementation:implementations) {
             if(natives.contains(implementation)) kinds.add("in_app");
-            grants.orderedStream().filter(g -> g.tenant().equals(tenant) && (principal==null || g.principal().equals(principal)) && g.implementations().contains(implementation)).forEach(g -> kinds.add(g.runtime()));
+            var available = catalog == null ? grants.orderedStream() : catalog.grants().stream();
+            available.filter(g -> g.tenant().equals(tenant) && (principal==null || g.principal().equals(principal)) && g.implementations().contains(implementation)).forEach(g -> kinds.add(g.runtime()));
         }
         return kinds.isEmpty()?"unassigned":kinds.size()==1?kinds.iterator().next():"hybrid";
     }

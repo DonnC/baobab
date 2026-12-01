@@ -1,7 +1,7 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 let BaobabApi, BaobabApiError;
-before(async () => ({ BaobabApi, BaobabApiError } = await import('../baobab-portal-sdk/index.js')));
+before(async () => ({ BaobabApi, BaobabApiError } = await import('../sdk/typescript/portal/index.js')));
 
 test('shared SDK inherits the deployment mount but permits an explicit override', async () => {
   global.document = {querySelector: () => ({getAttribute: () => '/baobab'})};

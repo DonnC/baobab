@@ -9,6 +9,6 @@ public record AutomationWorkerGrant(String tenant, String principal, Set<String>
     }
     public AutomationWorkerGrant {
         implementations = Set.copyOf(implementations);
-        if (!Set.of("python", "external").contains(runtime)) throw new IllegalArgumentException("Invalid external runtime");
+        if (!Set.of("python", "java", "external").contains(runtime)) throw new IllegalArgumentException("Invalid external runtime");
     }
 }

@@ -12,7 +12,7 @@
   },
   "private": true,
   "dependencies": {
-    "@baobab/portal-sdk": "file:../../../../baobab-portal-sdk",
+    "@baobab/portal-sdk": "file:../../../../sdk/typescript/portal",
     "@angular/common": "^20.3.35",
     "@angular/compiler": "^20.3.35",
     "@angular/core": "^20.3.35",

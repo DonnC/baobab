@@ -55,9 +55,11 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `baobab-core/` | Document contracts, metadata, services, hooks, persistence, generation, jobs |
 | `baobab-server/` | Spring hosting, request security, REST APIs, bootstrap, portal hosting |
 | `baobab-client/` | Desk (Angular 20) |
-| `baobab-portal-sdk/` | `@baobab/portal-sdk`, the browser transport |
+| `sdk/typescript/portal/` | `@baobab/portal-sdk`, the browser transport |
+| `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |
-| `baobab-apps/` | Custom apps use separate repositories. Task and Browser Demo are optional reference sources tracked in the framework |
+| `baobab-apps/` | Custom apps use separate repositories. Task and Java Playwright are optional reference apps |
+| `examples/python-rpa-selenium/` | Standalone Python bot, not an installed Java app |
 | `baobab-apps/baobab-task/` | The reference app: read it for working examples of everything |
 | `docs/` | The documentation site |
 | `deploy/`, `tests/` | Installer and smoke, load and upgrade tests |

@@ -30,8 +30,8 @@ class PortalTest(unittest.TestCase):
     def test_configure_preserves_app_extensions_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = build_workspace(Path(temporary))
-            sdk = workspace.root / 'baobab-portal-sdk'
-            sdk.mkdir()
+            sdk = workspace.root / 'sdk/typescript/portal'
+            sdk.mkdir(parents=True)
             (sdk / 'package.json').write_text('{"name":"@baobab/portal-sdk"}')
             source = workspace.apps_dir / 'baobab-task/portals/custom'
             (source / 'src').mkdir(parents=True)
@@ -67,8 +67,8 @@ class PortalTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = build_workspace(Path(temporary))
             module = create_app_module(workspace, 'task', 'baobab-task')
-            sdk = workspace.root / 'baobab-portal-sdk'
-            sdk.mkdir()
+            sdk = workspace.root / 'sdk/typescript/portal'
+            sdk.mkdir(parents=True)
             (sdk / 'package.json').write_text('{"name":"@baobab/portal-sdk","version":"0.1.0"}')
             def scaffold(command, **kwargs):
                 source = kwargs['cwd'] / command[command.index('--directory') + 1]
@@ -83,7 +83,7 @@ class PortalTest(unittest.TestCase):
             self.assertIn('--skip-install=true', run.call_args.args[0])
             self.assertFalse((source / 'src/baobab-api.ts').exists())
             package = json.loads((source / 'package.json').read_text())
-            self.assertEqual('file:../../../../baobab-portal-sdk', package['dependencies']['@baobab/portal-sdk'])
+            self.assertEqual('file:../../../../sdk/typescript/portal', package['dependencies']['@baobab/portal-sdk'])
             self.assertIn('tailwindcss', package['devDependencies'])
             self.assertIn('@tailwindcss/postcss', json.loads((source / '.postcssrc.json').read_text())['plugins'])
             self.assertIn('@import "tailwindcss"', (source / 'src/styles.css').read_text())

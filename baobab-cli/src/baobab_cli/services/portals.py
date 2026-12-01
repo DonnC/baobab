@@ -179,9 +179,9 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
 def configure_angular_portal(workspace: Workspace, source: Path) -> None:
     """Link the framework package and configure Tailwind; never copy framework implementation."""
     source = source.resolve()
-    sdk = (workspace.root / 'baobab-portal-sdk').resolve()
+    sdk = (workspace.root / 'sdk/typescript/portal').resolve()
     if not (sdk / 'package.json').is_file():
-        raise ValueError('Framework portal SDK is missing: restore baobab-portal-sdk in the Baobab workspace.')
+        raise ValueError('Framework portal SDK is missing: restore sdk/typescript/portal in the Baobab workspace.')
     package_path = source / 'package.json'
     package = json.loads(package_path.read_text(encoding='utf-8'))
     relative_sdk = Path(os.path.relpath(sdk, source)).as_posix()

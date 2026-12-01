@@ -36,6 +36,10 @@ public class BaobabApiExceptionHandler {
             BaobabException exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
+        if (exception instanceof BaobabHookInvocationException
+                && exception.getCause() instanceof com.baobab.core.automation.AutomationException automation) {
+            return handleAutomationException(automation, request);
+        }
         if (exception.getStatusCode() >= 500
                 && !(exception.getCause() instanceof BaobabValidationException)) {
             queueExceptionLog("API " + exception.getClass().getSimpleName(), exception.getErrorCode(), exception, servletRequest);
@@ -65,6 +69,14 @@ public class BaobabApiExceptionHandler {
                 exception.getMessage(),
                 request,
                 new BaobabValidationException(exception.getMessage()).getErrorCode());
+    }
+
+    @ExceptionHandler(com.baobab.core.automation.AutomationException.class)
+    public ResponseEntity<BaobabErrorResponse> handleAutomationException(
+            com.baobab.core.automation.AutomationException exception, WebRequest request) {
+        HttpStatus status=exception.effect()==com.baobab.core.automation.AutomationException.Effect.NONE
+            ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
+        return buildResponse(status,status.getReasonPhrase(),exception.getMessage(),request,exception.code());
     }
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)

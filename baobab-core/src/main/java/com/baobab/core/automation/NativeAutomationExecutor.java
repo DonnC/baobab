@@ -14,7 +14,12 @@ public final class NativeAutomationExecutor {
     private final Map<String, AutomationStep> handlers;
     private final Map<String, AutomationResourceProvider> providers;
     private final Map<String, Object> sessions = new ConcurrentHashMap<>();
+    private final Map<String, String> sessionProviders = new ConcurrentHashMap<>();
     private final java.util.Set<String> environment;
+    private java.util.function.BiConsumer<AutomationStepContext,Exception> failureReporter=(context,failure)->{};
+    public NativeAutomationExecutor onFailure(java.util.function.BiConsumer<AutomationStepContext,Exception> reporter) {
+        this.failureReporter=java.util.Objects.requireNonNull(reporter); return this;
+    }
     public NativeAutomationExecutor(AutomationEngine engine, List<AutomationStep> handlers, List<AutomationResourceProvider> providers) {
         this(engine, handlers, providers, java.util.Set.of());
     }
@@ -46,32 +51,49 @@ public final class NativeAutomationExecutor {
         var assignment = engine.claim(runId, "native", incarnation, implementation, 300, environment);
         StepResult result;
         var sequence = new java.util.concurrent.atomic.AtomicLong();
+        var context = new AutomationStepContext(before.input, before.checkpoint, before.outputs, assignment.operationKey(), null, () -> {
+            var current = engine.get(runId);
+            if (current.control != AutomationRun.Control.RUN || current.active == null || !current.active.id().equals(assignment.id()))
+                throw new AutomationControlRequestedException(current.control.name());
+            engine.heartbeat(runId, assignment.id(), "native", incarnation, 300);
+        }, checkpoint -> engine.checkpoint(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), sequence.incrementAndGet(), checkpoint))
+            .withData(before.data).withMetadata(Map.of("runId",runId,"tenant",before.tenant,"actor",before.actor));
         try {
             Object session = null;
             if (resource != null) {
                 session = sessions.get(runId);
-                if (session == null) { session = providers.get(resource).acquire(); sessions.put(runId, session); }
+                if (session == null) { session = providers.get(resource).acquire(context); sessions.put(runId, session); sessionProviders.put(runId,resource); }
                 try { providers.get(resource).ensureValid(session); }
                 catch (AutomationSessionExpiredException expired) {
                     providers.get(resource).release(session);
                     sessions.remove(runId);
-                    session = providers.get(resource).acquire(); sessions.put(runId, session);
+                    session = providers.get(resource).acquire(context); sessions.put(runId, session);
                     providers.get(resource).ensureValid(session);
                 }
             }
-            result = handler.execute(new AutomationStepContext(before.input, before.checkpoint, before.outputs, assignment.operationKey(), session, () -> {
-                var current = engine.get(runId);
-                if (current.control != AutomationRun.Control.RUN || current.active == null || !current.active.id().equals(assignment.id()))
-                    throw new IllegalStateException("Execution control requested or ownership lost");
-                engine.heartbeat(runId, assignment.id(), "native", incarnation, 300);
-            }, checkpoint -> engine.checkpoint(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), sequence.incrementAndGet(), checkpoint)));
+            result = handler.execute(context.withResource(session).withData(before.data));
+        } catch (AutomationException failure) {
+            result = failure.result();
+            if (failure.effect()==AutomationException.Effect.UNKNOWN) report(context,failure);
+        } catch (com.baobab.core.exception.BaobabValidationException failure) {
+            // Framework validation can be thrown after arbitrary app code: never infer no effect.
+            result = StepResult.failed("FRAMEWORK_VALIDATION", "unknown");
+            report(context,failure);
         } catch (Exception failure) {
             // Arbitrary handler code may have produced an external effect before throwing.
             result = StepResult.failed("HANDLER_EXCEPTION", "unknown");
+            report(context,failure);
         }
         AutomationRun after = engine.result(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), result);
         if (after.state == AutomationRun.State.QUIESCING && resource != null) after = releaseSession(after);
         return after;
+    }
+
+    private void report(AutomationStepContext context, Exception failure) {
+        try { failureReporter.accept(context,failure); }
+        catch (RuntimeException unavailable) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Automation failure logging unavailable; run reconciliation remains authoritative",unavailable);
+        }
     }
 
     private AutomationRun releaseSession(AutomationRun run) {
@@ -81,7 +103,8 @@ public final class NativeAutomationExecutor {
         boolean cleaned = false;
         try {
             Object session = sessions.remove(run.id);
-            if (session != null) { providers.get(run.resource).release(session); cleaned = true; }
+            String provider=sessionProviders.remove(run.id);
+            if (session != null) { providers.get(provider==null?run.resource:provider).release(session); cleaned = true; }
         } catch (Exception failure) { /* Engine quarantines uncertain cleanup. */ }
         return engine.release(run.id, owner.id(), "native", incarnation, cleaned);
     }

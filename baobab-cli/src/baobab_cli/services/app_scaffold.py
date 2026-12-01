@@ -27,8 +27,8 @@ def scaffold_app(
     depends_on: list[str] = (),
     rpa: str | None = None,
 ) -> ScaffoldedApp:
-    if rpa not in (None, 'java', 'python', 'external'):
-        raise ValueError('RPA template must be java, python or external')
+    if rpa not in (None, 'java'):
+        raise ValueError('Native app RPA template must be java. Use baobab rpa create for standalone Python/Java projects.')
     slug = slugify(name)
     artifact_id = f"baobab-{slug}"
     package_name = normalize_module_path(module_path)
@@ -40,10 +40,6 @@ def scaffold_app(
     app_label = (label or name).strip()
     app_id = slug
     required = resolve_dependencies(workspace, depends_on)
-    if rpa == 'python':
-        from baobab_cli.services.rpa_scaffold import sdk_sources
-        sdk_sources()  # Validate packaged SDK availability before creating any files.
-
     write_text(module_dir / "pom.xml", pom_xml(artifact_id, required, automation=bool(rpa)))
     write_json(
         module_dir / "src/main/resources/baobab-app.json",

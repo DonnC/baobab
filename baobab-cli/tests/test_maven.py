@@ -10,6 +10,38 @@ from tests.test_local_setup import build_workspace
 
 
 class MavenBootstrapTest(unittest.TestCase):
+    def test_file_activated_example_profile_does_not_duplicate_reactor_module(self):
+        from baobab_cli.services.maven import reactor_descriptor
+        with tempfile.TemporaryDirectory() as directory:
+            workspace=build_workspace(Path(directory))
+            example=workspace.apps_dir/'baobab-java-rpa-playwright'
+            example.mkdir(parents=True)
+            (example/'pom.xml').write_text('<project/>')
+            (workspace.root/'pom.xml').write_text('''<project><modules><module>baobab-core</module></modules>
+                <profiles><profile><id>rpa-examples</id><activation><file>
+                <exists>baobab-apps/baobab-java-rpa-playwright/pom.xml</exists>
+                </file></activation><modules><module>baobab-apps/baobab-java-rpa-playwright</module>
+                </modules></profile></profiles></project>''')
+            with reactor_descriptor(workspace,['baobab-apps/baobab-java-rpa-playwright']) as descriptor:
+                self.assertIsNone(descriptor)
+
+    def test_source_app_builds_collect_runtime_libraries(self):
+        from baobab_cli.services.maven import build_modules
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = build_workspace(Path(directory))
+            with patch('baobab_cli.services.maven.maven_command_prefix', side_effect=lambda w: ['maven']), \
+                    patch('baobab_cli.services.maven.resolve_java', return_value='/jdk/bin/java'), \
+                    patch('baobab_cli.services.maven.workspace_java_args', return_value=[]), \
+                    patch('baobab_cli.services.maven.reactor_descriptor') as descriptor, \
+                    patch('baobab_cli.services.app_dependencies.module_closure', side_effect=lambda w, m: m), \
+                    patch('baobab_cli.services.maven.subprocess.run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
+                descriptor.return_value.__enter__.return_value = None
+                build_modules(workspace, ['baobab-apps/baobab-example'])
+                self.assertIn('dependency:copy-dependencies', run.call_args.args[0])
+                self.assertIn('-DincludeScope=runtime', run.call_args.args[0])
+                build_modules(workspace, ['baobab-server'])
+                self.assertNotIn('dependency:copy-dependencies', run.call_args.args[0])
+
     def test_custom_app_reactor_is_temporary_and_does_not_change_framework_pom(self):
         from baobab_cli.services.maven import reactor_descriptor
         with tempfile.TemporaryDirectory() as directory:
