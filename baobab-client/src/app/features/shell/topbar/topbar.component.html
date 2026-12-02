@@ -15,7 +15,7 @@
 
   <div class="flex flex-shrink-0 items-center gap-1.5">
     <button type="button"
-      class="relative flex h-8 w-8 items-center justify-center rounded border border-amber-300 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100"
+      class="relative flex h-8 w-8 items-center justify-center rounded border border-warning/30 bg-warning-muted text-warning transition-colors hover:bg-warning-muted"
       title="Dev mode active">
       <app-icon name="code" [size]="14"></app-icon>
       <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"></span>
@@ -83,7 +83,7 @@
     <div class="relative border-l border-border pl-2">
       <button type="button" (click)="toggleAccount()" data-notification-trigger="account"
         [attr.aria-expanded]="accountOpen()" aria-label="Account" [title]="context().actor"
-        class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand ring-offset-2 ring-offset-card transition hover:ring-2 hover:ring-emerald-600/30">
+        class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand ring-offset-2 ring-offset-card transition hover:ring-2 hover:ring-brand/30">
         <span class="text-[11px] font-bold text-brand-foreground">{{ actorInitials() }}</span>
       </button>
       @if (accountOpen()) {

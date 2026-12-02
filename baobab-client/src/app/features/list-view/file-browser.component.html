@@ -22,7 +22,7 @@
           }
           <app-icon [name]="folder.expanded && folder.hasChildren ? 'folder-open' : 'folder'" [size]="14"
             [class.text-brand]="activeFolder() === folder.path"
-            [class.text-amber-500]="activeFolder() !== folder.path">
+            [class.text-warning]="activeFolder() !== folder.path">
           </app-icon>
           <span class="truncate">{{ folder.label }}</span>
         </button>
@@ -125,7 +125,7 @@
         @for (folder of visibleFolders(); track folder.path) {
         <button type="button" (click)="selectFolder(folder.path)"
           class="group flex w-full items-center gap-2.5 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-accent">
-          <app-icon name="folder" [size]="16" class="text-amber-500"></app-icon>
+          <app-icon name="folder" [size]="16" class="text-warning"></app-icon>
           <span class="truncate text-xs font-medium text-foreground">{{ folder.label }}</span>
           <span class="text-[10px] text-muted-foreground">Folder</span>
         </button>
@@ -141,7 +141,7 @@
             <p class="mt-2 truncate text-[11px] font-medium text-foreground">{{ fileLabel(file) }}</p>
             <div class="mt-1 flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
               <app-icon [name]="isPrivateFile(file) ? 'lock' : 'unlock'" [size]="11"
-                [class.text-amber-600]="isPrivateFile(file)"
+                [class.text-warning]="isPrivateFile(file)"
                 [class.text-muted-foreground]="!isPrivateFile(file)"
                 [attr.title]="isPrivateFile(file) ? 'Private' : 'Public'">
               </app-icon>
@@ -163,7 +163,7 @@
           <div class="flex items-center gap-4">
             <span class="hidden text-[11px] text-muted-foreground md:inline"><app-datetime [value]="fileModified(file)" /></span>
             <span class="flex h-6 w-6 items-center justify-center rounded-full"
-              [class.bg-amber-50]="isPrivateFile(file)" [class.text-amber-700]="isPrivateFile(file)"
+              [class.bg-warning-muted]="isPrivateFile(file)" [class.text-warning]="isPrivateFile(file)"
               [class.bg-muted]="!isPrivateFile(file)" [class.text-muted-foreground]="!isPrivateFile(file)"
               [attr.title]="isPrivateFile(file) ? 'Private file' : 'Public file'">
               <app-icon [name]="isPrivateFile(file) ? 'lock' : 'unlock'" [size]="11"></app-icon>

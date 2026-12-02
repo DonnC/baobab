@@ -159,7 +159,7 @@ const MODULE_KEY = 'module:';
                           [title]="flag.label + ': ' + (coverage === 'all' ? 'remove from' : 'grant to') + ' every ' + group.module + ' document shown'"
                           class="mx-auto flex h-6 w-6 items-center justify-center rounded transition-colors"
                           [class]="coverage === 'all' ? 'bg-brand-muted text-brand'
-                            : coverage === 'some' ? 'text-brand ring-1 ring-emerald-600/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
+                            : coverage === 'some' ? 'text-brand ring-1 ring-brand/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
                           <app-icon [name]="flag.icon" [size]="13"></app-icon>
                         </button>
                       </td>

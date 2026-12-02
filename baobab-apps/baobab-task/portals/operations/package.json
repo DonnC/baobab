@@ -12,7 +12,6 @@
   },
   "private": true,
   "dependencies": {
-    "@baobab/portal-sdk": "file:../../../../sdk/typescript/portal",
     "@angular/common": "^20.3.35",
     "@angular/compiler": "^20.3.35",
     "@angular/core": "^20.3.35",
@@ -20,6 +19,8 @@
     "@angular/platform-browser": "^20.3.35",
     "@angular/platform-browser-dynamic": "^20.3.35",
     "@angular/router": "^20.3.35",
+    "@baobab/portal-sdk": "file:../../../../sdk/typescript/portal",
+    "@baobab/ui": "file:../../../../sdk/typescript/ui",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"

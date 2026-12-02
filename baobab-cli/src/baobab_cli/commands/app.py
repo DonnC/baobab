@@ -146,6 +146,9 @@ def install_app(
     else:
         installed = install_app_from_path(workspace, source)
     if build:
+        from baobab_cli.services.portals import build_app_portals
+        # Portals first: the server refuses to start an app whose portal has no built index.html.
+        build_app_portals(workspace, installed.app_id)
         build_modules(workspace, [f"baobab-apps/{installed.artifact_id}"])
     console.print(
         "[green]Installed app[/green]\n"

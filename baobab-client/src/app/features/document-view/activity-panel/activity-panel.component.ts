@@ -105,7 +105,7 @@ interface VersionRecord {
                         <div class="overflow-hidden rounded-md border border-border/70 bg-[#0f172a]">
                           <div class="flex items-center justify-between border-b border-white/10 px-2 py-1.5">
                             <span class="font-semibold uppercase tracking-widest text-slate-300">{{ change.field }}</span>
-                            <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-slate-400">code diff</span>
+                            <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">code diff</span>
                           </div>
                           <div class="max-h-72 overflow-auto py-1 font-mono text-[10px] leading-4">
                             @for (line of change.codeDiff; track $index) {
@@ -115,7 +115,7 @@ interface VersionRecord {
                               [class.bg-rose-950]="line.type === 'removed'"
                               [class.text-rose-200]="line.type === 'removed'"
                               [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
-                              [class.text-slate-400]="line.type === 'unchanged' && line.lineNumber === null"
+                              [class.text-muted-foreground]="line.type === 'unchanged' && line.lineNumber === null"
                               [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
                               <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
                               <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
@@ -128,8 +128,8 @@ interface VersionRecord {
                         <div class="rounded-md border border-border/70 bg-muted/40 p-2">
                           <p class="mb-1 font-semibold uppercase text-muted-foreground">{{ change.field }}</p>
                           <div class="space-y-1 font-mono">
-                            <div class="text-rose-600 line-through decoration-rose-300">{{ change.from }}</div>
-                            <div class="text-emerald-700">+ {{ change.to }}</div>
+                            <div class="text-destructive line-through decoration-rose-300">{{ change.from }}</div>
+                            <div class="text-brand">+ {{ change.to }}</div>
                           </div>
                         </div>
                         }

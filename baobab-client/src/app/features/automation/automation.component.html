@@ -7,7 +7,7 @@
     @if (api.access().operate) { <button type="button" aria-label="New run" title="New run" (click)="detailsOpen.set(false);creating.set(!creating())" class="inline-flex items-center gap-2 rounded-md bg-brand px-3 py-2 text-xs text-white"><app-icon name="plus" [size]="14"></app-icon><span class="hidden sm:inline">New run</span></button> }
   </header>
   @if (!api.access().read) { <p class="p-6 text-sm text-muted-foreground">Automation is disabled or you do not have access.</p> }
-  @if (error()) { <p role="alert" class="border-b border-amber-500/20 bg-amber-500/10 px-5 py-3 text-sm text-amber-800">{{ error() }}</p> }
+  @if (error()) { <p role="alert" class="border-b border-amber-500/20 bg-warning/10 px-5 py-3 text-sm text-amber-800">{{ error() }}</p> }
   @if (creating()) {
     <form (ngSubmit)="submit()" class="grid gap-3 border-b border-border bg-card p-4 sm:grid-cols-2">
       <label class="text-xs">Workflow<select aria-label="Workflow" name="workflow" [ngModel]="workflow()" (ngModelChange)="workflow.set($event)" class="mt-1 w-full rounded border border-border bg-background p-2"><option value="">Choose a workflow</option>@for (definition of definitions(); track definition.name + '@' + definition.version) { <option [value]="definition.name + '@' + definition.version">{{ definition.name }} / {{ definition.version }}</option> }</select></label>
@@ -51,7 +51,7 @@
       } @else {
         <div class="mb-4"><h2 class="text-sm font-semibold">Connected external workers</h2><p class="mt-1 text-xs text-muted-foreground">Each row is an authenticated process incarnation. Online means a heartbeat within 90 seconds, not proof the target website is healthy.</p></div>
         <div class="space-y-3">@for (worker of overview()?.workers ?? []; track worker.principal + worker.incarnation) {
-          <article class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-4"><span class="h-2 w-2 rounded-full" [class.bg-emerald-500]="worker.online" [class.bg-zinc-400]="!worker.online"></span><div class="min-w-0 flex-1"><h3 class="text-xs font-semibold">{{ worker.label }}</h3><p class="mt-1 break-all text-[10px] text-muted-foreground">{{ worker.principal }} / {{ worker.incarnation }}</p><p class="mt-2 break-words text-[10px] text-muted-foreground">{{ worker.implementations.join(', ') }}</p></div><div class="text-right text-[10px]"><p>{{ runtimeLabel(worker.runtime) }} / {{ worker.online ? 'Online' : 'Offline' }}</p><p class="mt-1 text-muted-foreground">Last seen {{ worker.lastSeen | date:'dd MMM, HH:mm:ss' }}</p></div></article>
+          <article class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-4"><span class="h-2 w-2 rounded-full" [class.bg-brand]="worker.online" [class.bg-zinc-400]="!worker.online"></span><div class="min-w-0 flex-1"><h3 class="text-xs font-semibold">{{ worker.label }}</h3><p class="mt-1 break-all text-[10px] text-muted-foreground">{{ worker.principal }} / {{ worker.incarnation }}</p><p class="mt-2 break-words text-[10px] text-muted-foreground">{{ worker.implementations.join(', ') }}</p></div><div class="text-right text-[10px]"><p>{{ runtimeLabel(worker.runtime) }} / {{ worker.online ? 'Online' : 'Offline' }}</p><p class="mt-1 text-muted-foreground">Last seen {{ worker.lastSeen | date:'dd MMM, HH:mm:ss' }}</p></div></article>
         } @empty { <div class="rounded-lg border border-dashed border-border p-8 text-center text-xs text-muted-foreground">No external worker heartbeats yet. A registered workflow alone does not mean a worker is connected.</div> }</div>
       }
     </div>
@@ -80,11 +80,11 @@
           <div class="my-4 flex flex-wrap gap-2">
             <button type="button" (click)="request('control/PAUSE')" [disabled]="busy()" class="rounded border border-border px-3 py-1.5 text-xs">Pause</button><button type="button" (click)="request('control/RUN')" [disabled]="busy()" class="rounded border border-border px-3 py-1.5 text-xs">Resume</button><button type="button" (click)="request('control/STOP')" [disabled]="busy()" class="rounded border border-red-500/30 px-3 py-1.5 text-xs text-red-600">Stop</button>
             @if (run.state === 'BLOCKED') { <button type="button" (click)="request('retry')" class="rounded border border-border px-3 py-1.5 text-xs">Repair prerequisite</button> }
-            @if (run.state === 'RECONCILING') { <button type="button" (click)="request(run.resource ? 'cleanup' : 'reconcile')" class="rounded border border-amber-500/30 px-3 py-1.5 text-xs text-amber-700">{{ run.resource ? 'Verify cleanup' : 'Reconcile effect' }}</button> }
+            @if (run.state === 'RECONCILING') { <button type="button" (click)="request(run.resource ? 'cleanup' : 'reconcile')" class="rounded border border-warning/30 px-3 py-1.5 text-xs text-warning">{{ run.resource ? 'Verify cleanup' : 'Reconcile effect' }}</button> }
           </div>
         }
         @if (confirmation(); as action) {
-          <form (ngSubmit)="confirm()" class="my-4 space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+          <form (ngSubmit)="confirm()" class="my-4 space-y-3 rounded-lg border border-warning/30 bg-amber-500/5 p-3">
             <h3 class="text-xs font-semibold">Confirm {{ action }}</h3>
             <p class="text-xs text-muted-foreground">Controls are cooperative. Stopping is not a rollback. Never retry an uncertain external effect without verification.</p>
             @if (['cleanup','reconcile','retry'].includes(action) || action.startsWith('deliveries/')) {

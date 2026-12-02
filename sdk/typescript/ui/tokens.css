@@ -1,0 +1,76 @@
+/*
+ * Baobab design tokens. One place for the colours, type, radii and spacing that Desk and every app portal share.
+ * Colours are RGB channels so tools can add opacity: rgb(var(--bb-brand) / 0.1).
+ * Rebrand by overriding these variables after importing this file; never edit a component's colours directly.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces and text */
+  --bb-background: 248 250 252;
+  --bb-foreground: 32 36 51;
+  --bb-card: 255 255 255;
+  --bb-card-foreground: 32 36 51;
+  --bb-muted: 241 243 246;
+  --bb-muted-foreground: 114 120 136;
+  --bb-accent: 238 241 245;
+  --bb-accent-foreground: 47 52 66;
+  --bb-border: 226 229 234;
+  --bb-input: 226 229 234;
+
+  /* Brand and meaning */
+  --bb-brand: 22 137 90;
+  --bb-brand-foreground: 255 255 255;
+  --bb-brand-muted: 232 246 239;
+  --bb-primary: var(--bb-brand);
+  --bb-primary-foreground: var(--bb-brand-foreground);
+  --bb-success: 22 137 90;
+  --bb-warning: 180 83 9;
+  --bb-warning-muted: 254 243 199;
+  --bb-info: 3 105 161;
+  --bb-info-muted: 224 242 254;
+  --bb-destructive: 220 38 38;
+  --bb-destructive-muted: 254 226 226;
+
+  /* Navigation */
+  --bb-sidebar: 37 43 58;
+  --bb-sidebar-foreground: 221 225 232;
+  --bb-sidebar-accent: 53 60 78;
+  --bb-sidebar-accent-foreground: 244 246 249;
+  --bb-sidebar-border: 60 67 84;
+
+  /* Type, shape and space */
+  --bb-font-sans: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  --bb-font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --bb-radius-sm: 4px;
+  --bb-radius: 6px;
+  --bb-radius-lg: 10px;
+  --bb-space: 4px;
+  --bb-control-height: 34px;
+  --bb-focus-ring: 0 0 0 2px rgb(var(--bb-brand) / 0.35);
+  --bb-shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+  --bb-shadow: 0 8px 24px rgb(15 23 42 / 0.08);
+
+  /* Plain colour names, for CSS that uses var(--brand) directly. */
+  --background: rgb(var(--bb-background));
+  --foreground: rgb(var(--bb-foreground));
+  --card: rgb(var(--bb-card));
+  --card-foreground: rgb(var(--bb-card-foreground));
+  --muted: rgb(var(--bb-muted));
+  --muted-foreground: rgb(var(--bb-muted-foreground));
+  --accent: rgb(var(--bb-accent));
+  --accent-foreground: rgb(var(--bb-accent-foreground));
+  --border: rgb(var(--bb-border));
+  --input: rgb(var(--bb-input));
+  --primary: rgb(var(--bb-primary));
+  --primary-foreground: rgb(var(--bb-primary-foreground));
+  --brand: rgb(var(--bb-brand));
+  --brand-foreground: rgb(var(--bb-brand-foreground));
+  --brand-muted: rgb(var(--bb-brand-muted));
+  --destructive: rgb(var(--bb-destructive));
+  --sidebar: rgb(var(--bb-sidebar));
+  --sidebar-foreground: rgb(var(--bb-sidebar-foreground));
+  --sidebar-accent: rgb(var(--bb-sidebar-accent));
+  --sidebar-accent-foreground: rgb(var(--bb-sidebar-accent-foreground));
+  --sidebar-border: rgb(var(--bb-sidebar-border));
+}

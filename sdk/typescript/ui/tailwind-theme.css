@@ -1,0 +1,38 @@
+/*
+ * Tailwind CSS 4 theme. Import after "tailwindcss" and tokens.css:
+ *   @import "tailwindcss";
+ *   @import "@baobab/ui/tokens.css";
+ *   @import "@baobab/ui/tailwind-theme.css";
+ * Gives the same utilities as the Tailwind 3 preset: bg-brand, text-muted-foreground, border-border and so on.
+ */
+@theme inline {
+  --color-background: rgb(var(--bb-background));
+  --color-foreground: rgb(var(--bb-foreground));
+  --color-card: rgb(var(--bb-card));
+  --color-card-foreground: rgb(var(--bb-card-foreground));
+  --color-muted: rgb(var(--bb-muted));
+  --color-muted-foreground: rgb(var(--bb-muted-foreground));
+  --color-accent: rgb(var(--bb-accent));
+  --color-accent-foreground: rgb(var(--bb-accent-foreground));
+  --color-border: rgb(var(--bb-border));
+  --color-input: rgb(var(--bb-input));
+  --color-primary: rgb(var(--bb-primary));
+  --color-primary-foreground: rgb(var(--bb-primary-foreground));
+  --color-brand: rgb(var(--bb-brand));
+  --color-brand-foreground: rgb(var(--bb-brand-foreground));
+  --color-brand-muted: rgb(var(--bb-brand-muted));
+  --color-success: rgb(var(--bb-success));
+  --color-warning: rgb(var(--bb-warning));
+  --color-warning-muted: rgb(var(--bb-warning-muted));
+  --color-info: rgb(var(--bb-info));
+  --color-info-muted: rgb(var(--bb-info-muted));
+  --color-destructive: rgb(var(--bb-destructive));
+  --color-destructive-muted: rgb(var(--bb-destructive-muted));
+  --color-sidebar: rgb(var(--bb-sidebar));
+  --color-sidebar-foreground: rgb(var(--bb-sidebar-foreground));
+  --font-sans: var(--bb-font-sans);
+  --font-mono: var(--bb-font-mono);
+  --radius-sm: var(--bb-radius-sm);
+  --radius-md: var(--bb-radius);
+  --radius-lg: var(--bb-radius-lg);
+}

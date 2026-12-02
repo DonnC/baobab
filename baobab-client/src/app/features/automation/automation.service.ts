@@ -11,8 +11,8 @@ export interface AutomationSummary {
 
 /** Badge colours by run state, shared by every automation view. */
 export function runStateClass(state: string): string {
-  return state === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-700' : ['BLOCKED', 'RECONCILING', 'FAILED'].includes(state)
-    ? 'bg-amber-500/10 text-amber-700' : state === 'RUNNING' ? 'bg-sky-500/10 text-sky-700' : 'bg-muted text-muted-foreground';
+  return state === 'COMPLETED' ? 'bg-brand/10 text-brand' : ['BLOCKED', 'RECONCILING', 'FAILED'].includes(state)
+    ? 'bg-warning/10 text-warning' : state === 'RUNNING' ? 'bg-sky-500/10 text-sky-700' : 'bg-muted text-muted-foreground';
 }
 
 export interface AutomationBot { name: string; version: string; title?: string | null; description?: string | null; documents: string[]; runtime: string; app: string; steps: number; triggers: number; }

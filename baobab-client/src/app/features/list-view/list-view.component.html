@@ -164,7 +164,7 @@
             } @else {
             @if (cellDisplay(row, column.key, column.fieldtype); as cell) {
             <span class="inline-flex items-center gap-1.5" [class.text-foreground]="cell.tone === 'default'"
-              [class.text-muted-foreground]="cell.tone === 'muted'" [class.text-emerald-700]="cell.tone === 'success'">
+              [class.text-muted-foreground]="cell.tone === 'muted'" [class.text-brand]="cell.tone === 'success'">
               @if (cell.icon) {
               <app-icon [name]="cell.icon" [size]="13"></app-icon>
               }

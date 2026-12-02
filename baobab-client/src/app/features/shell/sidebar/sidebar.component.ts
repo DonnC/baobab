@@ -115,8 +115,8 @@ export class SidebarComponent {
       violet: 'bg-[#2d2448] text-[#bc9cff] ring-1 ring-white/6',
       cyan: 'bg-[#143240] text-[#7fd9ff] ring-1 ring-white/6',
       rose: 'bg-[#412130] text-[#ff9ebe] ring-1 ring-white/6',
-      slate: 'bg-white/5 text-slate-300 ring-1 ring-white/6'
-    }[accent] ?? 'bg-white/5 text-slate-300 ring-1 ring-white/6';
+      slate: 'bg-card/5 text-slate-300 ring-1 ring-white/6'
+    }[accent] ?? 'bg-card/5 text-slate-300 ring-1 ring-white/6';
   }
 
   protected coreLinkRoute(link: CoreLink): readonly string[] {

@@ -19,16 +19,16 @@
 
     @if (viewModel.canDesignModule) {
     <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
-      class="group mb-6 flex w-full items-center gap-3 rounded-lg border border-dashed border-amber-300 bg-amber-50 px-4 py-3 text-left transition-all hover:border-amber-400 hover:bg-amber-50">
-      <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-amber-100">
-        <app-icon name="layers" [size]="14" class="text-amber-600"></app-icon>
+      class="group mb-6 flex w-full items-center gap-3 rounded-lg border border-dashed border-warning/30 bg-warning-muted px-4 py-3 text-left transition-all hover:border-warning/50 hover:bg-warning-muted">
+      <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-warning-muted">
+        <app-icon name="layers" [size]="14" class="text-warning"></app-icon>
       </div>
       <div class="min-w-0 flex-1">
-        <p class="text-xs font-semibold text-amber-700">Add a New Document to {{ pageTitle() }}</p>
-        <p class="mt-0.5 text-[11px] text-amber-700 opacity-70">Define schema, fields, and list-view for this module.</p>
+        <p class="text-xs font-semibold text-warning">Add a New Document to {{ pageTitle() }}</p>
+        <p class="mt-0.5 text-[11px] text-warning opacity-70">Define schema, fields, and list-view for this module.</p>
       </div>
-      <span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-amber-700">DEV</span>
-      <app-icon name="arrow-right" [size]="14" class="text-amber-600 opacity-60"></app-icon>
+      <span class="rounded bg-warning-muted px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-warning">DEV</span>
+      <app-icon name="arrow-right" [size]="14" class="text-warning opacity-60"></app-icon>
     </a>
     }
 
@@ -69,7 +69,7 @@
           @if (document.canDesign && !document.isSystem) {
           <button type="button" (click)="deleteDocumentDefinition(document.documentType, document.label)"
             title="Delete Document"
-            class="ml-auto flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-rose-500 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600">
+            class="ml-auto flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-rose-500 transition-all hover:border-destructive/30 hover:bg-destructive-muted hover:text-destructive">
             <app-icon name="trash" [size]="14"></app-icon>
           </button>
           }

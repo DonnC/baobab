@@ -43,6 +43,8 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - A role permissions grid: roles beside every document, grouped by module, with icon toggles, bulk grants per column or module, and saves that never create duplicate rules.
 - Sign-in uses an `HttpOnly`, `SameSite=Strict` session cookie, so reloads and new tabs stay signed in. Sessions slide with activity, end after 15 idle minutes and last at most 12 hours.
 - The form engine and code editor load only when a record or form opens.
+- New `@baobab/ui` package (`sdk/typescript/ui`): Baobab's design tokens, plain CSS components and Tailwind 3 and 4 presets. Desk and the Task app's portal now share one palette and font, and app portals can adopt the same look with one import.
+- In a clone, `baobab app install` builds the app's Angular portals before its Java module, so the server never meets an unbuilt portal.
 
 ### Security and access
 

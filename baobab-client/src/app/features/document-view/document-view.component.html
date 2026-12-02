@@ -87,7 +87,7 @@
           </button>
           @if (viewModel.documentName) {
           <button type="button" (click)="deleteCurrentRecord()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-rose-600 transition-colors hover:bg-rose-50">
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-destructive transition-colors hover:bg-destructive-muted">
             <app-icon name="trash" [size]="14"></app-icon>
             Delete
           </button>
@@ -172,8 +172,8 @@
           <div
             class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
             <span>Field</span>
-            <span class="text-emerald-700">Current</span>
-            <span class="text-rose-700">Previous</span>
+            <span class="text-brand">Current</span>
+            <span class="text-destructive">Previous</span>
           </div>
           @for (change of versionChanges(); track change.field) {
           @if (isClientScriptCodeChange(change)) {
@@ -193,7 +193,7 @@
                 [class.bg-emerald-950]="line.type === 'added'" [class.text-emerald-200]="line.type === 'added'"
                 [class.bg-rose-950]="line.type === 'removed'" [class.text-rose-200]="line.type === 'removed'"
                 [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
-                [class.text-slate-400]="line.type === 'unchanged' && line.lineNumber === null"
+                [class.text-muted-foreground]="line.type === 'unchanged' && line.lineNumber === null"
                 [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
                 <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
                 <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
@@ -208,12 +208,12 @@
             <div class="px-4 py-3">
               <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
             </div>
-            <div class="bg-emerald-50/60 px-4 py-3 font-mono text-xs text-emerald-700">
+            <div class="bg-brand-muted/60 px-4 py-3 font-mono text-xs text-brand">
               @for (line of splitDiff(change.newValue); track $index) {
               <div class="whitespace-pre-wrap break-words">{{ line }}</div>
               }
             </div>
-            <div class="bg-rose-50/60 px-4 py-3 font-mono text-xs text-rose-700">
+            <div class="bg-destructive-muted/60 px-4 py-3 font-mono text-xs text-destructive">
               @for (line of splitDiff(change.oldValue); track $index) {
               <div class="whitespace-pre-wrap break-words">{{ line }}</div>
               }

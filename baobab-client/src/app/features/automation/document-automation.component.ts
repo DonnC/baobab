@@ -31,7 +31,7 @@ import { AutomationBot, AutomationService, AutomationSummary, runStateClass } fr
                 <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" [class]="stateClass(run.state)">{{ run.state }}</span>
               </div>
               <p class="mt-1 text-[10px] text-muted-foreground">Step {{ run.node }} &middot; <app-datetime [value]="run.updatedAt" /></p>
-              @if (run.reason) { <p class="mt-1 text-xs text-amber-700">{{ run.reason }}</p> }
+              @if (run.reason) { <p class="mt-1 text-xs text-warning">{{ run.reason }}</p> }
             </div>
             <div class="flex items-center gap-0.5">
               @if (api.access().operate && !terminal(run.state)) {
@@ -45,7 +45,7 @@ import { AutomationBot, AutomationService, AutomationSummary, runStateClass } fr
                     <app-icon name="pause" [size]="12"></app-icon></button>
                 }
                 <button type="button" title="Stop" aria-label="Stop run" [disabled]="busy()" (click)="control(run, 'STOP')"
-                  class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-rose-600 disabled:opacity-40">
+                  class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-40">
                   <app-icon name="square" [size]="12"></app-icon></button>
               }
               <a [routerLink]="['/desk/automation']" [queryParams]="{ run: run.id }" title="Open run" aria-label="Open run"
@@ -57,7 +57,7 @@ import { AutomationBot, AutomationService, AutomationSummary, runStateClass } fr
       } @empty {
         <p class="px-4 py-6 text-sm text-muted-foreground">{{ loading() ? 'Loading runs...' : 'No bot has worked on this record.' }}</p>
       }
-      @if (error()) { <p role="alert" class="px-4 py-3 text-xs text-amber-700">{{ error() }}</p> }
+      @if (error()) { <p role="alert" class="px-4 py-3 text-xs text-warning">{{ error() }}</p> }
     </div>
   `
 })
