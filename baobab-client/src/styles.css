@@ -3,6 +3,7 @@
 @import "quill-table-better/dist/quill-table-better.css";
 @import "@angular/cdk/overlay-prebuilt.css";
 @import "@baobab/ui/tokens.css";
+@import "@baobab/ui/vant-flow.css";
 
 @tailwind base;
 @tailwind components;

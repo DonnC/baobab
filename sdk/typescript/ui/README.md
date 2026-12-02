@@ -9,6 +9,7 @@ everything an organisation runs on Baobab looks like one product.
 | `components.css` | `bb-btn`, `bb-input`, `bb-card`, `bb-badge`, `bb-table` and friends, for portals in any framework or none. |
 | `tailwind-preset.cjs` | Tailwind 3: `presets: [require('@baobab/ui/tailwind-preset.cjs')]`. |
 | `tailwind-theme.css` | Tailwind 4: `@import "@baobab/ui/tailwind-theme.css";` after `tailwindcss` and the tokens. |
+| `vant-flow.css` | Vant Flow forms in Baobab's colours, font and corners. Import after `tokens.css` wherever Vant forms render. |
 
 Colours are RGB channels, so `rgb(var(--bb-brand) / 0.1)` and Tailwind's `bg-brand/10` both work.
 

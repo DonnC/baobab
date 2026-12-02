@@ -3,12 +3,22 @@
   "version": "0.1.0",
   "description": "Baobab's shared look for Desk and app portals: design tokens, plain CSS components and Tailwind presets.",
   "license": "MIT",
-  "files": ["tokens.css", "components.css", "tailwind-preset.cjs", "tailwind-theme.css", "README.md"],
+  "files": [
+    "tokens.css",
+    "vant-flow.css",
+    "components.css",
+    "tailwind-preset.cjs",
+    "tailwind-theme.css",
+    "README.md"
+  ],
   "exports": {
     "./tokens.css": "./tokens.css",
     "./components.css": "./components.css",
     "./tailwind-preset.cjs": "./tailwind-preset.cjs",
-    "./tailwind-theme.css": "./tailwind-theme.css"
+    "./tailwind-theme.css": "./tailwind-theme.css",
+    "./vant-flow.css": "./vant-flow.css"
   },
-  "sideEffects": ["*.css"]
+  "sideEffects": [
+    "*.css"
+  ]
 }
