@@ -26,6 +26,8 @@ export class TopbarComponent {
 
   readonly context = input.required<RequestContext>();
   readonly catalog = input<WorkspaceCatalog | null>(null);
+  /** Builders see the development-mode badge; plain users have no use for it. */
+  readonly builder = input(false);
   readonly notifications = input<RealtimeMessage[]>([]);
   readonly realtimeState = input<'idle' | 'connecting' | 'connected'>('idle');
   readonly dismissNotification = output<string>();

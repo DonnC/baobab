@@ -17,7 +17,7 @@
   "sections" : [ {
     "id" : "generated_main",
     "label" : "Main",
-    "description" : "Generated from Baobab metadata.",
+    "description" : "",
     "columns_count" : 1,
     "columns" : [ {
       "id" : "generated_left",

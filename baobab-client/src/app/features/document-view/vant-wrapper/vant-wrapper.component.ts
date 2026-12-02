@@ -17,7 +17,11 @@ import {
   imports: [VfBuilder, VfRenderer, VfToastOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './vant-wrapper.component.html',
-  styles: [':host { display: block; min-height: 0; height: 100%; width: 100%; }']
+  styles: [
+    ':host { display: block; min-height: 0; height: 100%; width: 100%; }',
+    // The form engine labels every filled-in form with its layout version; only form designers care about it.
+    ':host ::ng-deep vf-renderer .vf-form-card h2 ~ span.font-mono { display: none; }'
+  ]
 })
 export class VantWrapperComponent {
   readonly document = input<DocumentDefinition | null>(null);

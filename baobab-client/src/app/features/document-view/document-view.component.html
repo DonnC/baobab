@@ -32,7 +32,9 @@
       {{ recordState }}
     </span>
     }
-    <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
+    @if (documentStatusLabel(); as statusLabel) {
+    <app-status-badge [label]="statusLabel" [tone]="documentStatusTone()"></app-status-badge>
+    }
 
     <div class="flex items-center gap-2">
       @if (viewModel.builderMode) {
@@ -46,11 +48,13 @@
 
       @if (showActivityPanel()) {
       <button type="button" (click)="toggleActivityCollapsed()"
-        [title]="activityCollapsed() ? 'Show Activity' : 'Hide Activity'"
-        class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
+        [title]="activityCollapsed() ? 'Show history and comments' : 'Hide history and comments'"
+        [attr.aria-pressed]="!activityCollapsed()"
+        class="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
         [class.bg-accent]="!activityCollapsed()" [class.text-foreground]="!activityCollapsed()"
         [class.text-muted-foreground]="activityCollapsed()">
         <app-icon name="panel-right" [size]="16"></app-icon>
+        <span>Activity</span>
       </button>
       }
 

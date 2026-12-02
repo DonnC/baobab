@@ -14,12 +14,14 @@
   </button>
 
   <div class="flex flex-shrink-0 items-center gap-1.5">
-    <button type="button"
-      class="relative flex h-8 w-8 items-center justify-center rounded border border-warning/30 bg-warning-muted text-warning transition-colors hover:bg-warning-muted"
-      title="Dev mode active">
+    @if (builder()) {
+    <span role="img" aria-label="Development mode: you can change documents and forms"
+      class="relative flex h-8 w-8 items-center justify-center rounded border border-warning/30 bg-warning-muted text-warning"
+      title="Development mode: you can change documents and forms">
       <app-icon name="code" [size]="14"></app-icon>
-      <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-    </button>
+      <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-warning"></span>
+    </span>
+    }
 
     <div class="relative">
       <button type="button" (click)="toggleTray()" data-notification-trigger="tray"

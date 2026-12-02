@@ -98,6 +98,11 @@ export const resolveDocumentPermission = (
 ): BaobabDocumentPermission =>
   status?.security?.documents?.[documentType] ?? emptyDocumentPermission();
 
+/** Someone who builds or runs the workspace: they can design a module or document. Plain users never see builder tools. */
+export const isWorkspaceBuilder = (status: BaobabSystemStatus | null | undefined): boolean =>
+  Object.values(status?.security?.modules ?? {}).some(permission => permission.design)
+  || Object.values(status?.security?.documents ?? {}).some(permission => permission.design);
+
 export const canManageDocument = (
   documentType: string,
   module: string,

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, map, switchMap } from 'rxjs';
 
@@ -29,6 +29,7 @@ type SortDirection = 'asc' | 'desc';
 })
 export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly facade = inject(ListViewFacade);
   private readonly overlay = inject(OverlayManagerService);
   private readonly shellState = inject(ShellStateService);
@@ -252,6 +253,18 @@ export class ListViewComponent {
       ...current,
       [key]: value
     }));
+  }
+
+  /** The whole row opens the record; links, buttons, fields and text selections keep their own behaviour. */
+  protected openRow(documentType: string, name: unknown, event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (!name || target?.closest('a, button, input, select, textarea, label') || window.getSelection()?.toString()) return;
+    const path = ['/', this.deskRoute, this.appRoute, documentType, String(name)];
+    if (event.ctrlKey || event.metaKey) {
+      window.open(this.router.serializeUrl(this.router.createUrlTree(path)), '_blank', 'noopener');
+      return;
+    }
+    void this.router.navigate(path);
   }
 
   protected toggleSort(key: string): void {

@@ -5,6 +5,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
 type CoreLink = { label: string; icon: string; route?: readonly string[]; documentType?: string };
@@ -74,10 +75,13 @@ export class SidebarComponent {
       ]
     }
   ] as const;
-  // Only what this user may open is listed; empty groups disappear.
+  // Only what this user may open is listed; empty groups disappear. Plain users can read some
+  // builder documents (forms need their client scripts), so Build and Operations are for builders only.
   protected readonly visibleCoreGroups = computed(() => {
     const visibleDocuments = new Set(this.status()?.loaded_document_types ?? []);
+    const builder = isWorkspaceBuilder(this.status());
     return this.coreGroups
+      .filter(group => builder || group.label === 'Access')
       .map(group => ({
         label: group.label,
         links: group.links.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType))

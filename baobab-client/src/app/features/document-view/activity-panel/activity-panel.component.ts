@@ -65,7 +65,7 @@ interface VersionRecord {
               [class]="activeTab() === 'comments'
                 ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              Comments
+              Comments@if (comments().length > 0) { <span class="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{{ comments().length }}</span> }
             </button>
             @if (automation.access().read) {
             <button type="button" (click)="activeTab.set('automation')" title="Bot runs on this record" aria-label="Bot runs"
@@ -188,6 +188,7 @@ interface VersionRecord {
                   class="w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground"></textarea>
                 @if (pendingFiles().length > 0) {
                 <div class="border-t border-border px-3 py-2">
+                  <p class="mb-1.5 text-[11px] text-muted-foreground">These files are sent with your comment when you post it.</p>
                   <div class="flex flex-wrap gap-2">
                     @for (file of pendingFiles(); track file.name + file.size) {
                     <span class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
@@ -199,13 +200,15 @@ interface VersionRecord {
                 </div>
                 }
                 <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
-                  <label class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+                  <label title="Attach files to this comment"
+                    class="flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">
                     <app-icon name="paperclip" [size]="14"></app-icon>
+                    <span>Attach</span>
                     <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
                   </label>
                   <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment()"
                     class="rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-                    {{ submitting() ? 'Posting...' : 'Comment' }}
+                    {{ submitting() ? 'Posting...' : 'Post comment' }}
                   </button>
                 </div>
               </div>
@@ -243,16 +246,16 @@ export class ActivityPanelComponent {
   readonly submitting = signal(false);
   readonly newComment = signal('');
   readonly pendingFiles = signal<File[]>([]);
+  // Changes newest first, then who created the record, which versions do not record.
   readonly activityItems = computed<ActivityItem[]>(() => {
     const versions = this.versions();
-    return versions.length > 0
-      ? versions.map(version => ({
-          title: version.changedBy,
-          detail: '',
-          timestamp: version.createdAt,
-          changes: version.changes
-        }))
-      : this.items();
+    if (versions.length === 0) {
+      return this.items();
+    }
+    const changes = [...versions]
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map(version => ({ title: version.changedBy, detail: '', timestamp: version.createdAt, changes: version.changes }));
+    return [...changes, ...this.items().filter(item => item.title === 'Created')];
   });
   protected readonly activeTabLoading = computed(() =>
     this.activeTab() === 'trail' ? this.loadingVersions() : this.loadingComments()

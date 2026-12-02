@@ -122,7 +122,7 @@ def _walk(page, desk: str, step, expect, record: tuple[str, str], bot: str) -> N
 
     document_type, name = record
     page.goto(f"{desk}/desk/app/{document_type}/{name}")
-    show = page.locator("button[title='Show Activity']")
+    show = page.locator("button[title='Show history and comments']")
     show.wait_for(timeout=30_000)
     show.click()
     page.get_by_role("button", name="Bot runs").click(timeout=30_000)

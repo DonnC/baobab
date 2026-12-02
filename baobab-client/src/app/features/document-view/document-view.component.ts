@@ -53,7 +53,7 @@ import {
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/document-runtime-metadata.helper';
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
-import { DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
+import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
 import { BaobabMediaService } from './baobab-media.service';
@@ -528,29 +528,36 @@ export class DocumentViewComponent {
     this.scriptBridge.unmount();
   }
 
-  protected documentStatusLabel(): string {
+  /** A real state only: the record's own status, or submitted or cancelled. New records already say "New". */
+  protected documentStatusLabel(): string | null {
     const current = this.vm();
     if (!current) {
-      return 'Draft';
+      return null;
     }
-
     if (current.builderMode) {
       return 'Dev Mode';
     }
-
-    const value = current.record?.['status'] ?? current.record?.['docstatus'];
-    if (Number(current.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
+    if (this.isNewRecord()) {
+      return null;
+    }
+    const docstatus = Number(current.record?.['docstatus'] ?? 0);
+    if (docstatus === DOCSTATUS_SUBMITTED) {
       return 'Submitted';
     }
-    return value ? String(value) : 'Draft';
+    if (docstatus === DOCSTATUS_CANCELLED) {
+      return 'Cancelled';
+    }
+    const status = current.record?.['status'];
+    return typeof status === 'string' && status.trim() ? status : null;
   }
 
   protected documentStatusTone(): 'success' | 'warning' | 'neutral' | 'danger' {
-    return /done|complete|approved|active/i.test(this.documentStatusLabel())
+    const label = this.documentStatusLabel() ?? '';
+    return /done|complete|approved|active|submitted/i.test(label)
       ? 'success'
-      : /pending|draft|review|dev/i.test(this.documentStatusLabel())
+      : /pending|draft|review|dev/i.test(label)
         ? 'warning'
-        : /fail|failed|error|reject|rejected|cancel|false|no/i.test(this.documentStatusLabel())
+        : /fail|error|reject|cancel/i.test(label)
           ? 'danger'
           : 'neutral';
   }

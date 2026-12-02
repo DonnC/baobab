@@ -69,7 +69,7 @@ public class BaobabVantSchemaSynthesizer {
         ObjectNode section = sections.addObject();
         section.put("id", "generated_main");
         section.put("label", "Main");
-        section.put("description", "Generated from Baobab metadata.");
+        section.put("description", "");
         section.put("columns_count", 2);
         ArrayNode columns = section.putArray("columns");
         ObjectNode left = columns.addObject();

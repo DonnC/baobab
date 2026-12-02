@@ -44,6 +44,7 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - Sign-in uses an `HttpOnly`, `SameSite=Strict` session cookie, so reloads and new tabs stay signed in. Sessions slide with activity, end after 15 idle minutes and last at most 12 hours.
 - The form engine and code editor load only when a record or form opens.
 - New `@baobab/ui` package (`sdk/typescript/ui`): Baobab's design tokens, plain CSS components and Tailwind 3 and 4 presets. Desk and the Task app's portal now share one palette and font, and app portals can adopt the same look with one import.
+- Clearer Desk for everyday users: a whole list row opens its record (Ctrl or Cmd-click opens a new tab); Build and Operations menus and the development-mode badge appear only to people who can design; forms drop the layout version badge, the "Generated from Baobab metadata." note and a status badge that showed "Draft" for records without one; the Activity toggle and the comment box's Attach button carry text; the comment box says attached files are sent with the comment; the Comments tab shows a count; and a record's activity lists who created it.
 - In a clone, `baobab app install` builds the app's Angular portals before its Java module, so the server never meets an unbuilt portal.
 
 ### Security and access
