@@ -47,17 +47,15 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--depends-on` (repeatable), optional `--rpa java` |
 | `baobab app install SOURCE` | Both | A git URL, local folder or release ZIP |
 | `baobab app update RELEASE.zip` | Server | A newer release of an installed app, including migrations and portals |
-| `baobab app uninstall NAME [--target PATH]` | Both | Deactivate; files and rows kept |
+| `baobab app uninstall NAME` | Both | Back up, then remove all the app's data; `--force`, `--backup/--no-backup`, `--target` |
 | `baobab app enable NAME [--target PATH]` | Both | Reactivate |
-| `baobab app delete NAME` | Both | `--force`, `--backup/--no-backup`, `--target` |
+| `baobab app delete NAME` | Both | Uninstall and remove the folder (archived into the backup on a server); same options |
 
-`app install` options: `--build/--no-build` (source only), `--branch` (git only), `--target`, `--restart/--no-restart`, and for PostgreSQL `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`.
+`app install` options: `--build/--no-build` (source only), `--branch` (git only), `--target`, `--restart/--no-restart`, `--rehearsal/--no-rehearsal` (server; skipping is recorded), and for PostgreSQL `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`.
 
 `app update` options: `--target`, `--restart/--no-restart`, `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`. The rehearsal password is prompted.
 
 ## Portals
-
-Independent automation projects use `baobab rpa create --name NAME --directory PATH --language java|python [--package PACKAGE]` rather than `app create`. Register a workflow with `baobab rpa register DESCRIPTOR --principal USER --runtime python|java|external`, using an operator token in `BAOBAB_TOKEN`. Management: `rpa start DESCRIPTOR --key KEY [--inputs JSON]`, `rpa status RUN_ID`, `rpa control RUN_ID pause|resume|stop`. Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into project files. Native example: `java-rpa-playwright`; standalone example: `python-rpa-selenium`.
 
 Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
 
@@ -117,12 +115,29 @@ Each site has its own command: `baobab-acme status`, `baobab-acme app update ...
 
 In a clone, `create` archives the database. On a runtime it makes a matched snapshot; stop the runtime first.
 
+## Automation
+
+Independent automation projects use `baobab rpa create --name NAME --directory PATH --language java|python [--package PACKAGE]` rather than `app create`. Register a workflow with `baobab rpa register DESCRIPTOR --principal USER --runtime python|java|external`, using an operator token in `BAOBAB_TOKEN`.
+
+| Command | Purpose |
+| --- | --- |
+| `baobab rpa start DESCRIPTOR\|NAME[@VERSION] --key KEY [--inputs JSON] [--reference Type/name] [--parent RUN_ID]` | Start a run; the same key returns the same run, different input for it is refused. `--reference` needs edit access to that document |
+| `baobab rpa list [--reference Type/name] [--parent RUN_ID] [--state STATE] [--bot NAME]` | Runs newest first |
+| `baobab rpa bots [--search TEXT] [--document TYPE]` | Find bots, native or external, across every app |
+| `baobab rpa reconcile RUN_ID --evidence TEXT --no-effect\|--effect CODE [--output JSON]` | Settle a run whose effect was uncertain |
+| `baobab rpa status RUN_ID` | State, step, `revision`, data and outputs |
+| `baobab rpa control RUN_ID pause\|resume\|stop` | Takes effect at the bot's next safe point |
+| `baobab rpa data RUN_ID --revision N --data JSON` | Replace a paused, waiting or blocked run's data; refused (409) if the run changed since revision `N` |
+
+Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into project files. A refused request exits 1 with the server's message. Native example: `java-rpa-playwright`; standalone example: `python-rpa-selenium`.
+
 ## Tests
 
 | Command | Purpose |
 | --- | --- |
 | `baobab test run [--portals]` | Java and CLI regressions on isolated H2 |
 | `baobab test cli` | CLI regressions only |
+| `baobab test automation [--build/--no-build] [--database h2\|postgres] [--desk] [--live] [--gui]` | Isolated server with automation on, driven through `baobab rpa` commands and Python SDK workers; `--desk` signs in to the built Desk in a browser, `--live` runs bots against public practice sites, `--gui` runs a bot that needs a screen in a visible browser |
 | `baobab test load` | `--users`, `--spawn-rate`, `--duration`, `--scenario`, `--label`, `--database`, `--build/--no-build`, `--timeout` |
 | `baobab test benchmark` | `--paths`, `--levels`, `--duration`, `--spawn-rate`, `--batch-size`, `--repetitions`, `--label`, `--database`, `--build/--no-build`, `--timeout` |
 | `baobab test report` | Regenerate reports |

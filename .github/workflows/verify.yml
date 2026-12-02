@@ -11,13 +11,29 @@ permissions:
   contents: read
 jobs:
   verify:
+    name: Framework (${{ matrix.os }}, Python ${{ matrix.python }}, Node ${{ matrix.node }})
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          # The documented minimums.
+          - os: ubuntu-latest
+            python: '3.10'
+            node: '22'
+          - os: windows-latest
+            python: '3.12'
+            node: '24'
+          # The newest supported versions.
+          - os: macos-latest
+            python: '3.14'
+            node: '26'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Maven wrapper and installer scripts are executable
+        if: runner.os != 'Windows'
+        run: test -x mvnw && test -x deploy/install.sh && test -x deploy/install-runtime.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,12 +41,12 @@ jobs:
           cache: maven
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: baobab-client/package-lock.json
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python }}
       - name: Documentation rendering and link checks
         if: runner.os == 'Linux'
         run: npx --yes @docs.page/cli@2.2.0 check --external-links off
@@ -48,13 +64,23 @@ jobs:
           else
             baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v
           fi
+      - name: Automation end to end through the CLI
+        run: python baobab.py test automation --no-build
+      - name: Browser for the Desk check
+        if: runner.os == 'Linux'
+        run: |
+          baobab-cli/.venv/bin/python -m pip install -e "baobab-cli[desk-test]"
+          baobab-cli/.venv/bin/python -m playwright install --with-deps chromium
+      - name: Automation end to end on PostgreSQL, with the Desk screens
+        if: runner.os == 'Linux'
+        run: python baobab.py test automation --no-build --database postgres --desk
+      - name: Desk unit tests
+        working-directory: baobab-client
+        run: npm test -- --watch=false
       - name: Isolated Locust correctness smoke
         run: python baobab.py test load --no-build --users 2 --spawn-rate 2 --duration 15
       - name: Isolated call path correctness matrix
         run: python baobab.py test benchmark --no-build --levels 2 --duration 10 --paths service-update,db-append,sql-batch,read-value,notify-service,notify-direct
-      - name: Browser authentication regressions
-        working-directory: baobab-client
-        run: npm test -- --watch=false --include=src/app/core/auth/browser-auth.spec.ts --include=src/app/features/auth/login.component.spec.ts
       - name: Owned PostgreSQL and shared authentication smoke
         if: runner.os == 'Linux'
         run: python baobab.py test load --no-build --database postgres --users 2 --spawn-rate 2 --duration 15 --label ci-postgres
@@ -66,3 +92,33 @@ jobs:
             **/target/surefire-reports/
             .baobab/test-runs/
           include-hidden-files: true
+
+  sdks:
+    # The Java RPA SDK builds and tests inside the framework job's Maven reactor.
+    name: SDKs and examples (${{ matrix.os }}, Python ${{ matrix.python }})
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.10', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the Python RPA SDK and the Selenium example
+        working-directory: examples/python-rpa-selenium
+        run: python -m pip install -r requirements-dev.txt
+      - name: Python RPA SDK tests
+        working-directory: sdk/python/rpa
+        run: python -m unittest discover -s tests -v
+      - name: Selenium example tests (live site test stays opt-in)
+        working-directory: examples/python-rpa-selenium
+        run: python -m unittest discover -s tests -v
+      - name: Portal SDK tests
+        run: node --test tests/portal-api.test.cjs

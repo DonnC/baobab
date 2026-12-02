@@ -96,6 +96,15 @@
     <build>
         <plugins>
             <plugin>
+                <!-- Always rebuild the jar. Otherwise a change only in baobab-core leaves the previous
+                     repackaged jar in place, and the server keeps running the old framework classes. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <forceCreation>true</forceCreation>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>

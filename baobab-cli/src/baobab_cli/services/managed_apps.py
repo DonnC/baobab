@@ -150,7 +150,7 @@ def provision_rehearsal(workspace, manifest):
 
 
 def guarded_postgres(workspace, package, *, restart, rehearsal_url, rehearsal_user, rehearsal_password,
-                     side_effects_isolated, created_rehearsal, new_app_install):
+                     side_effects_isolated, created_rehearsal, new_app_install, rehearse=True):
     """Back up, rehearse on a copy, compare, apply and accept one app package on a stopped runtime."""
     # Guarded PostgreSQL snapshots must be outside the live runtime.
     # Service users normally cannot create siblings under /srv. Keep this
@@ -167,7 +167,10 @@ def guarded_postgres(workspace, package, *, restart, rehearsal_url, rehearsal_us
     safety.save_json(contract_path, contract)
     try:
         safety.prepare(workspace, contract_path, [package], output, True, new_app_install=new_app_install)
-        safety.rehearse(output, rehearsal_url, rehearsal_user, rehearsal_password or '', side_effects_isolated)
+        if rehearse:
+            safety.rehearse(output, rehearsal_url, rehearsal_user, rehearsal_password or '', side_effects_isolated)
+        else:
+            safety.skip_rehearsal(output)
         safety.apply(workspace, output, True)
         safety.accept(workspace, output, True)
     except BaseException:
@@ -220,7 +223,9 @@ def update_app(workspace, package, *, restart=True, writers_paused=False, rehear
                             new_app_install=False)
 
 
-def install_new(workspace, package, *, restart=True, writers_paused=False, rehearsal_url=None, rehearsal_user=None, rehearsal_password=None, side_effects_isolated=False):
+def install_new(workspace, package, *, restart=True, writers_paused=False, rehearsal_url=None, rehearsal_user=None, rehearsal_password=None,
+                side_effects_isolated=False, rehearse=True):
+    """Install a new app. With rehearse=False the copy rehearsal is skipped; the backup and gated checks still run."""
     manifest = new_app(workspace, package)  # Validate before stopping anything.
     config = properties(workspace)
     url = config.get('spring.datasource.url', config.get('baobab.datasource.url', ''))
@@ -231,7 +236,7 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
         if bool(rehearsal_url) != bool(rehearsal_user):
             raise ValueError('Pass both --rehearsal-db-url and --rehearsal-db-user, or neither. No runtime was stopped.')
     release.validate_runtime(workspace)  # Reject invalid app folders before downtime.
-    if url.startswith('jdbc:postgresql:') and not rehearsal_url:
+    if url.startswith('jdbc:postgresql:') and not rehearsal_url and rehearse:
         rehearsal_url, rehearsal_user, rehearsal_password, created_rehearsal = provision_rehearsal(workspace, manifest)
     if restart: operator.lifecycle(workspace, 'stop')
     safety.assert_stopped(workspace)
@@ -240,7 +245,7 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
         return guarded_postgres(workspace, package, restart=restart, rehearsal_url=rehearsal_url,
                                 rehearsal_user=rehearsal_user, rehearsal_password=rehearsal_password,
                                 side_effects_isolated=side_effects_isolated, created_rehearsal=created_rehearsal,
-                                new_app_install=True)
+                                new_app_install=True, rehearse=rehearse)
     original_url, relative, user, password = h2_location(workspace, config)
     cold_snapshot(workspace, output)
     before_path = output / 'before.json'
@@ -256,10 +261,11 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
     shutil.copy2(package, frozen_package)
     if release.read_bundle(frozen_package, 'app')[0] != manifest:
         raise ValueError('App package changed during validation; installation refused.')
-    with safety.authorized(candidate): release.install_compiled_app(candidate, frozen_package)
-    boot_h2_candidate(candidate, candidate_url, user, password)
-    after = h2_capture(candidate, candidate_url, user, password, output / 'after.json', before_path)
-    safety.assert_preserved(before, after)
+    if rehearse:
+        with safety.authorized(candidate): release.install_compiled_app(candidate, frozen_package)
+        boot_h2_candidate(candidate, candidate_url, user, password)
+        after = h2_capture(candidate, candidate_url, user, password, output / 'after.json', before_path)
+        safety.assert_preserved(before, after)
     if safety.inventory(workspace.root) != json.loads((output / 'snapshot.json').read_text())['files']:
         raise ValueError('Source changed during rehearsal; installation refused.')
     gate = workspace.state_dir / 'upgrade-maintenance.json'
@@ -271,7 +277,8 @@ def install_new(workspace, package, *, restart=True, writers_paused=False, rehea
         boot_h2_candidate(workspace, original_url, user, password)
         applied = h2_capture(workspace, original_url, user, password, output / 'applied.json', before_path)
         safety.assert_preserved(before, applied)
-        safety.save_json(output / 'installation.json', {'app': manifest['app_id'], 'status': 'rehearsed-and-installed',
+        safety.save_json(output / 'installation.json', {'app': manifest['app_id'],
+                                                      'status': 'rehearsed-and-installed' if rehearse else 'installed-without-rehearsal',
                                                       'package_sha256': safety.digest(frozen_package.read_bytes()), 'existing_rows_preserved': True})
         gate.unlink()
         if restart: operator.lifecycle(workspace, 'start')
@@ -311,16 +318,27 @@ def backup_runtime(workspace):
     return output
 
 
-def deactivate(workspace, name, *, remove=False):
+def deactivate(workspace, name, *, remove=False, backup=True, purge=True):
+    """Uninstall an app: back up (unless declined), remove all its data, then mark it uninstalled; remove=True also
+    archives its files into the backup, or deletes them when there is no backup."""
     safety.assert_stopped(workspace)
     entry = app_entry(workspace, name)
     app_dependencies.check(app_dependencies.resulting_set(app_dependencies.enabled_manifests(workspace), remove={entry.app_id}),
-                           'Deactivate the dependent apps first.')
+                           'Uninstall the apps that depend on it first.')
     module = workspace.apps_dir / entry.artifact_id
     if module.resolve().parent != workspace.apps_dir.resolve() or module.is_symlink(): raise ValueError('Unmanaged app path.')
-    output = backup_runtime(workspace)
+    output = backup_runtime(workspace) if backup else None
+    if purge:
+        from baobab_cli.services import app_purge
+        manifest = app_dependencies.module_manifest(module)
+        if manifest is None: raise ValueError(f'{entry.app_id} has no manifest; its data cannot be identified.')
+        app_purge.purge(workspace, module, manifest)
     previous_state = json.loads((workspace.config_dir / 'installed-apps.json').read_text())
     uninstall_installed_app(workspace, entry.app_id)
+    if remove and output is None:
+        shutil.rmtree(module)
+        remove_installed_app(workspace, entry.app_id)
+        return None
     if remove:
         try:
             module.rename(output / 'removed-app')

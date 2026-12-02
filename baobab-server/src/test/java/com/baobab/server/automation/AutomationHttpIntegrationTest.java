@@ -31,7 +31,8 @@ class AutomationHttpIntegrationTest {
         @Bean BaobabAuthenticationProvider testIdentity() { return request -> {
             if (!"synthetic-password".equals(request.password())) throw new BadCredentialsException("Wrong test password");
             return new BaobabAuthenticatedUser(request.username(), request.username(), request.username(), "Synthetic", request.tenantId(),
-                request.username().equals("operator") ? Set.of("Developer") : request.username().equals("viewer") ? Set.of("Automation Viewer") : Set.of(), Map.of());
+                request.username().equals("operator") ? Set.of("Developer") : request.username().equals("viewer") ? Set.of("Automation Viewer")
+                    : request.username().equals("admin") ? Set.of("System Manager") : Set.of(), Map.of());
         }; }
         @Bean AutomationDefinition workflow() { return new AutomationDefinition("real-http", "1", "native", Map.of(
             "native", new AutomationDefinition.Node("fixture.native@1", Map.of("NEXT", "external")),
@@ -43,7 +44,30 @@ class AutomationHttpIntegrationTest {
                 return StepResult.completed("NEXT", Map.of("native", true));
             }
         }; }
-        @Bean AutomationWorkerGrant workerGrant() { return new AutomationWorkerGrant("tenant-a", "worker", Set.of("external.verify@1")); }
+        /** Stands in for a message queue: the test pushes messages through the submitter the framework hands over. */
+        @Bean FakeQueue fakeQueue() { return new FakeQueue(); }
+                @Bean AutomationWorkerGrant workerGrant() { return new AutomationWorkerGrant("tenant-a", "worker", Set.of("external.verify@1")); }
+    }
+    static final class FakeQueue implements AutomationIngressAdapter {
+        volatile AutomationSubmitter submitter;
+        public String name() { return "fake-queue"; }
+        public void start(AutomationSubmitter submitter) { this.submitter = submitter; }
+    }
+    @Autowired FakeQueue queue;
+
+    @Test void messagesFromAnIngressAdapterStartOneRunPerBusinessKey() throws Exception {
+        assertThat(queue.submitter).as("the framework started the adapter").isNotNull();
+        String first = queue.submitter.submit("tenant-a", "operator", "real-http", null, "message-42", Map.of("from", "queue"), RunOrigin.NONE);
+        String again = queue.submitter.submit("tenant-a", "operator", "real-http", null, "message-42", Map.of("from", "queue"), RunOrigin.NONE);
+        assertThat(again).as("a redelivered message is accepted once").isEqualTo(first);
+        String admin = login("admin");
+        String body = "[]";
+        for (int i = 0; i < 200 && !body.contains("message-42"); i++) {
+            body = request("GET", "/api/document/AutomationRun?instance_key=message-42", admin, null).body();
+            Thread.sleep(25);
+        }
+        assertThat(mapper.readTree(body)).hasSize(1);
+        assertThat(body).contains("\"actor\":\"operator\"");
     }
     String url() { return "http://127.0.0.1:" + port; }
     HttpResponse<String> request(String method, String path, String token, Object body) throws Exception {
@@ -83,6 +107,22 @@ class AutomationHttpIntegrationTest {
         assertThat(completed.get("state").asText()).isEqualTo("COMPLETED");
         assertThat(completed.get("attempts").size()).isEqualTo(2);
         assertThat(completed.get("checkpoint").get("native").asText()).isEqualTo("committed");
+
+        // The same run through the ordinary document API: read, filter, never written.
+        operator = login("admin");
+        var document = request("GET", "/api/document/AutomationRun/" + id, operator, null);
+        assertThat(document.statusCode()).withFailMessage(document.body()).isEqualTo(200);
+        assertThat(document.body()).contains("COMPLETED").contains("real-api");
+        var listed = request("GET", "/api/document/AutomationRun?state=COMPLETED&workflow=real-http", operator, null);
+        assertThat(listed.statusCode()).withFailMessage(listed.body()).isEqualTo(200);
+        assertThat(listed.body()).contains(id);
+        assertThat(request("GET", "/api/document/AutomationRun?state=PAUSED", operator, null).body()).doesNotContain(id);
+        var write = request("PUT", "/api/document/AutomationRun/" + id, operator, Map.of("state", "READY"));
+        assertThat(write.statusCode()).withFailMessage(write.body()).isBetween(400, 499);
+        assertThat(request("GET", "/api/document/AutomationRun/" + id, operator, null).body()).contains("COMPLETED");
+        var bots = request("GET", "/api/document/AutomationBot", operator, null);
+        assertThat(bots.statusCode()).withFailMessage(bots.body()).isEqualTo(200);
+        assertThat(bots.body()).contains("real-http@1");
         if ("1".equals(System.getenv("BAOBAB_AUTOMATION_DESK_SMOKE"))) {
             var desk = new ProcessBuilder(python.toString(), root.resolve("tests/automation/desk_smoke.py").toString()).redirectErrorStream(true);
             desk.environment().put("AUTOMATION_TEST_URL", url()); desk.environment().put("AUTOMATION_TEST_TOKEN", operator);

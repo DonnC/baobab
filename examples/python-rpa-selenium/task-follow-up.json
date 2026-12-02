@@ -1,0 +1,15 @@
+{
+  "name": "task-follow-up",
+  "version": "1",
+  "title": "Follow up urgent tasks",
+  "description": "Every minute, comments on each open high-priority Task once. Needs the Task app; idle without it.",
+  "documents": ["Task"],
+  "triggers": [
+    {"on": "poll", "document": "Task", "when": {"priority": "High", "status": "Open"}, "everySeconds": 60, "limit": 20}
+  ],
+  "start": "follow_up",
+  "nodes": {
+    "follow_up": {"implementation": "follow_up", "outcomes": {"FOLLOWED_UP": "done"}}
+  },
+  "ends": ["done"]
+}

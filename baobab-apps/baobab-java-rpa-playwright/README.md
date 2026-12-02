@@ -95,3 +95,25 @@ boundaries. External programs use the matching Java/Python management clients.
 Normal authorization and tenant isolation apply. Live sessions remain run-owned;
 opaque `resourceKeyInput` account references allow separate credentials to run
 concurrently while the same resolved target account stays exclusive.
+
+## Working with the Task app
+
+This app ships a second bot, `task-research`, that shows how a bot works with another app's documents without
+depending on its code. It needs the Task app; without it, it is listed but never starts.
+
+| What it shows | How |
+| --- | --- |
+| Several bots in one app | `WorkflowIdentity.forApp(...).named("task-research")` shares the app's version |
+| Starting from a record | It declares `documents: Task`, so every Task form offers **Research a task** |
+| Starting on its own | A document trigger starts it when a Task is saved with priority High |
+| Another app's documents | `Baobab.get`, `Baobab.list` and `Baobab.create`, acting as the user the run is for |
+| Safe retries | The read-only research step retries twice on a network error; the comment step never repeats a comment |
+
+```bash
+baobab app install baobab-apps/baobab-task
+baobab app install baobab-apps/baobab-java-rpa-playwright
+BAOBAB_AUTOMATION_ENABLED=true baobab up
+```
+
+Create a Task with priority High: within seconds the bot reads quotes for its subject on
+https://quotes.toscrape.com (a practice site) and comments them on the Task. Open the Task's bot tab to see the run.

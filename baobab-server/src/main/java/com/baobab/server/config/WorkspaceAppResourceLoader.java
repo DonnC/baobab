@@ -56,6 +56,8 @@ public class WorkspaceAppResourceLoader {
         InstalledAppsState state = readInstalledAppsState();
         return state.apps().stream()
                 .sorted(Comparator.comparingInt(InstalledAppsState.InstalledAppEntry::installOrder))
+                // An uninstalled app may have had its folder removed since; it is not loaded, so it cannot block startup.
+                .filter(entry -> moduleByArtifactId.containsKey(entry.artifactId()) || (entry.installed() && entry.enabled()))
                 .map(entry -> toConfiguredAppModule(entry, moduleByArtifactId))
                 .toList();
     }
@@ -181,8 +183,8 @@ public class WorkspaceAppResourceLoader {
             Map<String, Path> moduleByArtifactId) {
         Path moduleDir = moduleByArtifactId.get(entry.artifactId());
         if (moduleDir == null) {
-            throw new BaobabConfigurationException(
-                    "Installed app " + entry.appId() + " points to missing artifact " + entry.artifactId());
+            throw new BaobabConfigurationException("Installed app " + entry.appId() + " has no folder baobab-apps/" + entry.artifactId()
+                    + ". Put the app back, or run `baobab app uninstall " + entry.appId() + "`.");
         }
         BaobabAppManifest manifest = readAppManifest(manifestPath(moduleDir));
         return new ConfiguredAppModule(

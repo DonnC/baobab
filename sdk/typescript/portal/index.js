@@ -84,4 +84,49 @@ export class BaobabApi {
       method: 'PUT', body: JSON.stringify(data),
     });
   }
+
+  /** Bots the signed-in user can see, by any part of their name, title, description or app, and by document type. */
+  bots({ search, document } = {}) {
+    return this.#automation('/bots' + query({ search, document }));
+  }
+
+  /**
+   * Starts a bot as the signed-in user. Without `version`, its latest. A `reference` ({ documentType, name }) needs
+   * edit access to that record; the same `key` returns the same run.
+   */
+  startBot(bot, key, { input = {}, version, reference, parentRun } = {}) {
+    const body = { workflow: bot, version, instanceKey: key, input, parentRun };
+    if (reference) Object.assign(body, { referenceType: reference.documentType, reference: reference.name });
+    return this.#automation('/runs', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  run(id) {
+    return this.#automation(`/runs/${encodeURIComponent(id)}`);
+  }
+
+  /** Runs newest first, optionally about one record, under one parent run, in one state or of one bot. */
+  runs({ reference, parentRun, state, bot, limit } = {}) {
+    return this.#automation('/runs' + query({ referenceType: reference?.documentType, reference: reference?.name,
+      parentRun, state, workflow: bot, limit }));
+  }
+
+  /** `action` is `pause`, `resume` or `stop`; it takes effect at the bot's next safe point. */
+  controlRun(id, action) {
+    const control = { pause: 'PAUSE', resume: 'RUN', stop: 'STOP' }[action];
+    if (!control) throw new Error('Action must be pause, resume or stop');
+    return this.#automation(`/runs/${encodeURIComponent(id)}/control/${control}`, { method: 'POST', body: '{}' });
+  }
+
+  #automation(path, options = {}) {
+    const headers = new Headers(options.headers);
+    headers.set('X-Baobab-Automation-Protocol', 'experimental-1');
+    return this.request('/api/automation' + path, { ...options, headers });
+  }
+}
+
+function query(values) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  const text = params.toString();
+  return text ? `?${text}` : '';
 }

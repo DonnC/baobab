@@ -24,7 +24,7 @@ class AutomationAccessTest {
         var beans = new StaticListableBeanFactory(Map.of("definition", definition,
             "grant", new AutomationWorkerGrant("tenant-a", "worker", Set.of("lookup@1"))));
         controller = new AutomationController(engine, store, beans.getBeanProvider(AutomationDefinition.class),
-            beans.getBeanProvider(AutomationWorkerGrant.class));
+            beans.getBeanProvider(AutomationWorkerGrant.class), new com.fasterxml.jackson.databind.ObjectMapper());
         identity("operator", "tenant-a", Set.of("System Manager"));
     }
     @AfterEach void clear() { TenantContext.clear(); }

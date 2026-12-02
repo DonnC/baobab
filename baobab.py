@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
 import venv
 
-# Runs the CLI of the Baobab clone enclosing the current directory, like `bench` for a bench folder.
+# Runs the CLI of the Baobab clone enclosing the current directory, so one command serves every clone.
 # Outside a clone it hands over to a packaged runtime CLI, so server commands keep working.
 LAUNCHER = '''"""Baobab command launcher, installed by baobab.py. Re-run `python baobab.py` in a clone to refresh it."""
 import os
@@ -62,14 +63,22 @@ def main() -> int:
     if sys.version_info < (3, 10):
         if interpreter.exists() and Path(sys.executable).resolve() != interpreter.resolve():
             return subprocess.call([str(interpreter), str(root / "baobab.py"), *sys.argv[1:]], cwd=root)
-        print("Baobab requires Python 3.10 or newer.", file=sys.stderr)
+        newer = [name for name in (f"python3.{minor}" for minor in range(20, 9, -1)) if shutil.which(name)]
+        hint = f" Try: {newer[0]} baobab.py {' '.join(sys.argv[1:])}".rstrip() if newer else " Install Python 3.10 or newer."
+        print(f"Baobab requires Python 3.10 or newer; this is {sys.version.split()[0]}.{hint}", file=sys.stderr)
         return 1
     digest = hashlib.sha256((cli / "pyproject.toml").read_bytes()).hexdigest()
     stamp = environment / ".baobab-bootstrap"
     try:
         if not interpreter.exists():
             print("Creating the workspace-local Python environment...", flush=True)
-            venv.EnvBuilder(with_pip=True).create(environment)
+            try:
+                # Symlink like `python -m venv` does: a copied interpreter from a relocatable build
+                # (uv, pyenv, python-build-standalone) cannot find its standard library.
+                venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt").create(environment)
+            except BaseException:
+                shutil.rmtree(environment, ignore_errors=True)  # Never leave a half-built environment behind.
+                raise
         if not stamp.exists() or stamp.read_text(encoding="utf-8") != digest:
             print("Installing Baobab CLI dependencies...", flush=True)
             subprocess.run([str(interpreter), "-m", "pip", "install", "-e", str(cli)], check=True)

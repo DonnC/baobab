@@ -37,6 +37,10 @@ baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-c
 
 For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. For load tests, use the [isolated CLI test runner](tests/load/README.md). Record the workload, environment, failures and actual results; planned concurrency is not demonstrated capacity. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
 
+## Tester personas
+
+`.claude/agents/` holds tester personas for Claude Code: a newcomer, an app builder, an integrator, an RPA engineer, an operator, a security reviewer, a Desk user and a critic. Each tries one part of Baobab as if for the first time and writes a short report to `.baobab/persona-reports/`. Run one at a time, for example "use the baobab-newcomer agent", and turn its findings into issues or fixes.
+
 ## Submit a pull request
 
 Explain the problem, what changed, how you tested it and any compatibility implications. Include screenshots for visible changes and add a short entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). Follow the [code of conduct](CODE_OF_CONDUCT.md). Disclose vulnerabilities through [SECURITY.md](SECURITY.md), not a public issue.

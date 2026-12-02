@@ -40,7 +40,7 @@ class AutomationCrossLanguageTest {
             new NativeAutomationExecutor(engine, List.of(step), List.of()).execute(run.id);
         } finally { TenantContext.clear(); }
         var beans = new StaticListableBeanFactory(Map.of("grant", new AutomationWorkerGrant("tenant-a", "worker", Set.of("external.verify@1"))));
-        var controller = new AutomationController(engine, store, beans.getBeanProvider(AutomationDefinition.class), beans.getBeanProvider(AutomationWorkerGrant.class));
+        var controller = new AutomationController(engine, store, beans.getBeanProvider(AutomationDefinition.class), beans.getBeanProvider(AutomationWorkerGrant.class), new com.fasterxml.jackson.databind.ObjectMapper());
         // Test-only real HTTP transport: production uses the existing Spring authentication filters.
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/automation/runs/", exchange -> {

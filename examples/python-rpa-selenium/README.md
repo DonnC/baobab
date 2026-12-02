@@ -78,3 +78,16 @@ The live Selenium test uses the public site; its File registration is stubbed.
 `../../tests/automation/refactor_live.py` is the opt-in real API/Desk proof and
 requires explicit local credentials, provisioned browsers and `.[desk-test]`.
 Playwright in that optional dependency drives Desk tests, not the Python bot.
+
+## Follow up urgent Tasks
+
+`task-follow-up.json` is a second bot served by the same worker. Every minute, its polling trigger starts one run per
+open Task with priority High, and the bot comments on that Task over REST with the worker's identity. It needs the
+Task app in Baobab; without it the trigger stays idle.
+
+```bash
+baobab rpa register task-follow-up.json --principal WORKER_USER --runtime python
+```
+
+The worker serves both bots once `task-follow-up.json` is registered. Each comment carries its run id, and a retried
+step finds that comment instead of writing another.

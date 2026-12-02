@@ -12,7 +12,7 @@ This tutorial starts a local development workspace using H2, then adds Task as a
 | Git | Current release |
 | Java | JDK 17 |
 | Python | 3.10+ with pip and venv |
-| Node.js | 22.12+ in the 22.x series, with npm |
+| Node.js | 22.12+ with npm (tested on 22, 24 and 26) |
 
 The first build downloads dependencies from Python, Maven and npm registries.
 
@@ -34,8 +34,10 @@ Desk and the Task portal are two frontends over the same server and database.
     ```bash
     git clone https://github.com/DonnC/baobab.git
     cd baobab
-    python baobab.py up
+    python3 baobab.py up    # Windows: python baobab.py up
     ```
+
+    If `python3 --version` is below 3.10, use a newer one, for example `python3.12 baobab.py up`; the script names any newer Python it finds.
 
     The first run installs the `baobab` command (in `~/.local/bin` on Linux and WSL, or your user WindowsApps folder on Windows). From then on, run `baobab <command>` from the clone or any folder inside it. The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
   </Step>

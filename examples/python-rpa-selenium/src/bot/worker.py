@@ -8,24 +8,30 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from baobab_rpa import Client, Worker, Workflow, LocalRunner, AutomationError
 from .browser import BrowserProvider
-from . import steps
+from . import steps, task_follow_up
+
+# The optional Task follow-up bot; register task-follow-up.json to let this worker serve it too.
+FOLLOW_UP = Path(__file__).resolve().parents[2] / "task-follow-up.json"
 
 LOG = logging.getLogger("browser-demo")
 
 
 def managed(workflow, artifacts):
+    handlers = {workflow.implementation(name): getattr(steps, name) for name in steps.IMPLEMENTATIONS}
+    if FOLLOW_UP.is_file():
+        follow_up = Workflow.load(FOLLOW_UP)
+        handlers.update({follow_up.implementation(name): getattr(task_follow_up, name) for name in task_follow_up.IMPLEMENTATIONS})
     worker = Worker(Client(os.environ["BAOBAB_MANAGER_URL"], os.environ["BAOBAB_TENANT"],
                            os.environ["BAOBAB_TOKEN"]), os.environ["BAOBAB_RESULT_SPOOL"],
                     resource_providers={"browser-demo-public-site": BrowserProvider(artifacts)},
-                    label="Browser Demo / Selenium",
-                    implementations={workflow.implementation(name) for name in steps.IMPLEMENTATIONS})
+                    label="Browser Demo / Selenium", implementations=set(handlers))
     LOG.info("Ready: %s / %s, public test site %s", workflow.name, workflow.version, steps.TARGET)
     while True:
         try:
             worker.deliver_pending()
             active = False
-            for name in steps.IMPLEMENTATIONS:
-                if worker.poll(workflow.implementation(name), getattr(steps, name)):
+            for implementation, handler in handlers.items():
+                if worker.poll(implementation, handler):
                     active = True
             if not active:
                 time.sleep(1)

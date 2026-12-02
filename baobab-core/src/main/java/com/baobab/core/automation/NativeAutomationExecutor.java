@@ -16,6 +16,8 @@ public final class NativeAutomationExecutor {
     private final Map<String, Object> sessions = new ConcurrentHashMap<>();
     private final Map<String, String> sessionProviders = new ConcurrentHashMap<>();
     private final java.util.Set<String> environment;
+    /** Steps whose code changed while unfinished runs use them; those runs wait until they are settled. */
+    private final java.util.Set<String> heldBack = new java.util.LinkedHashSet<>();
     private java.util.function.BiConsumer<AutomationStepContext,Exception> failureReporter=(context,failure)->{};
     public NativeAutomationExecutor onFailure(java.util.function.BiConsumer<AutomationStepContext,Exception> reporter) {
         this.failureReporter=java.util.Objects.requireNonNull(reporter); return this;
@@ -26,11 +28,26 @@ public final class NativeAutomationExecutor {
     public NativeAutomationExecutor(AutomationEngine engine, List<AutomationStep> handlers, List<AutomationResourceProvider> providers, java.util.Set<String> environment) {
         this.engine = engine;
         this.environment = java.util.Set.copyOf(environment);
-        this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(AutomationStep::implementation, Function.identity()));
+        var usable = new java.util.LinkedHashMap<String, AutomationStep>();
+        for (var handler : handlers) {
+            try {
+                engine.pinImplementation(handler.implementation(), org.springframework.util.ClassUtils.getUserClass(handler));
+                usable.put(handler.implementation(), handler);
+            } catch (IllegalStateException changedUnderRuns) {
+                // Keep the server up so those runs can be stopped or reconciled; they wait instead of running new code.
+                heldBack.add(handler.implementation());
+                org.slf4j.LoggerFactory.getLogger(NativeAutomationExecutor.class).error("Held back: {}", changedUnderRuns.getMessage());
+            }
+        }
+        this.handlers = java.util.Collections.unmodifiableMap(usable);
         this.providers = providers.stream().collect(Collectors.toUnmodifiableMap(AutomationResourceProvider::key, Function.identity()));
-        engine.requireRetainedNativeImplementations(this.handlers.keySet());
-        handlers.forEach(handler -> engine.pinImplementation(handler.implementation(), org.springframework.util.ClassUtils.getUserClass(handler)));
+        engine.requireRetainedNativeImplementations(handlers.stream().map(AutomationStep::implementation).collect(Collectors.toSet()));
     }
+    /** Steps held back because their code changed under unfinished runs. */
+    public java.util.Set<String> heldBack() { return java.util.Collections.unmodifiableSet(heldBack); }
+
+    /** The step implementations this server runs itself. */
+    public java.util.Set<String> implementations() { return handlers.keySet(); }
     public boolean canExecute(AutomationRun run) {
         if (run.resourceOwner != null && (!run.resourceOwner.worker().equals("native") || !run.resourceOwner.incarnation().equals(incarnation))) return false;
         if (run.state == AutomationRun.State.QUIESCING) return run.resource != null;
@@ -57,7 +74,7 @@ public final class NativeAutomationExecutor {
                 throw new AutomationControlRequestedException(current.control.name());
             engine.heartbeat(runId, assignment.id(), "native", incarnation, 300);
         }, checkpoint -> engine.checkpoint(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), sequence.incrementAndGet(), checkpoint))
-            .withData(before.data).withMetadata(Map.of("runId",runId,"tenant",before.tenant,"actor",before.actor));
+            .withData(before.data).withMetadata(metadata(before));
         try {
             Object session = null;
             if (resource != null) {
@@ -87,6 +104,14 @@ public final class NativeAutomationExecutor {
         AutomationRun after = engine.result(runId, assignment.id(), "native", incarnation, UUID.randomUUID().toString(), result);
         if (after.state == AutomationRun.State.QUIESCING && resource != null) after = releaseSession(after);
         return after;
+    }
+
+    /** What a step may know about its run, including the document it works on when there is one. */
+    static Map<String,Object> metadata(AutomationRun run) {
+        var metadata = new java.util.LinkedHashMap<String,Object>(Map.of("runId", run.id, "tenant", run.tenant, "actor", run.actor));
+        if (run.referenceType != null) { metadata.put("referenceType", run.referenceType); metadata.put("referenceId", run.referenceId); }
+        if (run.parentRun != null) metadata.put("parentRun", run.parentRun);
+        return metadata;
     }
 
     private void report(AutomationStepContext context, Exception failure) {

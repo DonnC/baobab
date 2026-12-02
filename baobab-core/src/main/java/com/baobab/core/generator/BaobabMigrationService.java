@@ -9,7 +9,9 @@ import liquibase.LabelExpression;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import liquibase.resource.DirectoryResourceAccessor;
+import liquibase.resource.ResourceAccessor;
 import liquibase.ui.LoggerUIService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,23 +93,57 @@ public class BaobabMigrationService {
 
     public void executeMigration(String changelogPath) {
         File changelogFile = new File(changelogPath);
+        try {
+            // Resolve the changelog relative to its own directory.
+            runLiquibase(changelogFile.getName(), new DirectoryResourceAccessor(changelogFile.getParentFile()));
+        } catch (Exception e) {
+            log.error("Migration failed for {}: {}", changelogFile.getName(), e.getMessage());
+            throw new BaobabPersistenceException("Live migration failed for " + changelogPath, e);
+        }
+    }
+
+    /**
+     * Applies a changelog shipped on the classpath, such as a framework module's own tables, unless the same
+     * content was applied successfully before under {@code key}. Liquibase still records every changeset.
+     *
+     * @return whether Liquibase ran
+     */
+    public boolean executeClasspathMigrationIfChanged(String key, String resource, ClassLoader loader) {
+        byte[] bytes;
+        try (var stream = loader.getResourceAsStream(resource)) {
+            if (stream == null) throw new BaobabPersistenceException("Missing changelog " + resource);
+            bytes = stream.readAllBytes();
+        } catch (java.io.IOException exception) {
+            throw new BaobabPersistenceException("Cannot read changelog " + resource, exception);
+        }
+        String hash = sha256(new String(bytes, StandardCharsets.UTF_8));
+        boolean skippable = skipUnchanged && !ALWAYS_RERUN.matcher(new String(bytes, StandardCharsets.UTF_8)).find();
+        if (skippable && hash.equals(appliedHash(key))) {
+            return false;
+        }
+        try {
+            runLiquibase(resource, new ClassLoaderResourceAccessor(loader));
+        } catch (Exception e) {
+            log.error("Migration failed for {}: {}", resource, e.getMessage());
+            throw new BaobabPersistenceException("Live migration failed for " + resource, e);
+        }
+        if (skippable) {
+            recordApplied(key, hash);
+        }
+        return true;
+    }
+
+    private void runLiquibase(String changelog, ResourceAccessor resources) throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             Database database = DatabaseFactory.getInstance()
                     .findCorrectDatabaseImplementation(new JdbcConnection(connection));
-
-            // Use DirectoryResourceAccessor for the parent directory of the changelog
-            Liquibase liquibase = new Liquibase(changelogFile.getName(),
-                    new DirectoryResourceAccessor(changelogFile.getParentFile()), database);
-
+            Liquibase liquibase = new Liquibase(changelog, resources, database);
             LoggerUIService uiService = new LoggerUIService();
             uiService.setStandardLogLevel(Level.FINE);
             uiService.setErrorLogLevel(Level.WARNING);
             Scope.child(
                     Map.of(Scope.Attr.ui.name(), uiService),
                     () -> liquibase.update(new Contexts(), new LabelExpression()));
-        } catch (Exception e) {
-            log.error("Migration failed for {}: {}", changelogFile.getName(), e.getMessage());
-            throw new BaobabPersistenceException("Live migration failed for " + changelogPath, e);
         }
     }
 

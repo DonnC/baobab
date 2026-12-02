@@ -66,7 +66,7 @@ class WorkflowTest {
         new AutomationSchedules(store, engine, List.of(schedule), Clock.fixed(at.plusSeconds(7201), ZoneOffset.UTC)).tick();
         assertEquals(1, store.list("example", 10, 0).size());
         assertEquals("SKIP", jdbc.queryForObject("SELECT outcome FROM baobab_automation_schedule WHERE name='example'", String.class));
-        assertEquals(at.plusSeconds(10800).toString(), jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name='example'", String.class));
+        assertEquals(at.plusSeconds(10800), jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name='example'", java.time.OffsetDateTime.class).toInstant());
     }
 
     @Test

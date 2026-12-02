@@ -150,7 +150,7 @@ class CompiledRuntimeDependencyTest(unittest.TestCase):
                 lifecycle.assert_not_called()
             release.install_compiled_app(runtime, customer)
             release.install_compiled_app(runtime, loans)
-            with self.assertRaisesRegex(ValueError, 'Deactivate the dependent apps first'):
+            with self.assertRaisesRegex(ValueError, 'Uninstall the apps that depend on it first'):
                 managed_apps.deactivate(runtime, 'customer')
             managed_apps.uninstall_installed_app(runtime, 'loans')
             managed_apps.uninstall_installed_app(runtime, 'customer')

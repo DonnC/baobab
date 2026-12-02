@@ -79,10 +79,15 @@
     <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6 sm:col-span-2">
       <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Module Status</p>
       <h2 class="mt-2 text-lg font-semibold tracking-tight text-foreground">
-        No documents were resolved for this module
+        This module has no documents yet
       </h2>
       <p class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-        The frontend could not map any loaded documents to this module yet.
+        @if (viewModel.canDesignModule) {
+          Choose <strong>Add a New Document</strong> above to create its first one, or add a
+          <code>.bresource.json</code> file to the app's <code>baobab/metadata</code> folder and restart.
+        } @else {
+          Ask a developer to add its first document.
+        }
       </p>
     </article>
     }

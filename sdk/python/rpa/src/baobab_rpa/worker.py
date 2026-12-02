@@ -10,7 +10,7 @@ import mimetypes
 import copy
 from .errors import AutomationError, ControlRequested
 from pathlib import Path
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
@@ -69,12 +69,39 @@ class Client:
                 raise ValueError("Manager response exceeds 1 MiB")
             return json.loads(data) if data else None
 
+    def list_documents(self, document_type, *, limit=50, **equals):
+        """Documents matching every field given, with your permissions and record scopes."""
+        query = urlencode(dict(equals, limit=limit))
+        return self._send("/api/document/" + quote(document_type, safe="") + "?" + query)
+
     def get_document(self, document_type, name):
         return self._send("/api/document/" + quote(document_type, safe="") + "/" + quote(name, safe=""))
 
-    def start(self, workflow, version, business_key, inputs=None):
-        return self.request("/api/automation/runs", dict(workflow=workflow, version=version,
-            instanceKey=business_key, input=inputs or {}))
+    def start(self, workflow, version, business_key, inputs=None, *, reference=None, parent_run=None):
+        """Start a run of a bot; ``version`` may be None for its latest. ``reference`` is ``(document_type, name)`` of a document you may write; ``parent_run``
+        links a sub-process or batch item to the run that started it. The same business key returns the same run."""
+        body = dict(workflow=workflow, version=version, instanceKey=business_key, input=inputs or {})
+        if reference is not None:
+            body["referenceType"], body["reference"] = reference
+        if parent_run is not None:
+            body["parentRun"] = parent_run
+        return self.request("/api/automation/runs", body)
+
+    def bots(self, *, search=None, document=None):
+        """Bots this account can see, native or external: any part of the name, title, description or owning
+        app matching ``search``, and working on ``document`` when given."""
+        query = {key: value for key, value in (("search", search), ("document", document)) if value}
+        return self.request("/api/automation/bots" + ("?" + urlencode(query) if query else ""))
+
+    def runs(self, *, reference=None, parent_run=None, state=None, workflow=None, limit=50, offset=0):
+        """Runs newest first, optionally about one document, under one parent run, in one state or of one bot."""
+        query = dict(limit=limit, offset=offset)
+        if reference is not None:
+            query["referenceType"], query["reference"] = reference
+        for key, value in (("parentRun", parent_run), ("state", state), ("workflow", workflow)):
+            if value is not None:
+                query[key] = value
+        return self.request("/api/automation/runs?" + urlencode(query))
 
     def get_run(self, run_id):
         return self.request("/api/automation/runs/" + quote(run_id, safe=""))
@@ -92,6 +119,13 @@ class Client:
                     management_url=self.run_url(run_id), checkpoint=run.get("checkpoint", {}),
                     data=run.get("data", {}), input=run.get("input", {}), outputs=run.get("outputs", {}),
                     revision=run["revision"])
+
+    def reconcile(self, run_id, evidence, *, outcome=None, output=None):
+        """Settle a run whose effect was uncertain. With ``outcome``, the effect happened and the run continues as
+        if the step had reported it; without, the step changed nothing and may run again. Evidence is required."""
+        result = None if outcome is None else dict(status="completed", code=outcome, output=output or {}, effect="confirmed", checkpoint={})
+        return self.request("/api/automation/runs/" + quote(run_id, safe="") + "/reconcile",
+                            dict(effectConfirmed=outcome is not None, evidence=evidence, result=result))
 
     def control(self, run_id, control):
         if control not in {"RUN", "PAUSE", "STOP"}: raise ValueError("Unknown control")
@@ -171,6 +205,19 @@ class Context:
         receipt = self.client.request(self._path("checkpoint"), message)
         self.checkpoint = checkpoint
         return receipt
+
+    def start_bot(self, bot, key, inputs=None, *, version=None, reference=None, linked=True):
+        """Start another bot, which may live in another app or outside Baobab; ``version`` None means its latest.
+
+        The key is the new run's business key: starting it again returns the same run, so a retried step never
+        doubles the work. A linked run records this run as its parent: return ``waiting(event_key="children")``
+        to resume when every linked run has finished, or wait for ``"child:<run id>"`` for one of them. Pass
+        ``linked=False`` to start a bot that carries on independently."""
+        return self.client.start(bot, version, key, inputs, reference=reference, parent_run=self.run_id if linked else None)
+
+    def children(self, *, state=None):
+        """Linked runs this run started, newest first; read each with ``client.get_run`` for its outputs."""
+        return self.client.runs(parent_run=self.run_id, state=state, limit=200)
 
     def check_control(self):
         if hasattr(self.client, "keepalive"): self.client.keepalive()

@@ -36,7 +36,9 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: `${APP_ROUTE}/:documentType`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
-      { path: `${APP_ROUTE}/:documentType/:name`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) }
+      { path: `${APP_ROUTE}/:documentType/:name`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
+      // A mistyped Desk address stays in Desk, signed in, rather than looking like a sign-out.
+      { path: '**', redirectTo: DEV_ROUTE }
     ]
   },
   {

@@ -160,12 +160,12 @@ Then see `baobab-operations`: `baobab app install` for a server that lacks the a
 ## Remove an app locally
 
 ```bash
-baobab app uninstall expenses      # Deactivate; files and rows are kept
-baobab app enable expenses         # Reactivate
-baobab app delete expenses         # Remove the app; tables are not dropped
+baobab app uninstall expenses      # Back up, then remove all its data; the source stays
+baobab app enable expenses         # Reactivate; its tables are created again, empty
+baobab app delete expenses         # Uninstall and remove the folder too
 ```
 
-Stop the stack before these. App tables and rows remain after delete.
+Stop the stack before these. Uninstall and delete remove everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its migration history and stored files, so installing it again starts clean. Both ask first (`--force` in scripts) and back up first (`--no-backup` skips it, and then nothing can be undone). The plan comes from the app's own metadata and changelogs, including tables only its changelogs create; Liquibase history is matched by file name and changeset id, never file name alone.
 
 ## Scale
 

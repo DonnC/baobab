@@ -1,0 +1,144 @@
+{
+  "resource_name": "AutomationBot",
+  "resource_label": "Automation Bot",
+  "module": "core",
+  "table_name": "baobab_automation_definition",
+  "tenant_scoped": true,
+  "autoname": "field:bot",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": true,
+  "persistence_adapter": "automation-bots",
+  "fields": [
+    {
+      "field_id": "automation-bot-bot",
+      "fieldname": "bot",
+      "label": "Bot",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-workflow",
+      "fieldname": "workflow",
+      "label": "Workflow",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-bot-version",
+      "fieldname": "version",
+      "label": "Version",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-app",
+      "fieldname": "app",
+      "label": "App",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-bot-documents",
+      "fieldname": "documents",
+      "label": "Works On",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-bot-triggers",
+      "fieldname": "triggers",
+      "label": "Triggers",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-bot-runtime",
+      "fieldname": "runtime",
+      "label": "Runtime",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-principal",
+      "fieldname": "principal",
+      "label": "Worker Identity",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-steps",
+      "fieldname": "steps",
+      "label": "Steps",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-bot-start-roles",
+      "fieldname": "start_roles",
+      "label": "Start Roles",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-bot-definition",
+      "fieldname": "definition",
+      "label": "Definition",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

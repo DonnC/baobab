@@ -11,6 +11,8 @@ public record WorkflowIdentity(String name, String version) {
             throw new AutomationValidationException("INVALID_WORKFLOW_IDENTITY", "Workflow name and version are required");
     }
     public String step(String name) { return this.name + "." + name + "@" + version; }
+    /** Another bot in the same app, sharing the app's version: {@code identity.named("task-research")}. */
+    public WorkflowIdentity named(String workflow) { return new WorkflowIdentity(workflow, version); }
     public static WorkflowIdentity forApp(Class<?> anchor) {
         try {
             var location = anchor.getProtectionDomain().getCodeSource().getLocation();

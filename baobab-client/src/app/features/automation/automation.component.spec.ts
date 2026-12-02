@@ -9,7 +9,7 @@ describe('Automation management', () => {
   const summary = { id: 'run-1', workflow: 'synthetic', version: '1', state: 'PAUSED', control: 'PAUSE', node: 'lookup', createdAt: '2026-11-29T10:00:00Z', updatedAt: '', reason: null, revision: 1, pendingDeliveries: 0 };
   const run = { ...summary, resource: null, definition: { name: 'synthetic', version: '1', nodes: { lookup: { outcomes: { FOUND: 'done' } } } }, deliveries: [], history: [] };
   function setup(operate = true, linkedRun?: string) {
-    const api = { access: signal({ enabled: true, read: true, operate }), overview: () => of({ total: 90, states: { PAUSED: 1 }, last24Hours: 3, completionRate: 80, nativeImplementations: 1, workers: [], bots: [{name:'synthetic',version:'1',runtime:'python',steps:1,runs:90}] }), fileUrl: (id: string) => '/api/core/files/' + id + '/download', list: jasmine.createSpy().and.returnValue(of([summary])), definitions: () => of([run.definition]), read: () => of(run), action: jasmine.createSpy().and.returnValue(of(run)), submit: jasmine.createSpy().and.returnValue(of(run)) };
+    const api = { access: signal({ enabled: true, read: true, operate }), overview: () => of({ total: 90, states: { PAUSED: 1 }, last24Hours: 3, completionRate: 80, nativeImplementations: 1, workers: [], bots: [{name:'synthetic',version:'1',runtime:'python',steps:1,runs:90}] }), fileUrl: (id: string) => '/api/core/files/' + id + '/download', list: jasmine.createSpy().and.returnValue(of([summary])), definitions: () => of([run.definition]), read: () => of(run), action: jasmine.createSpy().and.returnValue(of(run)), submit: jasmine.createSpy().and.returnValue(of(run)), registerBot: jasmine.createSpy().and.returnValue(of({})) };
     TestBed.configureTestingModule({ imports: [AutomationComponent], providers: [{ provide: AutomationService, useValue: api },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(linkedRun ? { run: linkedRun } : {}) } } }] });
     const fixture = TestBed.createComponent(AutomationComponent);
@@ -35,6 +35,25 @@ describe('Automation management', () => {
     const confirm = [...fixture.nativeElement.querySelectorAll('button')].find((b: any) => b.textContent.trim() === 'Confirm') as HTMLButtonElement;
     confirm.click(); await fixture.whenStable();
     expect(api.action).toHaveBeenCalledWith('run-1', 'control/PAUSE', {});
+  });
+  it('publishes an external bot from its descriptor', async () => {
+    const { fixture, api } = setup(); await fixture.whenStable(); fixture.detectChanges();
+    const bots = [...fixture.nativeElement.querySelectorAll('nav button')].find((b: any) => b.textContent.trim() === 'bots') as HTMLButtonElement;
+    bots.click(); fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[aria-label="Add external bot"]') as HTMLButtonElement).click(); fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    component.botDescriptor.set('{"name":"invoice-bot","version":"1","start":"read","nodes":{"read":{"implementation":"read","outcomes":{"DONE":"done"}}},"ends":["done"]}');
+    component.botPrincipal.set('bot@example.org');
+    await component.registerBot();
+    expect(api.registerBot).toHaveBeenCalledWith(jasmine.objectContaining({ name: 'invoice-bot' }), 'bot@example.org', 'python');
+  });
+  it('refuses a descriptor that is not JSON before calling the server', async () => {
+    const { fixture, api } = setup(); await fixture.whenStable();
+    const component = fixture.componentInstance as any;
+    component.botDescriptor.set('not json'); component.botPrincipal.set('bot@example.org');
+    await component.registerBot(); fixture.detectChanges();
+    expect(api.registerBot).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('valid JSON');
   });
   it('keeps pagination visible and never shows write actions to a viewer', async () => {
     const { fixture } = setup(false); await fixture.whenStable(); fixture.detectChanges();

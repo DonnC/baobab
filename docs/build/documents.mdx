@@ -83,7 +83,28 @@ Metadata can distinguish physical columns from JSON payload fields. Choose stora
 
 For example, Task's `Project` definition stores `project_name` as an indexed physical field and `description` in the JSON payload. It names records from `project_name` and enables change tracking. The corresponding `ProjectService` is the extension point for server-side business rules.
 
-You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, naming rule and options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app.
+You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, naming rule and options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
+
+Or write the metadata yourself. This is a complete first document for an app with `app_id` `library`; save it as `src/main/resources/baobab/metadata/Book.bresource.json` in the app, then run `baobab up`:
+
+```json
+{
+  "resource_name": "Book",
+  "resource_label": "Book",
+  "module": "library",
+  "table_name": "tabBook",
+  "tenant_scoped": true,
+  "autoname": "field:title",
+  "fields": [
+    { "field_id": "book-title", "fieldname": "title", "label": "Title", "fieldtype": "data",
+      "storage": "physical", "required": true, "indexed": true, "in_list_view": true },
+    { "field_id": "book-author", "fieldname": "author", "label": "Author", "fieldtype": "data",
+      "storage": "physical", "in_list_view": true }
+  ]
+}
+```
+
+`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
 
 <Tabs>
   <TabItem label="1. Create the document" value="create">

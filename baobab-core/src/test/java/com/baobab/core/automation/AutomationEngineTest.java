@@ -39,6 +39,52 @@ class AutomationEngineTest {
     }
     AutomationRun submit() { return engine.submit(flow(), "request-1", Map.of("customer", "synthetic")); }
 
+    @Test void idleDispatcherPassesKeepTheRevisionSoGuardedDataUpdatesSucceed() {
+        var run = submit();
+        engine.control(run.id, AutomationRun.Control.PAUSE);
+        long seen = engine.get(run.id).revision;
+        String updatedAt = engine.get(run.id).updatedAt;
+        for (int tick = 0; tick < 3; tick++) { engine.expire(run.id); engine.wake(run.id); engine.defer(run.id, "idle"); }
+        assertThat(engine.get(run.id).revision).isEqualTo(seen);
+        assertThat(engine.get(run.id).updatedAt).isEqualTo(updatedAt);
+        var updated = engine.updateData(run.id, seen, Map.of("note", "checked"));
+        assertThat(updated.revision).isEqualTo(seen + 1);
+        assertThat(updated.data).containsEntry("note", "checked");
+        assertThatThrownBy(() -> engine.updateData(run.id, seen, Map.of("note", "stale")))
+            .isInstanceOf(IllegalStateException.class);
+    }
+    @Test void aParentWaitingForItsChildrenWakesWhenTheLastOneFinishes() {
+        var parent = submit();
+        var a = engine.claim(parent.id, "worker-1", "process-1", "customer.lookup@1", 30);
+        var children = java.util.stream.IntStream.range(0, 2)
+            .mapToObj(i -> engine.submit(flow(), "child-" + i, Map.of("item", i), RunOrigin.child(parent.id))).toList();
+        assertThat(children.get(0).parentRun).isEqualTo(parent.id);
+        assertThat(children.get(0).rootRun).isEqualTo(parent.id);
+        engine.result(parent.id, a.id(), "worker-1", "process-1", "wait", StepResult.waitFor("children", null));
+        assertThat(engine.get(parent.id).state).isEqualTo(AutomationRun.State.WAITING);
+
+        finish(children.get(0));
+        assertThat(engine.wake(parent.id).state).as("one child still open").isEqualTo(AutomationRun.State.WAITING);
+        assertThat(engine.get(parent.id).consumedEvents).isEmpty();
+        finish(children.get(1));
+        assertThat(engine.wake(parent.id).state).isEqualTo(AutomationRun.State.READY);
+        assertThat(engine.get(parent.id).consumedEvents).containsExactly("children:" + children.get(1).id);
+    }
+    private void finish(AutomationRun run) {
+        var claim = engine.claim(run.id, "worker-2", "process-2", "customer.lookup@1", 30);
+        engine.result(run.id, claim.id(), "worker-2", "process-2", "done-" + run.id, StepResult.completed("FOUND", Map.of()));
+        assertThat(engine.get(run.id).state).isEqualTo(AutomationRun.State.COMPLETED);
+    }
+    @Test void changedStepCodeIsAcceptedOnlyWhileNoUnfinishedRunUsesIt() {
+        var store = new JdbcAutomationStore(jdbc, mapper);
+        store.pinImplementation("implementation.lookup", "customer.lookup@1", "code-v1");
+        store.pinImplementation("implementation.lookup", "customer.lookup@1", "code-v2"); // Nothing in flight: re-pinned.
+        var run = submit(); // Uses customer.lookup@1 and is unfinished.
+        assertThatThrownBy(() -> store.pinImplementation("implementation.lookup", "customer.lookup@1", "code-v3"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("1 unfinished run(s)").hasMessageContaining("new version");
+        engine.control(run.id, AutomationRun.Control.STOP);
+        store.pinImplementation("implementation.lookup", "customer.lookup@1", "code-v3");
+    }
     @Test void deduplicatesEquivalentBusinessSubmissionsAndRejectsConflicts() {
         var first = submit();
         assertThat(submit().id).isEqualTo(first.id);
@@ -167,15 +213,25 @@ class AutomationEngineTest {
     }
     @Test void additiveOptionalFieldsPreserveAnEquivalentLegacySubmissionReceipt() throws Exception {
         var original = submit();
-        var legacy = mapper.valueToTree(original);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) legacy).put("submissionDigest", "pre-extension-digest");
-        legacy.get("definition").get("nodes").forEach(node -> ((com.fasterxml.jackson.databind.node.ObjectNode) node).remove("options"));
-        jdbc.update("UPDATE baobab_automation_run SET payload=? WHERE id=?", mapper.writeValueAsString(legacy), original.id);
+        jdbc.update("UPDATE baobab_automation_run SET submission_digest='pre-extension-digest' WHERE id=?", original.id);
         assertThat(submit().id).isEqualTo(original.id);
         assertThat(mapper.writeValueAsString(StepResult.completed("FOUND", Map.of()))).doesNotContain("intents");
         var options = new AutomationDefinition.Options(new java.util.LinkedHashSet<>(List.of("z", "a")), new java.util.LinkedHashSet<>(List.of("reference", "account")), 0, 0);
         assertThat(options.requirements()).containsExactly("a", "z");
         assertThat(options.requiredOutput()).containsExactly("account", "reference");
+    }
+    @Test void previewTablesAreRenamedNotDropped() {
+        var db = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", ""));
+        db.execute("CREATE TABLE baobab_automation_run (id VARCHAR(36) PRIMARY KEY, tenant VARCHAR(120), workflow VARCHAR(120), "
+            + "instance_key VARCHAR(200), payload TEXT)");
+        db.execute("CREATE TABLE baobab_automation_resource (resource_key VARCHAR(200) PRIMARY KEY, owner_run VARCHAR(36), "
+            + "worker VARCHAR(200), incarnation VARCHAR(200), quarantined BOOLEAN)");
+        db.update("INSERT INTO baobab_automation_run VALUES('old-run','tenant-a','customer.open','k','{}')");
+        var upgraded = new AutomationEngine(new JdbcAutomationStore(db, mapper), mapper, clock);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM baobab_automation_run_legacy", Integer.class)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM baobab_automation_resource_legacy", Integer.class)).isZero();
+        assertThat(upgraded.submit(flow(), "request-1", Map.of()).state).isEqualTo(AutomationRun.State.READY);
+        new JdbcAutomationStore(db, mapper); // A second start finds nothing to apply.
     }
     @Test void listOrderingUsesCreationTimeRatherThanIsoFractionLexicalAccidents() {
         var first = submit();

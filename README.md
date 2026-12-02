@@ -20,15 +20,15 @@ Teams that build internal tools often end up with a separate service, database, 
 
 ## Get started
 
-Requires Git, Java JDK 17, Python 3.10+ with pip and venv, and Node.js 22.12+ (22.x).
+Requires Git, Java JDK 17, Python 3.10+ with pip and venv, and Node.js 22.12+ (tested on 22, 24 and 26).
 
 ```sh
 git clone https://github.com/DonnC/baobab.git
 cd baobab
-python baobab.py up
+python3 baobab.py up    # Windows: python baobab.py up
 ```
 
-The first run installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
+If `python3 --version` is below 3.10, run it with a newer one, for example `python3.12 baobab.py up`; the script names any newer Python it finds. The first run installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
 
 Open [Desk](http://127.0.0.1:4200/login):
 

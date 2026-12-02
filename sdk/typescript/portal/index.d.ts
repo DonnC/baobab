@@ -24,4 +24,24 @@ export class BaobabApi {
   request<T>(path: string, options?: RequestInit): Promise<T>;
   getDocument<T>(document: string, name: string): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
+  bots(filter?: { search?: string; document?: string }): Promise<BaobabBot[]>;
+  startBot(bot: string, key: string, options?: { input?: Record<string, unknown>; version?: string;
+    reference?: BaobabRecordReference; parentRun?: string }): Promise<BaobabRun>;
+  run(id: string): Promise<BaobabRun>;
+  runs(filter?: { reference?: BaobabRecordReference; parentRun?: string; state?: string; bot?: string; limit?: number }): Promise<BaobabRunSummary[]>;
+  controlRun(id: string, action: 'pause' | 'resume' | 'stop'): Promise<BaobabRun>;
+}
+export interface BaobabRecordReference { documentType: string; name: string; }
+export interface BaobabBot {
+  name: string; version: string; title?: string | null; description?: string | null;
+  documents: string[]; runtime: string; app: string; steps: number; triggers: number;
+}
+export interface BaobabRunSummary {
+  id: string; workflow: string; version: string; state: string; node: string; reason: string | null;
+  instanceKey: string; createdAt: string; updatedAt: string; revision: number;
+  referenceType?: string | null; referenceId?: string | null; parentRun?: string | null;
+}
+export interface BaobabRun extends Omit<BaobabRunSummary, 'workflow' | 'version'> {
+  definition: { name: string; version: string };
+  outputs?: Record<string, Record<string, unknown>>; data?: Record<string, unknown>;
 }

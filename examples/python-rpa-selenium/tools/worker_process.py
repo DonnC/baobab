@@ -51,7 +51,7 @@ def launch_worker(environment=None):
     env.setdefault("BAOBAB_BOT_ARTIFACTS", str(APP / ".demo/artifacts"))
     env["PYTHONUNBUFFERED"] = "1"
     STATE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    log = APP / ".demo/worker.log"
+    log = STATE.parent / "worker.log"
     with log.open("ab") as output:
         process = subprocess.Popen([sys.executable, str(ENTRY)], cwd=APP, env=env, stdin=subprocess.DEVNULL,
             stdout=output, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",

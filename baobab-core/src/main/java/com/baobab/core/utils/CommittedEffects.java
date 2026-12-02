@@ -1,5 +1,6 @@
 package com.baobab.core.utils;
 
+import com.baobab.core.security.TenantContext;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -10,10 +11,14 @@ public final class CommittedEffects {
     public static void run(Runnable effect) {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
+            // The transaction may commit after the caller's tenant block has ended, for example when a
+            // listener's own transaction wraps it. Run the effect in the tenant that registered it.
+            var execution = TenantContext.current().orElse(null);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    effect.run();
+                    if (execution == null || TenantContext.current().filter(execution::equals).isPresent()) effect.run();
+                    else TenantContext.runAs(execution, effect);
                 }
             });
         } else {

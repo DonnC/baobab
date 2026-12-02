@@ -137,11 +137,15 @@ baobab start
 
 | Command | Effect |
 | --- | --- |
-| `uninstall` | Deactivates the app. Its artifacts and database rows remain, but its metadata and portals are not loaded. |
-| `enable` | Reactivates the retained release. |
-| `delete` | Removes the app artifacts and registry entry. Takes a matched backup and archives the app files. It does not drop app tables. |
+| `uninstall` | Takes a matched backup, then removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its migration history and its files. The release stays, so `enable` brings it back with empty data. |
+| `enable` | Reactivates the retained release. Its tables are created again on start. |
+| `delete` | Does what `uninstall` does, and archives the release into the backup. |
 
-<Warning>While an enabled app depends on the app, uninstall and removal are refused; deactivate the dependent apps first.</Warning>
+Both ask for confirmation; pass `--force` in scripts. `--no-backup` skips the backup, and then the removal cannot be undone.
+
+<Warning>Leftover tables and migration history are what break a later reinstall, so removal is complete by design. While an enabled app depends on the app, uninstall and removal are refused; uninstall the dependent apps first.</Warning>
+
+To install without rehearsing on a copy of the database first, add `--no-rehearsal`. The backup and the gated checks still run, and the installation record says the rehearsal was skipped.
 
 ## Update an app or portal
 

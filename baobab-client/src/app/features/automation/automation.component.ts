@@ -3,7 +3,7 @@ import { DatePipe, JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
-import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationService, AutomationSummary } from './automation.service';
+import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationService, AutomationSummary, BotDescriptor, runStateClass } from './automation.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
@@ -45,6 +45,10 @@ export class AutomationComponent {
   protected readonly error = signal('');
   protected readonly offset = signal(0);
   protected readonly creating = signal(false);
+  protected readonly addingBot = signal(false);
+  protected readonly botDescriptor = signal('');
+  protected readonly botPrincipal = signal('');
+  protected readonly botRuntime = signal('python');
   protected readonly confirmation = signal<string | null>(null);
   protected readonly workflow = signal('');
   protected readonly instanceKey = signal('');
@@ -105,6 +109,25 @@ export class AutomationComponent {
       this.detailsOpen.set(true);
     } catch (failure) { this.fail(failure); } finally { this.busy.set(false); }
   }
+  /** Reads an rpa.json chosen from disk into the descriptor box, so it can be checked before publishing. */
+  protected async loadDescriptor(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) this.botDescriptor.set(await file.text());
+  }
+  protected async registerBot() {
+    this.busy.set(true); this.error.set('');
+    try {
+      let descriptor: unknown;
+      try { descriptor = JSON.parse(this.botDescriptor()); } catch { throw new Error('The descriptor must be valid JSON, as in the bot\'s rpa.json.'); }
+      if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor)) throw new Error('The descriptor must be a JSON object.');
+      if (!this.botPrincipal().trim()) throw new Error('Enter the worker identity the bot signs in as.');
+      await firstValueFrom(this.api.registerBot(descriptor as BotDescriptor, this.botPrincipal().trim(), this.botRuntime()));
+      this.addingBot.set(false); this.botDescriptor.set(''); this.botPrincipal.set('');
+      await this.refresh();
+    } catch (failure) { this.fail(failure); } finally { this.busy.set(false); }
+  }
   protected request(action: string) { this.confirmation.set(action); this.evidence.set(''); this.outcome.set(''); this.verifiedOutput.set('{}'); }
   protected repairDelivery(id: string) { this.request(`deliveries/${encodeURIComponent(id)}/retry`); }
   protected async confirm() {
@@ -149,10 +172,7 @@ export class AutomationComponent {
     }
     return ordered;
   }
-  protected color(state: string) {
-    return state === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-700' : ['BLOCKED', 'RECONCILING', 'FAILED'].includes(state)
-      ? 'bg-amber-500/10 text-amber-700' : state === 'RUNNING' ? 'bg-sky-500/10 text-sky-700' : 'bg-muted text-muted-foreground';
-  }
+  protected color(state: string) { return runStateClass(state); }
   private fail(failure: unknown) {
     const message = failure as { error?: { message?: string }; message?: string };
     this.error.set(message.error?.message ?? message.message ?? 'Automation request failed.');

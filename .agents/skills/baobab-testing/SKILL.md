@@ -108,6 +108,10 @@ Do not delete `.baobab/local-db/` or `.baobab/files/` to clear a problem. Set `b
 
 Local data: H2 in `.baobab/local-db/`, uploads in `.baobab/files/`, test evidence in `.baobab/test-runs/`.
 
+## Automation end to end
+
+`baobab test automation` starts an isolated H2 server with automation enabled and drives a run only through `baobab rpa` commands, so one check covers the CLI and the server together: registration, duplicate and conflicting business keys, pause, guarded data updates across idle dispatcher passes, stale revisions, bad tokens, resume and stop. A Python SDK worker then claims its run past 300 queued runs of another bot and completes it. `--database postgres` repeats this on an owned PostgreSQL container. It also covers bot search, starting by name, document and polling triggers, and a parent bot fanning out to another bot. `--desk` signs in to the built Desk through its login page and screenshots the automation screens (needs `pip install -e 'baobab-cli[desk-test]'` and `python -m playwright install chromium`). `--live` runs a catalogue split across child bots on books.toscrape.com and a sign-in on the-internet.herokuapp.com, keeping each page's screenshot as File evidence; it needs internet and stays out of CI. `--gui` runs `live-gui-form`, whose step requires `gui`: a headless worker must leave it alone, then a worker started with `environment=["gui"]` fills practice forms in a visible, slowed-down browser. Evidence, including each command and its output (never the token), is in `.baobab/test-runs/<id>/automation-check.json`. Add a step there when you change an `rpa` command or the run lifecycle.
+
 ## Load and performance
 
 Load servers use disposable databases: H2 by default, or an owned PostgreSQL container with `--database postgres`. Never point them at business data.

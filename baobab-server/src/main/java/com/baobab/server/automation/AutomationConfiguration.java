@@ -35,12 +35,17 @@ public class AutomationConfiguration {
     }
     @Bean(destroyMethod = "close") @Lazy AutomationDispatcher automationDispatcher(JdbcAutomationStore store, AutomationEngine engine,
             NativeAutomationExecutor executor, ObjectProvider<AutomationDelivery> destinations,
-            ObjectProvider<AutomationSchedule> schedules,
+            ObjectProvider<AutomationSchedule> schedules, ObjectProvider<AutomationTriggers> automationTriggers,
             @org.springframework.beans.factory.annotation.Value("${baobab.bootstrap.workspaceRoot:${baobab.bootstrap.workspace-root:}}") String workspaceRoot,
             @org.springframework.beans.factory.annotation.Value("${baobab.automation.concurrency:4}") int concurrency) {
         var dispatcher = new AutomationDispatcher(store, engine, executor, destinations.orderedStream().toList(), concurrency);
         dispatcher.executionAllowed(() -> !com.baobab.core.utils.BaobabUpgradeMaintenance.isActive(java.nio.file.Path.of(workspaceRoot)));
-        dispatcher.beforeScan(new AutomationSchedules(store, engine, schedules.orderedStream().toList(), Clock.systemUTC())::tick);
+        var timed = new AutomationSchedules(store, engine, schedules.orderedStream().toList(), Clock.systemUTC());
+        dispatcher.beforeScan(() -> {
+            timed.tick();
+            var triggers = automationTriggers.getIfAvailable();
+            if (triggers != null) triggers.tick();
+        });
         return dispatcher;
     }
     @Bean org.springframework.context.ApplicationListener<org.springframework.boot.context.event.ApplicationReadyEvent> automationStarter(

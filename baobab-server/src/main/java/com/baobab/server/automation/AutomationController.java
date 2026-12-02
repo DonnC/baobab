@@ -22,12 +22,22 @@ public class AutomationController extends AutomationEndpoint {
     private AutomationCatalog catalog;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     void catalog(AutomationCatalog value) { catalog = value; }
+    private AutomationBots bots;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void bots(AutomationBots value) { bots = value; }
     private List<AutomationDefinition> registeredDefinitions() { return catalog == null ? definitions.orderedStream().toList() : catalog.definitions(); }
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
     public AutomationController(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationDefinition> definitions,
-            ObjectProvider<AutomationWorkerGrant> grants) {
-        this.engine = engine; this.store = store; this.definitions = definitions; this.grants = grants;
+            ObjectProvider<AutomationWorkerGrant> grants, com.fasterxml.jackson.databind.ObjectMapper mapper) {
+        this.engine = engine; this.store = store; this.definitions = definitions; this.grants = grants; this.mapper = mapper;
     }
-    public record Submission(String workflow, String version, String instanceKey, Map<String, Object> input) {}
+    /** {@code reference} is the document's name or id; {@code parentRun} links a sub-process or batch item to its run. */
+    public record Submission(String workflow, String version, String instanceKey, Map<String, Object> input,
+                             String referenceType, String reference, String parentRun) {
+        public Submission(String workflow, String version, String instanceKey, Map<String, Object> input) {
+            this(workflow, version, instanceKey, input, null, null, null);
+        }
+    }
     public record Claim(String implementation, String incarnation, int leaseSeconds, java.util.Set<String> environment) {
         public Claim(String implementation, String incarnation, int leaseSeconds) { this(implementation, incarnation, leaseSeconds, java.util.Set.of()); }
         public Claim { environment = environment == null ? java.util.Set.of() : java.util.Set.copyOf(environment); }
@@ -49,24 +59,92 @@ public class AutomationController extends AutomationEndpoint {
         if (catalog == null) throw new IllegalStateException("External workflow registration is unavailable");
         return catalog.register(body, engine);
     }
+    /** An external bot as written in its rpa.json: each step names an implementation key, not a pinned id. */
+    public record DescriptorRegistration(Map<String, Object> descriptor, String principal, String runtime) {}
+    private static final java.util.regex.Pattern STEP_KEY = java.util.regex.Pattern.compile("[a-zA-Z0-9_.-]{1,80}");
+
+    /** Publishes an external bot from its descriptor, deriving each step's id as name.step@version like the SDKs do. */
+    @SuppressWarnings("unchecked")
+    @PostMapping("/external/descriptors") public AutomationCatalog.Registration registerDescriptor(@RequestBody DescriptorRegistration body) {
+        operator();
+        if (catalog == null) throw new IllegalStateException("External workflow registration is unavailable");
+        if (body == null || body.descriptor() == null) throw new AutomationValidationException("INVALID_DESCRIPTOR", "A bot descriptor is required");
+        var descriptor = new java.util.LinkedHashMap<String, Object>(body.descriptor());
+        if (!(descriptor.get("name") instanceof String name) || !(descriptor.get("version") instanceof String version)
+                || !(descriptor.get("nodes") instanceof Map<?, ?> nodes) || nodes.isEmpty())
+            throw new AutomationValidationException("INVALID_DESCRIPTOR", "A descriptor needs a name, a version and steps");
+        var pinned = new java.util.LinkedHashMap<String, Object>();
+        for (var entry : nodes.entrySet()) {
+            if (!(entry.getValue() instanceof Map<?, ?> node) || !(node.get("implementation") instanceof String step) || !STEP_KEY.matcher(step).matches())
+                throw new AutomationValidationException("INVALID_STEP", "Each step needs an implementation key of letters, digits, '.', '_' or '-'");
+            var copy = new java.util.LinkedHashMap<String, Object>((Map<String, Object>) node);
+            copy.put("implementation", name + "." + step + "@" + version);
+            pinned.put(String.valueOf(entry.getKey()), copy);
+        }
+        descriptor.put("nodes", pinned);
+        AutomationDefinition definition;
+        try {
+            definition = mapper.convertValue(descriptor, AutomationDefinition.class);
+        } catch (IllegalArgumentException invalid) {
+            throw new AutomationValidationException("INVALID_DESCRIPTOR", "The descriptor is not a valid workflow: check its start, steps, outcomes and ends");
+        }
+        return catalog.register(new AutomationCatalog.Registration(definition, body.principal(), body.runtime()), engine);
+    }
     public record DataUpdate(long expectedRevision, Map<String,Object> data) {}
     @PostMapping("/runs/{id}/data") public AutomationRun updateData(@PathVariable String id, @RequestBody DataUpdate body) {
         operator(); return engine.updateData(id, body.expectedRevision(), body.data());
     }
-    public record Summary(String id, String workflow, String version, String state, String control, String node, String reason, String createdAt, String updatedAt, long revision, long pendingDeliveries, String instanceKey) {}
+    public record Summary(String id, String workflow, String version, String state, String control, String node, String reason, String createdAt, String updatedAt, long revision, long pendingDeliveries, String instanceKey,
+                          String referenceType, String referenceId, String parentRun) {}
     public List<Summary> list(int limit, int offset) { return list(limit,offset,null,null); }
-    @GetMapping("/runs") public List<Summary> list(@RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
-            @RequestParam(required=false) String state, @RequestParam(required=false) String workflow) {
-        reader();
-        return store.list(TenantContext.requireTenantId(), limit, offset,state,workflow).stream().map(r -> new Summary(r.id, r.definition.name(), r.definition.version(), r.state.name(), r.control.name(), r.node, r.reason,
-            r.createdAt, r.updatedAt, r.revision, r.deliveries.stream().filter(d -> !d.state().equals("DELIVERED")).count(),r.instanceKey)).toList();
+    public List<Summary> list(int limit, int offset, String state, String workflow) {
+        return list(limit, offset, state, workflow, null, null, null);
     }
+    /** Runs newest first. A reference is given by document name or id and needs read access to that document. */
+    @GetMapping("/runs")
+    public List<Summary> list(@RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required=false) String state, @RequestParam(required=false) String workflow,
+            @RequestParam(required=false) String referenceType, @RequestParam(required=false) String reference,
+            @RequestParam(required=false) String parentRun) {
+        reader();
+        var filters = new java.util.LinkedHashMap<String, String>();
+        if (state != null && !state.isBlank()) filters.put("state", state);
+        if (workflow != null && !workflow.isBlank()) filters.put("workflow", workflow);
+        if (parentRun != null && !parentRun.isBlank()) filters.put("parent_run", parentRun);
+        if (referenceType != null && !referenceType.isBlank()) {
+            if (reference == null || reference.isBlank()) throw new IllegalArgumentException("A reference needs both a document type and a document name");
+            var document = com.baobab.core.Baobab.get(referenceType, reference)
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(referenceType, reference));
+            filters.put("reference_type", referenceType);
+            filters.put("reference_id", String.valueOf(document.getId()));
+        }
+        if (limit < 1 || limit > 200) throw new IllegalArgumentException("Invalid page");
+        var runs = store.find(TenantContext.requireTenantId(), filters, limit, offset);
+        var pending = store.pendingDeliveries(runs.stream().map(r -> r.id).toList());
+        return runs.stream().map(r -> new Summary(r.id, r.definition.name(), r.definition.version(), r.state.name(), r.control.name(), r.node, r.reason,
+            r.createdAt, r.updatedAt, r.revision, pending.getOrDefault(r.id, 0L), r.instanceKey, r.referenceType, r.referenceId, r.parentRun)).toList();
+    }
+    /** Starts a bot by name; without a version, its latest. */
     @PostMapping("/runs") public AutomationRun submit(@RequestBody Submission body) {
-        operator();
-        var matches = registeredDefinitions().stream().filter(d -> d.name().equals(body.workflow()) && d.version().equals(body.version())).toList();
+        var definition = resolve(body.workflow(), body.version());
+        var origin = AutomationStartAuthorization.authorize(definition, body.parentRun(), body.referenceType(), body.reference());
+        definition.nodes().values().stream().map(AutomationDefinition.Node::resource).filter(java.util.Objects::nonNull).distinct().forEach(store::registerResource);
+        return engine.submit(definition, body.instanceKey(), body.input(), origin);
+    }
+
+    /** Bots to choose from: any part of the name, title, description or owning app, and the documents they work on. */
+    @GetMapping("/bots") public List<AutomationBots.Bot> bots(@RequestParam(required = false) String search,
+                                                              @RequestParam(required = false) String document) {
+        reader();
+        if (bots == null) throw new IllegalStateException("Bot search is unavailable");
+        return bots.search(search, document);
+    }
+
+    private AutomationDefinition resolve(String name, String version) {
+        if (bots != null) return bots.resolve(name, version);
+        var matches = registeredDefinitions().stream().filter(d -> d.name().equals(name) && d.version().equals(version)).toList();
         if (matches.size() != 1) throw new IllegalArgumentException("Exactly one registered definition required");
-        matches.get(0).nodes().values().stream().map(AutomationDefinition.Node::resource).filter(java.util.Objects::nonNull).distinct().forEach(store::registerResource);
-        return engine.submit(matches.get(0), body.instanceKey(), body.input());
+        return matches.get(0);
     }
     @GetMapping("/runs/{id}") public AutomationRun read(@PathVariable String id) {
         reader(); var run = engine.get(id);
@@ -86,7 +164,10 @@ public class AutomationController extends AutomationEndpoint {
         response.put("assignment", assignment); response.put("input", run.input); response.put("checkpoint", run.checkpoint);
         response.put("outputs", run.outputs);
         response.put("data", run.data);
-        response.put("metadata",Map.of("runId",id,"tenant",run.tenant,"actor",run.actor));
+        var metadata = new java.util.LinkedHashMap<String, Object>(Map.of("runId", id, "tenant", run.tenant, "actor", run.actor));
+        if (run.referenceType != null) { metadata.put("referenceType", run.referenceType); metadata.put("referenceId", run.referenceId); }
+        if (run.parentRun != null) metadata.put("parentRun", run.parentRun);
+        response.put("metadata", metadata);
         response.put("resource", run.resource);
         response.put("resourceProvider", run.resourceProvider==null?run.resource:run.resourceProvider);
         response.put("runId", id);
@@ -94,10 +175,9 @@ public class AutomationController extends AutomationEndpoint {
     }
     @PostMapping("/claims") public Map<String, Object> next(@RequestBody Claim body) {
         worker(body.implementation());
-        for (var run : store.pending(TenantContext.requireTenantId(), 200)) {
-            if (!run.tenant.equals(TenantContext.requireTenantId()) || run.state != AutomationRun.State.READY
-                || !run.definition.nodes().get(run.node).implementation().equals(body.implementation())) continue;
-            try { return claim(run.id, body); } catch (IllegalStateException unavailable) { /* Another owner or backoff. */ }
+        // Indexed by implementation, so another bot's backlog never hides this worker's work.
+        for (var id : store.claimable(TenantContext.requireTenantId(), body.implementation(), 20)) {
+            try { return claim(id, body); } catch (IllegalStateException unavailable) { /* Claimed by another worker, or not eligible. */ }
         }
         return Map.of();
     }

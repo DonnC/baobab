@@ -45,32 +45,32 @@ public final class AutomationDispatcher implements AutoCloseable {
     public void tick() {
         if (!executionAllowed.getAsBoolean()) return;
         beforeScan.run();
-        for (var snapshot : store.pending(200)) {
-            if (!inFlight.add(snapshot.id)) continue;
+        // Only runs with something due now: idle, paused and waiting runs cost nothing until their time comes.
+        for (var due : store.due(nativeExecutor.implementations(), destinations.keySet(), 200)) {
+            if (!inFlight.add(due.id())) continue;
             // Stable slot routing also preserves thread-affine browser/desktop sessions across visits.
-            var slot = slots.get(Math.floorMod(snapshot.id.hashCode(), slots.size()));
+            var slot = slots.get(Math.floorMod(due.id().hashCode(), slots.size()));
             try { slot.execute(() -> {
                 try {
                     // No system-role escalation. App entry points must enforce their own execution authority.
-                    var identity = new TenantExecution(snapshot.tenant, snapshot.actor, Set.of(), false);
-                    try (var logs = com.baobab.core.utils.BaobabMdcScope.execution(identity, "automation:" + snapshot.id)) {
-                        TenantContext.runAs(identity, () -> process(snapshot.id));
+                    var identity = new TenantExecution(due.tenant(), due.actor(), Set.of(), false);
+                    try (var logs = com.baobab.core.utils.BaobabMdcScope.execution(identity, "automation:" + due.id())) {
+                        TenantContext.runAs(identity, () -> process(due.id()));
                     }
                 } catch (RuntimeException failure) {
                     LoggerFactory.getLogger(getClass()).debug("Automation visit deferred ({})", failure.getClass().getSimpleName());
-                } finally { inFlight.remove(snapshot.id); }
-            }); } catch (RejectedExecutionException full) { inFlight.remove(snapshot.id); }
+                } finally { inFlight.remove(due.id()); }
+            }); } catch (RejectedExecutionException full) { inFlight.remove(due.id()); }
         }
     }
     private void process(String id) {
         if (!executionAllowed.getAsBoolean()) return;
         var run = engine.expire(id);
         run = engine.wake(id);
-        if ((run.state == AutomationRun.State.READY || run.state == AutomationRun.State.QUIESCING) && nativeExecutor.canExecute(run))
+        if ((run.state == AutomationRun.State.READY || run.state == AutomationRun.State.QUIESCING) && nativeExecutor.canExecute(run)) {
             nativeExecutor.execute(id);
-        else if (run.state == AutomationRun.State.READY)
-            engine.defer(id, "Waiting for an eligible implementation, environment or resource owner");
-        run = engine.get(id);
+            run = engine.get(id);
+        }
         for (var intent : run.deliveries) {
             var destination = destinations.get(intent.destination());
             if (destination == null || intent.state().equals("DELIVERED") || intent.state().equals("FAILED")) continue;

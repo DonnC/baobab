@@ -22,3 +22,5 @@ baobab-server/.baobab/*
 examples/**/.demo/
 examples/**/.venv/
 /dist/
+
+/docs/old-memory

@@ -14,14 +14,22 @@ public class AutomationManagement implements AutomationManager {
     private final AutomationEngine engine;
     private final AutomationCatalog catalog;
     private final ObjectMapper mapper;
-    public AutomationManagement(AutomationEngine engine, AutomationCatalog catalog, ObjectMapper mapper) {
-        this.engine=engine; this.catalog=catalog; this.mapper=mapper;
+    private final AutomationBots bots;
+    public AutomationManagement(AutomationEngine engine, AutomationCatalog catalog, AutomationBots bots, ObjectMapper mapper) {
+        this.engine=engine; this.catalog=catalog; this.bots=bots; this.mapper=mapper;
     }
-    public Map<String,Object> start(String workflow, String version, String key, Map<String,Object> input) {
-        AutomationAuthorization.operator();
-        var definition=catalog.definitions().stream().filter(d -> d.name().equals(workflow) && d.version().equals(version)).toList();
-        if (definition.size()!=1) throw new AutomationValidationException("UNKNOWN_WORKFLOW","Exactly one registered workflow is required");
-        return execute(()->engine.submit(definition.get(0), key, input));
+    public Map<String,Object> start(String workflow, String version, String key, Map<String,Object> input, com.baobab.rpa.StartOptions options) {
+        var definition=bots.resolve(workflow, version); // No version: the latest.
+        var origin=AutomationStartAuthorization.authorize(definition, options.parentRun(), options.referenceType(), options.reference());
+        return execute(()->engine.submit(definition, key, input, origin));
+    }
+    public java.util.List<Map<String,Object>> bots(String search, String document) {
+        AutomationAuthorization.reader();
+        return bots.search(search, document).stream().map(bot -> {
+            Map<String,Object> row = mapper.convertValue(bot, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            row.remove("definition");
+            return row;
+        }).toList();
     }
     public Map<String,Object> get(String id) {
         // Full snapshots contain input/checkpoints; the management SDK deliberately requires operator access.

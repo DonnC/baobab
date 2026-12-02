@@ -1,6 +1,10 @@
 package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCacheRegion;
+import com.baobab.core.cache.CacheScope;
+import com.baobab.core.cache.InMemoryBaobabCacheManager;
 import com.baobab.core.security.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -20,11 +24,22 @@ public class AutomationCatalog {
     private final ObjectMapper mapper;
     private final ObjectProvider<AutomationDefinition> nativeDefinitions;
     private final ObjectProvider<AutomationWorkerGrant> nativeGrants;
-    public AutomationCatalog(JdbcTemplate jdbc, ObjectMapper mapper, ObjectProvider<AutomationDefinition> definitions,
-            ObjectProvider<AutomationWorkerGrant> grants) {
+    /** Workers check their grants on every claim, heartbeat and checkpoint; reading registrations each time is wasted work. */
+    private final BaobabCacheRegion cache;
+    static final java.time.Duration CACHE_TTL = java.time.Duration.ofSeconds(10);
+    private static final String REGISTRATIONS = "registrations";
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+
+    /** Changes whenever this server publishes a bot, so caches built from the catalogue know to rebuild. */
+    public long generation() { return generation.get(); }
+
+    public AutomationCatalog(JdbcAutomationStore store, JdbcTemplate jdbc, ObjectMapper mapper, ObjectProvider<AutomationDefinition> definitions,
+            ObjectProvider<AutomationWorkerGrant> grants, ObjectProvider<BaobabCacheManager> caches) {
+        // The store owns the automation tables; requiring it makes sure they exist first.
+        java.util.Objects.requireNonNull(store);
         this.jdbc=jdbc; this.mapper=mapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
         this.nativeDefinitions=definitions; this.nativeGrants=grants;
-        jdbc.execute("CREATE TABLE IF NOT EXISTS baobab_automation_external (tenant VARCHAR(120) NOT NULL, workflow VARCHAR(120) NOT NULL, version VARCHAR(200) NOT NULL, principal VARCHAR(200) NOT NULL, runtime VARCHAR(20) NOT NULL, definition TEXT NOT NULL, PRIMARY KEY(tenant,workflow,version))");
+        this.cache=caches.getIfAvailable(InMemoryBaobabCacheManager::new).region("automation-catalog", CacheScope.TENANT);
     }
     public List<AutomationDefinition> definitions() {
         var all = new ArrayList<>(nativeDefinitions.orderedStream().toList());
@@ -38,9 +53,14 @@ public class AutomationCatalog {
             r.definition().nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(java.util.stream.Collectors.toSet()),r.runtime())));
         return List.copyOf(all);
     }
+    @SuppressWarnings("unchecked")
     public List<Registration> registrations() {
-        return jdbc.query("SELECT definition,principal,runtime FROM baobab_automation_external WHERE tenant=? ORDER BY workflow,version",
-            (rs,n) -> new Registration(decode(rs.getString(1)),rs.getString(2),rs.getString(3)),TenantContext.requireTenantId());
+        var cached = cache.get(REGISTRATIONS);
+        if (cached.isPresent()) return (List<Registration>) cached.get();
+        List<Registration> loaded = List.copyOf(jdbc.query("SELECT definition,principal,runtime FROM baobab_automation_external WHERE tenant=? ORDER BY workflow,version",
+            (rs,n) -> new Registration(decode(rs.getString(1)),rs.getString(2),rs.getString(3)),TenantContext.requireTenantId()));
+        cache.put(REGISTRATIONS, loaded, CACHE_TTL);
+        return loaded;
     }
     @Transactional public Registration register(Registration request, AutomationEngine engine) {
         AutomationAuthorization.operator();
@@ -60,6 +80,8 @@ public class AutomationCatalog {
             throw new AutomationValidationException("IMMUTABLE_DEFINITION","Change the configured version before publishing a changed workflow");
         if (previous.isEmpty()) jdbc.update("INSERT INTO baobab_automation_external(tenant,workflow,version,principal,runtime,definition) VALUES(?,?,?,?,?,?)",tenant,definition.name(),definition.version(),request.principal(),request.runtime(),json);
         else jdbc.update("UPDATE baobab_automation_external SET principal=?,runtime=? WHERE tenant=? AND workflow=? AND version=?",request.principal(),request.runtime(),tenant,definition.name(),definition.version());
+        cache.evict(REGISTRATIONS);
+        generation.incrementAndGet();
         return request;
     }
     private AutomationDefinition decode(String value) {

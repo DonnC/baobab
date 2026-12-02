@@ -428,6 +428,16 @@ def rehearse(output, scratch_url, scratch_user, scratch_password, side_effects_i
     return output
 
 
+def skip_rehearsal(output):
+    """The operator chose not to rehearse on a copy. Recorded, so the evidence never claims a rehearsal that did not run."""
+    report = load_snapshot(output)
+    if report['phase'] != 'prepared': raise ValueError('Only a prepared snapshot can skip its rehearsal.')
+    report['phase'] = 'rehearsed'
+    report['rehearsal'] = 'skipped by the operator'
+    save_json(output / 'upgrade.json', report)
+    return output
+
+
 def apply(workspace, output, writers_paused):
     report = load_snapshot(output)
     if not writers_paused or report['phase'] != 'rehearsed': raise ValueError('Rehearsal must pass and all writers remain paused.')

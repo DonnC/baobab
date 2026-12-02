@@ -9,6 +9,11 @@ export type IconName =
   | 'calendar-clock'
   | 'book-open'
   | 'blocks'
+  | 'bot'
+  | 'pause'
+  | 'play'
+  | 'square'
+  | 'external-link'
   | 'chevron-left'
   | 'chevron-right'
   | 'chevron-down'
@@ -73,6 +78,11 @@ const ICON_PATHS: Record<IconName, string[]> = {
   bell: ['M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5', 'M10 17a2 2 0 0 0 4 0'],
   'book-open': ['M2 4h7a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z', 'M22 4h-7a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h8z'],
   blocks: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
+  bot: ['M12 8V4H8', 'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z', 'M2 14h2', 'M20 14h2', 'M15 13v2', 'M9 13v2'],
+  pause: ['M6 4h4v16H6z', 'M14 4h4v16h-4z'],
+  play: ['M6 3l14 9-14 9z'],
+  square: ['M5 5h14v14H5z'],
+  'external-link': ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
   'chevron-left': ['m15 18-6-6 6-6'],
   'chevron-right': ['m9 18 6-6-6-6'],
   'chevron-down': ['m6 9 6 6 6-6'],

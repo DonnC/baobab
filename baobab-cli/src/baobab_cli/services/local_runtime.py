@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 from pathlib import Path
 import signal
@@ -37,7 +38,23 @@ def load_state(workspace: Workspace, name: str) -> dict | None:
         raise ValueError(f"Invalid process state at {path}; inspect it before restarting.") from error
 
 
-def assert_owned(state: dict, marker: str) -> None:
+def process_cwd(pid: int) -> Path | None:
+    """The working directory of a process, or None when it cannot be read."""
+    try:
+        return Path(os.readlink(f"/proc/{pid}/cwd"))
+    except OSError:
+        pass
+    result = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", check=False)
+    for line in result.stdout.splitlines():
+        if line.startswith("n"):
+            return Path(line[1:])
+    return None
+
+
+def assert_owned(state: dict, marker: str, *, title: str | None = None, cwd: Path | None = None) -> None:
+    """Refuses unless the PID is still the tracked process. Some tools rename their process (Angular shows
+    `ng serve ... (project)`); then the title plus the working directory identify it instead."""
     pid = state["pid"]
     if os.name == "nt":
         result = subprocess.run(
@@ -53,23 +70,84 @@ def assert_owned(state: dict, marker: str) -> None:
             # macOS has no /proc.
             result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
             command = result.stdout if result.returncode == 0 else ""
-    if marker.casefold() not in command.casefold():
-        raise ValueError(f"PID {pid} no longer matches the tracked Baobab process. Refusing to adopt or terminate it.")
+    if marker.casefold() in command.casefold():
+        return
+    if title and cwd and title in command and os.name != "nt":
+        actual = process_cwd(pid)
+        if actual is not None and actual.resolve() == cwd.resolve():
+            return
+    raise ValueError(f"PID {pid} no longer matches the tracked Baobab process. Refusing to adopt or terminate it.")
 
 
-def assert_port_free(port: int) -> None:
-    with socket.socket() as connection:
-        try:
-            connection.bind(("127.0.0.1", port))
-        except OSError as error:
-            raise ValueError(f"Port {port} is occupied. Stop its owner; Baobab will not kill an untracked process.") from error
+def port_in_use(port: int) -> bool:
+    """Whether something accepts connections on the port. A port a stopped server left in TIME_WAIT does not count:
+    the server can bind it again, and on macOS it lingers for up to a minute."""
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
-def wait_until_ready(url: str, log_path: Path, *, timeout: float = 120, interval: float = 0.5, health: bool = False, pid: int | None = None) -> None:
+def assert_port_free(port: int, wait: float = 5) -> None:
+    deadline = time.monotonic() + wait
+    while port_in_use(port):
+        if time.monotonic() >= deadline:
+            raise ValueError(f"Port {port} is occupied. Stop its owner; Baobab will not kill an untracked process.")
+        time.sleep(0.5)
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+FAILED_START = ("APPLICATION FAILED TO START", "Application run failed")
+
+
+def _log_since(log_path: Path, offset: int, limit: int = 400_000) -> str:
+    """What the server wrote after `offset`: the log is appended to across starts."""
+    try:
+        with log_path.open("rb") as log:
+            log.seek(0, 2)
+            end = log.tell()
+            log.seek(max(offset if offset <= end else 0, end - limit))
+            return log.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def log_size(log_path: Path) -> int:
+    try:
+        return log_path.stat().st_size
+    except OSError:
+        return 0
+
+
+def startup_failed(log_path: Path, since: int = 0) -> bool:
+    tail = _log_since(log_path, since)
+    return any(marker in tail for marker in FAILED_START)
+
+
+def startup_cause(log_path: Path, since: int = 0) -> str:
+    """The deepest `Caused by:` the server logged in this start, which usually names what to fix."""
+    lines = _log_since(log_path, since).splitlines()[-600:]
+    if not lines:
+        return ""
+    causes = [ANSI.sub("", line).strip() for line in lines if ANSI.sub("", line).lstrip().startswith("Caused by:")]
+    if not causes:
+        return ""
+    cause = causes[-1].removeprefix("Caused by:").strip()
+    return " " + cause.split(": ", 1)[-1] if ": " in cause else " " + cause
+
+
+def wait_until_ready(url: str, log_path: Path, *, timeout: float = 120, interval: float = 0.5, health: bool = False,
+                     pid: int | None = None, since: int | None = None) -> None:
+    """`since` is the log size when this start began; earlier starts' failures in the same log do not count."""
     deadline = time.monotonic() + timeout
+    since = log_size(log_path) if since is None else since
     while time.monotonic() < deadline:
         if pid is not None and not is_process_running(pid):
-            raise ValueError(f"Process {pid} exited during startup. Inspect {log_path}.")
+            raise ValueError(f"Baobab stopped during startup.{startup_cause(log_path, since)} Full log: {log_path}")
+        if health and startup_failed(log_path, since):
+            # A failed Spring start does not always end the process; do not wait out the full timeout.
+            raise ValueError(f"Baobab failed to start.{startup_cause(log_path, since)} Full log: {log_path}")
         try:
             with urlopen(url, timeout=min(2, max(0.01, deadline - time.monotonic()))) as response:
                 if response.status == 200 and (not health or json.loads(response.read()).get("status") == "UP"):
@@ -77,7 +155,7 @@ def wait_until_ready(url: str, log_path: Path, *, timeout: float = 120, interval
         except (URLError, OSError, ValueError):
             pass
         time.sleep(interval)
-    raise ValueError(f"{url} did not become ready within {timeout:g}s. Inspect {log_path}.")
+    raise ValueError(f"{url} did not become ready within {timeout:g}s.{startup_cause(log_path, since)} Full log: {log_path}")
 
 
 def start_desk(workspace: Workspace) -> dict:
@@ -99,7 +177,8 @@ def start_desk(workspace: Workspace) -> dict:
 
 
 def stop_desk(workspace: Workspace, state: dict) -> None:
-    assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"))
+    assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "baobab-client")
     pid = state["pid"]
     if os.name == "nt":
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
@@ -121,7 +200,8 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
     else:
         assert_port_free(8080)
     if desk:
-        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"))
+        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "baobab-client")
     else:
         assert_port_free(4200)
     if bool(engine) != bool(desk) and not no_setup:
@@ -133,21 +213,28 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
     new_engine = None
     new_desk = None
     try:
+        engine_log = workspace.config_dir / "logs" / "engine.out.log"
+        since = log_size(engine_log)
         if not engine:
             print("Starting local backend...", flush=True)
             new_engine = start_engine(workspace, profile="local")
         engine_log = new_engine.log_path if new_engine else Path(engine["log_path"])
-        wait_until_ready(ENGINE_URL, engine_log, timeout=timeout, health=True, pid=new_engine.pid if new_engine else engine["pid"])
+        wait_until_ready(ENGINE_URL, engine_log, timeout=timeout, health=True, pid=new_engine.pid if new_engine else engine["pid"],
+                         since=since if new_engine else 0)
         if not desk:
             print("Starting local desk...", flush=True)
             new_desk = start_desk(workspace)
         wait_until_ready(DESK_URL, Path((new_desk or desk)["log_path"]), timeout=timeout, pid=(new_desk or desk)["pid"])
     except (Exception, KeyboardInterrupt):
-        # Roll back only this launch; preserve previously running services.
-        if new_desk:
-            stop_desk(workspace, new_desk)
-        if new_engine:
-            stop_engine(workspace, new_engine.pid)
+        # Roll back only this launch; preserve previously running services. A rollback problem must never hide
+        # why the launch failed, so it is reported after the original error rather than instead of it.
+        try:
+            if new_desk:
+                stop_desk(workspace, new_desk)
+            if new_engine:
+                stop_engine(workspace, new_engine.pid, force=True)
+        except Exception as rollback:
+            print(f"Also: {rollback}", flush=True)
         raise
 
 
@@ -171,7 +258,8 @@ def stop_local(workspace: Workspace) -> None:
     engine = load_state(workspace, "engine")
     # Validate both identities before stopping either.
     if desk:
-        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"))
+        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "baobab-client")
     if engine:
         assert_owned(engine, str(workspace.server_dir / "target"))
     if desk:
@@ -186,8 +274,11 @@ def local_status(workspace: Workspace) -> dict:
         state = load_state(workspace, name)
         ready = False
         if state:
-            marker = str(workspace.server_dir / "target") if name == "engine" else str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js")
-            assert_owned(state, marker)
+            if name == "engine":
+                assert_owned(state, str(workspace.server_dir / "target"))
+            else:
+                assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                             title="ng serve", cwd=workspace.root / "baobab-client")
             try:
                 wait_until_ready(url, Path(state["log_path"]), timeout=2, interval=0.1, health=name == "engine")
                 ready = True

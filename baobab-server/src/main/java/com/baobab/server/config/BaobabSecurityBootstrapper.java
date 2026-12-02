@@ -102,6 +102,25 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         });
     }
 
+    /** The tenants whose security this bootstrapper seeds on start. */
+    public List<String> seededTenants() {
+        return seedDemoCredentials ? BaobabSecurityService.COMPATIBILITY_SEED_TENANTS : List.of("default");
+    }
+
+    /**
+     * Ensures a role exists in {@code tenantId} with module access and read-only access to {@code documentTypes},
+     * for framework features that ship their own roles. Rules an administrator already has are never changed.
+     */
+    public synchronized void ensureReadRole(String tenantId, String roleName, String description, String module, List<String> documentTypes) {
+        TenantContext.runAs(new TenantExecution(tenantId, BaobabSecurityService.ADMIN_EMAIL,
+                Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
+            UUID roleId = upsertRole(tenantId, roleName, description);
+            upsertRolePermission(roleId, module, null, true, false, false, false, false, false);
+            for (String documentType : documentTypes)
+                upsertRolePermission(roleId, module, documentType, true, true, false, false, false, false);
+        });
+    }
+
     private UUID upsertRole(String tenantId, String roleName, String description) {
         Optional<BaobabDocument> existing = documentService.getDocument(BaobabConstants.Resources.ROLE, roleName);
         if (existing.isPresent()) {
@@ -200,6 +219,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
 
     private void upsertDeveloperPermissions(UUID developerRoleId) {
         for (BaobabAppManifest appManifest : appRegistry.listAll()) {
+            // Developers design apps: with module design they can add an app's first document in Desk.
             upsertRolePermission(
                     developerRoleId,
                     appManifest.appId(),
@@ -209,7 +229,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
                     false,
                     false,
                     false,
-                    false);
+                    true);
         }
         upsertRolePermission(
                 developerRoleId,

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import typer
@@ -119,6 +120,8 @@ def install_app(
     rehearsal_db_user: str | None = typer.Option(None, help='PostgreSQL: user for --rehearsal-db-url.'),
     side_effects_isolated: bool = typer.Option(False, '--side-effects-isolated'),
     branch: str | None = typer.Option(None, '--branch', help='Git URLs only: branch or tag to clone.'),
+    rehearsal: bool = typer.Option(True, '--rehearsal/--no-rehearsal',
+                                   help='Server: rehearse on a copy of the database first. The backup and checks still run without it.'),
 ) -> None:
     """Install an app from a git URL (cloned into baobab-apps), a local folder, or a compiled release ZIP."""
     _, production = find_root(target)
@@ -132,8 +135,10 @@ def install_app(
             password = prompt('Empty rehearsal database password', hide_input=True) if rehearsal_db_url else None
             snapshot = managed_apps.install_new(workspace, Path(source).expanduser().resolve(), restart=restart,
                 writers_paused=writers_paused, rehearsal_url=rehearsal_db_url,
-                rehearsal_user=rehearsal_db_user, rehearsal_password=password, side_effects_isolated=side_effects_isolated)
-            console.print(f'App installed through the managed workflow. Matched backup and evidence: {snapshot}')
+                rehearsal_user=rehearsal_db_user, rehearsal_password=password, side_effects_isolated=side_effects_isolated,
+                rehearse=rehearsal)
+            note = '' if rehearsal else ' (not rehearsed on a copy, as requested)'
+            console.print(f'App installed through the managed workflow{note}. Matched backup and evidence: {snapshot}')
         return
     workspace = resolve_workspace(target)
     if is_git_url(source):
@@ -177,65 +182,92 @@ def update_app(
         console.print(f'App updated through the managed workflow. Matched backup and evidence: {snapshot}')
 
 
+REMOVES = "its tables, records, migration history and files"
+
+
+def _confirm_removal(name: str, backup: bool, also: str = "") -> None:
+    import sys
+    safety = "A backup is taken first." if backup else "No backup will be taken, so this cannot be undone."
+    question = f"Uninstall {name}{also} and permanently remove {REMOVES}? {safety}"
+    if not sys.stdin.isatty():
+        raise ValueError(f"{question} No terminal is attached to confirm, so pass --force.")
+    if not confirm(question):
+        raise typer.Abort()
+
+
+def _remove_locally(name: str, backup: bool, delete_source: bool) -> None:
+    """A clone: stop check, dependants, backup, purge, then state (and source when deleting)."""
+    from baobab_cli.services import app_purge
+    from baobab_cli.services.app_install import find_app_manifest, require_no_dependents
+    from baobab_cli.services.local_runtime import load_state
+    workspace = resolve_workspace()
+    if load_state(workspace, "engine"):
+        raise ValueError("Stop Baobab first with `baobab down`; an app's data is removed while nothing is using it.")
+    manifest = find_app_manifest(workspace, name)
+    require_no_dependents(workspace, manifest)
+    module = manifest.manifest_path.parents[3]
+    if delete_source:
+        from baobab_cli.services.app_install import require_no_unpushed_work
+        require_no_unpushed_work(module)  # Refuse before removing any data.
+    backup_line = "Backup: skipped (--no-backup)"
+    if backup:
+        backup_line = f"Backup: {backup_snapshot(workspace, build_database_config(workspace, None, None, None)).output_file}"
+    report = app_purge.purge(workspace, module, json.loads(manifest.manifest_path.read_text(encoding="utf-8")))
+    if delete_source:
+        delete_app(workspace, name)
+    else:
+        uninstall_app(workspace, name)
+    console.print(
+        f"[yellow]{'Deleted' if delete_source else 'Uninstalled'} app[/yellow]\n"
+        f"App: {manifest.app_id}\n"
+        f"Removed: {app_purge.summary(report)}\n"
+        f"{backup_line}\n"
+        + ("Source folder removed." if delete_source else f"Source kept in {module}; `baobab app install {module}` starts it clean.")
+    )
+
+
 @app.command("uninstall")
 @command_errors
-def uninstall_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
+def uninstall_app_command(
+    name: str,
+    backup: bool = typer.Option(True, "--backup/--no-backup", help="Back up the database first (recommended)."),
+    force: bool = typer.Option(False, "--force", help="Do not ask for confirmation."),
+    target: Path | None = typer.Option(None),
+) -> None:
+    """Uninstall an app and remove all of its data, so installing it again starts clean. Its source or release stays."""
+    if not force:
+        _confirm_removal(name, backup)
     _, production = find_root(target)
     if production:
         from baobab_cli.services.managed_apps import deactivate
         workspace = operator.runtime(target)
         with workspace_operation(workspace):
-            console.print(f'App deactivated; database rows and artifacts retained. Backup: {deactivate(workspace, name)}')
+            output = deactivate(workspace, name, backup=backup)
+            console.print(f"App uninstalled and its data removed. Backup: {output or 'skipped (--no-backup)'}")
         return
-    workspace = resolve_workspace()
-    manifest = uninstall_app(workspace, name)
-    console.print(
-        "[yellow]Uninstalled app[/yellow]\n"
-        f"App: {manifest.app_id}\n"
-        f"Artifact: {manifest.artifact_id}\n"
-        "Mode: state-only uninstall (source files retained)"
-    )
+    _remove_locally(name, backup, delete_source=False)
 
 
 @app.command("delete")
 @command_errors
 def delete_app_command(
     name: str,
-    force: bool = typer.Option(False, "--force", help="Skip the confirmation prompt."),
-    backup: bool = typer.Option(
-        True,
-        "--backup/--no-backup",
-        help="Create a full system backup before deleting the app.",
-    ),
+    force: bool = typer.Option(False, "--force", help="Do not ask for confirmation."),
+    backup: bool = typer.Option(True, "--backup/--no-backup", help="Back up the database first (recommended)."),
     target: Path | None = typer.Option(None),
 ) -> None:
+    """Uninstall an app, remove all of its data, and remove its folder too."""
+    if not force:
+        _confirm_removal(name, backup, " and its folder")
     _, production = find_root(target)
     if production:
-        if not backup: raise ValueError('Packaged app removal always requires a matched backup.')
-        if not force and not confirm(f'Archive installed app {name}? Database rows will remain.'):
-            raise typer.Abort()
         from baobab_cli.services.managed_apps import deactivate
         workspace = operator.runtime(target)
         with workspace_operation(workspace):
-            console.print(f'App artifacts archived; database rows retained. Backup: {deactivate(workspace, name, remove=True)}')
+            output = deactivate(workspace, name, remove=True, backup=backup)
+            console.print(f"App deleted and its data removed. {'Its files are archived in the backup: ' + str(output) if output else 'No backup was taken.'}")
         return
-    workspace = resolve_workspace()
-    if not force and not confirm(f"Delete app {name} from this workspace?"):
-        raise typer.Abort()
-
-    backup_result = None
-    if backup:
-        db_config = build_database_config(workspace, None, None, None)
-        backup_result = backup_snapshot(workspace, db_config)
-    manifest = delete_app(workspace, name)
-    backup_line = f"Backup: {backup_result.output_file}\n" if backup_result else "Backup: skipped\n"
-    console.print(
-        "[yellow]Deleted app[/yellow]\n"
-        f"App: {manifest.app_id}\n"
-        f"Artifact: {manifest.artifact_id}\n"
-        f"{backup_line}"
-        "Mode: hard delete (files removed, install state removed)"
-    )
+    _remove_locally(name, backup, delete_source=True)
 
 
 @app.command('enable')

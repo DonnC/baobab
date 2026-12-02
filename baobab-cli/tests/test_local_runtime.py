@@ -31,7 +31,7 @@ class LocalRuntimeTest(unittest.TestCase):
 
     def test_exited_process_fails_readiness_immediately(self):
         with patch("baobab_cli.services.local_runtime.is_process_running", return_value=False):
-            with self.assertRaisesRegex(ValueError, "exited during startup"):
+            with self.assertRaisesRegex(ValueError, "stopped during startup"):
                 wait_until_ready("http://localhost", Path("startup.log"), timeout=300, pid=123)
 
     def test_health_requires_up_not_just_http_200(self):
@@ -69,4 +69,53 @@ class LocalRuntimeTest(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, "startup failed"):
                     start_local(workspace)
-                stop.assert_called_once_with(workspace, 123)
+                stop.assert_called_once_with(workspace, 123, force=True)
+
+class StartupCauseTest(unittest.TestCase):
+    def test_the_deepest_cause_in_the_log_is_reported(self):
+        import tempfile
+        from pathlib import Path
+        from baobab_cli.services.local_runtime import startup_cause
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "engine.out.log"
+            log.write_text("starting\n\x1b[31mCaused by: org.example.BeanException: wiring failed\x1b[0m\n"
+                           "Caused by: java.lang.IllegalStateException: The code of bot.step@1 changed while 1 unfinished run(s) use it.\n")
+            self.assertEqual(startup_cause(log), " The code of bot.step@1 changed while 1 unfinished run(s) use it.")
+            self.assertEqual(startup_cause(Path(folder) / "missing.log"), "")
+
+
+
+class PortAndStartupTest(unittest.TestCase):
+    def test_only_a_listener_makes_a_port_busy(self):
+        import socket
+        from baobab_cli.services.local_runtime import assert_port_free, port_in_use
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            port = server.getsockname()[1]
+            self.assertTrue(port_in_use(port))
+            with self.assertRaisesRegex(ValueError, "occupied"):
+                assert_port_free(port, wait=0)
+        self.assertFalse(port_in_use(port), "a closed port is free even while the system keeps it in TIME_WAIT")
+
+    def test_a_failed_spring_start_is_seen_without_waiting_for_the_timeout(self):
+        import tempfile
+        from pathlib import Path
+        from baobab_cli.services.local_runtime import startup_failed
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "engine.out.log"
+            log.write_text("Tomcat started\n")
+            self.assertFalse(startup_failed(log))
+            log.write_text("***************************\nAPPLICATION FAILED TO START\n***************************\n")
+            self.assertTrue(startup_failed(log))
+            self.assertFalse(startup_failed(log, since=log.stat().st_size), "an earlier start's failure does not count")
+
+
+@unittest.skipIf(__import__("os").name == "nt", "zombies are a POSIX concern")
+class ExitedChildTest(unittest.TestCase):
+    def test_an_exited_child_is_not_running_even_before_it_is_reaped(self):
+        import subprocess, sys, time
+        from baobab_cli.services.engine_runtime import is_process_running
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        time.sleep(0.5)  # Exited, not yet waited for: a zombie.
+        self.assertFalse(is_process_running(child.pid))

@@ -16,8 +16,10 @@ import {
   normalizeVersionChangesPayload
 } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
+import { AutomationService } from '../../automation/automation.service';
+import { DocumentAutomationComponent } from '../../automation/document-automation.component';
 
-export type ActivityTab = 'trail' | 'comments';
+export type ActivityTab = 'trail' | 'comments' | 'automation';
 
 interface CommentRecord {
   id: string;
@@ -46,7 +48,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IconComponent, Datetime],
+  imports: [FormsModule, IconComponent, Datetime, DocumentAutomationComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
@@ -65,6 +67,14 @@ interface VersionRecord {
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Comments
             </button>
+            @if (automation.access().read) {
+            <button type="button" (click)="activeTab.set('automation')" title="Bot runs on this record" aria-label="Bot runs"
+              [class]="activeTab() === 'automation'
+                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+              <app-icon name="bot" [size]="14"></app-icon>
+            </button>
+            }
             <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()"
               class="ml-auto flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh">
@@ -133,6 +143,11 @@ interface VersionRecord {
                 <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : 'No activity yet.' }}</p>
               }
           </div>
+        }
+
+        @if (activeTab() === 'automation') {
+          <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()"
+            [refresh]="automationRefresh()"></app-document-automation>
         }
 
         @if (activeTab() === 'comments') {
@@ -205,6 +220,8 @@ export class ActivityPanelComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly context = inject(RequestContextService);
   private readonly overlay = inject(OverlayManagerService);
+  protected readonly automation = inject(AutomationService);
+  protected readonly automationRefresh = signal(0);
   private readonly loadedKey = signal<string | null>(null);
   private readonly commentsRequestKey = signal<string | null>(null);
   private readonly versionsRequestKey = signal<string | null>(null);
@@ -289,6 +306,10 @@ export class ActivityPanelComponent {
     }
 
     const key = `${documentType}:${target}`;
+    if (this.activeTab() === 'automation') {
+      this.automationRefresh.update(value => value + 1);
+      return;
+    }
     if (this.activeTab() === 'trail') {
       this.versionsLoadedKey.set(key);
       this.loadVersions(String(documentType), String(target), this.documentName());

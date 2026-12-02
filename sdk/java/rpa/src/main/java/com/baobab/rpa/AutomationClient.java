@@ -24,7 +24,13 @@ public final class AutomationClient implements AutomationManager {
             throw new IllegalArgumentException("Use HTTPS or loopback HTTP without URL credentials/query");
         this.base = URI.create(base.toString().replaceAll("/+$", "")); this.tenant = tenant; this.token = token;
     }
+    private Object requestAny(String path) {
+        return send(path, null, new TypeReference<Object>() {});
+    }
     public Map<String, Object> request(String path, Object body) {
+        return send(path, body, new TypeReference<Map<String, Object>>() {});
+    }
+    private <T> T send(String path, Object body, TypeReference<T> type) {
         if (!path.startsWith("/api/automation/") || path.contains("..") || path.contains("\\") || path.contains("#"))
             throw new IllegalArgumentException("Use a local automation API path");
         try {
@@ -38,7 +44,7 @@ public final class AutomationClient implements AutomationManager {
                 if (bytes.length > 1_048_576) throw new AutomationException("RESPONSE_TOO_LARGE", "Manager response exceeds 1 MiB", AutomationException.Effect.UNKNOWN);
                 if (response.statusCode() < 200 || response.statusCode() >= 300)
                     throw new AutomationException("HTTP_" + response.statusCode(), "Automation manager rejected request (" + response.statusCode() + ")", AutomationException.Effect.UNKNOWN);
-                return bytes.length == 0 ? Map.of() : mapper.readValue(bytes, new TypeReference<>() {});
+                return bytes.length == 0 ? mapper.convertValue(Map.of(), type) : mapper.readValue(bytes, type);
             }
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -50,10 +56,22 @@ public final class AutomationClient implements AutomationManager {
     private String path(String runId) { return "/api/automation/runs/" + URLEncoder.encode(runId, StandardCharsets.UTF_8); }
     public String scope() { return base + "\n" + tenant; }
     public URI runUrl(String id) { return URI.create(base + "/desk/automation?run=" + URLEncoder.encode(id,StandardCharsets.UTF_8)); }
-    public Map<String, Object> start(String workflow, String version, String key, Map<String, Object> input) {
-        return request("/api/automation/runs", Map.of("workflow", workflow, "version", version, "instanceKey", key, "input", input));
+    public Map<String, Object> start(String workflow, String version, String key, Map<String, Object> input, StartOptions options) {
+        var body = new java.util.LinkedHashMap<String, Object>(Map.of("workflow", workflow, "version", version, "instanceKey", key, "input", input));
+        if (options.referenceType() != null) { body.put("referenceType", options.referenceType()); body.put("reference", options.reference()); }
+        if (options.parentRun() != null) body.put("parentRun", options.parentRun());
+        return request("/api/automation/runs", body);
     }
     public Map<String, Object> get(String id) { return request(path(id), null); }
+    @SuppressWarnings("unchecked")
+    public java.util.List<Map<String, Object>> bots(String search, String document) {
+        var query = new StringBuilder();
+        if (search != null && !search.isBlank()) query.append("search=").append(URLEncoder.encode(search, StandardCharsets.UTF_8));
+        if (document != null && !document.isBlank())
+            query.append(query.length() == 0 ? "" : "&").append("document=").append(URLEncoder.encode(document, StandardCharsets.UTF_8));
+        Object bots = requestAny("/api/automation/bots" + (query.length() == 0 ? "" : "?" + query));
+        return (java.util.List<Map<String, Object>>) bots;
+    }
     public Map<String, Object> pause(String id) { return request(path(id) + "/control/PAUSE", Map.of()); }
     public Map<String, Object> resume(String id) { return request(path(id) + "/control/RUN", Map.of()); }
     public Map<String, Object> stop(String id) { return request(path(id) + "/control/STOP", Map.of()); }
