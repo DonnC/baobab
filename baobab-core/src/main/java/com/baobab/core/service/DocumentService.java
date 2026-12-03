@@ -138,6 +138,59 @@ public abstract class DocumentService<T extends BaobabDocument> {
         prepareForSave(definition, doc);
         T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc, hadDocumentIdentityBeforeSave);
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
+        boolean storedBefore = hadDocumentIdentityBeforeSave && (oldDoc != null
+                || (!shouldLoadOldDocument(definition, documentType, doc) && overridesLifecycle()
+                        && storedAlready(definition, documentType, doc)));
+        if (!storedBefore) {
+            CREATING.get().put(doc, Boolean.TRUE);
+        }
+        try {
+            return runSave(definition, documentType, doc, lifecycleContext, startedAt);
+        } finally {
+            CREATING.get().remove(doc);
+        }
+    }
+
+    /** Documents being inserted on this thread, by identity, so nested saves keep their own answer. */
+    private static final ThreadLocal<java.util.Map<BaobabDocument, Boolean>> CREATING =
+            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+
+    /**
+     * Whether {@code doc} is being inserted by the save now running, for use in {@code beforeValidate},
+     * {@code validate}, {@code beforeSave} and {@code afterSave}. Its id and timestamps are already set by
+     * then, so they cannot tell.
+     */
+    protected boolean isNew(T doc) {
+        return CREATING.get().containsKey(doc);
+    }
+
+    private static final java.util.Map<Class<?>, Boolean> OVERRIDES_LIFECYCLE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Only a service with its own lifecycle methods can ask {@link #isNew}, so only it pays for the lookup. */
+    private boolean overridesLifecycle() {
+        return OVERRIDES_LIFECYCLE.computeIfAbsent(getClass(), type -> {
+            for (Class<?> current = type; current != null && current != DocumentService.class; current = current.getSuperclass()) {
+                for (java.lang.reflect.Method method : current.getDeclaredMethods()) {
+                    if (java.util.Set.of("beforeValidate", "validate", "beforeSave", "afterSave").contains(method.getName())
+                            && method.getParameterCount() == 1) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+    }
+
+    private boolean storedAlready(BResourceDefinition definition, String documentType, T doc) {
+        if (doc.getName() != null && !doc.getName().isBlank()) {
+            return getDocument(documentType, doc.getName()).isPresent();
+        }
+        return doc.getId() != null
+                && resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId()).isPresent();
+    }
+
+    private T runSave(BResourceDefinition definition, String documentType, T doc, HookContext lifecycleContext,
+                      long startedAt) {
 
         beforeValidate(doc);
         fireHook(documentType, HookEvent.BEFORE_VALIDATE, doc, lifecycleContext);
@@ -149,7 +202,17 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
-        afterSave(saved);
+        boolean markSaved = saved != doc && isNew(doc);
+        if (markSaved) {
+            CREATING.get().put(saved, Boolean.TRUE);
+        }
+        try {
+            afterSave(saved);
+        } finally {
+            if (markSaved) {
+                CREATING.get().remove(saved);
+            }
+        }
         fireHook(documentType, HookEvent.AFTER_SAVE, saved, lifecycleContext);
         cacheDocument(definition, documentType, saved);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_SAVE, startedAt, documentType);
@@ -295,18 +358,30 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return payload;
     }
 
+    /**
+     * Runs a {@code @BaobabMethod} in one transaction, so every save it makes commits or rolls back together.
+     * Exceptions it throws reach the caller unchanged; a validation message stays a 400 with its text.
+     */
+    @Transactional
     public Object callWhitelistedMethod(String methodName, T doc, Map<String, Object> args) {
         String documentType = resolveDocumentType(doc);
         Optional<DocumentService<? extends BaobabDocument>> typedService = resolveTypedService(documentType);
         if (typedService.isPresent() && shouldDelegateToTypedService(typedService.get(), doc)) {
             return delegateMethodCall(documentType, methodName, doc, args, typedService.get());
         }
+        Method method = findWhitelistedMethod(methodName);
         try {
-            Method method = findWhitelistedMethod(methodName);
             return method.invoke(this, doc, args);
-        } catch (BaobabNotFoundException exception) {
-            throw exception;
-        } catch (Exception exception) {
+        } catch (java.lang.reflect.InvocationTargetException invocation) {
+            Throwable cause = invocation.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new BaobabPersistenceException("Failed to call whitelisted method: " + methodName, cause);
+        } catch (IllegalAccessException exception) {
             throw new BaobabPersistenceException("Failed to call whitelisted method: " + methodName, exception);
         }
     }

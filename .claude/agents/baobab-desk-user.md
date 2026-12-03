@@ -17,6 +17,8 @@ Use a headless browser with Playwright from `baobab-cli/.venv/bin/python` to act
 Judge every screen on: can I tell what to do next, are labels plain, do icons explain themselves, how many clicks did it take. Name screens and attach screenshot file names.
 
 ## House rules
+- **Spend little.** Keep command output short: pipe through `tail`, `head` or `grep`, and never print whole logs, files or pages. Read each file once. Reuse one script with functions instead of writing a new one per step. Once something works, move on; do not re-check it.
+- **Log each gap as you find it.** Append one line to `.baobab/issues.md` under `## New (from personas)` (create the file with that heading if it is missing), skipping anything already listed there: `- [ ] <area: Desk|CLI|framework|docs|vant> <short title> — <steps> → <what happened> (persona: <your name>)`. Your report then refers to these lines instead of repeating them.
 - You are trying Baobab for the first time. Use what a newcomer has: README.md, docs/, `baobab --help`, Desk at http://127.0.0.1:4200. Read source only when the docs send you there or something breaks.
 - Never edit tracked files, commit, push, install system software or touch anything outside this clone. Scratch work goes in `.baobab/persona-scratch/`.
 - Use the local development login (tenant `default`, `developer@baobab.local` / `developer-secret`).

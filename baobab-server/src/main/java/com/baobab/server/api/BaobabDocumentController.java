@@ -45,6 +45,7 @@ public class BaobabDocumentController {
     private final BaobabDocumentResponseFormatter responseFormatter;
     private final BaobabFieldPolicies fieldPolicies;
     private final BaobabRecordScopes recordScopes;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
@@ -52,7 +53,9 @@ public class BaobabDocumentController {
             BaobabDocumentPayloadNormalizer payloadNormalizer,
             BaobabDocumentResponseFormatter responseFormatter,
             BaobabFieldPolicies fieldPolicies,
-            BaobabRecordScopes recordScopes) {
+            BaobabRecordScopes recordScopes,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         this.documentService = documentService;
         this.fileService = fileService;
         this.payloadNormalizer = payloadNormalizer;
@@ -108,8 +111,7 @@ public class BaobabDocumentController {
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
-            requireInScope(documentType, doc);
-            BaobabDocument saved = documentService.insert(documentType, doc);
+            BaobabDocument saved = savedInScope(documentType, () -> documentService.insert(documentType, doc));
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.status(HttpStatus.CREATED).body(toResponsePayload(documentType, saved));
         });
@@ -127,8 +129,7 @@ public class BaobabDocumentController {
             Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
                     documentType, withoutServerOwnedFields(data, union(UPDATE_SERVER_OWNED, fieldPolicies.protectedFields(documentType))), doc.getId(), attachmentDraftId);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
-            requireInScope(documentType, doc);
-            BaobabDocument saved = documentService.save(doc);
+            BaobabDocument saved = savedInScope(documentType, () -> documentService.save(doc));
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.ok(toResponsePayload(documentType, saved));
         });
@@ -170,6 +171,18 @@ public class BaobabDocumentController {
             }
         }
         return documentService.getDocument(documentType, name);
+    }
+
+    /**
+     * Saves, then checks the record as stored against the user's scope in the same transaction, so
+     * values the server fills in (a branch taken from a linked record, say) count, and a refusal rolls back.
+     */
+    private BaobabDocument savedInScope(String documentType, java.util.function.Supplier<BaobabDocument> save) {
+        return transactions.execute(status -> {
+            BaobabDocument saved = save.get();
+            requireInScope(documentType, saved);
+            return saved;
+        });
     }
 
     private void requireInScope(String documentType, BaobabDocument document) {

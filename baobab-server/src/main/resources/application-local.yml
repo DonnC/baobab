@@ -11,6 +11,10 @@ baobab:
   security:
     development-actor-auth-enabled: true
     seed-demo-users: true
+    authentication:
+      # Users you create and give a password can sign in, so apps can be tried as each role.
+      local:
+        enabled: true
   runtime:
     mode: builder
     allow-core-document-authoring: true

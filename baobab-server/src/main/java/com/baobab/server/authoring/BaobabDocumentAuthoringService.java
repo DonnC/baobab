@@ -72,6 +72,7 @@ public class BaobabDocumentAuthoringService {
         BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
+        com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
         persistBlueprintIfPossible(definition, record);
         resourceRegistry.register(definition);
         syncRuntimeSchema(definition);
@@ -109,6 +110,16 @@ public class BaobabDocumentAuthoringService {
     }
 
     private void syncRuntimeSchema(BResourceDefinition definition) {
+        syncDocumentSchema(definition);
+        // A child saved before its parent got no parent columns; add them now the parent names it.
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()) {
+                resourceRegistry.find(field.options().trim()).ifPresent(this::syncDocumentSchema);
+            }
+        }
+    }
+
+    private void syncDocumentSchema(BResourceDefinition definition) {
         log.info("Synchronizing runtime schema for {}", definition.resourceName());
         generatorService.syncSchema(
                 definition,

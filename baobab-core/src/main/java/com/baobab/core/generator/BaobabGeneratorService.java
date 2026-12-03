@@ -93,7 +93,8 @@ public class BaobabGeneratorService {
             // Same definition, same options and same template as the last successful run: the table
             // already matches, so skip reading its structure and generating the changelog again.
             String inputsKey = "inputs/" + changelogName;
-            String inputs = definition + "|" + options + "|" + changelogTemplate();
+            // A child's columns also depend on which parents name it, so they are part of the inputs.
+            String inputs = definition + "|" + options + "|" + parentsOf(definition) + "|" + changelogTemplate();
             if (migrationService.alreadyApplied(inputsKey, inputs)) {
                 return false;
             }
@@ -226,7 +227,7 @@ public class BaobabGeneratorService {
                 .filter(foreignKey -> !existingForeignKeys.contains(foreignKey.getConstraintName().toLowerCase()))
                 .toList());
         model.put("childForeignKeyMissing",
-                childRelation != null
+                childRelation != null && childRelation.getParentTableName() != null
                         && !existingForeignKeys.contains(childRelationForeignKeyName(definition.resourceName()).toLowerCase()));
 
         List<String> retiredFields = detectRetiredFields(definition, existingColumns);
@@ -390,6 +391,19 @@ public class BaobabGeneratorService {
         return imports.stream().sorted().toList();
     }
 
+    private String parentsOf(BResourceDefinition definition) {
+        if (resourceRegistry == null) {
+            return "";
+        }
+        return resourceRegistry.listAll().stream()
+                .flatMap(parent -> parent.fields().stream()
+                        .filter(field -> field.fieldtype() == BFieldType.TABLE)
+                        .filter(field -> Objects.equals(definition.resourceName(), field.options()))
+                        .map(field -> parent.resourceName() + "." + field.fieldname()))
+                .sorted()
+                .collect(Collectors.joining(","));
+    }
+
     private Optional<ChildRelationModel> detectChildRelation(BResourceDefinition definition) {
         if (resourceRegistry == null) {
             return Optional.empty();
@@ -408,9 +422,9 @@ public class BaobabGeneratorService {
             return Optional.empty();
         }
         if (matches.size() > 1) {
-            throw new BaobabConfigurationException(
-                    "Child table resource " + definition.resourceName()
-                            + " is referenced by multiple TABLE fields. This is not supported.");
+            // A child shared by several parents: rows carry parenttype and parentfield, and deleting a
+            // parent removes its rows in code, so it needs the parent columns but no single foreign key.
+            return Optional.of(ChildRelationModel.builder().build());
         }
         return Optional.of(matches.get(0));
     }

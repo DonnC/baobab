@@ -39,7 +39,7 @@ For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --externa
 
 ## Tester personas
 
-`.claude/agents/` holds tester personas for Claude Code: a newcomer, an app builder, an integrator, an RPA engineer, an operator, a security reviewer, a Desk user and a critic. Each tries one part of Baobab as if for the first time and writes a short report to `.baobab/persona-reports/`. Run one at a time, for example "use the baobab-newcomer agent", and turn its findings into issues or fixes.
+`.claude/agents/` holds tester personas for Claude Code: a newcomer, an app builder, an integrator, an RPA engineer, an operator, a security reviewer, a Desk user, a critic and a project developer. Most try one part of Baobab as if for the first time; the project developer delivers a whole brief through the CLI and Desk. Each logs the gaps it finds to `.baobab/issues.md` as it works and writes a short report to `.baobab/persona-reports/`. Run one at a time, for example "use the baobab-newcomer agent", and turn its findings into issues or fixes.
 
 ## Submit a pull request
 
