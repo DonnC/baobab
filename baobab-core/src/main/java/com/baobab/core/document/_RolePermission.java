@@ -24,4 +24,6 @@ public abstract class _RolePermission extends BaobabDocument {
     private Boolean canDesign;
     private Boolean hasDelete;
     private String actions;
+    /** The actions the role's app file has granted on this rule, so an upgrade adds only new ones. */
+    private String shippedActions;
 }

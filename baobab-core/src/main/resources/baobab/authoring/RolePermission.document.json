@@ -146,6 +146,12 @@
         "fieldname" : "actions",
         "fieldtype" : "Text",
         "label" : "Actions"
+      }, {
+        "id" : "role-permission-shipped-actions",
+        "fieldname" : "shipped_actions",
+        "fieldtype" : "Text",
+        "label" : "Shipped Actions",
+        "hidden" : true
       } ]
     } ]
   } ],

@@ -94,6 +94,35 @@ class BaobabDocumentActionIntegrationTest {
                 .allSatisfy(actions -> assertThat(actions == null ? "" : actions.toString()).isBlank());
     }
 
+    @Test
+    void anUpgradeGivesExistingRulesTheActionsTheAppNewlyShipsButNotOnesTakenAway() throws Exception {
+        String leadRole = roleId("Project Lead");
+        String rules = as(get("/api/document/RolePermission?limit=100&role=" + leadRole), ADMIN)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String rule = JsonPath.<List<String>>read(rules, "$[?(@.document_type == 'Project')].name").get(0);
+
+        // A rule from before apps recorded what they shipped, as an administrator once made it in Desk.
+        as(put("/api/document/RolePermission/" + rule).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"actions\": \"\", \"shipped_actions\": \"\"}"), ADMIN).andExpect(status().isOk());
+        appRoles.run(null);
+        as(get("/api/document/RolePermission/" + rule), ADMIN)
+                .andExpect(jsonPath("$.actions").value("activate"))
+                .andExpect(jsonPath("$.shipped_actions").value("activate"));
+
+        // Taken away again in Desk: now the app has shipped it here, so it stays away.
+        as(put("/api/document/RolePermission/" + rule).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"actions\": \"\"}"), ADMIN).andExpect(status().isOk());
+        appRoles.run(null);
+        String after = as(get("/api/document/RolePermission/" + rule), ADMIN)
+                .andReturn().getResponse().getContentAsString();
+        Object actions = JsonPath.read(after, "$.actions");
+        assertThat(actions == null ? "" : actions.toString()).isBlank();
+
+        // Leave the rule as the app shipped it, for the other tests.
+        as(put("/api/document/RolePermission/" + rule).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"actions\": \"activate\"}"), ADMIN).andExpect(status().isOk());
+    }
+
     private String roleId(String roleName) throws Exception {
         return JsonPath.read(as(get("/api/document/Role/" + roleName), ADMIN)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");

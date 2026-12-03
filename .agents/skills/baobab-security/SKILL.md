@@ -217,7 +217,7 @@ An app ships its roles in `src/main/resources/baobab/roles/<name>.role.json`:
 ```
 
 - Every grant has `read`, `create`, `write`, `delete`, `design` (default false) and `actions`. A `module` entry grants access to that module.
-- At startup the role is created in each tenant if missing, and so are its missing rules. Existing rules are never changed, so administrators' edits in Desk survive restarts and upgrades. To change a shipped grant, administrators edit it in Desk.
+- At startup the role is created in each tenant if missing, and so are its missing rules. Existing rules keep administrators' edits: the only change is that actions the app ships for the first time (a new version adds `dispatch`, say) are added once. An action an administrator took away is never given back. Each rule remembers what the app shipped in `shipped_actions`. Permission flags (`read`, `write`...) on existing rules are never changed.
 - Unknown documents are skipped with a warning. An action that neither a `@BaobabMethod` nor `@BaobabActions` declares is kept but logged.
 - Assign shipped roles to users in Desk; the app never assigns them.
 

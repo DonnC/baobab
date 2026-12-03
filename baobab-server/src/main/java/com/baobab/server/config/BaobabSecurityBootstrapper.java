@@ -8,6 +8,7 @@ import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -134,10 +135,12 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     }
 
     /**
-     * Ensures a role an app ships exists in {@code tenantId} with its grants. Only what is missing is added:
-     * a role or rule an administrator already has is never changed, so Desk edits survive restarts and upgrades.
+     * Ensures a role an app ships exists in {@code tenantId} with its grants. Only what is missing is added, so
+     * Desk edits survive restarts and upgrades: a missing rule is created; on an existing rule only actions the
+     * app has never shipped there before are added (an upgrade's new actions), never ones an administrator
+     * took away. Rules remember what the app shipped in {@code shipped_actions}.
      *
-     * @return the number of rules added
+     * @return the number of rules added or given new actions
      */
     public synchronized int ensureRole(String tenantId, String roleName, String description, List<RoleGrant> grants) {
         return TenantContext.callAs(new TenantExecution(tenantId, BaobabSecurityService.ADMIN_EMAIL,
@@ -145,9 +148,10 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
             UUID roleId = upsertRole(tenantId, roleName, description == null ? "" : description);
             int added = 0;
             for (RoleGrant grant : grants) {
+                Set<String> actions = grant.actions() == null ? Set.of() : grant.actions();
                 if (upsertRolePermission(roleId, grant.module(), grant.documentType(), true, grant.read(),
-                        grant.create(), grant.write(), grant.delete(), grant.design(),
-                        grant.actions() == null ? Set.of() : grant.actions())) {
+                        grant.create(), grant.write(), grant.delete(), grant.design(), actions)
+                        || shipNewActions(roleId, grant.module(), grant.documentType(), actions)) {
                     added++;
                 }
             }
@@ -332,9 +336,44 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         payload.put("can_design", canDesign);
         if (!actions.isEmpty()) {
             payload.put("actions", String.join("\n", new java.util.TreeSet<>(actions)));
+            payload.put("shipped_actions", String.join("\n", new java.util.TreeSet<>(actions)));
         }
         documentService.hydrateDocument(BaobabConstants.Resources.ROLE_PERMISSION, permission, payload);
         documentService.insert(BaobabConstants.Resources.ROLE_PERMISSION, permission);
+        return true;
+    }
+
+    /**
+     * Adds to an existing rule the actions its app ships that it has not shipped there before. A rule from
+     * before apps recorded what they shipped gets the file's actions once.
+     */
+    private boolean shipNewActions(UUID roleId, String module, String documentType, Set<String> actions) {
+        if (documentType == null || actions.isEmpty()) {
+            return false;
+        }
+        List<BaobabDocument> rules = documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, List.of(
+                new FilterCriterion("role", SqlFilterOperator.EQ, roleId),
+                new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType)), 10, 0);
+        BaobabDocument rule = rules.stream()
+                .filter(candidate -> java.util.Objects.equals(stringValue(candidate, "module"), module))
+                .findFirst().orElse(null);
+        if (rule == null) {
+            return false;
+        }
+        Set<String> shipped = BaobabDocumentPermission.parseActions(rule.fieldValue("shipped_actions"));
+        Set<String> fresh = new java.util.TreeSet<>(actions);
+        fresh.removeAll(shipped);
+        if (fresh.isEmpty()) {
+            return false;
+        }
+        Set<String> held = BaobabDocumentPermission.parseActions(rule.fieldValue("actions"));
+        held.addAll(fresh);
+        shipped.addAll(actions);
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("actions", String.join("\n", held));
+        changes.put("shipped_actions", String.join("\n", shipped));
+        documentService.hydrateDocument(BaobabConstants.Resources.ROLE_PERMISSION, rule, changes);
+        documentService.save(rule);
         return true;
     }
 
