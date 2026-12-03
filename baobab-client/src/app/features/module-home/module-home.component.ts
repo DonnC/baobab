@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, map, switchMap } from 'rxjs';
+import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -10,13 +11,15 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
   APP_ROUTE,
   DESK_ROUTE,
+  DEV_MODE_QUERY_PARAM,
+  DEV_MODE_VALUE,
   MODULE_ROUTE
 } from '../../utils/constants/routes.const';
 import { ModuleHomeFacade } from './module-home.facade';
 
 @Component({
   selector: 'app-module-home',
-  imports: [RouterLink, IconComponent],
+  imports: [RouterLink, IconComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './module-home.component.html'
 })
@@ -39,6 +42,28 @@ export class ModuleHomeComponent {
     { initialValue: null }
   );
 
+  /** Records in each document type the user can read; absent until counted, null when it cannot be. */
+  protected readonly counts = toSignal(
+    toObservable(this.vm).pipe(
+      switchMap(vm => {
+        const readable = (vm?.documents ?? []).filter(document => document.canRead && !document.isChild);
+        if (!readable.length) {
+          return of({} as Record<string, number | null>);
+        }
+        return forkJoin(readable.map(document =>
+          this.http.getListResult(document.documentType, { limit: 1, offset: 0 }).pipe(
+            map(result => [document.documentType, result.total] as const),
+            catchError(() => of([document.documentType, null] as const))
+          )
+        )).pipe(map(entries => Object.fromEntries(entries) as Record<string, number | null>));
+      })
+    ),
+    { initialValue: {} as Record<string, number | null> }
+  );
+  protected readonly mainDocuments = computed(() => (this.vm()?.documents ?? []).filter(document => !document.isChild));
+  protected readonly childDocuments = computed(() => (this.vm()?.documents ?? []).filter(document => document.isChild));
+  protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
+
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
@@ -48,22 +73,15 @@ export class ModuleHomeComponent {
     { initialValue: '' }
   );
 
-  protected accentClasses(accent: string): string {
-    return {
-      emerald: 'bg-[#effcf5] text-[#0c9b68] border-[#90e7bc]',
-      blue: 'bg-[#eff5ff] text-[#3d73ff] border-[#b9d0ff]',
-      amber: 'bg-[#fff8e7] text-[#c98512] border-[#ffd56f]',
-      violet: 'bg-[#f5efff] text-[#7c3bff] border-[#d2c1ff]',
-      cyan: 'bg-[#effbff] text-[#1097c7] border-[#96e7ff]',
-      rose: 'bg-[#fff1f4] text-[#ed4666] border-[#ffc2cf]',
-      slate: 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]'
-    }[accent] ?? 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]';
+  protected countLabel(documentType: string): string {
+    const count = this.counts()[documentType];
+    return typeof count === 'number' ? count.toLocaleString() : '';
   }
 
   protected deleteDocumentDefinition(documentType: string, label: string): void {
     this.overlay.confirm(
-      `Delete the ${label} Document definition? This only works when it has no saved records and no other Documents still link to it.`,
-      'Delete Document'
+      `Delete the ${label} document type? This only works when it has no saved records and no other document links to it.`,
+      'Delete document type'
     ).subscribe(confirmed => {
       if (!confirmed) {
         return;
@@ -72,7 +90,7 @@ export class ModuleHomeComponent {
       this.http.deleteDocumentDefinition(documentType).subscribe({
         next: () => {
           this.cache.invalidate(documentType);
-          this.overlay.showSuccess('Document Deleted', `${label} was removed from this module.`);
+          this.overlay.showSuccess('Document type deleted', `${label} was removed.`);
           this.refreshTick.update(value => value + 1);
         }
       });

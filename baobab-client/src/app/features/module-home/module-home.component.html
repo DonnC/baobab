@@ -1,114 +1,118 @@
 @if (vm(); as viewModel) {
 <section class="flex-1 overflow-y-auto">
   <div class="mx-auto max-w-4xl px-8 py-8">
-    <div class="mb-8 flex items-start justify-between">
-      <div class="flex items-center gap-3.5">
-        <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border"
-          [class]="accentClasses(viewModel.documents[0]?.accent ?? 'slate')">
-          <app-icon [name]="$any(viewModel.documents[0]?.icon ?? 'folder')" [size]="18"></app-icon>
-        </div>
-        <div>
-          <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ viewModel.documents.length }} document {{ viewModel.documents.length === 1 ? 'type' : 'types' }} &middot; select one to get started
-          </p>
-        </div>
+    <div class="mb-6 flex items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
+        <p class="mt-0.5 text-xs text-muted-foreground">
+          {{ mainDocuments().length }} {{ mainDocuments().length === 1 ? 'document' : 'documents' }}
+        </p>
       </div>
-
+      @if (viewModel.canDesignModule) {
+      <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
+        title="New document type" aria-label="New document type"
+        class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+        <app-icon name="file-plus" [size]="16"></app-icon>
+      </a>
+      }
     </div>
 
-    @if (viewModel.canDesignModule) {
-    <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
-      class="group mb-6 flex w-full items-center gap-3 rounded-lg border border-dashed border-warning/30 bg-warning-muted px-4 py-3 text-left transition-all hover:border-warning/50 hover:bg-warning-muted">
-      <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-warning-muted">
-        <app-icon name="layers" [size]="14" class="text-warning"></app-icon>
-      </div>
-      <div class="min-w-0 flex-1">
-        <p class="text-xs font-semibold text-warning">Add a New Document to {{ pageTitle() }}</p>
-        <p class="mt-0.5 text-[11px] text-warning opacity-70">Define schema, fields, and list-view for this module.</p>
-      </div>
-      <span class="rounded bg-warning-muted px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-warning">DEV</span>
-      <app-icon name="arrow-right" [size]="14" class="text-warning opacity-60"></app-icon>
-    </a>
-    }
-
-  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-    @for (document of viewModel.documents; track document.documentType) {
-    <article class="group rounded-lg border border-border bg-card p-4 transition-all hover:border-brand hover:shadow-sm">
-      <div class="flex items-start gap-3">
-        <div class="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
-          <app-icon [name]="$any(document.icon)" [size]="16" class="text-muted-foreground"></app-icon>
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold text-foreground">{{ document.label }}</p>
-          @if (document.description) { <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ document.description }}</p> }
-        </div>
-      </div>
-
-      <div class="mt-4 flex items-center gap-1.5 border-t border-border pt-3">
-        @if (document.canCreate) {
-        <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [title]="'New ' + document.label"
-          class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-          <app-icon name="plus" [size]="14"></app-icon>
-          <span>New</span>
-        </a>
-        }
-        <a [routerLink]="['/', deskRoute, appRoute, document.documentType]"
-          class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-          <app-icon name="list" [size]="14"></app-icon>
-          <span>List</span>
-        </a>
-          @if (document.canDesign && !document.isChild) {
-          <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
-            title="Client Script"
-            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-            <app-icon name="file-code-2" [size]="14"></app-icon>
-            <span>Script</span>
-          </a>
-          }
-          @if (document.canDesign && !document.isSystem) {
-          <button type="button" (click)="deleteDocumentDefinition(document.documentType, document.label)"
-            title="Delete Document"
-            class="ml-auto flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-rose-500 transition-all hover:border-destructive/30 hover:bg-destructive-muted hover:text-destructive">
-            <app-icon name="trash" [size]="14"></app-icon>
-          </button>
-          }
-      </div>
-    </article>
-    } @empty {
-    <article class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center sm:col-span-2">
+    @if (mainDocuments().length) {
+    <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      @for (document of mainDocuments(); track document.documentType) {
+      <ng-container *ngTemplateOutlet="row; context: { $implicit: document }"></ng-container>
+      }
+    </ul>
+    } @else {
+    <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
       <app-icon name="layers" [size]="28" class="text-muted-foreground opacity-40"></app-icon>
       <p class="text-sm text-muted-foreground">No documents yet.</p>
       @if (viewModel.canDesignModule) {
       <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
-        class="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+        class="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:opacity-90">
         <app-icon name="plus" [size]="14"></app-icon>
         New document
       </a>
       }
-    </article>
+    </div>
+    }
+
+    @if (childDocuments().length) {
+    <h2 class="mb-2 mt-8 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Table rows</h2>
+    <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      @for (document of childDocuments(); track document.documentType) {
+      <ng-container *ngTemplateOutlet="row; context: { $implicit: document }"></ng-container>
+      }
+    </ul>
     }
   </div>
-  </div>
 </section>
+
+<ng-template #row let-document>
+  <li class="group relative flex items-center gap-3 px-4 py-2 transition-colors hover:bg-accent">
+    <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <app-icon [name]="$any(document.icon)" [size]="14"></app-icon>
+    </div>
+    <div class="min-w-0 flex-1">
+      @if (document.isChild) {
+      <p class="truncate text-sm font-medium text-foreground">{{ document.label }}</p>
+      } @else {
+      <a [routerLink]="['/', deskRoute, appRoute, document.documentType]"
+        class="truncate text-sm font-medium text-foreground after:absolute after:inset-0 after:content-['']">{{ document.label }}</a>
+      }
+      @if (document.description) {
+      <p class="truncate text-xs text-muted-foreground">{{ document.description }}</p>
+      }
+    </div>
+
+    <div class="relative z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+      @if (document.canCreate && !document.isChild) {
+      <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [title]="'New ' + document.label"
+        [attr.aria-label]="'New ' + document.label"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+        <app-icon name="plus" [size]="14"></app-icon>
+      </a>
+      }
+      @if (document.canDesign) {
+      <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [queryParams]="builderQuery"
+        title="Design form" aria-label="Design form"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+        <app-icon name="pencil-ruler" [size]="14"></app-icon>
+      </a>
+      }
+      @if (document.canDesign && !document.isChild) {
+      <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
+        title="Form script" aria-label="Form script"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+        <app-icon name="file-code-2" [size]="14"></app-icon>
+      </a>
+      }
+      @if (document.canDesign && !document.isSystem) {
+      <button type="button" (click)="deleteDocumentDefinition(document.documentType, document.label)"
+        title="Delete document type" aria-label="Delete document type"
+        class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive-muted hover:text-destructive">
+        <app-icon name="trash" [size]="14"></app-icon>
+      </button>
+      }
+    </div>
+
+    @if (!document.isChild) {
+    <span class="w-14 flex-shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ countLabel(document.documentType) }}</span>
+    }
+  </li>
+</ng-template>
 } @else {
 <section class="flex-1 overflow-y-auto">
   <div class="mx-auto max-w-4xl px-8 py-8">
-    <div class="space-y-3">
+    <div class="space-y-2">
       <div class="h-5 w-40 rounded bg-muted"></div>
-      <div class="h-3 w-72 rounded bg-muted/70"></div>
+      <div class="h-3 w-24 rounded bg-muted/70"></div>
     </div>
-    <div class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
-      @for (_item of [1, 2, 3, 4]; track _item) {
-      <div class="rounded-lg border border-border bg-card p-4">
-        <div class="flex items-start gap-3">
-          <div class="h-8 w-8 rounded-lg bg-muted"></div>
-          <div class="min-w-0 flex-1 space-y-2">
-            <div class="h-4 w-32 rounded bg-muted"></div>
-            <div class="h-3 w-full rounded bg-muted/70"></div>
-            <div class="h-3 w-4/5 rounded bg-muted/70"></div>
-          </div>
-        </div>
+    <div class="mt-6 divide-y divide-border rounded-lg border border-border bg-card">
+      @for (_item of [1, 2, 3, 4, 5]; track _item) {
+      <div class="flex items-center gap-3 px-4 py-3">
+        <div class="h-7 w-7 rounded-md bg-muted"></div>
+        <div class="h-4 w-40 rounded bg-muted"></div>
       </div>
       }
     </div>
