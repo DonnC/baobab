@@ -125,6 +125,10 @@ export class ListViewComponent {
     const fieldname = current ? searchFieldFor(current.schema) : 'name';
     return this.filterFields().find(field => field.fieldname === fieldname) ?? null;
   });
+  protected readonly searchPlaceholder = computed(() => {
+    const label = this.searchField()?.label ?? 'ID';
+    return `Search ${label === 'ID' ? label : label.toLowerCase()}`;
+  });
   protected readonly filterChips = computed(() => {
     const fields = this.filterFields();
     const choices = this.linkChoices();
@@ -185,7 +189,7 @@ export class ListViewComponent {
 
   protected readValue = readCellValue;
   protected cellDisplay = buildCellDisplay;
-  protected isStatusColumn = (key: string): boolean => key === 'docstatus' || key === 'status';
+  protected isStatusColumn = (key: string): boolean => key === 'docstatus' || /(^|_)(status|state)$/.test(key);
   protected isBooleanColumn = (fieldtype?: string | null): boolean => {
     const normalized = fieldtype?.trim().toLowerCase() ?? '';
     return normalized === 'boolean' || normalized === 'check';
@@ -194,16 +198,6 @@ export class ListViewComponent {
     const value = row[key];
     return value === true || value === 1 || value === '1' || value === 'true';
   };
-  protected badgeTone = (value: string): 'success' | 'warning' | 'neutral' | 'danger' =>
-    /done|complete|approved|success|active|yes|true|closed|resolved/i.test(value)
-      ? 'success'
-      : /todo|new|pending|draft|review|progress|hold|waiting|planning|queued/i.test(value)
-        ? 'warning'
-        : /open/i.test(value)
-          ? 'neutral'
-          : /fail|failed|error|reject|rejected|cancel|false|no/i.test(value)
-            ? 'danger'
-            : 'neutral';
 
   constructor() {
     toObservable(this.searchInput).pipe(

@@ -624,19 +624,8 @@ export class DocumentViewComponent {
     return typeof status === 'string' && status.trim() ? status : null;
   }
 
-  protected documentStatusTone(): 'success' | 'warning' | 'neutral' | 'danger' {
-    const label = this.documentStatusLabel() ?? '';
-    return /done|complete|approved|active|submitted/i.test(label)
-      ? 'success'
-      : /pending|draft|review|dev/i.test(label)
-        ? 'warning'
-        : /fail|error|reject|cancel/i.test(label)
-          ? 'danger'
-          : 'neutral';
-  }
-
   protected moduleLabel(): string {
-    return this.vm()?.extractedContract.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
+    return this.shellState.moduleLabel(this.vm()?.extractedContract.module) || 'Workspace';
   }
 
   protected moduleRouteLink(): string[] {

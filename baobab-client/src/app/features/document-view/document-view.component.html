@@ -33,7 +33,7 @@
     </span>
     }
     @if (documentStatusLabel(); as statusLabel) {
-    <app-status-badge [label]="statusLabel" [tone]="documentStatusTone()"></app-status-badge>
+    <app-status-badge [label]="statusLabel" size="md"></app-status-badge>
     }
 
     <div class="flex items-center gap-2">
@@ -301,6 +301,7 @@
           }
           @defer {
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
+            [displayTitle]="viewModel.resourceLabel" [displayModule]="moduleLabel()"
             [showScriptEditor]="false" [readonly]="readonly()" [initialData]="normalizedFormInitialData()"
             [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"

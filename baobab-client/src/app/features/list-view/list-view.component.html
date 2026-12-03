@@ -15,7 +15,7 @@
           <input [attr.aria-label]="'Search ' + (searchField()?.label ?? 'records')"
             class="h-8 w-full rounded-md border border-input bg-card pl-8 pr-3 text-sm shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20"
             [value]="search()" (input)="setSearch($any($event.target).value)"
-            [placeholder]="'Search ' + (searchField()?.label ?? 'records').toLowerCase()">
+            [placeholder]="searchPlaceholder()">
         </label>
         <div class="relative">
           <button type="button" (click)="toggleFilterPanel()" data-list-popover-trigger="filters"
@@ -186,8 +186,9 @@
               {{ readValue(row, column.key) }}
             </a>
             } @else if (isStatusColumn(column.key)) {
-            <app-status-badge [label]="readValue(row, column.key)" [tone]="badgeTone(readValue(row, column.key))">
-            </app-status-badge>
+            @if (readValue(row, column.key); as statusValue) {
+            <app-status-badge [label]="statusValue"></app-status-badge>
+            }
             } @else if (column.fieldtype?.toLowerCase() === 'datetime' || column.key === 'created_at' || column.key === 'modified_at') {
             <app-datetime [value]="row[column.key]" />
             } @else if (isBooleanColumn(column.fieldtype)) {
