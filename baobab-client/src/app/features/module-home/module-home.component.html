@@ -58,7 +58,7 @@
           <app-icon name="list" [size]="14"></app-icon>
           <span>List</span>
         </a>
-          @if (document.canDesign) {
+          @if (document.canDesign && !document.isChild) {
           <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
             title="Client Script"
             class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">

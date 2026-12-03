@@ -46,12 +46,19 @@ public class BaobabGeneratorService {
     @Value("${baobab.project.root:.}")
     private String projectRoot;
 
+    private BaobabSourceWrites sourceWrites = BaobabSourceWrites.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSourceWrites(BaobabSourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
+    }
+
     public void generate(BResourceDefinition definition, String basePackage, String moduleName) throws Exception {
         Map<String, Object> model = prepareModel(definition, basePackage, SchemaSyncOptions.codegen());
         String moduleRoot = findModulePath(moduleName);
 
         // 1. Generate _Document.java (Private)
-        generateFile(model, "_Document.ftl",
+        generateSource(model, "_Document.ftl",
                 Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document",
                         "_" + definition.resourceName() + ".java"));
 
@@ -59,13 +66,13 @@ public class BaobabGeneratorService {
         Path publicPath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document",
                 definition.resourceName() + ".java");
         if (!Files.exists(publicPath)) {
-            generateFile(model, "Document.ftl", publicPath);
+            generateSource(model, "Document.ftl", publicPath);
         }
 
         Path servicePath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
                 definition.resourceName() + "Service.java");
         if (!Files.exists(servicePath)) {
-            generateFile(model, "Service.ftl", servicePath);
+            generateSource(model, "Service.ftl", servicePath);
         }
 
         // 3. Generate Liquibase Changelog
@@ -73,7 +80,7 @@ public class BaobabGeneratorService {
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
         Path changelogPath = Paths.get(moduleRoot, "src/main/resources/db/changelog/updates", changelogFileName);
 
-        generateFile(model, "Changelog.ftl", changelogPath);
+        generateSource(model, "Changelog.ftl", changelogPath);
 
         // 4. Trigger Live Migration
         migrationService.executeMigration(changelogPath.toString());
@@ -353,6 +360,12 @@ public class BaobabGeneratorService {
             return camel;
         }
         return Character.toUpperCase(camel.charAt(0)) + camel.substring(1);
+    }
+
+    /** An app source file: the development loop is told, so it does not restart for the server's own write. */
+    private void generateSource(Map<String, Object> model, String templateName, Path targetPath) throws Exception {
+        generateFile(model, templateName, targetPath);
+        sourceWrites.record(targetPath);
     }
 
     private void generateFile(Map<String, Object> model, String templateName, Path targetPath) throws Exception {

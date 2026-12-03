@@ -68,6 +68,13 @@ public class BaobabDocumentAuthoringService {
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
+    private com.baobab.core.generator.BaobabSourceWrites sourceWrites = com.baobab.core.generator.BaobabSourceWrites.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSourceWrites(com.baobab.core.generator.BaobabSourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites == null ? com.baobab.core.generator.BaobabSourceWrites.NONE : sourceWrites;
+    }
+
     public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {
         BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
@@ -246,6 +253,7 @@ public class BaobabDocumentAuthoringService {
     private void deleteIfExists(Path path) {
         try {
             Files.deleteIfExists(path);
+            sourceWrites.record(path);
         } catch (Exception exception) {
             throw new BaobabConfigurationException("Failed to delete generated artifact " + path, exception);
         }

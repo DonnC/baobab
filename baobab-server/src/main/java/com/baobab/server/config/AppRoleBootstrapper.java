@@ -143,10 +143,10 @@ public class AppRoleBootstrapper implements ApplicationRunner {
         if (actions.isEmpty()) {
             return;
         }
-        Set<String> declared = Set.copyOf(documentService.declaredMethods(documentType).values());
+        Set<String> declared = documentService.declaredActions(documentType);
         for (String action : actions) {
-            if (!declared.contains(action)) {
-                log.warn("Role '{}' ({}) grants '{}' on {}, but no @BaobabMethod there asks for it",
+            if (!action.equals(BaobabDocumentPermission.ALL_ACTIONS) && !declared.contains(action)) {
+                log.warn("Role '{}' ({}) grants '{}' on {}, but neither a @BaobabMethod nor @BaobabActions there declares it",
                         roleName, file.fileName(), action, documentType);
             }
         }

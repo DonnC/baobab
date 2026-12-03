@@ -87,6 +87,48 @@ class DevLoopTest(unittest.TestCase):
             self.assertFalse(reports[0].succeeded)
             self.assertIn('compile error', reports[0].message)
 
+    def server_write(self, workspace, path, text=None):
+        """What the server does on a Desk design save: write (or delete) the file, then list it."""
+        if text is None:
+            path.unlink()
+        else:
+            touch(path, text)
+        log = workspace.root / dev_loop.SERVER_WRITES_LOG
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open('a', encoding='utf-8') as out:
+            out.write(f"{dev_loop.file_hash(path)}\t{path.resolve()}\n")
+
+    def test_files_the_server_wrote_itself_do_not_rebuild_or_restart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            metadata = module / 'src/main/resources/baobab/metadata/Expense.bresource.json'
+            touch(metadata)
+            built, restarted, reports = self.run_until(workspace, lambda: (
+                self.server_write(workspace, metadata, '{}'),
+                self.server_write(workspace, module / 'src/main/java/Expense.java')))
+            self.assertEqual([], built)
+            self.assertEqual([], restarted)
+            self.assertIn('already has it', reports[0].message)
+
+    def test_an_edit_after_the_server_wrote_the_file_still_rebuilds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            layout = module / 'src/main/resources/baobab/authoring/Expense.document.json'
+            def save_then_edit():
+                self.server_write(workspace, layout, '{"from": "desk"}')
+                touch(layout, '{"from": "editor"}')
+            built, restarted, _ = self.run_until(workspace, save_then_edit)
+            self.assertEqual([['baobab-apps/baobab-expenses']], built)
+            self.assertEqual([True], restarted)
+
+    def test_a_server_write_alongside_a_developer_edit_rebuilds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, module = self.workspace(Path(temp))
+            built, _, _ = self.run_until(workspace, lambda: (
+                self.server_write(workspace, module / 'src/main/resources/baobab/metadata/Expense.bresource.json', '{}'),
+                touch(module / 'src/main/java/Expense.java')))
+            self.assertEqual([['baobab-apps/baobab-expenses']], built)
+
 
 if __name__ == '__main__':
     unittest.main()

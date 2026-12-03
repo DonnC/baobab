@@ -237,11 +237,7 @@ public class BaobabMetadataController {
     public ResponseEntity<Map<String, List<String>>> getAllActions() {
         Map<String, List<String>> byDocument = new java.util.TreeMap<>();
         for (BResourceDefinition definition : resourceRegistry.listAll()) {
-            List<String> custom = documentService.declaredMethods(definition.resourceName()).values().stream()
-                    .filter(permission -> !DocumentService.isStandardPermission(permission))
-                    .distinct()
-                    .sorted()
-                    .toList();
+            List<String> custom = List.copyOf(documentService.declaredActions(definition.resourceName()));
             if (!custom.isEmpty()) {
                 byDocument.put(definition.resourceName(), custom);
             }

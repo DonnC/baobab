@@ -39,7 +39,10 @@ def register(app: typer.Typer) -> None:
 
     @app.command()
     def dev(interval: float = typer.Option(1.0, min=0.2, help="Seconds between checks for changed sources.")) -> None:
-        """Clone: start Baobab, then rebuild and restart the backend whenever Java or metadata changes."""
+        """Clone: start Baobab, then rebuild and restart the backend when you change Java or metadata.
+
+        Saves from Desk's form builder are already live in the running backend, so they do not restart it.
+        """
         from baobab_cli.services.dev_loop import SERVER, run_dev
         from baobab_cli.services.local_runtime import restart_local_engine, stop_local_engine
         from baobab_cli.services.maven import build_modules, server_jar_path

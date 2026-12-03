@@ -31,6 +31,7 @@ baobab-expenses/
     baobab-app.json
     baobab/metadata/       X.bresource.json
     baobab/authoring/      X.document.json
+    baobab/roles/          X.role.json, optional: roles the app ships (baobab-security)
     baobab/portals.json    Optional
     baobab/portals/<id>/   Staged portal builds
     baobab/web-pages/      X.webpage.json, optional
@@ -46,7 +47,7 @@ baobab setup
 baobab up --no-setup
 ```
 
-While changing code, run `baobab dev`: it rebuilds and restarts the backend on every save.
+While changing code, run `baobab dev`: it rebuilds and restarts the backend when you save Java or metadata. Saves from Desk's form builder are live already and do not restart it.
 
 ## The manifest
 
@@ -81,11 +82,12 @@ Bump `version` for each release; it is what dependency constraints compare.
 | Rules for one document | `service/XService.java` | `baobab-business-logic` |
 | Cross-cutting reactions | A `@Component` with `@BaobabHook`, or a `BaobabDocumentListener` | `baobab-business-logic` |
 | Business endpoints | A `@RestController` | `baobab-data-access` |
+| Roles and document actions | `baobab/roles/`, `@BaobabMethod(permission = ...)` | `baobab-security` |
 | Identity, scopes, field policies | Spring beans | `baobab-security` |
 | Recurring and heavy work | `@BaobabJob` methods | `baobab-background-work` |
 | Custom frontends | `portals/<id>/` | `baobab-portals` |
 
-Look at `baobab-apps/baobab-task` for a working example of each, including `TaskPortalController`, `TaskPortalReadModel`, `TaskHooks` and `TaskDocumentListener`.
+Look at `baobab-apps/baobab-task` for a working example of each, including `TaskPortalController`, `TaskPortalReadModel`, `TaskHooks`, `TaskDocumentListener` and the shipped `project-lead.role.json`.
 
 ## Repositories
 

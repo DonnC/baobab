@@ -51,6 +51,12 @@
             <option [value]="document.documentType">{{ document.label }}</option>
             }
           </select>
+          @if (childTarget(); as child) {
+          <p class="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <app-icon name="info" [size]="14" class="mt-0.5 shrink-0"></app-icon>
+            <span>{{ child.label }} is a child table: its rows are edited in its parent's form, so add row scripts to the parent's script.</span>
+          </p>
+          }
         </div>
 
         <div class="space-y-1.5">

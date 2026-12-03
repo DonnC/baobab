@@ -130,6 +130,11 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.generator.BaobabSourceWrites baobabSourceWrites(BaobabWorkspaceLocator workspaceLocator) {
+        return new WorkspaceSourceWrites(workspaceLocator);
+    }
+
+    @Bean
     public ControllerRegistry controllerRegistry() {
         return new ControllerRegistry();
     }

@@ -409,6 +409,30 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return methods;
     }
 
+    /**
+     * The document's own actions, offered when granting a role: those its {@code @BaobabMethod}s ask for, and
+     * those its service declares with {@code @BaobabActions} for code that checks them itself.
+     */
+    public java.util.SortedSet<String> declaredActions(String documentType) {
+        java.util.SortedSet<String> actions = new java.util.TreeSet<>();
+        declaredMethods(documentType).values().stream()
+                .filter(permission -> !isStandardPermission(permission))
+                .forEach(actions::add);
+        DocumentService<? extends BaobabDocument> owner = methodOwner(documentType);
+        com.baobab.core.controller.BaobabActions declared = org.springframework.core.annotation.AnnotationUtils
+                .findAnnotation(org.springframework.aop.support.AopUtils.getTargetClass(owner),
+                        com.baobab.core.controller.BaobabActions.class);
+        if (declared != null) {
+            for (String action : declared.value()) {
+                String normalized = BaobabDocumentPermission.normalizeAction(action);
+                if (!normalized.isEmpty() && !isStandardPermission(normalized)) {
+                    actions.add(normalized);
+                }
+            }
+        }
+        return actions;
+    }
+
     /** True for access, read, create, write, delete and design; false for a document's own actions. */
     public static boolean isStandardPermission(String permission) {
         return STANDARD_PERMISSIONS.contains(BaobabDocumentPermission.normalizeAction(permission));

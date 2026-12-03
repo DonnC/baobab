@@ -37,7 +37,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" -d @expense.json \
 
 The body has `vant_schema`, `extracted_schema` and `client_script`. `extracted_schema` needs `document_type`, `module` (the app id) and `fields`; see the contract below.
 
-After any save, generated Java is not hot-loaded. Rebuild and restart (`baobab dev` does this), then inspect the diff.
+A save is live at once: the running backend has the new fields and table, so `baobab dev` does not restart for it. The regenerated `_<Document>.java` is compiled with your next Java change (or `baobab dev` restart); until then the new fields are reached by name, not by getter. Inspect the diff.
 
 **Editing files by hand** is possible but easy to get wrong. Change metadata, authoring and `_<Document>.java` together and add a changelog. At startup the server applies metadata to the database by itself, so a forgotten changelog may seem fine locally. Prefer the API.
 

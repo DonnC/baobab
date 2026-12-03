@@ -1,6 +1,7 @@
 package com.baobab.server.authoring;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.generator.BaobabSourceWrites;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
@@ -21,6 +22,7 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
     private final ObjectMapper objectMapper;
     private final BaobabWorkspaceLocator workspaceLocator;
     private final WorkspaceAppResourceLoader appResourceLoader;
+    private BaobabSourceWrites sourceWrites = BaobabSourceWrites.NONE;
 
     public WorkspaceBaobabDocumentBlueprintWriter(
             ObjectMapper objectMapper,
@@ -29,6 +31,11 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         this.objectMapper = objectMapper;
         this.workspaceLocator = workspaceLocator;
         this.appResourceLoader = appResourceLoader;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSourceWrites(BaobabSourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
     }
 
     public void writeBlueprint(BResourceDefinition definition, BaobabDocumentAuthoringRecord record) {
@@ -42,6 +49,8 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
             Files.createDirectories(authoringPath.getParent());
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(metadataPath.toFile(), definition);
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(authoringPath.toFile(), record.vantSchema());
+            sourceWrites.record(metadataPath);
+            sourceWrites.record(authoringPath);
         } catch (IOException exception) {
             throw new BaobabConfigurationException(
                     "Failed to persist document blueprint for " + definition.resourceName(),
@@ -62,6 +71,7 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
     private void deleteIfExists(Path path) {
         try {
             Files.deleteIfExists(path);
+            sourceWrites.record(path);
         } catch (IOException exception) {
             throw new BaobabConfigurationException(
                     "Failed to delete persisted document blueprint " + path.getFileName(),

@@ -182,6 +182,45 @@ It runs with that user's roles. Give each integration its own user so access can
 
 Desk has a role permissions grid. In code: `Baobab.can`, `Baobab.requirePermission`, and `@PreAuthorize("hasPermission('Task', 'READ')")`.
 
+### Document actions
+
+Code asks for a permission, never a role name. A decision such as approve, reject or dispatch is an action of its document, which roles hold like `write`:
+
+```java
+@BaobabMethod(permission = "approve")
+public Map<String, Object> approve(PurchaseOrder order, Map<String, Object> args) { ... }
+```
+
+- The default is `write`. Give each decision its own lowercase action so administrators choose who holds it.
+- Calling the method needs `read` on the document plus the action; the record must also be in the caller's scope. Others get 403.
+- Roles hold actions in the rule's `actions` field, one per line. The Desk grid shows an Actions column for documents that declare any. Granting an action also grants `read`.
+- Desk shows a record's Actions menu with only the actions the user holds. `GET /api/core/document/{document}/actions` lists them with `allowed`.
+- System Manager and Developer hold every action (`*`).
+- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")` so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
+
+Do not write `if (user.hasRole("Approver"))`. Role names are data that administrators rename and split. A check like that also cannot be granted to a second role.
+
+### Roles shipped by apps
+
+An app ships its roles in `src/main/resources/baobab/roles/<name>.role.json`:
+
+```json
+{
+  "role_name": "Purchase Approver",
+  "description": "Approves purchase orders",
+  "permissions": [
+    { "module": "purchasing" },
+    { "document": "PurchaseOrder", "read": true, "actions": ["approve", "reject"] },
+    { "document": "Supplier", "read": true }
+  ]
+}
+```
+
+- Every grant has `read`, `create`, `write`, `delete`, `design` (default false) and `actions`. A `module` entry grants access to that module.
+- At startup the role is created in each tenant if missing, and so are its missing rules. Existing rules are never changed, so administrators' edits in Desk survive restarts and upgrades. To change a shipped grant, administrators edit it in Desk.
+- Unknown documents are skipped with a warning. An action that neither a `@BaobabMethod` nor `@BaobabActions` declares is kept but logged.
+- Assign shipped roles to users in Desk; the app never assigns them.
+
 ## Record scopes
 
 Which records a user reaches, such as one branch:

@@ -6,6 +6,8 @@ without repackaging the server.
 """
 from __future__ import annotations
 
+import hashlib
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +20,9 @@ SERVER = "baobab-server"
 WATCHED_SUFFIXES = {".java", ".json", ".xml", ".yml", ".yaml", ".properties", ".sql"}
 # Staged portal builds and build output change during builds themselves; never react to them.
 IGNORED_PARTS = {"target", "node_modules", ".angular", "dist", "portals"}
+# The server lists the files it writes itself (a Desk design save); it already runs with those changes.
+SERVER_WRITES_LOG = ".baobab/dev/server-writes.log"
+DELETED = "-"
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,43 @@ def changed_modules(before: dict[str, dict[Path, float]], after: dict[str, dict[
     return [module for module in after if before.get(module) != after[module]]
 
 
+def changed_files(before: dict[str, dict[Path, float]], after: dict[str, dict[Path, float]]) -> set[Path]:
+    files: set[Path] = set()
+    for module in set(before) | set(after):
+        old, new = before.get(module, {}), after.get(module, {})
+        files |= {path for path in set(old) | set(new) if old.get(path) != new.get(path)}
+    return files
+
+
+def file_hash(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except (FileNotFoundError, IsADirectoryError):
+        return DELETED
+
+
+def server_writes(workspace: Workspace) -> set[tuple[str, str]]:
+    """(hash, real path) of every file the running server wrote or deleted itself."""
+    try:
+        lines = (workspace.root / SERVER_WRITES_LOG).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return set()
+    writes = set()
+    for line in lines:
+        digest, _, path = line.partition("\t")
+        if path:
+            writes.add((digest, os.path.realpath(path)))
+    return writes
+
+
+def written_by_server(workspace: Workspace, files: set[Path]) -> bool:
+    """True when every changed file is exactly as the server left it, so nothing needs rebuilding."""
+    if not files:
+        return False
+    writes = server_writes(workspace)
+    return all((file_hash(path), os.path.realpath(path)) in writes for path in files)
+
+
 def run_dev(
     workspace: Workspace,
     *,
@@ -67,6 +109,8 @@ def run_dev(
 ) -> None:
     """Poll until stopped. A failed build or restart is reported and the loop waits for the next change."""
     modules = watched_modules(workspace)
+    # A fresh list each session keeps it small; earlier writes are already in the baseline snapshot.
+    (workspace.root / SERVER_WRITES_LOG).unlink(missing_ok=True)
     current = {module: snapshot(paths) for module, paths in modules.items()}
     while not should_stop():
         time.sleep(interval)
@@ -82,7 +126,11 @@ def run_dev(
                 break
             changed = sorted(set(changed) | set(changed_modules(latest, settled)))
             latest = settled
+        files = changed_files(current, latest)
         current = latest
+        if written_by_server(workspace, files):
+            report(DevCycle(tuple(sorted(changed)), True, "Saved from Desk; the running backend already has it"))
+            continue
         # The server build includes core; an app-only change never repackages the server.
         targets = sorted(changed, key=lambda module: module == SERVER)
         try:

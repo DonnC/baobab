@@ -21,7 +21,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab up --timeout SECONDS` | Readiness timeout per service |
 | `baobab down` | Stop; data is kept |
 | `baobab setup` | Dependencies, tests, build; starts nothing. First interactive clone setup offers optional examples; `--example task --example browser-demo` selects explicitly, `--no-examples` skips. Noninteractive setup never selects implicitly |
-| `baobab dev [--interval SECONDS]` | Start, then rebuild and restart the backend on save. Ctrl+C leaves Baobab running |
+| `baobab dev [--interval SECONDS]` | Start, then rebuild and restart the backend when you save Java or metadata (Desk design saves are live already). Ctrl+C leaves Baobab running |
 | `baobab doctor` | Check prerequisites and workspace health |
 
 ## Runtime

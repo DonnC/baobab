@@ -1,5 +1,6 @@
 package com.baobab.core.service;
 
+import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.controller.BaobabMethod;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -53,9 +54,15 @@ class DocumentServiceMethodCallTest {
                 .isAnnotationPresent(Transactional.class)).isTrue();
     }
 
+    @Test
+    void declaresTheActionsItsMethodsAskForAndThoseItsServiceNames() {
+        assertThat(service.declaredActions("Receipt")).containsExactly("approve", "void_stock");
+    }
+
     static final class Receipt extends BaobabDocument {
     }
 
+    @BaobabActions({"void_stock", "Write"})
     public static final class ReceiptService extends DocumentService<Receipt> {
 
         ReceiptService(BaobabDB db, BResourceRegistry registry) {
@@ -65,6 +72,11 @@ class DocumentServiceMethodCallTest {
         @BaobabMethod
         public Map<String, Object> receive(Receipt receipt, Map<String, Object> args) {
             return Map.of("received", args.get("count"));
+        }
+
+        @BaobabMethod(permission = "Approve")
+        public Map<String, Object> approve(Receipt receipt, Map<String, Object> args) {
+            return Map.of();
         }
 
         @BaobabMethod

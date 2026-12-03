@@ -19,6 +19,7 @@ export type IconName =
   | 'chevron-down'
   | 'chevron-up'
   | 'circle'
+  | 'info'
   | 'columns'
   | 'database'
   | 'download'
@@ -88,6 +89,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   'chevron-down': ['m6 9 6 6 6-6'],
   'chevron-up': ['m18 15-6-6-6 6'],
   circle: ['M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0'],
+  info: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M12 16v-4', 'M12 8h.01'],
   columns: ['M12 3v18', 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
   database: ['M12 3c-4.4 0-8 1.8-8 4v10c0 2.2 3.6 4 8 4s8-1.8 8-4V7c0-2.2-3.6-4-8-4Z', 'M4 7c0 2.2 3.6 4 8 4s8-1.8 8-4', 'M4 12c0 2.2 3.6 4 8 4s8-1.8 8-4'],
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],

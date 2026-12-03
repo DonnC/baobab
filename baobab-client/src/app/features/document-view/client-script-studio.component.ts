@@ -281,6 +281,10 @@ export class ClientScriptStudioComponent {
       ]
     }
   ];
+  /** A child table never opens as its own form, so a script aimed at one would never run. */
+  protected readonly childTarget = computed(() =>
+    this.documents().find(document => document.isChild && document.documentType === this.selectedDocumentType()) ?? null
+  );
   protected readonly normalDocuments = computed(() =>
     this.documents().filter(
       document => !document.isChild && document.module !== 'core' && document.documentType !== 'ClientScript'

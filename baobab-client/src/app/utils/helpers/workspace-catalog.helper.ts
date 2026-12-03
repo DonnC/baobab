@@ -177,15 +177,23 @@ export const buildModuleDocumentSummaries = (
   appId: string,
   schemas: BaobabResourceDefinition[],
   status: BaobabSystemStatus
-): WorkspaceDocumentSummary[] =>
-  schemas
+): WorkspaceDocumentSummary[] => {
+  const children = childDocumentNames(schemas);
+  return schemas
     .filter(schema => schema.module === appId)
-    .map(schema =>
-      toDocumentSummary(
-        schema,
-        status,
-        '',
-        schema.module === 'core'
-      )
-    )
+    .map(schema => ({
+      ...toDocumentSummary(schema, status, '', schema.module === 'core'),
+      isChild: children.has(schema.resource_name)
+    }))
     .sort(sortDocuments);
+};
+
+/** Documents another document holds as table rows. They are edited inside their parent, never on their own. */
+export const childDocumentNames = (schemas: BaobabResourceDefinition[]): Set<string> =>
+  new Set(
+    schemas.flatMap(schema =>
+      (schema.fields ?? [])
+        .filter(field => String(field.fieldtype).toLowerCase() === 'table' && field.options)
+        .map(field => String(field.options).trim())
+    )
+  );
