@@ -218,13 +218,19 @@ export class NewDocumentComponent {
     }
   }
 
+  /**
+   * "Stock transfer" → StockTransfer. Capitals inside a word stay as typed ("RegBranch" → RegBranch);
+   * a word in capitals is read as a word ("FVD use" → FvdUse).
+   */
   private toDocumentType(label: string): string {
     const cleaned = label
       .replace(/[^A-Za-z0-9 ]+/g, ' ')
       .trim()
       .split(/\s+/)
       .filter(Boolean)
-      .map(token => token.charAt(0).toUpperCase() + token.slice(1).toLowerCase())
+      .map(token => token === token.toUpperCase()
+        ? token.charAt(0) + token.slice(1).toLowerCase()
+        : token.charAt(0).toUpperCase() + token.slice(1))
       .join('');
 
     return cleaned || 'NewDocument';
