@@ -98,7 +98,7 @@ Fresh clone sign-in: workspace `default`, `developer@baobab.local` / `developer-
 
 State these honestly rather than promising them:
 
-- The JSON `filters` parameter on the list API is not implemented; field equality parameters work. The list API has no sort parameter.
+- List API filters and sort cover a document's own fields only, one sort field at a time; no paths into child tables or linked documents.
 - Async hooks are not durable and there is no built-in outbox.
 - Saving a document definition updates files, schema and registry in separate steps, not one transaction.
 - The document cache is local to each server and unbounded.

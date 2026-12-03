@@ -266,7 +266,7 @@ class PayrollPrivacy implements BaobabFieldPolicy {
 }
 ```
 
-`beforeResponse` runs on records from the document API and link pickers. Values sent for `protectedFields` are ignored, so a masked value cannot overwrite the real one. Policies do not apply to `Baobab.asSystem`, jobs or system hooks.
+`beforeResponse` runs on records from the document API and link pickers. Lists refuse to filter or sort by a field `beforeResponse` removes or masks for the caller; if it hides a field only for some records, also return it from `hiddenFields(documentType)`. Values sent for `protectedFields` are ignored, so a masked value cannot overwrite the real one. Policies do not apply to `Baobab.asSystem`, jobs or system hooks.
 
 **Not covered:** `Version` history, list filters on the protected field, raw SQL, and app endpoints that build their own responses. Restrict `Version` with permissions.
 

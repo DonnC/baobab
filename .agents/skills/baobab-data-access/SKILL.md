@@ -44,6 +44,8 @@ curl $AUTH -H "Content-Type: application/json" \
   -d '{"subject": "Prepare onboarding pack", "status": "Open", "priority": "Medium"}' \
   $BASE/api/document/Task
 curl $AUTH "$BASE/api/document/Task?limit=20&offset=0&status=Open"
+curl $AUTH -G "$BASE/api/document/Task" --data-urlencode 'filters=[["due_date","<","2026-12-31"],["priority","in",["High","Urgent"]]]' \
+  --data-urlencode order_by=due_date
 curl $AUTH $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X PUT -H "Content-Type: application/json" \
   -d '{"status": "Closed"}' $BASE/api/document/Task/TSK-2026-00001
@@ -53,9 +55,13 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 ### Listing
 
 - `limit` defaults to 20 and is capped at 1000; page with `offset`.
-- Every other query parameter is an **equality filter** on that field.
-- The JSON `filters` parameter is **not implemented** and returns nothing useful. There is no sort parameter.
-- For anything richer, write a command endpoint or a report query.
+- The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. Virtual documents whose storage cannot count leave it out.
+- `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
+- Any other query parameter is an equality filter on that field.
+- `order_by=field` with `order=asc|desc` sorts; ties and the default are newest first.
+- Fields are the document's own plus `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Values must suit the field's type (dates as `2026-12-31`, links as the target's id). Anything else is a 400 with the reason, never a database error.
+- A field a field policy hides from the caller cannot be filtered or sorted by.
+- Child-table fields and paths into linked documents are refused here; use a command endpoint or a report query for those.
 - A list is not an ownership policy. Use a record scope.
 
 ### Server-owned fields

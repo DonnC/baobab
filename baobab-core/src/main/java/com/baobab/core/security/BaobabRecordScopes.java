@@ -48,9 +48,10 @@ public class BaobabRecordScopes {
         Object expected = condition.value();
         return switch (condition.operator()) {
             case EQ -> same(actual, expected);
+            case NE -> expected == null ? actual != null : !same(actual, expected);
             case IN -> (expected instanceof Collection<?> options ? options : List.of(expected)).stream()
                     .anyMatch(option -> same(actual, option));
-            case LIKE -> actual != null && Pattern.compile(
+            case LIKE, ILIKE -> actual != null && Pattern.compile(
                     Pattern.quote(expected.toString()).replace("%", "\\E.*\\Q").replace("_", "\\E.\\Q"),
                     Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(actual.toString()).matches();
             case GT -> compare(actual, expected) > 0;

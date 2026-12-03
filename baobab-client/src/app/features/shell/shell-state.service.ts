@@ -65,6 +65,22 @@ export class ShellStateService {
     apps: this.apps$
   }).pipe(map(({ status, apps }) => buildWorkspaceCatalog(status, apps)), shareReplay(1));
 
+  private readonly appLabels = toSignal(
+    this.apps$.pipe(map(apps => new Map(apps.map(app => [app.appId, app.appLabel] as const)))),
+    { initialValue: new Map<string, string>() }
+  );
+
+  /** The label people know a module by: its app's label, never the raw id ("fvd-stock"). */
+  moduleLabel(module: string | null | undefined): string {
+    if (!module) {
+      return '';
+    }
+    if (module === 'core') {
+      return 'Core';
+    }
+    return this.appLabels().get(module) ?? module.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+  }
+
   readonly context = this.requestContext.context;
   readonly sidebarCollapsed = computed(() => this.sidebarState() ?? this.narrow());
   readonly notifications$ = this.realtime.notifications$;

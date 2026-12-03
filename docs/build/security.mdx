@@ -254,7 +254,7 @@ class PayrollPrivacy implements BaobabFieldPolicy {
 }
 ```
 
-`beforeResponse` runs on every record the document API and link pickers return, and may remove or replace values. Values sent for `protectedFields` on create or update are ignored, so a masked value a form sends back never overwrites the real one. Policies do not apply to work running as the framework (`Baobab.asSystem`, jobs, hooks in system mode).
+`beforeResponse` runs on every record the document API and link pickers return, and may remove or replace values. Lists will not filter or sort a caller's view by a field `beforeResponse` removes or masks for them, so its values cannot be guessed one filter at a time. If a policy hides a field only for some records, return it from `hiddenFields(documentType)` as well. Values sent for `protectedFields` on create or update are ignored, so a masked value a form sends back never overwrites the real one. Policies do not apply to work running as the framework (`Baobab.asSystem`, jobs, hooks in system mode).
 
 A form script that hides or masks a field only changes the screen: the browser still receives the value. Use a field policy whenever the value itself must stay on the server.
 

@@ -24,5 +24,21 @@ public interface DocumentPersistenceAdapter {
             int limit,
             int offset);
 
+    /** A page in {@code order}. Stores that cannot sort ignore the order and keep their own. */
+    default <T extends BaobabDocument> List<T> getList(
+            BResourceDefinition definition,
+            Class<T> documentClass,
+            List<FilterCriterion> filters,
+            ListOrder order,
+            int limit,
+            int offset) {
+        return getList(definition, documentClass, filters, limit, offset);
+    }
+
     void delete(BResourceDefinition definition, Class<? extends BaobabDocument> documentClass, String name);
+
+    /** How many records match, when the store can say cheaply; empty when it cannot. */
+    default java.util.OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
+        return java.util.OptionalLong.empty();
+    }
 }

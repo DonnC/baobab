@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, map, switchMap } from 'rxjs';
+import { combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, switchMap } from 'rxjs';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -9,7 +9,21 @@ import { Datetime } from '../../shared/ui/datetime/datetime';
 import { IconName } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { ListViewColumn } from '../../utils/helpers/list-view.helper';
-import { buildCellDisplay, compareCellValue, isExportableListField, readCellValue } from '../../utils/helpers/list-view.helper';
+import { buildCellDisplay, isExportableListField, readCellValue } from '../../utils/helpers/list-view.helper';
+import {
+  ListFilter,
+  ListFilterField,
+  ListOrder,
+  decodeFilters,
+  describeFilter,
+  encodeFilters,
+  listFilterFields,
+  searchFieldFor,
+  toServerFilters,
+  withSearch
+} from '../../utils/helpers/list-filter.helper';
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { LinkChoice, ListFilterPanelComponent } from './list-filter-panel.component';
 import { canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
 import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
@@ -17,10 +31,12 @@ import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './file-browser.component';
 import { ListViewFacade } from './list-view.facade';
 
-type SortDirection = 'asc' | 'desc';
+/** Most records one export downloads; the list API serves at most this many per request. */
+const EXPORT_LIMIT = 1000;
+
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime],
+  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime, ListFilterPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -34,23 +50,42 @@ export class ListViewComponent {
   private readonly overlay = inject(OverlayManagerService);
   private readonly shellState = inject(ShellStateService);
   private readonly host = inject(ElementRef<HTMLElement>);
-  private readonly page = signal(0);
+  private readonly http = inject(BaobabHttpService);
   private readonly refreshKey = signal(0);
-  protected readonly search = signal('');
-  protected readonly columnFilters = signal<Record<string, string>>({});
-  protected readonly sortKey = signal<string>('created_at');
-  protected readonly sortDirection = signal<SortDirection>('desc');
   protected readonly exportMenuOpen = signal(false);
   protected readonly columnMenuOpen = signal(false);
+  protected readonly filterPanelOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);
+  protected readonly linkChoices = signal<Record<string, LinkChoice[]>>({});
 
   private readonly documentType$ = this.route.paramMap.pipe(
     map(params => params.get('documentType') ?? this.route.snapshot.data['documentType'] ?? 'Task')
   );
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+
+  /** Filters, search, sort and page live in the address, so going back to a list keeps them. */
+  protected readonly filters = computed(() => decodeFilters(this.query().get('filters')));
+  protected readonly search = computed(() => this.query().get('q') ?? '');
+  protected readonly order = computed<ListOrder | null>(() => {
+    const sort = this.query().get('sort')?.trim();
+    if (!sort) {
+      return null;
+    }
+    return sort.startsWith('-') ? { field: sort.slice(1), direction: 'desc' } : { field: sort, direction: 'asc' };
+  });
+  private readonly page = computed(() => Math.max(0, Number(this.query().get('page') ?? '1') - 1 || 0));
+  private readonly searchInput = signal<string | null>(null);
 
   protected readonly vm = toSignal(
-    combineLatest([this.documentType$, toObservable(this.page), toObservable(this.refreshKey)]).pipe(
-      switchMap(([documentType, page]) => this.facade.load(documentType, page, DEFAULT_LIST_PAGE_SIZE))
+    combineLatest([this.documentType$, toObservable(this.query), toObservable(this.refreshKey)]).pipe(
+      switchMap(([documentType]) => this.facade.load(
+        documentType,
+        this.page(),
+        DEFAULT_LIST_PAGE_SIZE,
+        this.filters(),
+        this.order(),
+        this.search()
+      ))
     ),
     { initialValue: null }
   );
@@ -63,23 +98,47 @@ export class ListViewComponent {
   protected readonly pageMeta = computed(() => {
     const current = this.vm();
     if (!current) {
-      return '0 records';
+      return '';
     }
-
-    const count = current.rows.length;
-    const module = current.schema.module === 'core' ? 'Core' : this.titleCase(current.schema.module);
-    return `${module} · ${count} ${count === 1 ? 'record' : 'records'}${current.page > 0 ? ` · page ${current.page + 1}` : ''}`;
+    const module = this.shellState.moduleLabel(current.schema.module);
+    if (current.total === null) {
+      return module;
+    }
+    const noun = current.total === 1 ? 'record' : 'records';
+    return `${module} · ${current.total.toLocaleString()} ${this.isFiltered() ? 'matching' : noun}`;
   });
   protected readonly pageRange = computed(() => {
     const current = this.vm();
     if (!current || current.rows.length === 0) {
-      return 'No records yet';
+      return '';
     }
-
     const start = current.page * current.pageSize + 1;
     const end = current.page * current.pageSize + current.rows.length;
-    return `${start}-${end}`;
+    return current.total === null ? `${start}–${end}` : `${start}–${end} of ${current.total.toLocaleString()}`;
   });
+  protected readonly filterFields = computed<ListFilterField[]>(() => {
+    const current = this.vm();
+    return current ? listFilterFields(current.schema) : [];
+  });
+  protected readonly searchField = computed(() => {
+    const current = this.vm();
+    const fieldname = current ? searchFieldFor(current.schema) : 'name';
+    return this.filterFields().find(field => field.fieldname === fieldname) ?? null;
+  });
+  protected readonly filterChips = computed(() => {
+    const fields = this.filterFields();
+    const choices = this.linkChoices();
+    return this.filters().map((filter, index) => {
+      const field = fields.find(candidate => candidate.fieldname === filter.field);
+      const linkTitle = field?.linkTo && typeof filter.value === 'string'
+        ? choices[field.linkTo]?.find(choice => choice.id === filter.value)?.title
+        : undefined;
+      return { index, label: describeFilter(filter, field, linkTitle) };
+    });
+  });
+  protected readonly isFiltered = computed(() => this.filters().length > 0 || this.search().trim().length > 0);
+  /** Virtual documents list through their own storage, which may not sort. */
+  protected readonly canSort = computed(() => !this.vm()?.schema.virtual_document);
   protected readonly canDesignCurrentDocument = computed(() => {
     const current = this.vm();
     return current ? canManageDocument(current.documentType, current.schema.module, this.status()) : false;
@@ -122,41 +181,7 @@ export class ListViewComponent {
     return available.filter(column => selectedSet.has(column.key));
   });
   protected readonly exportableColumns = computed(() => this.activeColumns().filter(column => isExportableListField(column.fieldtype)));
-  protected readonly visibleRows = computed(() => {
-    const current = this.vm();
-    if (!current) {
-      return [];
-    }
-
-    const query = this.search().trim().toLowerCase();
-    const filters = this.columnFilters();
-    const rows = current.rows.filter(row => {
-      const matchesQuery = !query || this.activeColumns().some(column => readCellValue(row, column.key).toLowerCase().includes(query));
-      if (!matchesQuery) {
-        return false;
-      }
-
-      return this.activeColumns().every(column => {
-        const filter = (filters[column.key] ?? '').trim().toLowerCase();
-        return !filter || readCellValue(row, column.key).toLowerCase().includes(filter);
-      });
-    });
-
-    const sortKey = this.sortKey();
-    const direction = this.sortDirection() === 'asc' ? 1 : -1;
-    return [...rows].sort((left, right) => {
-      const leftValue = compareCellValue(left, sortKey);
-      const rightValue = compareCellValue(right, sortKey);
-      if (leftValue === rightValue) {
-        return 0;
-      }
-      return leftValue > rightValue ? direction : -direction;
-    });
-  });
-  protected readonly filteredRange = computed(() => {
-    const total = this.visibleRows().length;
-    return total === 0 ? 'No records yet' : `1-${total}`;
-  });
+  protected readonly visibleRows = computed(() => this.vm()?.rows ?? []);
 
   protected readValue = readCellValue;
   protected cellDisplay = buildCellDisplay;
@@ -181,6 +206,15 @@ export class ListViewComponent {
             : 'neutral';
 
   constructor() {
+    toObservable(this.searchInput).pipe(
+      map(value => value?.trim() ?? null),
+      debounceTime(300),
+      distinctUntilChanged()
+    ).subscribe(value => {
+      if (value !== null && value !== this.search()) {
+        this.navigate({ q: value || null, page: null });
+      }
+    });
     effect(() => {
       const documentType = this.vm()?.documentType;
       if (!documentType) {
@@ -203,15 +237,43 @@ export class ListViewComponent {
   }
 
   protected previousPage(): void {
-    this.page.update(current => Math.max(0, current - 1));
+    const page = this.page();
+    this.navigate({ page: page > 1 ? page : null });
   }
 
   protected nextPage(): void {
     if (!this.vm()?.hasNextPage) {
       return;
     }
+    this.navigate({ page: this.page() + 2 });
+  }
 
-    this.page.update(current => current + 1);
+  protected setSearch(value: string): void {
+    this.searchInput.set(value);
+  }
+
+  protected toggleFilterPanel(): void {
+    this.filterPanelOpen.update(current => !current);
+    this.exportMenuOpen.set(false);
+    this.columnMenuOpen.set(false);
+  }
+
+  protected applyFilters(filters: ListFilter[]): void {
+    this.filterPanelOpen.set(false);
+    this.navigate({ filters: encodeFilters(filters), page: null });
+  }
+
+  protected removeFilter(index: number): void {
+    this.navigate({ filters: encodeFilters(this.filters().filter((_, position) => position !== index)), page: null });
+  }
+
+  protected clearFilters(): void {
+    this.searchInput.set('');
+    this.navigate({ filters: null, q: null, page: null });
+  }
+
+  protected rememberLinkChoices(event: { documentType: string; choices: LinkChoice[] }): void {
+    this.linkChoices.update(current => ({ ...current, [event.documentType]: event.choices }));
   }
 
   protected refresh(): void {
@@ -221,11 +283,13 @@ export class ListViewComponent {
   protected toggleExportMenu(): void {
     this.exportMenuOpen.update(current => !current);
     this.columnMenuOpen.set(false);
+    this.filterPanelOpen.set(false);
   }
 
   protected toggleColumnMenu(): void {
     this.columnMenuOpen.update(current => !current);
     this.exportMenuOpen.set(false);
+    this.filterPanelOpen.set(false);
   }
 
   @HostListener('document:mousedown', ['$event'])
@@ -236,8 +300,7 @@ export class ListViewComponent {
     }
 
     if (!this.host.nativeElement.contains(target)) {
-      this.exportMenuOpen.set(false);
-      this.columnMenuOpen.set(false);
+      this.closePopovers();
       return;
     }
 
@@ -246,15 +309,13 @@ export class ListViewComponent {
       return;
     }
 
-    this.exportMenuOpen.set(false);
-    this.columnMenuOpen.set(false);
+    this.closePopovers();
   }
 
-  protected updateColumnFilter(key: string, value: string): void {
-    this.columnFilters.update(current => ({
-      ...current,
-      [key]: value
-    }));
+  private closePopovers(): void {
+    this.exportMenuOpen.set(false);
+    this.columnMenuOpen.set(false);
+    this.filterPanelOpen.set(false);
   }
 
   /** The whole row opens the record; links, buttons, fields and text selections keep their own behaviour. */
@@ -269,35 +330,26 @@ export class ListViewComponent {
     void this.router.navigate(path);
   }
 
+  /** Ascending, then descending, then back to newest first. */
   protected toggleSort(key: string): void {
-    if (this.sortKey() === key) {
-      this.sortDirection.update(current => current === 'asc' ? 'desc' : 'asc');
+    if (!this.canSort()) {
       return;
     }
-
-    this.sortKey.set(key);
-    this.sortDirection.set('asc');
+    const current = this.order();
+    const sort = current?.field !== key ? key : current.direction === 'asc' ? `-${key}` : null;
+    this.navigate({ sort, page: null });
   }
 
   protected sortIcon(key: string): IconName {
-    if (this.sortKey() !== key) {
+    const current = this.order();
+    if (current?.field !== key) {
       return 'arrow-up-down';
     }
-
-    return this.sortDirection() === 'asc' ? 'chevron-up' : 'chevron-down';
+    return current.direction === 'asc' ? 'chevron-up' : 'chevron-down';
   }
 
-  private titleCase(value: string): string {
-    const words = value.replace(/[-_]+/g, ' ').trim();
-    return words.charAt(0).toUpperCase() + words.slice(1);
-  }
-
-  protected hasColumnFilters(): boolean {
-    return Object.values(this.columnFilters()).some(value => !!value?.trim());
-  }
-
-  protected moduleLabel(): string {
-    return this.vm()?.schema.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
+  protected isSorted(key: string): boolean {
+    return this.order()?.field === key;
   }
 
   protected isColumnSelected(key: string): boolean {
@@ -330,30 +382,39 @@ export class ListViewComponent {
     this.columnMenuOpen.set(false);
   }
 
-  protected exportRows(): void {
+  /** Downloads every record matching the current filters, in the current order, up to the export limit. */
+  protected async exportRows(): Promise<void> {
     const current = this.vm();
     if (!current) {
       return;
     }
-
     const columns = this.exportableColumns();
     if (columns.length === 0) {
-      this.overlay.showInfo('Nothing To Export', 'This view only has non-exportable columns loaded.');
+      this.overlay.showInfo('Nothing to export', 'None of the visible columns can go in a CSV file.');
       return;
     }
-    const allVisibleRows = this.visibleRows();
-    const rows = allVisibleRows.slice(0, 200).map(row =>
+    this.exportMenuOpen.set(false);
+    const result = await firstValueFrom(this.http.getListResult(current.documentType, {
+      limit: EXPORT_LIMIT,
+      offset: 0,
+      filters: toServerFilters(withSearch(current.schema, this.filters(), this.search())),
+      orderBy: this.order()?.field ?? null,
+      order: this.order()?.direction
+    }));
+    const rows = result.rows.map(row =>
       Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
     );
-    const filename = `${current.documentType}-${new Date().toISOString().slice(0, 10)}`;
-    if (allVisibleRows.length > 200) {
-      this.overlay.showInfo('CSV Export Limited', 'This export includes the first 200 loaded rows only.');
+    if (result.total !== null && result.total > EXPORT_LIMIT) {
+      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${result.total.toLocaleString()} records. Filter the list to export the rest.`);
     }
     this.downloadBlob(
       new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
-      `${filename}.csv`
+      `${current.documentType}-${new Date().toISOString().slice(0, 10)}.csv`
     );
-    this.exportMenuOpen.set(false);
+  }
+
+  private navigate(changes: Record<string, string | number | null>): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private persistSelectedColumns(keys: string[]): void {

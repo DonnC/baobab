@@ -34,6 +34,15 @@ public class BaobabFieldPolicies {
         return fields;
     }
 
+    public Set<String> hiddenFields(String documentType) {
+        if (policies.isEmpty() || isSystem()) {
+            return Set.of();
+        }
+        Set<String> fields = new HashSet<>();
+        policies.forEach(policy -> fields.addAll(policy.hiddenFields(documentType)));
+        return fields;
+    }
+
     private static boolean isSystem() {
         return TenantContext.current().map(TenantExecution::systemMode).orElse(false);
     }

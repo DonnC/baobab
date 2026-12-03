@@ -243,10 +243,17 @@ public class BaobabDB {
 
     public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, int limit,
             int offset, Fetch... fetches) {
+        return getList(type, filters, null, limit, offset, fetches);
+    }
+
+    /** A page of typed documents in {@code order} (newest first when null). */
+    public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, ListOrder order,
+            int limit, int offset, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
         BResourceDefinition definition = metadata().getRequired(resourceName);
-        ListQueryPlan plan = planList(definition, filters, limit, offset, currentTenantId(definition));
+        ListQueryPlan plan = listQueryPlanner.planListQuery(definition, filters, order, limit, offset,
+                currentTenantId(definition));
         long startedAt = System.nanoTime();
         BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
@@ -497,6 +504,26 @@ public class BaobabDB {
                 plan.sql(),
                 (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition),
                 plan.parameters().toArray());
+    }
+
+    /** A page in {@code order} (newest first when null). */
+    public List<? extends BaobabDocument> getList(BResourceDefinition definition, List<FilterCriterion> filters,
+            ListOrder order, int limit, int offset) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = listQueryPlanner.planListQuery(definition, filters, order, limit, offset,
+                currentTenantId(definition));
+        return jdbcTemplate.query(
+                plan.sql(),
+                (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition),
+                plan.parameters().toArray());
+    }
+
+    /** How many records a list with these filters holds across all pages, relation filters included. */
+    public long countMatching(BResourceDefinition definition, List<FilterCriterion> filters) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = listQueryPlanner.planCountQuery(definition, filters, currentTenantId(definition));
+        Number count = jdbcTemplate.queryForObject(plan.sql(), Number.class, plan.parameters().toArray());
+        return count == null ? 0 : count.longValue();
     }
 
     public boolean exists(BResourceDefinition definition, String name) {

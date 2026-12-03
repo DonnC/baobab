@@ -1,0 +1,86 @@
+<form class="w-[34rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card p-3 shadow-lg" (submit)="$event.preventDefault(); submit()">
+  <div class="space-y-2">
+    @for (filter of draft(); track $index; let index = $index) {
+    @let current = field(filter.field);
+    <div class="flex items-start gap-2">
+      <select aria-label="Field" [value]="filter.field" (change)="setField(index, $any($event.target).value)"
+        class="h-8 w-36 flex-shrink-0 rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
+        @for (option of fields(); track option.fieldname) {
+        <option [value]="option.fieldname" [selected]="option.fieldname === filter.field">{{ option.label }}</option>
+        }
+      </select>
+
+      @if (current) {
+      <select aria-label="Condition" [value]="filter.op" (change)="setOperator(index, $any($event.target).value)"
+        class="h-8 w-32 flex-shrink-0 rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
+        @for (option of operatorsFor(current.kind); track option.op) {
+        <option [value]="option.op" [selected]="option.op === filter.op">{{ option.label }}</option>
+        }
+      </select>
+
+      <div class="min-w-0 flex-1">
+        @if (filter.op === 'is') {
+        <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
+          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand">
+          <option value="set" [selected]="filter.value === 'set'">yes</option>
+          <option value="not set" [selected]="filter.value === 'not set'">no</option>
+        </select>
+        } @else if (filter.op === 'in') {
+        <div class="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+          @for (choice of current.options; track choice) {
+          <button type="button" (click)="toggleChoice(index, choice)"
+            [class]="'rounded-full border px-2 py-0.5 text-[11px] transition-colors ' + (isChosen(filter, choice)
+              ? 'border-brand bg-brand/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground')">{{ choice }}</button>
+          }
+        </div>
+        } @else if (current.kind === 'select') {
+        <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
+          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand">
+          <option value="" disabled [selected]="!filter.value">Choose…</option>
+          @for (choice of current.options; track choice) {
+          <option [value]="choice" [selected]="choice === filter.value">{{ choice }}</option>
+          }
+        </select>
+        } @else if (current.kind === 'link') {
+        <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
+          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand">
+          <option value="" disabled [selected]="!filter.value">Choose…</option>
+          @for (choice of choicesFor(current); track choice.id) {
+          <option [value]="choice.id" [selected]="choice.id === filter.value">{{ choice.title }}</option>
+          }
+        </select>
+        } @else if (current.kind === 'check') {
+        <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
+          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand">
+          <option value="1" [selected]="filter.value === '1'">yes</option>
+          <option value="0" [selected]="filter.value === '0'">no</option>
+        </select>
+        } @else {
+        <input aria-label="Value" [value]="textValue(filter)" (input)="setValue(index, $any($event.target).value)"
+          [type]="current.kind === 'number' ? 'number' : current.kind === 'date' || current.kind === 'datetime' ? 'date' : 'text'"
+          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
+        }
+      </div>
+      }
+
+      <button type="button" (click)="removeFilter(index)" title="Remove filter" aria-label="Remove filter"
+        class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+        <app-icon name="x" [size]="14"></app-icon>
+      </button>
+    </div>
+    }
+  </div>
+
+  <div class="mt-3 flex items-center justify-between border-t border-border pt-3">
+    <button type="button" (click)="addFilter()"
+      class="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+      <app-icon name="plus" [size]="13"></app-icon> Add filter
+    </button>
+    <div class="flex items-center gap-2">
+      <button type="button" (click)="clear()"
+        class="rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">Clear</button>
+      <button type="submit"
+        class="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90">Apply</button>
+    </div>
+  </div>
+</form>

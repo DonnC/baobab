@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
@@ -48,6 +48,21 @@ export interface BaobabDocumentAction {
   permission: string;
   custom: boolean;
   allowed: boolean;
+}
+
+export interface BaobabListRequest {
+  limit: number;
+  offset: number;
+  /** [field, operator, value] triples. */
+  filters?: Array<[string, string, string | string[]]>;
+  orderBy?: string | null;
+  order?: 'asc' | 'desc';
+}
+
+export interface BaobabListResult {
+  rows: BaobabDocument[];
+  /** Matching records across every page, or null when the storage cannot count them. */
+  total: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -184,6 +199,29 @@ export class BaobabHttpService {
       limit,
       offset
     });
+  }
+
+  /**
+   * One page of a list, filtered and sorted on the server, with the number of matching records across
+   * every page when the document's storage can count them.
+   */
+  getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
+    let params = new HttpParams().set('limit', request.limit).set('offset', request.offset);
+    if (request.filters?.length) {
+      params = params.set('filters', JSON.stringify(request.filters));
+    }
+    if (request.orderBy) {
+      params = params.set('order_by', request.orderBy).set('order', request.order ?? 'asc');
+    }
+    return this.http
+      .get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(documentType)), { params, observe: 'response', context: silentHttpContext() })
+      .pipe(
+        map(response => {
+          const header = response.headers.get('X-Total-Count');
+          const total = header === null ? Number.NaN : Number(header);
+          return { rows: response.body ?? [], total: Number.isFinite(total) ? total : null };
+        })
+      );
   }
 
   getDocument(documentType: string, name: string): Observable<BaobabDocument> {

@@ -1,0 +1,171 @@
+package com.baobab.server.api;
+
+import com.baobab.core.Baobab;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabFieldPolicy;
+import com.baobab.core.security.BaobabRecordScope;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.server.BaobabServerApplication;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Lists filter, sort and count on the server, across every page, within what the user may see. */
+@SpringBootTest(classes = BaobabServerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(BaobabListFiltersIntegrationTest.ClerkLimits.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class BaobabListFiltersIntegrationTest {
+
+    private static final String TENANT = "default";
+    private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
+
+    @Autowired private MockMvc mvc;
+
+    private String suffix;
+
+    /** Users who cannot delete tasks see only northern ones, and never their priority. */
+    @TestConfiguration
+    static class ClerkLimits {
+        @Bean
+        BaobabRecordScope northOnly() {
+            return documentType -> "Task".equals(documentType) && !Baobab.can("Task", "DELETE")
+                    ? List.of(new FilterCriterion("subject", SqlFilterOperator.LIKE, "North%"))
+                    : List.of();
+        }
+
+        @Bean
+        BaobabFieldPolicy hidePriority() {
+            return new BaobabFieldPolicy() {
+                @Override
+                public void beforeResponse(String documentType, Map<String, Object> document) {
+                    if ("Task".equals(documentType) && !Baobab.can("Task", "DELETE")) {
+                        document.remove("priority");
+                    }
+                }
+            };
+        }
+    }
+
+    @BeforeEach
+    void createTasks() throws Exception {
+        suffix = UUID.randomUUID().toString().substring(0, 8);
+        createTask("North one " + suffix, "2026-01-10", "Low");
+        createTask("North two " + suffix, "2026-03-10", "High");
+        createTask("South one " + suffix, "2026-02-10", "High");
+        createTask("North none " + suffix, null, "Medium");
+    }
+
+    @Test
+    void filtersSortsAndCountsAcrossEveryPage() throws Exception {
+        String mine = "[\"subject\",\"like\",\"%" + suffix.toUpperCase() + "\"]";
+
+        list("?limit=1&filters=" + filters(mine), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "4"));
+
+        list("?filters=" + filters(mine, "[\"due_date\",\">=\",\"2026-02-01\"]") + "&order_by=due_date&order=desc", ADMIN)
+                .andExpect(jsonPath("$[*].subject", contains("North two " + suffix, "South one " + suffix)))
+                .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "2"));
+
+        list("?filters=" + filters(mine, "[\"priority\",\"in\",[\"Low\",\"Medium\"]]") + "&order_by=subject", ADMIN)
+                .andExpect(jsonPath("$[*].subject", contains("North none " + suffix, "North one " + suffix)));
+
+        list("?filters=" + filters(mine, "[\"due_date\",\"is\",\"not set\"]"), ADMIN)
+                .andExpect(jsonPath("$[*].subject", contains("North none " + suffix)));
+
+        list("?priority=High&filters=" + filters(mine, "[\"due_date\",\"is\",\"set\"]", "[\"priority\",\"!=\",\"Low\"]"), ADMIN)
+                .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "2"));
+    }
+
+    @Test
+    void refusesFiltersThatDoNotFitTheDocument() throws Exception {
+        list("?filters=" + filters("[\"due_date\",\">\",\"next week\"]"), ADMIN)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("not a valid value for")));
+        list("?filters=" + filters("[\"salary\",\"=\",\"1\"]"), ADMIN)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("has no field salary")));
+        list("?filters=" + filters("[\"subject\",\"~\",\"x\"]"), ADMIN).andExpect(status().isBadRequest());
+        list("?filters=" + filters("[\"due_date\",\"like\",\"2026%\"]"), ADMIN).andExpect(status().isBadRequest());
+        list("?filters=not-json", ADMIN).andExpect(status().isBadRequest());
+        list("?order_by=sub_task_items", ADMIN).andExpect(status().isBadRequest());
+        list("?order_by=subject&order=sideways", ADMIN).andExpect(status().isBadRequest());
+        list("?salary=1", ADMIN).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theTotalAndTheFiltersStayWithinWhatTheUserMaySee() throws Exception {
+        String clerk = clerkWithTaskRights();
+        String mine = "[\"subject\",\"like\",\"%" + suffix + "\"]";
+
+        list("?filters=" + filters(mine), clerk)
+                .andExpect(status().isOk())
+                .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "3"));
+        // Filtering or sorting by a hidden field would reveal its values a guess at a time.
+        list("?filters=" + filters(mine, "[\"priority\",\"=\",\"High\"]"), clerk).andExpect(status().isBadRequest());
+        list("?order_by=priority", clerk).andExpect(status().isBadRequest());
+        list("?priority=High", clerk).andExpect(status().isBadRequest());
+    }
+
+    private static String filters(String... triples) {
+        return java.net.URLEncoder.encode("[" + String.join(",", triples) + "]", java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private ResultActions list(String query, String actor) throws Exception {
+        return as(get(java.net.URI.create("/api/document/Task" + query)), actor);
+    }
+
+    private void createTask(String subject, String dueDate, String priority) throws Exception {
+        String due = dueDate == null ? "" : ", \"due_date\": \"" + dueDate + "\"";
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\": \"" + subject + "\", \"priority\": \"" + priority + "\"" + due + "}"), ADMIN)
+                .andExpect(status().isCreated());
+    }
+
+    private String clerkWithTaskRights() throws Exception {
+        String roleId = JsonPath.read(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role_name\": \"List Clerk " + suffix + "\"}"), ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"" + roleId
+                + "\", \"document_type\": \"Task\", \"has_read\": true}"), ADMIN)
+                .andExpect(status().isCreated());
+        String clerk = "list-" + suffix + "@example.org";
+        as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\": \"" + clerk + "\", \"first_name\": \"List\", \"primary_role\": \"" + roleId + "\"}"), ADMIN)
+                .andExpect(status().isCreated());
+        return clerk;
+    }
+
+    private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {
+        return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
+    }
+}

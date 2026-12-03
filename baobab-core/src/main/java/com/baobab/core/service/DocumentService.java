@@ -254,7 +254,19 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     @Transactional(readOnly = true)
     @SuppressWarnings("unchecked")
+    /** How many records match {@code filters}, or empty when the document's store cannot count. */
+    public java.util.OptionalLong count(String documentType, List<FilterCriterion> filters) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        return resolvePersistenceAdapter(definition, null).count(definition, filters);
+    }
+
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {
+        return getList(documentType, filters, null, limit, offset);
+    }
+
+    /** A page of records in {@code order}, or newest first when it is null. */
+    public List<T> getList(String documentType, List<FilterCriterion> filters,
+            com.baobab.core.persistence.ListOrder order, int limit, int offset) {
         long startedAt = System.nanoTime();
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
@@ -262,6 +274,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     definition,
                     docClass,
                     filters,
+                    order,
                     limit,
                     offset);
             results.forEach(document -> document.setResourceType(documentType));
@@ -271,12 +284,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (serviceRegistry != null) {
             var service = serviceRegistry.getServiceByName(documentType);
             if (service.isPresent() && service.get().getDocClass() != BaobabDocument.class) {
-                return (List<T>) service.get().getList(documentType, filters, limit, offset).stream()
+                return (List<T>) service.get().getList(documentType, filters, order, limit, offset).stream()
                         .map(document -> adaptDocumentForGenericCaller(documentType, document))
                         .toList();
             }
         }
-        List<T> results = (List<T>) resolvePersistenceAdapter(definition, null).getList(definition, docClass, filters, limit, offset);
+        List<T> results = (List<T>) resolvePersistenceAdapter(definition, null).getList(definition, docClass, filters, order, limit, offset);
         results.forEach(document -> document.setResourceType(documentType));
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_LIST, startedAt, documentType);
         return results;
