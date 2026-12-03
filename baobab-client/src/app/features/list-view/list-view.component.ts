@@ -66,7 +66,9 @@ export class ListViewComponent {
       return '0 records';
     }
 
-    return `${current.rows.length} records | Page ${current.page + 1}`;
+    const count = current.rows.length;
+    const module = current.schema.module === 'core' ? 'Core' : this.titleCase(current.schema.module);
+    return `${module} · ${count} ${count === 1 ? 'record' : 'records'}${current.page > 0 ? ` · page ${current.page + 1}` : ''}`;
   });
   protected readonly pageRange = computed(() => {
     const current = this.vm();
@@ -283,6 +285,15 @@ export class ListViewComponent {
     }
 
     return this.sortDirection() === 'asc' ? 'chevron-up' : 'chevron-down';
+  }
+
+  private titleCase(value: string): string {
+    const words = value.replace(/[-_]+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  protected hasColumnFilters(): boolean {
+    return Object.values(this.columnFilters()).some(value => !!value?.trim());
   }
 
   protected moduleLabel(): string {

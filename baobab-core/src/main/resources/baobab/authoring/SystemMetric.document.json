@@ -8,6 +8,7 @@
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": {
+    "resource_label": "System Metric",
     "resource_type": "document",
     "tenant_scoped": false,
     "track_changes": false,

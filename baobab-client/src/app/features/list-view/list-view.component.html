@@ -3,8 +3,7 @@
   <div class="flex-shrink-0 border-b border-border bg-card px-8 py-4">
     <div class="flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ moduleLabel() }} &mdash; {{ pageTitle() }}
-        </h1>
+        <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
         <p class="mt-0.5 text-xs text-muted-foreground">{{ pageMeta() }}</p>
       </div>
 
@@ -14,7 +13,7 @@
             class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground opacity-50">
           </app-icon>
           <input aria-label="Filter loaded rows"
-            class="w-full rounded-md border border-border bg-background px-8 py-1.5 text-xs outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
+            class="h-8 w-full rounded-md border border-input bg-card pl-8 pr-3 text-sm shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20"
             [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Filter">
         </label>
         <div class="relative">
@@ -180,8 +179,19 @@
         </tr>
         } @empty {
         <tr>
-          <td [attr.colspan]="activeColumns().length + 2" class="px-4 py-14 text-center text-sm text-muted-foreground">
-            No records found on this page.
+          <td [attr.colspan]="activeColumns().length + 2" class="px-4 py-16 text-center">
+            @if (search() || hasColumnFilters()) {
+            <p class="text-sm font-medium text-foreground">No {{ pageTitle().toLowerCase() }} records match these filters.</p>
+            <p class="mt-1 text-sm text-muted-foreground">Clear the filters to see every record.</p>
+            } @else {
+            <p class="text-sm font-medium text-foreground">No {{ pageTitle().toLowerCase() }} records yet.</p>
+            @if (canCreateCurrentDocument()) {
+            <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']"
+              class="mt-4 inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-brand-foreground hover:opacity-90">
+              <app-icon name="plus" [size]="14"></app-icon> New {{ pageTitle() }}
+            </a>
+            }
+            }
           </td>
         </tr>
         }
@@ -192,7 +202,7 @@
   <div
     class="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-8 py-3">
     <span class="text-xs text-muted-foreground">
-      Showing <span class="font-medium text-foreground">{{ filteredRange() }}</span>
+      @if (visibleRows().length) { Showing <span class="font-medium text-foreground">{{ filteredRange() }}</span> }
     </span>
 
     <div class="flex items-center gap-2">

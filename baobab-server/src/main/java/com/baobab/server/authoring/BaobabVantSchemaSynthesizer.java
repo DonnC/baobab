@@ -53,6 +53,7 @@ public class BaobabVantSchemaSynthesizer {
 
         ObjectNode metadata = document.putObject("metadata");
         metadata.put("resource_type", DEFAULT_RESOURCE_TYPE);
+        metadata.put("resource_label", definition.resourceLabel());
         metadata.put("tenant_scoped", definition.tenantScoped());
         metadata.put("track_changes", definition.trackChanges());
         metadata.put("user_cannot_create", definition.userCannotCreate());

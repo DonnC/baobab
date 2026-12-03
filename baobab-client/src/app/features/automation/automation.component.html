@@ -6,7 +6,14 @@
     <button type="button" aria-label="Refresh automation" title="Refresh" [disabled]="busy()" (click)="refresh()" class="rounded-md border border-border p-2 hover:bg-accent disabled:opacity-40"><app-icon name="refresh-cw" [size]="16"></app-icon></button>
     @if (api.access().operate) { <button type="button" aria-label="New run" title="New run" (click)="detailsOpen.set(false);creating.set(!creating())" class="inline-flex items-center gap-2 rounded-md bg-brand px-3 py-2 text-xs text-white"><app-icon name="plus" [size]="14"></app-icon><span class="hidden sm:inline">New run</span></button> }
   </header>
-  @if (!api.access().read) { <p class="p-6 text-sm text-muted-foreground">Automation is disabled or you do not have access.</p> }
+  @if (!api.access().enabled) {
+    <div class="p-6 text-sm">
+      <p class="font-medium text-foreground">Automation is turned off on this server.</p>
+      <p class="mt-1 text-muted-foreground">Set <code class="rounded bg-muted px-1 font-mono text-xs">baobab.automation.enabled=true</code> and restart Baobab to run bots.</p>
+    </div>
+  } @else if (!api.access().read) {
+    <p class="p-6 text-sm text-muted-foreground">You do not have access to automation. Ask an administrator for the Automation Viewer or Automation Operator role.</p>
+  }
   @if (error()) { <p role="alert" class="border-b border-amber-500/20 bg-warning/10 px-5 py-3 text-sm text-amber-800">{{ error() }}</p> }
   @if (creating()) {
     <form (ngSubmit)="submit()" class="grid gap-3 border-b border-border bg-card p-4 sm:grid-cols-2">

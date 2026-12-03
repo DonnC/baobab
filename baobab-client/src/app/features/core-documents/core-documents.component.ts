@@ -48,9 +48,7 @@ export class CoreDocumentsComponent {
                 return {
                   documentType: schema.resource_name,
                   label: schema.resource_label,
-                  description: schema.virtual_document
-                    ? 'Virtual core document.'
-                    : 'Core framework document available for inspection and authoring.',
+                  description: schema.virtual_document ? 'Stored outside Baobab\'s tables.' : '',
                   icon: this.resolveIcon(schema),
                   isChild: this.isChildTable(schema),
                   canRead: permission.read,

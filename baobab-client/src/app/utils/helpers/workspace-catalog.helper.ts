@@ -184,7 +184,7 @@ export const buildModuleDocumentSummaries = (
       toDocumentSummary(
         schema,
         status,
-        'Open the list view, create records, or continue form authoring.',
+        '',
         schema.module === 'core'
       )
     )

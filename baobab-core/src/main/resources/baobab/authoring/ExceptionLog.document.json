@@ -8,6 +8,7 @@
   "show_section_navigator" : false,
   "intro_color" : "red",
   "metadata" : {
+    "resource_label": "Exception Log",
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : false,

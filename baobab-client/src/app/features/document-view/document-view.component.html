@@ -240,8 +240,9 @@
         }
       </section>
       } @else if (activeSchema(); as schema) {
-      <section class="overflow-hidden rounded-lg border border-border bg-card">
-        <div class="p-3 sm:p-5 lg:p-6">
+      <!-- A filled-in form brings its own card; only the builder needs Desk's frame. -->
+      <section [class]="viewModel.builderMode ? 'overflow-hidden rounded-lg border border-border bg-card' : ''">
+        <div [class]="viewModel.builderMode ? 'p-3 sm:p-5 lg:p-6' : ''">
           @if (isVersionDocument() && versionFormFallback()) {
           <div class="mb-4 flex justify-end">
             <button type="button" (click)="toggleVersionFallback()"

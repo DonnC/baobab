@@ -17,11 +17,7 @@ import {
   imports: [VfBuilder, VfRenderer, VfToastOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './vant-wrapper.component.html',
-  styles: [
-    ':host { display: block; min-height: 0; height: 100%; width: 100%; }',
-    // The form engine labels every filled-in form with its layout version; only form designers care about it.
-    ':host ::ng-deep vf-renderer .vf-form-card h2 ~ span.font-mono { display: none; }'
-  ]
+  styles: [':host { display: block; min-height: 0; height: 100%; width: 100%; }']
 })
 export class VantWrapperComponent {
   readonly document = input<DocumentDefinition | null>(null);
@@ -46,14 +42,21 @@ export class VantWrapperComponent {
     }
 
     const detachedScript = this.detachedClientScript();
-    if (!detachedScript) {
+    const loneGeneratedSection = this.mode() !== 'builder' && schema.sections?.length === 1
+      && !schema.is_stepper && /^main$/i.test(schema.sections[0].label ?? '');
+    if (!detachedScript && !loneGeneratedSection) {
       return schema;
     }
 
-    return {
-      ...structuredClone(schema),
-      client_script: detachedScript
-    } satisfies DocumentDefinition;
+    const effective: DocumentDefinition = structuredClone(schema);
+    if (detachedScript) {
+      effective.client_script = detachedScript;
+    }
+    if (loneGeneratedSection) {
+      // A single "Main" section is a placeholder from generated layouts; a filled-in form doesn't need the heading.
+      effective.sections[0] = { ...effective.sections[0], label: '', description: '' };
+    }
+    return effective;
   });
 
   protected emitAction(event: VfRendererButtonEvent): void {
