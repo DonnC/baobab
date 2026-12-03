@@ -76,19 +76,16 @@
       </div>
     </article>
     } @empty {
-    <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6 sm:col-span-2">
-      <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Module Status</p>
-      <h2 class="mt-2 text-lg font-semibold tracking-tight text-foreground">
-        This module has no documents yet
-      </h2>
-      <p class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-        @if (viewModel.canDesignModule) {
-          Choose <strong>Add a New Document</strong> above to create its first one, or add a
-          <code>.bresource.json</code> file to the app's <code>baobab/metadata</code> folder and restart.
-        } @else {
-          Ask a developer to add its first document.
-        }
-      </p>
+    <article class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center sm:col-span-2">
+      <app-icon name="layers" [size]="28" class="text-muted-foreground opacity-40"></app-icon>
+      <p class="text-sm text-muted-foreground">No documents yet.</p>
+      @if (viewModel.canDesignModule) {
+      <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
+        class="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+        <app-icon name="plus" [size]="14"></app-icon>
+        New document
+      </a>
+      }
     </article>
     }
   </div>

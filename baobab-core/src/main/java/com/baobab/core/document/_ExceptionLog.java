@@ -21,6 +21,29 @@ public abstract class _ExceptionLog extends BaobabDocument {
     private UUID referenceId;
     private String requestMethod;
     private String requestPath;
+    private Integer occurrences;
+    private java.time.Instant lastSeen;
+    private String fingerprint;
+    private String origin;
+    private String requestId;
+    private String clientIp;
+    private String server;
+
+    public String getRootCause() {
+        return readDataValue("root_cause", String.class);
+    }
+
+    public void setRootCause(String rootCause) {
+        putDataValue("root_cause", rootCause);
+    }
+
+    public String getUserAgent() {
+        return readDataValue("user_agent", String.class);
+    }
+
+    public void setUserAgent(String userAgent) {
+        putDataValue("user_agent", userAgent);
+    }
 
     public String getMessage() {
         return readDataValue("message", String.class);

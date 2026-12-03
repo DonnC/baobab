@@ -22,6 +22,10 @@ public enum SqlFilterOperator {
 
     /** {@code expression} compared with {@code value}, binding the value into {@code parameters}. */
     public String predicate(String expression, Object value, java.util.List<Object> parameters) {
+        if (this == EQ && value == null) {
+            // "= NULL" matches nothing in SQL; equal to nothing means the value is not set.
+            return expression + " IS NULL";
+        }
         if (this != IN) {
             parameters.add(value);
             return expression + " " + sqlSymbol + " ?";

@@ -55,7 +55,7 @@ public class ProjectService extends DocumentService<Project> {
         return saved;
     }
 
-    @BaobabMethod
+    @BaobabMethod(permission = "activate")
     public Map<String, Object> activateFromDesk(Project project, Map<String, Object> args) {
         String actor = args.getOrDefault("actor", "desk-user").toString();
         String activationComment = args.containsKey("comment") && args.get("comment") != null

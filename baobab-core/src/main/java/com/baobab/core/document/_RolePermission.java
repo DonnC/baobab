@@ -23,4 +23,5 @@ public abstract class _RolePermission extends BaobabDocument {
     private Boolean hasCreate;
     private Boolean canDesign;
     private Boolean hasDelete;
+    private String actions;
 }

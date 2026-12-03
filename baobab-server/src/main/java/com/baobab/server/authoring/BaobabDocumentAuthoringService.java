@@ -73,6 +73,7 @@ public class BaobabDocumentAuthoringService {
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
+        com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
         persistBlueprintIfPossible(definition, record);
         resourceRegistry.register(definition);
         syncRuntimeSchema(definition);

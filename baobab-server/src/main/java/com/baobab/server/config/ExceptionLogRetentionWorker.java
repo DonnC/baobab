@@ -32,8 +32,13 @@ public class ExceptionLogRetentionWorker {
         }
     }
 
+    /** An entry still recurring is kept: age counts from when it was last seen, or created for older entries. */
     int purgeOlderThan(LocalDateTime cutoff) {
+        java.time.Instant lastSeenCutoff = cutoff.atZone(java.time.ZoneId.systemDefault()).toInstant();
         return purger.purge(BaobabConstants.Resources.EXCEPTION_LOG,
-                List.of(new FilterCriterion(BaobabConstants.FIELD_CREATED_AT, SqlFilterOperator.LT, cutoff)));
+                List.of(new FilterCriterion("last_seen", SqlFilterOperator.LT, lastSeenCutoff)))
+                + purger.purge(BaobabConstants.Resources.EXCEPTION_LOG, List.of(
+                        new FilterCriterion("last_seen", SqlFilterOperator.EQ, null),
+                        new FilterCriterion(BaobabConstants.FIELD_CREATED_AT, SqlFilterOperator.LT, cutoff)));
     }
 }

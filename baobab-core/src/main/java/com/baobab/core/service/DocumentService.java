@@ -4,6 +4,7 @@ import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.BaobabCacheRegion;
 import com.baobab.core.cache.CacheScope;
 import com.baobab.core.controller.BaobabMethod;
+import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
@@ -384,6 +386,41 @@ public abstract class DocumentService<T extends BaobabDocument> {
         } catch (IllegalAccessException exception) {
             throw new BaobabPersistenceException("Failed to call whitelisted method: " + methodName, exception);
         }
+    }
+
+    /** The permission a caller needs to run {@code methodName} on {@code documentType} from outside. */
+    public String requiredMethodPermission(String documentType, String methodName) {
+        return BaobabDocumentPermission.normalizeAction(
+                methodOwner(documentType).findWhitelistedMethod(methodName).getAnnotation(BaobabMethod.class).permission());
+    }
+
+    /**
+     * The methods callers may run on {@code documentType}, by name, with the permission each needs. Permissions
+     * other than the standard ones are the document's own actions, offered when granting a role.
+     */
+    public java.util.SortedMap<String, String> declaredMethods(String documentType) {
+        java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
+        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+            BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
+            if (annotation != null) {
+                methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
+            }
+        }
+        return methods;
+    }
+
+    /** True for access, read, create, write, delete and design; false for a document's own actions. */
+    public static boolean isStandardPermission(String permission) {
+        return STANDARD_PERMISSIONS.contains(BaobabDocumentPermission.normalizeAction(permission));
+    }
+
+    private static final Set<String> STANDARD_PERMISSIONS = Set.of("access", "read", "create", "write", "delete", "design");
+
+    private DocumentService<? extends BaobabDocument> methodOwner(String documentType) {
+        return resolveTypedService(documentType)
+                .filter(service -> service != this)
+                .<DocumentService<? extends BaobabDocument>>map(service -> service)
+                .orElse(this);
     }
 
     private Method findWhitelistedMethod(String methodName) {

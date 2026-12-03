@@ -45,7 +45,7 @@
     "default_value" : "Planning",
     "indexed" : true,
     "in_list_view" : true,
-    "options" : "Planning\nDone"
+    "options" : "Draft\nPlanning\nActive\nDone"
   }, {
     "field_id" : "project-start-date",
     "fieldname" : "start_date",

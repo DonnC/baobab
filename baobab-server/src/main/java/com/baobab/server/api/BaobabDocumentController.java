@@ -147,7 +147,7 @@ public class BaobabDocumentController {
     }
 
     @PostMapping("/{documentType}/{name}/method/{method}")
-    @PreAuthorize("hasPermission(#documentType, 'WRITE')")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<?> callMethod(@PathVariable String documentType,
             @PathVariable String name,
             @PathVariable String method,
@@ -155,6 +155,8 @@ public class BaobabDocumentController {
         return withTenant(documentType, "write", () -> {
             BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            // The method names the action it needs (write by default, or its own, such as approve).
+            com.baobab.core.Baobab.requirePermission(documentType, documentService.requiredMethodPermission(documentType, method));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });

@@ -26,6 +26,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
     private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
     private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
+    private static final String ROLE_DIRECTORY = "src/main/resources/baobab/roles";
+    private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
     private static final String DEPLOYED_CHANGELOG_DIRECTORY = "db/changelog/updates";
 
@@ -84,6 +86,19 @@ public class WorkspaceAppResourceLoader {
                 .map(this::readJson)
                 .sorted(Comparator.comparing(schema -> schema.path("route_path").asText("")))
                 .toList();
+    }
+
+    /** The roles each installed app ships, as {@code baobab/roles/*.role.json}, with the app they came from. */
+    public List<AppRoleFile> loadInstalledAppRoles() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(
+                        module.moduleDir().resolve(ROLE_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_ROLE_DIRECTORY)), ".role.json").stream()
+                        .map(path -> new AppRoleFile(module.manifest().appId(), path.getFileName().toString(), readJson(path))))
+                .toList();
+    }
+
+    public record AppRoleFile(String appId, String fileName, JsonNode role) {
     }
 
     public List<InstalledAppModule> installedAppModules() {

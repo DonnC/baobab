@@ -228,6 +228,49 @@ public class BaobabMetadataController {
         return ResponseEntity.ok(clientScriptService.save(documentType, definition));
     }
 
+    /**
+     * Every document's own actions (approve, dispatch...), by document, for granting them to roles.
+     * Documents without any are left out.
+     */
+    @GetMapping("/actions")
+    @PreAuthorize("hasPermission('RolePermission', 'READ')")
+    public ResponseEntity<Map<String, List<String>>> getAllActions() {
+        Map<String, List<String>> byDocument = new java.util.TreeMap<>();
+        for (BResourceDefinition definition : resourceRegistry.listAll()) {
+            List<String> custom = documentService.declaredMethods(definition.resourceName()).values().stream()
+                    .filter(permission -> !DocumentService.isStandardPermission(permission))
+                    .distinct()
+                    .sorted()
+                    .toList();
+            if (!custom.isEmpty()) {
+                byDocument.put(definition.resourceName(), custom);
+            }
+        }
+        return ResponseEntity.ok(byDocument);
+    }
+
+    /**
+     * The document's actions: each method callers may run, the permission it needs, and whether the current
+     * user holds it. Desk uses it for action buttons and for granting a document's own actions to roles.
+     */
+    @GetMapping("/{documentType}/actions")
+    @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
+    public ResponseEntity<List<Map<String, Object>>> getActions(@PathVariable String documentType) {
+        if (resourceRegistry.find(documentType).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        List<Map<String, Object>> actions = new java.util.ArrayList<>();
+        documentService.declaredMethods(documentType).forEach((method, permission) -> {
+            Map<String, Object> action = new java.util.LinkedHashMap<>();
+            action.put("method", method);
+            action.put("permission", permission);
+            action.put("custom", !DocumentService.isStandardPermission(permission));
+            action.put("allowed", securityService.hasDocumentPermission(documentType, permission));
+            actions.add(action);
+        });
+        return ResponseEntity.ok(actions);
+    }
+
     @GetMapping("/{documentType}/form-runtime")
     @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<BaobabDocumentRuntimeDescriptor> getFormRuntime(@PathVariable String documentType) {

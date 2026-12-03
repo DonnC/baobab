@@ -121,6 +121,40 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         });
     }
 
+    /** One grant a shipped role carries: a module's access, or a document's operations and actions. */
+    public record RoleGrant(
+            String module,
+            String documentType,
+            boolean read,
+            boolean create,
+            boolean write,
+            boolean delete,
+            boolean design,
+            Set<String> actions) {
+    }
+
+    /**
+     * Ensures a role an app ships exists in {@code tenantId} with its grants. Only what is missing is added:
+     * a role or rule an administrator already has is never changed, so Desk edits survive restarts and upgrades.
+     *
+     * @return the number of rules added
+     */
+    public synchronized int ensureRole(String tenantId, String roleName, String description, List<RoleGrant> grants) {
+        return TenantContext.callAs(new TenantExecution(tenantId, BaobabSecurityService.ADMIN_EMAIL,
+                Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
+            UUID roleId = upsertRole(tenantId, roleName, description == null ? "" : description);
+            int added = 0;
+            for (RoleGrant grant : grants) {
+                if (upsertRolePermission(roleId, grant.module(), grant.documentType(), true, grant.read(),
+                        grant.create(), grant.write(), grant.delete(), grant.design(),
+                        grant.actions() == null ? Set.of() : grant.actions())) {
+                    added++;
+                }
+            }
+            return added;
+        });
+    }
+
     private UUID upsertRole(String tenantId, String roleName, String description) {
         Optional<BaobabDocument> existing = documentService.getDocument(BaobabConstants.Resources.ROLE, roleName);
         if (existing.isPresent()) {
@@ -266,9 +300,23 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
             boolean hasWrite,
             boolean hasDelete,
             boolean canDesign) {
+        upsertRolePermission(roleId, module, documentType, hasAccess, hasRead, hasCreate, hasWrite, hasDelete, canDesign, Set.of());
+    }
+
+    private boolean upsertRolePermission(
+            UUID roleId,
+            String module,
+            String documentType,
+            boolean hasAccess,
+            boolean hasRead,
+            boolean hasCreate,
+            boolean hasWrite,
+            boolean hasDelete,
+            boolean canDesign,
+            Set<String> actions) {
         Set<String> targets = seededTargets.computeIfAbsent(roleId, this::existingTargets);
         if (!targets.add(target(module, documentType))) {
-            return; // Preserve administrator-edited permissions; seed only missing definitions.
+            return false; // Preserve administrator-edited permissions; seed only missing definitions.
         }
         GenericDocument permission = new GenericDocument();
         permission.setResourceType(BaobabConstants.Resources.ROLE_PERMISSION);
@@ -282,8 +330,12 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         payload.put("has_write", hasWrite);
         payload.put("has_delete", hasDelete);
         payload.put("can_design", canDesign);
+        if (!actions.isEmpty()) {
+            payload.put("actions", String.join("\n", new java.util.TreeSet<>(actions)));
+        }
         documentService.hydrateDocument(BaobabConstants.Resources.ROLE_PERMISSION, permission, payload);
         documentService.insert(BaobabConstants.Resources.ROLE_PERMISSION, permission);
+        return true;
     }
 
     /** Every rule the role has, page by page: a role may hold more rules than one page. */

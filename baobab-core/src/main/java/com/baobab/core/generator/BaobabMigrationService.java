@@ -247,6 +247,45 @@ public class BaobabMigrationService {
         }
     }
 
+    /**
+     * Each column's type family (text, int, decimal, date, timestamp, boolean, uuid or other), by lower-case
+     * column name, so a field whose type changed can be told apart from one that only moved.
+     */
+    public Map<String, String> getExistingColumnTypes(String tableName) {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            Map<String, String> types = new java.util.LinkedHashMap<>();
+            for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+                try (ResultSet resultSet = metaData.getColumns(null, null, candidate, null)) {
+                    while (resultSet.next()) {
+                        types.put(resultSet.getString("COLUMN_NAME").toLowerCase(Locale.ROOT),
+                                typeFamily(resultSet.getString("TYPE_NAME")));
+                    }
+                }
+                if (!types.isEmpty()) {
+                    break;
+                }
+            }
+            return Map.copyOf(types);
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to inspect column types for " + tableName, exception);
+        }
+    }
+
+    /** The family of an SQL type, as PostgreSQL or H2 names it, or as Baobab writes it in a changelog. */
+    public static String typeFamily(String typeName) {
+        String type = typeName == null ? "" : typeName.trim().toLowerCase(Locale.ROOT);
+        if (type.contains("uuid")) return "uuid";
+        if (type.startsWith("bool")) return "boolean";
+        if (type.contains("timestamp")) return "timestamp";
+        if (type.equals("date")) return "date";
+        if (type.startsWith("int") || type.equals("smallint") || type.equals("bigint") || type.startsWith("serial")) return "int";
+        if (type.startsWith("numeric") || type.startsWith("decimal") || type.startsWith("decfloat")
+                || type.startsWith("double") || type.startsWith("real") || type.startsWith("float")) return "decimal";
+        if (type.contains("char") || type.contains("text") || type.contains("clob")) return "text";
+        return "other";
+    }
+
     public Set<String> getExistingForeignKeys(String tableName) {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();

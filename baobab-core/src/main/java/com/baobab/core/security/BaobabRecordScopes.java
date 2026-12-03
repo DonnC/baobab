@@ -28,6 +28,14 @@ public class BaobabRecordScopes {
         }
         List<FilterCriterion> conditions = new ArrayList<>();
         scopes.forEach(scope -> conditions.addAll(scope.conditions(documentType)));
+        for (FilterCriterion condition : conditions) {
+            if (condition.value() == null) {
+                // A scope with nothing to compare (a user without a branch, say) must show nothing, never
+                // the records where the field is empty.
+                throw new IllegalStateException("A record scope returned no value for " + documentType + "."
+                        + condition.field() + "; return a value that matches nothing instead.");
+            }
+        }
         return conditions;
     }
 

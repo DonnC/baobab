@@ -92,6 +92,42 @@ class BaobabDocumentAuthoringServiceTest {
     }
 
     @Test
+    void shouldRefuseADefaultThatDoesNotSuitItsFieldAndSaveNothing() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = new ObjectMapper();
+        WorkspaceBaobabDocumentBlueprintWriter blueprintWriter = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(),
+                registry,
+                new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper),
+                mock(BaobabGeneratorService.class),
+                blueprintWriter,
+                emptyAppResourceLoader(objectMapper),
+                runtimeModeGuard(true),
+                mock(BaobabDB.class),
+                workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class),
+                ".baobab/test-runtime-schema");
+
+        // A field changed from Select to Date in the builder, still carrying the Select's default.
+        assertThatThrownBy(() -> service.save(
+                "Issue",
+                new BaobabDocumentAuthoringRequest(
+                        objectMapper.valueToTree(Map.of("name", "Issue", "sections", List.of())),
+                        new BaobabExtractedSchemaContract("Issue", "Issue", "stock", "tabIssue", true,
+                                "ISS-{#####}", true, false, false, null, false,
+                                List.of(new BaobabExtractedFieldContract("issue_date", "issue_date", "Issue Date",
+                                        "Date", false, "Pending", false, false, false, false, "Pending\nDone"))),
+                        null)))
+                .isInstanceOf(BaobabValidationException.class)
+                .hasMessage("The default \"Pending\" does not suit Issue Date: it is a date field; "
+                        + "write a date like 2026-12-31. Change it or clear it.");
+        assertThat(registry.find("Issue")).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(blueprintWriter);
+    }
+
+    @Test
     void shouldExtractBackendContractFromRealVantSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         ObjectMapper objectMapper = new ObjectMapper();

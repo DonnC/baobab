@@ -42,6 +42,14 @@ import {
   BaobabWebPageRuntime
 } from '../models/baobab-api.models';
 
+/** A method callers may run on a document: the permission it needs, and whether the current user holds it. */
+export interface BaobabDocumentAction {
+  method: string;
+  permission: string;
+  custom: boolean;
+  allowed: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class BaobabHttpService {
   private readonly http = inject(HttpClient);
@@ -135,6 +143,19 @@ export class BaobabHttpService {
     );
   }
 
+  /** Every document's own actions (approve, dispatch...), for granting them to roles. */
+  getAllDocumentActions(): Observable<Record<string, string[]>> {
+    return this.http.get<Record<string, string[]>>(this.toUrl('/api/core/document/actions'));
+  }
+
+  /** The methods callers may run on a document, the permission each needs and whether the user holds it. */
+  getDocumentActions(documentType: string, silent = false): Observable<BaobabDocumentAction[]> {
+    return this.http.get<BaobabDocumentAction[]>(
+      this.toUrl(`/api/core/document/${encodeURIComponent(documentType)}/actions`),
+      silent ? { context: silentHttpContext() } : undefined
+    );
+  }
+
   getList(
     documentType: string,
     filters: Record<string, string | number> = {}
@@ -200,6 +221,11 @@ export class BaobabHttpService {
       this.toUrl(`${buildDocumentItemPath(documentType, name)}/method/${encodeURIComponent(method)}`),
       args
     );
+  }
+
+  /** Sets a user's password; needs the right to edit users. The server checks the password rules. */
+  setUserPassword(email: string, password: string): Observable<void> {
+    return this.http.put<void>(this.toUrl(`/api/auth/users/${encodeURIComponent(email)}/password`), { password });
   }
 
   deleteDocument(documentType: string, name: string): Observable<void> {

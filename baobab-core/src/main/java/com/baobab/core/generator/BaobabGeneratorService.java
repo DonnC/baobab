@@ -163,6 +163,22 @@ public class BaobabGeneratorService {
                 .toList();
     }
 
+    private List<FieldModel> detectRetypedFields(BResourceDefinition definition, List<String> existingColumns) {
+        if (existingColumns == null || existingColumns.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> existingTypes = migrationService.getExistingColumnTypes(definition.tableName());
+        return definition.fields().stream()
+                .filter(this::isSchemaColumnField)
+                .map(field -> mapField(definition, field))
+                .filter(field -> {
+                    String current = existingTypes.get(field.getDbColumnName().toLowerCase());
+                    String wanted = BaobabMigrationService.typeFamily(field.getSqlType());
+                    return current != null && !"other".equals(current) && !current.equals(wanted);
+                })
+                .toList();
+    }
+
     private List<String> detectRetiredFields(BResourceDefinition definition,
             List<String> existingColumns) {
         if (existingColumns == null || existingColumns.isEmpty())
@@ -196,6 +212,7 @@ public class BaobabGeneratorService {
         model.put("name", definition.resourceName());
         model.put("tableName", definition.tableName());
         model.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        model.put("retypeStamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")));
         model.put("changeSetPrefix", options.getChangeSetPrefix() + "-" + definition.resourceName().toLowerCase());
         model.put("syncChangeSetRunOnChange", options.isRunOnChange());
         model.put("includeInitChangeSet", options.isIncludeInitChangeSet());
@@ -206,6 +223,10 @@ public class BaobabGeneratorService {
         model.put("relationImports", relationImports(definition, basePackage));
 
         List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
+        // A field whose type changed keeps its old column aside (data kept, as for a removed field) and gets
+        // a new one of the right type, so saves never meet a column of the wrong type.
+        List<FieldModel> retypedFields = detectRetypedFields(definition, existingColumns);
+        model.put("retypedFields", retypedFields);
         Set<String> existingForeignKeys = migrationService.getExistingForeignKeys(definition.tableName());
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);

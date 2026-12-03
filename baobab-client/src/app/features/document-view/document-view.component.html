@@ -58,6 +58,54 @@
       </button>
       }
 
+      @if (canSetPassword()) {
+      <div class="relative">
+        <button type="button" (click)="passwordOpen.set(!passwordOpen())" title="Set password" aria-label="Set password"
+          [attr.aria-expanded]="passwordOpen()"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="key-round" [size]="16"></app-icon>
+        </button>
+        @if (passwordOpen()) {
+        <form class="absolute right-0 top-10 z-20 flex w-72 items-center gap-1 rounded-lg border border-border bg-card p-2 shadow-lg"
+          (submit)="$event.preventDefault(); savePassword()">
+          <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password"
+            placeholder="New password" [value]="passwordValue()" (input)="passwordValue.set($any($event.target).value)"
+            class="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-brand">
+          <button type="button" (click)="passwordVisible.set(!passwordVisible())"
+            [title]="passwordVisible() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="passwordVisible()"
+            class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+            <app-icon name="eye" [size]="14"></app-icon>
+          </button>
+          <button type="submit" [disabled]="!passwordValue() || passwordSaving()" title="Save password" aria-label="Save password"
+            class="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            <app-icon [name]="passwordSaving() ? 'loader' : 'check'" [size]="14" [class.animate-spin]="passwordSaving()"></app-icon>
+          </button>
+        </form>
+        }
+      </div>
+      }
+
+      @if (viewModel.documentName && !viewModel.builderMode && runnableActions().length) {
+      <div class="relative">
+        <button type="button" (click)="actionsMenuOpen.set(!actionsMenuOpen())" [disabled]="!!runningAction()"
+          title="Actions" aria-label="Actions" [attr.aria-expanded]="actionsMenuOpen()"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50">
+          <app-icon [name]="runningAction() ? 'loader' : 'zap'" [size]="16" [class.animate-spin]="!!runningAction()"></app-icon>
+        </button>
+        @if (actionsMenuOpen()) {
+        <div class="absolute right-0 top-10 z-20 min-w-44 rounded-lg border border-border bg-card p-2 shadow-lg" role="menu">
+          @for (action of runnableActions(); track action.method) {
+          <button type="button" role="menuitem" (click)="runAction(action)"
+            class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="play" [size]="13"></app-icon>
+            {{ actionLabel(action) }}
+          </button>
+          }
+        </div>
+        }
+      </div>
+      }
+
       <div class="relative">
         <button type="button" (click)="toggleOptionsMenu()" title="Options"
           class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">

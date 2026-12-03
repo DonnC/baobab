@@ -123,4 +123,65 @@ class BaobabApiExceptionHandlerTest {
                         && command.requestDetails() != null
                         && command.snapshot() != null));
     }
+
+    @Test
+    void shouldNeverEchoUnexpectedFailuresToUsers() {
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/api/document/Task");
+        org.slf4j.MDC.put(com.baobab.core.utils.BaobabConstants.Logging.MDC_REQUEST_ID, "req-42");
+        try {
+            ResponseEntity<BaobabErrorResponse> response = handler.handleUnexpected(
+                    new org.springframework.jdbc.BadSqlGrammarException("insert", "INSERT INTO tabTask (user) VALUES (?)",
+                            new java.sql.SQLException("syntax error")),
+                    new ServletWebRequest(servletRequest),
+                    servletRequest);
+
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
+            assertThat(response.getBody().message())
+                    .doesNotContain("INSERT", "tabTask", "SQL")
+                    .contains("Reference: req-42");
+        } finally {
+            org.slf4j.MDC.clear();
+        }
+    }
+
+    @Test
+    void shouldHideDetailOfFrameworkServerErrors() {
+        MockHttpServletRequest servletRequest = new MockHttpServletRequest("PUT", "/api/document/Task/T-1");
+
+        ResponseEntity<BaobabErrorResponse> response = handler.handleBaobabException(
+                new BaobabPersistenceException("PreparedStatementCallback; SQL [UPDATE tabTask SET ...]", new IllegalStateException("x")),
+                new ServletWebRequest(servletRequest),
+                servletRequest);
+
+        assertThat(response.getBody().message()).doesNotContain("PreparedStatement", "tabTask");
+    }
+
+    @Test
+    void shouldExplainAValueOfTheWrongTypeByField() {
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+        IllegalArgumentException conversion = org.assertj.core.api.Assertions.catchThrowableOfType(
+                () -> mapper.convertValue(java.util.Map.of("issueDate", "Pending"), DatedRecord.class),
+                IllegalArgumentException.class);
+
+        ResponseEntity<BaobabErrorResponse> response = handler.handleBadRequest(conversion,
+                new ServletWebRequest(new MockHttpServletRequest("POST", "/api/document/StockIssue")));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().message()).isEqualTo("\"Pending\" is not a valid date for Issue date.");
+    }
+
+    @Test
+    void shouldExplainBrokenDataRulesPlainly() {
+        ResponseEntity<BaobabErrorResponse> response = handler.handleDataIntegrity(
+                new org.springframework.dao.DuplicateKeyException("PreparedStatementCallback; duplicate key value violates unique constraint \"ux_serial\""),
+                new ServletWebRequest(new MockHttpServletRequest("POST", "/api/document/Serial")));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getBody().message()).isEqualTo("Another record already has this value.");
+    }
+
+    static class DatedRecord {
+        public java.time.LocalDate issueDate;
+    }
 }

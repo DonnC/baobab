@@ -6,14 +6,25 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Annotation to whitelist methods for remote execution via the Baobab REST API.
- * 
- * <p>
- * Methods marked with this annotation can be called via:
- * {@code POST /api/resource/{documentType}/{name}/method/{methodName}}
- * </p>
+ * Lets a document service method be called from outside:
+ * {@code POST /api/document/{documentType}/{name}/method/{methodName}}.
+ *
+ * <p>{@link #permission()} names what the caller must hold on the document. The default, {@code write}, suits
+ * actions that only change the record. Give a decision its own action ({@code approve}, {@code reject},
+ * {@code dispatch}) so administrators grant it to roles in Desk, instead of code checking role names:
+ *
+ * <pre>{@code
+ * @BaobabMethod(permission = "approve")
+ * public Map<String, Object> approve(PurchaseOrder doc, Map<String, Object> args) { ... }
+ * }</pre>
+ *
+ * <p>The caller also needs read access, and the record must be in their scope. Calls made from code are not
+ * checked; use {@code Baobab.requirePermission} there when it matters.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface BaobabMethod {
+
+    /** The permission needed: {@code write} (default), another standard one, or the document's own action. */
+    String permission() default "write";
 }

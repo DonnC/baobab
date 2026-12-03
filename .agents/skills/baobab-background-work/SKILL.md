@@ -157,7 +157,11 @@ Server failures become `ExceptionLog` records, readable in Desk.
 | `hook` | A failed async hook |
 | `job` | A failed job |
 
-Written asynchronously in their own transaction, so a rollback keeps them. Keys such as `password`, `token` and `secret` are masked. Startup failures appear only in the server log.
+Written asynchronously in their own transaction, so a rollback keeps them. Keys such as `password`, `token`, `secret`, `authorization` and `cookie` are masked at every depth, request headers included. Startup failures appear only in the server log.
+
+Each entry records the root cause, where it failed (the first frame of your code, `Failed At`), and the caller: request id, client IP, user agent and server. A user who hits an unexpected error sees only a reference, which is the entry's request id; detail never reaches the screen.
+
+**Repeats group.** The same fault (same source, title, exception, root cause, failing frame and request path, with ids and numbers ignored) seen again within `baobab.exception-log.repeat-window-seconds` (default 600) adds to `Occurrences` and moves `Last Seen` and the latest request id onto the existing entry instead of adding one. After the window passes, a new entry starts. `0` logs every occurrence.
 
 ```java
 exceptionLogger.logException(

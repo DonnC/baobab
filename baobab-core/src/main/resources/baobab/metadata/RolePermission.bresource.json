@@ -97,6 +97,15 @@
     "default_value" : "0",
     "indexed" : false,
     "in_list_view" : true
+  }, {
+    "field_id" : "role-permission-actions",
+    "fieldname" : "actions",
+    "label" : "Actions",
+    "fieldtype" : "text",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
   } ],
   "authoring_editable" : false,
   "core_document" : true
