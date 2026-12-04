@@ -1,0 +1,117 @@
+---
+title: App data
+description: Ship records with an app. Seed data reaches every workspace; sample data loads when someone asks for it. Export either from a running Baobab.
+---
+
+An app can ship records as well as documents. There are two kinds, and they live side by side in the app:
+
+```text
+src/main/resources/baobab/data/
+  seed/     loaded into every workspace; an upgrade adds what is new
+  sample/   loaded only when someone asks for it, once per workspace
+```
+
+| | Seed data | Sample data |
+| --- | --- | --- |
+| Use it for | Records the app needs to work: categories, statuses, default settings, starter templates | Example records to explore: projects, tasks, comments, history |
+| Loaded | Every workspace, at every start, without asking | Only after `baobab app install --sample-data` or `baobab app sample-data` |
+| On upgrade | Records with new keys are added. Records already loaded are never touched, so edits made in Desk stay | Never loaded twice |
+| Keys | Every record needs one | Optional, used for references |
+
+Both are saved through the same path as the [document API](/build/document-api): naming series, validation and your app's hooks all apply, and child table rows go in as rows. Each workspace gets a whole file set or none of it. If a record is refused, nothing from that load is kept, the server logs why, and the next start tries again.
+
+```mermaid
+flowchart LR
+    Start[Server start] --> Seed[Seed: add records whose keys this workspace has not had]
+    Seed --> Asked{Sample data asked for?}
+    Asked -->|Yes, not loaded yet| Sample[Load the whole sample set once]
+    Asked -->|No, or already loaded| Done[Done]
+    Sample --> Done
+```
+
+What each workspace received is recorded under **Installed App Event** as a `SEED_DATA` or `SAMPLE_DATA` event. Uninstalling the app removes its records and these events, so installing it again starts fresh.
+
+## The file format
+
+Files load in file name order, so prefix them (`10-projects.json`, `20-tasks.json`) when one refers to another.
+
+```json
+{
+  "records": [
+    { "key": "launch", "document": "Project",
+      "values": { "project_name": "Launch", "status": "Planning", "start_date": { "$days": -7 } } },
+    { "key": "plan", "document": "Task",
+      "values": { "subject": "Draft the plan", "project": { "$ref": "launch" }, "due_date": { "$days": 3 },
+                  "sub_task_items": [ { "title": "Agree the scope", "status": "Done" } ] } },
+    { "document": "Comment",
+      "values": { "comment_type": "Comment", "reference_type": "Task", "reference_id": { "$ref": "plan" },
+                  "comment_by": "amara.moyo@example.org", "content": "Scope agreed with the team." } }
+  ],
+  "changes": [
+    { "record": "launch", "values": { "status": "Active", "task": { "$ref": "plan" } } }
+  ]
+}
+```
+
+| Entry | Meaning |
+| --- | --- |
+| `records` | Records to create, in order. `key` names one so later entries can refer to it. |
+| `changes` | Edits to records created above, applied after the file's records. They leave real history in **Activity**. In seed data a change applies only when its record is first loaded. |
+| `{"$ref": "key"}` | The id of a record from the same data, which is what link fields and comments store. Add `"field": "name"` for another of its fields. |
+| `{"$days": n}` | The date n days from the day the data loads, so samples never look out of date. |
+
+Keep seed keys stable from one release to the next: the key is how an upgrade knows a workspace already has a record. Renaming a key ships the record again.
+
+Keep samples small and plainly made up: use `example.org` addresses and invented names. Leave out users and passwords; sample people can appear as text, as in `comment_by` above.
+
+## Load sample data
+
+In a clone, `baobab app install` asks whether to load the app's sample records when it ships some. Answer for scripts with `--sample-data` or `--no-sample-data`. Examples chosen during `baobab setup`, such as Task, come with theirs.
+
+To add them later, or on a server, ask for them:
+
+```bash
+baobab app sample-data task
+baobab restart            # a clone: baobab up --no-setup
+```
+
+On a server the command asks first, and the records go into every workspace on that site. Use `--yes` in scripts.
+
+## Export records as app data
+
+Build the records in Desk, the way people will see them, then write them into the app:
+
+```bash
+baobab app export-data task                               # sample data, all of Task's documents
+baobab app export-data task -d Project -d Task             # only some documents
+```
+
+The command signs in to a running Baobab (the password comes from `BAOBAB_PASSWORD` or a prompt) and writes `baobab/data/<kind>/<app>.json` in the app. It:
+
+- gives every record a readable key, such as `project-launch`;
+- turns links between exported records into `$ref`, and leaves out links to records outside the export, since ids differ on every installation;
+- writes links that point forward, such as a project's primary task, as `changes`;
+- for sample data, writes dates as `$days` from today and includes people's comments. Comments the server wrote itself are left out, because the app's hooks write them again on load.
+
+| Option | Default |
+| --- | --- |
+| `--kind sample` or `seed` | `sample` |
+| `-d DOCUMENT` (repeat it) | All of the app's documents; child tables go with their parent |
+| `--relative-dates` or `--fixed-dates` | Relative for sample, fixed for seed |
+| `--comments` or `--no-comments` | On for sample, off for seed |
+| `--backend`, `--tenant`, `--username` | `http://127.0.0.1:8080`, `default`, `developer@baobab.local` |
+| `--output`, `--force` | The app's data folder; an existing file is kept unless `--force` |
+
+Plain `http` is accepted only for a backend on this machine. Read the file before you commit it: it holds exactly what the signed-in user could see.
+
+## Form scripts that ship with an app
+
+An app's `baobab/client-scripts/<Document>.js` files work the same way as seed data. The file name says which document the script belongs to, and Baobab records a fingerprint of the shipped script. On upgrade:
+
+- a copy nobody has edited is replaced by the new version;
+- a copy someone edited in Desk is kept, and the server logs that the shipped version was skipped;
+- a script written in Desk without an app is never touched.
+
+## A complete example
+
+The Task app's [sample data](https://github.com/DonnC/baobab/blob/main/baobab-apps/baobab-task/src/main/resources/baobab/data/sample/task.json) has three projects with history, eighteen tasks with sub-tasks, comments and timesheets.

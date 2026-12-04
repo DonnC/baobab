@@ -122,9 +122,13 @@ def install_app(
     branch: str | None = typer.Option(None, '--branch', help='Git URLs only: branch or tag to clone.'),
     rehearsal: bool = typer.Option(True, '--rehearsal/--no-rehearsal',
                                    help='Server: rehearse on a copy of the database first. The backup and checks still run without it.'),
+    sample_data: bool | None = typer.Option(None, '--sample-data/--no-sample-data',
+                                            help='Clone: load the sample records the app ships. Asked when omitted.'),
 ) -> None:
     """Install an app from a git URL (cloned into baobab-apps), a local folder, or a compiled release ZIP."""
     _, production = find_root(target)
+    if production and sample_data:
+        raise ValueError('On a server, install the app first, then add its sample records with `baobab app sample-data <app>`.')
     if production and is_git_url(source):
         raise ValueError('Servers install compiled releases. Build one in your clone with `baobab release app <app>`, '
                          'then run `baobab app install <release.zip>` here.')
@@ -156,6 +160,13 @@ def install_app(
         f"Artifact: {installed.artifact_id}\n"
         f"Location: {installed.module_dir}"
     )
+    from baobab_cli.services.sample_data import set_sample_data, ships_sample_data
+    if ships_sample_data(installed.module_dir):
+        wanted = sample_data if sample_data is not None else confirm(
+            'Load the sample records this app ships, so it opens with data to explore?', default=True)
+        set_sample_data(workspace, installed.app_id, wanted)
+        if wanted:
+            console.print('Sample records load the next time Baobab starts (`baobab up --no-setup`).')
 
 
 @app.command("update")
@@ -280,3 +291,77 @@ def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> N
     workspace = operator.runtime(target)
     with workspace_operation(workspace):
         console.print(f'Existing verified app re-enabled; start the runtime explicitly. Backup: {enable(workspace, name)}')
+
+
+@app.command('sample-data')
+@command_errors
+def sample_data_command(
+    name: str,
+    target: Path | None = typer.Option(None),
+    yes: bool = typer.Option(False, '--yes', help='Do not ask for confirmation.'),
+) -> None:
+    """Add the sample records an app ships, once per workspace, at the next start."""
+    from baobab_cli.services.sample_data import set_sample_data
+    _, production = find_root(target)
+    workspace = operator.runtime(target) if production else resolve_workspace(target)
+    where = 'every workspace on this server' if production else 'this clone'
+    if not yes and not confirm(f'Add the sample records of {name} to {where}? They are ordinary records '
+                               'that people can edit; uninstalling the app removes them.', default=not production):
+        console.print('Nothing changed.')
+        return
+    with workspace_operation(workspace):
+        set_sample_data(workspace, name, True)
+    restart = '`baobab restart`' if production else '`baobab up --no-setup`'
+    console.print(f'Sample records for {name} load at the next start ({restart}). A workspace that already has them '
+                  'does not get them twice.')
+
+
+@app.command('export-data')
+@command_errors
+def export_data_command(
+    name: str,
+    document: list[str] = typer.Option([], '--document', '-d', help="A document to export; repeat it. Default: all the app's documents."),
+    kind: str = typer.Option('sample', '--kind', help='sample (loaded when asked for) or seed (every workspace gets it).'),
+    relative_dates: bool | None = typer.Option(None, '--relative-dates/--fixed-dates',
+                                               help='Write dates as days from today. Default: on for sample, off for seed.'),
+    comments: bool | None = typer.Option(None, '--comments/--no-comments', help='Include comments. Default: on for sample.'),
+    backend: str = typer.Option('http://127.0.0.1:8080', help='The running Baobab to read from.'),
+    tenant: str = typer.Option('default'),
+    username: str = typer.Option('developer@baobab.local'),
+    output: Path | None = typer.Option(None, help="Default: the app's baobab/data/<kind>/<app>.json."),
+    force: bool = typer.Option(False, '--force', help='Replace an existing file.'),
+    target: Path | None = typer.Option(None),
+) -> None:
+    """Write records from a running Baobab as the app's seed or sample data, ready to ship with the app."""
+    import os
+    from baobab_cli.services.app_data_export import ApiClient, export_app_data, read_app_metadata
+    from baobab_cli.services.installed_apps_state import load_installed_apps_state
+    if kind not in ('sample', 'seed'):
+        raise ValueError('--kind is sample or seed.')
+    workspace = resolve_workspace(target)
+    entry = next((app for app in load_installed_apps_state(workspace).apps if app.app_id == name), None)
+    if entry is None:
+        raise ValueError(f'App {name} is not in this clone.')
+    module = workspace.apps_dir / entry.artifact_id
+    metadata = read_app_metadata(module)
+    documents = document or [doc for doc, meta in metadata.items() if not meta.is_child]
+    destination = output or module / 'src/main/resources/baobab/data' / kind / f'{name}.json'
+    if destination.exists() and not force:
+        raise ValueError(f'{destination} exists; pass --force to replace it.')
+    password = os.environ.get('BAOBAB_PASSWORD') or prompt(f'Password for {username}', hide_input=True,
+                                                            option='BAOBAB_PASSWORD')
+    client = ApiClient(backend, tenant)
+    client.login(username, password)
+    try:
+        data, report = export_app_data(client, metadata, documents,
+                                       comments=(kind == 'sample') if comments is None else comments,
+                                       relative_dates=(kind == 'sample') if relative_dates is None else relative_dates)
+    finally:
+        client.logout()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    console.print(f'Wrote {report.records} records ({report.comments} comments) and {report.changes} changes to {destination}')
+    for link, count in sorted(report.dropped_links.items()):
+        console.print(f'[yellow]Left out {count} {link} link(s) to records outside the export.[/yellow]')
+    if kind == 'seed':
+        console.print('Every seed record keeps its key: edit values freely, but keep keys stable so upgrades know what each workspace has.')

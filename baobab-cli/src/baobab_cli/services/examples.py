@@ -3,7 +3,7 @@ import json
 from baobab_cli.interaction import confirm, interactive
 from baobab_cli.services.installed_apps_state import load_installed_apps_state, upsert_installed_app
 
-CATALOG = {"task": "Projects, tasks, timesheets and a portal",
+CATALOG = {"task": "Projects, tasks, timesheets and a portal, with sample records",
            "python-rpa-selenium": "Standalone Python Selenium project; not a Baobab app",
            "java-rpa-playwright": "Java Playwright RPA; native in-app execution"}
 ALIASES = {"browser-demo":"python-rpa-selenium", "playwright-demo":"java-rpa-playwright"}
@@ -29,7 +29,8 @@ def select_examples(workspace, requested=None, *, skip=False):
         if not source.is_file():
             raise ValueError(f"Example source is unavailable: {name}. Install its separate app release instead.")
     for name in requested:
-        if name != "python-rpa-selenium": upsert_installed_app(workspace, name, "baobab-" + name)
+        # Examples are for exploring, so they come with their sample records.
+        if name != "python-rpa-selenium": upsert_installed_app(workspace, name, "baobab-" + name, sample_data=True)
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"selected": requested}, indent=2) + "\n")
     return requested

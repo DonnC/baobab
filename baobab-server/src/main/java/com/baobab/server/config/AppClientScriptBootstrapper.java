@@ -19,13 +19,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.Optional;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Set;
 
 /**
- * Gives a document the form script its app ships in {@code src/main/resources/baobab/client-scripts/<Document>.js},
- * when the document has no script yet. Like app web pages these are starting points: once a script exists,
- * edits made in Desk are kept on every start and upgrade.
+ * Gives a document the form script its app ships in {@code src/main/resources/baobab/client-scripts/<Document>.js};
+ * the file name names the document. The script remembers a fingerprint of the version the app shipped. When a later
+ * app version ships a different script, a copy nobody changed is updated to it; a copy edited in Desk is kept, and
+ * the server logs that a newer version exists. A script written in Desk without an app is never touched.
  */
 @Component
 @Order(265)
@@ -33,6 +38,8 @@ import java.util.Set;
 public class AppClientScriptBootstrapper implements ApplicationRunner {
 
     private static final String CLIENT_SCRIPT_PATTERN = "classpath*:/baobab/client-scripts/*.js";
+    static final String SHIPPED_BY = "shipped_by_app";
+    static final String SHIPPED_FINGERPRINT = "shipped_sha256";
 
     private final WorkspaceAppResourceLoader appResourceLoader;
     private final BaobabSecurityBootstrapper securityBootstrapper;
@@ -68,11 +75,41 @@ public class AppClientScriptBootstrapper implements ApplicationRunner {
             log.warn("Skipped form script {} of app {}: there is no document {}", script.fileName(), script.appId(), documentType);
             return;
         }
-        if (clientScripts.find(documentType).isPresent()) {
+        String shipped = fingerprint(script.script());
+        Optional<BaobabClientScriptDefinition> current = clientScripts.find(documentType);
+        if (current.isEmpty()) {
+            clientScripts.save(documentType, shippedDefinition(script, shipped, true));
+            log.info("App {} form script for {} added in tenant {}", script.appId(), documentType, tenantId);
             return;
         }
-        clientScripts.save(documentType, new BaobabClientScriptDefinition(script.script(), true, null, Map.of()));
-        log.info("App {} form script for {} added in tenant {}", script.appId(), documentType, tenantId);
+        Object lastShipped = current.get().metadata() == null ? null : current.get().metadata().get(SHIPPED_FINGERPRINT);
+        if (lastShipped == null || shipped.equals(lastShipped)) {
+            return; // Written in Desk, or already the app's current version.
+        }
+        if (fingerprint(current.get().script()).equals(lastShipped)) {
+            clientScripts.save(documentType, shippedDefinition(script, shipped, current.get().enabled()));
+            log.info("App {} form script for {} updated to the app's new version in tenant {}", script.appId(), documentType, tenantId);
+        } else {
+            log.info("App {} ships a new form script for {}, but tenant {} edited its copy in Desk; the edited one is kept",
+                    script.appId(), documentType, tenantId);
+        }
+    }
+
+    /** The script as the app ships it, remembering which version that was so a later one can tell if it was edited. */
+    private BaobabClientScriptDefinition shippedDefinition(WorkspaceAppResourceLoader.AppClientScript script, String shipped,
+                                                          Boolean enabled) {
+        return new BaobabClientScriptDefinition(script.script(), enabled, shipped.substring(0, 12),
+                Map.of(SHIPPED_BY, script.appId(), SHIPPED_FINGERPRINT, shipped));
+    }
+
+    static String fingerprint(String script) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                    (script == null ? "" : script.replace("\r\n", "\n")).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     /** Scripts on the classpath (apps built into the server), then installed app folders; the folder wins. */

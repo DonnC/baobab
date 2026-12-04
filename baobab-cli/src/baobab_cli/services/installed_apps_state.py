@@ -17,6 +17,8 @@ class InstalledAppEntry:
     enabled: bool
     installed: bool
     install_order: int
+    # Someone asked for the app's sample records; the server loads them once per workspace.
+    sample_data: bool = False
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,7 @@ def load_installed_apps_state(workspace: Workspace) -> InstalledAppsState:
             enabled=bool(app.get("enabled", True)),
             installed=bool(app.get("installed", True)),
             install_order=int(app.get("install_order", 0)),
+            sample_data=bool(app.get("sample_data", False)),
         )
         for app in payload.get("apps", [])
     ]
@@ -57,6 +60,7 @@ def save_installed_apps_state(workspace: Workspace, state: InstalledAppsState) -
                 "enabled": app.enabled,
                 "installed": app.installed,
                 "install_order": app.install_order,
+                **({"sample_data": True} if app.sample_data else {}),
             }
             for app in state.apps
         ],
@@ -73,6 +77,7 @@ def upsert_installed_app(
     *,
     enabled: bool = True,
     installed: bool = True,
+    sample_data: bool | None = None,
 ) -> InstalledAppsState:
     current = load_installed_apps_state(workspace)
     existing = [app for app in current.apps if app.app_id != app_id]
@@ -85,6 +90,7 @@ def upsert_installed_app(
             enabled=enabled,
             installed=installed,
             install_order=previous.install_order if previous else install_order,
+            sample_data=(previous.sample_data if previous else False) if sample_data is None else sample_data,
         )
     )
     state = InstalledAppsState(version=STATE_VERSION, apps=sorted(existing, key=lambda app: app.install_order))
@@ -101,6 +107,8 @@ def uninstall_installed_app(workspace: Workspace, app_id: str) -> InstalledAppsS
             enabled=False if app.app_id == app_id else app.enabled,
             installed=False if app.app_id == app_id else app.installed,
             install_order=app.install_order,
+            # Uninstalling removes the app's records; installing it again asks afresh.
+            sample_data=False if app.app_id == app_id else app.sample_data,
         )
         for app in current.apps
     ]

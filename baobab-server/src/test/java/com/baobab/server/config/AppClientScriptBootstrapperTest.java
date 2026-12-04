@@ -46,6 +46,35 @@ class AppClientScriptBootstrapperTest {
         verify(scripts).save(eq("Project"), saved.capture());
         assertThat(saved.getValue().script()).contains("frm.on('refresh'");
         assertThat(saved.getValue().enabled()).isTrue();
+        assertThat(saved.getValue().metadata()).containsEntry(AppClientScriptBootstrapper.SHIPPED_BY, "task");
+    }
+
+    @Test
+    void updatesACopyNobodyChangedWhenTheAppShipsANewVersion() {
+        String old = "frm.on('refresh', () => { /* v1 */ });";
+        when(registry.find("Project")).thenReturn(Optional.of(mock(BResourceDefinition.class)));
+        when(scripts.find("Project")).thenReturn(Optional.of(new BaobabClientScriptDefinition(old, true, "1",
+                Map.of(AppClientScriptBootstrapper.SHIPPED_FINGERPRINT, AppClientScriptBootstrapper.fingerprint(old)))));
+
+        bootstrapper("Project.js").run(null);
+
+        ArgumentCaptor<BaobabClientScriptDefinition> saved = ArgumentCaptor.forClass(BaobabClientScriptDefinition.class);
+        verify(scripts).save(eq("Project"), saved.capture());
+        assertThat(saved.getValue().script()).isEqualTo("frm.on('refresh', () => {});");
+        assertThat(saved.getValue().metadata()).containsEntry(AppClientScriptBootstrapper.SHIPPED_FINGERPRINT,
+                AppClientScriptBootstrapper.fingerprint("frm.on('refresh', () => {});"));
+    }
+
+    @Test
+    void keepsAShippedCopyEditedInDesk() {
+        String shipped = "frm.on('refresh', () => { /* v1 */ });";
+        when(registry.find("Project")).thenReturn(Optional.of(mock(BResourceDefinition.class)));
+        when(scripts.find("Project")).thenReturn(Optional.of(new BaobabClientScriptDefinition("// changed in Desk", true, "2",
+                Map.of(AppClientScriptBootstrapper.SHIPPED_FINGERPRINT, AppClientScriptBootstrapper.fingerprint(shipped)))));
+
+        bootstrapper("Project.js").run(null);
+
+        verify(scripts, never()).save(anyString(), any());
     }
 
     @Test

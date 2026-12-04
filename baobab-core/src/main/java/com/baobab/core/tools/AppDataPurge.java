@@ -106,6 +106,7 @@ public final class AppDataPurge {
             count(rows, "tabrolepermission (module)", delete(connection, tables, "tabrolepermission", "module=?", List.of(plan.appId())));
             count(rows, "tabwebpage", delete(connection, tables, "tabwebpage", "module=?", List.of(plan.appId())));
             count(rows, "tabinstalledapp", delete(connection, tables, "tabinstalledapp", "app_id=?", List.of(plan.appId())));
+            count(rows, "tabinstalledappevent", delete(connection, tables, "tabinstalledappevent", "app_id=?", List.of(plan.appId())));
             if (!plan.packageName().isBlank())
                 count(rows, "tabbackgroundjob", delete(connection, tables, "tabbackgroundjob", "job_class LIKE ?", List.of(plan.packageName() + ".%")));
             purgeRuns(connection, tables, documents, rows);

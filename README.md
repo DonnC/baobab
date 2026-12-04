@@ -16,6 +16,7 @@ Teams that build internal tools often end up with a separate service, database, 
 - **Roles that travel with the app.** Apps ship their roles and permissions; administrators tick the actions each role may perform, and record scopes and field policies limit what each user sees, in Desk and the API alike.
 - **Portals.** When an app needs its own experience, ship a custom Angular (or any SPA) frontend inside the app, served by the same server and using the same APIs.
 - **Shared services.** Pluggable sign-in, files, background and scheduled jobs, realtime notifications and error logs for every app.
+- **Apps that arrive ready to explore.** An app can ship sample records, form scripts, pages and roles; ask for the samples at install time and every screen has something to show.
 - **Apps that build on each other.** Put a shared integration, such as a customer lookup or a messaging gateway, in one app; other apps declare a dependency and call it.
 - **One command line.** `baobab` sets up a clone, runs it locally, creates and installs apps, builds releases, and installs, backs up and upgrades servers with rehearsal and recovery.
 

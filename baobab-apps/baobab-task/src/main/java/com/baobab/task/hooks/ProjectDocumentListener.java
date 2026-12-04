@@ -1,5 +1,7 @@
 package com.baobab.task.hooks;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabDocumentListener;
 import com.baobab.core.hooks.HookContext;
@@ -52,9 +54,11 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
         context.sharedState().put("project.primaryTaskChanged", primaryTaskChanged);
 
         if (primaryTaskChanged) {
+            // The link holds the task's id; people know it by its name, such as TSK-2026-00001.
+            String taskId = project.getTask().toString();
             String taskReference = project.getTaskDoc() != null && project.getTaskDoc().getName() != null
                     ? project.getTaskDoc().getName()
-                    : project.getTask().toString();
+                    : taskName(taskId);
             project.addComment(
                     "Comment",
                     "Primary task was set to " + taskReference + ".",
@@ -66,6 +70,14 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
         }
 
         log.info("Project before-save completed {}", context);
+    }
+
+    private static String taskName(String taskId) {
+        try {
+            return Baobab.asSystem(() -> Baobab.get("Task", taskId).map(BaobabDocument::getName).orElse(taskId));
+        } catch (IllegalStateException notRunning) {
+            return taskId; // Outside a running server, such as in a unit test.
+        }
     }
 
     @Override

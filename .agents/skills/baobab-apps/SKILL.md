@@ -5,7 +5,7 @@ description: Create and structure Baobab apps. Use when creating a new app, unde
 
 # Baobab apps
 
-An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Java Playwright are optional reference apps; source presence does not imply installation. Apps run with the framework's privileges. `examples/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
+An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Java Playwright are optional reference apps; source presence does not imply installation. Apps run with the framework's privileges. `baobab-apps/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
 
 ## Create an app
 
@@ -35,7 +35,9 @@ baobab-expenses/
     baobab/portals.json    Optional
     baobab/portals/<id>/   Staged portal builds
     baobab/web-pages/      X.webpage.json, optional
-    baobab/client-scripts/ X.js, optional: a document's starting form script (baobab-forms)
+    baobab/client-scripts/ X.js, optional: a document's form script; unedited copies update on upgrade (baobab-forms)
+    baobab/data/seed/      *.json, optional: records every workspace gets; new keys added on upgrade (docs/build/app-data.mdx)
+    baobab/data/sample/    *.json, optional: example records, loaded only when asked for
     db/changelog/updates/  Liquibase XML
   src/test/java/com/example/expenses/
   portals/<id>/            Portal source, optional

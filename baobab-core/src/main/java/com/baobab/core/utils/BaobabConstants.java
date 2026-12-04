@@ -94,6 +94,8 @@ public final class BaobabConstants {
         public static final String DISABLED = "DISABLED";
         public static final String UNINSTALLED = "UNINSTALLED";
         public static final String REORDERED = "REORDERED";
+        public static final String SEED_DATA = "SEED_DATA";
+        public static final String SAMPLE_DATA = "SAMPLE_DATA";
         public static final String SOURCE_SERVER_BOOTSTRAP = "server-bootstrap";
 
         private InstalledAppEvents() {
