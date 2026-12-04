@@ -7,7 +7,8 @@ name: Verify framework
 # Contributors cover Windows and macOS by running the same commands locally.
 on:
   push:
-    branches: [main]
+    # Pushes to develop keep its caches warm for the pull requests that target it.
+    branches: [main, develop]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -30,6 +31,21 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Download Maven dependencies through Google's Maven Central mirror
+        # Maven Central answers GitHub runners with HTTP 429 when a cache is cold.
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+                <mirrorOf>central</mirrorOf>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
       - name: Point the Maven wrapper at the runner's Maven
         # Maven Central rate-limits downloads of the Maven distribution from GitHub runners (HTTP 429),
         # so the wrapper uses the Maven already installed on the runner instead of downloading one.
