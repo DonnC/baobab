@@ -25,7 +25,7 @@ def select_examples(workspace, requested=None, *, skip=False):
         return []
     # Validate every source before changing the installation registry.
     for name in requested:
-        source = workspace.root / "examples/python-rpa-selenium/rpa.json" if name == "python-rpa-selenium" else workspace.apps_dir / ("baobab-" + name) / "src/main/resources/baobab-app.json"
+        source = workspace.root / "baobab-apps/python-rpa-selenium/rpa.json" if name == "python-rpa-selenium" else workspace.apps_dir / ("baobab-" + name) / "src/main/resources/baobab-app.json"
         if not source.is_file():
             raise ValueError(f"Example source is unavailable: {name}. Install its separate app release instead.")
     for name in requested:

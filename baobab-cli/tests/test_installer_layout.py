@@ -8,7 +8,7 @@ from baobab_cli.services.release import runtime_workspace
 
 class InstallerLayoutTest(unittest.TestCase):
     def test_service_jar_matches_compiled_runtime_layout(self):
-        installer = Path(__file__).resolve().parents[2] / 'deploy/install-runtime.sh'
+        installer = Path(__file__).resolve().parents[2] / 'scripts/install/install-runtime.sh'
         command = next(line for line in installer.read_text().splitlines()
                        if line.startswith('ExecStart='))
         jar_argument = command.split(' -jar ', 1)[1].split(' ', 1)[0]

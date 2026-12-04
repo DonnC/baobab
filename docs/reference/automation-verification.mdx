@@ -38,12 +38,12 @@ All **eight sample tests** passed, including confirmation/polling-race, detached
 | Spring registration | `AutomationConfigurationTest.java` | Disabled default creates no engine tables; late app handler discovery before lazy executor creation |
 | Automatic recovery | `AutomationDispatcherTest.java` | Bounded automatic discovery, same-thread session reuse across native visits, completion/delivery without system-role escalation, and restarted scanning without blind business replay |
 | Operational guards | Dispatcher and engine regressions | Maintenance prevents new dispatch, MDC tenant/actor context is restored, deadlines cannot be bypassed by late events, additive fields preserve receipts, and fractional creation timestamps sort correctly |
-| Actual Spring HTTP | `AutomationHttpIntegrationTest.java`, `tests/automation/desk_smoke.py` | Real authentication/filter chain, denial/redaction, Java dispatch, Python polling/checkpoints, and Desk submission plus pause/resume/stop at 390/768/1440px |
+| Actual Spring HTTP | `AutomationHttpIntegrationTest.java`, `scripts/automation/desk_smoke.py` | Real authentication/filter chain, denial/redaction, Java dispatch, Python polling/checkpoints, and Desk submission plus pause/resume/stop at 390/768/1440px |
 | CLI templates | `baobab-cli/tests/test_rpa_scaffold.py` | Java/Python/external templates remain normal apps, invalid input creates nothing, and generated Python SDK files match the single bundled source |
-| Scaffold build | `tests/automation/scaffold_compile.py`, `ScaffoldContextCheck.java` | Compiles all choices, builds the Python wheel, loads all three configurations together and executes the generated Java workflow |
-| Java/Python integration | `AutomationCrossLanguageTest.java`, `tests/automation/external_worker_smoke.py` | Java native visit then Python SDK visit through real loopback HTTP, persisted completed state and two attempts; optional real browser inside Python handler |
+| Scaffold build | `scripts/automation/scaffold_compile.py`, `ScaffoldContextCheck.java` | Compiles all choices, builds the Python wheel, loads all three configurations together and executes the generated Java workflow |
+| Java/Python integration | `AutomationCrossLanguageTest.java`, `scripts/automation/external_worker_smoke.py` | Java native visit then Python SDK visit through real loopback HTTP, persisted completed state and two attempts; optional real browser inside Python handler |
 | SDK delivery | `baobab-rpa-sdk/tests/test_worker.py` | Lost result acknowledgement replays result without rerunning handler; lost cleanup acknowledgement replays durable evidence without tearing down twice; remote plaintext manager refused |
-| Browser fixture | `tests/automation/browser_scenarios.py` | EOD availability, expired credentials, lookup miss, target-side commit with failed acknowledgement, reconciliation lookup and one target account |
+| Browser fixture | `scripts/automation/browser_scenarios.py` | EOD availability, expired credentials, lookup miss, target-side commit with failed acknowledgement, reconciliation lookup and one target account |
 
 The original `AutomationCrossLanguageTest` supplies test authentication context. The newer `AutomationHttpIntegrationTest` uses actual Spring authentication, bearer tokens and a real HTTP server; its built-Desk browser check uses a local static-assets proxy forwarding API requests without mocked automation responses. It is not a packaged-release deployment test. Public sites remain low-volume target checks. The controlled target also runs inside the Python SDK handler when the browser option is enabled.
 
@@ -74,12 +74,12 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 $env:PYTHONPATH = (Resolve-Path baobab-rpa-sdk/src).Path
 baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-rpa-sdk/tests -v
-baobab-cli/.venv/Scripts/python.exe tests/automation/scaffold_compile.py
+baobab-cli/.venv/Scripts/python.exe scripts/automation/scaffold_compile.py
 
 baobab-cli/.venv/Scripts/python.exe -m venv .baobab/automation-test-env
 .baobab/automation-test-env/Scripts/python.exe -m pip install playwright==1.65.2
 $env:BAOBAB_TEST_BROWSER = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-.baobab/automation-test-env/Scripts/python.exe tests/automation/browser_scenarios.py --public-sites
+.baobab/automation-test-env/Scripts/python.exe scripts/automation/browser_scenarios.py --public-sites
 ```
 
 On other platforms use the corresponding virtual-environment interpreter. Either provide `BAOBAB_TEST_BROWSER` as your chosen Chromium-based executable, or run Playwright's browser install in that isolated environment. This test runner's choice of Chromium does not restrict app providers to Chromium or Playwright.

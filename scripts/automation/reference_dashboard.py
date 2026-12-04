@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-APP = Path(__file__).resolve().parents[2] / "examples/python-rpa-selenium"
+APP = Path(__file__).resolve().parents[2] / "baobab-apps/python-rpa-selenium"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('BAOBAB_BOT_BROWSER'))
     context = browser.new_context()

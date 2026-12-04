@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright, expect
 from baobab_rpa import Client, Workflow
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "examples/python-rpa-selenium"
+APP = ROOT / "baobab-apps/python-rpa-selenium"
 sys.path.insert(0, str(APP / "tools"))
 from run_worker import authenticate, NoRedirect
 from demo_checks import wait_for_state

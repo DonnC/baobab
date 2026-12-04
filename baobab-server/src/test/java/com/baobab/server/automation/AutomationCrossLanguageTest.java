@@ -62,7 +62,7 @@ class AutomationCrossLanguageTest {
         });
         server.start();
         try {
-            var process = new ProcessBuilder(python.toString(), root.resolve("tests/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
+            var process = new ProcessBuilder(python.toString(), root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
             process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
             process.environment().put("AUTOMATION_TEST_URL", "http://127.0.0.1:" + server.getAddress().getPort());
             process.environment().put("AUTOMATION_TEST_RUN", run.id);

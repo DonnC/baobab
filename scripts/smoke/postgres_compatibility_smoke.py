@@ -12,7 +12,7 @@ import sys
 from unittest.mock import patch
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'baobab-cli/src'))
 from baobab_cli.services.postgres_testing import OwnedPostgres
 from baobab_cli.services.upgrade_postgres import Postgres

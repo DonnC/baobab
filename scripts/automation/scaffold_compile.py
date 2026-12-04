@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='baobab-rpa-scaffold-') as temp:
     proof = folder / 'context-proof'
     proof.mkdir()
     combined = os.pathsep.join([classpath, *compiled, str(proof)])
-    built = subprocess.run([javac, '--release', '17', '-cp', combined, '-d', str(proof), str(root / 'tests/automation/ScaffoldContextCheck.java')], capture_output=True, text=True, timeout=60)
+    built = subprocess.run([javac, '--release', '17', '-cp', combined, '-d', str(proof), str(root / 'scripts/automation/ScaffoldContextCheck.java')], capture_output=True, text=True, timeout=60)
     assert built.returncode == 0, built.stdout + built.stderr
     java = str(Path(javac).with_name('java.exe' if os.name == 'nt' else 'java'))
     verified = subprocess.run([java, '-cp', combined, 'ScaffoldContextCheck', *configurations], capture_output=True, text=True, timeout=60)

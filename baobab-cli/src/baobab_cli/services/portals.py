@@ -204,7 +204,7 @@ def configure_angular_portal(workspace: Workspace, source: Path) -> None:
 
 def test_portal_sdk(workspace: Workspace) -> None:
     from baobab_cli.services.prerequisites import resolve_node
-    subprocess.run([resolve_node(), '--test', str(workspace.root / 'tests/portal-api.test.cjs')],
+    subprocess.run([resolve_node(), '--test', str(workspace.root / 'sdk/typescript/portal/index.test.cjs')],
                    cwd=workspace.root, check=True)
 
 

@@ -13,7 +13,7 @@ import zipfile
 class ServicePolicyTest(unittest.TestCase):
     def test_policy_contains_only_three_exact_service_commands(self):
         repo = Path(__file__).resolve().parents[2]
-        script = (repo / 'deploy/install-runtime.sh').read_text()
+        script = (repo / 'scripts/install/install-runtime.sh').read_text()
         policy = script.split('<<SUDOERS\n', 1)[1].split('\nSUDOERS', 1)[0]
         # Each site's account may start, stop and restart its own unit, and nothing else.
         self.assertEqual('$account ALL=(root) NOPASSWD: ' + ', '.join(
@@ -45,7 +45,7 @@ class ReplaceTest(unittest.TestCase):
         target.write_text(content)
 
     def discover(self):
-        result = subprocess.run([sys.executable, str(self.repo / 'deploy/existing-install.py'), '--root', str(self.server)],
+        result = subprocess.run([sys.executable, str(self.repo / 'scripts/install/existing-install.py'), '--root', str(self.server)],
                                 capture_output=True, text=True, check=True)
         found = {}
         for line in result.stdout.splitlines():
@@ -85,7 +85,7 @@ class ReplaceTest(unittest.TestCase):
         self.assertEqual({}, self.discover())
 
     def test_nothing_is_removed_before_every_answer_is_in(self):
-        script = (self.repo / 'deploy/install-runtime.sh').read_text()
+        script = (self.repo / 'scripts/install/install-runtime.sh').read_text()
         removal = script.index('&& remove_existing')
         for question in ("read -r -p 'Database:", "test_hash=$(password_hash", 'confirm_replace '):
             self.assertLess(script.index(question), removal, question)
@@ -120,7 +120,7 @@ class DeploymentScriptsTest(unittest.TestCase):
         path.chmod(0o755)
 
     def run_installer(self, *args, data=''):
-        return subprocess.run(['bash', str(self.repo / 'deploy/install-runtime.sh'), '--release-dir',
+        return subprocess.run(['bash', str(self.repo / 'scripts/install/install-runtime.sh'), '--release-dir',
                                str(self.release), '--user', '--prefix', str(self.prefix), *args],
                               input=data, text=True, capture_output=True, env=self.env, timeout=30)
 
@@ -138,7 +138,7 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.assertIn('run it without --site or --user', result.stderr)
 
     def test_installer_configures_both_datasource_namespaces(self):
-        script = (self.repo / 'deploy/install-runtime.sh').read_text()
+        script = (self.repo / 'scripts/install/install-runtime.sh').read_text()
         for namespace in ('spring.datasource', 'baobab.datasource'):
             self.assertIn(namespace + '.url=$jdbc', script)
             self.assertIn(namespace + '.username=$db_user', script)
@@ -182,7 +182,7 @@ class DeploymentScriptsTest(unittest.TestCase):
             for name, data in files.items():
                 package.writestr(name, data)
         installer = self.root / 'baobab-install.sh'
-        installer.write_bytes((self.repo / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n') + payload.getvalue())
+        installer.write_bytes((self.repo / 'scripts/install/install.sh').read_bytes().replace(b'\r\n', b'\n') + payload.getvalue())
         return installer
 
     def run_bundle(self, installer, *args):
@@ -190,7 +190,7 @@ class DeploymentScriptsTest(unittest.TestCase):
 
     def test_installer_without_an_appended_release_is_refused(self):
         installer = self.root / 'baobab-install.sh'
-        installer.write_bytes((self.repo / 'deploy/install.sh').read_bytes().replace(b'\r\n', b'\n'))
+        installer.write_bytes((self.repo / 'scripts/install/install.sh').read_bytes().replace(b'\r\n', b'\n'))
         result = self.run_bundle(installer)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('incomplete or damaged', result.stderr)
