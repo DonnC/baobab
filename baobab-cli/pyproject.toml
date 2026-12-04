@@ -14,13 +14,13 @@ authors = [
 ]
 dependencies = [
   "typer>=0.16,<1.0",
-  "rich>=14.0,<15.0",
+  "rich>=14.0,<16.0",
 ]
 
 [project.optional-dependencies]
 # Locust 2.46.1 and later need Python 3.11; keep the supported 3.10 minimum on the last release for it.
 load-test = ["locust==2.46.6; python_version >= '3.11'", "locust==2.46.0; python_version < '3.11'"]
-desk-test = ["playwright==1.56.0"]
+desk-test = ["playwright==1.65.2"]
 
 [project.scripts]
 baobab = "baobab_cli.main:run"
