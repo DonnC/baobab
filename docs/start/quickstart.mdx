@@ -71,13 +71,17 @@ Desk and the Task portal are two frontends over the same server and database.
     Task follows the same installation process as other source apps. To add a team app from its repository, pass the git URL: `baobab app install https://github.com/team/baobab-expenses.git`. It is cloned into `baobab-apps/` as a working repository.
   </Step>
   <Step title="Create a Project and a Task in Desk" icon="pen-to-square">
-    Open the Task module from the sidebar. Each document has **New**, **List** and **Script** actions.
+    Open the Task module from the sidebar. It lists the module's documents with their record counts; click one to open its list.
 
     <Image zoom src="/assets/screens/desk-module.png" alt="The Task module page in Desk" caption="The Task module and its documents." />
 
     Create a Project, then create a Task linked to it.
 
-    <Image zoom src="/assets/screens/desk-list.png" alt="The Task list in Desk" caption="The Task list. Use + New to create a record." />
+    <Image zoom src="/assets/screens/desk-list.png" alt="The Task list in Desk" caption="The Task list. Statuses are coloured by meaning; use + New to create a record." />
+
+    Use the filter button to narrow the list. Filters, sorting and the total run on the server across every page, and stay in the address so you can share a filtered list.
+
+    <Image zoom src="/assets/screens/desk-list-filter.png" alt="The Task list filtered by status and priority" caption="Tasks that are Open or In Progress with High priority." />
 
     <Image zoom src="/assets/screens/desk-form.png" alt="A Task form in Desk" caption="A Task form. Project is a link field to the Project document." />
   </Step>

@@ -112,7 +112,7 @@ The overview aggregates the whole tenant, not only the current run page: total/l
 # Existing lifecycle APIs: permissions, validation and hooks still apply.
 saved = ctx.client.save_document("Task", {"subject": "Synthetic review", "status": "Open", "priority": "Medium"})
 current = ctx.client.get_document("Task", saved["name"])
-ctx.client.save_document("Task", {"status": "Closed", "version": current["version"]}, name=current["name"])
+ctx.client.save_document("Task", {"status": "Done", "version": current["version"]}, name=current["name"])
 page.screenshot(path="review.png")  # Browser choice stays app-owned.
 ctx.attach_file("review.png", "Review screenshot")
 try:

@@ -37,7 +37,7 @@ curl $AUTH -H "Content-Type: application/json" \
 curl $AUTH "$BASE/api/document/Task?limit=20&offset=0&status=Open"
 curl $AUTH $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X PUT -H "Content-Type: application/json" \
-  -d '{"subject": "Prepare onboarding pack", "status": "Closed", "priority": "High"}' \
+  -d '{"subject": "Prepare onboarding pack", "status": "Done", "priority": "High"}' \
   $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 ```
@@ -59,7 +59,7 @@ The server sets `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`,
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
-  -d '{"status": "Closed", "version": 3}' \
+  -d '{"status": "Done", "version": 3}' \
   $BASE/api/document/Task/TSK-2026-00001
 ```
 

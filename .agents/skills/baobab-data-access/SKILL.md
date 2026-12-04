@@ -48,7 +48,7 @@ curl $AUTH -G "$BASE/api/document/Task" --data-urlencode 'filters=[["due_date","
   --data-urlencode order_by=due_date
 curl $AUTH $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X PUT -H "Content-Type: application/json" \
-  -d '{"status": "Closed"}' $BASE/api/document/Task/TSK-2026-00001
+  -d '{"status": "Done"}' $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 ```
 
@@ -74,7 +74,7 @@ Send back the `version` you loaded. A newer save answers `409 Conflict` (`ERR-RE
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
-  -d '{"status": "Closed", "version": 3}' $BASE/api/document/Task/TSK-2026-00001
+  -d '{"status": "Done", "version": 3}' $BASE/api/document/Task/TSK-2026-00001
 ```
 
 ### Errors
