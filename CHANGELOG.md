@@ -4,6 +4,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Security
+
+- Jackson moves from 2.17.3 to 2.18.12 in the server and the Java RPA SDK, fixing known `jackson-databind` vulnerabilities. Spring Boot 3.3 still manages the other library versions.
+- Desk's development dependencies take the available security fixes.
+
 ### Desk
 
 - Forms use vant-flow 1.2.0: a cleaner default look, compact spacing in Desk, no schema version beside the form title, labels above table fields, and open and copy buttons beside email and link values.
