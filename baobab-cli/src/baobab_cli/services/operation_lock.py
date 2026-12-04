@@ -35,6 +35,9 @@ def workspace_operation(workspace: Workspace):
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+_WINDOWS_LOCK_BYTE = 4096
+
+
 @contextmanager
 def dev_watcher_lock(workspace: Workspace):
     """Held for a whole `baobab dev` session, so a second watcher cannot fight the first over the backend.
@@ -47,7 +50,8 @@ def dev_watcher_lock(workspace: Workspace):
         try:
             if os.name == "nt":
                 import msvcrt
-                lock.seek(0)
+                # Lock a byte past the process id, which Windows would otherwise refuse to let anyone read.
+                lock.seek(_WINDOWS_LOCK_BYTE)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
@@ -67,7 +71,7 @@ def dev_watcher_lock(workspace: Workspace):
         finally:
             if os.name == "nt":
                 import msvcrt
-                lock.seek(0)
+                lock.seek(_WINDOWS_LOCK_BYTE)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 import fcntl

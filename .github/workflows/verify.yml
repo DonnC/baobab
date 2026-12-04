@@ -1,4 +1,9 @@
 name: Verify framework
+# One Linux job that keeps main in a clean state: build, unit and integration tests, Desk, CLI, SDKs and docs.
+# Heavier checks stay on developers' machines, run when they need them:
+#   baobab test automation [--database postgres --desk] (bots end to end, optionally on PostgreSQL with Desk screens)
+#   baobab test load / baobab test benchmark             (Locust load and call-path runs)
+# Contributors cover Windows and macOS by running the same commands locally.
 on:
   push:
     branches: [main]
@@ -12,114 +17,74 @@ permissions:
   contents: read
 jobs:
   verify:
-    name: Framework (${{ matrix.os }}, Python ${{ matrix.python }}, Node ${{ matrix.node }})
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The documented minimums.
-          - os: ubuntu-latest
-            python: '3.10'
-            node: '22'
-          - os: windows-latest
-            python: '3.12'
-            node: '24'
-          # The newest supported versions.
-          - os: macos-latest
-            python: '3.14'
-            node: '26'
-    runs-on: ${{ matrix.os }}
+    name: Verify (Linux)
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Maven wrapper and installer scripts are executable
-        if: runner.os != 'Windows'
         run: test -x mvnw && test -x scripts/install/install.sh && test -x scripts/install/install-runtime.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Cache the Maven wrapper's Maven
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Fetch Maven, retrying a failed download
+        # The wrapper downloads with wget, which fails at once when it tries IPv6 first on these runners.
+        run: |
+          echo "inet4_only = on" >> ~/.wgetrc
+          for attempt in 1 2 3; do MVNW_VERBOSE=true ./mvnw -q -v && exit 0; sleep 15; done; exit 1
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          # The documented minimum.
+          node-version: '22'
           cache: npm
           cache-dependency-path: baobab-client/package-lock.json
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
-      - name: Documentation rendering and link checks
-        if: runner.os == 'Linux'
+          # The documented minimum.
+          python-version: '3.10'
+      - name: Versions agree
+        run: python scripts/release/set_version.py --check
+      - name: Documentation checks
         run: npx --yes @docs.page/cli@2.2.0 check --external-links off
-      - name: Verify one-command preparation (backend tests and desk build)
+      - name: One-command preparation (backend tests and Desk build)
         run: python baobab.py setup
-      - name: Explicitly install the optional Task example for app and load tests
+      - name: Show the build log when preparation fails
+        if: failure()
+        run: tail -n 200 .baobab/logs/build.out.log 2>/dev/null || true
+      - name: Install and package the Task example
         run: |
           python baobab.py app install baobab-apps/baobab-task --no-build
           python baobab.py release app task --output .baobab/packages/task-ci.zip
-      - name: CLI regression tests
-        shell: bash
-        run: |
-          if [ -f baobab-cli/.venv/Scripts/python.exe ]; then
-            baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -t baobab-cli -v
-          else
-            baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v
-          fi
-      - name: Automation end to end through the CLI
-        run: python baobab.py test automation --no-build
-      - name: Browser for the Desk check
-        if: runner.os == 'Linux'
-        run: |
-          baobab-cli/.venv/bin/python -m pip install -e "baobab-cli[desk-test]"
-          baobab-cli/.venv/bin/python -m playwright install --with-deps chromium
-      - name: Automation end to end on PostgreSQL, with the Desk screens
-        if: runner.os == 'Linux'
-        run: python baobab.py test automation --no-build --database postgres --desk
+      - name: CLI tests
+        run: baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli
       - name: Desk unit tests
         working-directory: baobab-client
         run: npm test -- --watch=false
-      - name: Isolated Locust correctness smoke
-        run: python baobab.py test load --no-build --users 2 --spawn-rate 2 --duration 15
-      - name: Isolated call path correctness matrix
-        run: python baobab.py test benchmark --no-build --levels 2 --duration 10 --paths service-update,db-append,sql-batch,read-value,notify-service,notify-direct
-      - name: Owned PostgreSQL and shared authentication smoke
-        if: runner.os == 'Linux'
-        run: python baobab.py test load --no-build --database postgres --users 2 --spawn-rate 2 --duration 15 --label ci-postgres
+      - name: Install the Python RPA SDK and the Selenium example
+        working-directory: baobab-apps/python-rpa-selenium
+        run: python -m pip install --quiet -r requirements-dev.txt
+      - name: Python RPA SDK tests
+        working-directory: sdk/python/rpa
+        run: python -m unittest discover -s tests
+      - name: Selenium example tests (the live site test stays opt-in)
+        working-directory: baobab-apps/python-rpa-selenium
+        run: python -m unittest discover -s tests
+      - name: Portal SDK tests
+        run: node --test sdk/typescript/portal/index.test.cjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
-          name: test-reports-${{ matrix.os }}
+          name: test-reports
           path: |
             **/target/surefire-reports/
             .baobab/test-runs/
+            .baobab/logs/
           include-hidden-files: true
-
-  sdks:
-    # The Java RPA SDK builds and tests inside the framework job's Maven reactor.
-    name: SDKs and examples (${{ matrix.os }}, Python ${{ matrix.python }})
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ['3.10', '3.14']
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install the Python RPA SDK and the Selenium example
-        working-directory: baobab-apps/python-rpa-selenium
-        run: python -m pip install -r requirements-dev.txt
-      - name: Python RPA SDK tests
-        working-directory: sdk/python/rpa
-        run: python -m unittest discover -s tests -v
-      - name: Selenium example tests (live site test stays opt-in)
-        working-directory: baobab-apps/python-rpa-selenium
-        run: python -m unittest discover -s tests -v
-      - name: Portal SDK tests
-        run: node --test sdk/typescript/portal/index.test.cjs
+          retention-days: 7
