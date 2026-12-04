@@ -31,7 +31,7 @@
     "postcss": "^8.5.0",
     "playwright": "1.55.1",
     "prettier": "^3.6.2",
-    "@angular-devkit/build-angular": "^20.3.19",
+    "@angular-devkit/build-angular": "^22.3.0",
     "@angular/cli": "^20.3.42",
     "@angular/compiler-cli": "^20.3.35",
     "@types/jasmine": "~5.1.0",
