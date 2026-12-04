@@ -1,3 +1,4 @@
+import { initials } from '../../../utils/helpers/initials.helper';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BrowserAuth } from '../../../core/auth/browser-auth';
@@ -133,12 +134,7 @@ export class TopbarComponent {
   }
 
   protected actorInitials(): string {
-    return this.context()
-      .actor.split(/[\s@._-]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map(part => part[0]?.toUpperCase() ?? '')
-      .join('');
+    return initials(this.context().actor);
   }
 
   @HostListener('window:keydown', ['$event'])

@@ -224,8 +224,11 @@ export class BaobabHttpService {
       );
   }
 
-  getDocument(documentType: string, name: string): Observable<BaobabDocument> {
-    return this.http.get<BaobabDocument>(this.toUrl(buildDocumentItemPath(documentType, name)));
+  getDocument(documentType: string, name: string, silent = false): Observable<BaobabDocument> {
+    return this.http.get<BaobabDocument>(
+      this.toUrl(buildDocumentItemPath(documentType, name)),
+      silent ? { context: silentHttpContext() } : undefined
+    );
   }
 
   createDocument(documentType: string, payload: Record<string, unknown>): Observable<BaobabDocument> {

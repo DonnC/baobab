@@ -37,6 +37,7 @@ type FileViewMode = 'list' | 'grid';
 
 @Component({
   selector: 'app-file-browser',
+  host: { class: 'flex min-h-0 flex-1' },
   imports: [RouterLink, IconComponent, Datetime],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './file-browser.component.html'

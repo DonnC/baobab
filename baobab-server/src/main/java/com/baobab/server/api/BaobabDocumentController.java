@@ -179,15 +179,15 @@ public class BaobabDocumentController {
 
     /** A record the user's scope excludes is treated as missing, so its existence is not revealed. */
     private java.util.Optional<BaobabDocument> findInScope(String documentType, String name) {
+        // The key may be a name or an id (links store ids); the scope check uses the record's own name.
+        java.util.Optional<BaobabDocument> found = documentService.getDocument(documentType, name);
         List<FilterCriterion> conditions = recordScopes.conditions(documentType);
-        if (!conditions.isEmpty()) {
-            List<FilterCriterion> lookup = new ArrayList<>(conditions);
-            lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, com.baobab.core.persistence.SqlFilterOperator.EQ, name));
-            if (documentService.getList(documentType, lookup, 1, 0).isEmpty()) {
-                return java.util.Optional.empty();
-            }
+        if (found.isEmpty() || conditions.isEmpty()) {
+            return found;
         }
-        return documentService.getDocument(documentType, name);
+        List<FilterCriterion> lookup = new ArrayList<>(conditions);
+        lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, com.baobab.core.persistence.SqlFilterOperator.EQ, found.get().getName()));
+        return documentService.getList(documentType, lookup, 1, 0).isEmpty() ? java.util.Optional.empty() : found;
     }
 
     /**

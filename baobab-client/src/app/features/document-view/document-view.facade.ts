@@ -22,6 +22,9 @@ import { BaobabMediaService } from './baobab-media.service';
 
 export interface ActivityItem {
   title: string;
+  /** Who did it; the avatar shows their initials. */
+  actor?: string;
+  kind?: 'created' | 'modified' | 'changed';
   detail: string;
   timestamp: string;
   changes?: Array<{
@@ -190,14 +193,18 @@ export class DocumentViewFacade {
 
     return [
       {
-        title: 'Created',
-        detail: `Created by ${String(record['created_by'] ?? 'system')}.`,
-        timestamp: String(record['created_at'] ?? 'Unknown')
+        title: String(record['created_by'] ?? 'system'),
+        actor: String(record['created_by'] ?? 'system'),
+        detail: 'Created this record.',
+        timestamp: String(record['created_at'] ?? 'Unknown'),
+        kind: 'created'
       },
       {
-        title: 'Modified',
-        detail: `Last modified by ${String(record['modified_by'] ?? 'system')}.`,
-        timestamp: String(record['modified_at'] ?? 'Unknown')
+        title: String(record['modified_by'] ?? 'system'),
+        actor: String(record['modified_by'] ?? 'system'),
+        detail: 'Last changed this record.',
+        timestamp: String(record['modified_at'] ?? 'Unknown'),
+        kind: 'modified'
       }
     ];
   }

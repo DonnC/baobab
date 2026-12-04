@@ -4,7 +4,10 @@ import { VfLinkDataSource, VfLinkDataSourceRequest } from 'vant-flow';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
-import { BaobabDocument } from '../../data-access/models/baobab-api.models';
+import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { searchFieldFor } from '../../utils/helpers/list-filter.helper';
+
+const OPTION_LIMIT = 20;
 
 interface LinkOptionRecord {
   id: string;
@@ -41,23 +44,56 @@ export class BaobabLinkDataSourceService {
     request: VfLinkDataSourceRequest,
     documentType: string
   ): Promise<LinkOptionRecord[]> {
-    const [schema, rows] = await Promise.all([
-      firstValueFrom(this.schemaCache.getSchema(documentType)),
-      firstValueFrom(this.http.getListPage(documentType, 50, 0))
-    ]);
-
-    const query = (request.query ?? '').trim().toLowerCase();
+    const schema = await firstValueFrom(this.schemaCache.getSchema(documentType));
+    const query = (request.query ?? '').trim();
+    const narrowing = Object.entries(this.normalizeFilters(request.filters))
+      .map(([field, value]): [string, string, string] => [field, '=', String(value)]);
+    const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
     const titleFields = schema.fields
       .filter(field => field.in_list_view || ['label', 'title', 'name', 'subject'].includes(field.fieldname))
       .map(field => field.fieldname);
 
     return this.zone.run(() =>
       rows
-        .filter(row => this.matchesQuery(row, query))
         .map(row => this.toOption(row, titleFields, documentType))
         .filter(option => option.id.length > 0)
-        .slice(0, 20)
+        .slice(0, OPTION_LIMIT)
     );
+  }
+
+  /**
+   * Searches every record on the server, not just a first page: the record whose id or name is the query
+   * (how a saved link finds its title), then names and the list's search field that contain it.
+   */
+  private async search(
+    documentType: string,
+    schema: BaobabResourceDefinition,
+    query: string,
+    narrowing: Array<[string, string, string]>
+  ): Promise<BaobabDocument[]> {
+    const pattern = `%${query}%`;
+    const searchField = searchFieldFor(schema);
+    const [exact, ...matches] = await Promise.all([
+      /\s/.test(query) ? Promise.resolve(null) : firstValueFrom(this.http.getDocument(documentType, query, true)).catch(() => null),
+      this.page(documentType, [...narrowing, ['name', 'like', pattern]]),
+      searchField === 'name' ? Promise.resolve([]) : this.page(documentType, [...narrowing, [searchField, 'like', pattern]])
+    ]);
+    const seen = new Set<string>();
+    return [...(exact ? [exact] : []), ...matches.flat()].filter(row => {
+      const key = String(row['id'] ?? row['name'] ?? '');
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  private async page(documentType: string, filters: Array<[string, string, string]>): Promise<BaobabDocument[]> {
+    try {
+      const result = await firstValueFrom(this.http.getListResult(documentType, { limit: OPTION_LIMIT, offset: 0, filters }));
+      return result.rows;
+    } catch {
+      return [];
+    }
   }
 
   private async loadEndpointOptions(
@@ -110,14 +146,6 @@ export class BaobabLinkDataSourceService {
       return null;
     }
     return dataSource;
-  }
-
-  private matchesQuery(row: BaobabDocument, query: string): boolean {
-    if (!query) {
-      return true;
-    }
-
-    return Object.values(row).some(value => String(value ?? '').toLowerCase().includes(query));
   }
 
   private toOption(row: BaobabDocument, titleFields: string[], documentType: string): LinkOptionRecord {

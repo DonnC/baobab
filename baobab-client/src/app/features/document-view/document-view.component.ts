@@ -624,6 +624,11 @@ export class DocumentViewComponent {
     return typeof status === 'string' && status.trim() ? status : null;
   }
 
+  /** Link fields and the document each points to, so activity can show a linked record's name, not its id. */
+  protected readonly linkTargets = computed(() => Object.fromEntries(
+    (this.vm()?.extractedContract.fields ?? [])
+      .filter(field => field.fieldtype.toLowerCase() === 'link' && field.options?.trim())
+      .map(field => [field.fieldname, String(field.options).trim()] as const)));
   protected readonly fieldLabels = computed(() => Object.fromEntries(
     (this.vm()?.extractedContract.fields ?? []).map(field => [field.fieldname, field.label] as const)
   ));
