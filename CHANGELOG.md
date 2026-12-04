@@ -57,7 +57,7 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - In a clone, `baobab app install` builds the app's Angular portals before its Java module, so the server never meets an unbuilt portal.
 - A module's page lists its web pages and portals under **Pages**, so people find them without knowing their addresses, and says **New document** in words where builders add a document type (also on the Documents page).
 - A private web page opens after a reload or from a shared link while you are signed in; it used to say you had no access.
-- The Task app's web page is now a small task summary in Desk's own style: counts by status that open the matching tasks, and what is due next. Its portal's dialogs open in the middle of the screen, and the seeded developer account is named Developer User.
+- The Task app's web page is now a small task summary in Desk's own style: counts by status that open the matching tasks, and what is due next. Its portal is a quick look rather than a second Desk: 8 tasks and 6 projects at most, with **See all in Desk** for the rest, a short **Build your own** page with the three portal commands, and dialogs that open in the middle of the screen. The seeded developer account is named Developer User.
 
 ### Security and access
 

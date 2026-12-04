@@ -66,7 +66,7 @@ try {
   assert.equal(await page.locator('.metrics').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 4,
     'Compiled Tailwind responsive grid must have four desktop columns');
   checks.push('Login and all-tenant overview totals');
-  await page.getByRole('button',{name:/Work queue/}).click();
+  await page.getByRole('button',{name:/Tasks/}).click();
   await page.getByRole('textbox',{name:'Search task title or reference'}).fill('Review customer onboarding evidence');
   await page.waitForFunction(() => document.querySelectorAll('.task-title').length === 1);
   await page.getByRole('button',{name:'Review customer onboarding evidence',exact:true}).click();
@@ -105,8 +105,8 @@ try {
   await page.waitForFunction(n => Number(document.querySelector('.metrics article strong')?.textContent) === n, after.active);
   await page.screenshot({path:join(root,'portal-desktop.png'),fullPage:true});
   const readMs = await page.locator('.workspace-footer').textContent();
-  await page.getByRole('button',{name:/Work queue/}).click();
-  await page.waitForFunction(n => document.querySelectorAll('.task-title').length === Math.min(25,n), after.total);
+  await page.getByRole('button',{name:/Tasks/}).click();
+  await page.waitForFunction(n => document.querySelectorAll('.task-title').length === Math.min(8,n), after.total);
   await page.screenshot({path:join(root,'portal-queue.png'),fullPage:true});
   await page.getByRole('button',{name:'Sign out of workspace',exact:true}).click();
   await page.getByRole('heading',{name:'Welcome to your workspace'}).waitFor();

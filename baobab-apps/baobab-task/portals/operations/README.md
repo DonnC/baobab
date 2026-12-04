@@ -21,12 +21,13 @@ baobab up --no-setup
 
 ## What to try
 
-- **Overview**: totals for all of the workspace's tasks, the next unfinished work by due date, and projects.
-- **Work queue**: search by title or reference, filter by status, priority and project, 25 rows per page with exact counts.
-- **Projects**: dates and status; open a project's tasks.
-- **Task details**: change status, priority and the handover note; the checklist is kept as it is.
-- **New task**: create a task here and find it in Desk.
-- Share a task with a link such as `?task=TSK-2026-00001`; after signing in, the portal opens it.
+The portal is a quick look, not a second Desk: it shows a few records and links to Desk for the rest.
+
+- **Overview**: totals for all of the workspace's tasks, the next unfinished work and recent projects.
+- **Tasks**: the first 8 matching tasks, with search and status and project filters; **See all in Desk** opens the same filter in Desk.
+- **Projects**: the 6 most recent, each opening its tasks.
+- **Task details**: change status, priority and the handover note, or create a task and find it in Desk.
+- **Build your own**: the three commands that create, develop and build a portal like this one.
 
 ## How it works
 
