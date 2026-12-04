@@ -29,16 +29,18 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Cache the Maven wrapper's Maven
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/wrapper
-          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
-      - name: Fetch Maven, retrying a failed download
-        # The wrapper downloads with wget, which fails at once when it tries IPv6 first on these runners.
+      - name: Point the Maven wrapper at the runner's Maven
+        # Maven Central rate-limits downloads of the Maven distribution from GitHub runners (HTTP 429),
+        # so the wrapper uses the Maven already installed on the runner instead of downloading one.
         run: |
-          echo "inet4_only = on" >> ~/.wgetrc
-          for attempt in 1 2 3; do MVNW_VERBOSE=true ./mvnw -q -v && exit 0; sleep 15; done; exit 1
+          url=$(sed -n 's/^distributionUrl=//p' .mvn/wrapper/maven-wrapper.properties | tr -d '\r')
+          name=${url##*/}; name=${name%.zip}; name=${name%-bin}
+          hash=$(python3 -c 'import sys; h=0
+          for c in sys.argv[1]: h=(h*31+ord(c))%4294967296
+          print(format(h,"x"))' "$url")
+          mkdir -p ~/.m2/wrapper/dists/$name
+          ln -sfn "$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")" ~/.m2/wrapper/dists/$name/$hash
+          ./mvnw -v
       - uses: actions/setup-node@v4
         with:
           # The documented minimum.
