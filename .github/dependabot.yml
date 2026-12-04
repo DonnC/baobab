@@ -29,6 +29,13 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Desk and the portal stay on Angular 20 until vant-flow supports a newer one (zone.js 0.16 and CLI 22 need it).
+      - dependency-name: "zone.js"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular-devkit/*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         applies-to: version-updates
