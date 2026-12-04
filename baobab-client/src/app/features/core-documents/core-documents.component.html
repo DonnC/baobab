@@ -14,9 +14,10 @@
             [value]="query()" (input)="query.set($any($event.target).value)">
         </label>
         @if (vm().canDesignAny) {
-        <a [routerLink]="['/', deskRoute, 'new-document']" title="New document type" aria-label="New document type"
-          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-          <app-icon name="file-plus" [size]="16"></app-icon>
+        <a [routerLink]="['/', deskRoute, 'new-document']" title="Add a document type"
+          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
+          <app-icon name="plus" [size]="14"></app-icon>
+          New document
         </a>
         }
       </div>

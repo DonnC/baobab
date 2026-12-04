@@ -10,9 +10,10 @@
       </div>
       @if (viewModel.canDesignModule) {
       <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
-        title="New document type" aria-label="New document type"
-        class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-        <app-icon name="file-plus" [size]="16"></app-icon>
+        title="Add a document type to this module"
+        class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
+        <app-icon name="plus" [size]="14"></app-icon>
+        New document
       </a>
       }
     </div>
@@ -35,6 +36,34 @@
       </a>
       }
     </div>
+    }
+
+    @if (pages().web_pages.length || pages().portals.length) {
+    <h2 class="mb-2 mt-8 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pages</h2>
+    <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      @for (page of pages().web_pages; track page.route_path) {
+      <li>
+        <a [routerLink]="page.route_path" class="flex items-center gap-3 px-4 py-3 text-sm text-foreground transition-colors hover:bg-accent">
+          <span class="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground">
+            <app-icon name="app-window" [size]="14"></app-icon>
+          </span>
+          <span class="flex-1 font-medium">{{ page.title }}</span>
+          <span class="text-xs text-muted-foreground">Web page</span>
+        </a>
+      </li>
+      }
+      @for (portal of pages().portals; track portal.id) {
+      <li>
+        <a [href]="portal.url" target="_blank" rel="noopener" class="flex items-center gap-3 px-4 py-3 text-sm text-foreground transition-colors hover:bg-accent">
+          <span class="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground">
+            <app-icon name="external-link" [size]="14"></app-icon>
+          </span>
+          <span class="flex-1 font-medium">{{ portal.title }}</span>
+          <span class="text-xs text-muted-foreground">Portal · opens in a new tab</span>
+        </a>
+      </li>
+      }
+    </ul>
     }
 
     @if (childDocuments().length) {

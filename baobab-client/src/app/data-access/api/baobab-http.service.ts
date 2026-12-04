@@ -39,7 +39,8 @@ import {
   BaobabResourceDefinition,
   BaobabStoredMedia,
   BaobabSystemStatus,
-  BaobabWebPageRuntime
+  BaobabWebPageRuntime,
+  BaobabAppPages
 } from '../models/baobab-api.models';
 
 /** A method callers may run on a document: the permission it needs, and whether the current user holds it. */
@@ -318,6 +319,11 @@ export class BaobabHttpService {
     return this.http.get<BaobabWebPageRuntime>(this.toUrl(isPublic ? WEB_PAGE_PUBLIC_RESOLVE_PATH : WEB_PAGE_RESOLVE_PATH), {
       params: new HttpParams().set('path', path)
     });
+  }
+
+  /** An app's web pages and portals, for its module page. */
+  getAppPages(appId: string): Observable<BaobabAppPages> {
+    return this.http.get<BaobabAppPages>(this.toUrl(`/api/system/apps/${encodeURIComponent(appId)}/pages`));
   }
 
   private toUrl(path: string): string {
