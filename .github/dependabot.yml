@@ -11,7 +11,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "org.springframework.boot:*"
+      # Spring Boot 3.3 manages most library versions (Jackson, JUnit, springdoc and more); newer minors
+      # can need a newer Boot, so Maven version updates are patch-only until the planned Boot upgrade.
+      - dependency-name: "*"
         update-types: ["version-update:semver-minor"]
     groups:
       maven:
@@ -36,6 +38,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@angular-devkit/*"
         update-types: ["version-update:semver-major"]
+      # monaco-editor is pre-1.0, so a minor version can break ngx-monaco-editor-v2.
+      - dependency-name: "monaco-editor"
+        update-types: ["version-update:semver-minor"]
     groups:
       npm:
         applies-to: version-updates
