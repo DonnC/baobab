@@ -55,9 +55,13 @@ The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is und
 - Apps can ship a document's starting form script as `baobab/client-scripts/<Document>.js`; it is added where the document has none, an upgrade updates a copy nobody edited, and a copy edited in Desk is kept. Scripts' `baobab.get_list` takes list filters and a sort, and `baobab.get_count` counts matching records. The Task app's Project form uses both to show its tasks at a glance: progress, a count per status that opens the matching tasks, and what is blocked or overdue.
 - Activity shows field labels instead of field names, and date-only fields show as dates in lists. A new document type keeps the capitals inside words of its name.
 - In a clone, `baobab app install` builds the app's Angular portals before its Java module, so the server never meets an unbuilt portal.
+- A module's page lists its web pages and portals under **Pages**, so people find them without knowing their addresses, and says **New document** in words where builders add a document type (also on the Documents page).
+- A private web page opens after a reload or from a shared link while you are signed in; it used to say you had no access.
+- The Task app's web page is now a small task summary in Desk's own style: counts by status that open the matching tasks, and what is due next. Its portal's dialogs open in the middle of the screen, and the seeded developer account is named Developer User.
 
 ### Security and access
 
+- Saving a web page takes design rights on Web Page instead of a fixed role name. Developers and System Managers have them; grant **Design** on Web Page to another role that publishes pages.
 - Private files are readable only by people who may read the record they are attached to, or by their uploader while unattached, and uploading needs create or edit rights on the document type. Any signed-in user could previously fetch any private file of their tenant by id.
 - Realtime is authorized: anonymous and cross-site sockets are refused, connections subscribe only to their own user and tenant, clients cannot publish, and document events reach only users who may read that document type. Desk receives notifications again for users signed in with the session cookie.
 - Roles and permissions per module and document: read, create, write, delete and design. Changes apply to open sessions on their next request, and to every server sharing the database within `baobab.security.permission-sync-seconds` (default 2).

@@ -575,8 +575,8 @@
                 >POST /api/document/Task<br />PUT /api/document/Task/:name</code
               >
               <p class="muted">
-                Change-history records depend on each document’s configuration.
-                This example does not claim every task has version history.
+                Every change is checked and recorded by the server, so it shows
+                in the task's history in Desk.
               </p>
             </article>
             <article class="panel">
@@ -604,12 +604,10 @@
                 deployed; the CLI proxy is only an optional development tool.
               </p>
               <code
-                >python baobab.py portal dev task operations<br />python
-                baobab.py portal build task operations</code
+                >baobab portal dev task operations<br />baobab portal build task operations</code
               >
               <p class="muted">
-                A starting point for internal portals—not a claim of KYC
-                isolation, production readiness or 10,000-user capacity.
+                Copy it as the starting point for your own app's portal.
               </p>
             </article>
           </section>

@@ -95,7 +95,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
                     BaobabSecurityService.DEVELOPER_EMAIL,
                     "Developer",
                     "User",
-                    "Example Test User",
+                    "Developer User",
                     developerRoleId);
 
             upsertDeveloperPermissions(developerRoleId);

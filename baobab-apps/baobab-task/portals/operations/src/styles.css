@@ -1095,6 +1095,8 @@
     margin-top: 13px;
   }
   dialog {
+    /* The base reset zeroes every margin; modal dialogs need auto margins to sit in the middle. */
+    margin: auto;
     padding: 0;
     border: 1px solid #dce7d7;
     border-radius: 11px;
