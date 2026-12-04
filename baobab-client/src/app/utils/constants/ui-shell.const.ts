@@ -5,4 +5,5 @@ export const SIDEBAR_EXPANDED_WIDTH = '18rem';
 export const DEFAULT_TENANT_ID = 'default';
 export const LEGACY_DEFAULT_TENANT_ID = 'tenant-alpha';
 export const SYSTEM_DATE_TIME_FORMAT = 'dd-MM-yyyy HH:mm';
+export const SYSTEM_DATE_FORMAT = 'dd-MM-yyyy';
 export const EDITABLE_CORE_DOCUMENTS = new Set<string>(['ClientScript']);

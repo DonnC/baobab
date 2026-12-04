@@ -624,6 +624,10 @@ export class DocumentViewComponent {
     return typeof status === 'string' && status.trim() ? status : null;
   }
 
+  protected readonly fieldLabels = computed(() => Object.fromEntries(
+    (this.vm()?.extractedContract.fields ?? []).map(field => [field.fieldname, field.label] as const)
+  ));
+
   protected moduleLabel(): string {
     return this.shellState.moduleLabel(this.vm()?.extractedContract.module) || 'Workspace';
   }

@@ -326,7 +326,7 @@
     @defer (on viewport) {
     <app-activity-panel [items]="viewModel.activity" [documentType]="viewModel.documentType"
       [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [documentId]="currentDocumentId()"
-      [collapsed]="activityCollapsed()" (toggleCollapsed)="toggleActivityCollapsed()">
+      [collapsed]="activityCollapsed()" [fieldLabels]="fieldLabels()" (toggleCollapsed)="toggleActivityCollapsed()">
     </app-activity-panel>
     } @placeholder {
     <div class="w-12 border-l border-border bg-card md:w-80"></div>

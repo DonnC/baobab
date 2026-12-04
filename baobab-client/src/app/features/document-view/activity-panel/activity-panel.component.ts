@@ -104,7 +104,7 @@ interface VersionRecord {
                         @if (change.codeDiff?.length) {
                         <div class="overflow-hidden rounded-md border border-border/70 bg-[#0f172a]">
                           <div class="flex items-center justify-between border-b border-white/10 px-2 py-1.5">
-                            <span class="font-semibold uppercase tracking-widest text-slate-300">{{ change.field }}</span>
+                            <span class="font-semibold tracking-wide text-slate-300">{{ fieldLabel(change.field) }}</span>
                             <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">code diff</span>
                           </div>
                           <div class="max-h-72 overflow-auto py-1 font-mono text-[10px] leading-4">
@@ -126,7 +126,7 @@ interface VersionRecord {
                         </div>
                         } @else {
                         <div class="rounded-md border border-border/70 bg-muted/40 p-2">
-                          <p class="mb-1 font-semibold uppercase text-muted-foreground">{{ change.field }}</p>
+                          <p class="mb-1 font-semibold text-muted-foreground">{{ fieldLabel(change.field) }}</p>
                           <div class="space-y-1 font-mono">
                             <div class="text-destructive line-through decoration-rose-300">{{ change.from }}</div>
                             <div class="text-brand">+ {{ change.to }}</div>
@@ -236,6 +236,8 @@ export class ActivityPanelComponent {
   readonly documentName = input<string | null>(null);
   readonly documentId = input<string | null>(null);
   readonly collapsed = input(false);
+  /** Field labels by field name, so changes read "End Date" rather than "end_date". */
+  readonly fieldLabels = input<Record<string, string>>({});
   readonly toggleCollapsed = output<void>();
 
   readonly activeTab = signal<ActivityTab>('trail');
@@ -490,6 +492,15 @@ export class ActivityPanelComponent {
     const documentTypeMatches = documentTypeCandidates.length === 0 || documentTypeCandidates.includes(documentType);
     const referenceMatches = referenceCandidates.length === 0 || targetCandidates.some(target => referenceCandidates.includes(target));
     return documentTypeMatches && referenceMatches;
+  }
+
+  protected fieldLabel(field: string): string {
+    const label = this.fieldLabels()[field];
+    if (label) {
+      return label;
+    }
+    const words = field.replace(/[_-]+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
   protected codeDiffPrefix(line: CodeDiffLine): string {

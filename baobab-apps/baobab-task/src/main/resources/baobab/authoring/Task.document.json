@@ -43,7 +43,7 @@
               "default": "Open",
               "indexed": true,
               "in_list_view": true,
-              "options": "Open\nClosed"
+              "options": "Open\nIn Progress\nBlocked\nDone"
             },
             {
               "id": "task-due-date",
