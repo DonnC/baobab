@@ -1,15 +1,29 @@
+<!-- Target `develop`. Only releases and hotfixes go to `main`. -->
+
 ## What and why
 
-Describe the problem and the change.
+<!-- The problem, and what this change does about it. Link the issue: "Closes #123". -->
 
-## Verification
+## Type of change
 
-List commands and results, including failures or checks not run. Add screenshots for UI changes.
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Breaking change (an API, command, schema or configuration works differently)
+- [ ] Documentation
+- [ ] Build, CI or dependencies
+
+## How it was tested
+
+<!-- Commands you ran and their results. Say what you did not run. Add screenshots for Desk or portal changes. -->
 
 ## Compatibility
 
-Describe API, schema, configuration or deployment changes. Explain migration and recovery implications, if any.
+<!-- For a breaking change: what existing apps or installs must do, the migration, and how to recover. Otherwise write "None". -->
 
-- [ ] Tests cover the changed behavior, or the reason no test is needed is explained.
-- [ ] Documentation and the Unreleased changelog are updated where needed.
+## Checklist
+
+- [ ] Tests cover the change, or I explained why none are needed.
+- [ ] Docs in `docs/` and the matching skill in `.agents/skills/` are updated where needed.
+- [ ] `CHANGELOG.md` has an entry under `Unreleased` for user-visible changes.
+- [ ] Business rules live in an app under `baobab-apps/`, not in the framework.
 - [ ] No credentials, customer data, databases or backups are included.

@@ -1,17 +1,32 @@
 name: Feature request
-description: Describe a problem and a proposed improvement.
+description: Suggest an improvement to Baobab.
+labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: What problem are you trying to solve?
-      description: Explain the use case and the current limitation.
+      label: The problem
+      description: What you are trying to do, and what stops you today.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed approach and alternatives
-      description: Explain what belongs in the framework rather than in a custom app.
+      label: What you suggest
+      description: How it could work, and any alternatives you considered.
     validations:
       required: true
+  - type: dropdown
+    id: place
+    attributes:
+      label: Where does it belong?
+      description: Business rules belong in apps; the framework offers what many apps share.
+      options: [The framework, An app or example, Documentation, Not sure]
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this.
