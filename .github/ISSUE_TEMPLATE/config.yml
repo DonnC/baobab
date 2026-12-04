@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Security reporting
+  - name: Documentation
+    url: https://docs.page/DonnC/baobab
+    about: Guides for setup, building apps, operations and the CLI.
+  - name: Report a vulnerability
     url: https://github.com/DonnC/baobab/security/policy
-    about: Read the security policy before reporting a vulnerability.
+    about: Report security problems privately, never in a public issue.

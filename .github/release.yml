@@ -1,5 +1,17 @@
+# Sections for GitHub's generated release notes, by pull request label.
 changelog:
+  exclude:
+    labels: [duplicate, invalid, wontfix]
   categories:
-    - title: Changes
-      labels:
-        - '*'
+    - title: Breaking changes
+      labels: [breaking-change]
+    - title: New features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ['*']

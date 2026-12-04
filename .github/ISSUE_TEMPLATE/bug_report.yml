@@ -1,37 +1,49 @@
 name: Bug report
-description: Report a reproducible problem with Baobab.
+description: Something in Baobab does not work as documented.
+labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "For vulnerabilities, follow SECURITY.md instead. Remove passwords, tokens and business data from every example and log."
+      value: "For a vulnerability, follow [SECURITY.md](https://github.com/DonnC/baobab/security/policy) instead. Remove passwords, tokens and business data from every example and log."
   - type: input
-    id: revision
+    id: version
     attributes:
-      label: Version or commit
-      description: Include the framework revision and CLI/app versions where relevant.
+      label: Version
+      description: The output of `baobab --version`, or the commit you run from.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Desk, CLI, Documents and REST API, Apps and migrations, Portals and web pages, Automation (RPA), Installer and operations, Documentation, Other]
     validations:
       required: true
   - type: textarea
     id: environment
     attributes:
       label: Environment
-      description: OS, source or packaged installation, Java/Python/Node versions and database type.
+      description: OS; source checkout or installed server; Java, Python and Node versions; H2 or PostgreSQL.
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
       label: Steps to reproduce
-      description: Include the command or smallest example that reproduces the problem.
+      description: The commands or clicks, or the smallest app that shows the problem.
+      placeholder: "1. ...\n2. ...\n3. ..."
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected and actual behavior
+      label: What you expected, and what happened
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Sanitized logs or screenshots
+      label: Logs or screenshots
+      description: From `.baobab/logs/` for a source checkout. Remove anything private first.
+      render: text
