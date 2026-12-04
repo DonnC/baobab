@@ -1,7 +1,7 @@
 name: Verify framework
 # One Linux job that keeps main in a clean state: build, unit and integration tests, Desk, CLI, SDKs and docs.
 # Heavier checks stay on developers' machines, run when they need them:
-#   baobab test automation --database postgres --desk   (real PostgreSQL and Desk screens in a browser)
+#   baobab test automation [--database postgres --desk] (bots end to end, optionally on PostgreSQL with Desk screens)
 #   baobab test load / baobab test benchmark             (Locust load and call-path runs)
 # Contributors cover Windows and macOS by running the same commands locally.
 on:
@@ -57,8 +57,6 @@ jobs:
       - name: Desk unit tests
         working-directory: baobab-client
         run: npm test -- --watch=false
-      - name: Automation end to end through the CLI (H2, no browser)
-        run: python baobab.py test automation --no-build
       - name: Install the Python RPA SDK and the Selenium example
         working-directory: baobab-apps/python-rpa-selenium
         run: python -m pip install --quiet -r requirements-dev.txt

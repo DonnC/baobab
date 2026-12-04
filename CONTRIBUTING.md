@@ -29,10 +29,11 @@ This runs backend tests and prepares Desk. Run CLI regression tests with the wor
 baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v   # Windows: baobab-cli\.venv\Scripts\python.exe
 ```
 
-CI runs one Linux job on every pull request: the backend, CLI, Desk, SDK and documentation checks above, plus `baobab test automation`. It does not cover Windows or macOS, real PostgreSQL, Desk screens in a browser or load. Run those yourself when your change touches them:
+CI runs one Linux job on every pull request: the backend, CLI, Desk, SDK and documentation checks above. It does not cover Windows or macOS, bots end to end, real PostgreSQL, Desk screens in a browser or load. Run those yourself when your change touches them:
 
 ```sh
-baobab test automation --database postgres --desk   # real PostgreSQL and the Desk screens
+baobab test automation                               # bots end to end through the CLI
+baobab test automation --database postgres --desk   # the same on PostgreSQL, with the Desk screens
 baobab test load                                     # Locust load smoke; see the load-testing guide
 ```
 
