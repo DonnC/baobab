@@ -24,18 +24,15 @@ In this sample:
 
 ## Client script
 
-Client scripts run in Desk forms. This example for `Project` adds an intro to saved projects and locks the name once a project is done:
+Client scripts run in Desk forms. The app ships one for `Project` in [`client-scripts/Project.js`](src/main/resources/baobab/client-scripts/Project.js): it fills the form's **Tasks at a glance** HTML field with the project's tasks, read live from the list API. It shows how far the project has come, a count per status that opens the matching tasks, and the tasks that are blocked or overdue:
 
 ```js
-frm.on('refresh', (_value, frm) => {
-  if (frm.is_new()) return;
-  frm.set_intro('Track tasks for this project in the Task Operations portal.', 'blue');
-});
-
-frm.on('status', (value, frm) => {
-  frm.set_intro(`Project status changed to ${value}.`, value === 'Done' ? 'green' : 'blue');
-  frm.set_df_property('project_name', 'read_only', value === 'Done' ? 1 : 0);
+const mine = ['project', '=', frm.metadata.document_id];
+const blocked = await baobab.get_count('Task', [mine, ['status', '=', 'Blocked']]);
+const overdue = await baobab.get_list('Task', 5, 0, {
+  filters: [mine, ['status', '!=', 'Done'], ['due_date', '<', baobab.today()]],
+  order_by: 'due_date'
 });
 ```
 
-Add it from Desk under **Client Script** for the `Project` document. Server-side rules still belong in `ProjectDocumentListener` and `ProjectService`; client scripts only shape the form.
+The script is added when the app is installed, if `Project` has none yet; edit it in Desk under **Client Scripts** and your changes are kept. Server-side rules still belong in `ProjectDocumentListener` and `ProjectService`; client scripts only shape the form.

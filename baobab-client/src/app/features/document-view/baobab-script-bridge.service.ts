@@ -19,6 +19,13 @@ interface ScriptBridgeWindow extends Window {
   [BAOBAB_SCRIPT_WINDOW_KEY]?: Record<string, unknown>;
 }
 
+/** Filters as [field, operator, value] triples, as the list API takes them, and an optional sort. */
+interface ScriptListOptions {
+  filters?: Array<[string, string, string | string[]]>;
+  order_by?: string;
+  order?: 'asc' | 'desc';
+}
+
 @Injectable({ providedIn: 'root' })
 export class BaobabScriptBridgeService {
   private readonly http = inject(BaobabHttpService);
@@ -33,8 +40,12 @@ export class BaobabScriptBridgeService {
     this.windowRef()[BAOBAB_SCRIPT_WINDOW_KEY] = {
       get_context: () => this.context.context(),
       get_doc: (type: string, key: string) => firstValueFrom(this.http.getDocument(type, key)),
-      get_list: (type: string, limit = 20, offset = 0) =>
-        firstValueFrom(this.http.getListPage(type, limit, offset)),
+      get_list: (type: string, limit = 20, offset = 0, options: ScriptListOptions = {}) =>
+        firstValueFrom(this.http.getListResult(type, {
+          limit, offset, filters: options.filters, orderBy: options.order_by, order: options.order
+        })).then(result => result.rows),
+      get_count: (type: string, filters: ScriptListOptions['filters'] = []) =>
+        firstValueFrom(this.http.getListResult(type, { limit: 1, offset: 0, filters })).then(result => result.total ?? 0),
       get_form_runtime: (type: string) => firstValueFrom(this.http.getFormRuntime(type)),
       get_meta: (type: string) => firstValueFrom(this.http.getSchema(type)),
       get_current_doc: () => this.activeContext,

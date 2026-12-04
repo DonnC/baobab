@@ -35,6 +35,7 @@ baobab-expenses/
     baobab/portals.json    Optional
     baobab/portals/<id>/   Staged portal builds
     baobab/web-pages/      X.webpage.json, optional
+    baobab/client-scripts/ X.js, optional: a document's starting form script (baobab-forms)
     db/changelog/updates/  Liquibase XML
   src/test/java/com/example/expenses/
   portals/<id>/            Portal source, optional

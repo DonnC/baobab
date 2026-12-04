@@ -64,7 +64,22 @@ frm.on('status', (value, frm) => {
 | `frm.set_section_property(id, property, value)` | Change a section. |
 | `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form. |
 
-Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `today`, `now` and `format_date`.
+Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_count`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `today`, `now` and `format_date`.
+
+`get_list(type, limit, offset, { filters, order_by, order })` and `get_count(type, filters)` take the same `[field, operator, value]` filters as the [list API](/build/document-api#lists-filters-sort-and-total), so a script can show live figures in an HTML field:
+
+```javascript
+frm.on('refresh', async (_value, frm) => {
+  if (frm.is_new()) return;
+  const mine = ['project', '=', frm.metadata.document_id];
+  const open = await baobab.get_count('Task', [mine, ['status', '!=', 'Done']]);
+  frm.set_value('summary', `<strong>${open}</strong> tasks still open`);
+});
+```
+
+## Ship a script with your app
+
+Put a form's script in `src/main/resources/baobab/client-scripts/<Document>.js`, named after the document. Baobab adds it when the app is installed, if that document has no script yet. Like app web pages it is a starting point: once a script exists, edits made in Desk are kept on every start and upgrade, and uninstalling the app removes it. To turn a shipped script off, disable it rather than deleting it, or it is added again on the next start. The Task app's [`Project.js`](https://github.com/DonnC/baobab/blob/main/baobab-apps/baobab-task/src/main/resources/baobab/client-scripts/Project.js) is a full example.
 
 To run server logic from a button, call a [document method](/build/document-api#document-methods). The caller needs WRITE permission on the document:
 

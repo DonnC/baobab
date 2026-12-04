@@ -26,6 +26,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
     private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
     private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
+    private static final String CLIENT_SCRIPT_DIRECTORY = "src/main/resources/baobab/client-scripts";
+    private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
     private static final String ROLE_DIRECTORY = "src/main/resources/baobab/roles";
     private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
@@ -99,6 +101,31 @@ public class WorkspaceAppResourceLoader {
     }
 
     public record AppRoleFile(String appId, String fileName, JsonNode role) {
+    }
+
+    /** The form scripts each installed app ships, as {@code baobab/client-scripts/<Document>.js}. */
+    public List<AppClientScript> loadInstalledAppClientScripts() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(
+                        module.moduleDir().resolve(CLIENT_SCRIPT_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_CLIENT_SCRIPT_DIRECTORY)), ".js").stream()
+                        .map(path -> new AppClientScript(module.manifest().appId(), path.getFileName().toString(), readText(path))))
+                .toList();
+    }
+
+    /** A form script and the file it came from; the file name, without {@code .js}, names the document. */
+    public record AppClientScript(String appId, String fileName, String script) {
+        public String documentType() {
+            return fileName.substring(0, fileName.length() - ".js".length());
+        }
+    }
+
+    private String readText(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read " + path, exception);
+        }
     }
 
     public List<InstalledAppModule> installedAppModules() {

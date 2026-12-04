@@ -119,7 +119,8 @@ Global in scripts:
 | Call | Effect |
 | --- | --- |
 | `baobab.get_doc(type, name)` | Fetch a record |
-| `baobab.get_list(type, limit, offset)` | Fetch a page |
+| `baobab.get_list(type, limit, offset, { filters, order_by, order })` | Fetch a page; filters are `[field, operator, value]` triples |
+| `baobab.get_count(type, filters)` | Count matching records |
 | `baobab.get_meta(type)`, `baobab.get_form_runtime(type)` | Schema or form runtime |
 | `baobab.get_context()`, `baobab.get_current_doc()` | Request context; open document |
 | `baobab.call_method(type, name, method, args)` | Call a `@BaobabMethod` |
