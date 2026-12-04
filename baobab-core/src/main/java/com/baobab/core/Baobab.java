@@ -36,13 +36,27 @@ import java.util.function.Supplier;
  * Baobab.user().getUserEmail()
  */
 @Component
-public class Baobab implements ApplicationContextAware {
+public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean {
 
-    private static ApplicationContext context;
+    /**
+     * Open application contexts, newest first. An application has one; tests may hold several, and when one
+     * closes, static calls must fall back to a context that is still open rather than to the closed one.
+     */
+    private static final java.util.Deque<ApplicationContext> CONTEXTS = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private static volatile ApplicationContext context;
+    private ApplicationContext own;
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
+        own = applicationContext;
+        CONTEXTS.push(applicationContext);
         Baobab.context = applicationContext;
+    }
+
+    @Override
+    public void destroy() {
+        CONTEXTS.remove(own);
+        Baobab.context = CONTEXTS.peekFirst();
     }
 
     /**
