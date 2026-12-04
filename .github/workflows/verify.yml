@@ -35,7 +35,10 @@ jobs:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       - name: Fetch Maven, retrying a failed download
-        run: for attempt in 1 2 3; do ./mvnw -q -v && exit 0; sleep 15; done; exit 1
+        # The wrapper downloads with wget, which fails at once when it tries IPv6 first on these runners.
+        run: |
+          echo "inet4_only = on" >> ~/.wgetrc
+          for attempt in 1 2 3; do MVNW_VERBOSE=true ./mvnw -q -v && exit 0; sleep 15; done; exit 1
       - uses: actions/setup-node@v4
         with:
           # The documented minimum.
