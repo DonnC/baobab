@@ -18,8 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The documented minimums.
-          - os: ubuntu-latest
+          # The documented minimums. Ubuntu stays on 24.04 until Playwright supports newer releases.
+          - os: ubuntu-24.04
             python: '3.10'
             node: '22'
           - os: windows-latest
