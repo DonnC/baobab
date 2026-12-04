@@ -1,6 +1,7 @@
 """Standalone bots are normal projects, never entries in installed-apps.json."""
 import shutil
 from pathlib import Path
+from baobab_cli import __version__
 from baobab_cli.services.app_scaffold import write_text, write_json, slugify, normalize_module_path, init_git_repository
 from baobab_cli.services.rpa_scaffold import sdk_sources
 
@@ -75,7 +76,7 @@ def main():
     else:
         write_text(target / 'pom.xml',f'''<project xmlns="http://maven.apache.org/POM/4.0.0">
 <modelVersion>4.0.0</modelVersion><groupId>{package}</groupId><artifactId>{slug}</artifactId><version>0.1.0</version>
-<properties><maven.compiler.release>17</maven.compiler.release><baobab.rpa.sdk.version>0.1.0-SNAPSHOT</baobab.rpa.sdk.version></properties>
+<properties><maven.compiler.release>17</maven.compiler.release><baobab.rpa.sdk.version>{__version__}</baobab.rpa.sdk.version></properties>
 <dependencies><dependency><groupId>com.baobab</groupId><artifactId>baobab-rpa-sdk</artifactId><version>${{baobab.rpa.sdk.version}}</version></dependency></dependencies>
 <build><resources><resource><directory>src/main/resources</directory><filtering>true</filtering></resource></resources>
 <plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin></plugins></build>

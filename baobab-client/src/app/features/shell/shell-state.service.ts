@@ -70,7 +70,7 @@ export class ShellStateService {
     { initialValue: new Map<string, string>() }
   );
 
-  /** The label people know a module by: its app's label, never the raw id ("fvd-stock"). */
+  /** The label people know a module by: its app's label, never the raw id ("asset-register"). */
   moduleLabel(module: string | null | undefined): string {
     if (!module) {
       return '';

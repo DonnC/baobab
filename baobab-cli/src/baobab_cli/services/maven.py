@@ -167,10 +167,8 @@ def server_jar_path(server_dir: Path) -> Path:
     target_dir = server_dir / "target"
     if not target_dir.exists():
         raise ValueError(f"Server target directory does not exist yet: {target_dir}")
-    candidates = sorted(
-        path for path in target_dir.glob("baobab-server-*.jar")
-        if not path.name.endswith(".jar.original")
-    )
+    candidates = [path for path in target_dir.glob("baobab-server-*.jar") if not path.name.endswith(".jar.original")]
     if not candidates:
         raise ValueError(f"No built Baobab server jar was found in {target_dir}")
-    return candidates[-1]
+    # The latest build wins: after a version change the old jar stays in target/ until a clean build.
+    return max(candidates, key=lambda path: (path.stat().st_mtime, path.name))

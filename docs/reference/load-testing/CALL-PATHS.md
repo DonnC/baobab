@@ -75,7 +75,6 @@ Per-run evidence includes configuration, summary, Markdown, Locust CSVs/HTML, se
 
 New runs require every requested client to complete at least one verified iteration and reject Locust's explicit forced-stop warning. Normal greenlet shutdown alone does not prove abandonment. `peak_in_flight_requests` counts active task wrappers, not simultaneous database transactions or wire connections. Coverage is a minimum correctness check, not a sustained-concurrency guarantee. Older runs without coverage instrumentation retain their original status and an explicit report warning; no historical result is silently upgraded.
 
-See the [measured 3 October results](RESULTS-2026-10-03.md), including failed/incomplete stress cells and the limits of their comparison.
 
 HTTP latency includes auth, permissions, transport, queueing, commit and response processing. Unit throughput differs from RPS. Persisted rows, final status, malformed system fields and Project audit counts are queried independently after drain. Timed-out calls may commit: mismatches fail rather than hiding evidence.
 

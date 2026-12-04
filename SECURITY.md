@@ -1,6 +1,6 @@
 # Baobab security status
 
-Baobab is under active development. It is not yet certified for public deployment or hostile multi-tenant use. API-backed browser login, bounded login rate limiting and shared JDBC sessions are implemented; see [authentication and access](docs/build/security.mdx). See [known gaps](docs/reference/status.mdx#known-gaps) for remaining work, including file and realtime subscription authorization.
+Baobab is under active development. It is not yet certified for public deployment or hostile multi-tenant use. API-backed browser login, bounded login rate limiting and shared JDBC sessions are implemented; see [authentication and access](docs/build/security.mdx). See [known gaps](docs/reference/status.mdx#known-gaps) for remaining work.
 
 The `local` profile trusts development actor headers, enables demo machine credentials and the H2 console. It binds to loopback but must not be exposed through a proxy, tunnel or public interface. Demo credentials are not suitable for real deployments. Default settings disable those development conveniences; disabling them alone does not finish the security model.
 

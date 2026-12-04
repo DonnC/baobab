@@ -1,10 +1,17 @@
 # Changelog
 
-User-visible changes are recorded here. Entries under `Unreleased` are not a published release. Framework, CLI and custom-app versions are independent.
+User-visible changes are recorded here. Entries under `Unreleased` are not a published release. The framework, Desk, the CLI and the SDKs share one version; apps keep their own.
 
 ## Unreleased: developer preview
 
-The first public version: framework `0.1.0-SNAPSHOT`, CLI `0.2.0`. Baobab is under active development; read [capabilities and limitations](docs/reference/status.mdx) before planning a deployment.
+The first public version, `0.1.0`. Baobab is under active development; read [capabilities and limitations](docs/reference/status.mdx) before planning a deployment.
+
+### Project
+
+- One version for the framework, Desk, the CLI and the SDKs, kept in `VERSION` and written everywhere by `scripts/release/set_version.py`; a test fails if any part drifts. New apps and standalone bots are scaffolded against the framework version of the checkout instead of a fixed one.
+- `develop` takes new work and `main` holds tagged releases; `release/X.Y` branches carry fixes for older versions. CI runs on pushes to `main` and on pull requests into `main` and `develop`.
+- The README's Get started walks a first user from clone to the example apps, their sample data and what to look at in Desk.
+- Old one-off smoke and automation scripts and dated load-test results were removed; the remaining scripts and the automation verification guide match the current layout.
 
 ### Building apps
 

@@ -5,10 +5,8 @@ build-backend = "hatchling.build"
 name = "python-rpa-selenium"
 dynamic = ["version"]
 requires-python = ">=3.10"
-dependencies = ["selenium==4.38.0", "baobab-rpa-sdk==0.1.0a1"]
+dependencies = ["selenium==4.38.0", "baobab-rpa-sdk==0.1.0"]
 description = "Standalone Selenium bot, optionally connected to Baobab management"
-[project.optional-dependencies]
-desk-test = ["playwright==1.56.0"]
 [project.scripts]
 run-bot = "bot:main"
 [tool.hatch.version]

@@ -220,7 +220,7 @@ export class NewDocumentComponent {
 
   /**
    * "Stock transfer" → StockTransfer. Capitals inside a word stay as typed ("RegBranch" → RegBranch);
-   * a word in capitals is read as a word ("FVD use" → FvdUse).
+   * a word in capitals is read as a word ("HR policy" → HrPolicy).
    */
   private toDocumentType(label: string): string {
     const cleaned = label
