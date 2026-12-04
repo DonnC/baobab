@@ -53,6 +53,10 @@ jobs:
         run: npx --yes @docs.page/cli@2.2.0 check --external-links off
       - name: Verify one-command preparation (backend tests and desk build)
         run: python baobab.py setup
+      - name: Show the build log when preparation fails
+        if: failure()
+        shell: bash
+        run: tail -n 200 .baobab/logs/build.out.log .baobab/logs/build.err.log 2>/dev/null || true
       - name: Explicitly install the optional Task example for app and load tests
         run: |
           python baobab.py app install baobab-apps/baobab-task --no-build
