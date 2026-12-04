@@ -70,7 +70,7 @@ public class AutomationEvidenceController extends AutomationEndpoint {
                     .exceptionClass(body.exceptionClass()).stackTrace(body.stackTrace())
                     .requestDetails(Map.of("runId",id,"node",run.node,"worker",run.active.worker(),"operationKey",run.operationKey)).build());
             }
-            var entry=new AutomationRun.Evidence(body.messageId(),fingerprint,kind,body.title(),reference,run.node,Instant.now().toString(),run.active.worker());
+            var entry=new AutomationRun.Evidence(body.messageId(),fingerprint,kind,body.title(),reference,run.node,Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString(),run.active.worker());
             run.evidence.add(entry); result.set(entry);
         });
         if(log.get()!=null) logger.logAsync(log.get()); // Published only after the run-reference transaction commits.
