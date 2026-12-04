@@ -3,7 +3,7 @@
   <a [routerLink]="['/', deskRoute, devRoute]"
     class="flex h-11 items-center border-b border-sidebar-border px-3 text-left transition-colors hover:bg-sidebar-accent"
     [class.justify-center]="collapsed()" [class.gap-2.5]="!collapsed()">
-    <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-emerald-500/12">
+    <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-brand/12">
       <img src="logo.png" alt="Baobab" class="h-5 w-5 object-contain">
     </span>
     @if (!collapsed()) {
@@ -18,6 +18,12 @@
   </button>
 
   <nav class="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-1.5 py-2">
+    @if (automation.access().read) {
+      <a [routerLink]="['/', deskRoute, 'automation']" routerLinkActive="bg-slate-800/60 text-white" title="Automation"
+        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 hover:bg-sidebar-accent" [class.justify-center]="collapsed()">
+        <app-icon name="activity" [size]="16"></app-icon>@if (!collapsed()) { <span>Automation</span> }
+      </a>
+    }
     <a [routerLink]="['/', deskRoute, devRoute]" routerLinkActive="bg-slate-800/60 text-white"
       class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
       [class.justify-center]="collapsed()">
@@ -31,15 +37,24 @@
     <button type="button" (click)="toggleModulesExpanded()"
       class="flex w-full items-center gap-2 px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40 transition-opacity hover:opacity-70">
       <span class="flex-1 text-left">Modules</span>
+      @if (modules().length > 1) { <span class="font-normal normal-case tracking-normal">{{ modules().length }}</span> }
       <app-icon [name]="modulesExpanded() ? 'chevron-down' : 'chevron-right'" [size]="12"></app-icon>
     </button>
+    @if (modulesExpanded() && modules().length > moduleFilterThreshold) {
+    <label class="mx-1 mb-1 flex items-center gap-2 rounded bg-sidebar-accent px-2 py-1 text-sidebar-foreground">
+      <app-icon name="search" [size]="12" class="opacity-50"></app-icon>
+      <input class="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-sidebar-foreground placeholder:opacity-40"
+        placeholder="Filter modules" aria-label="Filter modules"
+        [value]="moduleQuery()" (input)="moduleQuery.set($any($event.target).value)">
+    </label>
+    }
     } @else {
     <div class="my-1.5 border-t border-sidebar-border opacity-40"></div>
     }
 
     @if (collapsed() || modulesExpanded()) {
     <div class="space-y-0.5">
-      @for (section of catalog()?.appSections ?? []; track section.appId) {
+      @for (section of visibleModules(); track section.appId) {
       <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]" routerLinkActive="bg-slate-800/60 text-white"
         class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
         [class.justify-center]="collapsed()" [attr.title]="section.appLabel">
@@ -48,6 +63,8 @@
         <span class="min-w-0 flex-1 truncate text-left">{{ section.appLabel }}</span>
         }
       </a>
+      } @empty {
+      @if (moduleQuery()) { <p class="px-2 py-1.5 text-xs text-sidebar-foreground opacity-50">No modules match.</p> }
       }
     </div>
     }

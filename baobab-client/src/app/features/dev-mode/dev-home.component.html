@@ -1,62 +1,50 @@
 @if (state.workspace$ | async; as workspace) {
-  <section class="flex-1 overflow-y-auto">
-    <div class="mx-auto max-w-5xl px-8 py-8">
-    <div class="mb-6 flex items-start justify-between">
-      <div>
-        <div class="mb-1 flex items-center gap-2">
-          <app-icon name="layout-grid" [size]="16" class="text-muted-foreground opacity-60"></app-icon>
-          <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace</span>
-        </div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ greeting() }}
-        </h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          Choose a module to get started.
-        </p>
-      </div>
-
-      <div class="flex items-center gap-1.5 rounded border border-border px-2.5 py-1.5 text-[11px] text-muted-foreground">
-        <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
-        <span>{{ workspace.totalApps }} {{ workspace.totalApps === 1 ? 'app' : 'apps' }}</span>
-      </div>
+<section class="flex-1 overflow-y-auto">
+  <div class="mx-auto max-w-5xl px-8 py-8">
+    <div class="mb-6 flex items-center justify-between gap-4">
+      <h1 class="text-2xl font-semibold tracking-tight text-foreground">{{ greeting() }}</h1>
+      @if (workspace.appSections.length > 6) {
+      <label class="flex w-64 items-center gap-2 rounded-md border border-input bg-card px-3 py-1.5">
+        <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
+        <input class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          placeholder="Find an app" aria-label="Find an app"
+          [value]="query()" (input)="query.set($any($event.target).value)">
+      </label>
+      }
     </div>
 
     @if (workspace.totalDocuments === 0) {
-      <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6">
-        <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Workspace Status</p>
-        <h2 class="mt-2 text-lg font-semibold tracking-tight text-foreground">
-          No apps or documents are loaded yet
-        </h2>
-        <p class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Start the Baobab backend and confirm <code>/api/system/status</code> is reachable.
-        </p>
-      </article>
-    } @else {
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        @for (section of workspace.appSections; track section.appId) {
-          <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
-            class="group rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-brand hover:shadow-sm">
-            <div
-              class="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border"
-              [class]="accentClasses(section.accent)">
-              <app-icon [name]="$any(section.icon)" [size]="18"></app-icon>
-            </div>
-
-            <p class="text-sm font-semibold text-foreground transition-colors group-hover:text-brand">
-              {{ section.appLabel }}
-            </p>
-            <p class="mt-0.5 text-[11px] text-muted-foreground">{{ section.description }}</p>
-
-            <div class="mt-4 flex items-center justify-between border-t border-border pt-3">
-              <span class="text-[11px] text-muted-foreground">Module workspace</span>
-              <span class="flex items-center gap-1 text-[11px] font-semibold text-brand opacity-0 transition-opacity group-hover:opacity-100">
-                Open <app-icon name="arrow-right" [size]="12"></app-icon>
-              </span>
-            </div>
-          </a>
-        }
-      </div>
-    }
+    <div class="rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
+      <p class="text-sm font-medium text-foreground">Nothing is loaded yet.</p>
+      <p class="mt-1 text-sm text-muted-foreground">Check that the backend is running.</p>
     </div>
-  </section>
+    } @else {
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      @for (section of matching(workspace.appSections); track section.appId) {
+      @let documents = documentsByApp()[section.appId] ?? [];
+      <article class="rounded-lg border border-border bg-card">
+        <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
+          class="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">
+          <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground group-hover:text-brand">
+            <app-icon [name]="$any(section.icon)" [size]="16"></app-icon>
+          </div>
+          <p class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground group-hover:text-brand">{{ section.appLabel }}</p>
+          <app-icon name="chevron-right" [size]="14" class="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"></app-icon>
+        </a>
+        @if (documents.length) {
+        <div class="flex flex-wrap gap-1.5 border-t border-border px-4 py-3">
+          @for (document of documents; track document.documentType) {
+          <a [routerLink]="['/', deskRoute, appRoute, document.documentType]"
+            class="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-foreground">
+            {{ document.label }}
+          </a>
+          }
+        </div>
+        }
+      </article>
+      }
+    </div>
+    }
+  </div>
+</section>
 }

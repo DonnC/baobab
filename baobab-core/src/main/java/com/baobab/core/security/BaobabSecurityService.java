@@ -96,6 +96,7 @@ public class BaobabSecurityService {
             Map<String, BaobabModulePermission> modulePermissions = new LinkedHashMap<>();
             Map<String, BaobabDocumentPermission> documentPermissions = new LinkedHashMap<>();
             mergeRolePermissions(resolvedRoles, modulePermissions, documentPermissions);
+            applyDeveloperGrants(roles, modulePermissions, documentPermissions);
             ensureModuleVisibilityForDocumentPermissions(documentPermissions, modulePermissions);
 
             BaobabCurrentUser currentUser = buildCurrentUser(effectiveActor, user.orElse(null), roles);
@@ -310,6 +311,7 @@ public class BaobabSecurityService {
             Map<String, BaobabModulePermission> modules = new LinkedHashMap<>();
             Map<String, BaobabDocumentPermission> documents = new LinkedHashMap<>();
             mergeRolePermissions(resolved, modules, documents);
+            applyDeveloperGrants(roles, modules, documents);
             ensureModuleVisibilityForDocumentPermissions(documents, modules);
             return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents));
         });
@@ -347,6 +349,24 @@ public class BaobabSecurityService {
                 .filter(value -> !value.isBlank());
     }
 
+    /**
+     * Developers try every document action they build and may design every module, including an app added
+     * since start, as {@link #canDesign} already allows. Which modules they see stays with their rules.
+     */
+    private void applyDeveloperGrants(
+            List<String> roles,
+            Map<String, BaobabModulePermission> modulePermissions,
+            Map<String, BaobabDocumentPermission> documentPermissions) {
+        if (!roles.contains(ROLE_DEVELOPER)) {
+            return;
+        }
+        BaobabDocumentPermission everyAction = new BaobabDocumentPermission(
+                false, false, false, false, false, false, Set.of(BaobabDocumentPermission.ALL_ACTIONS));
+        documentPermissions.replaceAll((type, permission) -> permission.merge(everyAction));
+        // Developers design every module they can reach; which modules they reach stays with the rules.
+        modulePermissions.replaceAll((module, permission) -> permission.merge(new BaobabModulePermission(false, true)));
+    }
+
     private void mergeRolePermissions(
             List<ResolvedRole> roles,
             Map<String, BaobabModulePermission> modulePermissions,
@@ -371,6 +391,7 @@ public class BaobabSecurityService {
                 boolean hasWrite = booleanValue(permissionRow, "has_write");
                 boolean hasDelete = booleanValue(permissionRow, "has_delete");
                 boolean canDesign = booleanValue(permissionRow, "can_design");
+                Set<String> actions = BaobabDocumentPermission.parseActions(permissionRow.getData().get("actions"));
 
                 if (!module.isBlank()) {
                     modulePermissions.merge(
@@ -380,12 +401,13 @@ public class BaobabSecurityService {
                 }
                 if (!documentType.isBlank()) {
                     BaobabDocumentPermission nextPermission = new BaobabDocumentPermission(
-                            hasAccess || hasRead || hasCreate || hasWrite || hasDelete || canDesign,
-                            hasRead,
+                            hasAccess || hasRead || hasCreate || hasWrite || hasDelete || canDesign || !actions.isEmpty(),
+                            hasRead || !actions.isEmpty(),
                             hasCreate,
                             hasWrite,
                             hasDelete,
-                            canDesign);
+                            canDesign,
+                            actions);
                     documentPermissions.merge(documentType, nextPermission, BaobabDocumentPermission::merge);
                 }
             }

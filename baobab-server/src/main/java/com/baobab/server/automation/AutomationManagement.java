@@ -1,0 +1,54 @@
+package com.baobab.server.automation;
+
+import com.baobab.core.automation.*;
+import com.baobab.rpa.AutomationManager;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import java.util.Map;
+
+/** Injectable by any native Baobab app; external Java uses AutomationClient for this same contract. */
+@Service
+@ConditionalOnProperty(name="baobab.automation.enabled",havingValue="true")
+public class AutomationManagement implements AutomationManager {
+    private final AutomationEngine engine;
+    private final AutomationCatalog catalog;
+    private final ObjectMapper mapper;
+    private final AutomationBots bots;
+    public AutomationManagement(AutomationEngine engine, AutomationCatalog catalog, AutomationBots bots, ObjectMapper mapper) {
+        this.engine=engine; this.catalog=catalog; this.bots=bots; this.mapper=mapper;
+    }
+    public Map<String,Object> start(String workflow, String version, String key, Map<String,Object> input, com.baobab.rpa.StartOptions options) {
+        var definition=bots.resolve(workflow, version); // No version: the latest.
+        var origin=AutomationStartAuthorization.authorize(definition, options.parentRun(), options.referenceType(), options.reference());
+        return execute(()->engine.submit(definition, key, input, origin));
+    }
+    public java.util.List<Map<String,Object>> bots(String search, String document) {
+        AutomationAuthorization.reader();
+        return bots.search(search, document).stream().map(bot -> {
+            Map<String,Object> row = mapper.convertValue(bot, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            row.remove("definition");
+            return row;
+        }).toList();
+    }
+    public Map<String,Object> get(String id) {
+        // Full snapshots contain input/checkpoints; the management SDK deliberately requires operator access.
+        AutomationAuthorization.operator(); return snapshot(engine.get(id));
+    }
+    public Map<String,Object> pause(String id) { return control(id,AutomationRun.Control.PAUSE); }
+    public Map<String,Object> resume(String id) { return control(id,AutomationRun.Control.RUN); }
+    public Map<String,Object> stop(String id) { return control(id,AutomationRun.Control.STOP); }
+    private Map<String,Object> control(String id, AutomationRun.Control control) {
+        AutomationAuthorization.operator(); return execute(()->engine.control(id,control));
+    }
+    public Map<String,Object> updateData(String id, long revision, Map<String,Object> data) {
+        AutomationAuthorization.operator(); return execute(()->engine.updateData(id,revision,data));
+    }
+    private Map<String,Object> execute(java.util.function.Supplier<AutomationRun> operation) {
+        try { return snapshot(operation.get()); }
+        catch (IllegalStateException conflict) {
+            throw new AutomationValidationException("AUTOMATION_STATE_CONFLICT",conflict.getMessage());
+        }
+    }
+    private Map<String,Object> snapshot(AutomationRun run) { return mapper.convertValue(run,new com.fasterxml.jackson.core.type.TypeReference<>() {}); }
+}

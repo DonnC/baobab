@@ -53,6 +53,7 @@ public class BaobabVantSchemaSynthesizer {
 
         ObjectNode metadata = document.putObject("metadata");
         metadata.put("resource_type", DEFAULT_RESOURCE_TYPE);
+        metadata.put("resource_label", definition.resourceLabel());
         metadata.put("tenant_scoped", definition.tenantScoped());
         metadata.put("track_changes", definition.trackChanges());
         metadata.put("user_cannot_create", definition.userCannotCreate());
@@ -69,7 +70,7 @@ public class BaobabVantSchemaSynthesizer {
         ObjectNode section = sections.addObject();
         section.put("id", "generated_main");
         section.put("label", "Main");
-        section.put("description", "Generated from Baobab metadata.");
+        section.put("description", "");
         section.put("columns_count", 2);
         ArrayNode columns = section.putArray("columns");
         ObjectNode left = columns.addObject();

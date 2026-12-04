@@ -1,0 +1,144 @@
+package com.baobab.server.api;
+
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.utils.BaobabConstants;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import org.slf4j.MDC;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+
+import java.time.format.DateTimeParseException;
+import java.time.temporal.Temporal;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns technical failures into messages a user can act on, without class names, SQL or stack detail.
+ * Anything it does not recognise is left to the caller, which shows a reference to the logged error.
+ */
+final class BaobabUserMessages {
+
+    record Translation(HttpStatus status, String message, String code) {
+    }
+
+    private static final String VALIDATION_CODE = new BaobabValidationException("").getErrorCode();
+    private static final Pattern NUMBER_INPUT = Pattern.compile("For input string: \"(.*)\"");
+
+    private BaobabUserMessages() {
+    }
+
+    /** The message for a failure users cannot fix, with the reference that finds its log entry. */
+    static String unexpected() {
+        String reference = MDC.get(BaobabConstants.Logging.MDC_REQUEST_ID);
+        return "Something went wrong on the server and nothing was saved."
+                + (reference == null || reference.isBlank() ? "" : " Reference: " + reference + ".");
+    }
+
+    /** A plain message for a bad value or a broken data rule anywhere in the causes, or null. */
+    static Translation translate(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof InvalidFormatException invalid) {
+                return badValue("\"" + invalid.getValue() + "\" is not a valid " + typeName(invalid.getTargetType())
+                        + fieldSuffix(invalid) + ".");
+            }
+            if (cause instanceof MismatchedInputException mismatched) {
+                return badValue("The value" + fieldSuffix(mismatched) + " should be "
+                        + article(typeName(mismatched.getTargetType())) + ".");
+            }
+            if (cause instanceof DateTimeParseException parse) {
+                return badValue("\"" + parse.getParsedString() + "\" is not a valid date or time.");
+            }
+            if (cause instanceof NumberFormatException number && number.getMessage() != null) {
+                Matcher input = NUMBER_INPUT.matcher(number.getMessage());
+                return badValue(input.find() ? "\"" + input.group(1) + "\" is not a valid number." : "A value is not a valid number.");
+            }
+            if (cause instanceof DataIntegrityViolationException integrity) {
+                return integrity(integrity);
+            }
+        }
+        return null;
+    }
+
+    static Translation translate(DataIntegrityViolationException integrity) {
+        return integrity(integrity);
+    }
+
+    private static Translation integrity(DataIntegrityViolationException integrity) {
+        String detail = String.valueOf(integrity.getMostSpecificCause().getMessage()).toLowerCase(Locale.ROOT);
+        if (detail.contains("unique") || detail.contains("duplicate")) {
+            return new Translation(HttpStatus.CONFLICT, "Another record already has this value.", "ERR-DATA-409");
+        }
+        if (detail.contains("foreign key") || detail.contains("referential")) {
+            return new Translation(HttpStatus.CONFLICT,
+                    "This is linked to a record that is missing, or still used by other records.", "ERR-DATA-409");
+        }
+        if (detail.contains("null")) {
+            return new Translation(HttpStatus.BAD_REQUEST, "A required value is missing.", VALIDATION_CODE);
+        }
+        if (detail.contains("too long") || detail.contains("value too large")) {
+            return new Translation(HttpStatus.BAD_REQUEST, "A value is longer than its field allows.", VALIDATION_CODE);
+        }
+        return new Translation(HttpStatus.CONFLICT, "The change breaks a data rule, so it was not saved.", "ERR-DATA-409");
+    }
+
+    private static Translation badValue(String message) {
+        return new Translation(HttpStatus.BAD_REQUEST, message, VALIDATION_CODE);
+    }
+
+    private static String fieldSuffix(JsonMappingException exception) {
+        String field = null;
+        for (JsonMappingException.Reference reference : exception.getPath()) {
+            if (reference.getFieldName() != null) {
+                field = reference.getFieldName();
+            }
+        }
+        return field == null ? "" : " for " + label(field);
+    }
+
+    /** {@code issueDate} or {@code issue_date} becomes {@code Issue date}. */
+    static String label(String field) {
+        String spaced = field.replaceAll("([a-z0-9])([A-Z])", "$1 $2").replace('_', ' ').trim().toLowerCase(Locale.ROOT);
+        return spaced.isEmpty() ? field : Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
+    }
+
+    private static String typeName(Class<?> type) {
+        if (type == null) {
+            return "value";
+        }
+        if (type == java.time.LocalDate.class) {
+            return "date";
+        }
+        if (type == java.time.LocalTime.class) {
+            return "time";
+        }
+        if (Temporal.class.isAssignableFrom(type) || type == java.util.Date.class) {
+            return "date and time";
+        }
+        if (type == Boolean.class || type == boolean.class) {
+            return "yes or no";
+        }
+        if (type == Integer.class || type == int.class || type == Long.class || type == long.class) {
+            return "whole number";
+        }
+        if (Number.class.isAssignableFrom(type) || type.isPrimitive()) {
+            return "number";
+        }
+        if (type == java.util.UUID.class) {
+            return "record reference";
+        }
+        if (java.util.Collection.class.isAssignableFrom(type) || type.isArray()) {
+            return "list";
+        }
+        if (type == String.class) {
+            return "text";
+        }
+        return "value";
+    }
+
+    private static String article(String noun) {
+        return ("aeiou".indexOf(noun.charAt(0)) >= 0 ? "an " : "a ") + noun;
+    }
+}

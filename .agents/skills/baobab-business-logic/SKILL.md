@@ -1,0 +1,236 @@
+---
+name: baobab-business-logic
+description: Write server-side business rules in Baobab. Use when adding validation, writing a DocumentService, using @BaobabHook or BaobabDocumentListener, exposing @BaobabMethod actions, building transactional commands, designing approvals, or reacting to another app's documents.
+---
+
+# Baobab business logic
+
+Mandatory rules live on the server, in the document lifecycle or an explicit command, so they hold for Desk, portals, API clients and jobs alike.
+
+## What a save runs
+
+1. Hydrate; prepare identity and defaults.
+2. Load the previous document when needed (for tracked documents).
+3. `beforeValidate`, then `BEFORE_VALIDATE` hooks.
+4. `validate`.
+5. `beforeSave`, then `BEFORE_SAVE` hooks.
+6. Persistence adapter save.
+7. `afterSave`, then `AFTER_SAVE` hooks.
+8. Cache update and metric.
+9. Transaction completes.
+10. Async hooks are dispatched after commit.
+
+Delete has its own `beforeDelete` / `BEFORE_DELETE`, adapter delete, `afterDelete` / `AFTER_DELETE`. Reads run no lifecycle.
+
+## Choose where a rule goes
+
+| Need | Use |
+| --- | --- |
+| A rule always true for one document | Service `validate` |
+| Derived values before saving | Service `beforeValidate` or `beforeSave` |
+| Structured rules kept apart from the service | `BaobabDocumentListener` |
+| A reaction such as a notification | `@BaobabHook`, usually `ASYNC` |
+| A named action on one record | `@BaobabMethod` in the service |
+| A multi-step operation with ownership checks | A `@RestController` command calling services |
+| Long or heavy work | A background job, see `baobab-background-work` |
+
+Never enforce a rule in an async hook: it runs after commit and cannot stop the save.
+
+## Document service
+
+```java
+package com.example.expenses.service;
+
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.service.DocumentService;
+import com.example.expenses.document.Expense;
+import org.springframework.stereotype.Service;
+
+@Service
+public class ExpenseService extends DocumentService<Expense> {
+
+    public ExpenseService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
+        super(baobabDB, resourceRegistry, Expense.class);
+    }
+
+    @Override
+    protected void validate(Expense expense) {
+        if (expense.getAmount() == null || expense.getAmount().signum() <= 0) {
+            throw new BaobabValidationException("Amount must be more than zero.");
+        }
+    }
+}
+```
+
+Protected extension points: `beforeValidate`, `validate`, `beforeSave`, `afterSave`, `beforeDelete`, `afterDelete`.
+
+Public operations: `save(doc)`, `insert(documentType, doc)`, `delete(doc)`, `getDocument(documentType, key)`, `findById(id)`, `getList(documentType, filters, limit, offset)`.
+
+Generic REST requests delegate to a typed service, so these run for every entry path.
+
+Services run in `@Transactional`. Calling `this.save(...)` from the same class does not start a new Spring transaction; only calls through the bean do.
+
+**Services never check permissions.** With request input, check first:
+
+```java
+Baobab.requirePermission("Expense", "WRITE");
+```
+
+## Exceptions
+
+`com.baobab.core.exception`:
+
+| Exception | Response |
+| --- | --- |
+| `BaobabValidationException` | 400, shown to the user |
+| `BaobabPermissionDeniedException` | 403 |
+| `BaobabNotFoundException` | 404 |
+| `BaobabConflictException` | 409 |
+
+Throw from a synchronous stage to reject the save. A synchronous failure rolls back the database, but cannot undo an HTTP call or file write made before it.
+
+## Document listener
+
+For structured, document-specific rules. Implement only the stages you need: `onBeforeValidate`, `onBeforeSave`, `onAfterSave`, `onBeforeDelete`, `onAfterDelete`. Override `order()` (default 50).
+
+```java
+@Component
+public class ProjectDocumentListener implements BaobabDocumentListener<Project> {
+
+    @Override
+    public void onBeforeSave(HookContext context) {
+        Project project = context.doc(Project.class);
+        if (project.getEndDate() != null && project.getStartDate() != null
+                && project.getEndDate().isBefore(project.getStartDate())) {
+            throw new BaobabValidationException("Project end date cannot be before start date.");
+        }
+    }
+}
+```
+
+## Annotated hook
+
+```java
+@Component
+public class ProjectHooks {
+
+    @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE,
+                mode = HookExecutionMode.ASYNC, order = 50)
+    public void publishActivity(Project project, HookContext context) {
+        // Notify, publish realtime events or queue follow-up work.
+    }
+}
+```
+
+`HookEvent`: `BEFORE_VALIDATE`, `BEFORE_SAVE`, `AFTER_SAVE`, `BEFORE_DELETE`, `AFTER_DELETE`. `mode` defaults to `SYNC`; `order` defaults to 100 and lower runs first. The method takes the document, the `HookContext`, or both.
+
+## HookContext
+
+```java
+context.tenantId(); context.userId(); context.requestId(); context.roles();
+context.systemMode(); context.event();
+context.doc(Project.class);          // Current document
+context.oldDoc(Project.class);       // Previous, when loaded
+context.documentType(); context.documentName(); context.documentId();
+context.value("status", String.class);
+context.oldValue("status", String.class);
+context.hasChanged("status");
+context.sharedState().put("project.statusChanged", true);   // Survives across the stages of one save
+```
+
+Use `fieldname` values (`assigned_to`), not Java names.
+
+## React to another app's documents
+
+No compile dependency needed. Take `BaobabDocument` and read by name:
+
+```java
+@BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
+public void onProjectSaved(BaobabDocument project, HookContext context) {
+    if (context.hasChanged("status") && "Done".equals(context.value("status", String.class))) {
+        // React to the milestone.
+    }
+}
+```
+
+The contract is the document name and field names. Declare the other app as a dependency when yours cannot work without it.
+
+## Async hook behaviour
+
+Scheduled after commit; not run on rollback. With no transaction, scheduling is immediate. It restores the tenant and actor. Failures go to `ExceptionLog` with source `hook`. It is in memory, so a server stop loses queued work, and completion order is not guaranteed. A full pool runs work on the caller's thread.
+
+## Document methods
+
+For a named action on one record:
+
+```java
+@BaobabMethod
+public Map<String, Object> approve(Expense expense, Map<String, Object> args) {
+    if (!"Submitted".equals(expense.getStatus())) {
+        throw new BaobabValidationException("Only submitted expenses can be approved.");
+    }
+    expense.setStatus("Approved");
+    Expense saved = save(expense);
+    return Map.of("name", saved.getName(), "status", saved.getStatus());
+}
+```
+
+```http
+POST /api/document/Expense/EXP-2026-00001/method/approve
+{"comment": "Approved in weekly review"}
+```
+
+`com.baobab.core.controller.BaobabMethod`. The method receives the loaded document and the body. The caller needs WRITE on the document, nothing more, so add stricter checks inside. Only annotated methods are callable. Desk scripts use `baobab.call_method`.
+
+## Command endpoints
+
+Generic CRUD is not a business operation. Use a command when you must check ownership, state or allowed fields:
+
+```java
+@RestController
+@RequestMapping("/api/expenses")
+public class ExpenseCommands {
+
+    private final ExpenseService expenses;
+
+    public ExpenseCommands(ExpenseService expenses) { this.expenses = expenses; }
+
+    @PostMapping("/{name}/submit")
+    @PreAuthorize("hasPermission('Expense', 'WRITE')")
+    public Map<String, Object> submit(@PathVariable String name) {
+        Expense expense = expenses.getDocument("Expense", name)
+                .orElseThrow(() -> new BaobabNotFoundException("Expense", name));
+        // Check ownership and state here, then save through the service.
+        return Map.of("status", expenses.save(expense).getStatus());
+    }
+}
+```
+
+`hasPermission('<Document>', 'READ|CREATE|WRITE|DELETE')` is the framework's evaluator. The request filter supplies tenant and actor.
+
+Trusted changes the user may not make directly, such as a total on a parent:
+
+```java
+Baobab.asSystem(() -> projectService.save(project));
+```
+
+## Approvals
+
+Baobab supplies documents, services, hooks and commands; it does not infer approval policy from a status field. The app owns stages, eligibility, quorum and rejection destinations.
+
+- Represent requests, stages and decisions as documents.
+- In one concurrency-safe command, check the current stage, the eligible actor, duplicate decisions and the required count.
+- Persist the decision and the permitted transition together.
+- Use `baobabDB.updateIf(definition, name, expected, changes)`, which returns whether it won, or the `version` check, to stop two approvers racing.
+- Sending back for correction needs an explicit destination and reason.
+- A group stage must state whether all, any or a quorum advances it.
+- Design retries and downstream notification failures explicitly.
+- Client scripts may guide the user; they cannot stop an API client.
+
+Record decisions with `document.recordWorkflowAction(action, currentState, nextState, completedBy)` and notes with `addComment(commentType, content, author)`.
+
+## Testing rules
+
+Test the invalid case and every entry path that must enforce the rule. `baobab test run` covers Java, CLI and portals; see `baobab-testing`.

@@ -1,59 +1,82 @@
 <section class="flex-1 overflow-y-auto">
-  <div class="mx-auto max-w-5xl px-8 py-8">
-    <div class="mb-8">
-      <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
-      <p class="mt-0.5 text-xs text-muted-foreground">All core Documents, including child and framework-backed types.</p>
+  <div class="mx-auto max-w-4xl px-8 py-8">
+    <div class="mb-6 flex items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
+        <p class="mt-0.5 text-xs text-muted-foreground">{{ vm().documents.length }} document types</p>
+      </div>
+      <div class="flex items-center gap-1">
+        <label class="relative w-56">
+          <app-icon name="search" [size]="14"
+            class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground opacity-50"></app-icon>
+          <input aria-label="Find a document type" placeholder="Find a document type"
+            class="h-8 w-full rounded-md border border-input bg-card pl-8 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20"
+            [value]="query()" (input)="query.set($any($event.target).value)">
+        </label>
+        @if (vm().canDesignAny) {
+        <a [routerLink]="['/', deskRoute, 'new-document']" title="New document type" aria-label="New document type"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="file-plus" [size]="16"></app-icon>
+        </a>
+        }
+      </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      @for (document of vm().documents; track document.documentType) {
-      <article class="rounded-lg border border-border bg-card p-4 transition-all hover:border-brand hover:shadow-sm">
-        <div class="flex items-start gap-3">
-          <div class="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
-            <app-icon [name]="$any(document.icon)" [size]="16" class="text-muted-foreground"></app-icon>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <p class="truncate text-sm font-semibold text-foreground">{{ document.label }}</p>
-              @if (document.isChild) {
-              <span class="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Child
-              </span>
-              }
-            </div>
-            <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ document.description }}</p>
-          </div>
+    @for (group of groups(); track group.module) {
+    <h2 class="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground first:mt-0">{{ group.label }}</h2>
+    <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      @for (document of group.documents; track document.documentType) {
+      <li class="group relative flex items-center gap-3 px-4 py-2 transition-colors hover:bg-accent">
+        <div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <app-icon [name]="$any(document.icon)" [size]="14"></app-icon>
         </div>
-
-        <div class="mt-4 flex items-center gap-1.5 border-t border-border pt-3">
-          @if (document.canCreate) {
-          <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']"
-            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-            <app-icon name="plus" [size]="14"></app-icon>
-            <span>New</span>
-          </a>
-          }
-          @if (document.canRead) {
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          @if (document.canRead && !document.isChild) {
           <a [routerLink]="['/', deskRoute, appRoute, document.documentType]"
-            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-            <app-icon name="list" [size]="14"></app-icon>
-            <span>List</span>
+            class="truncate text-sm font-medium text-foreground after:absolute after:inset-0 after:content-['']">{{ document.label }}</a>
+          } @else {
+          <span class="truncate text-sm font-medium text-foreground">{{ document.label }}</span>
+          }
+          @if (document.label !== document.documentType) {
+          <span class="truncate font-mono text-[11px] text-muted-foreground">{{ document.documentType }}</span>
+          }
+          @if (document.isChild) {
+          <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground" title="Edited as rows inside another document">Table rows</span>
+          }
+          @if (document.isVirtual) {
+          <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground" title="Stored outside Baobab's tables">External</span>
+          }
+        </div>
+        <div class="relative z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          @if (document.canCreate && !document.isChild) {
+          <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [title]="'New ' + document.label"
+            [attr.aria-label]="'New ' + document.label"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+            <app-icon name="plus" [size]="14"></app-icon>
           </a>
           }
           @if (document.canDesign) {
-          <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [queryParams]="{ mode: 'dev' }"
-            class="flex items-center gap-1.5 rounded border border-transparent px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all hover:border-brand hover:bg-brand-muted hover:text-brand">
-            <app-icon name="hammer" [size]="14"></app-icon>
-            <span>Builder</span>
+          <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [queryParams]="builderQuery"
+            title="Design form" aria-label="Design form"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+            <app-icon name="pencil-ruler" [size]="14"></app-icon>
+          </a>
+          }
+          @if (document.canDesign && !document.isChild) {
+          <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
+            title="Form script" aria-label="Form script"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+            <app-icon name="file-code-2" [size]="14"></app-icon>
           </a>
           }
         </div>
-      </article>
-      } @empty {
-      <article class="rounded-lg border border-dashed border-border bg-card px-6 py-6 sm:col-span-2 xl:col-span-3">
-        <p class="text-sm text-muted-foreground">No core Documents are currently visible for this user.</p>
-      </article>
+      </li>
       }
+    </ul>
+    } @empty {
+    <div class="rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
+      {{ query() ? 'No document type matches.' : 'No document types are visible to you.' }}
     </div>
+    }
   </div>
 </section>

@@ -8,6 +8,7 @@
   "show_section_navigator" : false,
   "intro_color" : "red",
   "metadata" : {
+    "resource_label": "Exception Log",
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : false,
@@ -98,6 +99,28 @@
         "fieldtype" : "Text",
         "label" : "Message",
         "mandatory" : true
+      }, {
+        "id" : "exception-log-occurrences",
+        "fieldname" : "occurrences",
+        "fieldtype" : "Int",
+        "label" : "Occurrences",
+        "in_list_view" : true
+      }, {
+        "id" : "exception-log-last-seen",
+        "fieldname" : "last_seen",
+        "fieldtype" : "Datetime",
+        "label" : "Last Seen",
+        "in_list_view" : true
+      }, {
+        "id" : "exception-log-root-cause",
+        "fieldname" : "root_cause",
+        "fieldtype" : "Text",
+        "label" : "Root Cause"
+      }, {
+        "id" : "exception-log-origin",
+        "fieldname" : "origin",
+        "fieldtype" : "Data",
+        "label" : "Failed At"
       } ]
     } ]
   }, {
@@ -126,6 +149,33 @@
         "fieldname" : "request_path",
         "fieldtype" : "Data",
         "label" : "Request Path",
+        "indexed" : true
+      }, {
+        "id" : "exception-log-request-id",
+        "fieldname" : "request_id",
+        "fieldtype" : "Data",
+        "label" : "Request ID"
+      }, {
+        "id" : "exception-log-client-ip",
+        "fieldname" : "client_ip",
+        "fieldtype" : "Data",
+        "label" : "Client IP"
+      }, {
+        "id" : "exception-log-user-agent",
+        "fieldname" : "user_agent",
+        "fieldtype" : "Text",
+        "label" : "User Agent"
+      }, {
+        "id" : "exception-log-server",
+        "fieldname" : "server",
+        "fieldtype" : "Data",
+        "label" : "Server"
+      }, {
+        "id" : "exception-log-fingerprint",
+        "fieldname" : "fingerprint",
+        "fieldtype" : "Data",
+        "label" : "Fingerprint",
+        "hidden" : true,
         "indexed" : true
       } ]
     } ]

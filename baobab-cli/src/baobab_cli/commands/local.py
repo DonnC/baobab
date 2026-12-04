@@ -1,4 +1,6 @@
 """Development stack in a clone: up, dev and down. Packaged runtimes use start, stop and restart."""
+import contextlib
+
 import typer
 from rich.console import Console
 
@@ -39,12 +41,18 @@ def register(app: typer.Typer) -> None:
 
     @app.command()
     def dev(interval: float = typer.Option(1.0, min=0.2, help="Seconds between checks for changed sources.")) -> None:
-        """Clone: start Baobab, then rebuild and restart the backend whenever Java or metadata changes."""
+        """Clone: start Baobab, then rebuild and restart the backend when you change Java or metadata.
+
+        Saves from Desk's form builder are already live in the running backend, so they do not restart it.
+        """
         from baobab_cli.services.dev_loop import SERVER, run_dev
         from baobab_cli.services.local_runtime import restart_local_engine, stop_local_engine
         from baobab_cli.services.maven import build_modules, server_jar_path
+        from baobab_cli.services.operation_lock import dev_watcher_lock
+        session = contextlib.ExitStack()
         try:
             workspace = resolve_workspace()
+            session.enter_context(dev_watcher_lock(workspace))
             try:
                 server_jar_path(workspace.server_dir)
                 built = True
@@ -53,6 +61,7 @@ def register(app: typer.Typer) -> None:
             with workspace_operation(workspace):
                 start_local(workspace, no_setup=built)
         except (ValueError, OSError) as error:
+            session.close()
             raise fail(str(error)) from error
 
         def build(workspace, modules):
@@ -75,7 +84,8 @@ def register(app: typer.Typer) -> None:
 
         console.print("[green]Baobab is ready[/green]\nDesk: http://127.0.0.1:4200 (reloads on frontend changes)\n"
                       "Watching core, server and installed apps for Java and metadata changes. Ctrl+C stops watching.")
-        try:
-            run_dev(workspace, build=build, restart=restart, report=report, interval=interval)
-        except KeyboardInterrupt:
-            console.print("Stopped watching. Baobab is still running; `baobab down` stops it.")
+        with session:
+            try:
+                run_dev(workspace, build=build, restart=restart, report=report, interval=interval)
+            except KeyboardInterrupt:
+                console.print("Stopped watching. Baobab is still running; `baobab down` stops it.")

@@ -174,6 +174,61 @@ public class BaobabGeneratorServiceTest {
                 .contains("onDelete=\"CASCADE\"");
     }
 
+    @Test
+    public void shouldGiveAChildSharedByTwoParentsItsColumnsWithoutASingleParentForeignKey() throws Exception {
+        BaobabGeneratorTestConfiguration configuration = new BaobabGeneratorTestConfiguration();
+        BResourceRegistry resourceRegistry = configuration.resourceRegistry();
+        BaobabGeneratorService generatorService = new BaobabGeneratorService(
+                configuration.freemarkerConfig(), mock(BaobabMigrationService.class), resourceRegistry);
+        ReflectionTestUtils.setField(generatorService, "projectRoot", tempDir.toString());
+        Files.createDirectories(tempDir.resolve("baobab-stock"));
+
+        for (String parent : List.of("StockReceipt", "StockIssue")) {
+            resourceRegistry.register(new BResourceDefinition(parent, parent, "stock", "tab" + parent, true, "UUID",
+                    List.of(new BFieldDefinition("ranges", "ranges", "Ranges", BFieldType.TABLE,
+                            FieldStorage.JSONB, false, null, false, false, "SerialRange"))));
+        }
+        BResourceDefinition child = new BResourceDefinition("SerialRange", "Serial Range", "stock", "tabSerialRange",
+                true, "UUID", List.of(new BFieldDefinition("serial-from", "serial_from", "From", BFieldType.DATA,
+                        FieldStorage.PHYSICAL, true, null, false, true)));
+        resourceRegistry.register(child);
+
+        generatorService.generate(child, "com.example.stock", "baobab-stock");
+
+        String changelogSource = Files.readString(
+                latestChangelog(tempDir.resolve("baobab-stock/src/main/resources/db/changelog/updates")));
+        assertThat(changelogSource)
+                .contains("column name=\"parent_id\" type=\"uuid\"")
+                .contains("column name=\"parenttype\" type=\"varchar(140)\"")
+                .doesNotContain("fk_serialrange_parent");
+    }
+
+    @Test
+    public void shouldSyncAChildAgainOnceAParentNamesIt() throws Exception {
+        BaobabMigrationService migrationService = mock(BaobabMigrationService.class);
+        BaobabGeneratorTestConfiguration configuration = new BaobabGeneratorTestConfiguration();
+        BResourceRegistry resourceRegistry = configuration.resourceRegistry();
+        BaobabGeneratorService generatorService = new BaobabGeneratorService(
+                configuration.freemarkerConfig(), migrationService, resourceRegistry);
+        BResourceDefinition child = new BResourceDefinition("SerialRange", "Serial Range", "stock", "tabSerialRange",
+                true, "UUID", List.of(new BFieldDefinition("serial-from", "serial_from", "From", BFieldType.DATA,
+                        FieldStorage.PHYSICAL, true, null, false, true)));
+        resourceRegistry.register(child);
+        org.mockito.ArgumentCaptor<String> inputs = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.when(migrationService.alreadyApplied(org.mockito.ArgumentMatchers.anyString(), inputs.capture()))
+                .thenReturn(true);
+
+        generatorService.syncSchema(child, tempDir, BaobabGeneratorService.SchemaSyncOptions.runtimePrepare());
+        resourceRegistry.register(new BResourceDefinition("StockReceipt", "Stock Receipt", "stock", "tabStockReceipt",
+                true, "UUID", List.of(new BFieldDefinition("ranges", "ranges", "Ranges", BFieldType.TABLE,
+                        FieldStorage.JSONB, false, null, false, false, "SerialRange"))));
+        generatorService.syncSchema(child, tempDir, BaobabGeneratorService.SchemaSyncOptions.runtimePrepare());
+
+        assertThat(inputs.getAllValues()).hasSize(2);
+        assertThat(inputs.getAllValues().get(1)).isNotEqualTo(inputs.getAllValues().get(0))
+                .contains("StockReceipt.ranges");
+    }
+
     private Path latestChangelog(Path updatesDir) throws Exception {
         try (Stream<Path> paths = Files.list(updatesDir)) {
             return paths

@@ -15,7 +15,7 @@ type Coverage = 'all' | 'some' | 'none';
 
 interface RoleOption { id: string; name: string; }
 interface DocumentOption { name: string; module: string; }
-interface Rule { id?: string; flags: Flags; }
+interface Rule { id?: string; flags: Flags; actions?: string[]; }
 interface ModuleGroup { module: string; documents: DocumentOption[]; }
 
 const FLAGS: ReadonlyArray<{ key: Flag; icon: IconName; label: string }> = [
@@ -126,6 +126,15 @@ const MODULE_KEY = 'module:';
                       </button>
                     </th>
                   }
+                  @if (hasActions()) {
+                    <th class="px-3 py-1.5 text-left">
+                      <span class="flex items-center gap-1 text-muted-foreground"
+                        title="The document's own actions, such as approve: click one to grant it">
+                        <app-icon name="zap" [size]="15"></app-icon>
+                        <span class="text-[10px] font-medium">Actions</span>
+                      </span>
+                    </th>
+                  }
                 </tr>
               </thead>
               @for (group of groups(); track group.module) {
@@ -159,11 +168,12 @@ const MODULE_KEY = 'module:';
                           [title]="flag.label + ': ' + (coverage === 'all' ? 'remove from' : 'grant to') + ' every ' + group.module + ' document shown'"
                           class="mx-auto flex h-6 w-6 items-center justify-center rounded transition-colors"
                           [class]="coverage === 'all' ? 'bg-brand-muted text-brand'
-                            : coverage === 'some' ? 'text-brand ring-1 ring-emerald-600/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
+                            : coverage === 'some' ? 'text-brand ring-1 ring-brand/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
                           <app-icon [name]="flag.icon" [size]="13"></app-icon>
                         </button>
                       </td>
                     }
+                    @if (hasActions()) { <td></td> }
                   </tr>
                   @if (!isCollapsed(group.module)) {
                     @for (document of group.documents; track document.name) {
@@ -181,13 +191,29 @@ const MODULE_KEY = 'module:';
                             </button>
                           </td>
                         }
+                        @if (hasActions()) {
+                          <td class="px-3 py-1">
+                            <div class="flex flex-wrap items-center gap-1">
+                              @for (action of actionsOf(document.name); track action) {
+                                @let granted = actionOf(document.name, action);
+                                <button type="button" (click)="toggleAction(document, action)" [attr.aria-pressed]="granted"
+                                  [disabled]="!canEdit()" [attr.aria-label]="action + ' ' + document.name"
+                                  [title]="(granted ? 'Can ' : 'Cannot ') + action + ' ' + document.name"
+                                  class="rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors"
+                                  [class]="granted ? 'bg-brand-muted text-brand ring-1 ring-emerald-600/25' : 'text-muted-foreground opacity-40 hover:bg-accent hover:opacity-80'">
+                                  {{ action }}
+                                </button>
+                              }
+                            </div>
+                          </td>
+                        }
                       </tr>
                     }
                   }
                 </tbody>
               } @empty {
                 <tbody>
-                  <tr><td [attr.colspan]="flags.length + 1" class="py-16 text-center text-sm text-muted-foreground">
+                  <tr><td [attr.colspan]="flags.length + (hasActions() ? 2 : 1)" class="py-16 text-center text-sm text-muted-foreground">
                     {{ grantedOnly() ? 'This role has no permissions yet.' : 'No documents match.' }}
                   </td></tr>
                 </tbody>
@@ -214,6 +240,9 @@ export class RolePermissionManagerComponent {
   protected readonly grantedOnly = signal(false);
   protected readonly loading = signal(false);
   private readonly documents = signal<DocumentOption[]>([]);
+  /** Each document's own actions, from its methods; most documents have none. */
+  private readonly documentActions = signal<Record<string, string[]>>({});
+  protected readonly hasActions = computed(() => Object.keys(this.documentActions()).length > 0);
   private readonly rules = signal<ReadonlyMap<string, Rule>>(new Map());
   private readonly collapsed = signal<ReadonlySet<string>>(new Set());
   private readonly inFlight = signal<ReadonlySet<string>>(new Set());
@@ -235,7 +264,7 @@ export class RolePermissionManagerComponent {
     const rules = this.rules();
     return this.documents().filter(document =>
       (!query || document.name.toLowerCase().includes(query) || document.module.toLowerCase().includes(query))
-      && (!this.grantedOnly() || hasAny(rules.get(document.name)?.flags)));
+      && (!this.grantedOnly() || isGranted(rules.get(document.name))));
   });
   protected readonly groups = computed<ModuleGroup[]>(() => {
     const byModule = new Map<string, DocumentOption[]>();
@@ -254,6 +283,7 @@ export class RolePermissionManagerComponent {
       this.roles.set(roles);
       if (!this.roleId() && roles.length) this.selectRole(roles[0].id);
     });
+    this.http.getAllDocumentActions().subscribe(actions => this.documentActions.set(actions ?? {}));
     this.http.getLookupOptions('/api/core/document/Document/options', '', 100).subscribe(response => {
       const items = (response.items ?? []) as Array<Record<string, unknown>>;
       this.documents.set(items
@@ -271,6 +301,26 @@ export class RolePermissionManagerComponent {
 
   protected flagOf(documentType: string, flag: Flag): boolean {
     return this.rules().get(documentType)?.flags[flag] ?? false;
+  }
+
+  protected actionsOf(documentType: string): string[] {
+    return this.documentActions()[documentType] ?? [];
+  }
+
+  protected actionOf(documentType: string, action: string): boolean {
+    return this.rules().get(documentType)?.actions?.includes(action) ?? false;
+  }
+
+  /** Granting an action lets the role see the record too, as the server does. */
+  protected toggleAction(document: DocumentOption, action: string): void {
+    const rule = this.rules().get(document.name);
+    const current = rule?.actions ?? [];
+    const granted = current.includes(action);
+    const actions = granted ? current.filter(item => item !== action) : [...current, action].sort();
+    const flags = { ...(rule?.flags ?? NO_FLAGS) };
+    if (!granted) flags.has_read = true;
+    this.rules.update(rules => new Map(rules).set(document.name, { ...rule, flags, actions }));
+    this.schedule(document.name);
   }
 
   protected moduleDesign(module: string): boolean {
@@ -316,6 +366,10 @@ export class RolePermissionManagerComponent {
       if (value && (flag === 'has_write' || flag === 'has_delete')) flags.has_read = true;
       if (!value && flag === 'has_read') flags.has_write = flags.has_delete = false;
       this.updateRule(document.name, flags);
+      // Actions let the role see the record, so taking read away takes them too.
+      if (!value && flag === 'has_read') {
+        this.rules.update(current => new Map(current).set(document.name, { ...current.get(document.name)!, actions: [] }));
+      }
       this.schedule(document.name);
     }
   }
@@ -350,13 +404,14 @@ export class RolePermissionManagerComponent {
     const rule = roleId === this.roleId() ? this.rules().get(key) : undefined;
     if (!rule) return;
     const isModule = key.startsWith(MODULE_KEY);
-    if (!hasAny(rule.flags)) {
+    if (!isGranted(rule)) {
       if (!rule.id) return;
       await firstValueFrom(this.http.deleteDocument('RolePermission', rule.id));
       if (roleId === this.roleId()) this.setRuleId(key, undefined);
       return;
     }
     const payload: Record<string, unknown> = { ...rule.flags, has_access: true };
+    if (!isModule) payload['actions'] = (rule.actions ?? []).join('\n');
     if (rule.id) {
       await firstValueFrom(this.http.updateDocument('RolePermission', rule.id, payload));
       return;
@@ -391,7 +446,7 @@ export class RolePermissionManagerComponent {
       for (const row of rows) {
         const documentType = String(row['document_type'] ?? '');
         const key = documentType || (row['module'] ? MODULE_KEY + row['module'] : '');
-        if (key) rules.set(key, { id: ruleIdOf(row), flags: flagsOf(row) });
+        if (key) rules.set(key, { id: ruleIdOf(row), flags: flagsOf(row), actions: actionsOf(row) });
       }
       this.rules.set(rules);
     } finally {
@@ -408,6 +463,14 @@ function flagsOf(row: BaobabDocument): Flags {
 
 function hasAny(flags: Flags | undefined): boolean {
   return !!flags && FLAGS.some(({ key }) => flags[key]);
+}
+
+function isGranted(rule: Rule | undefined): boolean {
+  return !!rule && (hasAny(rule.flags) || !!rule.actions?.length);
+}
+
+function actionsOf(row: BaobabDocument): string[] {
+  return String(row['actions'] ?? '').split(/[,\n]/).map(action => action.trim().toLowerCase()).filter(Boolean).sort();
 }
 
 function ruleIdOf(row: BaobabDocument): string {

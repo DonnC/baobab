@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Observable, catchError, combineLatest, of, shareReplay, map, switchMap, startWith, Subject } from 'rxjs';
 
 import { RealtimeService } from '../../core/realtime/realtime.service';
@@ -44,7 +45,8 @@ export class ShellStateService {
   private readonly http = inject(BaobabHttpService);
   private readonly requestContext = inject(RequestContextService);
   private readonly realtime = inject(RealtimeService);
-  private readonly sidebarState = signal(false);
+  private readonly narrow = toSignal(inject(BreakpointObserver).observe('(max-width: 767px)').pipe(map(value => value.matches)), { initialValue: false });
+  private readonly sidebarState = signal<boolean | null>(null);
   private readonly refreshTrigger = new Subject<void>();
   private readonly changes$ = combineLatest([toObservable(this.requestContext.context), this.refreshTrigger.pipe(startWith(void 0))]);
 
@@ -63,8 +65,24 @@ export class ShellStateService {
     apps: this.apps$
   }).pipe(map(({ status, apps }) => buildWorkspaceCatalog(status, apps)), shareReplay(1));
 
+  private readonly appLabels = toSignal(
+    this.apps$.pipe(map(apps => new Map(apps.map(app => [app.appId, app.appLabel] as const)))),
+    { initialValue: new Map<string, string>() }
+  );
+
+  /** The label people know a module by: its app's label, never the raw id ("fvd-stock"). */
+  moduleLabel(module: string | null | undefined): string {
+    if (!module) {
+      return '';
+    }
+    if (module === 'core') {
+      return 'Core';
+    }
+    return this.appLabels().get(module) ?? module.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+  }
+
   readonly context = this.requestContext.context;
-  readonly sidebarCollapsed = computed(() => this.sidebarState());
+  readonly sidebarCollapsed = computed(() => this.sidebarState() ?? this.narrow());
   readonly notifications$ = this.realtime.notifications$;
   readonly realtimeConnection$ = this.realtime.connection$;
 
@@ -77,7 +95,7 @@ export class ShellStateService {
   }
 
   toggleSidebar(): void {
-    this.sidebarState.update(current => !current);
+    this.sidebarState.update(current => !(current ?? this.narrow()));
   }
 
   dismissNotification(createdAt: string): void {

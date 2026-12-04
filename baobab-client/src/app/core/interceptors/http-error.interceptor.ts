@@ -30,6 +30,18 @@ const resolveMessage = (error: HttpErrorResponse): string => {
   }
 };
 
+/** Says what did not happen, so people know whether their change was kept. */
+const resolveTitle = (method: string): string => {
+  switch (method.toUpperCase()) {
+    case 'GET':
+      return 'Could not load';
+    case 'DELETE':
+      return 'Not deleted';
+    default:
+      return 'Not saved';
+  }
+};
+
 export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
   const overlay = inject(OverlayManagerService);
   const auth = inject(BrowserAuth);
@@ -44,7 +56,7 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
         void router.navigateByUrl('/login');
       }
       if (!request.context.get(SILENT_HTTP_ERROR)) {
-        overlay.showError('Request Failed', resolveMessage(error));
+        overlay.showError(resolveTitle(request.method), resolveMessage(error));
       }
 
       return throwError(() => error);

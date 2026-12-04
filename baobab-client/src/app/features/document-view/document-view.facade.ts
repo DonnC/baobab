@@ -63,7 +63,10 @@ export class DocumentViewFacade {
       switchMap(schema =>
         combineLatest({
           schema: of(schema),
-          authoring: this.cache.getAuthoring(documentType).pipe(catchError(() => of(null))),
+          // Only the builder needs the authoring record, and only designers may read it; records use the runtime.
+          authoring: mode === 'dev'
+            ? this.cache.getAuthoring(documentType).pipe(catchError(() => of(null)))
+            : of(null),
           runtime: this.cache.getFormRuntime(documentType).pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY

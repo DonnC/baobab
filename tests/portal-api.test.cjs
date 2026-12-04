@@ -1,7 +1,7 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 let BaobabApi, BaobabApiError;
-before(async () => ({ BaobabApi, BaobabApiError } = await import('../baobab-portal-sdk/index.js')));
+before(async () => ({ BaobabApi, BaobabApiError } = await import('../sdk/typescript/portal/index.js')));
 
 test('shared SDK inherits the deployment mount but permits an explicit override', async () => {
   global.document = {querySelector: () => ({getAttribute: () => '/baobab'})};
@@ -80,4 +80,27 @@ test('custom API calls preserve explicit headers and multipart upload boundaries
     return new Response(null, {status:204});
   };
   assert.equal(await api.request('/api/custom/upload', {method:'POST', body:form, headers:{'X-Request-Purpose':'demo'}}), undefined);
+});
+
+test('portals find, start and follow bots with the signed-in session and the automation protocol', async () => {
+  const api = new BaobabApi('default', '');
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push({ url, method: options.method ?? 'GET', protocol: options.headers.get('X-Baobab-Automation-Protocol'),
+      tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
+    return new Response('[]');
+  };
+  await api.bots({ search: 'invoice', document: 'Invoice' });
+  await api.startBot('invoice-bot', 'k1', { reference: { documentType: 'Invoice', name: 'INV-001' } });
+  await api.runs({ reference: { documentType: 'Invoice', name: 'INV-001' }, state: 'PAUSED' });
+  await api.controlRun('run 1', 'pause');
+  assert.deepEqual(calls.map(c => `${c.method} ${c.url}`), [
+    'GET /api/automation/bots?search=invoice&document=Invoice',
+    'POST /api/automation/runs',
+    'GET /api/automation/runs?referenceType=Invoice&reference=INV-001&state=PAUSED',
+    'POST /api/automation/runs/run%201/control/PAUSE']);
+  assert.ok(calls.every(c => c.protocol === 'experimental-1' && c.tenant === 'default'));
+  assert.deepEqual(JSON.parse(calls[1].body), { workflow: 'invoice-bot', instanceKey: 'k1', input: {},
+    referenceType: 'Invoice', reference: 'INV-001' });
+  assert.throws(() => api.controlRun('run-1', 'delete'), /pause, resume or stop/);
 });

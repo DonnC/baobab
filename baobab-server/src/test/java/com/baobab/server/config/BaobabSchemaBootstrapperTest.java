@@ -81,6 +81,52 @@ class BaobabSchemaBootstrapperTest {
         assertThat(renamedPriorityColumnExists()).isTrue();
     }
 
+    @Test
+    void shouldGiveAFieldWhoseTypeChangedAColumnOfTheNewTypeAndKeepTheOldValuesAside() {
+        BResourceDefinition current = resourceRegistry.getRequired("Timesheet");
+        BFieldDefinition dateField = current.fields().stream()
+                .filter(field -> field.fieldtype() == BFieldType.DATE && field.storage() == FieldStorage.PHYSICAL)
+                .findFirst().orElseThrow();
+        String column = dateField.fieldname();
+        List<BFieldDefinition> retyped = current.fields().stream()
+                .map(field -> field == dateField
+                        ? new BFieldDefinition(field.fieldId(), field.fieldname(), field.label(), BFieldType.INT,
+                                FieldStorage.PHYSICAL, false, null, field.indexed(), field.inListView())
+                        : field)
+                .toList();
+        try {
+            resourceRegistry.register(new BResourceDefinition(current.resourceName(), current.resourceLabel(),
+                    current.module(), current.tableName(), current.tenantScoped(), current.autoname(),
+                    current.trackChanges(), retyped));
+            schemaBootstrapper.syncAllSchemas();
+
+            assertThat(typeFamilyOf(current.tableName(), column)).isEqualTo("int");
+            assertThat(retiredCopiesOf(current.tableName(), column)).isEqualTo(1);
+        } finally {
+            resourceRegistry.register(current);
+        }
+
+        // Changing it straight back is a new change too, and keeps the second set of values aside as well.
+        schemaBootstrapper.syncAllSchemas();
+        assertThat(typeFamilyOf(current.tableName(), column)).isEqualTo("date");
+        assertThat(retiredCopiesOf(current.tableName(), column)).isEqualTo(2);
+    }
+
+    private String typeFamilyOf(String table, String column) {
+        String type = jdbcTemplate.queryForObject("""
+                SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) = LOWER(?)
+                """, String.class, table, column);
+        return com.baobab.core.generator.BaobabMigrationService.typeFamily(type);
+    }
+
+    private int retiredCopiesOf(String table, String column) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) LIKE ? ESCAPE '\\'
+                """, Integer.class, table, "\\_\\_del\\_%\\_" + column.toLowerCase());
+    }
+
     private boolean tableExists(String tableName) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) = LOWER(?)",

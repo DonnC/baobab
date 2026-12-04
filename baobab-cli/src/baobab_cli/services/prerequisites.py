@@ -17,6 +17,13 @@ def resolve_node() -> str:
     return node
 
 
+def node_supported(major: int, minor: int, patch: int) -> bool:
+    """Node 20.19+, 22.12+, or any newer even-numbered (LTS line) release, which the Desk is tested on."""
+    return ((major == 20 and (minor, patch) >= (19, 0)) or
+            (major == 22 and (minor, patch) >= (12, 0)) or
+            (major >= 24 and major % 2 == 0))
+
+
 def check_prerequisites(workspace: Workspace) -> None:
     java = Path(resolve_java()).resolve()
     compiler = java.with_name("javac.exe" if os.name == "nt" else "javac")
@@ -27,10 +34,8 @@ def check_prerequisites(workspace: Workspace) -> None:
         major, minor, patch = map(int, completed.stdout.strip().lstrip("v").split(".")[:3])
     except ValueError as error:
         raise ValueError("Cannot determine the Node.js version.") from error
-    if completed.returncode or not ((major == 20 and (minor, patch) >= (19, 0)) or
-                                    (major == 22 and (minor, patch) >= (12, 0)) or
-                                    major == 24):
-        raise ValueError(f"Angular 20 requires a supported Node LTS; found {completed.stdout.strip()}.")
+    if completed.returncode or not node_supported(major, minor, patch):
+        raise ValueError(f"Desk needs Node 20.19+, 22.12+ or a newer even-numbered release; found {completed.stdout.strip()}.")
     resolve_npm()
     if not workspace.maven_wrapper.exists():
         raise ValueError(f"Maven wrapper is missing: {workspace.maven_wrapper}")

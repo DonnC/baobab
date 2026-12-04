@@ -16,8 +16,10 @@ import {
   normalizeVersionChangesPayload
 } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
+import { AutomationService } from '../../automation/automation.service';
+import { DocumentAutomationComponent } from '../../automation/document-automation.component';
 
-export type ActivityTab = 'trail' | 'comments';
+export type ActivityTab = 'trail' | 'comments' | 'automation';
 
 interface CommentRecord {
   id: string;
@@ -46,7 +48,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IconComponent, Datetime],
+  imports: [FormsModule, IconComponent, Datetime, DocumentAutomationComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
@@ -63,8 +65,16 @@ interface VersionRecord {
               [class]="activeTab() === 'comments'
                 ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              Comments
+              Comments@if (comments().length > 0) { <span class="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{{ comments().length }}</span> }
             </button>
+            @if (automation.access().read) {
+            <button type="button" (click)="activeTab.set('automation')" title="Bot runs on this record" aria-label="Bot runs"
+              [class]="activeTab() === 'automation'
+                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+              <app-icon name="bot" [size]="14"></app-icon>
+            </button>
+            }
             <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()"
               class="ml-auto flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh">
@@ -94,8 +104,8 @@ interface VersionRecord {
                         @if (change.codeDiff?.length) {
                         <div class="overflow-hidden rounded-md border border-border/70 bg-[#0f172a]">
                           <div class="flex items-center justify-between border-b border-white/10 px-2 py-1.5">
-                            <span class="font-semibold uppercase tracking-widest text-slate-300">{{ change.field }}</span>
-                            <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-slate-400">code diff</span>
+                            <span class="font-semibold tracking-wide text-slate-300">{{ fieldLabel(change.field) }}</span>
+                            <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">code diff</span>
                           </div>
                           <div class="max-h-72 overflow-auto py-1 font-mono text-[10px] leading-4">
                             @for (line of change.codeDiff; track $index) {
@@ -105,7 +115,7 @@ interface VersionRecord {
                               [class.bg-rose-950]="line.type === 'removed'"
                               [class.text-rose-200]="line.type === 'removed'"
                               [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
-                              [class.text-slate-400]="line.type === 'unchanged' && line.lineNumber === null"
+                              [class.text-muted-foreground]="line.type === 'unchanged' && line.lineNumber === null"
                               [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
                               <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
                               <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
@@ -116,10 +126,10 @@ interface VersionRecord {
                         </div>
                         } @else {
                         <div class="rounded-md border border-border/70 bg-muted/40 p-2">
-                          <p class="mb-1 font-semibold uppercase text-muted-foreground">{{ change.field }}</p>
+                          <p class="mb-1 font-semibold text-muted-foreground">{{ fieldLabel(change.field) }}</p>
                           <div class="space-y-1 font-mono">
-                            <div class="text-rose-600 line-through decoration-rose-300">{{ change.from }}</div>
-                            <div class="text-emerald-700">+ {{ change.to }}</div>
+                            <div class="text-destructive line-through decoration-rose-300">{{ change.from }}</div>
+                            <div class="text-brand">+ {{ change.to }}</div>
                           </div>
                         </div>
                         }
@@ -133,6 +143,11 @@ interface VersionRecord {
                 <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : 'No activity yet.' }}</p>
               }
           </div>
+        }
+
+        @if (activeTab() === 'automation') {
+          <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()"
+            [refresh]="automationRefresh()"></app-document-automation>
         }
 
         @if (activeTab() === 'comments') {
@@ -173,6 +188,7 @@ interface VersionRecord {
                   class="w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground"></textarea>
                 @if (pendingFiles().length > 0) {
                 <div class="border-t border-border px-3 py-2">
+                  <p class="mb-1.5 text-[11px] text-muted-foreground">These files are sent with your comment when you post it.</p>
                   <div class="flex flex-wrap gap-2">
                     @for (file of pendingFiles(); track file.name + file.size) {
                     <span class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
@@ -184,13 +200,15 @@ interface VersionRecord {
                 </div>
                 }
                 <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
-                  <label class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+                  <label title="Attach files to this comment"
+                    class="flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">
                     <app-icon name="paperclip" [size]="14"></app-icon>
+                    <span>Attach</span>
                     <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
                   </label>
                   <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment()"
                     class="rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-                    {{ submitting() ? 'Posting...' : 'Comment' }}
+                    {{ submitting() ? 'Posting...' : 'Post comment' }}
                   </button>
                 </div>
               </div>
@@ -205,6 +223,8 @@ export class ActivityPanelComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly context = inject(RequestContextService);
   private readonly overlay = inject(OverlayManagerService);
+  protected readonly automation = inject(AutomationService);
+  protected readonly automationRefresh = signal(0);
   private readonly loadedKey = signal<string | null>(null);
   private readonly commentsRequestKey = signal<string | null>(null);
   private readonly versionsRequestKey = signal<string | null>(null);
@@ -216,6 +236,8 @@ export class ActivityPanelComponent {
   readonly documentName = input<string | null>(null);
   readonly documentId = input<string | null>(null);
   readonly collapsed = input(false);
+  /** Field labels by field name, so changes read "End Date" rather than "end_date". */
+  readonly fieldLabels = input<Record<string, string>>({});
   readonly toggleCollapsed = output<void>();
 
   readonly activeTab = signal<ActivityTab>('trail');
@@ -226,16 +248,16 @@ export class ActivityPanelComponent {
   readonly submitting = signal(false);
   readonly newComment = signal('');
   readonly pendingFiles = signal<File[]>([]);
+  // Changes newest first, then who created the record, which versions do not record.
   readonly activityItems = computed<ActivityItem[]>(() => {
     const versions = this.versions();
-    return versions.length > 0
-      ? versions.map(version => ({
-          title: version.changedBy,
-          detail: '',
-          timestamp: version.createdAt,
-          changes: version.changes
-        }))
-      : this.items();
+    if (versions.length === 0) {
+      return this.items();
+    }
+    const changes = [...versions]
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map(version => ({ title: version.changedBy, detail: '', timestamp: version.createdAt, changes: version.changes }));
+    return [...changes, ...this.items().filter(item => item.title === 'Created')];
   });
   protected readonly activeTabLoading = computed(() =>
     this.activeTab() === 'trail' ? this.loadingVersions() : this.loadingComments()
@@ -289,6 +311,10 @@ export class ActivityPanelComponent {
     }
 
     const key = `${documentType}:${target}`;
+    if (this.activeTab() === 'automation') {
+      this.automationRefresh.update(value => value + 1);
+      return;
+    }
     if (this.activeTab() === 'trail') {
       this.versionsLoadedKey.set(key);
       this.loadVersions(String(documentType), String(target), this.documentName());
@@ -466,6 +492,15 @@ export class ActivityPanelComponent {
     const documentTypeMatches = documentTypeCandidates.length === 0 || documentTypeCandidates.includes(documentType);
     const referenceMatches = referenceCandidates.length === 0 || targetCandidates.some(target => referenceCandidates.includes(target));
     return documentTypeMatches && referenceMatches;
+  }
+
+  protected fieldLabel(field: string): string {
+    const label = this.fieldLabels()[field];
+    if (label) {
+      return label;
+    }
+    const words = field.replace(/[_-]+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
   protected codeDiffPrefix(line: CodeDiffLine): string {

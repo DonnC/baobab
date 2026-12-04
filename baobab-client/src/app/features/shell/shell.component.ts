@@ -6,6 +6,7 @@ import { OverlayOutletComponent } from '../../shared/ui/dialog/overlay-outlet.co
 import { SidebarComponent } from './sidebar/sidebar.component';
 import { ShellStateService } from './shell-state.service';
 import { TopbarComponent } from './topbar/topbar.component';
+import { isWorkspaceBuilder } from '../../utils/helpers/workspace-catalog.helper';
 
 @Component({
   selector: 'app-shell',
@@ -22,4 +23,6 @@ export class ShellComponent {
       this.state.connectRealtime();
     });
   }
+
+  protected readonly isBuilder = isWorkspaceBuilder;
 }

@@ -1,0 +1,116 @@
+package com.baobab.core.tools;
+
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AppDataPurgeTest {
+    @TempDir Path files;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"})
+    void removesOnlyTheUninstalledAppsDataAndMigrationHistory(String dialect) throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID() + dialect, "sa", "")) {
+            exec(db, "CREATE TABLE tabTask (id UUID PRIMARY KEY, name VARCHAR(140))",
+                    "CREATE TABLE tabSubTaskItem (id UUID PRIMARY KEY, parent VARCHAR(140))",
+                    "CREATE TABLE tabRetired (id UUID PRIMARY KEY)",
+                    "CREATE TABLE tabInvoice (id UUID PRIMARY KEY, name VARCHAR(140))",
+                    "CREATE TABLE tabComment (id UUID PRIMARY KEY, reference_type VARCHAR(140), reference_id VARCHAR(140))",
+                    "CREATE TABLE tabFile (id UUID PRIMARY KEY, attached_to_type VARCHAR(140), attached_to_id VARCHAR(140), additional_data CLOB)",
+                    "CREATE TABLE tabVersion (id UUID PRIMARY KEY, ref_type VARCHAR(140))",
+                    "CREATE TABLE tabRolePermission (id UUID PRIMARY KEY, module VARCHAR(140), document_type VARCHAR(140))",
+                    "CREATE TABLE tabWebPage (id UUID PRIMARY KEY, module VARCHAR(140))",
+                    "CREATE TABLE tabInstalledApp (id UUID PRIMARY KEY, app_id VARCHAR(140))",
+                    "CREATE TABLE tabBackgroundJob (id UUID PRIMARY KEY, job_class VARCHAR(400))",
+                    "CREATE TABLE tabNamingSequence (resource_name VARCHAR(140), next_value BIGINT)",
+                    "CREATE TABLE baobab_applied_changelog (changelog_key VARCHAR(400) PRIMARY KEY, content_sha256 VARCHAR(64))",
+                    "CREATE TABLE databasechangelog (id VARCHAR(255), author VARCHAR(255), filename VARCHAR(255))");
+            String comment = UUID.randomUUID().toString();
+            exec(db, "INSERT INTO tabTask VALUES (RANDOM_UUID(), 'TASK-1')",
+                    "INSERT INTO tabInvoice VALUES (RANDOM_UUID(), 'INV-1')",
+                    "INSERT INTO tabComment VALUES ('" + comment + "', 'Task', 'TASK-1')",
+                    "INSERT INTO tabComment VALUES (RANDOM_UUID(), 'Invoice', 'INV-1')",
+                    "INSERT INTO tabFile VALUES (RANDOM_UUID(), 'Task', 'TASK-1', '{\"storage_path\":\"task/report.pdf\"}')",
+                    "INSERT INTO tabFile VALUES (RANDOM_UUID(), 'Comment', '" + comment + "', '{\"storage_path\":\"comments/note.png\"}')",
+                    "INSERT INTO tabFile VALUES (RANDOM_UUID(), 'Invoice', 'INV-1', '{\"storage_path\":\"invoice/keep.pdf\"}')",
+                    "INSERT INTO tabFile VALUES (RANDOM_UUID(), 'Task', 'TASK-2', '{\"storage_path\":\"../outside.txt\"}')",
+                    "INSERT INTO tabVersion VALUES (RANDOM_UUID(), 'Task')", "INSERT INTO tabVersion VALUES (RANDOM_UUID(), 'Invoice')",
+                    "INSERT INTO tabRolePermission VALUES (RANDOM_UUID(), 'task', NULL)",
+                    "INSERT INTO tabRolePermission VALUES (RANDOM_UUID(), 'task', 'Task')",
+                    "INSERT INTO tabRolePermission VALUES (RANDOM_UUID(), 'finance', 'Invoice')",
+                    "INSERT INTO tabWebPage VALUES (RANDOM_UUID(), 'task')", "INSERT INTO tabWebPage VALUES (RANDOM_UUID(), 'finance')",
+                    "INSERT INTO tabInstalledApp VALUES (RANDOM_UUID(), 'task')", "INSERT INTO tabInstalledApp VALUES (RANDOM_UUID(), 'finance')",
+                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.task.jobs.Reminder')",
+                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.taskforce.Other')",
+                    "INSERT INTO tabNamingSequence VALUES ('Task', 4)", "INSERT INTO tabNamingSequence VALUES ('Invoice', 9)",
+                    "INSERT INTO baobab_applied_changelog VALUES ('app/task/001.xml', 'a')",
+                    "INSERT INTO baobab_applied_changelog VALUES ('runtime/runtime_prepare_task.xml', 'b')",
+                    "INSERT INTO baobab_applied_changelog VALUES ('app/finance/001.xml', 'c')",
+                    "INSERT INTO databasechangelog VALUES ('task-1', 'dev', '001.xml')",
+                    "INSERT INTO databasechangelog VALUES ('finance-1', 'dev', '001.xml')",
+                    "INSERT INTO databasechangelog VALUES ('t-prep', 'baobab', 'runtime_prepare_task.xml')",
+                    "INSERT INTO databasechangelog VALUES ('i-prep', 'baobab', 'runtime_prepare_invoice.xml')");
+            for (String stored : List.of("task/report.pdf", "comments/note.png", "invoice/keep.pdf")) {
+                Files.createDirectories(files.resolve(stored).getParent());
+                Files.writeString(files.resolve(stored), stored);
+            }
+            Path outside = files.getParent().resolve("outside.txt");
+            Files.writeString(outside, "must survive");
+
+            var plan = new AppDataPurge.Plan("task", "com.example.task", List.of("Task", "SubTaskItem"),
+                    List.of("tabTask", "tabSubTaskItem", "tabRetired"), List.of(new AppDataPurge.Changelog("001.xml", List.of("task-1"))), files);
+            var report = AppDataPurge.purge(db, plan);
+
+            assertThat(tables(db)).doesNotContain("tabtask", "tabsubtaskitem", "tabretired").contains("tabinvoice");
+            assertThat(count(db, "tabComment")).isEqualTo(1);
+            assertThat(count(db, "tabFile")).as("only the other app's file remains").isEqualTo(1);
+            assertThat(count(db, "tabVersion")).isEqualTo(1);
+            assertThat(count(db, "tabRolePermission")).isEqualTo(1);
+            assertThat(count(db, "tabWebPage")).isEqualTo(1);
+            assertThat(count(db, "tabInstalledApp")).isEqualTo(1);
+            assertThat(count(db, "tabBackgroundJob")).as("a package with the same prefix is not this app").isEqualTo(1);
+            assertThat(count(db, "tabNamingSequence")).isEqualTo(1);
+            assertThat(count(db, "baobab_applied_changelog")).isEqualTo(1);
+            assertThat(strings(db, "SELECT id FROM databasechangelog ORDER BY id")).containsExactly("finance-1", "i-prep");
+            assertThat(Files.exists(files.resolve("task/report.pdf"))).isFalse();
+            assertThat(Files.exists(files.resolve("comments/note.png"))).isFalse();
+            assertThat(Files.exists(files.resolve("invoice/keep.pdf"))).isTrue();
+            assertThat(Files.exists(outside)).as("a stored path is never followed outside the files folder").isTrue();
+            assertThat(report.path("filesRemoved").asInt()).isEqualTo(2);
+        }
+    }
+
+    private static void exec(Connection db, String... statements) throws Exception {
+        try (var statement = db.createStatement()) {
+            for (String sql : statements) statement.execute(sql);
+        }
+    }
+
+    private static int count(Connection db, String table) throws Exception {
+        try (var statement = db.createStatement(); var rs = statement.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    private static List<String> tables(Connection db) throws Exception {
+        return strings(db, "SELECT LOWER(TABLE_NAME) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'");
+    }
+
+    private static List<String> strings(Connection db, String sql) throws Exception {
+        var values = new java.util.ArrayList<String>();
+        try (var statement = db.createStatement(); var rs = statement.executeQuery(sql)) {
+            while (rs.next()) values.add(rs.getString(1));
+        }
+        return values;
+    }
+}

@@ -28,6 +28,14 @@ public class BaobabRecordScopes {
         }
         List<FilterCriterion> conditions = new ArrayList<>();
         scopes.forEach(scope -> conditions.addAll(scope.conditions(documentType)));
+        for (FilterCriterion condition : conditions) {
+            if (condition.value() == null) {
+                // A scope with nothing to compare (a user without a branch, say) must show nothing, never
+                // the records where the field is empty.
+                throw new IllegalStateException("A record scope returned no value for " + documentType + "."
+                        + condition.field() + "; return a value that matches nothing instead.");
+            }
+        }
         return conditions;
     }
 
@@ -40,9 +48,10 @@ public class BaobabRecordScopes {
         Object expected = condition.value();
         return switch (condition.operator()) {
             case EQ -> same(actual, expected);
+            case NE -> expected == null ? actual != null : !same(actual, expected);
             case IN -> (expected instanceof Collection<?> options ? options : List.of(expected)).stream()
                     .anyMatch(option -> same(actual, option));
-            case LIKE -> actual != null && Pattern.compile(
+            case LIKE, ILIKE -> actual != null && Pattern.compile(
                     Pattern.quote(expected.toString()).replace("%", "\\E.*\\Q").replace("_", "\\E.\\Q"),
                     Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(actual.toString()).matches();
             case GT -> compare(actual, expected) > 0;

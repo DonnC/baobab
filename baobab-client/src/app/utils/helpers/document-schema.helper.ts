@@ -56,7 +56,7 @@ export const buildDocumentDefinitionFromSchema = (
       {
         id: 'generated-section',
         label: schema.resource_label,
-        description: 'Generated from runtime schema because no Vant authoring payload was found.',
+        description: '',
         columns_count: 2,
         columns: [
           { id: 'generated-left', fields: fields.slice(0, midpoint) },

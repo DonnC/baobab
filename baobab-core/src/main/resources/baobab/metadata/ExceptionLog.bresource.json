@@ -128,6 +128,88 @@
     "required" : false,
     "indexed" : false,
     "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-occurrences",
+    "fieldname" : "occurrences",
+    "label" : "Occurrences",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : "1",
+    "indexed" : false,
+    "in_list_view" : true
+  }, {
+    "field_id" : "exception-log-last-seen",
+    "fieldname" : "last_seen",
+    "label" : "Last Seen",
+    "fieldtype" : "datetime",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "exception-log-fingerprint",
+    "fieldname" : "fingerprint",
+    "label" : "Fingerprint",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-root-cause",
+    "fieldname" : "root_cause",
+    "label" : "Root Cause",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-origin",
+    "fieldname" : "origin",
+    "label" : "Failed At",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-request-id",
+    "fieldname" : "request_id",
+    "label" : "Request ID",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-client-ip",
+    "fieldname" : "client_ip",
+    "label" : "Client IP",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-user-agent",
+    "fieldname" : "user_agent",
+    "label" : "User Agent",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "exception-log-server",
+    "fieldname" : "server",
+    "label" : "Server",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
   } ],
   "authoring_editable" : false,
   "core_document" : true

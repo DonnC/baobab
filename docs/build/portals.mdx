@@ -74,6 +74,21 @@ The SDK is transport infrastructure, not the Desk form renderer. Vant components
 
 Serving a page publicly does not grant anonymous document access. A guest submission needs a narrow app-owned endpoint with validation, abuse controls and carefully chosen fields. Internal users can then process persisted submissions through authorized services.
 
+Every app route requires sign-in by default. To open one, an app registers its own Spring Security filter chain for exactly that path:
+
+```java
+@Bean
+@Order(0)
+SecurityFilterChain guestEnquiries(HttpSecurity http) throws Exception {
+    return http.securityMatcher("/api/expenses/guest/**")
+            .csrf(AbstractHttpConfigurer::disable)
+            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+            .build();
+}
+```
+
+The request then runs as `anonymous` in the tenant named by `X-Baobab-Tenant`, or `default` without one, and has no permissions. Choose the tenant on the server rather than trusting the header, and save through `Baobab.asSystem` after validating every field. Everything else stays protected.
+
 Do not make generic CRUD public or rely on hidden fields for authorization. Same-origin frontend code is not a sandbox; untrusted third-party frontends need a separate security boundary.
 
 ## Ship the portal

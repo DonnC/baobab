@@ -15,7 +15,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URL;
@@ -29,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-@Component
 public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPostProcessor, Ordered, EnvironmentAware {
 
     private static final String INSTALLED_APPS_FILE = ".baobab/installed-apps.json";
@@ -57,6 +55,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
                 Thread.currentThread().getContextClassLoader());
 
         ClassPathBeanDefinitionScanner scanner = new ClassPathBeanDefinitionScanner(registry, true);
+        if (environment != null) scanner.setEnvironment(environment);
         scanner.setResourceLoader(new PathMatchingResourcePatternResolver(installedAppClassLoader));
 
         for (DiscoveredAppModule appModule : installedApps) {
@@ -73,8 +72,14 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
         if (installedAppClassLoader != null) {
             beanFactory.setBeanClassLoader(installedAppClassLoader);
+            if (beanFactory instanceof org.springframework.beans.factory.support.DefaultSingletonBeanRegistry singletons
+                    && installedAppClassLoader instanceof URLClassLoader loader) {
+                singletons.registerDisposableBean("baobabInstalledAppClassLoader", loader::close);
+            }
         }
     }
+
+    ClassLoader installedClassLoader() { return installedAppClassLoader; }
 
     @Override
     public int getOrder() {
@@ -190,7 +195,11 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         List<URL> entries = new ArrayList<>();
         for (DiscoveredAppModule appModule : installedApps) {
             addIfExists(entries, appModule.moduleDir().resolve("target").resolve("classes"));
-            addIfExists(entries, appModule.moduleDir().resolve("target").resolve("test-classes"));
+            addJarsIfExists(entries, appModule.moduleDir().resolve("target").resolve("runtime-lib"));
+            // An app's test code is for its own tests and the framework's; a running server never loads it.
+            if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("test"))) {
+                addIfExists(entries, appModule.moduleDir().resolve("target").resolve("test-classes"));
+            }
             addIfExists(entries, appModule.moduleDir().resolve("classes"));
             addJarsIfExists(entries, appModule.moduleDir());
             addJarsIfExists(entries, appModule.moduleDir().resolve("lib"));

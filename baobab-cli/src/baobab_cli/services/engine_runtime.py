@@ -51,12 +51,12 @@ def start_engine(workspace: Workspace, *, profile: str | None = None) -> EngineL
     log_path = workspace.config_dir / "logs" / "engine.out.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     java = resolve_java()
+    from baobab_cli.services.app_classpath import server_launch_arguments
     command = [
         java,
         *workspace_java_args(workspace.root),
         f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}",
-        "-jar",
-        str(jar_path),
+        *server_launch_arguments(workspace, jar_path),
     ]
     if profile:
         command.append(f"--spring.profiles.active={profile}")
@@ -88,7 +88,7 @@ def start_engine(workspace: Workspace, *, profile: str | None = None) -> EngineL
     return result
 
 
-def stop_engine(workspace: Workspace, pid: int | None) -> bool:
+def stop_engine(workspace: Workspace, pid: int | None, force: bool = False) -> bool:
     if pid is None:
         clear_engine_state(workspace)
         return False
@@ -107,6 +107,10 @@ def stop_engine(workspace: Workspace, pid: int | None) -> bool:
     else:
         os.kill(pid, signal.SIGTERM)
     wait_for_exit(pid)
+    if force and is_process_running(pid) and os.name != "nt":
+        # Only for a launch this command started and is rolling back.
+        os.kill(pid, signal.SIGKILL)
+        wait_for_exit(pid, 10)
     if is_process_running(pid):
         raise ValueError(f"Process {pid} did not stop; preserving its state file for inspection.")
     clear_engine_state(workspace)
@@ -132,6 +136,12 @@ def is_process_running(pid: int | None) -> bool:
         if completed.returncode != 0:
             raise ValueError('Unable to inspect process state; refusing to treat the tracked engine as stopped.')
         return str(pid) in completed.stdout
+    try:
+        # Our own child that has exited stays a zombie until reaped, and signal 0 still reaches a zombie.
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        pass  # Not our child: another command started it.
     try:
         os.kill(pid, 0)
         return True

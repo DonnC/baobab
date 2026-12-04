@@ -33,3 +33,42 @@ def workspace_operation(workspace: Workspace):
             else:
                 import fcntl
                 fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+@contextmanager
+def dev_watcher_lock(workspace: Workspace):
+    """Held for a whole `baobab dev` session, so a second watcher cannot fight the first over the backend.
+
+    The OS releases it when the watcher exits, however it exits.
+    """
+    path = workspace.state_dir / "dev-watcher.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            lock.seek(0)
+            holder = lock.read().strip()
+            raise ValueError("`baobab dev` is already watching this workspace"
+                             + (f" (process {holder})" if holder else "")
+                             + ". Use that one, or stop it first.") from error
+        lock.seek(0)
+        lock.truncate()
+        lock.write(str(os.getpid()))
+        lock.flush()
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_UN)

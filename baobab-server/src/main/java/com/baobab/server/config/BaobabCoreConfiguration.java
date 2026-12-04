@@ -130,6 +130,11 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.generator.BaobabSourceWrites baobabSourceWrites(BaobabWorkspaceLocator workspaceLocator) {
+        return new WorkspaceSourceWrites(workspaceLocator);
+    }
+
+    @Bean
     public ControllerRegistry controllerRegistry() {
         return new ControllerRegistry();
     }
@@ -265,8 +270,9 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabMigrationService baobabMigrationService(DataSource dataSource) {
-        return new BaobabMigrationService(dataSource);
+    public BaobabMigrationService baobabMigrationService(DataSource dataSource,
+            @org.springframework.beans.factory.annotation.Value("${baobab.schema.skip-unchanged:true}") boolean skipUnchanged) {
+        return new BaobabMigrationService(dataSource, skipUnchanged);
     }
 
     @Bean

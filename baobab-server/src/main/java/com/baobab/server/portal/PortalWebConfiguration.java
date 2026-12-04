@@ -4,7 +4,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
@@ -32,7 +31,7 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
             handler.setLocations(java.util.List.of(new FileSystemResource(portal.root().toString() + "/")));
             handler.setResourceResolvers(java.util.List.of(new SpaResolver(portal.root())));
             handler.setResourceTransformers(java.util.List.of(new PortalIndexTransformer(portal.prefix())));
-            handler.setCacheControl(CacheControl.noCache());
+            // PortalCacheFilter sets caching per file; the handler leaves the header alone.
             handler.afterPropertiesSet();
             HttpRequestHandler root = (request, response) -> {
                 // ResourceHttpRequestHandler itself rejects an empty path before resolver invocation.
@@ -45,14 +44,19 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
         return new SimpleUrlHandlerMapping(routes, 0);
     }
 
+    @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<PortalCacheFilter> portalCacheFilter() {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new PortalCacheFilter(registry));
+        registration.setName("portalCacheFilter");
+        return registration;
+    }
+
     @Override public void addResourceHandlers(ResourceHandlerRegistry handlers) {
         for (var portal : registry.portals()) {
             String location = portal.root().toUri().toString();
             if (!location.endsWith("/")) location += "/";
             handlers.addResourceHandler(portal.prefix() + "/**")
                     .addResourceLocations(location)
-                    // Revalidate the entry point on releases; an edge/CDN can cache hashed assets separately.
-                    .setCacheControl(CacheControl.noCache())
                     .resourceChain(false)
                     .addResolver(new SpaResolver(portal.root()))
                     .addTransformer(new PortalIndexTransformer(portal.prefix()));

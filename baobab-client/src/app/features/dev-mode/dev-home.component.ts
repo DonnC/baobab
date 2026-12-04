@@ -1,10 +1,16 @@
 import { AsyncPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { RequestContextService } from '../../core/auth/request-context.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { BaobabResourceDefinition, WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { buildModuleDocumentSummaries } from '../../utils/helpers/workspace-catalog.helper';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
+  APP_ROUTE,
   DESK_ROUTE,
   MODULE_ROUTE
 } from '../../utils/constants/routes.const';
@@ -20,7 +26,38 @@ export class DevHomeComponent {
   protected readonly state = inject(ShellStateService);
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
+  protected readonly appRoute = APP_ROUTE;
   private readonly actor = inject(RequestContextService).actor;
+  private readonly cache = inject(SchemaCacheService);
+
+  /** Each app's documents the user can open, for quick links. Child tables are left out. */
+  protected readonly documentsByApp = toSignal(
+    this.cache.getSystemStatus().pipe(
+      switchMap(status => forkJoin(
+        status.loaded_document_types.map(type => this.cache.getSchema(type).pipe(catchError(() => of(null))))
+      ).pipe(
+        map(schemas => {
+          const loaded = schemas.filter((schema): schema is BaobabResourceDefinition => schema !== null);
+          const byApp: Partial<Record<string, WorkspaceDocumentSummary[]>> = {};
+          for (const appId of new Set(loaded.map(schema => schema.module))) {
+            byApp[appId] = buildModuleDocumentSummaries(appId, loaded, status)
+              .filter(document => document.canRead && !document.isChild);
+          }
+          return byApp;
+        })
+      ))
+    ),
+    { initialValue: {} as Partial<Record<string, WorkspaceDocumentSummary[]>> }
+  );
+
+  protected readonly query = signal('');
+
+  protected matching<T extends { appLabel: string; appId: string; description?: string }>(sections: T[]): T[] {
+    const query = this.query().trim().toLowerCase();
+    return query
+      ? sections.filter(section => `${section.appLabel} ${section.appId} ${section.description ?? ''}`.toLowerCase().includes(query))
+      : sections;
+  }
 
   protected readonly greeting = computed(() => {
     const hour = new Date().getHours();
@@ -28,16 +65,4 @@ export class DevHomeComponent {
     const name = this.actor().split('@')[0].split(/[._-]/)[0];
     return name ? `${part}, ${name.charAt(0).toUpperCase()}${name.slice(1)}` : part;
   });
-
-  protected accentClasses(accent: string): string {
-    return {
-      emerald: 'bg-[#effcf5] text-[#0c9b68] border-[#90e7bc]',
-      blue: 'bg-[#eff5ff] text-[#3d73ff] border-[#b9d0ff]',
-      amber: 'bg-[#fff8e7] text-[#c98512] border-[#ffd56f]',
-      violet: 'bg-[#f5efff] text-[#7c3bff] border-[#d2c1ff]',
-      cyan: 'bg-[#effbff] text-[#1097c7] border-[#96e7ff]',
-      rose: 'bg-[#fff1f4] text-[#ed4666] border-[#ffc2cf]',
-      slate: 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]'
-    }[accent] ?? 'bg-[#f7faff] text-[#647aa3] border-[#d7e1f1]';
-  }
 }

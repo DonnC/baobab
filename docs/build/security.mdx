@@ -5,6 +5,18 @@ description: Plug in your identity provider, then control what each role can see
 
 Baobab separates **who you are** from **what you may do**. An authentication provider verifies credentials and returns one uniform identity. Baobab then issues a tenant-bound session and checks roles and permissions on every request.
 
+```mermaid
+flowchart LR
+    L[Sign in] --> P[Authentication<br/>provider]
+    P -->|BaobabAuthenticatedUser| S[Tenant-bound<br/>session]
+    S --> R[Request]
+    R --> PM{Role<br/>permission?}
+    PM -->|no| F[403]
+    PM -->|yes| SC{Record<br/>scope?}
+    SC -->|outside| NF[404]
+    SC -->|inside| FP[Field policies] --> OK[Response]
+```
+
 ## The identity contract
 
 Every provider returns a `BaobabAuthenticatedUser`:
@@ -172,6 +184,10 @@ The installer asks for both passwords. `developer-secret` exists only in fresh l
 
 `Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their effective permissions are the **union** of every assigned role.
 
+In Desk, the **Role Permission** manager edits these grants for a role, module by module:
+
+<Image zoom src="/assets/screens/desk-role-permission.png" alt="The Role Permission manager in Desk" caption="Role Permission manager: tick the actions each role may perform." />
+
 Permissions grant; nothing denies. Without a matching grant, access is refused, and there is no deny rule that overrides another role's grant.
 
 A permission applies either to a whole module (app) or to one document:
@@ -210,6 +226,10 @@ class BranchScope implements BaobabRecordScope {
 
 Every scope's conditions must hold. They are added to list queries and link pickers, so pages and counts stay correct, and checked before a single record is read, changed or deleted: a record outside the scope answers 404, so its existence is not revealed, and a save that would move a record out of the scope is refused with 403. `Baobab.get` applies them too. Work running as the framework, and document services called from code, are not scoped.
 
+## Files
+
+A private file can be read by whoever may read the record it is attached to, within their record scope. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+
 ## Field policies
 
 Permissions decide which documents a user reaches. A field policy decides what they see and may change inside one: hide a salary, mask all but the last four digits of an ID number, or keep a status that only a workflow may set. Register one or more `BaobabFieldPolicy` beans in your app:
@@ -234,7 +254,7 @@ class PayrollPrivacy implements BaobabFieldPolicy {
 }
 ```
 
-`beforeResponse` runs on every record the document API and link pickers return, and may remove or replace values. Values sent for `protectedFields` on create or update are ignored, so a masked value a form sends back never overwrites the real one. Policies do not apply to work running as the framework (`Baobab.asSystem`, jobs, hooks in system mode).
+`beforeResponse` runs on every record the document API and link pickers return, and may remove or replace values. Lists will not filter or sort a caller's view by a field `beforeResponse` removes or masks for them, so its values cannot be guessed one filter at a time. If a policy hides a field only for some records, return it from `hiddenFields(documentType)` as well. Values sent for `protectedFields` on create or update are ignored, so a masked value a form sends back never overwrites the real one. Policies do not apply to work running as the framework (`Baobab.asSystem`, jobs, hooks in system mode).
 
 A form script that hides or masks a field only changes the screen: the browser still receives the value. Use a field policy whenever the value itself must stay on the server.
 

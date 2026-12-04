@@ -1,0 +1,108 @@
+---
+title: Automation verification
+description: Reproducible scenario, integration, CLI and Desk evidence with explicit deployment boundaries.
+---
+
+## Scope
+
+Evidence dated 2026-11-29 on `feat/automation-orchestration`. All 39 [scenario IDs](/reference/automation-design) map to explicit framework lifecycle checks, run on normal H2 and H2 PostgreSQL compatibility mode (78 matrix cases). This is not certification of 39 production integrations. Tests use synthetic data only; no real CBS/customer system, account registration or purchase was exercised.
+
+The full backend build on 2026-11-30 passed **417 tests** (core 210, Task example 24, server 183), zero failures/errors/skips. A subsequent focused package run passed **13 tests**, including the new canonical File-owner regression; these overlap the full suite and are not an additional independent total. The earlier comprehensive focused run passed **110 automation tests**, including the 78-case matrix and authenticated Java/Python/browser/Desk integration. CLI discovery ran **177 tests**, with **9 Linux-shell installer cases skipped on Windows** (168 executed successfully). Desk passed **26 tests**; its production build passed. The SDK passed **7 tests** covering normal document/File operations, evidence correlation, presence and credential-safe redirects as well as durable receipt replay. Earlier CLI/SDK wheels built with SDK source and no bytecode-cache assets; this is not a new published release.
+
+All three generated configurations (Java, Python and external) compiled with JDK 17, loaded together in one Spring context without bean-name collisions, and the generated Java workflow completed. The Python worker project built its own wheel. Built Desk at 390, 768 and 1440px was checked for sidebar width, overflow, selection and pagination, then submitted a run and performed confirmed pause/resume/stop through the real backend at each size. Screenshots are local under `.baobab/automation-test-artifacts/`. The test-only proxy supplies an ephemeral bearer identity on API requests, not asset/font requests; it is not a production CORS/cookie deployment certification. Earlier public-site checks below are not represented as 39 full third-party deployments.
+
+## Live App Demo (2026-11-30)
+
+### Two-Library Examples (2026-12-01)
+
+The optional reference apps now pair **Java Playwright** (`playwright-demo`) and **Python Selenium** (`browser-demo`). Java's five tests passed with its public-site opt-in enabled: actual native-engine login/session reuse, browser release before a wait, pause, engine reconstruction from H2 PostgreSQL-mode storage, resume and completion; plus bounded waits, explicit uncertainty and durable schedule overlap/cursor checks. This is an isolated engine/browser test, not by itself a Desk or real PostgreSQL deployment test.
+
+The Python sample's **12 tests passed** with public-site opt-in enabled, including real Selenium login, secure-page reload in the same session, screenshot PNG bytes, provider selection/cleanup, wait/recovery and detached process controls. That isolated browser test stubs File registration; the normal File/ExceptionLog/Desk integration evidence below predates the Selenium migration and is not relabeled as a new Selenium deployment test. Tests used explicitly provisioned browser/driver paths; Selenium Manager's initial automatic driver lookup failed due network access. An explicit `BAOBAB_BOT_DRIVER_PATH` supports provisioned/offline worker hosts.
+
+Updated CLI discovery still passed **177 tests**, with the same **9 Windows-skipped Linux installer tests**. Documentation validation passed. Logs are local under `.baobab/rpa-java-live-test.log`, `rpa-selenium-live-test.log`, `rpa-example-cli-test.log` and `rpa-examples-docs.log`. No new mobile checks were performed in this change.
+
+### Earlier Live Desk Flow
+
+The optional CLI-generated `baobab-browser-demo` reference app completed its live flow against [The Internet's public login site](https://the-internet.herokuapp.com/login), through the normal local Desk and cookie sign-in, not the integration-test token proxy. Its Python worker verified one authenticated browser session across login and secure-page inspection, closed it before review, and accepted confirmed Desk pause/resume. The CLI-owned backend and worker were restarted while paused; outputs and checkpoint matched afterward. Desk reconciliation advanced the intentionally uncertain demo step to `COMPLETED`; another run reached `STOPPED`. The screenshot was uploaded and downloaded through normal private Baobab File storage (PNG signature verified), and its asynchronous ExceptionLog entry was read through the normal document API and verified to reference the run. A real integration failure revealed that File ownership previously used display names; new uploads now use canonical user IDs, without relaxing evidence ownership checks or silently rewriting historical files.
+
+All **eight sample tests** passed, including confirmation/polling-race, detached process and process-ownership regressions. The live test closed the entire Desk browser, verified the worker survived, signed in afresh and reopened the same paused practice run. After handoff, the worker remains independent even when the harness/browser exits. Local evidence is in the app's ignored `.demo/verification.json`, `worker.log`, `worker-process.json`, `handoff.json` and stage screenshots. Desktop checks cover tenant-wide counters, whole-row selection, collapse/reopen/Escape, bot/worker views, submission form visibility and pagination. These demonstrate safe-boundary recovery and framework integration, not preservation of a live browser across process loss, a fleet supervisor, real PostgreSQL certification, or a financial transaction guarantee.
+
+## Test layers
+
+| Layer | Source | Coverage |
+| --- | --- | --- |
+| 39-scenario matrix | `AutomationScenarioTest.java` | Every named ID runs its manager lifecycle under normal H2 and PostgreSQL compatibility mode. Includes provider renewal/rotation, maker/checker resource handoff, verified target authorization, independent DB persistence and stable recipient IDs |
+| Engine | `baobab-core/src/test/java/com/baobab/core/automation/AutomationEngineTest.java` | Deduplicated submissions/results, branching, tenant isolation, early events, pause/resume, stale-owner rejection, stable operation keys, timer waits, blocked prerequisites, resource contention/quarantine, concurrent claims, heartbeats, JSON nulls and file-database recovery |
+| Native adapter | `NativeAutomationExecutorTest.java` | One shared session across two app handlers; cleanup before completion; pause between visits releases and reacquires |
+| Access | `baobab-server/src/test/java/com/baobab/server/automation/AutomationAccessTest.java` | Default-denied management, explicit worker grants, cross-tenant and foreign-assignment denial |
+| Spring registration | `AutomationConfigurationTest.java` | Disabled default creates no engine tables; late app handler discovery before lazy executor creation |
+| Automatic recovery | `AutomationDispatcherTest.java` | Bounded automatic discovery, same-thread session reuse across native visits, completion/delivery without system-role escalation, and restarted scanning without blind business replay |
+| Operational guards | Dispatcher and engine regressions | Maintenance prevents new dispatch, MDC tenant/actor context is restored, deadlines cannot be bypassed by late events, additive fields preserve receipts, and fractional creation timestamps sort correctly |
+| Actual Spring HTTP | `AutomationHttpIntegrationTest.java`, `tests/automation/desk_smoke.py` | Real authentication/filter chain, denial/redaction, Java dispatch, Python polling/checkpoints, and Desk submission plus pause/resume/stop at 390/768/1440px |
+| CLI templates | `baobab-cli/tests/test_rpa_scaffold.py` | Java/Python/external templates remain normal apps, invalid input creates nothing, and generated Python SDK files match the single bundled source |
+| Scaffold build | `tests/automation/scaffold_compile.py`, `ScaffoldContextCheck.java` | Compiles all choices, builds the Python wheel, loads all three configurations together and executes the generated Java workflow |
+| Java/Python integration | `AutomationCrossLanguageTest.java`, `tests/automation/external_worker_smoke.py` | Java native visit then Python SDK visit through real loopback HTTP, persisted completed state and two attempts; optional real browser inside Python handler |
+| SDK delivery | `baobab-rpa-sdk/tests/test_worker.py` | Lost result acknowledgement replays result without rerunning handler; lost cleanup acknowledgement replays durable evidence without tearing down twice; remote plaintext manager refused |
+| Browser fixture | `tests/automation/browser_scenarios.py` | EOD availability, expired credentials, lookup miss, target-side commit with failed acknowledgement, reconciliation lookup and one target account |
+
+The original `AutomationCrossLanguageTest` supplies test authentication context. The newer `AutomationHttpIntegrationTest` uses actual Spring authentication, bearer tokens and a real HTTP server; its built-Desk browser check uses a local static-assets proxy forwarding API requests without mocked automation responses. It is not a packaged-release deployment test. Public sites remain low-volume target checks. The controlled target also runs inside the Python SDK handler when the browser option is enabled.
+
+### Scenario Interpretation
+
+IN-02/03/04 exercise durable acceptance and source acknowledgements/concurrent pollers, not a specific MQ product. RES-04 deliberately proves installation-local locks do **not** prevent an unmanaged second installation using the same account. RES-08 tests an app-owned maker/checker policy and separate provider identities, not a live CBS role configuration. WAIT-06 verifies that a wake callback alone cannot certify target authorization. EFFECT-02 commits an independent database receipt; EFFECT-03 proves a stable recipient deduplication key, not exactly-once network delivery. SEC-02 checks access/redaction, output-history minimization and size rejection; apps still classify their own sensitive fields. These boundaries are part of the scenario contract, not hidden integrations asserted as tested.
+
+## Public practice sites
+
+The following live checks passed in headless Microsoft Edge using an isolated Playwright test environment:
+
+| Practice site | Check |
+| --- | --- |
+| [The Internet](https://the-internet.herokuapp.com/) | Invalid then valid demo login/logout; dynamic loading; JS prompt; synthetic text-file upload |
+| [Expand Testing](https://practice.expandtesting.com/login) | Published demo credentials, secure-area assertion and logout |
+| [Automation Exercise](https://www.automationexercise.com/test_cases) | Product search, detail navigation, temporary cart addition and removal; no checkout |
+
+Five browser tests passed, zero skipped, including the controlled fixture. Public runs are explicitly opt-in; these sites can change, rate-limit or become unavailable. Do not bypass CAPTCHAs or bot protection. Screenshots on failure are local under `.baobab/automation-test-artifacts/`, not committed. Browser libraries remain test/app dependencies, not mandatory engine dependencies.
+
+## Commands
+
+Run from the framework checkout with JDK 17. Stop the stack before any package rebuild; these commands run compilation/tests only. They do not modify the live local database.
+
+```powershell
+$env:JAVA_HOME = (Get-ChildItem .tools/jdk -Directory | Select-Object -First 1 -ExpandProperty FullName)
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+& .tools/run-maven.ps1 -pl baobab-server -am test
+
+$env:PYTHONPATH = (Resolve-Path baobab-rpa-sdk/src).Path
+baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-rpa-sdk/tests -v
+baobab-cli/.venv/Scripts/python.exe tests/automation/scaffold_compile.py
+
+baobab-cli/.venv/Scripts/python.exe -m venv .baobab/automation-test-env
+.baobab/automation-test-env/Scripts/python.exe -m pip install playwright==1.65.2
+$env:BAOBAB_TEST_BROWSER = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+.baobab/automation-test-env/Scripts/python.exe tests/automation/browser_scenarios.py --public-sites
+```
+
+On other platforms use the corresponding virtual-environment interpreter. Either provide `BAOBAB_TEST_BROWSER` as your chosen Chromium-based executable, or run Playwright's browser install in that isolated environment. This test runner's choice of Chromium does not restrict app providers to Chromium or Playwright.
+
+For the optional browser-inside-worker integration:
+
+```powershell
+$env:BAOBAB_TEST_PYTHON = (Resolve-Path .baobab/automation-test-env/Scripts/python.exe).Path
+$env:BAOBAB_AUTOMATION_BROWSER_SMOKE = '1'
+$env:BAOBAB_AUTOMATION_DESK_SMOKE = '1' # Build Desk first: npm --prefix baobab-client run build
+& .tools/run-maven.ps1 -pl baobab-server -am test '-Dtest=Automation*Test,NativeAutomationExecutorTest' '-Dsurefire.failIfNoSpecifiedTests=false'
+```
+
+The cross-language test otherwise uses the existing CLI virtual environment and needs no browser dependencies. Windows Java NIO failed its internal loopback pipe in this desktop environment; using `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\Windows\Temp` for the test process resolved it. This is a local test-environment workaround, not a change to production server settings.
+
+## Deployment-Specific Acceptance
+
+- Real PostgreSQL driver, isolation, failure and packaged-upgrade tests. The requested H2 PostgreSQL-mode mock does not establish these.
+- Packaged third-party app installation and real process/power-loss drills; embedded Spring and recreated engines do not prove every host-crash case.
+- Adapter-specific broker acknowledgements/cursors, poison messages, real SMS/email recipients and external API/DB idempotency.
+- Target-specific secrets, maker/checker privileges, credential rotation, GUI/manual challenge handling and long-running safe boundaries.
+- Explicit app execution authority and fine-grained sensitive/artifact policies. Background identity is restored without implicit system privileges.
+- Operational draining/migration before updates. Native artifact pins fail closed on incompatible code/removal; there is no hot historical-classloader execution or external binary attestation.
+- Additional-language SDK conformance, fleet supervision, capacity benchmarks, retention and history compaction. The snapshot/attempt budgets are safety limits, not measured capacity.
+
+Do not interpret passed browser tests as proof of exactly-once external effects. Idempotency and reconciliation still depend on target-side evidence and app-owned business rules.

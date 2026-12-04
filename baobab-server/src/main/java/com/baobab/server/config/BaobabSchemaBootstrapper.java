@@ -56,20 +56,21 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
         Path prepareRoot = workspaceRoot.resolve("prepare");
         Path relationsRoot = workspaceRoot.resolve("relations");
 
-        log.info("Preparing runtime schema for {} documents", definitions.size());
+        long started = System.nanoTime();
+        int changed = 0;
         for (BResourceDefinition definition : definitions) {
-            generatorService.syncSchema(
-                    definition,
-                    prepareRoot,
-                    BaobabGeneratorService.SchemaSyncOptions.runtimePrepare());
+            if (generatorService.syncSchema(definition, prepareRoot,
+                    BaobabGeneratorService.SchemaSyncOptions.runtimePrepare())) {
+                changed++;
+            }
         }
-
-        log.info("Applying runtime foreign keys for {} documents", definitions.size());
         for (BResourceDefinition definition : definitions) {
-            generatorService.syncSchema(
-                    definition,
-                    relationsRoot,
-                    BaobabGeneratorService.SchemaSyncOptions.runtimeRelations());
+            if (generatorService.syncSchema(definition, relationsRoot,
+                    BaobabGeneratorService.SchemaSyncOptions.runtimeRelations())) {
+                changed++;
+            }
         }
+        log.info("Runtime schema for {} documents: {} of {} changelogs needed applying ({} ms)",
+                definitions.size(), changed, definitions.size() * 2, (System.nanoTime() - started) / 1_000_000);
     }
 }

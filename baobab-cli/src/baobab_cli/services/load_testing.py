@@ -106,6 +106,42 @@ def validate_results(root: Path, expected_users: int | None = None) -> dict:
     raise ValueError(f"Final Locust summary is missing. Inspect {root}")
 
 
+def await_isolated_server(process: subprocess.Popen, host: str, run_id: str, root: Path, timeout: int) -> None:
+    """Wait for readiness, then prove the server answering is the one this run started."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if process.poll() is not None:
+            raise ValueError(f"Test server exited before readiness; inspect {root / 'server.log'}")
+        try:
+            with urlopen(host + "/actuator/health/readiness", timeout=3) as response:
+                if json.load(response).get("status") == "UP":
+                    break
+        except (OSError, ValueError):
+            pass
+        if time.monotonic() >= deadline:
+            raise ValueError(f"Test server readiness timed out; inspect {root / 'server.log'}")
+        time.sleep(0.5)
+    # A port allocation race must never turn this into a test against another server.
+    authorization = "Basic " + base64.b64encode(b"developer-client:developer-secret").decode()
+    request = Request(host + "/api/testing/identity", headers={"Authorization": authorization})
+    with urlopen(request, timeout=15) as response:
+        if json.load(response).get("runId") != run_id:
+            raise ValueError("Test server identity mismatch; refusing to test it")
+
+
+def launch_isolated_server(workspace: Workspace, root: Path, settings: dict[str, str], java_options: list[str],
+                           extra_environment: dict[str, str] | None = None) -> subprocess.Popen:
+    """Start the built server jar with generated settings only; inherited Spring configuration is dropped."""
+    command = [resolve_java(), *java_options, f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}", "-jar",
+               str(server_jar_path(workspace.server_dir)), *[f"--{key}={value}" for key, value in settings.items()]]
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("SPRING_", "BAOBAB_DATASOURCE_"))}
+    environment.update(extra_environment or {})
+    with (root / "server.log").open("wb") as output:
+        return subprocess.Popen(command, cwd=workspace.root, env=environment, stdout=output, stderr=subprocess.STDOUT,
+                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                                start_new_session=os.name != "nt")
+
+
 def stop_owned_process(process: subprocess.Popen) -> None:
     if process.poll() is not None:
         return
@@ -214,26 +250,7 @@ def run_load_test(workspace: Workspace, *, users: int, spawn_rate: float, durati
         manifest["server_pid"] = process.pid
         (root / "run.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print(f"Starting isolated {database} test server. Results: {root}", flush=True)
-        deadline = time.monotonic() + timeout
-        while True:
-            if process.poll() is not None:
-                raise ValueError(f"Test server exited before readiness; inspect {root / 'server.log'}")
-            try:
-                with urlopen(host + "/actuator/health/readiness", timeout=3) as response:
-                    ready = json.load(response).get("status") == "UP"
-                if ready:
-                    break
-            except (OSError, ValueError):
-                pass
-            if time.monotonic() >= deadline:
-                raise ValueError(f"Test server readiness timed out; inspect {root / 'server.log'}")
-            time.sleep(0.5)
-        # A port allocation race must never turn this into a test against another server.
-        authorization = "Basic " + base64.b64encode(b"developer-client:developer-secret").decode()
-        request = Request(host + "/api/testing/identity", headers={"Authorization": authorization})
-        with urlopen(request, timeout=15) as response:
-            if json.load(response).get("runId") != run_id:
-                raise ValueError("Test server identity mismatch; refusing load")
+        await_isolated_server(process, host, run_id, root, timeout)
         manifest["startup_seconds"] = time.monotonic() - startup_started
         if postgres is not None:
             from baobab_cli.services.auth_verification import verify_shared_auth

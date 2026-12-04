@@ -27,6 +27,7 @@ export const routes: Routes = [
     canActivate: [sessionGuard],
     canActivateChild: [sessionGuard],
     children: [
+      { path: 'automation', loadComponent: () => import('./features/automation/automation.component').then(m => m.AutomationComponent) },
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },
       { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
@@ -35,7 +36,9 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: `${APP_ROUTE}/:documentType`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
-      { path: `${APP_ROUTE}/:documentType/:name`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) }
+      { path: `${APP_ROUTE}/:documentType/:name`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
+      // A mistyped Desk address stays in Desk, signed in, rather than looking like a sign-out.
+      { path: '**', redirectTo: DEV_ROUTE }
     ]
   },
   {

@@ -1,0 +1,181 @@
+---
+name: baobab-forms
+description: Build and script Baobab Desk forms. Use when laying out a form, writing or debugging a client script, using frm methods, adding custom buttons, calling server methods from a form, filtering link fields, working with child tables or stepper forms, or masking and hiding fields in Desk.
+---
+
+# Baobab forms
+
+Desk renders forms with Vant. The runtime combines the document's metadata, its stored form layout, a detached `ClientScript` and details about the current user.
+
+**A script changes the experience, never the rules.** Hiding a field leaves it in the API response; a read-only form does not stop an HTTP write. Put mandatory rules in Java (`baobab-business-logic`) and confidential fields behind a field policy (`baobab-security`).
+
+## Form layout
+
+`baobab/authoring/<Document>.document.json`:
+
+```json
+{
+  "name": "Project",
+  "module": "task",
+  "description": "Project",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": { "resource_type": "document", "tenant_scoped": true, "track_changes": true,
+                "table_name": "tabProject", "autoname": "field:project_name" },
+  "sections": [{
+    "id": "main", "label": "Main", "description": "", "columns_count": 2,
+    "columns": [{
+      "id": "left",
+      "fields": [{
+        "id": "project-status", "fieldname": "status", "fieldtype": "Select", "label": "Status",
+        "mandatory": true, "default": "Planning", "indexed": true, "in_list_view": true,
+        "options": "Planning\nDone"
+      }]
+    }]
+  }]
+}
+```
+
+Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory`, `indexed`, `in_list_view`, `unique`, `virtual`, `options`, `hidden`, `read_only`, `depends_on`, `mandatory_depends_on`, `description`, `placeholder`, `regex`, `table_fields`, `data_group`, `link_config`, `attach_config`.
+
+- `options`: newline-separated choices for Select, the target document for Link and ChildTable.
+- `regex`: field validation in the form.
+- `depends_on`: visible when the expression is truthy; `mandatory_depends_on` likewise for required.
+
+Field types: Data, Select, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Which get a column is in `baobab-documents`.
+
+Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
+
+## Client scripts
+
+In Desk, open a document and choose **Client Script**. Stored as a `ClientScript` document, cached for five minutes per tenant; saving through this path refreshes the cache. In a clone the script may also travel in the authoring record's `client_script`.
+
+`GET` and `PUT /api/core/document/{document}/client-script` read and write it. That route and the generic `ClientScript` document route have separate permission paths.
+
+Register handlers with `frm.on`. `refresh` runs when the form loads; a field name runs on that field's change.
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const canWrite = frm.metadata?.permissions?.documents?.Project?.write ?? false;
+  if (!canWrite) frm.set_readonly(true);
+});
+
+frm.on('status', (value, frm) => {
+  frm.set_df_property('project_name', 'read_only', value === 'Done' ? 1 : 0);
+});
+```
+
+Handlers may be async, but do not depend on every dispatch awaiting them.
+
+## The frm object
+
+| Call | Effect |
+| --- | --- |
+| `frm.get_value(field)`, `frm.set_value(field, value)` | Read or set; `set_value({...})` sets several |
+| `frm.has_field(field)` | Whether the form has the field |
+| `frm.set_df_property(field, prop, value, childField?)` | Change `hidden`, `read_only`, `reqd`, `options` and so on. Accepts an array of fields; `childField` targets a table column |
+| `frm.set_section_property(id, prop, value)` | Change a section |
+| `frm.set_readonly(true)` | Make the whole form read-only |
+| `frm.is_new()` | Unsaved record |
+| `frm.set_intro(text, color)` | Banner above the form |
+| `frm.msgprint(text, indicator)` | Message |
+| `frm.confirm(text, onConfirm, onCancel)` | Confirmation |
+| `frm.throw(text)` | Stop with a message |
+| `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog |
+| `frm.freeze(text)`, `frm.unfreeze()` | Block the form during work |
+| `frm.print()` | Print |
+| `frm.reset()` | Reset the form |
+| `frm.validate()`, `frm.validate_step()` | Run validation |
+| `frm.set_filter(link, filters)`, `frm.refresh_link(link)` | Narrow a link's records |
+| `frm.add_row(table, row)`, `frm.remove_row(table, index)` | Change child rows |
+| `frm.add_custom_button(label, action, type, disableOnReadonly)` | Add a button |
+| `frm.clear_custom_buttons()` | Remove them |
+| `frm.set_button_label(id, label)` | Rename a form button such as `submit` |
+| `frm.set_button_property(id, prop, value)` | Change `label`, `visible`, `type`, `disable_on_readonly` |
+| `frm.set_button_action(id, action)` | Change what it does; return `true` to continue |
+| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`) |
+
+`frm.call` posts to `/api/method/<method>`. Baobab provides no such route unless your app maps it. Use `baobab.call_method` below.
+
+## frm.metadata
+
+Who is using the form. Handle missing values.
+
+| Key | Contents |
+| --- | --- |
+| `currentUser` | `email`, `display_name`, `roles`, `primary_role` |
+| `tenant.id` | Current tenant |
+| `module`, `document_type`, `document_name`, `document_id` | What is open |
+| `permissions.modules`, `permissions.documents` | Such as `documents.Project.write` |
+| `lifecycle.is_new`, `lifecycle.readonly` | Form state |
+
+## The baobab helper
+
+Global in scripts:
+
+| Call | Effect |
+| --- | --- |
+| `baobab.get_doc(type, name)` | Fetch a record |
+| `baobab.get_list(type, limit, offset)` | Fetch a page |
+| `baobab.get_meta(type)`, `baobab.get_form_runtime(type)` | Schema or form runtime |
+| `baobab.get_context()`, `baobab.get_current_doc()` | Request context; open document |
+| `baobab.call_method(type, name, method, args)` | Call a `@BaobabMethod` |
+| `baobab.msgprint(text, title)`, `baobab.notify(text, title)` | Messages |
+| `baobab.confirm(text)` | Confirmation; resolves to the answer |
+| `baobab.set_route(type, name)`, `baobab.new_doc(type)` | Navigate |
+| `baobab.today()`, `baobab.now()`, `baobab.format_date(value, pattern)` | Dates |
+
+## Recipes
+
+Custom button calling the server, with a reason:
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  if (frm.is_new() || frm.get_value('status') !== 'Submitted') return;
+  frm.add_custom_button('Approve', async () => {
+    await baobab.call_method(frm.metadata.document_type, frm.metadata.document_name, 'approve', {});
+    baobab.notify('Approved');
+  }, 'primary');
+});
+```
+
+The server method still checks the state and the user. See `baobab-business-logic`. Reload the record after a method that changes it.
+
+Dependent link filter:
+
+```javascript
+frm.on('brand', (value, frm) => {
+  frm.set_filter('item', { brand: value });
+  frm.refresh_link('item');
+});
+```
+
+Show a field to one role only (presentation, not security):
+
+```javascript
+frm.on('refresh', (_value, frm) => {
+  const roles = frm.metadata?.currentUser?.roles ?? [];
+  frm.set_df_property('internal_notes', 'hidden', roles.includes('Finance') ? 0 : 1);
+});
+```
+
+Table column:
+
+```javascript
+frm.set_df_property('sub_task_items', 'read_only', 1, 'status');
+```
+
+## Field masking
+
+Choose by threat. For display tidiness, use a script. For a value the user must not have, use `BaobabFieldPolicy`: the value never leaves the server.
+
+## Production changes
+
+Stored scripts can change after deployment where permissions allow, but this is not a promotion system. Approvals, versions, rollback and cache propagation need your own policy. The script editor in Desk lists these calls with snippets.
+
+## Portals
+
+The form renderer and these scripts are Desk features. Importing `@baobab/portal-sdk` does not run them in a portal. See `baobab-portals`.

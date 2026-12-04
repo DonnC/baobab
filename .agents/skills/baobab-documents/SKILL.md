@@ -1,0 +1,200 @@
+---
+name: baobab-documents
+description: Define and change Baobab documents. Use when adding a document or field, editing a bresource or document.json file, choosing physical or JSON storage, configuring naming, adding links or child tables, understanding generated _X.java classes, or writing Liquibase migrations.
+---
+
+# Baobab documents
+
+A document is a business record type defined by metadata. Baobab generates its Java classes and migrations and serves a REST API for it.
+
+## The files
+
+| File | Owner | Purpose |
+| --- | --- | --- |
+| `resources/baobab/metadata/<Document>.bresource.json` | Generated, reviewed | Identity, fields, storage, naming, relations |
+| `resources/baobab/authoring/<Document>.document.json` | Generated, reviewed | Form layout |
+| `document/_<Document>.java` | **Generated. Never edit** | Field accessors, rewritten on every save |
+| `document/<Document>.java` | You | Created once, never overwritten |
+| `service/<Document>Service.java` | You | Created once, never overwritten |
+| `db/changelog/updates/<timestamp>_sync_<document>.xml` | Generated, reviewed | Liquibase migration |
+
+## How to change a document
+
+The safest path keeps every file aligned: save through the form builder or the authoring API, on a clone (runtime mode `builder`).
+
+**Desk:** open the document, or create one, and use the form builder. Saving validates, writes the metadata and authoring files, regenerates Java, generates and runs a changelog, and registers the document.
+
+**API, with no browser:** read, change, write back the same shape. The caller needs `design` on the document.
+
+```bash
+BASE=http://127.0.0.1:8080
+AUTH="-u developer-client:developer-secret -H X-Baobab-Tenant:default"
+curl $AUTH $BASE/api/core/document/Expense/authoring > expense.json
+# Edit vant_schema (layout) and extracted_schema (the contract) together
+curl $AUTH -X PUT -H "Content-Type: application/json" -d @expense.json \
+  $BASE/api/core/document/Expense/authoring
+```
+
+The body has `vant_schema`, `extracted_schema` and `client_script`. `extracted_schema` needs `document_type`, `module` (the app id) and `fields`; see the contract below.
+
+A save is live at once: the running backend has the new fields and table, so `baobab dev` does not restart for it. The regenerated `_<Document>.java` is compiled with your next Java change (or `baobab dev` restart); until then the new fields are reached by name, not by getter. Inspect the diff.
+
+**Editing files by hand** is possible but easy to get wrong. Change metadata, authoring and `_<Document>.java` together and add a changelog. At startup the server applies metadata to the database by itself, so a forgotten changelog may seem fine locally. Prefer the API.
+
+Requirements and warnings:
+
+- The module must resolve to an app manifest. Otherwise files and source are skipped with only a log warning, so confirm the files changed.
+- Files, schema and registry are updated in separate steps, not one transaction. After a failed save, inspect them rather than assuming a retry rolls back.
+- Core documents are locked unless `baobab.runtime.allow-core-document-authoring=true`, which is only for framework contributors.
+- Runtimes run in `live` mode, which refuses authoring. Changes reach production as an app release.
+
+## Metadata
+
+```json
+{
+  "resource_name": "Expense",
+  "resource_label": "Expense",
+  "module": "expenses",
+  "table_name": "tabExpense",
+  "tenant_scoped": true,
+  "autoname": "EXP-{YYYY}-{#####}",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "persistence_adapter": null,
+  "fields": [
+    {
+      "field_id": "expense-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "default_value": null,
+      "indexed": true,
+      "in_list_view": true,
+      "options": null
+    }
+  ]
+}
+```
+
+- `tenant_scoped`: keep `true` unless a document is deliberately shared by all tenants.
+- `track_changes`: writes `Version` history on update. Off by default, so do not assume history exists.
+- `user_cannot_create`: for documents only code creates.
+- `table_name`: `tab` plus the document name.
+
+Every table also has system columns, set by the server and ignored from request bodies: `id`, `name`, `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at`, `version`, and the JSON column `additional_data`.
+
+## Field types and storage
+
+The form builder uses authoring types; metadata stores the mapped type.
+
+| Authoring type | Metadata `fieldtype` | Stored in |
+| --- | --- | --- |
+| Data, Password, Url | `data` | Own column |
+| Select | `select` | Own column |
+| Int | `int` | Own column |
+| Float | `float` | Own column |
+| Date | `date` | Own column |
+| Datetime, Time | `datetime` | Own column |
+| Check | `boolean` | Own column |
+| Link | `link` | Own column |
+| Text, Text Editor, JSONTable | `text` | `additional_data` |
+| Html | `text` | `additional_data` |
+| Attach, Signature | `data` | `additional_data`; the file is a `File` record |
+| ChildTable | `table` | Rows of the child's table |
+| Button | none | Form only |
+
+`storage` is `physical` or `jsonb`. Marking a field `virtual` in authoring forces `additional_data`. The form type `Table` is treated as `JSONTable`.
+
+**Only fields with their own column can be filtered, indexed or constrained.** Choose storage for how the field is queried. Set `indexed` for fields you filter or join on.
+
+In a typed class, `additional_data` fields are accessed through generated methods using `readDataValue` and `putDataValue`. A plain Java field added by hand is not saved.
+
+## Naming
+
+`autoname` sets the record's `name`, the key used in URLs:
+
+| Value | Name |
+| --- | --- |
+| Empty or `UUID` | The record's id |
+| `field:project_name` | That field's value; blank is refused |
+| `autoincrement` | A five-digit sequence |
+| `TSK-{YYYY}-{#####}` | A pattern |
+
+Pattern tokens: `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, `{#####}` (the number of `#` sets the digits), and `{fieldname}` for a field's value. A pattern needs a sequence token. Sequences are per tenant, per document and per resolved prefix.
+
+`name` is not always the UUID: `field:` names can change. Links store ids for that reason.
+
+## Relations
+
+| `fieldtype` | Relation | Example |
+| --- | --- | --- |
+| `link` | Points to one other document | `Task` to `Project` |
+| `table` | Owns many child rows | `Task` to `SubTaskItem` rows |
+
+`options` names the target or child document:
+
+```json
+{ "fieldname": "project", "fieldtype": "link", "options": "Project", "storage": "physical", "indexed": true },
+{ "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
+```
+
+Generated Java:
+
+```java
+private UUID project;                 // A link stores the target's id, not its name
+private Project projectDoc;           // Hydrated only when requested
+private UUID assignedTo;              // Link to a document the app does not own
+private GenericDocument assignedToDoc;
+private List<SubTaskItem> subTaskItems = new ArrayList<>();
+```
+
+Change child rows through the list and save the parent; do not write child SQL. Deleting a record deletes its child rows. A child document is marked `is_child_table` in authoring.
+
+Reads return link ids and hydrate child rows. Fetch a link's document only where needed, and avoid walking a graph per list row. See `baobab-data-access`.
+
+Desk renders links as searchable pickers and tables as editable grids.
+
+## Typed class
+
+```java
+package com.baobab.task.document;
+
+public class Task extends _Task {
+    // Helpers that belong to the record. Rules go in the service.
+}
+```
+
+`BaobabDocument` gives `getData()`, `fieldValue(fieldname)`, `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
+
+## Migrations
+
+`BaobabGeneratorService` compares metadata with the database and writes a timestamped Liquibase file. Review generated migrations like code.
+
+Startup order: authoring state (120), app changelogs (180), schema sync (200: tables first, then relations), job storage (210), app state (220), security (225), Web Pages (260). Apps run in `install_order`, files sorted within an app. Unchanged changelogs and schemas are skipped through `baobab_applied_changelog`.
+
+Rules:
+
+- **Never edit, rename or delete a migration that has run.** Add a new file. Updates refuse rewritten history.
+- **Released migrations must be additive.** New files must be Liquibase XML and may only use: `createTable`, `addColumn`, `createIndex`, `addUniqueConstraint`, `addForeignKeyConstraint`, `addCheckConstraint`, `addPrimaryKey`, `createSequence`, `insert`, and existence preconditions (`tableExists`, `columnExists`, `indexExists`, `foreignKeyConstraintExists`, `primaryKeyExists`, `sequenceExists`, with `not`, `and`, `or`).
+- Raw `<sql>`, custom changes, drops, renames and type changes are refused by `baobab app update` and `release upgrade`. There is no `--force`.
+- A field disappearing from a form is not a reason to drop its column. Leave columns in place.
+- To change a value or a type, add a new field and move data with a job through the document service.
+- A new required field needs a default or to be optional, because existing rows must survive unchanged.
+
+```xml
+<changeSet id="20261105120000-expense-add-currency" author="your-name">
+    <preConditions onFail="MARK_RAN">
+        <not><columnExists tableName="tabExpense" columnName="currency"/></not>
+    </preConditions>
+    <addColumn tableName="tabExpense">
+        <column name="currency" type="varchar(140)"/>
+    </addColumn>
+</changeSet>
+```
+
+## Core documents
+
+The framework's own documents, which apps can link to: `User`, `UserRoleAssignment`, `Role`, `RolePermission`, `Comment`, `Version`, `File`, `WorkflowAction`, `ClientScript`, `WebPage`, `ExceptionLog`, `BackgroundJob`, `ScheduledJob`, `InstalledApp`, `InstalledAppEvent`.

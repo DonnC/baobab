@@ -12,14 +12,16 @@ console = Console()
 
 def register(root: typer.Typer) -> None:
     @root.command("setup")
-    def setup(skip_tests: bool = typer.Option(False, "--skip-tests", help="Skip backend tests; not recommended for first setup.")) -> None:
+    def setup(skip_tests: bool = typer.Option(False, "--skip-tests", help="Skip backend tests; not recommended for first setup."),
+              example: list[str] = typer.Option([], "--example", help="Optional examples: task, java-rpa-playwright (native app), python-rpa-selenium (standalone); repeatable."),
+              no_examples: bool = typer.Option(False, "--no-examples", help="Skip the first-setup example app prompt.")) -> None:
         """Prepare a clone for development: install dependencies, test and build. Does not start anything."""
         try:
             workspace = resolve_workspace()
             with workspace_operation(workspace):
                 if load_state(workspace, "engine") or load_state(workspace, "desk"):
                     raise ValueError("Stop the running services with `baobab down` before rebuilding.")
-                result = run_local_setup(workspace, skip_tests=skip_tests)
+                result = run_local_setup(workspace, skip_tests=skip_tests, examples=example, no_examples=no_examples)
         except (ValueError, OSError) as error:
             raise fail(str(error)) from error
 

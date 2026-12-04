@@ -10,16 +10,18 @@ Baobab is under active development. The table below distinguishes framework infr
 | Documents | Metadata, schema generation, persistence, lifecycle and generic REST | Domain validation and business commands |
 | Apps | Trusted Java modules and compiled portal loading | Dependency review and resource budgets |
 | Portals | Static browser builds and shared API SDK | UI, ownership-aware APIs and session experience |
-| Forms | Desk authoring and client scripting | Server-side authorization and confidential-field filtering |
-| Authentication | Local, HTTP and provider extensions | Provider configuration and identity-to-role policy |
+| Forms | Desk authoring and client scripting | Business rules that must hold on the server |
+| Authentication | Local accounts, HTTP and Spring providers, token authenticators and sign-in challenges | Provider configuration, second factors and identity-to-role policy |
+| Record and field access | `BaobabRecordScope` and `BaobabFieldPolicy` enforcement points | Which records and fields each user may see and change |
 | Approvals | Document services, hooks and transactional commands | Stages, quorum, eligibility and concurrency |
 | Guest access | Public page and portal assets | Narrow submission APIs and abuse controls |
 | Updates | Exact PostgreSQL additive upgrade contracts | Supported transition packages and external-writer isolation |
 | Recovery | Matched runtime, database, configuration and file snapshots | Retention, off-host copies and recovery drills |
+| Automation (experimental) | Opt-in bounded dispatch/recovery, Java/external workers, durable waits/checkpoints/deliveries, schedules, CLI templates and Desk management | Target adapters, execution authority and deployment verification; H2 PostgreSQL mode is a dialect mock, not production certification; see [scope](/build/automation) |
 
 ## Compatibility
 
-Java 17+ and Python 3.10+ are required for packaged installations. Source builds use JDK 17 and Node.js 22.12+ in the 22.x series.
+Java 17+ and Python 3.10+ are required for packaged installations. Source builds use JDK 17 and Node.js 22.12+ (tested on 22, 24 and 26). Desk is on Angular 20, which prints an unsupported-version warning on Node 26 but builds and passes its tests.
 
 PostgreSQL integrity-probe and dump/restore checks cover matching client/server versions 14.24, 15.19, 16.14, 17.11 and 18.6. Packaged Task installation and recovery tests cover PostgreSQL 14 and 16.
 
@@ -31,7 +33,7 @@ Apps share a JVM, database connections and host resources; they are trusted code
 
 There is no fixed universal app count or demonstrated 10,000-user capacity. Size deployments using [workload-specific tests](/operate/testing), including lifecycle costs and external integrations.
 
-For sensitive workloads, review server-side row/field policies, audit retention, encrypted storage, key management and [security requirements](https://github.com/DonnC/baobab/blob/main/SECURITY.md).
+For sensitive workloads, review your record scopes and field policies, audit retention, encrypted storage, key management and [security requirements](https://github.com/DonnC/baobab/blob/main/SECURITY.md).
 
 ## Known gaps
 
@@ -39,11 +41,11 @@ These are known limits of the current release, in rough priority order. Contribu
 
 | Area | Gap |
 | --- | --- |
-| Authorization | File attachments and realtime subscriptions are checked for an authenticated user, not yet against their document and tenant. |
-| Concurrency | Saves have no optimistic-locking check; the last write wins. |
-| Document API | The JSON `filters` parameter is not implemented (field equality parameters work), and list size has no enforced maximum. |
+| Document API | List filters cover a document's own fields; they cannot reach into child tables or linked documents, and sort by one field at a time. |
 | Reliable side effects | Async hooks run after commit but are not durable; there is no outbox yet. |
 | Authoring | Saving a document definition updates files, schema and the registry in separate steps, not one transaction. |
 | Caching | The document cache is local to each node and unbounded. |
-| Identity | MFA, password reset and SSO belong to your identity provider; Baobab does not supply them. |
-| Platform | Built on Spring Boot 3.3; open-source support for the 3.x line has ended. Migration to Spring Boot 4.1 is planned. |
+| Identity | Baobab provides the extension points for second factors and tokens from an identity server, but no built-in one-time codes, SSO or self-service "forgot password" flow. Desk does not yet have screens for changing or setting passwords; use the [password endpoints](/build/security#passwords). |
+| Field policies | Change history (`Version` records) and list filters on a protected field are not covered. |
+| Change history | A `Version` record stores its `changes` as text rather than JSON, so a value containing `,` or `=` cannot be read back reliably. |
+| Platform | Built on Spring Boot 3.3 (3.3.13), whose open-source support has ended. Migration to a supported Spring Boot line is planned. |

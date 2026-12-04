@@ -22,6 +22,10 @@ import {
 export class VantWrapperComponent {
   readonly document = input<DocumentDefinition | null>(null);
   readonly mode = input<'builder' | 'render'>('render');
+  /** What a filled-in form is headed with: the document's label rather than its type name. */
+  readonly displayTitle = input<string | null>(null);
+  /** The app's label under the heading, rather than the raw module id. */
+  readonly displayModule = input<string | null>(null);
   readonly showScriptEditor = input(false);
   readonly readonly = input(false);
   readonly initialData = input<Record<string, unknown> | null>(null);
@@ -42,14 +46,30 @@ export class VantWrapperComponent {
     }
 
     const detachedScript = this.detachedClientScript();
-    if (!detachedScript) {
+    const loneGeneratedSection = this.mode() !== 'builder' && schema.sections?.length === 1
+      && !schema.is_stepper && /^main$/i.test(schema.sections[0].label ?? '');
+    const rendering = this.mode() !== 'builder';
+    const title = rendering ? this.displayTitle() : null;
+    const module = rendering ? this.displayModule() : null;
+    if (!detachedScript && !loneGeneratedSection && !title && !module) {
       return schema;
     }
 
-    return {
-      ...structuredClone(schema),
-      client_script: detachedScript
-    } satisfies DocumentDefinition;
+    const effective: DocumentDefinition = structuredClone(schema);
+    if (title) {
+      effective.name = title;
+    }
+    if (module) {
+      effective.module = module;
+    }
+    if (detachedScript) {
+      effective.client_script = detachedScript;
+    }
+    if (loneGeneratedSection) {
+      // A single "Main" section is a placeholder from generated layouts; a filled-in form doesn't need the heading.
+      effective.sections[0] = { ...effective.sections[0], label: '', description: '' };
+    }
+    return effective;
   });
 
   protected emitAction(event: VfRendererButtonEvent): void {

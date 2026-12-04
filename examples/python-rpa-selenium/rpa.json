@@ -1,0 +1,13 @@
+{
+  "name": "browser-demo",
+  "version": "1",
+  "start": "login",
+  "nodes": {
+    "login": {"implementation":"login", "outcomes":{"SIGNED_IN":"inspect"}, "resource":"browser-demo-public-site"},
+    "inspect": {"implementation":"inspect", "outcomes":{"SESSION_VERIFIED":"review"}, "resource":"browser-demo-public-site"},
+    "review": {"implementation":"review", "outcomes":{"REVIEWED":"recovery"}},
+    "recovery": {"implementation":"recovery", "outcomes":{"VERIFIED":"finish"}},
+    "finish": {"implementation":"finish", "outcomes":{"DONE":"done"}}
+  },
+  "ends": ["done"]
+}

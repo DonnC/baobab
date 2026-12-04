@@ -49,6 +49,24 @@ def benchmark(paths: str = typer.Option("rest,service,db-save,db-append,sql-sing
     console.print(f"Comparison: {result / 'comparison.md'}")
 
 
+@app.command("automation")
+def automation(build: bool = typer.Option(True, "--build/--no-build", help="Build and run backend regression tests first."),
+               timeout: int = typer.Option(180, min=1, help="Test server startup timeout in seconds."),
+               database: str = typer.Option("h2", help="h2 or postgres (owns a fresh Docker container; never reuses existing DBs)."),
+               desk: bool = typer.Option(False, "--desk", help="Also sign in to the built Desk in a browser and check the automation screens."),
+               live: bool = typer.Option(False, "--live", help="Also run bots against real public practice sites (needs internet)."),
+               gui: bool = typer.Option(False, "--gui", help="Also run a bot that needs a screen, in a visible browser window.")) -> None:
+    """Start an isolated server with automation on and drive a run through `baobab rpa` commands."""
+    from baobab_cli.services.automation_testing import run_automation_test
+    try:
+        workspace = resolve_workspace()
+        with workspace_operation(workspace):
+            result = run_automation_test(workspace, build=build, timeout=timeout, database=database, desk=desk, live=live, gui=gui)
+    except (ValueError, OSError) as error:
+        raise fail(str(error)) from error
+    console.print(f"Automation check passed. Results: {result}")
+
+
 @app.command("load")
 def load(users: int = typer.Option(5, min=1, max=10000),
          spawn_rate: float = typer.Option(2, min=0.1),

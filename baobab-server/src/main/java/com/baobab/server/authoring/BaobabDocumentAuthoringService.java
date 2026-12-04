@@ -68,10 +68,19 @@ public class BaobabDocumentAuthoringService {
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
+    private com.baobab.core.generator.BaobabSourceWrites sourceWrites = com.baobab.core.generator.BaobabSourceWrites.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSourceWrites(com.baobab.core.generator.BaobabSourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites == null ? com.baobab.core.generator.BaobabSourceWrites.NONE : sourceWrites;
+    }
+
     public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {
         BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
+        com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
+        com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
         persistBlueprintIfPossible(definition, record);
         resourceRegistry.register(definition);
         syncRuntimeSchema(definition);
@@ -109,6 +118,16 @@ public class BaobabDocumentAuthoringService {
     }
 
     private void syncRuntimeSchema(BResourceDefinition definition) {
+        syncDocumentSchema(definition);
+        // A child saved before its parent got no parent columns; add them now the parent names it.
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()) {
+                resourceRegistry.find(field.options().trim()).ifPresent(this::syncDocumentSchema);
+            }
+        }
+    }
+
+    private void syncDocumentSchema(BResourceDefinition definition) {
         log.info("Synchronizing runtime schema for {}", definition.resourceName());
         generatorService.syncSchema(
                 definition,
@@ -234,6 +253,7 @@ public class BaobabDocumentAuthoringService {
     private void deleteIfExists(Path path) {
         try {
             Files.deleteIfExists(path);
+            sourceWrites.record(path);
         } catch (Exception exception) {
             throw new BaobabConfigurationException("Failed to delete generated artifact " + path, exception);
         }

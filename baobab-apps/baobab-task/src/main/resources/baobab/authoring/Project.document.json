@@ -8,6 +8,7 @@
   "show_section_navigator" : false,
   "intro_color" : "blue",
   "metadata" : {
+    "resource_label": "Project",
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : true,
@@ -54,7 +55,7 @@
         "default" : "Planning",
         "indexed" : true,
         "in_list_view" : true,
-        "options" : "Planning\nDone"
+        "options" : "Draft\nPlanning\nActive\nDone"
       }, {
         "id" : "project-start-date",
         "fieldname" : "start_date",

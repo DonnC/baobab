@@ -8,6 +8,7 @@
   "show_section_navigator" : false,
   "intro_color" : "blue",
   "metadata" : {
+    "resource_label": "Role Permission",
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : false,
@@ -17,7 +18,7 @@
   "sections" : [ {
     "id" : "generated_main",
     "label" : "Main",
-    "description" : "Generated from Baobab metadata.",
+    "description" : "",
     "columns_count" : 2,
     "columns" : [ {
       "id" : "generated_left",
@@ -140,6 +141,17 @@
         "label" : "Delete",
         "default" : "0",
         "in_list_view" : true
+      }, {
+        "id" : "role-permission-actions",
+        "fieldname" : "actions",
+        "fieldtype" : "Text",
+        "label" : "Actions"
+      }, {
+        "id" : "role-permission-shipped-actions",
+        "fieldname" : "shipped_actions",
+        "fieldtype" : "Text",
+        "label" : "Shipped Actions",
+        "hidden" : true
       } ]
     } ]
   } ],

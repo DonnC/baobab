@@ -122,4 +122,86 @@ class BaobabExceptionLoggerTest {
         assertThat(saved.getModifiedBy()).isEqualTo(BaobabConstants.DEFAULT_ACTOR);
         assertThat(TenantContext.current()).isEmpty();
     }
+
+    @Test
+    void shouldCountARepeatOnTheRecentEntryInsteadOfAddingAnother() {
+        ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
+        BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
+                new com.fasterxml.jackson.databind.ObjectMapper(), mock(ApplicationEventPublisher.class));
+        ExceptionLog recent = new ExceptionLog();
+        recent.setName("log-1");
+        recent.setOccurrences(4);
+        when(exceptionLogService.findRecent(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Optional.of(recent));
+        when(exceptionLogService.recordRepeat(org.mockito.ArgumentMatchers.eq(recent), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("req-9"), org.mockito.ArgumentMatchers.eq("10.0.0.7"))).thenReturn(true);
+
+        ExceptionLog logged = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
+                .source("api")
+                .throwable(new IllegalStateException("boom"))
+                .caller("req-9", "10.0.0.7", "Mozilla/5.0")
+                .build());
+
+        assertThat(logged).isSameAs(recent);
+        org.mockito.Mockito.verify(exceptionLogService, org.mockito.Mockito.never())
+                .insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class));
+    }
+
+    @Test
+    void shouldLogEveryOccurrenceWhenTheWindowIsOff() {
+        ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
+        BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
+                new com.fasterxml.jackson.databind.ObjectMapper(), mock(ApplicationEventPublisher.class));
+        logger.setRepeatWindowSeconds(0);
+        when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+        ExceptionLog logged = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Failure").source("api").message("x").build());
+
+        assertThat(logged.getOccurrences()).isEqualTo(1);
+        org.mockito.Mockito.verify(exceptionLogService, org.mockito.Mockito.never())
+                .findRecent(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void shouldRecordWhatBrokeWhereAndForWhomWithSecretsMaskedAtEveryDepth() {
+        ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
+        BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
+                new com.fasterxml.jackson.databind.ObjectMapper(), mock(ApplicationEventPublisher.class));
+        when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        java.util.Map<String, Object> headers = new java.util.LinkedHashMap<>();
+        headers.put("Authorization", "Bearer abc");
+        headers.put("Cookie", "baobab_session=xyz");
+        headers.put("User-Agent", "Mozilla/5.0");
+
+        ExceptionLog logged = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
+                .source("api")
+                .throwable(new IllegalStateException("save failed", new java.sql.SQLException("column \"user\" does not exist")))
+                .requestContext("POST", "/api/document/Task", null, headers)
+                .caller("req-1", "10.0.0.7", null)
+                .build());
+
+        assertThat(logged.getRootCause()).isEqualTo("java.sql.SQLException: column \"user\" does not exist");
+        assertThat(logged.getOrigin()).contains("BaobabExceptionLoggerTest");
+        assertThat(logged.getUserAgent()).isEqualTo("Mozilla/5.0");
+        assertThat(logged.getClientIp()).isEqualTo("10.0.0.7");
+        assertThat(logged.getServer()).isNotBlank();
+        assertThat(logged.getRequestDetails()).doesNotContain("Bearer abc", "xyz").contains("Mozilla/5.0");
+    }
+
+    @Test
+    void shouldGroupTheSameFaultAcrossDifferentRecords() {
+        String first = BaobabExceptionLogger.fingerprint(BaobabExceptionLogger.ExceptionLogCommand.builder("Hook failed")
+                .source("api").message("Task 3f1e2a4b-1111-2222-3333-444455556666 failed at row 12")
+                .requestContext("PUT", "/api/document/Task/TSK-2026-00012", null, null).build());
+        String second = BaobabExceptionLogger.fingerprint(BaobabExceptionLogger.ExceptionLogCommand.builder("Hook failed")
+                .source("api").message("Task 9a9a9a9a-1111-2222-3333-444455556666 failed at row 80")
+                .requestContext("PUT", "/api/document/Task/TSK-2026-00080", null, null).build());
+        String other = BaobabExceptionLogger.fingerprint(BaobabExceptionLogger.ExceptionLogCommand.builder("Hook failed")
+                .source("api").message("Project failed")
+                .requestContext("PUT", "/api/document/Project/PRJ-1", null, null).build());
+
+        assertThat(first).isEqualTo(second).isNotEqualTo(other);
+    }
 }

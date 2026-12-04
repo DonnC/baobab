@@ -36,6 +36,10 @@ public class BaobabApiExceptionHandler {
             BaobabException exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
+        if (exception instanceof BaobabHookInvocationException
+                && exception.getCause() instanceof com.baobab.core.automation.AutomationException automation) {
+            return handleAutomationException(automation, request);
+        }
         if (exception.getStatusCode() >= 500
                 && !(exception.getCause() instanceof BaobabValidationException)) {
             queueExceptionLog("API " + exception.getClass().getSimpleName(), exception.getErrorCode(), exception, servletRequest);
@@ -49,22 +53,47 @@ public class BaobabApiExceptionHandler {
                     request,
                     validationException.getErrorCode());
         }
+        BaobabUserMessages.Translation dataProblem = BaobabUserMessages.translate(exception);
+        if (dataProblem != null) {
+            return buildResponse(dataProblem.status(), dataProblem.status().getReasonPhrase(), dataProblem.message(),
+                    request, dataProblem.code());
+        }
+        // A server-side failure may carry SQL or stack detail: users get a reference, the log keeps the detail.
+        String message = exception.getStatusCode() >= 500 ? BaobabUserMessages.unexpected() : exception.getMessage();
         return buildResponse(
                 HttpStatus.valueOf(exception.getStatusCode()),
                 exception.getStatusReason(),
-                exception.getMessage(),
+                message,
                 request,
                 exception.getErrorCode());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<BaobabErrorResponse> handleBadRequest(IllegalArgumentException exception, WebRequest request) {
+        BaobabUserMessages.Translation dataProblem = BaobabUserMessages.translate(exception);
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 HttpStatus.BAD_REQUEST.getReasonPhrase(),
-                exception.getMessage(),
+                dataProblem != null ? dataProblem.message() : exception.getMessage(),
                 request,
-                new BaobabValidationException(exception.getMessage()).getErrorCode());
+                new BaobabValidationException("").getErrorCode());
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<BaobabErrorResponse> handleDataIntegrity(
+            org.springframework.dao.DataIntegrityViolationException exception,
+            WebRequest request) {
+        BaobabUserMessages.Translation translation = BaobabUserMessages.translate(exception);
+        return buildResponse(translation.status(), translation.status().getReasonPhrase(), translation.message(),
+                request, translation.code());
+    }
+
+    @ExceptionHandler(com.baobab.core.automation.AutomationException.class)
+    public ResponseEntity<BaobabErrorResponse> handleAutomationException(
+            com.baobab.core.automation.AutomationException exception, WebRequest request) {
+        HttpStatus status=exception.effect()==com.baobab.core.automation.AutomationException.Effect.NONE
+            ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
+        return buildResponse(status,status.getReasonPhrase(),exception.getMessage(),request,exception.code());
     }
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
@@ -102,10 +131,14 @@ public class BaobabApiExceptionHandler {
             Exception exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
+        BaobabUserMessages.Translation dataProblem = BaobabUserMessages.translate(exception);
+        if (dataProblem != null && dataProblem.status().is4xxClientError()) {
+            return buildResponse(dataProblem.status(), dataProblem.status().getReasonPhrase(), dataProblem.message(),
+                    request, dataProblem.code());
+        }
         queueExceptionLog("Unhandled API Exception", "ERR-SYS-999", exception, servletRequest);
-        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
-                ? exception.getMessage()
-                : "An unexpected server error occurred. Please check logs.";
+        // Never echo the exception: it can hold SQL, class names or values. The reference finds the log entry.
+        String message = BaobabUserMessages.unexpected();
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
@@ -131,6 +164,9 @@ public class BaobabApiExceptionHandler {
                                             (left, right) -> left,
                                             LinkedHashMap::new)))
                     .snapshot(snapshotOf(servletRequest))
+                    .caller(org.slf4j.MDC.get(com.baobab.core.utils.BaobabConstants.Logging.MDC_REQUEST_ID),
+                            servletRequest.getRemoteAddr(),
+                            servletRequest.getHeader("User-Agent"))
                     .build());
         } catch (Exception loggingFailure) {
             log.warn("Failed to queue ExceptionLog entry: {}", loggingFailure.getMessage());
@@ -156,6 +192,7 @@ public class BaobabApiExceptionHandler {
         LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("uri", request.getRequestURI());
         snapshot.put("query", request.getQueryString());
+        snapshot.put("request_id", org.slf4j.MDC.get(com.baobab.core.utils.BaobabConstants.Logging.MDC_REQUEST_ID));
         return snapshot;
     }
 }

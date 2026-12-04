@@ -3,6 +3,22 @@ title: Concepts
 description: The terms used throughout the Baobab documentation, in one place.
 ---
 
+```mermaid
+flowchart TB
+    subgraph clone["Clone (source)"]
+        APP[App] --> DOC[Documents<br/>metadata]
+        APP --> SVC[Services + hooks]
+        APP --> POR[Portals]
+    end
+    clone -->|baobab release| REL[/Release ZIP/]
+    REL -->|install / update| RT
+    subgraph RT["Runtime (server)"]
+        T1[Tenant default] & T2[Tenant acme]
+    end
+    DESK[Desk] --> RT
+    POR -.served by.-> RT
+```
+
 | Term | Meaning |
 | --- | --- |
 | **Clone** | Your checkout of the Baobab repository, where you develop the framework and your apps. Run `baobab up` and `baobab down` here. |

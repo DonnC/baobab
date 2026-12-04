@@ -144,6 +144,85 @@ class ManagedAppTest(unittest.TestCase):
             database.create_database.assert_called_once()
             database.drop_database.assert_not_called()
 
+    def installed_app(self, root, datasource='jdbc:postgresql://db.internal:5432/business'):
+        source = test_release.CompiledReleaseTest().fixture(root)
+        package = release.package_compiled_app(source, 'task', root / 'task.zip', build=False)
+        runtime = release.runtime_workspace(root / 'runtime', create=True)
+        release.install_compiled_app(runtime, package)
+        (runtime.config_dir / 'production.properties').write_text(f'spring.datasource.url={datasource}\n')
+        return runtime, package
+
+    def test_update_refuses_an_app_that_is_not_installed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = test_release.CompiledReleaseTest().fixture(root)
+            package = release.package_compiled_app(source, 'task', root / 'task.zip', build=False)
+            runtime = release.runtime_workspace(root / 'runtime', create=True)
+            (runtime.config_dir / 'production.properties').write_text('spring.datasource.url=jdbc:postgresql://localhost/business\n')
+            with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
+                with self.assertRaisesRegex(ValueError, 'not installed.*app install'):
+                    managed_apps.update_app(runtime, package, writers_paused=True, side_effects_isolated=True)
+                lifecycle.assert_not_called()
+
+    def test_update_is_refused_on_h2_before_stopping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runtime, package = self.installed_app(Path(temp), 'jdbc:h2:file:./.baobab/data/baobab')
+            with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
+                with self.assertRaisesRegex(ValueError, 'H2 runtimes cannot update'):
+                    managed_apps.update_app(runtime, package, writers_paused=True, side_effects_isolated=True)
+                lifecycle.assert_not_called()
+
+    def test_update_requires_the_precautions_before_stopping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runtime, package = self.installed_app(Path(temp))
+            with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
+                with self.assertRaisesRegex(ValueError, 'writers-paused'):
+                    managed_apps.update_app(runtime, package)
+                lifecycle.assert_not_called()
+
+    def test_update_refuses_an_edited_migration_before_stopping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, package = self.installed_app(root)
+            manifest, files = release.read_bundle(package, 'app')
+            changelog = next(name for name in files if name.startswith('db/changelog/'))
+            files[changelog] = files[changelog] + b'\n<!-- edited after release -->\n'
+            edited = release.write_bundle(root / 'edited.zip', 'app', files, app_id=manifest['app_id'],
+                                          artifact_id=manifest['artifact_id'], version=manifest['version'])
+            with patch.object(managed_apps.operator, 'lifecycle') as lifecycle:
+                with self.assertRaisesRegex(ValueError, 'append-only.*No runtime was stopped'):
+                    managed_apps.update_app(runtime, edited, writers_paused=True, side_effects_isolated=True)
+                lifecycle.assert_not_called()
+
+    def test_update_runs_the_guarded_steps_and_checks_migrations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runtime, package = self.installed_app(Path(temp))
+            database = Mock()
+            database.can_create_databases.return_value = True
+            database.create_database.side_effect = lambda name: Mock(
+                url=f'jdbc:postgresql://db.internal:5432/{name}', username='baobab', password='pw')
+            steps = Mock()
+            with (
+                    patch.object(managed_apps.safety, 'postgres_config', return_value=database),
+                    patch.object(managed_apps.release, 'validate_runtime'),
+                    patch.object(managed_apps.operator, 'lifecycle', steps.lifecycle),
+                    patch.object(managed_apps.safety, 'assert_stopped'),
+                    patch.object(managed_apps.safety, 'check_library_versions'),
+                    patch.object(managed_apps.safety, 'identity', return_value={'fingerprint': 'f', 'epoch': 3}),
+                    patch.object(managed_apps.safety, 'prepare', steps.prepare),
+                    patch.object(managed_apps.safety, 'rehearse', steps.rehearse),
+                    patch.object(managed_apps.safety, 'apply', steps.apply),
+                    patch.object(managed_apps.safety, 'accept', steps.accept),
+            ):
+                managed_apps.update_app(runtime, package, writers_paused=True, side_effects_isolated=True)
+            self.assertEqual(['lifecycle', 'prepare', 'rehearse', 'apply', 'accept'],
+                             [call[0] for call in steps.mock_calls])
+            # False is what makes prepare compare migrations against the installed release.
+            self.assertFalse(steps.prepare.call_args.kwargs['new_app_install'])
+            contract = json.loads(Path(steps.prepare.call_args.args[1]).read_text())
+            self.assertEqual((3, 4, 'additive-only'), (contract['from_epoch'], contract['to_epoch'], contract['policy']))
+            database.drop_database.assert_called_once()
+
     def test_external_h2_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
             runtime = release.runtime_workspace(Path(temp) / 'runtime', create=True)

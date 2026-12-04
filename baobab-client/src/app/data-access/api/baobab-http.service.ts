@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
@@ -41,6 +41,29 @@ import {
   BaobabSystemStatus,
   BaobabWebPageRuntime
 } from '../models/baobab-api.models';
+
+/** A method callers may run on a document: the permission it needs, and whether the current user holds it. */
+export interface BaobabDocumentAction {
+  method: string;
+  permission: string;
+  custom: boolean;
+  allowed: boolean;
+}
+
+export interface BaobabListRequest {
+  limit: number;
+  offset: number;
+  /** [field, operator, value] triples. */
+  filters?: Array<[string, string, string | string[]]>;
+  orderBy?: string | null;
+  order?: 'asc' | 'desc';
+}
+
+export interface BaobabListResult {
+  rows: BaobabDocument[];
+  /** Matching records across every page, or null when the storage cannot count them. */
+  total: number | null;
+}
 
 @Injectable({ providedIn: 'root' })
 export class BaobabHttpService {
@@ -135,6 +158,19 @@ export class BaobabHttpService {
     );
   }
 
+  /** Every document's own actions (approve, dispatch...), for granting them to roles. */
+  getAllDocumentActions(): Observable<Record<string, string[]>> {
+    return this.http.get<Record<string, string[]>>(this.toUrl('/api/core/document/actions'));
+  }
+
+  /** The methods callers may run on a document, the permission each needs and whether the user holds it. */
+  getDocumentActions(documentType: string, silent = false): Observable<BaobabDocumentAction[]> {
+    return this.http.get<BaobabDocumentAction[]>(
+      this.toUrl(`/api/core/document/${encodeURIComponent(documentType)}/actions`),
+      silent ? { context: silentHttpContext() } : undefined
+    );
+  }
+
   getList(
     documentType: string,
     filters: Record<string, string | number> = {}
@@ -165,6 +201,29 @@ export class BaobabHttpService {
     });
   }
 
+  /**
+   * One page of a list, filtered and sorted on the server, with the number of matching records across
+   * every page when the document's storage can count them.
+   */
+  getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
+    let params = new HttpParams().set('limit', request.limit).set('offset', request.offset);
+    if (request.filters?.length) {
+      params = params.set('filters', JSON.stringify(request.filters));
+    }
+    if (request.orderBy) {
+      params = params.set('order_by', request.orderBy).set('order', request.order ?? 'asc');
+    }
+    return this.http
+      .get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(documentType)), { params, observe: 'response', context: silentHttpContext() })
+      .pipe(
+        map(response => {
+          const header = response.headers.get('X-Total-Count');
+          const total = header === null ? Number.NaN : Number(header);
+          return { rows: response.body ?? [], total: Number.isFinite(total) ? total : null };
+        })
+      );
+  }
+
   getDocument(documentType: string, name: string): Observable<BaobabDocument> {
     return this.http.get<BaobabDocument>(this.toUrl(buildDocumentItemPath(documentType, name)));
   }
@@ -187,6 +246,24 @@ export class BaobabHttpService {
     payload: Record<string, unknown>
   ): Observable<BaobabDocument> {
     return name ? this.updateDocument(documentType, name, payload) : this.createDocument(documentType, payload);
+  }
+
+  /** Calls a server method marked @BaobabMethod on one record. */
+  callMethod(
+    documentType: string,
+    name: string,
+    method: string,
+    args: Record<string, unknown> = {}
+  ): Observable<unknown> {
+    return this.http.post(
+      this.toUrl(`${buildDocumentItemPath(documentType, name)}/method/${encodeURIComponent(method)}`),
+      args
+    );
+  }
+
+  /** Sets a user's password; needs the right to edit users. The server checks the password rules. */
+  setUserPassword(email: string, password: string): Observable<void> {
+    return this.http.put<void>(this.toUrl(`/api/auth/users/${encodeURIComponent(email)}/password`), { password });
   }
 
   deleteDocument(documentType: string, name: string): Observable<void> {

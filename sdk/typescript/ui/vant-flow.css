@@ -1,0 +1,53 @@
+/*
+ * Vant Flow forms in Baobab's look. Import after tokens.css in any Desk or portal page that renders Vant forms.
+ * Vant's colour scales are RGB channels like Baobab's tokens, so they map directly; sizes follow Baobab's controls.
+ */
+:root {
+  --vf-font-family: var(--bb-font-sans);
+  --vf-radius: var(--bb-radius);
+  --vf-radius-lg: var(--bb-radius-lg);
+  --vf-focus-ring: var(--bb-focus-ring);
+  --vf-surface: var(--bb-card);
+  --vf-neutral-50: var(--bb-background);
+  --vf-neutral-100: var(--bb-muted);
+  --vf-neutral-200: var(--bb-border);
+  --vf-neutral-300: 203 208 216;
+  --vf-neutral-400: 148 154 168;
+  --vf-neutral-500: var(--bb-muted-foreground);
+  --vf-neutral-600: 84 90 106;
+  --vf-neutral-700: var(--bb-accent-foreground);
+  --vf-neutral-800: var(--bb-sidebar);
+  --vf-neutral-900: var(--bb-foreground);
+  --vf-neutral-950: 18 21 31;
+  --vf-primary-50: var(--bb-brand-muted);
+  --vf-primary-100: 208 237 222;
+  --vf-primary-200: 164 219 192;
+  --vf-primary-300: 110 196 155;
+  --vf-primary-400: 60 170 118;
+  --vf-primary-500: 30 152 100;
+  --vf-primary-600: var(--bb-brand);
+  --vf-primary-700: 17 110 72;
+  --vf-primary-800: 14 88 58;
+  --vf-primary-900: 12 70 47;
+  --vf-primary-950: 6 40 27;
+  --vf-success-50: var(--vf-primary-50);
+  --vf-success-100: var(--vf-primary-100);
+  --vf-success-200: var(--vf-primary-200);
+  --vf-success-300: var(--vf-primary-300);
+  --vf-success-400: var(--vf-primary-400);
+  --vf-success-500: var(--vf-primary-500);
+  --vf-success-600: var(--vf-primary-600);
+  --vf-success-700: var(--vf-primary-700);
+  --vf-success-800: var(--vf-primary-800);
+  --vf-success-900: var(--vf-primary-900);
+  --vf-info-50: 240 249 255;
+  --vf-info-100: var(--bb-info-muted);
+  --vf-info-200: 186 230 253;
+  --vf-info-300: 125 211 252;
+  --vf-info-400: 56 189 248;
+  --vf-info-500: 14 165 233;
+  --vf-info-600: 2 132 199;
+  --vf-info-700: var(--bb-info);
+  --vf-info-800: 7 89 133;
+  --vf-info-900: 12 74 110;
+}

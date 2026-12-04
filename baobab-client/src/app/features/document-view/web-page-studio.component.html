@@ -9,7 +9,7 @@
     </button>
     <span class="text-sm font-semibold text-foreground">{{ title() || documentName() || 'Web Page' }}</span>
     @if (hasUnsavedChanges()) {
-    <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+    <span class="rounded-full border border-warning/30 bg-warning-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning">
       Unsaved
     </span>
     }

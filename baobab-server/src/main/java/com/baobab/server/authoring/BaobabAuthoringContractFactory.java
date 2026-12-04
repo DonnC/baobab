@@ -166,7 +166,9 @@ public class BaobabAuthoringContractFactory {
         if (requestedContract != null && hasText(requestedContract.resourceLabel())) {
             return requestedContract.resourceLabel();
         }
-        return text(vantSchema, "name", documentType);
+        // The layout's name is the document type; its readable label is kept in metadata.
+        String label = text(metadataNode(vantSchema), "resource_label", null);
+        return hasText(label) ? label : text(vantSchema, "name", documentType);
     }
 
     private String resolveModule(JsonNode vantSchema, BaobabExtractedSchemaContract requestedContract) {

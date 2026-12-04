@@ -73,37 +73,94 @@ public class BaobabListQueryPlanner {
             boolean enforceTenantScope,
             boolean oldestFirst
     ) {
-        Objects.requireNonNull(definition, "definition must not be null");
-        Objects.requireNonNull(filters, "filters must not be null");
+        return planListQuery(definition, filters, null, limit, offset, tenantId, enforceTenantScope, oldestFirst);
+    }
+
+    /** Lists in {@code order}, or newest first when it is null. */
+    public ListQueryPlan planListQuery(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            ListOrder order,
+            int limit,
+            int offset,
+            String tenantId
+    ) {
+        return planListQuery(definition, filters, order, limit, offset, tenantId, true, false);
+    }
+
+    private ListQueryPlan planListQuery(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            ListOrder order,
+            int limit,
+            int offset,
+            String tenantId,
+            boolean enforceTenantScope,
+            boolean oldestFirst
+    ) {
         if (limit <= 0) {
             throw new IllegalArgumentException("limit must be positive");
         }
         if (offset < 0) {
             throw new IllegalArgumentException("offset must not be negative");
         }
+        StringBuilder sql = new StringBuilder("SELECT * FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, enforceTenantScope);
+        sql.append(" ORDER BY ");
+        if (order != null) {
+            sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")
+                    .append(", ");
+        }
+        sql.append(oldestFirst ? "created_at ASC" : "created_at DESC").append(" LIMIT ? OFFSET ?");
+        parameters.add(limit);
+        parameters.add(offset);
+        return new ListQueryPlan(sql.toString(), List.copyOf(parameters));
+    }
+
+    /** Counts what {@link #planListQuery} would list with the same filters, across all pages. */
+    public ListQueryPlan planCountQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        return new ListQueryPlan(sql.toString(), List.copyOf(parameters));
+    }
+
+    private void appendFromWhere(
+            StringBuilder sql,
+            List<Object> parameters,
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            String tenantId,
+            boolean enforceTenantScope) {
+        Objects.requireNonNull(definition, "definition must not be null");
+        Objects.requireNonNull(filters, "filters must not be null");
         boolean applyTenantScope = definition.tenantScoped() && tenantId != null && !tenantId.isBlank();
         if (definition.tenantScoped() && enforceTenantScope && !applyTenantScope) {
             throw new IllegalArgumentException("tenantId is required for tenant-scoped resources");
         }
-
-        StringBuilder sql = new StringBuilder("SELECT * FROM ")
-                .append(sqlDialect.tableName(definition.tableName()))
-                .append(" WHERE 1 = 1");
-        List<Object> parameters = new ArrayList<>();
-
+        sql.append(sqlDialect.tableName(definition.tableName())).append(" WHERE 1 = 1");
         if (applyTenantScope) {
             sql.append(" AND tenant_id = ?");
             parameters.add(tenantId);
         }
-
         for (FilterCriterion filter : filters) {
             appendFilter(sql, parameters, definition, filter, tenantId);
         }
+    }
 
-        sql.append(oldestFirst ? " ORDER BY created_at ASC" : " ORDER BY created_at DESC").append(" LIMIT ? OFFSET ?");
-        parameters.add(limit);
-        parameters.add(offset);
-        return new ListQueryPlan(sql.toString(), List.copyOf(parameters));
+    /** A sortable expression for a field of this document: never a relation path or a child table. */
+    private String orderExpression(BResourceDefinition definition, String fieldname) {
+        if (fieldname.contains(".")) {
+            throw new IllegalArgumentException("Cannot sort by " + fieldname);
+        }
+        BFieldDefinition field = resolveField(definition, fieldname);
+        if (field.fieldtype() == BFieldType.TABLE) {
+            throw new IllegalArgumentException("Cannot sort by the child table " + fieldname);
+        }
+        return field.storage() == FieldStorage.JSONB
+                ? sqlDialect.jsonTextExpression(null, field.fieldname())
+                : field.fieldname();
     }
 
     private void appendFilter(

@@ -9,7 +9,7 @@
     </button>
     <span class="text-sm font-semibold text-foreground">{{ selectedDocumentType() || 'Select Document' }}</span>
     @if (hasUnsavedChanges()) {
-    <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+    <span class="rounded-full border border-warning/30 bg-warning-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning">
       Unsaved
     </span>
     }
@@ -51,6 +51,12 @@
             <option [value]="document.documentType">{{ document.label }}</option>
             }
           </select>
+          @if (childTarget(); as child) {
+          <p class="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <app-icon name="info" [size]="14" class="mt-0.5 shrink-0"></app-icon>
+            <span>{{ child.label }} is a child table: its rows are edited in its parent's form, so add row scripts to the parent's script.</span>
+          </p>
+          }
         </div>
 
         <div class="space-y-1.5">
@@ -90,7 +96,7 @@
       <div class="flex min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden bg-zinc-950">
         <div class="flex flex-shrink-0 items-center justify-between border-b border-white/10 bg-zinc-900 px-4 py-3">
           <div class="flex items-center gap-3">
-            <div class="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+            <div class="h-2 w-2 rounded-full bg-brand shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
             <span class="font-mono text-[10px] text-zinc-600">JS / Monaco</span>
             <span class="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">v1.2.0</span>
           </div>

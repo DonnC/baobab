@@ -10,6 +10,7 @@ import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.files.BaobabFileService;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,8 @@ import java.util.function.Supplier;
 public class BaobabDocumentController {
 
     static final int MAX_LIST_LIMIT = 1000;
+    /** List request parameters that are not field filters. */
+    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order");
     private static final Set<String> CREATE_SERVER_OWNED = Set.of(
             BaobabConstants.FIELD_TENANT_ID,
             BaobabConstants.FIELD_OWNER,
@@ -45,6 +48,8 @@ public class BaobabDocumentController {
     private final BaobabDocumentResponseFormatter responseFormatter;
     private final BaobabFieldPolicies fieldPolicies;
     private final BaobabRecordScopes recordScopes;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
+    private final BaobabListFilters listFilters;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
@@ -52,7 +57,11 @@ public class BaobabDocumentController {
             BaobabDocumentPayloadNormalizer payloadNormalizer,
             BaobabDocumentResponseFormatter responseFormatter,
             BaobabFieldPolicies fieldPolicies,
-            BaobabRecordScopes recordScopes) {
+            BaobabRecordScopes recordScopes,
+            org.springframework.transaction.PlatformTransactionManager transactionManager,
+            BaobabListFilters listFilters) {
+        this.listFilters = listFilters;
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         this.documentService = documentService;
         this.fileService = fileService;
         this.payloadNormalizer = payloadNormalizer;
@@ -61,28 +70,37 @@ public class BaobabDocumentController {
         this.recordScopes = recordScopes;
     }
 
+    /** The number of records matching a list request's filters, across all pages. */
+    public static final String TOTAL_COUNT_HEADER = "X-Total-Count";
+
     @GetMapping("/{documentType}")
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<List<?>> getList(@PathVariable String documentType,
             @RequestParam(required = false) String filters,
             @RequestParam Map<String, String> queryParams,
             @RequestParam(defaultValue = "20") int limit,
-            @RequestParam(defaultValue = "0") int offset) {
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(name = "order_by", required = false) String orderBy,
+            @RequestParam(required = false) String order) {
         return withTenant(documentType, "read", () -> {
-            List<FilterCriterion> filterCriteria = new ArrayList<>(parseFilters(filters));
+            List<FilterCriterion> filterCriteria = new ArrayList<>(listFilters.parse(documentType, filters));
             queryParams.forEach((key, value) -> {
-                if (value == null || value.isBlank()) {
+                if (value == null || value.isBlank() || LIST_PARAMETERS.contains(key)) {
                     return;
                 }
-                if ("filters".equals(key) || "limit".equals(key) || "offset".equals(key)) {
-                    return;
-                }
-                filterCriteria.add(new FilterCriterion(key, com.baobab.core.persistence.SqlFilterOperator.EQ, value));
+                filterCriteria.add(listFilters.equalTo(documentType, key, value));
             });
+            ListOrder listOrder = listFilters.order(documentType, orderBy, order);
             filterCriteria.addAll(recordScopes.conditions(documentType));
             List<?> documents = documentService.getList(
-                    documentType, filterCriteria, Math.min(limit, MAX_LIST_LIMIT), offset);
-            return ResponseEntity.ok(documents.stream()
+                    documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
+            // Same filters and record scopes as the page, so the total never reveals records out of reach.
+            java.util.OptionalLong total = documentService.count(documentType, filterCriteria);
+            ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+            if (total.isPresent()) {
+                response.header(TOTAL_COUNT_HEADER, Long.toString(total.getAsLong()));
+            }
+            return response.body(documents.stream()
                     .map(document -> toResponsePayload(documentType, (BaobabDocument) document))
                     .toList());
         });
@@ -108,8 +126,7 @@ public class BaobabDocumentController {
             GenericDocument doc = new GenericDocument();
             doc.setResourceType(documentType);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
-            requireInScope(documentType, doc);
-            BaobabDocument saved = documentService.insert(documentType, doc);
+            BaobabDocument saved = savedInScope(documentType, () -> documentService.insert(documentType, doc));
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.status(HttpStatus.CREATED).body(toResponsePayload(documentType, saved));
         });
@@ -127,8 +144,7 @@ public class BaobabDocumentController {
             Map<String, Object> normalizedPayload = payloadNormalizer.normalize(
                     documentType, withoutServerOwnedFields(data, union(UPDATE_SERVER_OWNED, fieldPolicies.protectedFields(documentType))), doc.getId(), attachmentDraftId);
             documentService.hydrateDocument(documentType, doc, normalizedPayload);
-            requireInScope(documentType, doc);
-            BaobabDocument saved = documentService.save(doc);
+            BaobabDocument saved = savedInScope(documentType, () -> documentService.save(doc));
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.ok(toResponsePayload(documentType, saved));
         });
@@ -146,7 +162,7 @@ public class BaobabDocumentController {
     }
 
     @PostMapping("/{documentType}/{name}/method/{method}")
-    @PreAuthorize("hasPermission(#documentType, 'WRITE')")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<?> callMethod(@PathVariable String documentType,
             @PathVariable String name,
             @PathVariable String method,
@@ -154,6 +170,8 @@ public class BaobabDocumentController {
         return withTenant(documentType, "write", () -> {
             BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            // The method names the action it needs (write by default, or its own, such as approve).
+            com.baobab.core.Baobab.requirePermission(documentType, documentService.requiredMethodPermission(documentType, method));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });
@@ -170,6 +188,18 @@ public class BaobabDocumentController {
             }
         }
         return documentService.getDocument(documentType, name);
+    }
+
+    /**
+     * Saves, then checks the record as stored against the user's scope in the same transaction, so
+     * values the server fills in (a branch taken from a linked record, say) count, and a refusal rolls back.
+     */
+    private BaobabDocument savedInScope(String documentType, java.util.function.Supplier<BaobabDocument> save) {
+        return transactions.execute(status -> {
+            BaobabDocument saved = save.get();
+            requireInScope(documentType, saved);
+            return saved;
+        });
     }
 
     private void requireInScope(String documentType, BaobabDocument document) {
@@ -218,11 +248,6 @@ public class BaobabDocumentController {
 
     private <T> T withTenant(String documentType, String action, Supplier<T> operation) {
         return operation.get();
-    }
-
-    private List<FilterCriterion> parseFilters(String filtersJson) {
-        // Minimal implementation for now
-        return Collections.emptyList();
     }
 
     private String readAttachmentDraftId(Map<String, Object> data) {

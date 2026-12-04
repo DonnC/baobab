@@ -3,8 +3,7 @@
   <div class="flex-shrink-0 border-b border-border bg-card px-8 py-4">
     <div class="flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ moduleLabel() }} &mdash; {{ pageTitle() }}
-        </h1>
+        <h1 class="text-xl font-semibold tracking-tight text-foreground">{{ pageTitle() }}</h1>
         <p class="mt-0.5 text-xs text-muted-foreground">{{ pageMeta() }}</p>
       </div>
 
@@ -13,10 +12,28 @@
           <app-icon name="search" [size]="14"
             class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground opacity-50">
           </app-icon>
-          <input aria-label="Filter loaded rows"
-            class="w-full rounded-md border border-border bg-background px-8 py-1.5 text-xs outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
-            [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Filter">
+          <input [attr.aria-label]="'Search ' + (searchField()?.label ?? 'records')"
+            class="h-8 w-full rounded-md border border-input bg-card pl-8 pr-3 text-sm shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20"
+            [value]="search()" (input)="setSearch($any($event.target).value)"
+            [placeholder]="searchPlaceholder()">
         </label>
+        <div class="relative">
+          <button type="button" (click)="toggleFilterPanel()" data-list-popover-trigger="filters"
+            title="Filter" aria-label="Filter"
+            class="relative flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
+            [class.text-brand]="filters().length > 0" [class.text-muted-foreground]="filters().length === 0">
+            <app-icon name="filter" [size]="16"></app-icon>
+            @if (filters().length) {
+            <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-brand-foreground">{{ filters().length }}</span>
+            }
+          </button>
+          @if (filterPanelOpen()) {
+          <div data-list-popover-panel="filters" class="absolute right-0 top-10 z-20">
+            <app-list-filter-panel [fields]="filterFields()" [filters]="filters()" [linkChoices]="linkChoices()"
+              (apply)="applyFilters($event)" (linkChoicesLoaded)="rememberLinkChoices($event)"></app-list-filter-panel>
+          </div>
+          }
+        </div>
         <div class="relative">
           <button type="button" (click)="toggleColumnMenu()" data-list-popover-trigger="columns"
             title="Columns" aria-label="Columns" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
@@ -52,9 +69,9 @@
           @if (exportMenuOpen()) {
           <div data-list-popover-panel="export"
             class="absolute right-0 top-10 z-20 w-72 rounded-lg border border-border bg-card p-3 shadow-lg">
-            <p class="mb-3 text-xs font-semibold text-foreground">Export Loaded Rows</p>
-            <p class="mb-3 text-[11px] text-muted-foreground">Exports filtered, loaded rows as CSV. Maximum 200 rows per
-              export.</p>
+            <p class="mb-3 text-xs font-semibold text-foreground">
+              Export {{ viewModel.total === null ? '' : viewModel.total.toLocaleString() + ' ' }}{{ isFiltered() ? 'matching ' : '' }}records
+            </p>
             <div class="max-h-56 space-y-2 overflow-y-auto rounded-md border border-border p-2">
               @for (column of exportableColumns(); track column.key) {
               <div class="flex items-center justify-between text-xs">
@@ -94,6 +111,30 @@
     </div>
   </div>
 
+  @if (filterChips().length || search()) {
+  <div class="flex flex-shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-card px-8 py-2">
+    @if (search()) {
+    <span class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 pl-2.5 pr-1 text-[11px] text-foreground">
+      {{ searchField()?.label ?? 'ID' }} contains {{ search() }}
+    </span>
+    }
+    @for (chip of filterChips(); track chip.index) {
+    <span class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 pl-2.5 pr-1 text-[11px] text-foreground">
+      {{ chip.label }}
+      <button type="button" (click)="removeFilter(chip.index)" title="Remove filter" aria-label="Remove filter"
+        class="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">
+        <app-icon name="x" [size]="10"></app-icon>
+      </button>
+    </span>
+    }
+    <button type="button" (click)="clearFilters()" class="ml-1 text-[11px] font-medium text-muted-foreground hover:text-foreground">Clear all</button>
+  </div>
+  }
+
+  @if (viewModel.error) {
+  <div class="flex-shrink-0 border-b border-border bg-destructive/5 px-8 py-2 text-xs text-destructive" role="alert">{{ viewModel.error }}</div>
+  }
+
   @if (isFileView()) {
   <app-file-browser [rows]="viewModel.rows" [documentType]="viewModel.documentType" (changed)="refresh()"></app-file-browser>
   } @else {
@@ -107,42 +148,33 @@
           @for (column of activeColumns(); track column.key) {
           <th
             class="whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            <button type="button" (click)="toggleSort(column.key)"
-              class="flex items-center gap-1 transition-colors hover:text-foreground">
+            @if (canSort() && column.fieldtype?.toLowerCase() !== 'table') {
+            <button type="button" (click)="toggleSort(column.key)" [title]="'Sort by ' + column.label"
+              class="group/sort flex items-center gap-1 transition-colors hover:text-foreground" [class.text-foreground]="isSorted(column.key)">
               {{ column.label }}
-              <app-icon [name]="sortIcon(column.key)" [size]="12" class="opacity-50"></app-icon>
+              <app-icon [name]="sortIcon(column.key)" [size]="12"
+                [class]="isSorted(column.key) ? 'opacity-90' : 'opacity-0 group-hover/sort:opacity-50'"></app-icon>
             </button>
+            } @else {
+            {{ column.label }}
+            }
           </th>
           }
           <th
             class="whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            <button type="button" (click)="toggleSort('modified_at')"
-              class="flex items-center gap-1 transition-colors hover:text-foreground">
-              Updated <app-icon [name]="sortIcon('modified_at')" [size]="12" class="opacity-50"></app-icon>
+            @if (canSort()) {
+            <button type="button" (click)="toggleSort('modified_at')" title="Sort by last update"
+              class="group/sort flex items-center gap-1 transition-colors hover:text-foreground" [class.text-foreground]="isSorted('modified_at')">
+              Updated <app-icon [name]="sortIcon('modified_at')" [size]="12"
+                [class]="isSorted('modified_at') ? 'opacity-90' : 'opacity-0 group-hover/sort:opacity-50'"></app-icon>
             </button>
-          </th>
-        </tr>
-        <tr class="border-b border-border bg-card/95">
-          <th class="px-4 py-2"></th>
-          @for (column of activeColumns(); track column.key) {
-          <th class="px-3 py-2">
-            <input
-              class="w-full rounded border border-border bg-background px-2 py-1 text-[11px] font-normal outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
-              [value]="columnFilters()[column.key] || ''"
-              (input)="updateColumnFilter(column.key, $any($event.target).value)" placeholder="Search...">
-          </th>
-          }
-          <th class="px-3 py-2">
-            <input
-              class="w-full rounded border border-border bg-background px-2 py-1 text-[11px] font-normal outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
-              [value]="columnFilters()['modified_at'] || ''"
-              (input)="updateColumnFilter('modified_at', $any($event.target).value)" placeholder="Search...">
+            } @else { Updated }
           </th>
         </tr>
       </thead>
       <tbody class="divide-y divide-border">
         @for (row of visibleRows(); track row['name']) {
-        <tr class="group transition-colors hover:bg-accent">
+        <tr class="group cursor-pointer transition-colors hover:bg-accent" (click)="openRow(viewModel.documentType, row['name'], $event)">
           <td class="px-4 py-2.5">
             <span class="block h-3.5 w-3.5 rounded border-2 border-border"></span>
           </td>
@@ -154,8 +186,9 @@
               {{ readValue(row, column.key) }}
             </a>
             } @else if (isStatusColumn(column.key)) {
-            <app-status-badge [label]="readValue(row, column.key)" [tone]="badgeTone(readValue(row, column.key))">
-            </app-status-badge>
+            @if (readValue(row, column.key); as statusValue) {
+            <app-status-badge [label]="statusValue"></app-status-badge>
+            }
             } @else if (column.fieldtype?.toLowerCase() === 'datetime' || column.key === 'created_at' || column.key === 'modified_at') {
             <app-datetime [value]="row[column.key]" />
             } @else if (isBooleanColumn(column.fieldtype)) {
@@ -164,7 +197,7 @@
             } @else {
             @if (cellDisplay(row, column.key, column.fieldtype); as cell) {
             <span class="inline-flex items-center gap-1.5" [class.text-foreground]="cell.tone === 'default'"
-              [class.text-muted-foreground]="cell.tone === 'muted'" [class.text-emerald-700]="cell.tone === 'success'">
+              [class.text-muted-foreground]="cell.tone === 'muted'" [class.text-brand]="cell.tone === 'success'">
               @if (cell.icon) {
               <app-icon [name]="cell.icon" [size]="13"></app-icon>
               }
@@ -180,8 +213,19 @@
         </tr>
         } @empty {
         <tr>
-          <td [attr.colspan]="activeColumns().length + 2" class="px-4 py-14 text-center text-sm text-muted-foreground">
-            No records found on this page.
+          <td [attr.colspan]="activeColumns().length + 2" class="px-4 py-16 text-center">
+            @if (isFiltered()) {
+            <p class="text-sm font-medium text-foreground">No {{ pageTitle().toLowerCase() }} records match.</p>
+            <button type="button" (click)="clearFilters()" class="mt-2 text-sm font-medium text-brand hover:underline">Clear filters</button>
+            } @else {
+            <p class="text-sm font-medium text-foreground">No {{ pageTitle().toLowerCase() }} records yet.</p>
+            @if (canCreateCurrentDocument()) {
+            <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']"
+              class="mt-4 inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-brand-foreground hover:opacity-90">
+              <app-icon name="plus" [size]="14"></app-icon> New {{ pageTitle() }}
+            </a>
+            }
+            }
           </td>
         </tr>
         }
@@ -192,7 +236,7 @@
   <div
     class="sticky bottom-0 z-10 flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-8 py-3">
     <span class="text-xs text-muted-foreground">
-      Showing <span class="font-medium text-foreground">{{ filteredRange() }}</span>
+      @if (pageRange()) { <span class="font-medium text-foreground">{{ pageRange() }}</span> }
     </span>
 
     <div class="flex items-center gap-2">

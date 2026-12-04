@@ -1,0 +1,288 @@
+# Automation engine tables. Applied by AutomationSchema when automation is enabled.
+# Changesets that have run must never be edited: add a new changeset instead.
+databaseChangeLog:
+
+  # The experimental preview kept each run as one JSON payload row. Keep those tables, renamed, rather than drop data.
+  - changeSet:
+      id: automation-001-retire-preview-tables
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: baobab_automation_run
+            columnName: payload
+      changes:
+        - renameTable: { oldTableName: baobab_automation_run, newTableName: baobab_automation_run_legacy }
+        - sql:
+            sql: ALTER TABLE IF EXISTS baobab_automation_resource RENAME TO baobab_automation_resource_legacy
+        - sql:
+            sql: ALTER TABLE IF EXISTS baobab_automation_definition RENAME TO baobab_automation_definition_legacy
+        - sql:
+            sql: ALTER TABLE IF EXISTS baobab_automation_schedule RENAME TO baobab_automation_schedule_legacy
+        - sql:
+            sql: ALTER TABLE IF EXISTS baobab_automation_external RENAME TO baobab_automation_external_legacy
+        - sql:
+            sql: ALTER TABLE IF EXISTS baobab_automation_worker RENAME TO baobab_automation_worker_legacy
+
+  - changeSet:
+      id: automation-002-runs
+      author: baobab
+      changes:
+        - createTable:
+            tableName: baobab_automation_run
+            columns:
+              - column: { name: id, type: VARCHAR(36), constraints: { primaryKey: true } }
+              - column: { name: tenant, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: workflow, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: version, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: instance_key, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: submission_digest, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: actor, type: VARCHAR(200), constraints: { nullable: false } }
+              # Lineage: a run started by another run (a sub-process, or one item of a batch).
+              - column: { name: parent_run, type: VARCHAR(36) }
+              - column: { name: root_run, type: VARCHAR(36) }
+              # The business document this run works on, when there is one.
+              - column: { name: reference_type, type: VARCHAR(140) }
+              - column: { name: reference_id, type: VARCHAR(200) }
+              - column: { name: state, type: VARCHAR(24), constraints: { nullable: false } }
+              - column: { name: resume_state, type: VARCHAR(24) }
+              - column: { name: control, type: VARCHAR(8), constraints: { nullable: false } }
+              - column: { name: node, type: VARCHAR(120), constraints: { nullable: false } }
+              # The pinned implementation of the current step, so workers find work with one indexed query.
+              - column: { name: implementation, type: VARCHAR(400) }
+              - column: { name: visit_id, type: VARCHAR(36) }
+              - column: { name: operation_key, type: VARCHAR(80) }
+              - column: { name: visit_retries, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: checkpoint_sequence, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: revision, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: reason, type: VARCHAR(1000) }
+              - column: { name: wait_key, type: VARCHAR(200) }
+              - column: { name: wake_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: retry_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: deadline_at, type: TIMESTAMP WITH TIME ZONE }
+              # The earliest of the active assignment's and the retained resource's lease expiry.
+              - column: { name: lease_until, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: resource_key, type: VARCHAR(200) }
+              - column: { name: resource_provider, type: VARCHAR(200) }
+              - column: { name: owner_worker, type: VARCHAR(200) }
+              - column: { name: active_assignment, type: TEXT }
+              - column: { name: resource_owner, type: TEXT }
+              - column: { name: pending_result, type: TEXT }
+              - column: { name: rejected_result, type: TEXT }
+              - column: { name: input, type: TEXT, constraints: { nullable: false } }
+              - column: { name: data, type: TEXT, constraints: { nullable: false } }
+              - column: { name: checkpoint, type: TEXT, constraints: { nullable: false } }
+              - column: { name: outputs, type: TEXT, constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+              - column: { name: updated_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: baobab_automation_run
+            columnNames: tenant, workflow, instance_key
+            constraintName: baobab_automation_run_key
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_claim,
+            columns: [ { column: { name: state } }, { column: { name: implementation } }, { column: { name: retry_at } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_wake,
+            columns: [ { column: { name: state } }, { column: { name: wake_at } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_deadline,
+            columns: [ { column: { name: state } }, { column: { name: deadline_at } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_lease,
+            columns: [ { column: { name: lease_until } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_listing,
+            columns: [ { column: { name: tenant } }, { column: { name: created_at } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_workflow_state,
+            columns: [ { column: { name: tenant } }, { column: { name: workflow } }, { column: { name: state } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_parent,
+            columns: [ { column: { name: parent_run } } ] }
+        - createIndex: { tableName: baobab_automation_run, indexName: baobab_automation_run_reference,
+            columns: [ { column: { name: tenant } }, { column: { name: reference_type } }, { column: { name: reference_id } } ] }
+
+  - changeSet:
+      id: automation-003-run-children
+      author: baobab
+      changes:
+        - createTable:
+            tableName: baobab_automation_attempt
+            columns:
+              - column: { name: id, type: VARCHAR(36), constraints: { primaryKey: true } }
+              - column: { name: run_id, type: VARCHAR(36), constraints: { nullable: false } }
+              - column: { name: seq, type: INT, constraints: { nullable: false } }
+              - column: { name: worker, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: incarnation, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: implementation, type: VARCHAR(400), constraints: { nullable: false } }
+              - column: { name: operation_key, type: VARCHAR(80), constraints: { nullable: false } }
+              - column: { name: expires_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+        - createIndex: { tableName: baobab_automation_attempt, indexName: baobab_automation_attempt_run,
+            columns: [ { column: { name: run_id } }, { column: { name: seq } } ] }
+
+        # Append-only history. Never loaded to change a run, so it can grow without slowing the engine.
+        - createTable:
+            tableName: baobab_automation_journal
+            columns:
+              - column: { name: run_id, type: VARCHAR(36), constraints: { primaryKey: true, primaryKeyName: baobab_automation_journal_pk } }
+              - column: { name: seq, type: BIGINT, constraints: { primaryKey: true, primaryKeyName: baobab_automation_journal_pk } }
+              - column: { name: type, type: VARCHAR(40), constraints: { nullable: false } }
+              - column: { name: detail, type: VARCHAR(1000), constraints: { nullable: false } }
+              - column: { name: actor, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+
+        # Duplicate-message receipts: a repeated result, checkpoint or release returns the first outcome.
+        - createTable:
+            tableName: baobab_automation_receipt
+            columns:
+              - column: { name: run_id, type: VARCHAR(36), constraints: { primaryKey: true, primaryKeyName: baobab_automation_receipt_pk } }
+              - column: { name: kind, type: VARCHAR(20), constraints: { primaryKey: true, primaryKeyName: baobab_automation_receipt_pk } }
+              - column: { name: message_id, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_receipt_pk } }
+              - column: { name: signature, type: VARCHAR(64), constraints: { nullable: false } }
+
+        - createTable:
+            tableName: baobab_automation_event
+            columns:
+              - column: { name: run_id, type: VARCHAR(36), constraints: { primaryKey: true, primaryKeyName: baobab_automation_event_pk } }
+              - column: { name: event_id, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_event_pk } }
+              - column: { name: event_key, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: expires_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: consumed_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+        - createIndex: { tableName: baobab_automation_event, indexName: baobab_automation_event_key,
+            columns: [ { column: { name: run_id } }, { column: { name: event_key } } ] }
+
+        # Evidence from a stale assignment, kept apart so it can never change the run.
+        - createTable:
+            tableName: baobab_automation_late
+            columns:
+              - column: { name: run_id, type: VARCHAR(36), constraints: { primaryKey: true, primaryKeyName: baobab_automation_late_pk } }
+              - column: { name: message_id, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_late_pk } }
+              - column: { name: digest, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: result, type: TEXT }
+              - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+
+        - createTable:
+            tableName: baobab_automation_delivery
+            columns:
+              - column: { name: id, type: VARCHAR(400), constraints: { primaryKey: true } }
+              - column: { name: run_id, type: VARCHAR(36), constraints: { nullable: false } }
+              - column: { name: tenant, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: seq, type: INT, constraints: { nullable: false } }
+              - column: { name: destination, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: payload, type: TEXT, constraints: { nullable: false } }
+              - column: { name: state, type: VARCHAR(16), constraints: { nullable: false } }
+              - column: { name: attempts, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: retry_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: owner, type: VARCHAR(36) }
+              - column: { name: lease_until, type: TIMESTAMP WITH TIME ZONE }
+        - createIndex: { tableName: baobab_automation_delivery, indexName: baobab_automation_delivery_run,
+            columns: [ { column: { name: run_id } }, { column: { name: seq } } ] }
+        - createIndex: { tableName: baobab_automation_delivery, indexName: baobab_automation_delivery_due,
+            columns: [ { column: { name: state } }, { column: { name: retry_at } } ] }
+
+        - createTable:
+            tableName: baobab_automation_evidence
+            columns:
+              - column: { name: run_id, type: VARCHAR(36), constraints: { primaryKey: true, primaryKeyName: baobab_automation_evidence_pk } }
+              - column: { name: message_id, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_evidence_pk } }
+              - column: { name: seq, type: INT, constraints: { nullable: false } }
+              - column: { name: digest, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: kind, type: VARCHAR(20), constraints: { nullable: false } }
+              - column: { name: title, type: VARCHAR(140), constraints: { nullable: false } }
+              - column: { name: reference, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: node, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: worker, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+
+  - changeSet:
+      id: automation-004-shared-state
+      author: baobab
+      changes:
+        # Immutable published workflows and native implementation pins.
+        - createTable:
+            tableName: baobab_automation_definition
+            columns:
+              - column: { name: workflow, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_definition_pk } }
+              - column: { name: version, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_definition_pk } }
+              - column: { name: digest, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: definition, type: TEXT }
+
+        # Exclusive target accounts and sessions. Shared by every tenant and workflow in this installation.
+        - createTable:
+            tableName: baobab_automation_resource
+            columns:
+              - column: { name: resource_key, type: VARCHAR(200), constraints: { primaryKey: true } }
+              - column: { name: owner_run, type: VARCHAR(36) }
+              - column: { name: worker, type: VARCHAR(200) }
+              - column: { name: incarnation, type: VARCHAR(200) }
+              - column: { name: quarantined, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
+
+        - createTable:
+            tableName: baobab_automation_schedule
+            columns:
+              - column: { name: tenant, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_schedule_pk } }
+              - column: { name: name, type: VARCHAR(100), constraints: { primaryKey: true, primaryKeyName: baobab_automation_schedule_pk } }
+              - column: { name: next_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+              - column: { name: pending_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: owner, type: VARCHAR(36) }
+              - column: { name: lease_until, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: outcome, type: VARCHAR(40) }
+
+        # Operator-approved workflows of bots that run outside Baobab.
+        - createTable:
+            tableName: baobab_automation_external
+            columns:
+              - column: { name: tenant, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_external_pk } }
+              - column: { name: workflow, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_external_pk } }
+              - column: { name: version, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_external_pk } }
+              - column: { name: principal, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: runtime, type: VARCHAR(20), constraints: { nullable: false } }
+              - column: { name: definition, type: TEXT, constraints: { nullable: false } }
+
+        - createTable:
+            tableName: baobab_automation_worker
+            columns:
+              - column: { name: tenant, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_worker_pk } }
+              - column: { name: principal, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_worker_pk } }
+              - column: { name: incarnation, type: VARCHAR(200), constraints: { primaryKey: true, primaryKeyName: baobab_automation_worker_pk } }
+              - column: { name: label, type: VARCHAR(140), constraints: { nullable: false } }
+              - column: { name: implementations, type: TEXT, constraints: { nullable: false } }
+              - column: { name: last_seen, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+        - createIndex: { tableName: baobab_automation_worker, indexName: baobab_automation_worker_seen,
+            columns: [ { column: { name: tenant } }, { column: { name: last_seen } } ] }
+
+  - changeSet:
+      id: automation-005-inbox-and-polls
+      author: baobab
+      changes:
+        # Accepted requests to start a run, written in the caller's transaction (a document save, a message
+        # adapter) and turned into runs by the dispatcher. One business key is accepted once.
+        - createTable:
+            tableName: baobab_automation_inbox
+            columns:
+              - column: { name: id, type: VARCHAR(36), constraints: { primaryKey: true } }
+              - column: { name: tenant, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: actor, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: source, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: workflow, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: version, type: VARCHAR(200) }
+              - column: { name: instance_key, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: input, type: TEXT, constraints: { nullable: false } }
+              - column: { name: reference_type, type: VARCHAR(140) }
+              - column: { name: reference_id, type: VARCHAR(200) }
+              - column: { name: parent_run, type: VARCHAR(36) }
+              - column: { name: run_id, type: VARCHAR(36) }
+              - column: { name: attempts, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: error, type: VARCHAR(1000) }
+              - column: { name: next_try_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: baobab_automation_inbox
+            columnNames: tenant, workflow, instance_key
+            constraintName: baobab_automation_inbox_key
+        - createIndex: { tableName: baobab_automation_inbox, indexName: baobab_automation_inbox_due,
+            columns: [ { column: { name: run_id } }, { column: { name: next_try_at } } ] }
+
+        # When each polling trigger runs next, shared by every server.
+        - createTable:
+            tableName: baobab_automation_poll
+            columns:
+              - column: { name: tenant, type: VARCHAR(120), constraints: { primaryKey: true, primaryKeyName: baobab_automation_poll_pk } }
+              - column: { name: trigger_key, type: VARCHAR(400), constraints: { primaryKey: true, primaryKeyName: baobab_automation_poll_pk } }
+              - column: { name: next_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
+              - column: { name: lease_until, type: TIMESTAMP WITH TIME ZONE }

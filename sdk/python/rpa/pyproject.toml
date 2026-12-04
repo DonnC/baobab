@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "baobab-rpa-sdk"
+version = "0.1.0a1"
+description = "Experimental language adapter for Baobab automation workers"
+requires-python = ">=3.10"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/baobab_rpa"]

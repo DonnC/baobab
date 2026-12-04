@@ -9,12 +9,17 @@ import {
   BaobabResourceDefinition
 } from '../../data-access/models/baobab-api.models';
 import { ListViewColumn, buildListColumns } from '../../utils/helpers/list-view.helper';
+import { ListFilter, ListOrder, toServerFilters, withSearch } from '../../utils/helpers/list-filter.helper';
 
 export interface ListViewVm {
   documentType: string;
   schema: BaobabResourceDefinition;
   columns: ListViewColumn[];
   rows: BaobabDocument[];
+  /** Records matching the filters across every page, or null when the storage cannot count them. */
+  total: number | null;
+  /** The server refused the filters or sort, with its reason. */
+  error: string | null;
   page: number;
   pageSize: number;
   hasNextPage: boolean;
@@ -26,15 +31,34 @@ export class ListViewFacade {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
 
-  load(documentType: string, page: number, pageSize: number): Observable<ListViewVm> {
+  load(
+    documentType: string,
+    page: number,
+    pageSize: number,
+    filters: ListFilter[] = [],
+    order: ListOrder | null = null,
+    search = ''
+  ): Observable<ListViewVm> {
     return combineLatest({
       schema: this.cache.getSchema(documentType),
-      authoring: this.cache.getAuthoring(documentType, true).pipe(catchError(() => of(null))),
-      rows: this.http.getListPage(documentType, pageSize, page * pageSize).pipe(
-        catchError(() => of([]))
-      )
+      authoring: this.cache.getAuthoring(documentType, true).pipe(catchError(() => of(null)))
     }).pipe(
-      switchMap(({ schema, authoring, rows }) => {
+      switchMap(({ schema, authoring }) => this.http.getListResult(documentType, {
+        limit: pageSize,
+        offset: page * pageSize,
+        filters: toServerFilters(withSearch(schema, filters, search)),
+        orderBy: order?.field ?? null,
+        order: order?.direction
+      }).pipe(
+        map(result => ({ schema, authoring, result: { ...result, error: null as string | null } })),
+        catchError((error: { error?: { message?: string } }) => of({
+          schema,
+          authoring,
+          result: { rows: [] as BaobabDocument[], total: null, error: error?.error?.message ?? 'The list could not be loaded.' }
+        }))
+      )),
+      switchMap(({ schema, authoring, result }) => {
+        const { rows, total, error } = result;
         const mergedSchema = this.mergeSchemaWithAuthoring(schema, authoring);
         return this.hydrateRows(documentType, mergedSchema, rows).pipe(
           map(hydratedRows => ({
@@ -42,9 +66,11 @@ export class ListViewFacade {
             schema: mergedSchema,
             columns: buildListColumns(mergedSchema),
             rows: hydratedRows,
+            total,
+            error,
             page,
             pageSize,
-            hasNextPage: rows.length === pageSize,
+            hasNextPage: total === null ? rows.length === pageSize : (page + 1) * pageSize < total,
             hasPreviousPage: page > 0
           }))
         );

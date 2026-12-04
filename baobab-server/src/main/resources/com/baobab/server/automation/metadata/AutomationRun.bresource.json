@@ -1,0 +1,184 @@
+{
+  "resource_name": "AutomationRun",
+  "resource_label": "Automation Run",
+  "module": "core",
+  "table_name": "baobab_automation_run",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": true,
+  "persistence_adapter": "automation-runs",
+  "fields": [
+    {
+      "field_id": "automation-run-workflow",
+      "fieldname": "workflow",
+      "label": "Bot",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-run-version",
+      "fieldname": "version",
+      "label": "Version",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-state",
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-run-node",
+      "fieldname": "node",
+      "label": "Step",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-run-control",
+      "fieldname": "control",
+      "label": "Requested Control",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-reason",
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-instance-key",
+      "fieldname": "instance_key",
+      "label": "Business Key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "automation-run-reference-type",
+      "fieldname": "reference_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-reference-id",
+      "fieldname": "reference_id",
+      "label": "Document",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-parent-run",
+      "fieldname": "parent_run",
+      "label": "Parent Run",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-root-run",
+      "fieldname": "root_run",
+      "label": "Root Run",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-actor",
+      "fieldname": "actor",
+      "label": "Started By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-revision",
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-input",
+      "fieldname": "input",
+      "label": "Input",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-data",
+      "fieldname": "data",
+      "label": "Data",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-outputs",
+      "fieldname": "outputs",
+      "label": "Outputs",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "automation-run-checkpoint",
+      "fieldname": "checkpoint",
+      "label": "Checkpoint",
+      "fieldtype": "text",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

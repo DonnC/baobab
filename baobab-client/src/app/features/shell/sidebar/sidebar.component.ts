@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { AutomationService } from '../../automation/automation.service';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
 type CoreLink = { label: string; icon: string; route?: readonly string[]; documentType?: string };
@@ -20,11 +22,22 @@ function readCollapsedGroups(): ReadonlySet<string> {
   templateUrl: './sidebar.component.html'
 })
 export class SidebarComponent {
+  protected readonly automation = inject(AutomationService);
   readonly catalog = input<WorkspaceCatalog | null>(null);
   readonly collapsed = input(false);
   readonly status = input<BaobabSystemStatus | null>(null);
   readonly toggle = output<void>();
   protected readonly modulesExpanded = signal(true);
+  // A long module list gets a filter; a short one is easier to scan as it is.
+  protected readonly moduleFilterThreshold = 8;
+  protected readonly moduleQuery = signal('');
+  protected readonly modules = computed(() => this.catalog()?.appSections ?? []);
+  protected readonly visibleModules = computed(() => {
+    const query = this.collapsed() ? '' : this.moduleQuery().trim().toLowerCase();
+    return query
+      ? this.modules().filter(section => `${section.appLabel} ${section.appId}`.toLowerCase().includes(query))
+      : this.modules();
+  });
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
@@ -62,10 +75,13 @@ export class SidebarComponent {
       ]
     }
   ] as const;
-  // Only what this user may open is listed; empty groups disappear.
+  // Only what this user may open is listed; empty groups disappear. Plain users can read some
+  // builder documents (forms need their client scripts), so Build and Operations are for builders only.
   protected readonly visibleCoreGroups = computed(() => {
     const visibleDocuments = new Set(this.status()?.loaded_document_types ?? []);
+    const builder = isWorkspaceBuilder(this.status());
     return this.coreGroups
+      .filter(group => builder || group.label === 'Access')
       .map(group => ({
         label: group.label,
         links: group.links.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType))
@@ -103,8 +119,8 @@ export class SidebarComponent {
       violet: 'bg-[#2d2448] text-[#bc9cff] ring-1 ring-white/6',
       cyan: 'bg-[#143240] text-[#7fd9ff] ring-1 ring-white/6',
       rose: 'bg-[#412130] text-[#ff9ebe] ring-1 ring-white/6',
-      slate: 'bg-white/5 text-slate-300 ring-1 ring-white/6'
-    }[accent] ?? 'bg-white/5 text-slate-300 ring-1 ring-white/6';
+      slate: 'bg-card/5 text-slate-300 ring-1 ring-white/6'
+    }[accent] ?? 'bg-card/5 text-slate-300 ring-1 ring-white/6';
   }
 
   protected coreLinkRoute(link: CoreLink): readonly string[] {

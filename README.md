@@ -2,31 +2,36 @@
 
 A framework for building business applications with Spring Boot and Angular, and running many of them on one platform.
 
+> **Developer preview.** Baobab is under active development and not yet recommended for production. See [capabilities and limitations](docs/reference/status.mdx) and the [security status](SECURITY.md).
+
 Teams that build internal tools often end up with a separate service, database, portal and deployment for every small feature. Each one repeats the same work: sign-in, permissions, data models, migrations, CRUD screens, integration clients, packaging and server setup. Baobab does that shared work once. Developers build **apps**: the documents, business rules and screens that are specific to their problem. Baobab runs them together and handles the rest.
 
-![A Project document in Baobab Desk](docs/assets/document-view.png)
+![A Project record in Baobab Desk, with its change history open](docs/assets/document-view.png)
 
 ## What you get
 
 - **Documents from metadata.** Describe a document and its fields; Baobab generates Java models and database migrations and serves a REST API for it.
 - **Business rules where they belong.** Services and lifecycle hooks run on every save, whether it comes from a form, a portal or an API client.
-- **Desk.** An Angular workspace with list views, forms, a form builder, client scripts and change history (for tracked documents), with no frontend code to write.
+- **Desk.** An Angular workspace for every document, with no frontend code to write: lists that filter, sort and count on the server, forms laid out in a drag-and-drop builder, client scripts, comments and field-by-field change history.
+- **Roles that travel with the app.** Apps ship their roles and permissions; administrators tick the actions each role may perform, and record scopes and field policies limit what each user sees, in Desk and the API alike.
 - **Portals.** When an app needs its own experience, ship a custom Angular (or any SPA) frontend inside the app, served by the same server and using the same APIs.
-- **Shared services.** Pluggable sign-in, roles and permissions, files, realtime notifications and error logs for every app.
+- **Shared services.** Pluggable sign-in, files, background and scheduled jobs, realtime notifications and error logs for every app.
 - **Apps that build on each other.** Put a shared integration, such as a customer lookup or a messaging gateway, in one app; other apps declare a dependency and call it.
 - **One command line.** `baobab` sets up a clone, runs it locally, creates and installs apps, builds releases, and installs, backs up and upgrades servers with rehearsal and recovery.
 
+![Filtering the Task list by status and priority](docs/assets/screens/desk-list-filter.png)
+
 ## Get started
 
-Requires Git, Java JDK 17, Python 3.10+ with pip and venv, and Node.js 22.12+ (22.x).
+Requires Git, Java JDK 17, Python 3.10+ with pip and venv, and Node.js 22.12+ (tested on 22, 24 and 26).
 
 ```sh
 git clone https://github.com/DonnC/baobab.git
 cd baobab
-python baobab.py up
+python3 baobab.py up    # Windows: python baobab.py up
 ```
 
-The first run installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
+If `python3 --version` is below 3.10, run it with a newer one, for example `python3.12 baobab.py up`; the script names any newer Python it finds. The first run installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
 
 Open [Desk](http://127.0.0.1:4200/login):
 
@@ -76,7 +81,8 @@ Apps run as trusted code in a shared JVM. Baobab is under active development; se
 - [Architecture](docs/start/architecture.mdx): generation, request handling and persistence.
 - [Deploy on Linux](docs/operate/install.mdx): compiled packages, configuration and Nginx.
 - [Updates and recovery](docs/operate/updates.mdx): framework, apps, portals and CLI.
-- [Changelog](CHANGELOG.md) · [Releases](https://github.com/DonnC/baobab/releases)
+- [Agent skills](.agents/skills/README.md): teach a coding agent how to build with Baobab.
+- [Changelog](CHANGELOG.md)
 
 ## Contributing
 

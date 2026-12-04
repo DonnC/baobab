@@ -46,12 +46,19 @@ public class BaobabGeneratorService {
     @Value("${baobab.project.root:.}")
     private String projectRoot;
 
+    private BaobabSourceWrites sourceWrites = BaobabSourceWrites.NONE;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSourceWrites(BaobabSourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
+    }
+
     public void generate(BResourceDefinition definition, String basePackage, String moduleName) throws Exception {
         Map<String, Object> model = prepareModel(definition, basePackage, SchemaSyncOptions.codegen());
         String moduleRoot = findModulePath(moduleName);
 
         // 1. Generate _Document.java (Private)
-        generateFile(model, "_Document.ftl",
+        generateSource(model, "_Document.ftl",
                 Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document",
                         "_" + definition.resourceName() + ".java"));
 
@@ -59,13 +66,13 @@ public class BaobabGeneratorService {
         Path publicPath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "document",
                 definition.resourceName() + ".java");
         if (!Files.exists(publicPath)) {
-            generateFile(model, "Document.ftl", publicPath);
+            generateSource(model, "Document.ftl", publicPath);
         }
 
         Path servicePath = Paths.get(moduleRoot, "src/main/java", packageToPath(basePackage), "service",
                 definition.resourceName() + "Service.java");
         if (!Files.exists(servicePath)) {
-            generateFile(model, "Service.ftl", servicePath);
+            generateSource(model, "Service.ftl", servicePath);
         }
 
         // 3. Generate Liquibase Changelog
@@ -73,32 +80,56 @@ public class BaobabGeneratorService {
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
         Path changelogPath = Paths.get(moduleRoot, "src/main/resources/db/changelog/updates", changelogFileName);
 
-        generateFile(model, "Changelog.ftl", changelogPath);
+        generateSource(model, "Changelog.ftl", changelogPath);
 
         // 4. Trigger Live Migration
         migrationService.executeMigration(changelogPath.toString());
     }
 
-    public void syncSchema(BResourceDefinition definition, Path bootstrapRoot, SchemaSyncOptions options) {
+    /** Brings the document's table in line with its definition; returns whether anything had to run. */
+    public boolean syncSchema(BResourceDefinition definition, Path bootstrapRoot, SchemaSyncOptions options) {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(bootstrapRoot, "bootstrapRoot must not be null");
         Objects.requireNonNull(options, "options must not be null");
         if (definition.virtualDocument()) {
             log.debug("Skipping runtime schema sync for virtual document {}", definition.resourceName());
-            return;
+            return false;
         }
         try {
+            String changelogName = options.getFilePrefix() + "_" + definition.resourceName().toLowerCase() + ".xml";
+            // Same definition, same options and same template as the last successful run: the table
+            // already matches, so skip reading its structure and generating the changelog again.
+            String inputsKey = "inputs/" + changelogName;
+            // A child's columns also depend on which parents name it, so they are part of the inputs.
+            String inputs = definition + "|" + options + "|" + parentsOf(definition) + "|" + changelogTemplate();
+            if (migrationService.alreadyApplied(inputsKey, inputs)) {
+                return false;
+            }
             Files.createDirectories(bootstrapRoot);
             Map<String, Object> model = prepareModel(definition, options.getBasePackage(), options);
-            Path changelogPath = bootstrapRoot.resolve(options.getFilePrefix()
-                    + "_" + definition.resourceName().toLowerCase() + ".xml");
+            Path changelogPath = bootstrapRoot.resolve(changelogName);
             generateFile(model, "Changelog.ftl", changelogPath);
-            migrationService.executeMigration(changelogPath.toString());
+            // The generated file reflects the definition and the table as it is now, so the same
+            // content means there is nothing to change.
+            boolean applied = migrationService.executeMigrationIfChanged(
+                    "runtime/" + changelogName, changelogPath.toString());
+            migrationService.markApplied(inputsKey, inputs);
+            return applied;
         } catch (Exception exception) {
             throw new BaobabConfigurationException(
                     "Failed to sync schema for " + definition.resourceName(),
                     exception);
         }
+    }
+
+    private volatile String changelogTemplate;
+
+    /** The changelog template's source, so a framework release that changes it regenerates every table. */
+    private String changelogTemplate() throws java.io.IOException {
+        if (changelogTemplate == null) {
+            changelogTemplate = freemarkerConfig.getTemplate("Changelog.ftl").toString();
+        }
+        return changelogTemplate;
     }
 
     public void createModule(String moduleName, String basePackage) throws Exception {
@@ -139,6 +170,22 @@ public class BaobabGeneratorService {
                 .toList();
     }
 
+    private List<FieldModel> detectRetypedFields(BResourceDefinition definition, List<String> existingColumns) {
+        if (existingColumns == null || existingColumns.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> existingTypes = migrationService.getExistingColumnTypes(definition.tableName());
+        return definition.fields().stream()
+                .filter(this::isSchemaColumnField)
+                .map(field -> mapField(definition, field))
+                .filter(field -> {
+                    String current = existingTypes.get(field.getDbColumnName().toLowerCase());
+                    String wanted = BaobabMigrationService.typeFamily(field.getSqlType());
+                    return current != null && !"other".equals(current) && !current.equals(wanted);
+                })
+                .toList();
+    }
+
     private List<String> detectRetiredFields(BResourceDefinition definition,
             List<String> existingColumns) {
         if (existingColumns == null || existingColumns.isEmpty())
@@ -172,6 +219,7 @@ public class BaobabGeneratorService {
         model.put("name", definition.resourceName());
         model.put("tableName", definition.tableName());
         model.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        model.put("retypeStamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")));
         model.put("changeSetPrefix", options.getChangeSetPrefix() + "-" + definition.resourceName().toLowerCase());
         model.put("syncChangeSetRunOnChange", options.isRunOnChange());
         model.put("includeInitChangeSet", options.isIncludeInitChangeSet());
@@ -182,6 +230,10 @@ public class BaobabGeneratorService {
         model.put("relationImports", relationImports(definition, basePackage));
 
         List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
+        // A field whose type changed keeps its old column aside (data kept, as for a removed field) and gets
+        // a new one of the right type, so saves never meet a column of the wrong type.
+        List<FieldModel> retypedFields = detectRetypedFields(definition, existingColumns);
+        model.put("retypedFields", retypedFields);
         Set<String> existingForeignKeys = migrationService.getExistingForeignKeys(definition.tableName());
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);
@@ -203,7 +255,7 @@ public class BaobabGeneratorService {
                 .filter(foreignKey -> !existingForeignKeys.contains(foreignKey.getConstraintName().toLowerCase()))
                 .toList());
         model.put("childForeignKeyMissing",
-                childRelation != null
+                childRelation != null && childRelation.getParentTableName() != null
                         && !existingForeignKeys.contains(childRelationForeignKeyName(definition.resourceName()).toLowerCase()));
 
         List<String> retiredFields = detectRetiredFields(definition, existingColumns);
@@ -310,6 +362,12 @@ public class BaobabGeneratorService {
         return Character.toUpperCase(camel.charAt(0)) + camel.substring(1);
     }
 
+    /** An app source file: the development loop is told, so it does not restart for the server's own write. */
+    private void generateSource(Map<String, Object> model, String templateName, Path targetPath) throws Exception {
+        generateFile(model, templateName, targetPath);
+        sourceWrites.record(targetPath);
+    }
+
     private void generateFile(Map<String, Object> model, String templateName, Path targetPath) throws Exception {
         Files.createDirectories(targetPath.getParent());
         Template template = freemarkerConfig.getTemplate(templateName);
@@ -367,6 +425,19 @@ public class BaobabGeneratorService {
         return imports.stream().sorted().toList();
     }
 
+    private String parentsOf(BResourceDefinition definition) {
+        if (resourceRegistry == null) {
+            return "";
+        }
+        return resourceRegistry.listAll().stream()
+                .flatMap(parent -> parent.fields().stream()
+                        .filter(field -> field.fieldtype() == BFieldType.TABLE)
+                        .filter(field -> Objects.equals(definition.resourceName(), field.options()))
+                        .map(field -> parent.resourceName() + "." + field.fieldname()))
+                .sorted()
+                .collect(Collectors.joining(","));
+    }
+
     private Optional<ChildRelationModel> detectChildRelation(BResourceDefinition definition) {
         if (resourceRegistry == null) {
             return Optional.empty();
@@ -385,9 +456,9 @@ public class BaobabGeneratorService {
             return Optional.empty();
         }
         if (matches.size() > 1) {
-            throw new BaobabConfigurationException(
-                    "Child table resource " + definition.resourceName()
-                            + " is referenced by multiple TABLE fields. This is not supported.");
+            // A child shared by several parents: rows carry parenttype and parentfield, and deleting a
+            // parent removes its rows in code, so it needs the parent columns but no single foreign key.
+            return Optional.of(ChildRelationModel.builder().build());
         }
         return Optional.of(matches.get(0));
     }

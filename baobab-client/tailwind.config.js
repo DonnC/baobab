@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  presets: [require('@baobab/ui/tailwind-preset.cjs')],
   content: [
     './src/**/*.{html,ts}',
     './node_modules/vant-flow/**/*.{js,mjs}'

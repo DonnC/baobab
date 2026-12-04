@@ -59,7 +59,28 @@ public class FrameworkJdbcPersistenceAdapter implements DocumentPersistenceAdapt
     }
 
     @Override
+    public <T extends BaobabDocument> List<T> getList(
+            BResourceDefinition definition,
+            Class<T> documentClass,
+            List<FilterCriterion> filters,
+            ListOrder order,
+            int limit,
+            int offset) {
+        if (documentClass == BaobabDocument.class) {
+            @SuppressWarnings("unchecked")
+            List<T> results = (List<T>) baobabDB.getList(definition, filters, order, limit, offset);
+            return results;
+        }
+        return baobabDB.getList(documentClass, filters, order, limit, offset);
+    }
+
+    @Override
     public void delete(BResourceDefinition definition, Class<? extends BaobabDocument> documentClass, String name) {
         baobabDB.delete(definition, name);
+    }
+
+    @Override
+    public java.util.OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
+        return java.util.OptionalLong.of(baobabDB.countMatching(definition, filters));
     }
 }

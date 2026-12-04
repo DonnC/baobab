@@ -36,15 +36,22 @@ public class BaobabAuthenticationConfiguration {
             if (manager != null) return manager.authenticate(authentication);
             UserDetailsService service = users.getIfAvailable();
             if (service == null) {
-                var local = localCredentials.getIfAvailable();
-                if (local != null) {
-                    String tenant = String.valueOf(((java.util.Map<?, ?>) authentication.getDetails()).get("tenantId"));
-                    var identity = local.authenticate(tenant, authentication.getName(), String.valueOf(authentication.getCredentials()));
-                    return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
-                }
                 // Explicit local/test convenience only. Custom providers and Spring stores always take precedence.
                 boolean demo = environment.acceptsProfiles(org.springframework.core.env.Profiles.of("local", "test", "load-test"))
                         && environment.getProperty("baobab.security.seed-demo-users", Boolean.class, false);
+                var local = localCredentials.getIfAvailable();
+                if (local != null) {
+                    String tenant = String.valueOf(((java.util.Map<?, ?>) authentication.getDetails()).get("tenantId"));
+                    try {
+                        var identity = local.authenticate(tenant, authentication.getName(), String.valueOf(authentication.getCredentials()));
+                        return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
+                    } catch (org.springframework.security.core.AuthenticationException failure) {
+                        // A clone's demo developer has no local password; every other account must match one.
+                        if (!demo || !com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL.equals(authentication.getName())) {
+                            throw failure;
+                        }
+                    }
+                }
                 var security = securityServices.getIfAvailable();
                 if (!demo || security == null || !com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL.equals(authentication.getName()))
                     throw new BadCredentialsException("No authentication provider configured");

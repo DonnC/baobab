@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
+import { BehaviorSubject, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
 
-import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -53,7 +53,7 @@ import {
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/document-runtime-metadata.helper';
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
-import { DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
+import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
 import { BaobabMediaService } from './baobab-media.service';
@@ -125,12 +125,60 @@ export class DocumentViewComponent {
     }))
   );
 
+  /** Ticks when the record changed on the server (an action ran), so the view loads it again. */
+  private readonly reload$ = new BehaviorSubject<void>(undefined);
+
   protected readonly vm = toSignal(
-    this.routeState$.pipe(
-      switchMap(({ documentType, name, mode }) => this.facade.load(documentType, name, mode))
+    combineLatest([this.routeState$, this.reload$]).pipe(
+      switchMap(([{ documentType, name, mode }]) => this.facade.load(documentType, name, mode))
     ),
     { initialValue: null }
   );
+
+  /** The document's actions this user may run, offered without any client script. */
+  protected readonly runnableActions = toSignal(
+    this.routeState$.pipe(
+      switchMap(({ documentType, name, mode }) => mode === 'dev' || !name || name === 'new'
+        ? of([] as BaobabDocumentAction[])
+        : this.http.getDocumentActions(documentType, true).pipe(catchError(() => of([] as BaobabDocumentAction[])))),
+      map(actions => actions.filter(action => action.allowed))
+    ),
+    { initialValue: [] as BaobabDocumentAction[] }
+  );
+  protected readonly actionsMenuOpen = signal(false);
+
+  /** Who may set a user's password: anyone who may edit users. */
+  private readonly canEditUsers = toSignal(
+    this.shellState.status$.pipe(map(status => !!status?.security?.documents?.['User']?.write)),
+    { initialValue: false }
+  );
+  protected readonly passwordOpen = signal(false);
+  protected readonly passwordVisible = signal(false);
+  protected readonly passwordValue = signal('');
+  protected readonly passwordSaving = signal(false);
+
+  protected canSetPassword(): boolean {
+    const current = this.vm();
+    return current?.documentType === 'User' && !!current.documentName && !current.builderMode
+      && !!current.record?.['email'] && this.canEditUsers();
+  }
+
+  protected savePassword(): void {
+    const email = String(this.vm()?.record?.['email'] ?? '');
+    const password = this.passwordValue();
+    if (!email || !password || this.passwordSaving()) return;
+    this.passwordSaving.set(true);
+    this.http.setUserPassword(email, password).subscribe({
+      next: () => {
+        this.passwordSaving.set(false);
+        this.passwordValue.set('');
+        this.passwordOpen.set(false);
+        this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
+      },
+      error: () => this.passwordSaving.set(false)
+    });
+  }
+  protected readonly runningAction = signal<string | null>(null);
   protected readonly clientScriptTarget = toSignal(
     this.route.queryParamMap.pipe(map(query => query.get('target'))),
     { initialValue: null }
@@ -348,6 +396,31 @@ export class DocumentViewComponent {
     this.documentSettingsOpen.update(current => !current);
   }
 
+  /** {@code activateFromDesk} reads as "Activate from desk". */
+  protected actionLabel(action: BaobabDocumentAction): string {
+    const words = action.method.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim().toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  protected runAction(action: BaobabDocumentAction): void {
+    const current = this.vm();
+    if (!current?.documentName || this.runningAction()) return;
+    this.actionsMenuOpen.set(false);
+    this.runningAction.set(action.method);
+    this.http.callMethod(current.documentType, current.documentName, action.method, {}).subscribe({
+      next: result => {
+        this.runningAction.set(null);
+        const message = typeof (result as Record<string, unknown> | null)?.['message'] === 'string'
+          ? String((result as Record<string, unknown>)['message'])
+          : 'Done.';
+        this.overlay.showSuccess(this.actionLabel(action), message);
+        this.reload$.next();
+      },
+      // The error interceptor has already shown why.
+      error: () => this.runningAction.set(null)
+    });
+  }
+
   protected toggleOptionsMenu(): void {
     this.optionsMenuOpen.update(current => !current);
   }
@@ -528,35 +601,35 @@ export class DocumentViewComponent {
     this.scriptBridge.unmount();
   }
 
-  protected documentStatusLabel(): string {
+  /** A real state only: the record's own status, or submitted or cancelled. New records already say "New". */
+  protected documentStatusLabel(): string | null {
     const current = this.vm();
     if (!current) {
-      return 'Draft';
+      return null;
     }
-
     if (current.builderMode) {
       return 'Dev Mode';
     }
-
-    const value = current.record?.['status'] ?? current.record?.['docstatus'];
-    if (Number(current.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
+    if (this.isNewRecord()) {
+      return null;
+    }
+    const docstatus = Number(current.record?.['docstatus'] ?? 0);
+    if (docstatus === DOCSTATUS_SUBMITTED) {
       return 'Submitted';
     }
-    return value ? String(value) : 'Draft';
+    if (docstatus === DOCSTATUS_CANCELLED) {
+      return 'Cancelled';
+    }
+    const status = current.record?.['status'];
+    return typeof status === 'string' && status.trim() ? status : null;
   }
 
-  protected documentStatusTone(): 'success' | 'warning' | 'neutral' | 'danger' {
-    return /done|complete|approved|active/i.test(this.documentStatusLabel())
-      ? 'success'
-      : /pending|draft|review|dev/i.test(this.documentStatusLabel())
-        ? 'warning'
-        : /fail|failed|error|reject|rejected|cancel|false|no/i.test(this.documentStatusLabel())
-          ? 'danger'
-          : 'neutral';
-  }
+  protected readonly fieldLabels = computed(() => Object.fromEntries(
+    (this.vm()?.extractedContract.fields ?? []).map(field => [field.fieldname, field.label] as const)
+  ));
 
   protected moduleLabel(): string {
-    return this.vm()?.extractedContract.module.replace(/[-_]/g, ' ').toUpperCase() ?? 'WORKSPACE';
+    return this.shellState.moduleLabel(this.vm()?.extractedContract.module) || 'Workspace';
   }
 
   protected moduleRouteLink(): string[] {

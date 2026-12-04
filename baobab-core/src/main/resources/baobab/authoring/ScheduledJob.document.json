@@ -8,6 +8,7 @@
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": {
+    "resource_label": "Scheduled Job",
     "resource_type": "document",
     "tenant_scoped": false,
     "track_changes": false,
@@ -18,7 +19,7 @@
     {
       "id": "generated_main",
       "label": "Main",
-      "description": "Generated from Baobab metadata.",
+      "description": "",
       "columns_count": 2,
       "columns": [
         {

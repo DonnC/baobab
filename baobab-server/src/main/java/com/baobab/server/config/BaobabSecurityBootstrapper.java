@@ -8,6 +8,7 @@ import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -39,6 +40,8 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     private final BaobabAppRegistry appRegistry;
     private final boolean seedDemoCredentials;
     private final Environment environment;
+    /** Rule targets each role already has, loaded once per role instead of once per document. */
+    private final Map<UUID, Set<String>> seededTargets = new java.util.HashMap<>();
 
     public BaobabSecurityBootstrapper(
             DocumentService<BaobabDocument> documentService,
@@ -54,7 +57,8 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     }
 
     @Override
-    public void run(ApplicationArguments args) {
+    public synchronized void run(ApplicationArguments args) {
+        seededTargets.clear();
         if (seedDemoCredentials && !environment.acceptsProfiles(Profiles.of("local", "test", "load-test"))) {
             throw new IllegalStateException("Demo credentials require a local or isolated test profile.");
         }
@@ -96,6 +100,62 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
 
             upsertDeveloperPermissions(developerRoleId);
             log.info("Security bootstrap ensured default users and roles for tenant {}", tenantId);
+        });
+    }
+
+    /** The tenants whose security this bootstrapper seeds on start. */
+    public List<String> seededTenants() {
+        return seedDemoCredentials ? BaobabSecurityService.COMPATIBILITY_SEED_TENANTS : List.of("default");
+    }
+
+    /**
+     * Ensures a role exists in {@code tenantId} with module access and read-only access to {@code documentTypes},
+     * for framework features that ship their own roles. Rules an administrator already has are never changed.
+     */
+    public synchronized void ensureReadRole(String tenantId, String roleName, String description, String module, List<String> documentTypes) {
+        TenantContext.runAs(new TenantExecution(tenantId, BaobabSecurityService.ADMIN_EMAIL,
+                Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
+            UUID roleId = upsertRole(tenantId, roleName, description);
+            upsertRolePermission(roleId, module, null, true, false, false, false, false, false);
+            for (String documentType : documentTypes)
+                upsertRolePermission(roleId, module, documentType, true, true, false, false, false, false);
+        });
+    }
+
+    /** One grant a shipped role carries: a module's access, or a document's operations and actions. */
+    public record RoleGrant(
+            String module,
+            String documentType,
+            boolean read,
+            boolean create,
+            boolean write,
+            boolean delete,
+            boolean design,
+            Set<String> actions) {
+    }
+
+    /**
+     * Ensures a role an app ships exists in {@code tenantId} with its grants. Only what is missing is added, so
+     * Desk edits survive restarts and upgrades: a missing rule is created; on an existing rule only actions the
+     * app has never shipped there before are added (an upgrade's new actions), never ones an administrator
+     * took away. Rules remember what the app shipped in {@code shipped_actions}.
+     *
+     * @return the number of rules added or given new actions
+     */
+    public synchronized int ensureRole(String tenantId, String roleName, String description, List<RoleGrant> grants) {
+        return TenantContext.callAs(new TenantExecution(tenantId, BaobabSecurityService.ADMIN_EMAIL,
+                Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
+            UUID roleId = upsertRole(tenantId, roleName, description == null ? "" : description);
+            int added = 0;
+            for (RoleGrant grant : grants) {
+                Set<String> actions = grant.actions() == null ? Set.of() : grant.actions();
+                if (upsertRolePermission(roleId, grant.module(), grant.documentType(), true, grant.read(),
+                        grant.create(), grant.write(), grant.delete(), grant.design(), actions)
+                        || shipNewActions(roleId, grant.module(), grant.documentType(), actions)) {
+                    added++;
+                }
+            }
+            return added;
         });
     }
 
@@ -178,7 +238,8 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
      * Grants the Developer role the startup permissions for a document registered at runtime, in the
      * current tenant. Without this, a document authored in Desk is unusable until the next restart.
      */
-    public void ensureDeveloperPermissions(BResourceDefinition definition) {
+    public synchronized void ensureDeveloperPermissions(BResourceDefinition definition) {
+        seededTargets.clear(); // Administrators may have changed rules since the last pass.
         String tenantId = TenantContext.current()
                 .map(TenantExecution::tenantId)
                 .orElse(BaobabConstants.DEFAULT_TENANT);
@@ -196,6 +257,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
 
     private void upsertDeveloperPermissions(UUID developerRoleId) {
         for (BaobabAppManifest appManifest : appRegistry.listAll()) {
+            // Developers design apps: with module design they can add an app's first document in Desk.
             upsertRolePermission(
                     developerRoleId,
                     appManifest.appId(),
@@ -205,7 +267,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
                     false,
                     false,
                     false,
-                    false);
+                    true);
         }
         upsertRolePermission(
                 developerRoleId,
@@ -242,16 +304,26 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
             boolean hasWrite,
             boolean hasDelete,
             boolean canDesign) {
-        Optional<BaobabDocument> existing = findRolePermission(roleId, module, documentType);
-        if (existing.isPresent()) {
-            return; // Preserve administrator-edited permissions; seed only missing definitions.
+        upsertRolePermission(roleId, module, documentType, hasAccess, hasRead, hasCreate, hasWrite, hasDelete, canDesign, Set.of());
+    }
+
+    private boolean upsertRolePermission(
+            UUID roleId,
+            String module,
+            String documentType,
+            boolean hasAccess,
+            boolean hasRead,
+            boolean hasCreate,
+            boolean hasWrite,
+            boolean hasDelete,
+            boolean canDesign,
+            Set<String> actions) {
+        Set<String> targets = seededTargets.computeIfAbsent(roleId, this::existingTargets);
+        if (!targets.add(target(module, documentType))) {
+            return false; // Preserve administrator-edited permissions; seed only missing definitions.
         }
         GenericDocument permission = new GenericDocument();
         permission.setResourceType(BaobabConstants.Resources.ROLE_PERMISSION);
-        existing.ifPresent(current -> {
-            permission.setId(current.getId());
-            permission.setName(current.getName());
-        });
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("role", roleId);
         payload.put("module", module);
@@ -262,20 +334,65 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         payload.put("has_write", hasWrite);
         payload.put("has_delete", hasDelete);
         payload.put("can_design", canDesign);
+        if (!actions.isEmpty()) {
+            payload.put("actions", String.join("\n", new java.util.TreeSet<>(actions)));
+            payload.put("shipped_actions", String.join("\n", new java.util.TreeSet<>(actions)));
+        }
         documentService.hydrateDocument(BaobabConstants.Resources.ROLE_PERMISSION, permission, payload);
-        if (existing.isPresent()) {
-            documentService.save(permission);
-        } else {
-            documentService.insert(BaobabConstants.Resources.ROLE_PERMISSION, permission);
+        documentService.insert(BaobabConstants.Resources.ROLE_PERMISSION, permission);
+        return true;
+    }
+
+    /**
+     * Adds to an existing rule the actions its app ships that it has not shipped there before. A rule from
+     * before apps recorded what they shipped gets the file's actions once.
+     */
+    private boolean shipNewActions(UUID roleId, String module, String documentType, Set<String> actions) {
+        if (documentType == null || actions.isEmpty()) {
+            return false;
+        }
+        List<BaobabDocument> rules = documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, List.of(
+                new FilterCriterion("role", SqlFilterOperator.EQ, roleId),
+                new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType)), 10, 0);
+        BaobabDocument rule = rules.stream()
+                .filter(candidate -> java.util.Objects.equals(stringValue(candidate, "module"), module))
+                .findFirst().orElse(null);
+        if (rule == null) {
+            return false;
+        }
+        Set<String> shipped = BaobabDocumentPermission.parseActions(rule.fieldValue("shipped_actions"));
+        Set<String> fresh = new java.util.TreeSet<>(actions);
+        fresh.removeAll(shipped);
+        if (fresh.isEmpty()) {
+            return false;
+        }
+        Set<String> held = BaobabDocumentPermission.parseActions(rule.fieldValue("actions"));
+        held.addAll(fresh);
+        shipped.addAll(actions);
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("actions", String.join("\n", held));
+        changes.put("shipped_actions", String.join("\n", shipped));
+        documentService.hydrateDocument(BaobabConstants.Resources.ROLE_PERMISSION, rule, changes);
+        documentService.save(rule);
+        return true;
+    }
+
+    /** Every rule the role has, page by page: a role may hold more rules than one page. */
+    private Set<String> existingTargets(UUID roleId) {
+        List<FilterCriterion> filters = List.of(new FilterCriterion("role", SqlFilterOperator.EQ, roleId));
+        Set<String> targets = new java.util.HashSet<>();
+        int page = 1000;
+        for (int offset = 0; ; offset += page) {
+            List<BaobabDocument> rows = documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, page, offset);
+            rows.forEach(row -> targets.add(target(stringValue(row, "module"), stringValue(row, "document_type"))));
+            if (rows.size() < page) {
+                return targets;
+            }
         }
     }
 
-    private Optional<BaobabDocument> findRolePermission(UUID roleId, String module, String documentType) {
-        List<FilterCriterion> filters = List.of(new FilterCriterion("role", SqlFilterOperator.EQ, roleId));
-        return documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, 1000, 0).stream()
-                .filter(row -> stringValue(row, "module").equals(module == null ? "" : module))
-                .filter(row -> stringValue(row, "document_type").equals(documentType == null ? "" : documentType))
-                .findFirst();
+    private static String target(String module, String documentType) {
+        return (module == null ? "" : module) + "|" + (documentType == null ? "" : documentType);
     }
 
     private String stringValue(BaobabDocument document, String fieldname) {

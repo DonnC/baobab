@@ -1,7 +1,7 @@
 import { formatDate } from '@angular/common';
 
 import { BaobabDisplayAwareDocument, BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
-import { SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
+import { SYSTEM_DATE_FORMAT, SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
 
 export interface ListViewColumn {
   key: string;
@@ -97,8 +97,10 @@ export const buildCellDisplay = (
   }
 
   if (isDateLikeField(key) && isDateLikeValue(value)) {
+    // A date field, or a value with no time of day, has no time worth showing.
+    const dateOnly = normalizedFieldType === 'date' || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
     return {
-      text: formatDate(value, SYSTEM_DATE_TIME_FORMAT, 'en-GB'),
+      text: formatDate(value, dateOnly ? SYSTEM_DATE_FORMAT : SYSTEM_DATE_TIME_FORMAT, 'en-GB'),
       icon: null,
       tone: 'default'
     };

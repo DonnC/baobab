@@ -2,6 +2,16 @@
   "$schema": "https://docs.page/schema.json",
   "name": "Baobab",
   "description": "Build business applications with Spring Boot and Angular, and run many of them on one platform.",
+  "logo": {"light": "/docs/assets/baobab-logo.png", "dark": "/docs/assets/baobab-logo.png"},
+  "favicon": "/docs/assets/favicon.svg",
+  "theme": {"primaryLight": "#059669", "primaryDark": "#34d399"},
+  "header": {"links": [
+    {"title": "GitHub", "href": "https://github.com/DonnC/baobab", "cta": true}
+  ]},
+  "anchors": [
+    {"icon": "github", "title": "Source", "href": "https://github.com/DonnC/baobab"},
+    {"icon": "list", "title": "Changelog", "href": "https://github.com/DonnC/baobab/blob/main/CHANGELOG.md"}
+  ],
   "tabs": [
     {"id": "start", "title": "Start", "href": "/"},
     {"id": "build", "title": "Build", "href": "/build"},
@@ -30,6 +40,7 @@
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
       {"title": "Background work", "href": "/build/background-work"},
+      {"title": "Automation (experimental)", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
       {"title": "Web Pages", "href": "/build/web-pages"},
       {"title": "Custom portals and forms", "href": "/build/portals"},
@@ -48,10 +59,13 @@
     {"group": "Technical reference", "tab": "reference", "pages": [
       {"title": "Reference and source", "href": "/reference"},
       {"title": "CLI command guide", "href": "/reference/cli"},
+      {"title": "Agent skills", "href": "/reference/agent-skills"},
       {"title": "Capabilities and limitations", "href": "/reference/status"},
+      {"title": "Automation orchestration design (proposed)", "href": "/reference/automation-design"},
+      {"title": "Automation verification", "href": "/reference/automation-verification"},
       {"title": "Upgrade policy and contracts", "href": "/reference/upgrade-policy"},
       {"title": "Contributing to the docs", "href": "/reference/documentation"}
     ]}
   ],
-  "social": {"github": "DonnC"}
+  "social": {"github": "https://github.com/DonnC/baobab"}
 }

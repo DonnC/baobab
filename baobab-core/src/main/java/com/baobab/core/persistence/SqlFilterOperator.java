@@ -2,7 +2,11 @@ package com.baobab.core.persistence;
 
 public enum SqlFilterOperator {
     EQ("="),
+    /** Not equal; with no value, the field is set. Records where the field is empty also count as not equal. */
+    NE("<>"),
     LIKE("LIKE"),
+    /** {@code LIKE} ignoring case, on every database. */
+    ILIKE("LIKE"),
     GT(">"),
     GTE(">="),
     LT("<"),
@@ -22,6 +26,21 @@ public enum SqlFilterOperator {
 
     /** {@code expression} compared with {@code value}, binding the value into {@code parameters}. */
     public String predicate(String expression, Object value, java.util.List<Object> parameters) {
+        if (this == EQ && value == null) {
+            // "= NULL" matches nothing in SQL; equal to nothing means the value is not set.
+            return expression + " IS NULL";
+        }
+        if (this == NE) {
+            if (value == null) {
+                return expression + " IS NOT NULL";
+            }
+            parameters.add(value);
+            return "(" + expression + " IS NULL OR " + expression + " <> ?)";
+        }
+        if (this == ILIKE) {
+            parameters.add(value == null ? null : value.toString().toLowerCase(java.util.Locale.ROOT));
+            return "LOWER(" + expression + ") LIKE ?";
+        }
         if (this != IN) {
             parameters.add(value);
             return expression + " " + sqlSymbol + " ?";

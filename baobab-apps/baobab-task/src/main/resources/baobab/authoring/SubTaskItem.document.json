@@ -8,6 +8,7 @@
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": {
+    "resource_label": "Sub Task Item",
     "resource_type": "document",
     "tenant_scoped": true,
     "track_changes": false,
@@ -18,7 +19,7 @@
     {
       "id": "generated_main",
       "label": "Main",
-      "description": "Generated from Baobab metadata.",
+      "description": "",
       "columns_count": 2,
       "columns": [
         {
@@ -62,7 +63,7 @@
               "default": "Todo",
               "indexed": true,
               "in_list_view": true,
-              "options": "Todo\nOption2"
+              "options": "Todo\nIn Progress\nDone"
             },
             {
               "id": "sub-task-assigned-to",

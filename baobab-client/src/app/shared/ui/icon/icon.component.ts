@@ -9,12 +9,19 @@ export type IconName =
   | 'calendar-clock'
   | 'book-open'
   | 'blocks'
+  | 'bot'
+  | 'pause'
+  | 'play'
+  | 'square'
+  | 'external-link'
   | 'chevron-left'
   | 'chevron-right'
   | 'chevron-down'
   | 'chevron-up'
   | 'circle'
+  | 'info'
   | 'columns'
+  | 'filter'
   | 'database'
   | 'download'
   | 'eye'
@@ -73,11 +80,18 @@ const ICON_PATHS: Record<IconName, string[]> = {
   bell: ['M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5', 'M10 17a2 2 0 0 0 4 0'],
   'book-open': ['M2 4h7a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z', 'M22 4h-7a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h8z'],
   blocks: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
+  bot: ['M12 8V4H8', 'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z', 'M2 14h2', 'M20 14h2', 'M15 13v2', 'M9 13v2'],
+  pause: ['M6 4h4v16H6z', 'M14 4h4v16h-4z'],
+  play: ['M6 3l14 9-14 9z'],
+  square: ['M5 5h14v14H5z'],
+  'external-link': ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
   'chevron-left': ['m15 18-6-6 6-6'],
   'chevron-right': ['m9 18 6-6-6-6'],
   'chevron-down': ['m6 9 6 6 6-6'],
   'chevron-up': ['m18 15-6-6-6 6'],
   circle: ['M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0'],
+  info: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M12 16v-4', 'M12 8h.01'],
+  filter: ['M22 3H2l8 9.46V19l4 2v-8.54z'],
   columns: ['M12 3v18', 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
   database: ['M12 3c-4.4 0-8 1.8-8 4v10c0 2.2 3.6 4 8 4s8-1.8 8-4V7c0-2.2-3.6-4-8-4Z', 'M4 7c0 2.2 3.6 4 8 4s8-1.8 8-4', 'M4 12c0 2.2 3.6 4 8 4s8-1.8 8-4'],
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],

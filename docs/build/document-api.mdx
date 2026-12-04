@@ -37,7 +37,7 @@ curl $AUTH -H "Content-Type: application/json" \
 curl $AUTH "$BASE/api/document/Task?limit=20&offset=0&status=Open"
 curl $AUTH $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X PUT -H "Content-Type: application/json" \
-  -d '{"subject": "Prepare onboarding pack", "status": "Closed", "priority": "High"}' \
+  -d '{"subject": "Prepare onboarding pack", "status": "Done", "priority": "High"}' \
   $BASE/api/document/Task/TSK-2026-00001
 curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 ```
@@ -59,7 +59,7 @@ The server sets `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`,
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
-  -d '{"status": "Closed", "version": 3}' \
+  -d '{"status": "Done", "version": 3}' \
   $BASE/api/document/Task/TSK-2026-00001
 ```
 
@@ -111,15 +111,31 @@ The controller delegates through `GenericDocumentService`; typed service registr
 
 The service save has a Spring transaction boundary. Attachment rebinding and response formatting are additional controller work; do not describe the entire HTTP path as one indivisible transaction merely because `save` is transactional.
 
-## List filtering
+## Lists: filters, sort and total
 
-Use bounded `limit`/`offset` and supported field query parameters. `limit` is capped at 1000 rows per request; page with `offset` beyond that. Non-reserved query parameters currently become equality filters. For example:
+`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself.
 
 ```text
 GET /api/document/Project?limit=20&offset=0&status=Planning
+GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",["High","Urgent"]]]&order_by=due_date&order=asc
 ```
 
-Important current limitation: the controller's JSON `filters` parser returns an empty list. Do not promise complex JSON filter expressions on this route. Typed server-side `FilterCriterion` queries and app-specific endpoints are separate mechanisms. Generic listing also is not a customer-ownership policy.
+| Parameter | Meaning |
+| --- | --- |
+| `filters` | JSON list of `[field, operator, value]`, all of which must match |
+| any other field name | Equality filter on that field |
+| `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are newest first |
+
+| Operator | Value |
+| --- | --- |
+| `=`, `!=`, `>`, `>=`, `<`, `<=` | One value. `!=` also matches records where the field is empty |
+| `like` | Text with `%` as a wildcard; ignores case |
+| `in` | A list of values |
+| `is` | `"set"` or `"not set"` |
+
+Fields are the document's own and the system fields `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Each value is converted to the field's type first: dates as `2026-12-31`, date-times in ISO form (a date alone means the start of that day), numbers, `true`/`false`, and links as the target record's id. An unknown field or operator, or a value that does not suit the field, is a 400 that says which.
+
+A field that a [field policy](/build/security) hides from the caller cannot be filtered or sorted by, since that would reveal its values a guess at a time. Child-table fields and paths into linked documents are refused on this route; use an [app command API](/build/integrations) or a report query for those. A list is not an ownership policy: use a record scope.
 
 ## Form metadata is separate from record data
 

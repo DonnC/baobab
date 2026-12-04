@@ -179,9 +179,9 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
 def configure_angular_portal(workspace: Workspace, source: Path) -> None:
     """Link the framework package and configure Tailwind; never copy framework implementation."""
     source = source.resolve()
-    sdk = (workspace.root / 'baobab-portal-sdk').resolve()
+    sdk = (workspace.root / 'sdk/typescript/portal').resolve()
     if not (sdk / 'package.json').is_file():
-        raise ValueError('Framework portal SDK is missing: restore baobab-portal-sdk in the Baobab workspace.')
+        raise ValueError('Framework portal SDK is missing: restore sdk/typescript/portal in the Baobab workspace.')
     package_path = source / 'package.json'
     package = json.loads(package_path.read_text(encoding='utf-8'))
     relative_sdk = Path(os.path.relpath(sdk, source)).as_posix()
@@ -235,21 +235,27 @@ def install_portal(workspace: Workspace, app: str, name: str, update_lock: bool 
     run_npm(['install' if update_lock else 'ci', '--install-links=false'], cwd=source)
 
 
+def build_app_portals(workspace: Workspace, app_id: str) -> list[tuple[str, str]]:
+    """Build and stage one app's Angular portals; other portals must already be staged."""
+    built = []
+    module = module_for(workspace, app_id)
+    for portal in load_manifest(module)['portals']:
+        source, _ = portal_source(workspace, app_id, portal['id'])
+        if (source / 'angular.json').is_file():
+            print(f"Building {app_id}/{portal['id']} portal...", flush=True)
+            build_portal(workspace, app_id, portal['id'])
+            built.append((app_id, portal['id']))
+        elif not (module / 'src/main/resources/baobab/portals' / portal['id'] / 'index.html').is_file():
+            raise ValueError('Non-Angular portal must be built with its own toolchain and staged before setup.')
+    return built
+
+
 def build_installed_portals(workspace: Workspace) -> list[tuple[str, str]]:
     """Make the setup ordering explicit: dependencies, portal assets, then Java packaging/boot."""
     built = []
     for app in load_installed_apps_state(workspace).apps:
-        if not app.installed or not app.enabled:
-            continue
-        module = module_for(workspace, app.app_id)
-        for portal in load_manifest(module)['portals']:
-            source, _ = portal_source(workspace, app.app_id, portal['id'])
-            if (source / 'angular.json').is_file():
-                print(f"Building {app.app_id}/{portal['id']} portal...", flush=True)
-                build_portal(workspace, app.app_id, portal['id'])
-                built.append((app.app_id, portal['id']))
-            elif not (module / 'src/main/resources/baobab/portals' / portal['id'] / 'index.html').is_file():
-                raise ValueError('Non-Angular portal must be built with its own toolchain and staged before setup.')
+        if app.installed and app.enabled:
+            built += build_app_portals(workspace, app.app_id)
     return built
 
 

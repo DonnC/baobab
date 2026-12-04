@@ -49,6 +49,16 @@
     </changeSet>
     </#if>
 
+    <#-- One changeset per retype, stamped to the millisecond, so changing a type back soon after is a new change. -->
+    <#list retypedFields![] as field>
+    <changeSet id="${changeSetPrefix}-retype-${field.dbColumnName}-${retypeStamp}" author="baobab-engine" failOnError="true">
+        <renameColumn tableName="${tableName}" oldColumnName="${field.dbColumnName}" newColumnName="__del_${retypeStamp}_${field.dbColumnName}"/>
+        <addColumn tableName="${tableName}">
+            <column name="${field.dbColumnName}" type="${field.sqlType}"/>
+        </addColumn>
+    </changeSet>
+    </#list>
+
     <#if (newFields?size > 0) || (retiredFields?size > 0) || (includeForeignKeys && ((linkForeignKeys?size > 0) || childForeignKeyMissing))>
     <changeSet id="${changeSetPrefix}-columns" author="baobab-engine" failOnError="true"<#if syncChangeSetRunOnChange> runOnChange="true"</#if>>
         <#list newFields as field>

@@ -1,6 +1,7 @@
 package com.baobab.server.files;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.BaobabCacheRegion;
 import com.baobab.core.document.BaobabDocument;
@@ -99,6 +100,21 @@ public class BaobabFileService {
                 fileName,
                 contentType,
                 new ByteArrayContentSource(command.content(), fileName, contentType));
+    }
+
+    /** What a file belongs to and who uploaded it, so callers can decide who may read it. */
+    public FileAccess access(UUID fileId) {
+        BaobabFileDescriptor descriptor = requireDescriptor(fileId);
+        GenericDocument document = descriptor.document();
+        Object type = document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_TYPE);
+        Object id = document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_ID);
+        return new FileAccess(type == null || type.toString().isBlank() ? null : type.toString(),
+                id == null || id.toString().isBlank() ? null : id.toString(), document.getOwner(),
+                descriptor.privateFile());
+    }
+
+    /** A file's attachment target, absent while it is still a draft, its uploader, and whether it is private. */
+    public record FileAccess(String attachedToType, String attachedToId, String owner, boolean privateFile) {
     }
 
     public BaobabStoredMediaResponse getMedia(UUID fileId) {
@@ -301,8 +317,8 @@ public class BaobabFileService {
     }
 
     private String currentActor() {
-        String userName = Baobab.user().getUserName();
-        return userName == null || userName.isBlank() ? BaobabConstants.DEFAULT_ACTOR : userName;
+        return TenantContext.current().map(execution -> execution.userId())
+                .filter(value -> value != null && !value.isBlank()).orElse(BaobabConstants.DEFAULT_ACTOR);
     }
 
     private BaobabStoredMediaResponse storeFile(

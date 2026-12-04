@@ -28,4 +28,13 @@ public interface BaobabFieldPolicy {
     default Set<String> protectedFields(String documentType) {
         return Set.of();
     }
+
+    /**
+     * Fields the current user may not see, which lists therefore will not filter or sort by for them.
+     * Fields {@link #beforeResponse} removes or masks for every record are found without this; list
+     * here the ones it hides only for some records.
+     */
+    default Set<String> hiddenFields(String documentType) {
+        return Set.of();
+    }
 }

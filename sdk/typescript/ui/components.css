@@ -1,0 +1,46 @@
+/*
+ * Plain CSS components built only on tokens.css, usable from any framework or none.
+ * Class names start with bb- so they never clash with an app's own styles.
+ */
+.bb-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--bb-space) * 2);
+  height: var(--bb-control-height); padding: 0 calc(var(--bb-space) * 3.5);
+  border: 1px solid rgb(var(--bb-border)); border-radius: var(--bb-radius);
+  background: rgb(var(--bb-card)); color: rgb(var(--bb-foreground));
+  font: 500 13px/1 var(--bb-font-sans); cursor: pointer; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.bb-btn:hover { background: rgb(var(--bb-accent)); }
+.bb-btn:focus-visible { outline: none; box-shadow: var(--bb-focus-ring); }
+.bb-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.bb-btn-primary { background: rgb(var(--bb-brand)); border-color: rgb(var(--bb-brand)); color: rgb(var(--bb-brand-foreground)); }
+.bb-btn-primary:hover { background: rgb(var(--bb-brand) / 0.9); }
+.bb-btn-ghost { background: transparent; border-color: transparent; color: rgb(var(--bb-muted-foreground)); }
+.bb-btn-ghost:hover { background: rgb(var(--bb-accent)); color: rgb(var(--bb-foreground)); }
+.bb-btn-danger { background: rgb(var(--bb-destructive)); border-color: rgb(var(--bb-destructive)); color: #fff; }
+.bb-btn-icon { width: var(--bb-control-height); padding: 0; }
+
+.bb-label { display: block; margin-bottom: var(--bb-space); font: 500 12px/1.4 var(--bb-font-sans); color: rgb(var(--bb-muted-foreground)); }
+.bb-input, .bb-select, .bb-textarea {
+  width: 100%; min-height: var(--bb-control-height); padding: calc(var(--bb-space) * 1.5) calc(var(--bb-space) * 3);
+  border: 1px solid rgb(var(--bb-input)); border-radius: var(--bb-radius);
+  background: rgb(var(--bb-card)); color: rgb(var(--bb-foreground)); font: 13px/1.4 var(--bb-font-sans);
+}
+.bb-input:focus, .bb-select:focus, .bb-textarea:focus { outline: none; border-color: rgb(var(--bb-brand)); box-shadow: var(--bb-focus-ring); }
+.bb-textarea { min-height: 80px; resize: vertical; }
+
+.bb-card { border: 1px solid rgb(var(--bb-border)); border-radius: var(--bb-radius-lg); background: rgb(var(--bb-card)); box-shadow: var(--bb-shadow-sm); }
+
+.bb-badge { display: inline-flex; align-items: center; gap: var(--bb-space); padding: 2px 8px; border-radius: 999px;
+  font: 500 11px/1.5 var(--bb-font-sans); background: rgb(var(--bb-muted)); color: rgb(var(--bb-muted-foreground)); }
+.bb-badge-success { background: rgb(var(--bb-brand-muted)); color: rgb(var(--bb-success)); }
+.bb-badge-warning { background: rgb(var(--bb-warning-muted)); color: rgb(var(--bb-warning)); }
+.bb-badge-info { background: rgb(var(--bb-info-muted)); color: rgb(var(--bb-info)); }
+.bb-badge-danger { background: rgb(var(--bb-destructive-muted)); color: rgb(var(--bb-destructive)); }
+
+.bb-table { width: 100%; border-collapse: collapse; font: 13px/1.4 var(--bb-font-sans); color: rgb(var(--bb-foreground)); }
+.bb-table th { padding: 10px 12px; text-align: left; font-weight: 500; font-size: 12px; color: rgb(var(--bb-muted-foreground));
+  border-bottom: 1px solid rgb(var(--bb-border)); background: rgb(var(--bb-card)); }
+.bb-table td { padding: 10px 12px; border-bottom: 1px solid rgb(var(--bb-border)); }
+.bb-table tbody tr[data-href], .bb-table tbody tr.bb-row-link { cursor: pointer; }
+.bb-table tbody tr:hover { background: rgb(var(--bb-accent) / 0.6); }

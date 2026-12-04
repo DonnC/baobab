@@ -203,4 +203,31 @@ class BaobabListQueryPlannerTest {
                 .contains("child.item_code = ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "items", "tenant-a", "ITEM-001", 10, 0);
     }
+
+    @Test
+    void sortsByAFieldThenNewestFirstAndCountsWithTheSameFilters() {
+        BResourceDefinition definition = new BResourceDefinition("Task", "Task", "task", "tabTask", true, null, List.of(
+                new BFieldDefinition("task-subject", "subject", "Subject", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true),
+                new BFieldDefinition("task-notes", "notes", "Notes", BFieldType.TEXT, FieldStorage.JSONB, false, null, false, false),
+                new BFieldDefinition("task-items", "items", "Items", BFieldType.TABLE, FieldStorage.JSONB, false, null, false, false)));
+        List<FilterCriterion> filters = List.of(
+                new FilterCriterion("subject", SqlFilterOperator.ILIKE, "%North%"),
+                new FilterCriterion("notes", SqlFilterOperator.NE, "x"),
+                new FilterCriterion("subject", SqlFilterOperator.NE, null));
+
+        ListQueryPlan list = planner.planListQuery(definition, filters, ListOrder.descending("notes"), 10, 20, "tenant-a");
+        ListQueryPlan count = planner.planCountQuery(definition, filters, "tenant-a");
+
+        assertThat(list.sql())
+                .contains("LOWER(subject) LIKE ?")
+                .contains("(additional_data ->> 'notes' IS NULL OR additional_data ->> 'notes' <> ?)")
+                .contains("subject IS NOT NULL")
+                .endsWith("ORDER BY additional_data ->> 'notes' DESC, created_at DESC LIMIT ? OFFSET ?");
+        assertThat(list.parameters()).containsExactly("tenant-a", "%north%", "x", 10, 20);
+        assertThat(count.sql()).startsWith("SELECT COUNT(*) FROM \"tabTask\"").doesNotContain("ORDER BY");
+        assertThat(count.parameters()).containsExactly("tenant-a", "%north%", "x");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                planner.planListQuery(definition, List.of(), ListOrder.ascending("items"), 10, 0, "tenant-a"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

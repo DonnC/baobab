@@ -12,6 +12,8 @@ from baobab_cli.services.local_runtime import load_state
 from baobab_cli.services.workspace import find_root
 
 DEFAULTS = {'port': 8081, 'manager': 'cli', 'service': 'baobab.service', 'context_path': '', 'service_sudo': False}
+# The installer grants its exact-command sudo rule to these units only, one per site.
+INSTALLER_UNIT = re.compile(r'baobab(?:-[a-z][a-z0-9-]{1,30})?\.service')
 
 
 def runtime(target: Path | None = None):
@@ -33,8 +35,9 @@ def validate_settings(value):
         raise ValueError('Supply a valid systemd unit name ending in .service.')
     if type(value.get('service_sudo')) is not bool:
         raise ValueError('service_sudo must be a boolean.')
-    if value['service_sudo'] and (value['manager'] != 'systemd' or value['service'] != 'baobab.service'):
-        raise ValueError('Installer sudo authorization is only for systemd baobab.service.')
+    if value['service_sudo'] and (value['manager'] != 'systemd' or not INSTALLER_UNIT.fullmatch(value['service'])):
+        raise ValueError('Installer sudo authorization is only for the units the installer creates: '
+                         'baobab.service, or baobab-<site>.service for an additional site.')
     return value
 
 
@@ -68,7 +71,7 @@ def systemctl(workspace, config, action):
     if action in ('start', 'restart'): release.validate_runtime(workspace)
     command = ['systemctl', '--no-ask-password', action, config['service']]
     if config['service_sudo'] and action != 'is-active':
-        command = ['sudo', '-n', '--', '/usr/bin/systemctl', '--no-ask-password', action, 'baobab.service']
+        command = ['sudo', '-n', '--', '/usr/bin/systemctl', '--no-ask-password', action, config['service']]
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if result.returncode and not (action == 'is-active' and result.returncode == 3):
         raise ValueError(f'systemctl {action} failed: {result.stderr.strip()}. Check the installed service authorization; no interactive authentication or CLI fallback is attempted.')

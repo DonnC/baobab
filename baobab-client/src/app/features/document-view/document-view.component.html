@@ -32,7 +32,9 @@
       {{ recordState }}
     </span>
     }
-    <app-status-badge [label]="documentStatusLabel()" [tone]="documentStatusTone()"></app-status-badge>
+    @if (documentStatusLabel(); as statusLabel) {
+    <app-status-badge [label]="statusLabel" size="md"></app-status-badge>
+    }
 
     <div class="flex items-center gap-2">
       @if (viewModel.builderMode) {
@@ -46,12 +48,62 @@
 
       @if (showActivityPanel()) {
       <button type="button" (click)="toggleActivityCollapsed()"
-        [title]="activityCollapsed() ? 'Show Activity' : 'Hide Activity'"
-        class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
+        [title]="activityCollapsed() ? 'Show history and comments' : 'Hide history and comments'"
+        [attr.aria-pressed]="!activityCollapsed()"
+        class="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
         [class.bg-accent]="!activityCollapsed()" [class.text-foreground]="!activityCollapsed()"
         [class.text-muted-foreground]="activityCollapsed()">
         <app-icon name="panel-right" [size]="16"></app-icon>
+        <span>Activity</span>
       </button>
+      }
+
+      @if (canSetPassword()) {
+      <div class="relative">
+        <button type="button" (click)="passwordOpen.set(!passwordOpen())" title="Set password" aria-label="Set password"
+          [attr.aria-expanded]="passwordOpen()"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="key-round" [size]="16"></app-icon>
+        </button>
+        @if (passwordOpen()) {
+        <form class="absolute right-0 top-10 z-20 flex w-72 items-center gap-1 rounded-lg border border-border bg-card p-2 shadow-lg"
+          (submit)="$event.preventDefault(); savePassword()">
+          <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password"
+            placeholder="New password" [value]="passwordValue()" (input)="passwordValue.set($any($event.target).value)"
+            class="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-brand">
+          <button type="button" (click)="passwordVisible.set(!passwordVisible())"
+            [title]="passwordVisible() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="passwordVisible()"
+            class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+            <app-icon name="eye" [size]="14"></app-icon>
+          </button>
+          <button type="submit" [disabled]="!passwordValue() || passwordSaving()" title="Save password" aria-label="Save password"
+            class="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            <app-icon [name]="passwordSaving() ? 'loader' : 'check'" [size]="14" [class.animate-spin]="passwordSaving()"></app-icon>
+          </button>
+        </form>
+        }
+      </div>
+      }
+
+      @if (viewModel.documentName && !viewModel.builderMode && runnableActions().length) {
+      <div class="relative">
+        <button type="button" (click)="actionsMenuOpen.set(!actionsMenuOpen())" [disabled]="!!runningAction()"
+          title="Actions" aria-label="Actions" [attr.aria-expanded]="actionsMenuOpen()"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50">
+          <app-icon [name]="runningAction() ? 'loader' : 'zap'" [size]="16" [class.animate-spin]="!!runningAction()"></app-icon>
+        </button>
+        @if (actionsMenuOpen()) {
+        <div class="absolute right-0 top-10 z-20 min-w-44 rounded-lg border border-border bg-card p-2 shadow-lg" role="menu">
+          @for (action of runnableActions(); track action.method) {
+          <button type="button" role="menuitem" (click)="runAction(action)"
+            class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
+            <app-icon name="play" [size]="13"></app-icon>
+            {{ actionLabel(action) }}
+          </button>
+          }
+        </div>
+        }
+      </div>
       }
 
       <div class="relative">
@@ -87,7 +139,7 @@
           </button>
           @if (viewModel.documentName) {
           <button type="button" (click)="deleteCurrentRecord()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-rose-600 transition-colors hover:bg-rose-50">
+            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-destructive transition-colors hover:bg-destructive-muted">
             <app-icon name="trash" [size]="14"></app-icon>
             Delete
           </button>
@@ -172,8 +224,8 @@
           <div
             class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
             <span>Field</span>
-            <span class="text-emerald-700">Current</span>
-            <span class="text-rose-700">Previous</span>
+            <span class="text-brand">Current</span>
+            <span class="text-destructive">Previous</span>
           </div>
           @for (change of versionChanges(); track change.field) {
           @if (isClientScriptCodeChange(change)) {
@@ -193,7 +245,7 @@
                 [class.bg-emerald-950]="line.type === 'added'" [class.text-emerald-200]="line.type === 'added'"
                 [class.bg-rose-950]="line.type === 'removed'" [class.text-rose-200]="line.type === 'removed'"
                 [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
-                [class.text-slate-400]="line.type === 'unchanged' && line.lineNumber === null"
+                [class.text-muted-foreground]="line.type === 'unchanged' && line.lineNumber === null"
                 [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
                 <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
                 <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
@@ -208,12 +260,12 @@
             <div class="px-4 py-3">
               <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
             </div>
-            <div class="bg-emerald-50/60 px-4 py-3 font-mono text-xs text-emerald-700">
+            <div class="bg-brand-muted/60 px-4 py-3 font-mono text-xs text-brand">
               @for (line of splitDiff(change.newValue); track $index) {
               <div class="whitespace-pre-wrap break-words">{{ line }}</div>
               }
             </div>
-            <div class="bg-rose-50/60 px-4 py-3 font-mono text-xs text-rose-700">
+            <div class="bg-destructive-muted/60 px-4 py-3 font-mono text-xs text-destructive">
               @for (line of splitDiff(change.oldValue); track $index) {
               <div class="whitespace-pre-wrap break-words">{{ line }}</div>
               }
@@ -236,8 +288,9 @@
         }
       </section>
       } @else if (activeSchema(); as schema) {
-      <section class="overflow-hidden rounded-lg border border-border bg-card">
-        <div class="p-3 sm:p-5 lg:p-6">
+      <!-- A filled-in form brings its own card; only the builder needs Desk's frame. -->
+      <section [class]="viewModel.builderMode ? 'overflow-hidden rounded-lg border border-border bg-card' : ''">
+        <div [class]="viewModel.builderMode ? 'p-3 sm:p-5 lg:p-6' : ''">
           @if (isVersionDocument() && versionFormFallback()) {
           <div class="mb-4 flex justify-end">
             <button type="button" (click)="toggleVersionFallback()"
@@ -248,6 +301,7 @@
           }
           @defer {
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
+            [displayTitle]="viewModel.resourceLabel" [displayModule]="moduleLabel()"
             [showScriptEditor]="false" [readonly]="readonly()" [initialData]="normalizedFormInitialData()"
             [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
@@ -272,7 +326,7 @@
     @defer (on viewport) {
     <app-activity-panel [items]="viewModel.activity" [documentType]="viewModel.documentType"
       [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [documentId]="currentDocumentId()"
-      [collapsed]="activityCollapsed()" (toggleCollapsed)="toggleActivityCollapsed()">
+      [collapsed]="activityCollapsed()" [fieldLabels]="fieldLabels()" (toggleCollapsed)="toggleActivityCollapsed()">
     </app-activity-panel>
     } @placeholder {
     <div class="w-12 border-l border-border bg-card md:w-80"></div>

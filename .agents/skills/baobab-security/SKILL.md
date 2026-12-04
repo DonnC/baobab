@@ -1,0 +1,291 @@
+---
+name: baobab-security
+description: Configure identity and access in Baobab. Use when plugging in sign-in or an identity provider, adding one-time codes, accepting external tokens, managing passwords, sessions, machine clients, roles and permissions, limiting records with BaobabRecordScope, hiding or masking fields with BaobabFieldPolicy, or working with tenants and sites.
+---
+
+# Baobab security
+
+Baobab separates who you are from what you may do. A provider verifies credentials and returns one identity. Baobab issues a tenant-bound session and checks roles and permissions on each request.
+
+There are four layers. Pick the right one:
+
+| Question | Mechanism |
+| --- | --- |
+| Who is this? | Authentication provider, token authenticator, machine client |
+| May they use this document? | Roles and `RolePermission` |
+| Which records? | `BaobabRecordScope` |
+| Which fields? | `BaobabFieldPolicy` |
+
+Ownership and approval eligibility are app rules; put them in services or commands.
+
+## The identity
+
+`BaobabAuthenticatedUser(id, username, email, displayName, tenantId, roles, metadata)`. `id`, `username` and `tenantId` are required.
+
+- Roles are trusted assertions from the provider and resolve to the tenant's `Role` documents. Unknown roles grant nothing.
+- `metadata` reaches the browser. Never put passwords or upstream tokens in it.
+- Providers must reject disabled users and verify tenant membership. A requested tenant is not proof, and Baobab rejects a returned tenant that differs from the requested one.
+
+## Authentication providers
+
+Baobab uses the first configured, in this order. With none, sign-in is refused; there is no built-in password.
+
+**1. A custom bean in an app**
+
+```java
+@Bean
+BaobabAuthenticationProvider authenticationProvider(MyIdentityApi api) {
+    return request -> {
+        var user = api.login(request.username(), request.password(), request.tenantId());
+        if (!user.enabled()) throw new BadCredentialsException("Invalid credentials");
+        return new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
+                user.displayName(), user.tenantId(), user.roles(), user.metadata());
+    };
+}
+```
+
+`BaobabAuthenticationRequest` has `tenantId`, `username`, `password` and `factors`. Throw `BadCredentialsException` for rejection and `AuthenticationServiceException` when the provider is down (503).
+
+**2. Built-in HTTP adapter**, for an API returning that identity JSON:
+
+```yaml
+baobab:
+  security:
+    authentication:
+      api-url: https://identity.example.org/api/login
+```
+
+It POSTs `{"tenantId", "username", "password"}`. 200 is the identity, 401 or 403 reject, anything else is 503. HTTPS is required (`allow-loopback-http: true` for tests), redirects are not followed, and responses are capped at 64 KiB.
+
+**3. Spring Security**: your `AuthenticationManager`, or a `UserDetailsService` with BCrypt. Limited to the tenant in `baobab.security.authentication.spring-tenant` (default `default`). Authorities map to role names without `ROLE_`.
+
+**4. Local credentials**: `baobab.security.authentication.local.enabled: true`, BCrypt hashes in a private table. The installer sets this up.
+
+## Second sign-in step
+
+```java
+return request -> {
+    var user = api.login(request.username(), request.password());
+    if (!otp.verify(user, request.factors().get("otp")))
+        throw new BaobabSignInChallenge("otp", Map.of("sent_to", user.maskedPhone()));
+    return toBaobabUser(user);
+};
+```
+
+Login answers 401 with `{"message", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
+
+## External tokens
+
+A bearer token that is not a Baobab session is offered to each `BaobabTokenAuthenticator` in bean order.
+
+```java
+@Bean
+BaobabTokenAuthenticator identityServerTokens(JwtDecoder decoder) {
+    return (token, tenant) -> {
+        if (!token.contains(".")) return Optional.empty();   // Not ours: let the next one try
+        Jwt jwt = decoder.decode(token);                     // Throws when invalid: the request gets 401
+        return Optional.of(new BaobabAuthenticatedUser(jwt.getSubject(), jwt.getClaimAsString("email"),
+                jwt.getClaimAsString("email"), jwt.getClaimAsString("name"), tenant,
+                Set.copyOf(jwt.getClaimAsStringList("roles")), Map.of("source", "identity-server")));
+    };
+}
+```
+
+It runs on each request, so cache expensive checks.
+
+## Sign-in API
+
+```http
+POST /api/auth/login
+X-Baobab-Tenant: default
+Content-Type: application/json
+
+{"username": "alice@example.org", "password": "..."}
+```
+
+Returns `accessToken`, `tokenType: "Bearer"`, `expiresAt`, `user`. Send `Authorization: Bearer <token>` and the same tenant header afterwards. `GET /api/auth/me` returns the user; `POST /api/auth/logout` revokes.
+
+Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS. A state-changing request using only the cookie must send `X-Baobab-Tenant` and must not be cross-site (decided by `Sec-Fetch-Site`, else `Origin`). Otherwise 403.
+
+## Sessions and limits
+
+Idle timeout is 15 minutes, and the maximum is 12 hours. Disabling a user ends sessions on their next request. By default sessions are in memory (10,000), so a restart signs everyone out. With more than one server, use the database:
+
+```yaml
+baobab:
+  security:
+    sessions:
+      storage: jdbc
+      ttl-seconds: 900
+      max-lifetime-seconds: 43200
+      capacity: 10000
+    login-rate-limit:
+      storage: jdbc
+      account-attempts: 10
+      address-attempts: 60
+      window-seconds: 60
+```
+
+Servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. `X-Forwarded-For` is not trusted until you configure a proxy boundary.
+
+## Passwords
+
+`BaobabCredentialManager` has `changePassword(tenantId, username, current, new)` and `setPassword(tenantId, username, new)`. Local credentials provide one; with none, the endpoints answer 501.
+
+| Endpoint | Who | Body |
+| --- | --- | --- |
+| `POST /api/auth/password` | The user | `{"current_password", "new_password"}` |
+| `PUT /api/auth/users/{email}/password` | Anyone who may edit `User` | `{"password"}` |
+
+Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. Changing a password does not end open sessions.
+
+## Machine clients
+
+An external system authenticates as a `User`. Set `client_auth_enabled`, `client_id` and `client_secret` (stored hashed) on the user.
+
+```http
+Authorization: Basic base64(client_id:client_secret)
+```
+
+```http
+X-Baobab-Client-Id: billing-sync
+X-Baobab-Client-Secret: ...
+```
+
+It runs with that user's roles. Give each integration its own user so access can be scoped and revoked. Browser code must never contain a client secret.
+
+## Initial users
+
+| User | Role | Notes |
+| --- | --- | --- |
+| `admin@baobab.local` | System Manager | Protected: cannot be deleted, renamed, disabled or demoted |
+| `developer@baobab.local` | Developer | Ordinary and editable |
+
+`developer-secret` exists only in fresh clones. Demo machine credentials (`baobab.security.seed-demo-users`) are refused outside `local` and `test` profiles.
+
+## Roles and permissions
+
+`Role` names a group; `RolePermission` grants. A user has a `primary_role` and may have more in `role_assignments`. Effective permissions are the **union**. Permissions only grant; nothing denies.
+
+| Action | Module | Document | Allows |
+| --- | --- | --- | --- |
+| `access` | Yes | Yes | It appears for the user |
+| `read` | | Yes | Lists and records |
+| `create`, `write`, `delete` | | Yes | Those operations. `write` and `delete` also grant `read` |
+| `design` | Yes | Yes | Authoring in Desk |
+
+- A role has one rule per module and per document; edit the existing rule rather than adding one.
+- Designing a document does not grant its records.
+- Any document action implies `access`. A module stays visible while any of its documents is granted.
+- System Manager and Developer can author any document. Developer is granted every registered document at startup. Give business users their own roles.
+- Changes apply to open sessions on their next request. Each server caches for `baobab.security.permission-cache-seconds` (default 30, `0` disables). Servers sharing a database sync through `baobab.security.permission-sync-seconds` (default 2).
+
+Desk has a role permissions grid. In code: `Baobab.can`, `Baobab.requirePermission`, and `@PreAuthorize("hasPermission('Task', 'READ')")`.
+
+### Document actions
+
+Code asks for a permission, never a role name. A decision such as approve, reject or dispatch is an action of its document, which roles hold like `write`:
+
+```java
+@BaobabMethod(permission = "approve")
+public Map<String, Object> approve(PurchaseOrder order, Map<String, Object> args) { ... }
+```
+
+- The default is `write`. Give each decision its own lowercase action so administrators choose who holds it.
+- Calling the method needs `read` on the document plus the action; the record must also be in the caller's scope. Others get 403.
+- Roles hold actions in the rule's `actions` field, one per line. The Desk grid shows an Actions column for documents that declare any. Granting an action also grants `read`.
+- Desk shows a record's Actions menu with only the actions the user holds. `GET /api/core/document/{document}/actions` lists them with `allowed`.
+- System Manager and Developer hold every action (`*`).
+- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")` so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
+
+Do not write `if (user.hasRole("Approver"))`. Role names are data that administrators rename and split. A check like that also cannot be granted to a second role.
+
+### Roles shipped by apps
+
+An app ships its roles in `src/main/resources/baobab/roles/<name>.role.json`:
+
+```json
+{
+  "role_name": "Purchase Approver",
+  "description": "Approves purchase orders",
+  "permissions": [
+    { "module": "purchasing" },
+    { "document": "PurchaseOrder", "read": true, "actions": ["approve", "reject"] },
+    { "document": "Supplier", "read": true }
+  ]
+}
+```
+
+- Every grant has `read`, `create`, `write`, `delete`, `design` (default false) and `actions`. A `module` entry grants access to that module.
+- At startup the role is created in each tenant if missing, and so are its missing rules. Existing rules keep administrators' edits: the only change is that actions the app ships for the first time (a new version adds `dispatch`, say) are added once. An action an administrator took away is never given back. Each rule remembers what the app shipped in `shipped_actions`. Permission flags (`read`, `write`...) on existing rules are never changed.
+- Unknown documents are skipped with a warning. An action that neither a `@BaobabMethod` nor `@BaobabActions` declares is kept but logged.
+- Assign shipped roles to users in Desk; the app never assigns them.
+
+## Record scopes
+
+Which records a user reaches, such as one branch:
+
+```java
+@Component
+class BranchScope implements BaobabRecordScope {
+
+    @Override
+    public List<FilterCriterion> conditions(String documentType) {
+        if (!Set.of("LoanApplication", "Customer").contains(documentType) || Baobab.can(documentType, "DELETE"))
+            return List.of();
+        return List.of(new FilterCriterion("branch", SqlFilterOperator.IN,
+                myBranches.of(Baobab.user().getUserEmail())));
+    }
+}
+```
+
+All scopes must hold. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+
+## Field policies
+
+Hide or mask on the server:
+
+```java
+@Component
+class PayrollPrivacy implements BaobabFieldPolicy {
+
+    @Override
+    public void beforeResponse(String documentType, Map<String, Object> document) {
+        if ("Employee".equals(documentType) && !Baobab.can("Employee", "DELETE")) {
+            document.remove("salary");
+            document.computeIfPresent("national_id",
+                (field, id) -> "****" + id.toString().substring(id.toString().length() - 4));
+        }
+    }
+
+    @Override
+    public Set<String> protectedFields(String documentType) {
+        return "Employee".equals(documentType) && !Baobab.can("Employee", "DELETE")
+                ? Set.of("salary", "national_id") : Set.of();
+    }
+}
+```
+
+`beforeResponse` runs on records from the document API and link pickers. Lists refuse to filter or sort by a field `beforeResponse` removes or masks for the caller; if it hides a field only for some records, also return it from `hiddenFields(documentType)`. Values sent for `protectedFields` are ignored, so a masked value cannot overwrite the real one. Policies do not apply to `Baobab.asSystem`, jobs or system hooks.
+
+**Not covered:** `Version` history, list filters on the protected field, raw SQL, and app endpoints that build their own responses. Restrict `Version` with permissions.
+
+A form script that hides or masks a field only changes the screen; the browser still has the value.
+
+## Tenants and sites
+
+| | Tenant | Site |
+| --- | --- | --- |
+| Is | Rows partitioned by `tenant_id` | A separate installation |
+| Shares | Server, database, apps | Only the machine |
+| Users and roles | Per tenant | Per site |
+| Choose when | Divisions on one codebase | Different customers, strict isolation, separate upgrades |
+| Crossing | Not possible through a header | REST with a machine client the other site issues |
+
+The tenant comes from the session (chosen at sign-in, or `X-Baobab-Tenant` for API clients), and the server checks membership. A header selects context; it never grants access. Only `Baobab.sqlAcrossTenants` reads across, explicitly.
+
+## App routes
+
+Every route needs sign-in by default. Public: the login API, public Web Pages, public files, portal assets, health. To open a route for guests, see `baobab-portals`.
+
+For sensitive workloads, also review audit retention, encrypted storage, key management and `SECURITY.md`.

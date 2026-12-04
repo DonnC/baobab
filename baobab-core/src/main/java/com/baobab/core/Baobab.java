@@ -140,6 +140,42 @@ public class Baobab implements ApplicationContextAware {
                 .flatMap(svc -> svc.getDocument(documentType, name));
     }
 
+    /**
+     * Lists documents as the current user: READ permission required, record scopes applied, equality filters on
+     * {@code equals}. Use it when an app works with another app's documents without depending on its classes.
+     */
+    public static List<BaobabDocument> list(String documentType, Map<String, Object> equals, int limit) {
+        requirePermission(documentType, "READ");
+        List<FilterCriterion> filters = new java.util.ArrayList<>(getInstance(BaobabRecordScopes.class).conditions(documentType));
+        equals.forEach((field, value) -> filters.add(new FilterCriterion(field, SqlFilterOperator.EQ, value)));
+        return untyped(documentType).getList(documentType, filters, limit, 0);
+    }
+
+    /**
+     * Creates a document as the current user: CREATE permission required, and the document's own service, hooks
+     * and validation run as for any save.
+     */
+    public static BaobabDocument create(String documentType, Map<String, Object> values) {
+        requirePermission(documentType, "CREATE");
+        DocumentService<BaobabDocument> service = untyped(documentType);
+        BaobabDocument document;
+        try {
+            // The document's own class when it has one, so its service, hooks and validation see what they expect.
+            document = service.getDocClass() == BaobabDocument.class ? new com.baobab.core.document.GenericDocument()
+                    : service.getDocClass().getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot create a " + documentType, failure);
+        }
+        document.setResourceType(documentType);
+        return service.insert(documentType, service.hydrateDocument(documentType, document, values));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static DocumentService<BaobabDocument> untyped(String documentType) {
+        return (DocumentService<BaobabDocument>) DocumentServiceProvider.registry().getServiceByName(documentType)
+                .orElseThrow(() -> new IllegalArgumentException("No document type " + documentType));
+    }
+
     private static List<FilterCriterion> withName(List<FilterCriterion> scope, String name) {
         List<FilterCriterion> lookup = new java.util.ArrayList<>(scope);
         lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, SqlFilterOperator.EQ, name));

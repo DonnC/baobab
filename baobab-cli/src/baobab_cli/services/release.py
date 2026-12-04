@@ -121,6 +121,9 @@ def package_compiled_app(workspace: Workspace, name: str, output: Path, *, build
     for dependency in sorted((module / 'target/runtime-lib').glob('*.jar')):
         if any(re.fullmatch(re.escape(artifact) + r'-\d.*\.jar', dependency.name) for artifact in apps): continue
         if dependency.name not in provided: files['lib/' + dependency.name] = dependency.read_bytes()
+    from baobab_cli.services import library_conflicts
+    library_conflicts.check_against_framework([name for name in files if name.startswith('lib/')],
+                                              library_conflicts.versions(provided), manifest.app_id)
     return write_bundle(output, 'app', files, app_id=manifest.app_id, artifact_id=manifest.artifact_id,
                         version=manifest.version)
 
@@ -148,6 +151,19 @@ def package_server(workspace: Workspace, output: Path, *, build: bool = True) ->
         if path.is_file() and path.suffix not in ('.map', '.ts', '.java'):
             files['desk/' + path.relative_to(browser).as_posix()] = path.read_bytes()
     return write_bundle(output, 'server', files, version=jar.stem)
+
+
+def replace_file(source: Path, target: Path) -> None:
+    """Move source to target, a file or a folder. On Windows a virus scanner can briefly hold a file just written or
+    copied, which fails the replace with access denied; wait for it rather than failing the operation."""
+    import time
+    for attempt in range(20 if os.name == 'nt' else 1):
+        try:
+            source.replace(target)
+            return
+        except PermissionError:
+            if os.name != 'nt' or attempt == 19: raise
+            time.sleep(0.5)
 
 
 def runtime_workspace(root: Path, *, create: bool = False) -> Workspace:
@@ -198,13 +214,13 @@ def install_compiled_app(workspace: Workspace, package: Path) -> Path:
         (staged / 'release.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
         previous = workspace.config_dir / 'releases' / str(uuid4()) / artifact
         if target.exists():
-            previous.parent.mkdir(parents=True); target.rename(previous)
+            previous.parent.mkdir(parents=True); replace_file(target, previous)
         try:
-            staged.rename(target)
+            replace_file(staged, target)
             upsert_installed_app(workspace, manifest['app_id'], artifact)
         except BaseException:
-            if target.exists(): target.rename(Path(temporary) / 'failed')
-            if previous.exists(): previous.rename(target)
+            if target.exists(): replace_file(target, Path(temporary) / 'failed')
+            if previous.exists(): replace_file(previous, target)
             raise
     return target
 
@@ -228,7 +244,7 @@ def setup_runtime(package: Path, root: Path) -> Workspace:
         require_mutation_allowed(workspace)
         backup = workspace.config_dir / 'releases' / str(uuid4()); backup.mkdir(parents=True)
         shutil.copytree(workspace.server_dir, backup / 'server')
-    temporary = target.with_suffix('.pending'); temporary.write_bytes(files['server.jar']); temporary.replace(target)
+    temporary = target.with_suffix('.pending'); temporary.write_bytes(files['server.jar']); replace_file(temporary, target)
     for name, data in files.items():
         if name == 'server.jar': continue
         path = workspace.server_dir / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
@@ -288,8 +304,9 @@ def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) ->
     log = workspace.config_dir / 'logs/engine.out.log'; log.parent.mkdir(parents=True, exist_ok=True)
     from baobab_cli.services import operator
     prefix = operator.settings(workspace)['context_path']
+    from baobab_cli.services.app_classpath import server_launch_arguments
     command = [resolve_java(), *workspace_java_args(workspace.root), f'-Dbaobab.bootstrap.workspaceRoot={workspace.root}',
-               '-jar', str(jar), f'--spring.config.additional-location={config.as_uri()}',
+               *server_launch_arguments(workspace, jar), f'--spring.config.additional-location={config.as_uri()}',
                '--server.address=127.0.0.1', f'--server.port={port}', f'--server.servlet.context-path={prefix}', '--baobab.runtime.mode=live',
                '--baobab.runtime.allow-core-document-authoring=false',
                '--baobab.security.development-actor-auth-enabled=false', '--baobab.security.seed-demo-users=false',

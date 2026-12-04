@@ -5,6 +5,10 @@ description: Use stored HTML, styles and scripts for lightweight pages without c
 
 A Web Page is a stored document describing a route, HTML template, styles and browser script. It is useful for lightweight operational pages, help screens and small app-specific dashboards. It is not the same artifact as a separately built Angular portal.
 
+Create one in Desk under **Web Pages**: set a title, module and route path, then write the template, script and styles in their tabs. **Public** serves the page without sign-in.
+
+<Image zoom src="/assets/screens/desk-web-page.png" alt="The Web Page editor in Desk" caption="Web Page editor: route on the left, template, script and styles on the right." />
+
 ## Resolution and rendering
 
 ```mermaid
@@ -38,7 +42,7 @@ page.onCleanup(() => {
 });
 ```
 
-The endpoint is illustrative and must be implemented by your app; resolve the deployment context instead of hardcoding a root-relative URL in a prefixed deployment. The `baobab` helper supplies document/list/create/update/delete operations, navigation and messages through the normal backend transport.
+The endpoint is illustrative and must be implemented by your app; resolve the deployment context instead of hardcoding a root-relative URL in a prefixed deployment. The `baobab` helper supplies `get_doc`, `list`, `create_doc`, `update_doc`, `delete_doc`, `call_method`, `navigate`, `msgprint`, `notify`, `today`, `now` and `context` through the normal backend transport.
 
 Stored scripts use `new Function` in the browser. Treat page authors as trusted code publishers: cleanup and omission of a token getter do not make same-origin JavaScript a sandbox. Escape record text when building HTML and keep credentials out of templates and scripts.
 

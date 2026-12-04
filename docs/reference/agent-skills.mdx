@@ -1,0 +1,70 @@
+---
+title: Agent skills
+description: Give a coding agent Baobab's skills and documentation, over MCP or as local files.
+---
+
+Baobab ships skills for coding agents in [`.agents/skills/`](https://github.com/DonnC/baobab/tree/main/.agents/skills). Each one tells an agent when it applies, then gives the rules, APIs and commands for one area of Baobab, so it works with the framework rather than around it.
+
+## Connect over MCP
+
+This documentation site runs a read-only MCP server that serves both the skills and every page. Add it to any agent that supports remote MCP servers (streamable HTTP):
+
+```text
+https://docs.page/DonnC/baobab/mcp
+```
+
+Most agents take it in a configuration file like this:
+
+```json
+{
+  "mcpServers": {
+    "baobab": { "url": "https://docs.page/DonnC/baobab/mcp" }
+  }
+}
+```
+
+| It provides | |
+| --- | --- |
+| Skills, as resources | `docs-page://skills/baobab`, `docs-page://skills/baobab-apps`, and one per skill below |
+| `list_doc_files` | Lists the documentation pages |
+| `read_doc_page` | Returns a page's source, such as `docs/build/security.mdx` |
+
+It serves the default branch, so an agent always reads the current skills with nothing to update. The page menu on this site also offers **Install with MCP**.
+
+## The skills
+
+| Skill | Covers |
+| --- | --- |
+| `baobab` | Start here: vocabulary, clone or runtime, rules that apply everywhere, known gaps |
+| `baobab-apps` | Creating apps, manifests, repositories, dependencies, libraries, releases |
+| `baobab-documents` | Metadata, field types, storage, naming, relations, generation, migrations |
+| `baobab-business-logic` | Services, hooks, document methods, commands, approvals |
+| `baobab-data-access` | REST API, files, `Baobab`, `BaobabDB`, raw SQL |
+| `baobab-security` | Sign-in, tokens, roles, record scopes, field policies, tenants |
+| `baobab-forms` | Desk forms, client scripts, `frm`, custom buttons |
+| `baobab-portals` | Portals, the portal SDK, guest routes, Web Pages |
+| `baobab-background-work` | Async hooks, jobs, schedules, realtime, metrics, error logs |
+| `baobab-integrations` | External systems, machine clients, virtual documents |
+| `baobab-operations` | Deployment, sites, Nginx, app updates, upgrades, recovery |
+| `baobab-cli` | Every command and flag |
+| `baobab-testing` | Tests, diagnosis, load testing |
+
+## Use them as files
+
+Copy the folders into the directory your agent loads skills from:
+
+```bash
+cp -r .agents/skills/baobab* /path/to/your/agent/skills/
+```
+
+An agent working inside a clone can read them where they are; `AGENTS.md` at the repository root points to them. Local copies need updating when you update Baobab.
+
+## Documentation as plain text
+
+Every page is also available as Markdown, for agents and tools that do not use MCP:
+
+| URL | Contents |
+| --- | --- |
+| `https://docs.page/DonnC/baobab/llms.txt` | An index of every page, with summaries and links |
+| `https://docs.page/DonnC/baobab/llms-full.txt` | The full text of every page |
+| Any page URL plus `.md` | That page's Markdown source |

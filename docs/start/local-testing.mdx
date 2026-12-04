@@ -3,6 +3,14 @@ title: Daily local startup
 description: Start or stop the development stack and diagnose missing builds without resetting local data.
 ---
 
+```mermaid
+flowchart LR
+    S[baobab setup<br/>build once] --> U[baobab up --no-setup]
+    U --> R{{API :8080<br/>Desk :4200}}
+    R --> D[baobab down<br/>data kept]
+    D --> U
+```
+
 Run source-development commands from the checkout root. These commands are separate from the packaged runtime CLI used on a server or in an optional WSL deployment.
 
 ```bash
@@ -22,16 +30,26 @@ Stop tracked services before rebuilding changed code. Starting the engine alone 
 
 ## Read the logs
 
-In Windows PowerShell:
+<Tabs groupId="os">
+  <TabItem label="Windows" value="windows">
+    ```powershell
+    Get-Content .baobab/logs/build.out.log -Tail 80
+    Get-Content .baobab/logs/engine.out.log -Tail 80
+    Get-Content .baobab/logs/desk.out.log -Tail 80
+    Invoke-RestMethod http://127.0.0.1:8080/actuator/health/readiness
+    ```
+  </TabItem>
+  <TabItem label="Linux" value="linux">
+    ```bash
+    tail -n 80 .baobab/logs/build.out.log
+    tail -n 80 .baobab/logs/engine.out.log
+    tail -n 80 .baobab/logs/desk.out.log
+    curl --fail http://127.0.0.1:8080/actuator/health/readiness
+    ```
+  </TabItem>
+</Tabs>
 
-```powershell
-Get-Content .baobab/logs/build.out.log -Tail 80
-Get-Content .baobab/logs/engine.out.log -Tail 80
-Get-Content .baobab/logs/desk.out.log -Tail 80
-Invoke-RestMethod http://127.0.0.1:8080/actuator/health/readiness
-```
-
-On Linux, read those files with `tail -n 80` and check readiness with `curl --fail`. A log may not exist until its phase has run. Readiness should report `UP`.
+A log may not exist until its phase has run. Readiness should report `UP`.
 
 | Symptom | Next check |
 | --- | --- |
@@ -47,6 +65,8 @@ On an already-prepared Windows checkout, the explicit CLI environment is:
 .\baobab-cli\.venv\Scripts\python.exe baobab-cli/baobab.py status
 ```
 
-Source-local H2 files live under `.baobab/local-db/`; local uploads live under `.baobab/files/`. `down` preserves them. Do not erase either directory as a startup workaround.
+Source-local H2 files live under `.baobab/local-db/`; local uploads live under `.baobab/files/`. `down` preserves them.
+
+<Warning>Do not erase either directory as a startup workaround: they hold your local data.</Warning>
 
 [Optional WSL deployment](/start/wsl) has different commands, storage and URLs.
