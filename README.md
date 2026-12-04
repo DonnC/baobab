@@ -2,6 +2,8 @@
 
 A framework for building business applications with Spring Boot and Angular, and running many of them on one platform.
 
+**[Documentation](https://docs.page/DonnC/baobab)** · [Quickstart](https://docs.page/DonnC/baobab/start/quickstart) · [Changelog](CHANGELOG.md)
+
 > **Developer preview.** Baobab is under active development and not yet recommended for production. See [capabilities and limitations](docs/reference/status.mdx) and the [security status](SECURITY.md).
 
 Teams that build internal tools often end up with a separate service, database, portal and deployment for every small feature. Each one repeats the same work: sign-in, permissions, data models, migrations, CRUD screens, integration clients, packaging and server setup. Baobab does that shared work once. Developers build **apps**: the documents, business rules and screens that are specific to their problem. Baobab runs them together and handles the rest.
