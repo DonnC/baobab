@@ -52,11 +52,13 @@ The explicit tenant/actor does not imply system privileges; trusted Java entry p
 ## CLI and Desk
 
 ```sh
+# A bot inside a Baobab app, in Java
 baobab app create --name customer-bot --description "Customer automation" --module-path com.example.customerbot --label "Customer Bot" --notes "" --rpa java
-# Alternatively: --rpa python or --rpa external
+# A standalone bot project that connects to Baobab from outside
+baobab rpa create --name customer-bot --directory ../customer-bot --language python   # or --language java
 ```
 
-Java scaffolding supplies separate workflow configuration and `RunStep.java`. Python separates polling from `bot/steps.py`; all templates include `RPA.md`. Python and external scaffolds supply a workflow and tenant/principal-specific worker grant. Configuration and bean names are app-prefixed so multiple generated apps can coexist. Python also receives a `worker/` project with the SDK snapshot copied from the CLI's bundled single-source SDK assets. It does not need an unpublished PyPI package. Its `run-bot` entry point polls the manager. Pin the snapshot in the app's version control; framework updates never overwrite existing bot SDKs. Generic templates add no Selenium/Playwright dependency or browser choice; the reference apps demonstrate those choices. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN`, and private `BAOBAB_RESULT_SPOOL` before running a worker. Grants do not create accounts or issue tokens.
+The Java app template supplies separate workflow configuration and `RunStep.java`; configuration and bean names are app-prefixed so several generated apps can coexist. A standalone project is a normal Java or Python project, not an installed app. A Python project receives the SDK copied from the CLI and runs locally until you start it with `--managed`; a Java project depends on `com.baobab:baobab-rpa-sdk` at the framework version of your checkout. Publish a standalone bot with `baobab rpa register`, which also grants one worker identity. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN` and a private `BAOBAB_RESULT_SPOOL` before running a managed worker. Grants do not create accounts or issue tokens. Generic templates add no browser library; the live samples below show Selenium and Playwright.
 
 Open `/desk/automation`. The sidebar link appears only when enabled and authorized. `Automation Viewer` can inspect redacted state/history; `Automation Operator` can submit/control runs. Existing `Developer` and `System Manager` roles can operate it. Create/assign named roles through normal user administration. Server checks are authoritative; worker grants never imply management access.
 
@@ -64,41 +66,21 @@ The screen provides submission, refresh, pagination, activity, delivery status, 
 
 Invalid/late results retain privileged evidence without advancing a visit; viewers do not receive those payloads. Reconciliation must satisfy required output fields as well as a declared outcome. The repair form accepts verified JSON output, and failed deliveries can be repaired without replaying the business action. Summary pages are ordered by creation time descending, including subsecond timestamps.
 
-## Live browser sample
+## Live browser samples
 
-There are two optional reference projects: **`playwright-demo` (native Java Playwright)** and **`browser-demo` (independent Python Selenium)**. Select either or both after stopping the local stack: `baobab setup --example playwright-demo --example browser-demo`. Source presence never starts a browser. Generic CLI templates remain browser-neutral: Java routes and `RunStep.java` are separate, Python worker polling and `bot/steps.py` are separate, and generated `RPA.md` explains sessions, schedules and continuous work.
+Two optional examples drive a public test site (`https://the-internet.herokuapp.com/login`) with published test credentials. Choose them when `baobab setup` asks, or later:
 
-### Java Playwright
-
-`baobab-apps/baobab-playwright-demo` separates `automation/` (workflow plus optional schedule), `steps/` (login, inspect, review, recovery), and `browser/` (session/provider). The native dispatcher preserves Playwright's thread affinity. Login/inspect reuse one browser context; cleanup occurs before the durable review wait. No Python worker or worker grant is needed. The README contains browser installation and unit/live-test commands.
-
-Normal CLI source-app builds collect runtime libraries in `target/runtime-lib`; compiled releases use `lib/`. Clone and packaged CLI starts expose app-only libraries before Spring Boot evaluates optional auto-configurations. Framework-provided libraries are not duplicated, incompatible versions are refused, and disabled/uninstalled apps contribute nothing. App classes still use the installed-app registration mechanism. No Playwright dependency is added to Baobab core/server itself. Use the CLI startup commands rather than assuming a raw `java -jar` discovers external libraries.
-
-In Desk submit `playwright-demo / 1`, a unique key and `{"reviewSeconds":45,"simulateUncertain":false}` for a normal run, or `true` for deliberate uncertainty requiring reconciliation outcome `VERIFIED`. The same safe review/pause/recovery procedure below applies. JVM properties `baobab.rpa.playwright-demo.browser=chromium|firefox|webkit`, `headless=true|false`, and optional `executable=<absolute-path>` use the same prefix. These browser options are app-owned system properties, not generic framework settings.
-
-`DemoSchedule.java` is disabled by default. Enabling its Spring properties requires `baobab.rpa.playwright-demo.schedule-enabled=true`, explicit `actor`, stable ISO-UTC `first-at`, optional `tenant` (default `default`) and `interval-seconds` (3600). It uses SKIP/LATEST. Scheduled input contains only `scheduledAt`, so this demo's default deliberate uncertainty applies and requires reconciliation; subsequent slots cannot overlap the active run. Keep public-site schedules off except during a deliberate test.
-
-### Python Selenium
-
-`baobab-apps/baobab-browser-demo` is optional reference-app source tracked alongside Task in the framework repository. Its source manifest is not installed/enabled by default; the installation registry is authoritative. First interactive clone setup offers these examples without selecting them automatically. Unattended setup uses `baobab setup --example browser-demo` (repeatable with `--example task`) or `--no-examples`. Source presence does not start an app, worker or browser. Packaged servers still install independent app releases; the clone-only prompt is not a packaged-server wizard. Deploy the separate Python worker project to its chosen host rather than assuming a Java app ZIP starts a Python service. Its Java configuration registers five steps; the worker owns its pinned Selenium dependency and CLI-vendored SDK. Its fixed target is [The Internet login test site](https://the-internet.herokuapp.com/login), using only published synthetic test credentials.
-
-`login` authenticates, and `inspect` reloads the secure page with the same browser context and session ID. Both use `browser-demo-public-site`. The context closes before `review`; no live browser is serialized or carried across restart. `review` waits 5-300 seconds (45 by default), giving an operator time to pause. `recovery` deliberately reports an unknown effect by default, without performing an external write. `finish` consumes the verified outputs.
-
-After building the installed app and host, Windows clone startup is `baobab-apps/baobab-browser-demo/tools/start-local.ps1`. It enables automation and explicitly grants the local developer identity the five implementations. This is local-only convenience, not production worker enrollment. On Linux, set `BAOBAB_AUTOMATION_ENABLED=true` and `JAVA_TOOL_OPTIONS=-Dbaobab.rpa.browser-demo.principal=<authenticated-user-id>` before `baobab up --no-setup`. Deployed workers require their own authenticated identity and matching tenant/principal grant.
-
-Create a worker virtual environment and install `baobab-apps/baobab-browser-demo/worker`. Install Chrome, Edge or Firefox on the worker host; Selenium Manager resolves its matching driver (network access or a provisioned driver cache is needed). Set `BAOBAB_BOT_BROWSER_KIND=chrome|edge|firefox` and optional `BAOBAB_BOT_BROWSER` binary path. From the app folder, use that environment's Python for `tools/worker_process.py start`, `status`, or `stop`. Start prompts for credentials unless `BAOBAB_TOKEN` is supplied; credentials are inherited only in process memory/environment, never written to its PID state file. The detached worker writes `.demo/worker.log` and runs independently of Desk. `tools/run_worker.py` is the foreground alternative. `BAOBAB_BOT_HEADLESS=false` displays the target browser, separate from Desk. Host-process stop is not workflow rollback: pause/drain and confirm cleanup first. Use a real service manager on deployed hosts; this launcher is not a fleet supervisor. Expired tokens/crashed workers need appropriate authentication/reconciliation, not blind business retries. Protect the ignored `.demo/` spool and screenshots as potentially sensitive data. Install `worker[desk-test]` only for the Playwright-based Desk test harness; the RPA worker itself uses Selenium.
-
-In Desk Automation, submit `browser-demo / 1`, a unique business key, and:
-
-```json
-{"reviewSeconds":45,"simulateUncertain":true}
+```bash
+baobab down
+baobab setup --example java-rpa-playwright      # and/or --example python-rpa-selenium
 ```
 
-Refresh to observe progress. Expand step outputs to compare the two session IDs. At `WAITING / review`, pause and confirm. Resume is cooperative; elapsed timers do not override pause. After resuming, the injected uncertainty enters `RECONCILING`, never an automatic replay. Inspect the latest checkpoint (`externalWrites:false`, `sessionClosed:true`), the worker log and the secure-page screenshot. Choose **Reconcile effect**, enter the evidence, declared outcome `VERIFIED` and verified output `{"externalWrites":false,"operatorVerified":true}`. The final step should complete. Do not reuse this sample evidence for a real uncertain transaction. Set `simulateUncertain:false` for the normal path, or Stop during review for the stopped path.
+| Example | What it shows | Read |
+| --- | --- | --- |
+| `baobab-apps/baobab-java-rpa-playwright` | A native bot inside a Baobab app: Playwright steps for login, inspect, a durable review wait and recovery, run by Baobab's own dispatcher. No separate worker. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/baobab-java-rpa-playwright/README.md) |
+| `baobab-apps/python-rpa-selenium` | An ordinary Python project that runs on its own or connects to Baobab as an external worker for dispatch, controls and evidence. It also serves a second bot that follows up urgent tasks. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/python-rpa-selenium/README.md) |
 
-The opt-in `tools/verify_desk.py` reproduces the run using real Desk controls, including a restart of the CLI-owned local backend and worker while paused, and compares persisted checkpoints and outputs. It needs `BAOBAB_BOT_USERNAME` and `BAOBAB_BOT_PASSWORD` in its process environment, the CLI virtual environment in this clone, and the two local services already running. It writes screenshots and `verification.json` under `.demo/`. It changes local process state: do not run it against a shared or production server. Pausing during an in-flight external action may require reconciliation; this sample intentionally pauses after confirmed session cleanup.
-
-Set `BAOBAB_DEMO_LEAVE_OPEN=1` to leave a visible Desk browser with a fresh run paused at `review`. Its ID/PID are recorded in `.demo/handoff.json`. The harness closes the entire Desk browser, checks the worker survives, signs in afresh and reopens the paused run. After handoff, closing Desk does **not** stop the worker; stop it explicitly with the controls above. The harness waits for confirmation receipts before asserting state. Existing-run recovery requires `BAOBAB_DEMO_NO_EFFECT_EVIDENCE`; a timeout alone is never proof of no effect.
+Neither starts a browser during setup. Both need automation enabled (`baobab.automation.enabled=true`) and a browser installed; each README lists the exact commands, then how to submit a run in Desk under **Automation**, pause it at the review step, resume it, and reconcile a deliberately uncertain result.
 
 ## Java app contracts
 

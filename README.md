@@ -26,30 +26,47 @@ Teams that build internal tools often end up with a separate service, database, 
 
 ## Get started
 
-Requires Git, Java JDK 17, Python 3.10+ with pip and venv, and Node.js 22.12+ (tested on 22, 24 and 26).
+You need Git, Java 17, Python 3.10 or newer and Node.js 22.12 or newer. No database server or Docker: local runs use an embedded database.
+
+**1. Clone and start**
 
 ```sh
 git clone https://github.com/DonnC/baobab.git
 cd baobab
-python3 baobab.py up    # Windows: python baobab.py up
+python3 baobab.py up
 ```
 
-If `python3 --version` is below 3.10, run it with a newer one, for example `python3.12 baobab.py up`; the script names any newer Python it finds. The first run installs the `baobab` command, so afterwards you run `baobab up`, `baobab down` and so on from anywhere inside the clone. It installs dependencies, runs backend tests, builds the framework and starts Desk. Local development uses H2; no database server or Docker is required.
+The first run installs the `baobab` command, builds everything and starts Baobab. It takes a few minutes. On Windows, use `python` instead of `python3`.
 
-Open [Desk](http://127.0.0.1:4200/login):
+**2. Pick the examples**
 
-| Workspace | Email | Password |
-| --- | --- | --- |
-| `default` | `developer@baobab.local` | `developer-secret` |
+Setup offers three example apps. Say yes to **task** for the full tour; the other two are for automation.
 
-Development credentials are local-only. Server installations use passwords set during setup.
+| Example | What it is |
+| --- | --- |
+| `task` | Projects, tasks and timesheets, with sample records, a form script, a web page and a portal |
+| `java-rpa-playwright` | A browser bot that runs inside Baobab |
+| `python-rpa-selenium` | A standalone Python bot that Baobab can manage |
+
+**3. Sign in to Desk**
+
+Open [http://127.0.0.1:4200](http://127.0.0.1:4200/login) and sign in to workspace `default` as `developer@baobab.local` with password `developer-secret`. These local accounts exist only on your machine.
+
+**4. Look around**
+
+- **Task** in the sidebar: three projects and eighteen tasks with sub-tasks, comments, timesheets and change history, all sample data you can edit.
+- Open a project: its form script shows **Tasks at a glance**, with progress and what is blocked or overdue.
+- Under **Pages** on the Task module: the **Task summary** web page, and the **Operations** portal, a separate Angular app served at [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) with the same sign-in.
+- **Documents**, **Client Scripts** and **Web Pages** under Build: change a form in the drag-and-drop builder, or add a document of your own.
+
+**5. Stop and start again**
 
 ```sh
-baobab down              # Stop without deleting data
-baobab up --no-setup     # Restart the existing build
+baobab down              # stops everything and keeps your data
+baobab up --no-setup     # starts again without rebuilding
 ```
 
-Core starts without custom apps. [Install the Task example](docs/start/quickstart.mdx#install-the-task-example) to explore documents and an app-owned portal.
+Missed the examples? `baobab setup --example task`. Next, read the [quickstart](https://docs.page/DonnC/baobab/start/quickstart) and [build your first app](https://docs.page/DonnC/baobab/build).
 
 ## Build your application
 

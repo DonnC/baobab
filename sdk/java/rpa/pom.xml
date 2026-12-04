@@ -4,7 +4,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.baobab</groupId>
     <artifactId>baobab-rpa-sdk</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <description>Independent Java RPA contracts and clients. No Baobab runtime or Spring dependency.</description>
     <properties>
         <maven.compiler.release>17</maven.compiler.release>

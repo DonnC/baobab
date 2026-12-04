@@ -8,7 +8,7 @@ For lifecycle, direct SQL, batch, read-tier and notification dispatch comparison
 [`test benchmark` and the call-path guide](CALL-PATHS.md). It explains preserved/bypassed guarantees,
 units, isolation and how to choose a path. The test-load scenarios below remain separate CRUD/security tests.
 
-The [3 October call-path results](RESULTS-2026-10-03.md) record actual 500–10,000-user attempts, batching comparisons, lifecycle audits and failed/incomplete cells. They must not be read as capacity certification. Machine-readable evidence and per-run provenance are included; local raw logs stay in `.baobab/test-runs`.
+Run reports, with per-run provenance, stay in `.baobab/test-runs/`. They describe one machine and workload and are not capacity certification.
 
 From the repository root, with Python 3.11+ and Java 17:
 

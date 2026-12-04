@@ -65,35 +65,32 @@ Five browser tests passed, zero skipped, including the controlled fixture. Publi
 
 ## Commands
 
-Run from the framework checkout with JDK 17. Stop the stack before any package rebuild; these commands run compilation/tests only. They do not modify the live local database.
+Run from the framework checkout with JDK 17, after `baobab setup`. These commands compile and test only; they do not touch the local database.
 
-```powershell
-$env:JAVA_HOME = (Get-ChildItem .tools/jdk -Directory | Select-Object -First 1 -ExpandProperty FullName)
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-& .tools/run-maven.ps1 -pl baobab-server -am test
+```bash
+./mvnw -pl baobab-server -am test
 
-$env:PYTHONPATH = (Resolve-Path baobab-rpa-sdk/src).Path
-baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-rpa-sdk/tests -v
-baobab-cli/.venv/Scripts/python.exe scripts/automation/scaffold_compile.py
+PYTHONPATH=sdk/python/rpa/src baobab-cli/.venv/bin/python -m unittest discover -s sdk/python/rpa/tests -v
+baobab-cli/.venv/bin/python scripts/automation/scaffold_compile.py
 
-baobab-cli/.venv/Scripts/python.exe -m venv .baobab/automation-test-env
-.baobab/automation-test-env/Scripts/python.exe -m pip install playwright==1.65.2
-$env:BAOBAB_TEST_BROWSER = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-.baobab/automation-test-env/Scripts/python.exe scripts/automation/browser_scenarios.py --public-sites
+baobab-cli/.venv/bin/python -m venv .baobab/automation-test-env
+.baobab/automation-test-env/bin/python -m pip install playwright==1.56.0
+.baobab/automation-test-env/bin/python -m playwright install chromium   # or set BAOBAB_TEST_BROWSER to a Chromium-based browser
+.baobab/automation-test-env/bin/python scripts/automation/browser_scenarios.py --public-sites
 ```
 
-On other platforms use the corresponding virtual-environment interpreter. Either provide `BAOBAB_TEST_BROWSER` as your chosen Chromium-based executable, or run Playwright's browser install in that isolated environment. This test runner's choice of Chromium does not restrict app providers to Chromium or Playwright.
+On Windows use `Scripts\python.exe` in place of `bin/python` and `mvnw.cmd` in place of `./mvnw`. The test runner's choice of Chromium does not restrict app providers to Chromium or Playwright.
 
-For the optional browser-inside-worker integration:
+For the optional browser-inside-worker and Desk checks:
 
-```powershell
-$env:BAOBAB_TEST_PYTHON = (Resolve-Path .baobab/automation-test-env/Scripts/python.exe).Path
-$env:BAOBAB_AUTOMATION_BROWSER_SMOKE = '1'
-$env:BAOBAB_AUTOMATION_DESK_SMOKE = '1' # Build Desk first: npm --prefix baobab-client run build
-& .tools/run-maven.ps1 -pl baobab-server -am test '-Dtest=Automation*Test,NativeAutomationExecutorTest' '-Dsurefire.failIfNoSpecifiedTests=false'
+```bash
+export BAOBAB_TEST_PYTHON=$PWD/.baobab/automation-test-env/bin/python
+export BAOBAB_AUTOMATION_BROWSER_SMOKE=1
+export BAOBAB_AUTOMATION_DESK_SMOKE=1     # build Desk first: npm --prefix baobab-client run build
+./mvnw -pl baobab-server -am test -Dtest='Automation*Test,NativeAutomationExecutorTest' -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-The cross-language test otherwise uses the existing CLI virtual environment and needs no browser dependencies. Windows Java NIO failed its internal loopback pipe in this desktop environment; using `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\Windows\Temp` for the test process resolved it. This is a local test-environment workaround, not a change to production server settings.
+The cross-language test otherwise uses the CLI's virtual environment and needs no browser.
 
 ## Deployment-Specific Acceptance
 

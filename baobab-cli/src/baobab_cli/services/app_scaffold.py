@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from baobab_cli import __version__
 from baobab_cli.services.installed_apps_state import upsert_installed_app
 from baobab_cli.services.workspace import Workspace
 
@@ -40,7 +41,7 @@ def scaffold_app(
     app_label = (label or name).strip()
     app_id = slug
     required = resolve_dependencies(workspace, depends_on)
-    write_text(module_dir / "pom.xml", pom_xml(artifact_id, required, automation=bool(rpa)))
+    write_text(module_dir / "pom.xml", pom_xml(artifact_id, required, automation=bool(rpa), framework_version=framework_version(workspace.root)))
     write_json(
         module_dir / "src/main/resources/baobab-app.json",
         {
@@ -167,7 +168,17 @@ def write_text(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def pom_xml(artifact_id: str, required: list[dict] = (), *, automation: bool = False) -> str:
+def framework_version(root: Path) -> str:
+    """The framework version of this checkout: the baobab-parent version in its root pom.xml."""
+    pom = root / "pom.xml"
+    if pom.is_file():
+        match = re.search(r"<artifactId>baobab-parent</artifactId>\s*<version>([^<]+)</version>", pom.read_text(encoding="utf-8"))
+        if match:
+            return match.group(1)
+    return __version__
+
+
+def pom_xml(artifact_id: str, required: list[dict] = (), *, automation: bool = False, framework_version: str = __version__) -> str:
     # Dependency apps are provided at runtime by their own installed release.
     app_dependencies = "".join(f"""
         <dependency>
@@ -185,7 +196,7 @@ def pom_xml(artifact_id: str, required: list[dict] = (), *, automation: bool = F
     <parent>
         <groupId>com.baobab</groupId>
         <artifactId>baobab-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>{framework_version}</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 

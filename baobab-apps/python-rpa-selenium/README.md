@@ -75,9 +75,6 @@ python tools/test_browser.py --live --kind chrome
 ```
 
 The live Selenium test uses the public site; its File registration is stubbed.
-`../../scripts/automation/refactor_live.py` is the opt-in real API/Desk proof and
-requires explicit local credentials, provisioned browsers and `.[desk-test]`.
-Playwright in that optional dependency drives Desk tests, not the Python bot.
 
 ## Follow up urgent Tasks
 
