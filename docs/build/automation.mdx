@@ -68,17 +68,17 @@ Invalid/late results retain privileged evidence without advancing a visit; viewe
 
 ## Live browser samples
 
-Two optional examples drive a public test site (`https://the-internet.herokuapp.com/login`) with published test credentials. Choose them when `baobab setup` asks, or later:
+Two examples drive a public test site (`https://the-internet.herokuapp.com/login`) with published test credentials. The Java app is offered when `baobab setup` asks, or later:
 
 ```bash
 baobab down
-baobab setup --example java-rpa-playwright      # and/or --example python-rpa-selenium
+baobab setup --example java-rpa-playwright
 ```
 
 | Example | What it shows | Read |
 | --- | --- | --- |
 | `baobab-apps/baobab-java-rpa-playwright` | A native bot inside a Baobab app: Playwright steps for login, inspect, a durable review wait and recovery, run by Baobab's own dispatcher. No separate worker. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/baobab-java-rpa-playwright/README.md) |
-| `baobab-apps/python-rpa-selenium` | An ordinary Python project that runs on its own or connects to Baobab as an external worker for dispatch, controls and evidence. It also serves a second bot that follows up urgent tasks. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/python-rpa-selenium/README.md) |
+| `baobab-apps/python-rpa-selenium` | Not offered by setup: an ordinary Python project that runs on its own or connects to Baobab as an external worker for dispatch, controls and evidence. It also serves a second bot that follows up urgent tasks. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/python-rpa-selenium/README.md) |
 
 Neither starts a browser during setup. Both need automation enabled (`baobab.automation.enabled=true`) and a browser installed; each README lists the exact commands, then how to submit a run in Desk under **Automation**, pause it at the review step, resume it, and reconcile a deliberately uncertain result.
 

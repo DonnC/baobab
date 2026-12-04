@@ -21,7 +21,7 @@ baobab logs
 
 While you work, `baobab dev` watches core, server and installed apps. A Java or metadata change rebuilds only what changed, with tests skipped, and restarts the backend; a failed build is reported and the next save retries. Desk reloads frontend changes by itself. Ctrl+C stops watching and leaves Baobab running. Run `baobab setup` (with tests) before you commit.
 
-First interactive clone setup offers optional Task, Python Selenium (`browser-demo`) and Java Playwright (`playwright-demo`) reference apps, defaulting to no. For unattended setup, use `baobab setup --example task --example browser-demo --example playwright-demo` or `baobab setup --no-examples`. Existing installations are preserved; the choice does not start a bot or install Python/browser dependencies. The reference sources ship in the clone, but packaged servers still install separate app releases. The Python worker has independent `start/status/stop` process controls described in [automation](/build/automation#live-browser-sample).
+First interactive clone setup asks once whether to install the Task and Java Playwright (`java-rpa-playwright`) example apps, defaulting to no. For unattended setup, use `baobab setup --example task --example java-rpa-playwright` or `baobab setup --no-examples`. Existing installations are preserved; the choice does not start a bot or install browser dependencies. The reference sources ship in the clone, but packaged servers still install separate app releases. A standalone Python bot project also ships in `baobab-apps/python-rpa-selenium`; see [automation](/build/automation#live-browser-samples).
 
 ## Apps
 

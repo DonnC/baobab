@@ -1,0 +1,63 @@
+# One grouped pull request per package type, once a month, into develop.
+# Security fixes arrive as they are published, also grouped into one pull request.
+# Major versions are skipped: framework upgrades (Spring Boot, Java, Angular) are planned by hand.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directories: ["/", "/sdk/java/rpa", "/baobab-apps/baobab-task", "/baobab-apps/baobab-java-rpa-playwright"]
+    target-branch: develop
+    schedule: {interval: monthly}
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-minor"]
+    groups:
+      maven:
+        applies-to: version-updates
+        patterns: ["*"]
+      maven-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories: ["/baobab-client", "/baobab-apps/baobab-task/portals/operations", "/sdk/typescript/portal", "/sdk/typescript/ui"]
+    target-branch: develop
+    schedule: {interval: monthly}
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directories: ["/baobab-cli", "/sdk/python/rpa", "/baobab-apps/python-rpa-selenium"]
+    target-branch: develop
+    schedule: {interval: monthly}
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      pip:
+        applies-to: version-updates
+        patterns: ["*"]
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: develop
+    schedule: {interval: monthly}
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
