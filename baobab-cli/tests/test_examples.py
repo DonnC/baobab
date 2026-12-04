@@ -30,9 +30,9 @@ class ExamplesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             workspace = build_workspace(Path(directory))
             create_task_app_module(workspace)
-            with patch("baobab_cli.services.examples.interactive",return_value=True), patch("baobab_cli.services.examples.confirm",side_effect=[True,False,False]) as prompt:
+            with patch("baobab_cli.services.examples.interactive",return_value=True), patch("baobab_cli.services.examples.confirm",side_effect=[True,False]) as prompt:
                 self.assertEqual(["task"],select_examples(workspace))
                 self.assertEqual([],select_examples(workspace))
-                self.assertEqual(3,prompt.call_count)
-            with self.assertRaises(ValueError): select_examples(workspace,["task","browser-demo"])
+                self.assertEqual(2,prompt.call_count)
+            with self.assertRaises(ValueError): select_examples(workspace,["task","playwright-demo"])
             self.assertEqual(1,len(load_installed_apps_state(workspace).apps))

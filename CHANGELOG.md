@@ -11,6 +11,8 @@ The first public version, `0.1.0`. Baobab is under active development; read [cap
 - One version for the framework, Desk, the CLI and the SDKs, kept in `VERSION` and written everywhere by `scripts/release/set_version.py`; a test fails if any part drifts. New apps and standalone bots are scaffolded against the framework version of the checkout instead of a fixed one.
 - `develop` takes new work and `main` holds tagged releases; `release/X.Y` branches carry fixes for older versions. CI runs on pushes to `main` and on pull requests into `main` and `develop`.
 - The README's Get started walks a first user from clone to the example apps, their sample data and what to look at in Desk.
+- First setup offers two example apps, Task and the Java Playwright bot. The standalone Python Selenium project still ships in `baobab-apps/python-rpa-selenium` but is no longer offered by setup.
+- Dependabot opens one grouped pull request per package type each month, plus grouped security fixes, and skips major versions.
 - Old one-off smoke and automation scripts and dated load-test results were removed; the remaining scripts and the automation verification guide match the current layout.
 
 ### Building apps

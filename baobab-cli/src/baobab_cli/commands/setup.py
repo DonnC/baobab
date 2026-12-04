@@ -13,7 +13,7 @@ console = Console()
 def register(root: typer.Typer) -> None:
     @root.command("setup")
     def setup(skip_tests: bool = typer.Option(False, "--skip-tests", help="Skip backend tests; not recommended for first setup."),
-              example: list[str] = typer.Option([], "--example", help="Optional examples: task, java-rpa-playwright (native app), python-rpa-selenium (standalone); repeatable."),
+              example: list[str] = typer.Option([], "--example", help="Optional examples: task, java-rpa-playwright; repeatable."),
               no_examples: bool = typer.Option(False, "--no-examples", help="Skip the first-setup example app prompt.")) -> None:
         """Prepare a clone for development: install dependencies, test and build. Does not start anything."""
         try:

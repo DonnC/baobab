@@ -40,13 +40,12 @@ The first run installs the `baobab` command, builds everything and starts Baobab
 
 **2. Pick the examples**
 
-Setup offers three example apps. Say yes to **task** for the full tour; the other two are for automation.
+The first run asks, once, whether to install each example app; the answer defaults to no. Say yes to **task** for the full tour.
 
 | Example | What it is |
 | --- | --- |
 | `task` | Projects, tasks and timesheets, with sample records, a form script, a web page and a portal |
-| `java-rpa-playwright` | A browser bot that runs inside Baobab |
-| `python-rpa-selenium` | A standalone Python bot that Baobab can manage |
+| `java-rpa-playwright` | A Java browser bot that runs inside Baobab |
 
 **3. Sign in to Desk**
 

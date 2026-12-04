@@ -4,9 +4,8 @@ from baobab_cli.interaction import confirm, interactive
 from baobab_cli.services.installed_apps_state import load_installed_apps_state, upsert_installed_app
 
 CATALOG = {"task": "Projects, tasks, timesheets and a portal, with sample records",
-           "python-rpa-selenium": "Standalone Python Selenium project; not a Baobab app",
-           "java-rpa-playwright": "Java Playwright RPA; native in-app execution"}
-ALIASES = {"browser-demo":"python-rpa-selenium", "playwright-demo":"java-rpa-playwright"}
+           "java-rpa-playwright": "A Java Playwright bot that runs inside Baobab"}
+ALIASES = {"playwright-demo": "java-rpa-playwright"}
 
 
 def select_examples(workspace, requested=None, *, skip=False):
@@ -25,12 +24,12 @@ def select_examples(workspace, requested=None, *, skip=False):
         return []
     # Validate every source before changing the installation registry.
     for name in requested:
-        source = workspace.root / "baobab-apps/python-rpa-selenium/rpa.json" if name == "python-rpa-selenium" else workspace.apps_dir / ("baobab-" + name) / "src/main/resources/baobab-app.json"
+        source = workspace.apps_dir / ("baobab-" + name) / "src/main/resources/baobab-app.json"
         if not source.is_file():
             raise ValueError(f"Example source is unavailable: {name}. Install its separate app release instead.")
     for name in requested:
         # Examples are for exploring, so they come with their sample records.
-        if name != "python-rpa-selenium": upsert_installed_app(workspace, name, "baobab-" + name, sample_data=True)
+        upsert_installed_app(workspace, name, "baobab-" + name, sample_data=True)
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"selected": requested}, indent=2) + "\n")
     return requested
