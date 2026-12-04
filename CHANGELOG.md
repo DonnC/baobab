@@ -2,7 +2,9 @@
 
 User-visible changes are recorded here. Entries under `Unreleased` are not a published release. The framework, Desk, the CLI and the SDKs share one version; apps keep their own.
 
-## Unreleased: developer preview
+## Unreleased
+
+## 0.1.0 - 2026-12-04 (developer preview)
 
 The first public version, `0.1.0`. Baobab is under active development; read [capabilities and limitations](docs/reference/status.mdx) before planning a deployment.
 
