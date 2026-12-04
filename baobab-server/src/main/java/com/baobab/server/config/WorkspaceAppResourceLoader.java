@@ -26,6 +26,10 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
     private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
     private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
+    private static final String CLIENT_SCRIPT_DIRECTORY = "src/main/resources/baobab/client-scripts";
+    private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
+    private static final String DATA_DIRECTORY = "src/main/resources/baobab/data";
+    private static final String DEPLOYED_DATA_PREFIX = "baobab/data/";
     private static final String ROLE_DIRECTORY = "src/main/resources/baobab/roles";
     private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
@@ -99,6 +103,81 @@ public class WorkspaceAppResourceLoader {
     }
 
     public record AppRoleFile(String appId, String fileName, JsonNode role) {
+    }
+
+    /**
+     * The records each installed app ships under {@code baobab/data/}: {@code seed/*.json}, which every workspace gets,
+     * and {@code sample/*.json}, which loads only when someone asked for it. Files come in name order, from
+     * {@code src/main/resources} in a clone or from the app's jar on a server.
+     */
+    public List<AppData> loadAppData() {
+        return configuredAppModules().stream()
+                .filter(configured -> configured.entry().installed() && configured.entry().enabled())
+                .map(configured -> new AppData(
+                        configured.manifest().appId(),
+                        configured.manifest().artifactId(),
+                        dataFiles(configured.moduleDir(), "seed"),
+                        dataFiles(configured.moduleDir(), "sample"),
+                        configured.entry().sampleData()))
+                .filter(data -> !data.seed().isEmpty() || (data.sampleRequested() && !data.sample().isEmpty()))
+                .toList();
+    }
+
+    /** An app's seed and sample files, each by file name, and whether its sample records were asked for. */
+    public record AppData(String appId, String artifactId, java.util.SortedMap<String, JsonNode> seed,
+                          java.util.SortedMap<String, JsonNode> sample, boolean sampleRequested) {
+    }
+
+    private java.util.SortedMap<String, JsonNode> dataFiles(Path moduleDir, String kind) {
+        java.util.SortedMap<String, JsonNode> files = new java.util.TreeMap<>();
+        Path source = moduleDir.resolve(DATA_DIRECTORY).resolve(kind);
+        if (Files.isDirectory(moduleDir.resolve(DATA_DIRECTORY))) {
+            resourceFiles(source, ".json").forEach(path -> files.put(path.getFileName().toString(), readJson(path)));
+            return files;
+        }
+        String prefix = DEPLOYED_DATA_PREFIX + kind + "/";
+        for (Path jar : resourceFiles(moduleDir, ".jar")) {
+            try (java.util.zip.ZipFile archive = new java.util.zip.ZipFile(jar.toFile())) {
+                var entries = archive.entries();
+                while (entries.hasMoreElements()) {
+                    var entry = entries.nextElement();
+                    String name = entry.getName();
+                    if (name.startsWith(prefix) && name.endsWith(".json") && name.indexOf('/', prefix.length()) < 0) {
+                        try (var input = archive.getInputStream(entry)) {
+                            files.put(name.substring(prefix.length()), objectMapper.readTree(input));
+                        }
+                    }
+                }
+            } catch (IOException exception) {
+                throw new IllegalStateException("Failed to read app data from " + jar, exception);
+            }
+        }
+        return files;
+    }
+
+    /** The form scripts each installed app ships, as {@code baobab/client-scripts/<Document>.js}. */
+    public List<AppClientScript> loadInstalledAppClientScripts() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(
+                        module.moduleDir().resolve(CLIENT_SCRIPT_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_CLIENT_SCRIPT_DIRECTORY)), ".js").stream()
+                        .map(path -> new AppClientScript(module.manifest().appId(), path.getFileName().toString(), readText(path))))
+                .toList();
+    }
+
+    /** A form script and the file it came from; the file name, without {@code .js}, names the document. */
+    public record AppClientScript(String appId, String fileName, String script) {
+        public String documentType() {
+            return fileName.substring(0, fileName.length() - ".js".length());
+        }
+    }
+
+    private String readText(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read " + path, exception);
+        }
     }
 
     public List<InstalledAppModule> installedAppModules() {

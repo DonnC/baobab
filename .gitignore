@@ -19,8 +19,9 @@ baobab-server/.baobab/*
 /baobab-apps/*
 !/baobab-apps/baobab-task/
 !/baobab-apps/baobab-java-rpa-playwright/
-examples/**/.demo/
-examples/**/.venv/
+!/baobab-apps/python-rpa-selenium/
+baobab-apps/python-rpa-selenium/.demo/
+baobab-apps/python-rpa-selenium/.venv/
 /dist/
 
 /docs/old-memory

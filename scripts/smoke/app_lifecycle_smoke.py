@@ -18,7 +18,7 @@ from contextlib import ExitStack
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'baobab-cli/src'))
 PASSWORD = 'Baobab-Disposable-20261015!'
 # Public disposable-test fixture only, never installed in a user runtime.

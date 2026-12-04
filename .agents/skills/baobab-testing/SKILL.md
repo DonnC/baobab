@@ -135,4 +135,4 @@ Interpret results honestly:
 - Dispatch time is not delivery time.
 - Report what a faster path skips: validation, hooks, history, cache.
 
-See `tests/load/README.md` and `tests/load/CALL-PATHS.md`.
+See `docs/reference/load-testing/README.md` and `docs/reference/load-testing/CALL-PATHS.md`.

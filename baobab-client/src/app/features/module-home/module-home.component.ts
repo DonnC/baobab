@@ -60,6 +60,14 @@ export class ModuleHomeComponent {
     ),
     { initialValue: {} as Record<string, number | null> }
   );
+  /** The module's web pages and portals; empty when it has none or the list cannot be read. */
+  protected readonly pages = toSignal(
+    this.route.paramMap.pipe(
+      map(params => params.get('appId') ?? 'task'),
+      switchMap(appId => this.http.getAppPages(appId).pipe(catchError(() => of({ web_pages: [], portals: [] }))))
+    ),
+    { initialValue: { web_pages: [], portals: [] } }
+  );
   protected readonly mainDocuments = computed(() => (this.vm()?.documents ?? []).filter(document => !document.isChild));
   protected readonly childDocuments = computed(() => (this.vm()?.documents ?? []).filter(document => document.isChild));
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };

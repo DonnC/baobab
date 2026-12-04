@@ -112,7 +112,7 @@
         <div class="flex items-center gap-2">
           <app-icon name="folder-open" [size]="16" class="text-brand"></app-icon>
           <span class="text-sm font-semibold text-foreground">{{ breadcrumbs().at(-1)?.label ?? 'Root' }}</span>
-          <span class="text-xs text-muted-foreground">{{ visibleFiles().length }} files</span>
+          <span class="text-xs text-muted-foreground">{{ visibleFiles().length }} {{ visibleFiles().length === 1 ? 'file' : 'files' }}</span>
         </div>
         <button class="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
           Modified <app-icon name="chevron-down" [size]="12"></app-icon>
@@ -206,7 +206,7 @@
       </div>
 
       <div class="flex flex-shrink-0 items-center justify-between border-t border-border bg-card px-5 py-2">
-        <span class="text-[11px] text-muted-foreground">{{ visibleFiles().length }} files</span>
+        <span class="text-[11px] text-muted-foreground">{{ visibleFiles().length }} {{ visibleFiles().length === 1 ? 'file' : 'files' }}</span>
       </div>
     </div>
 </section>

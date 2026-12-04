@@ -71,6 +71,17 @@ Package ZIPs belong under `.baobab/releases/`. Installed app folders belong unde
   </TabItem>
 </Tabs>
 
+### Add sample records
+
+Releases install without sample records. To add the ones an app ships, for a demonstration or training site, ask for them and restart:
+
+```bash
+baobab app sample-data task
+baobab restart
+```
+
+Each workspace on the site gets them once. They are ordinary records; uninstalling the app removes them. See [app data](/build/app-data).
+
 ## What installation does
 
 ```mermaid

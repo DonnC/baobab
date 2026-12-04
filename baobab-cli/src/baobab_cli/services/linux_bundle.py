@@ -78,8 +78,9 @@ def build_installer(workspace, output_dir: Path, *, build: bool = True, contract
         files = {
             'server-release.zip': server.read_bytes(),
             f'cli/{wheel.name}': wheel.read_bytes(),
-            'deploy/install-runtime.sh': _lf(root / 'deploy/install-runtime.sh'),
-            'deploy/existing-install.py': _lf(root / 'deploy/existing-install.py'),
+            # Inside the bundle the scripts keep their deploy/ names: installed servers look for them there.
+            'deploy/install-runtime.sh': _lf(root / 'scripts/install/install-runtime.sh'),
+            'deploy/existing-install.py': _lf(root / 'scripts/install/existing-install.py'),
             'README.md': README.encode('utf-8'),
             'CHANGELOG.md': (root / 'CHANGELOG.md').read_bytes(),
             'bundle.json': json.dumps({
@@ -101,7 +102,7 @@ def build_installer(workspace, output_dir: Path, *, build: bool = True, contract
                 archive.writestr(name, data)
         output_dir.mkdir(parents=True, exist_ok=True)
         pending = target.with_suffix('.pending')
-        pending.write_bytes(_lf(root / 'deploy/install.sh') + payload.getvalue())
+        pending.write_bytes(_lf(root / 'scripts/install/install.sh') + payload.getvalue())
         verify(pending)
         pending.replace(target)
     try:

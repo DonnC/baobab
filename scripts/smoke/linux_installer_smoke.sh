@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real, fresh user-mode installation from baobab-install.sh; never adopts an existing runtime.
 set -Eeuo pipefail
-[[ $# == 1 ]] || { echo 'Usage: bash tests/linux_installer_smoke.sh dist/baobab-install.sh'; exit 2; }
+[[ $# == 1 ]] || { echo 'Usage: bash scripts/smoke/linux_installer_smoke.sh dist/baobab-install.sh'; exit 2; }
 # Copy off a Windows mount once, as an operator copies the file to a server.
 installer=$(mktemp -d /tmp/baobab-installer-input.XXXXXX)/baobab-install.sh
 cp -- "$1" "$installer"

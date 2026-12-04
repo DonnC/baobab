@@ -35,7 +35,7 @@ baobab-cli/.venv/Scripts/python.exe -m unittest discover -s baobab-cli/tests -t 
 baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v
 ```
 
-For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. For load tests, use the [isolated CLI test runner](tests/load/README.md). Record the workload, environment, failures and actual results; planned concurrency is not demonstrated capacity. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
+For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. For load tests, use the [isolated CLI test runner](docs/reference/load-testing/README.md). Record the workload, environment, failures and actual results; planned concurrency is not demonstrated capacity. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
 
 ## Tester personas
 

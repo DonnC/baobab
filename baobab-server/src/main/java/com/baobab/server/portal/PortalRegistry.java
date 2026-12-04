@@ -46,7 +46,7 @@ public class PortalRegistry implements RequestMatcher {
                             throw new BaobabConfigurationException("Desk bundles must not contain symbolic links");
                         }
                     }
-                    discovered.add(new Portal("framework-desk", DESK_PREFIX, realRoot));
+                    discovered.add(new Portal("framework-desk", DESK_PREFIX, realRoot, null));
                 } catch (IOException exception) {
                     throw new BaobabConfigurationException("Cannot load compiled Desk", exception);
                 }
@@ -85,7 +85,7 @@ public class PortalRegistry implements RequestMatcher {
                             throw new BaobabConfigurationException("Portal bundles must not contain symbolic links: " + id);
                         }
                     }
-                    discovered.add(new Portal(id, prefix, realRoot));
+                    discovered.add(new Portal(id, prefix, realRoot, module.manifest() == null ? null : module.manifest().appId()));
                 }
             } catch (IOException exception) {
                 throw new BaobabConfigurationException("Cannot load portal manifest: " + manifest, exception);
@@ -111,5 +111,6 @@ public class PortalRegistry implements RequestMatcher {
         return portals.stream().anyMatch(portal -> path.equals(portal.prefix()) || path.startsWith(portal.prefix() + "/"));
     }
 
-    public record Portal(String id, String prefix, Path root) { }
+    /** A hosted bundle; {@code appId} is the app that ships it, or null for Desk itself. */
+    public record Portal(String id, String prefix, Path root, String appId) { }
 }

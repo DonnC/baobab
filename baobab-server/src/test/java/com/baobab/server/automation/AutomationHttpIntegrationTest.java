@@ -98,7 +98,7 @@ class AutomationHttpIntegrationTest {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         if (!Files.isDirectory(root.resolve("sdk/python/rpa"))) root = root.getParent();
         Path python = System.getenv("BAOBAB_TEST_PYTHON") == null ? root.resolve("baobab-cli/.venv/" + (System.getProperty("os.name").startsWith("Windows") ? "Scripts/python.exe" : "bin/python")) : Path.of(System.getenv("BAOBAB_TEST_PYTHON"));
-        var process = new ProcessBuilder(python.toString(), root.resolve("tests/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
+        var process = new ProcessBuilder(python.toString(), root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
         process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
         process.environment().put("AUTOMATION_TEST_URL", url()); process.environment().put("AUTOMATION_TEST_RUN", id);
         process.environment().put("AUTOMATION_TEST_TOKEN", worker); process.environment().put("AUTOMATION_TEST_TENANT", "tenant-a");
@@ -124,7 +124,7 @@ class AutomationHttpIntegrationTest {
         assertThat(bots.statusCode()).withFailMessage(bots.body()).isEqualTo(200);
         assertThat(bots.body()).contains("real-http@1");
         if ("1".equals(System.getenv("BAOBAB_AUTOMATION_DESK_SMOKE"))) {
-            var desk = new ProcessBuilder(python.toString(), root.resolve("tests/automation/desk_smoke.py").toString()).redirectErrorStream(true);
+            var desk = new ProcessBuilder(python.toString(), root.resolve("scripts/automation/desk_smoke.py").toString()).redirectErrorStream(true);
             desk.environment().put("AUTOMATION_TEST_URL", url()); desk.environment().put("AUTOMATION_TEST_TOKEN", operator);
             desk.environment().put("AUTOMATION_TEST_TENANT", "tenant-a"); run(desk, 90);
         }

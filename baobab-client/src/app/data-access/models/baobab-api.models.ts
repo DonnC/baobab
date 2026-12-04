@@ -206,6 +206,11 @@ export interface BaobabDocumentAuthoringRequest {
   client_script: BaobabClientScriptDefinition | null;
 }
 
+export interface BaobabAppPages {
+  web_pages: { title: string; route_path: string }[];
+  portals: { id: string; title: string; url: string }[];
+}
+
 export interface BaobabWebPageRuntime {
   name: string;
   title: string;

@@ -59,10 +59,11 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |
 | `baobab-apps/` | Custom apps use separate repositories. Task and Java Playwright are optional reference apps |
-| `examples/python-rpa-selenium/` | Standalone Python bot, not an installed Java app |
+| `baobab-apps/python-rpa-selenium/` | Standalone Python bot, not an installed Java app |
 | `baobab-apps/baobab-task/` | The reference app: read it for working examples of everything |
 | `docs/` | The documentation site |
-| `deploy/`, `tests/` | Installer and smoke, load and upgrade tests |
+| `scripts/` | Installer scripts (`install/`), smoke and upgrade checks (`smoke/`) and automation proofs (`automation/`) |
+| `sdk/` | Portal and RPA client libraries |
 
 Business rules never go in `baobab-core`, `baobab-server` or `baobab-client`. If a change is specific to one domain, it goes in an app.
 

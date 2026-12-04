@@ -1,0 +1,604 @@
+{
+  "records": [
+    {
+      "key": "customer",
+      "document": "Project",
+      "values": {
+        "project_name": "Customer self-service",
+        "description": "Move customer onboarding from email chains to a clear, accountable self-service journey.",
+        "status": "Planning",
+        "start_date": {
+          "$days": -21
+        },
+        "end_date": {
+          "$days": 14
+        }
+      }
+    },
+    {
+      "key": "onboarding",
+      "document": "Task",
+      "values": {
+        "subject": "Review customer onboarding evidence",
+        "description": "Check identity evidence and flag missing documents before the review meeting.",
+        "status": "Open",
+        "priority": "High",
+        "project": {
+          "$ref": "customer"
+        },
+        "due_date": {
+          "$days": -2
+        },
+        "sub_task_items": [
+          {
+            "title": "Confirm identity evidence is complete",
+            "status": "Done",
+            "due_date": {
+              "$days": -4
+            }
+          },
+          {
+            "title": "Flag missing documents to the customer team",
+            "status": "In Progress",
+            "due_date": {
+              "$days": -2
+            }
+          },
+          {
+            "title": "Record the review decision and handover",
+            "status": "Todo",
+            "due_date": {
+              "$days": -2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "idp",
+      "document": "Task",
+      "values": {
+        "subject": "Resolve identity provider dependency",
+        "description": "Waiting on the partner team to confirm claims and session expiry. Escalation owner: platform engineering.",
+        "status": "Blocked",
+        "priority": "High",
+        "project": {
+          "$ref": "customer"
+        },
+        "due_date": {
+          "$days": 1
+        }
+      }
+    },
+    {
+      "key": "upload",
+      "document": "Task",
+      "values": {
+        "subject": "Design the document upload journey",
+        "description": "Make progress, validation and retry behaviour clear for customers on slower connections.",
+        "status": "In Progress",
+        "priority": "Medium",
+        "project": {
+          "$ref": "customer"
+        },
+        "due_date": {
+          "$days": 3
+        }
+      }
+    },
+    {
+      "key": "consent",
+      "document": "Task",
+      "values": {
+        "subject": "Confirm consent and retention wording",
+        "description": "Legal review of the wording shown before the customer submits evidence.",
+        "status": "Open",
+        "priority": "Medium",
+        "project": {
+          "$ref": "customer"
+        },
+        "due_date": {
+          "$days": 5
+        }
+      }
+    },
+    {
+      "key": "handover",
+      "document": "Task",
+      "values": {
+        "subject": "Map the approval handover",
+        "description": "Agreed a clear review handover and rejection reason contract with operations.",
+        "status": "Done",
+        "priority": "Medium",
+        "project": {
+          "$ref": "customer"
+        },
+        "due_date": {
+          "$days": -1
+        }
+      }
+    },
+    {
+      "key": "walkthrough",
+      "document": "Task",
+      "values": {
+        "subject": "Run the customer walkthrough",
+        "description": "Walk through the end-to-end flow with a small customer cohort and capture friction points.",
+        "status": "Open",
+        "priority": "Low",
+        "project": {
+          "$ref": "customer"
+        },
+        "due_date": {
+          "$days": 8
+        }
+      }
+    },
+    {
+      "key": "partner",
+      "document": "Project",
+      "values": {
+        "project_name": "Partner API rollout",
+        "description": "Bring a partner integration into service with clear contracts, safe retries and visible ownership.",
+        "status": "Planning",
+        "start_date": {
+          "$days": -3
+        },
+        "end_date": {
+          "$days": 31
+        }
+      }
+    },
+    {
+      "key": "contract",
+      "document": "Task",
+      "values": {
+        "subject": "Sign off the partner API contract",
+        "description": "Validated request schemas and agreed compatibility and error behaviour.",
+        "status": "Done",
+        "priority": "High",
+        "project": {
+          "$ref": "partner"
+        },
+        "due_date": {
+          "$days": -3
+        }
+      }
+    },
+    {
+      "key": "retries",
+      "document": "Task",
+      "values": {
+        "subject": "Verify retry and duplicate handling",
+        "description": "Prove that a retried submission cannot create two records. Include timeout and reconnect cases.",
+        "status": "In Progress",
+        "priority": "High",
+        "project": {
+          "$ref": "partner"
+        },
+        "due_date": {
+          "$days": 0
+        },
+        "sub_task_items": [
+          {
+            "title": "Replay a timed-out submission",
+            "status": "Done",
+            "due_date": {
+              "$days": -1
+            }
+          },
+          {
+            "title": "Reconnect mid-request and resubmit",
+            "status": "Todo",
+            "due_date": {
+              "$days": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "sandbox",
+      "document": "Task",
+      "values": {
+        "subject": "Unblock partner sandbox access",
+        "description": "Partner credentials have not arrived. Integration testing is waiting on access approval.",
+        "status": "Blocked",
+        "priority": "High",
+        "project": {
+          "$ref": "partner"
+        },
+        "due_date": {
+          "$days": 2
+        }
+      }
+    },
+    {
+      "key": "permissions",
+      "document": "Task",
+      "values": {
+        "subject": "Review external client permissions",
+        "description": "Ensure the integration can only access the document types and actions it needs.",
+        "status": "Open",
+        "priority": "High",
+        "project": {
+          "$ref": "partner"
+        },
+        "due_date": {
+          "$days": 4
+        }
+      }
+    },
+    {
+      "key": "runbook",
+      "document": "Task",
+      "values": {
+        "subject": "Prepare the support runbook",
+        "description": "Document who receives failures, how to trace a request and when to escalate.",
+        "status": "Open",
+        "priority": "Medium",
+        "project": {
+          "$ref": "partner"
+        },
+        "due_date": {
+          "$days": 7
+        }
+      }
+    },
+    {
+      "key": "examples",
+      "document": "Task",
+      "values": {
+        "subject": "Publish integration examples",
+        "description": "Ship representative examples with realistic validation errors and safe secret handling.",
+        "status": "Open",
+        "priority": "Low",
+        "project": {
+          "$ref": "partner"
+        },
+        "due_date": {
+          "$days": 10
+        }
+      }
+    },
+    {
+      "key": "assurance",
+      "document": "Project",
+      "values": {
+        "project_name": "Operations assurance",
+        "description": "Reduce operational ambiguity with evidence, traceable decisions and rehearsed recovery.",
+        "status": "Planning",
+        "start_date": {
+          "$days": -30
+        },
+        "end_date": {
+          "$days": 8
+        }
+      }
+    },
+    {
+      "key": "backlog",
+      "document": "Task",
+      "values": {
+        "subject": "Reconcile the exception backlog",
+        "description": "Review unresolved exceptions, classify root causes and assign next actions.",
+        "status": "Open",
+        "priority": "High",
+        "project": {
+          "$ref": "assurance"
+        },
+        "due_date": {
+          "$days": -1
+        }
+      }
+    },
+    {
+      "key": "restore",
+      "document": "Task",
+      "values": {
+        "subject": "Exercise the restore procedure",
+        "description": "Restore an isolated test backup and verify document counts, attachments and permissions.",
+        "status": "In Progress",
+        "priority": "High",
+        "project": {
+          "$ref": "assurance"
+        },
+        "due_date": {
+          "$days": 2
+        },
+        "sub_task_items": [
+          {
+            "title": "Take an isolated backup",
+            "status": "Done",
+            "due_date": {
+              "$days": -3
+            }
+          },
+          {
+            "title": "Restore it on a clean server",
+            "status": "In Progress",
+            "due_date": {
+              "$days": 1
+            }
+          },
+          {
+            "title": "Compare record and file counts",
+            "status": "Todo",
+            "due_date": {
+              "$days": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "escalation",
+      "document": "Task",
+      "values": {
+        "subject": "Agree the approval escalation path",
+        "description": "Operations and engineering agreed ownership for stalled approvals.",
+        "status": "Done",
+        "priority": "Medium",
+        "project": {
+          "$ref": "assurance"
+        },
+        "due_date": {
+          "$days": -2
+        }
+      }
+    },
+    {
+      "key": "audit",
+      "document": "Task",
+      "values": {
+        "subject": "Review the access audit sample",
+        "description": "Check a representative sample of access grants against approved business responsibilities.",
+        "status": "Open",
+        "priority": "Medium",
+        "project": {
+          "$ref": "assurance"
+        },
+        "due_date": {
+          "$days": 6
+        }
+      }
+    },
+    {
+      "key": "batch",
+      "document": "Task",
+      "values": {
+        "subject": "Measure a realistic upload batch",
+        "description": "Test expected file sizes and concurrency using an isolated test database; document limits.",
+        "status": "Open",
+        "priority": "Medium",
+        "project": {
+          "$ref": "assurance"
+        },
+        "due_date": {
+          "$days": 9
+        }
+      }
+    },
+    {
+      "key": "notes",
+      "document": "Task",
+      "values": {
+        "subject": "Write the incident handover notes",
+        "description": "Capture operating assumptions, known limitations and the next verification steps.",
+        "status": "Open",
+        "priority": "Low",
+        "project": {
+          "$ref": "assurance"
+        },
+        "due_date": {
+          "$days": 12
+        }
+      }
+    },
+    {
+      "document": "Comment",
+      "values": {
+        "comment_type": "Comment",
+        "reference_type": "Task",
+        "reference_id": {
+          "$ref": "idp"
+        },
+        "comment_by": "tendai.ncube@example.org",
+        "content": "Partner team says the claims mapping lands on Thursday. I will retest session expiry as soon as it does."
+      }
+    },
+    {
+      "document": "Comment",
+      "values": {
+        "comment_type": "Comment",
+        "reference_type": "Task",
+        "reference_id": {
+          "$ref": "idp"
+        },
+        "comment_by": "amara.moyo@example.org",
+        "content": "Thanks. If it slips again, raise it in the weekly partner call so it gets an owner on their side."
+      }
+    },
+    {
+      "document": "Comment",
+      "values": {
+        "comment_type": "Comment",
+        "reference_type": "Task",
+        "reference_id": {
+          "$ref": "onboarding"
+        },
+        "comment_by": "lerato.dube@example.org",
+        "content": "Two customers are missing proof of address. I have asked the branch to collect it before Friday."
+      }
+    },
+    {
+      "document": "Comment",
+      "values": {
+        "comment_type": "Comment",
+        "reference_type": "Task",
+        "reference_id": {
+          "$ref": "sandbox"
+        },
+        "comment_by": "tendai.ncube@example.org",
+        "content": "Access request is with their security team. Expected turnaround is three working days."
+      }
+    },
+    {
+      "document": "Comment",
+      "values": {
+        "comment_type": "Comment",
+        "reference_type": "Task",
+        "reference_id": {
+          "$ref": "restore"
+        },
+        "comment_by": "amara.moyo@example.org",
+        "content": "First restore finished in 14 minutes. File counts match; checking permissions next."
+      }
+    },
+    {
+      "document": "Comment",
+      "values": {
+        "comment_type": "Comment",
+        "reference_type": "Task",
+        "reference_id": {
+          "$ref": "retries"
+        },
+        "comment_by": "lerato.dube@example.org",
+        "content": "Duplicate check holds for timeouts. Reconnect case still to run."
+      }
+    },
+    {
+      "document": "Timesheet",
+      "values": {
+        "user_id": "amara.moyo@example.org",
+        "project": {
+          "$ref": "customer"
+        },
+        "task": {
+          "$ref": "onboarding"
+        },
+        "hours": 2.5,
+        "log_date": {
+          "$days": -3
+        },
+        "notes": "Evidence review with the branch team"
+      }
+    },
+    {
+      "document": "Timesheet",
+      "values": {
+        "user_id": "lerato.dube@example.org",
+        "project": {
+          "$ref": "customer"
+        },
+        "task": {
+          "$ref": "upload"
+        },
+        "hours": 4,
+        "log_date": {
+          "$days": -2
+        },
+        "notes": "Upload journey prototype and retry states"
+      }
+    },
+    {
+      "document": "Timesheet",
+      "values": {
+        "user_id": "tendai.ncube@example.org",
+        "project": {
+          "$ref": "partner"
+        },
+        "task": {
+          "$ref": "retries"
+        },
+        "hours": 3,
+        "log_date": {
+          "$days": -1
+        },
+        "notes": "Timeout and replay tests"
+      }
+    },
+    {
+      "document": "Timesheet",
+      "values": {
+        "user_id": "amara.moyo@example.org",
+        "project": {
+          "$ref": "assurance"
+        },
+        "task": {
+          "$ref": "restore"
+        },
+        "hours": 1.5,
+        "log_date": {
+          "$days": -1
+        },
+        "notes": "Restore rehearsal and count comparison"
+      }
+    },
+    {
+      "document": "Timesheet",
+      "values": {
+        "user_id": "lerato.dube@example.org",
+        "project": {
+          "$ref": "assurance"
+        },
+        "task": {
+          "$ref": "backlog"
+        },
+        "hours": 2,
+        "log_date": {
+          "$days": 0
+        },
+        "notes": "Classified 18 open exceptions"
+      }
+    }
+  ],
+  "changes": [
+    {
+      "record": "customer",
+      "values": {
+        "status": "Active",
+        "task": {
+          "$ref": "onboarding"
+        }
+      }
+    },
+    {
+      "record": "customer",
+      "values": {
+        "end_date": {
+          "$days": 18
+        },
+        "description": "Move customer onboarding from email chains to one accountable self-service journey, with branch staff trained before go-live."
+      }
+    },
+    {
+      "record": "assurance",
+      "values": {
+        "status": "Active",
+        "task": {
+          "$ref": "restore"
+        }
+      }
+    },
+    {
+      "record": "assurance",
+      "values": {
+        "end_date": {
+          "$days": 12
+        }
+      }
+    },
+    {
+      "record": "partner",
+      "values": {
+        "end_date": {
+          "$days": 35
+        },
+        "task": {
+          "$ref": "retries"
+        }
+      }
+    }
+  ]
+}

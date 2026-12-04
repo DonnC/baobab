@@ -3,7 +3,7 @@
 # for a second site and a release import, checked for isolation and then removed. Run as root on a
 # disposable host: it refuses to start if any Baobab state already exists.
 set -Eeuo pipefail
-[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage (root, disposable host): bash tests/linux_systemd_installer_smoke.sh dist/baobab-install.sh'; exit 2; }
+[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage (root, disposable host): bash scripts/smoke/linux_systemd_installer_smoke.sh dist/baobab-install.sh'; exit 2; }
 # Copy off a Windows mount once, as an operator copies the file to a server.
 inputs=$(mktemp -d /var/tmp/baobab-systemd-inputs.XXXXXX)
 cp -- "$1" "$inputs/baobab-install.sh"

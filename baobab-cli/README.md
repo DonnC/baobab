@@ -95,7 +95,7 @@ A runtime snapshot covers the whole runtime, not one app's rows, because apps sh
 | `baobab test benchmark …` | Compare lifecycle and lower-level write paths. |
 | `baobab test upgrade …` | Reproduce a packaged PostgreSQL upgrade in a disposable container. |
 
-See [load testing](../tests/load/README.md) for scenarios and reports.
+See [load testing](../docs/reference/load-testing/README.md) for scenarios and reports.
 
 Every command has `--help`.
 

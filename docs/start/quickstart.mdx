@@ -68,6 +68,8 @@ Desk and the Task portal are two frontends over the same server and database.
     baobab up --no-setup
     ```
 
+    When asked, load Task's sample records: three projects with tasks, comments, timesheets and history, so every screen has something to show. In a script, pass `--sample-data`. They load when Baobab starts; see [app data](/build/app-data).
+
     Task follows the same installation process as other source apps. To add a team app from its repository, pass the git URL: `baobab app install https://github.com/team/baobab-expenses.git`. It is cloned into `baobab-apps/` as a working repository.
   </Step>
   <Step title="Create a Project and a Task in Desk" icon="pen-to-square">

@@ -30,10 +30,21 @@ class BaobabWebPageControllerTest {
                         .header("X-Baobab-Actor", ACTOR)
                         .param("path", "/task/operations-overview"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Task Operations Overview"))
+                .andExpect(jsonPath("$.title").value("Task summary"))
                 .andExpect(jsonPath("$.module").value("task"))
                 .andExpect(jsonPath("$.route_path").value("/task/operations-overview"))
                 .andExpect(jsonPath("$.script").isString())
                 .andExpect(jsonPath("$.template").isString());
+    }
+
+    @Test
+    void listsAnAppsPagesForItsModulePage() throws Exception {
+        mockMvc.perform(get("/api/system/apps/task/pages")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.web_pages[0].title").value("Task summary"))
+                .andExpect(jsonPath("$.web_pages[0].route_path").value("/task/operations-overview"))
+                .andExpect(jsonPath("$.portals").isArray());
     }
 }

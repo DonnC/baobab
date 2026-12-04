@@ -5,6 +5,7 @@ import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.junit.jupiter.api.AfterEach;
@@ -38,5 +39,20 @@ class WebPageServiceTest {
         page.setRoutePath("/customer");
         TenantContext.setCurrent(new TenantExecution("test", "user", Set.of("Employee"), false));
         assertThatThrownBy(() -> service.beforeValidate(page)).isInstanceOf(BaobabPermissionDeniedException.class);
+    }
+    @Test void anyRoleWithDesignRightsOnWebPageMayPublish() {
+        var database = mock(BaobabDB.class);
+        when(database.getList(eq(WebPage.class), anyList(), eq(2), eq(0))).thenReturn(java.util.List.of());
+        var security = mock(BaobabSecurityService.class);
+        var service = new WebPageService(database, mock(BResourceRegistry.class));
+        service.setSecurityService(security);
+        WebPage page = new WebPage();
+        page.setTitle("Summary"); page.setModule("task"); page.setRoutePath("/task/summary");
+        TenantContext.setCurrent(new TenantExecution("test", "builder", Set.of("Developer"), false));
+
+        when(security.canDesign("WebPage")).thenReturn(false);
+        assertThatThrownBy(() -> service.beforeValidate(page)).isInstanceOf(BaobabPermissionDeniedException.class);
+        when(security.canDesign("WebPage")).thenReturn(true);
+        assertThatCode(() -> service.beforeValidate(page)).doesNotThrowAnyException();
     }
 }

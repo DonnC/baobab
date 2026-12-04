@@ -1,7 +1,7 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 let BaobabApi, BaobabApiError;
-before(async () => ({ BaobabApi, BaobabApiError } = await import('../sdk/typescript/portal/index.js')));
+before(async () => ({ BaobabApi, BaobabApiError } = await import('./index.js')));
 
 test('shared SDK inherits the deployment mount but permits an explicit override', async () => {
   global.document = {querySelector: () => ({getAttribute: () => '/baobab'})};
@@ -20,7 +20,7 @@ test('shared SDK inherits the deployment mount but permits an explicit override'
 test('example page escapes record text and distinguishes overdue from future tasks', async () => {
   const fs = require('node:fs');
   const definition = JSON.parse(fs.readFileSync(require('node:path').join(__dirname,
-    '../baobab-apps/baobab-task/src/main/resources/baobab/web-pages/task-operations-overview.webpage.json'), 'utf8'));
+    '../../../baobab-apps/baobab-task/src/main/resources/baobab/web-pages/task-operations-overview.webpage.json'), 'utf8'));
   const nodes = new Map();
   const page = { query: selector => {
     if (!nodes.has(selector)) nodes.set(selector, { innerHTML: '', textContent: '', addEventListener() {} });

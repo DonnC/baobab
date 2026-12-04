@@ -23,6 +23,11 @@ export interface TaskRow {
   projectName: string | null;
   modifiedAt: string | null;
 }
+
+/** A portal for a quick look: a few records here, everything else in Desk. */
+const TASKS_SHOWN = 8;
+const PROJECTS_SHOWN = 6;
+
 interface Overview {
   total: number;
   active: number;
@@ -76,7 +81,7 @@ export class AppComponent implements OnDestroy {
   user = signal<BaobabUser | null>(null);
   view = signal<'overview' | 'work' | 'projects' | 'inside'>('overview');
   summary = signal<Overview | null>(null);
-  page = signal<Page>({ items: [], total: 0, limit: 25, offset: 0 });
+  page = signal<Page>({ items: [], total: 0, limit: TASKS_SHOWN, offset: 0 });
   projects = signal<Project[]>([]);
   detail = signal<TaskDetail | null>(null);
   loading = signal(false);
@@ -152,7 +157,7 @@ export class AppComponent implements OnDestroy {
       this.canCreate.set(!!permission?.create);
       this.projects.set(
         await this.api.request<Project[]>(
-          '/api/document/Project?limit=100&offset=0',
+          '/api/document/Project?limit=' + PROJECTS_SHOWN + '&offset=0',
         ),
       );
       await this.refresh();
@@ -176,7 +181,7 @@ export class AppComponent implements OnDestroy {
     }
     this.user.set(null);
     this.summary.set(null);
-    this.page.set({ items: [], total: 0, limit: 25, offset: 0 });
+    this.page.set({ items: [], total: 0, limit: TASKS_SHOWN, offset: 0 });
     this.projects.set([]);
     this.error.set('');
     this.notice.set('');
@@ -194,7 +199,7 @@ export class AppComponent implements OnDestroy {
       query: this.query,
       status: this.status,
       priority: this.priority,
-      limit: '25',
+      limit: String(TASKS_SHOWN),
       offset: String(this.offset),
     });
     if (this.project) params.set('project', this.project);
@@ -240,9 +245,16 @@ export class AppComponent implements OnDestroy {
     this.project = project.id;
     this.filter();
   }
-  pageBy(delta: number): void {
-    this.offset = Math.max(0, this.offset + delta * 25);
-    void this.refresh();
+  /** The full, filtered list lives in Desk; the portal only shows the first few tasks. */
+  deskTaskList(): string {
+    const filters: [string, string, string][] = [];
+    if (this.status) filters.push(['status', '=', this.status]);
+    if (this.project) filters.push(['project', '=', this.project]);
+    const params = new URLSearchParams();
+    if (filters.length) params.set('filters', JSON.stringify(filters));
+    if (this.query) params.set('q', this.query);
+    const query = params.toString();
+    return this.deskUrl + '/app/Task' + (query ? '?' + query : '');
   }
   async openTask(name: string): Promise<void> {
     const epoch = ++this.detailEpoch;
@@ -413,7 +425,7 @@ export class AppComponent implements OnDestroy {
     clearTimeout(this.searchTimer);
     this.user.set(null);
     this.summary.set(null);
-    this.page.set({ items: [], total: 0, limit: 25, offset: 0 });
+    this.page.set({ items: [], total: 0, limit: TASKS_SHOWN, offset: 0 });
     this.projects.set([]);
     this.detail.set(null);
     this.canWrite.set(false);

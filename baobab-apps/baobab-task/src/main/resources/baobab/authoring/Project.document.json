@@ -94,6 +94,26 @@
       } ]
     } ]
   }, {
+    "id" : "id_1_61mik",
+    "label" : "Delivery",
+    "columns" : [ {
+      "id" : "id_2_5j5y7",
+      "fields" : [ {
+        "id" : "id_4_q1ydw",
+        "fieldname" : "ops_terminal",
+        "fieldtype" : "Html",
+        "label" : "Tasks at a glance",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "virtual" : true,
+        "unique" : false
+      } ]
+    } ],
+    "columns_count" : 1,
+    "collapsible" : true  }, {
     "id" : "id_1_nhdpz",
     "label" : "Media",
     "columns" : [ {
@@ -129,27 +149,7 @@
     } ],
     "description" : "",
     "collapsible" : true
-  }, {
-    "id" : "id_1_61mik",
-    "label" : "HTML Sample",
-    "columns" : [ {
-      "id" : "id_2_5j5y7",
-      "fields" : [ {
-        "id" : "id_4_q1ydw",
-        "fieldname" : "ops_terminal",
-        "fieldtype" : "Html",
-        "label" : "Ops Terminal",
-        "hidden" : false,
-        "read_only" : false,
-        "mandatory" : false,
-        "indexed" : false,
-        "in_list_view" : false,
-        "virtual" : true,
-        "unique" : false
-      } ]
-    } ],
-    "columns_count" : 1,
-    "collapsible" : true
+
   } ],
   "actions" : {
     "save" : {

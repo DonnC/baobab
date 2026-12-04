@@ -81,7 +81,7 @@
               "mandatory": true,
               "indexed": true,
               "in_list_view": true,
-              "options": "INSTALLED\nUPDATED\nENABLED\nDISABLED\nUNINSTALLED\nREORDERED"
+              "options": "INSTALLED\nUPDATED\nENABLED\nDISABLED\nUNINSTALLED\nREORDERED\nSEED_DATA\nSAMPLE_DATA"
             },
             {
               "id": "installed-app-event-current-state",

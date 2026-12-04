@@ -85,7 +85,7 @@
         >
           <span>◫</span>Overview</button
         ><button [class.active]="view() === 'work'" (click)="navigate('work')">
-          <span>☑</span>Work queue<small>{{
+          <span>☑</span>Tasks<small>{{
             summary()?.active || 0
           }}</small></button
         ><button
@@ -98,8 +98,8 @@
       <div class="sidebar-bottom">
         <div class="portal-note">
           <span class="live-dot"></span> RUNNING ON BAOBAB
-          <p>A custom frontend.<br />A shared business foundation.</p>
-          <button (click)="navigate('inside')">See how it works ↗</button>
+          <p>An Angular app shipped by the Task app.</p>
+          <button (click)="navigate('inside')">Build your own →</button>
         </div>
         <a [href]="deskUrl" target="_blank" rel="noopener" class="desk-link"
           >Open Desk ↗</a
@@ -127,9 +127,9 @@
           >Workspace <span class="slash">/</span>
           <strong>{{
             view() === "work"
-              ? "Work queue"
+              ? "Tasks"
               : view() === "inside"
-                ? "Inside the portal"
+                ? "Build your own"
                 : view() === "projects"
                   ? "Projects"
                   : "Overview"
@@ -173,31 +173,27 @@
         }
         <div class="page-heading">
           <div>
-            <span class="eyebrow">{{
-              view() === "inside"
-                ? "AN EXAMPLE YOU CAN EXTEND"
-                : "TASK OPERATIONS"
-            }}</span>
+            <span class="eyebrow">TASK PORTAL</span>
             <h1>
               {{
                 view() === "overview"
                   ? "Delivery overview"
                   : view() === "work"
-                    ? "The work, in focus"
+                    ? "Tasks"
                     : view() === "projects"
-                      ? "Projects with a purpose"
-                      : "Your portal. Your rules."
+                      ? "Projects"
+                      : "Build your own portal"
               }}
             </h1>
             <p>
               {{
                 view() === "overview"
-                  ? "A clear picture of what’s moving, what’s waiting and what needs you."
+                  ? "What’s moving, what’s waiting and what needs you."
                   : view() === "work"
-                    ? "Find the next piece of work. Keep the details and the decision together."
+                    ? "The first few matching tasks. Everything else is in Desk."
                     : view() === "projects"
-                      ? "Organise delivery around outcomes, not disconnected task lists."
-                      : "A real Angular application, packaged and served by its owning Baobab app."
+                      ? "Recent projects and their tasks."
+                      : "This portal is an ordinary Angular app inside the Task app. Yours can be too."
               }}
             </p>
           </div>
@@ -322,14 +318,11 @@
           <section class="foundation-strip">
             <span class="foundation-icon">⌘</span>
             <div>
-              <strong>A different experience. The same source of truth.</strong>
-              <p>
-                These are real Task app records. Changes here are reflected in
-                Baobab Desk.
-              </p>
+              <strong>The same records as Desk.</strong>
+              <p>A change made here shows in Desk, and the other way round.</p>
             </div>
             <button class="text-button" (click)="navigate('inside')">
-              Inside the portal ↗
+              Build your own →
             </button>
           </section>
         }
@@ -354,16 +347,6 @@
                 <option value="">All statuses</option>
                 @for (s of statuses; track s) {
                   <option>{{ s }}</option>
-                }</select
-              ><select
-                name="priority"
-                [(ngModel)]="priority"
-                (change)="filter()"
-                aria-label="Filter by priority"
-              >
-                <option value="">All priorities</option>
-                @for (p of priorities; track p) {
-                  <option>{{ p }}</option>
                 }</select
               ><select
                 name="project"
@@ -459,27 +442,11 @@
             }
             <footer class="pagination">
               <span
-                >{{ page().total ? offset + 1 : 0 }}–{{
-                  offset + page().items.length
-                }}
-                of {{ page().total }} tasks
-                <small>Server-filtered · 25 per page</small></span
+                >Showing {{ page().items.length }} of {{ page().total }} tasks</span
               >
-              <div>
-                <button
-                  class="secondary"
-                  (click)="pageBy(-1)"
-                  [disabled]="offset === 0 || loading()"
-                >
-                  ← Previous</button
-                ><button
-                  class="secondary"
-                  (click)="pageBy(1)"
-                  [disabled]="offset + 25 >= page().total || loading()"
-                >
-                  Next →
-                </button>
-              </div>
+              <a class="secondary" [href]="deskTaskList()" target="_blank" rel="noopener"
+                >See all in Desk ↗</a
+              >
             </footer>
           </section>
         }
@@ -517,101 +484,29 @@
             }
           </section>
           <p class="muted small-print">
-            Showing up to 100 recent projects. Work queues are independently
-            paginated and filtered on the server.
+            The {{ projects().length }} most recent projects.
+            <a [href]="deskUrl + '/app/Project'" target="_blank" rel="noopener">All projects in Desk ↗</a>
           </p>
         }
         @if (view() === "inside") {
-          <section class="inside-intro panel">
-            <span class="eyebrow">NOT A SKIN OVER DESK</span>
-            <h2>The Task app ships its own workspace.</h2>
-            <p>
-              Its frontend, navigation and presentation are ordinary Angular
-              code. Baobab serves the compiled application at
-              <code>/task-portal/</code> and supplies the business foundation
-              through protected APIs.
-            </p>
-            <div class="architecture-flow">
-              <span
-                >Custom Angular portal<small
-                  >Experience & interaction</small
-                ></span
-              ><b>→</b
-              ><span>Task app API<small>Focused read projections</small></span
-              ><b>→</b
-              ><span
-                >Baobab documents<small>Shared records & lifecycle</small></span
-              >
-            </div>
-          </section>
-          <section class="inside-grid grid grid-cols-1 min-[851px]:grid-cols-2">
-            <article class="panel">
-              <span class="step-number">01 / READ</span>
-              <h2>Fetch what the screen needs</h2>
-              <p>
-                Overview totals and search use a narrow, app-owned SQL read
-                model. It checks Task and Project read permissions, scopes both
-                sides of the project join to the current tenant, and caps pages
-                at 100.
-              </p>
-              <code
-                >GET /api/task/portal/overview<br />GET
-                /api/task/portal/tasks</code
-              >
-              <p class="muted">
-                Fast projections do not run save hooks. There are no raw SQL
-                writes in this portal.
-              </p>
-            </article>
-            <article class="panel">
-              <span class="step-number">02 / WRITE</span>
-              <h2>Keep the document contract</h2>
-              <p>
-                Create and update use Baobab’s existing document API, rather
-                than editing tables directly. The normal save path owns
-                validation, permissions, persistence and configured hooks.
-              </p>
-              <code
-                >POST /api/document/Task<br />PUT /api/document/Task/:name</code
-              >
-              <p class="muted">
-                Change-history records depend on each document’s configuration.
-                This example does not claim every task has version history.
-              </p>
-            </article>
-            <article class="panel">
-              <span class="step-number">03 / IDENTITY</span>
-              <h2>One account. Consistent access.</h2>
-              <p>
-                The shared @baobab/portal-sdk package handles Baobab’s login API
-                and uniform user object, including its metadata map. Bearer
-                tokens stay in memory. Refreshing the page requires signing in
-                again.
-              </p>
-              <code>POST /api/auth/login<br />GET /api/system/status</code>
-              <p class="muted">
-                Public frontend assets do not make business data public. Read
-                and write permissions remain server-enforced.
-              </p>
-            </article>
-            <article class="panel">
-              <span class="step-number">04 / SHIP</span>
-              <h2>Develop locally. Package with the app.</h2>
-              <p>
-                This Angular + Tailwind workspace lives under the Task app.
-                Baobab serves its compiled assets at /task-portal/ on the same
-                server as the API. No separate portal process is needed when
-                deployed; the CLI proxy is only an optional development tool.
-              </p>
-              <code
-                >python baobab.py portal dev task operations<br />python
-                baobab.py portal build task operations</code
-              >
-              <p class="muted">
-                A starting point for internal portals—not a claim of KYC
-                isolation, production readiness or 10,000-user capacity.
-              </p>
-            </article>
+          <section class="panel build-steps">
+            <ol>
+              <li>
+                <h2>Create it in your app</h2>
+                <p>An Angular and Tailwind project under <code class="inline">portals/&lt;id&gt;</code>, already signed in through Baobab.</p>
+                <code>baobab portal create my-app customer /customer</code>
+              </li>
+              <li>
+                <h2>Work on it with live reload</h2>
+                <p>Calls to the API go to your running Baobab, with its permissions.</p>
+                <code>baobab portal dev my-app customer</code>
+              </li>
+              <li>
+                <h2>Build it and open it</h2>
+                <code>baobab portal build my-app customer</code>
+                <p>Baobab serves it at <code class="inline">http://127.0.0.1:8080/customer/</code>, and it appears under <strong>Pages</strong> on the app's module page in Desk.</p>
+              </li>
+            </ol>
           </section>
         }
         <footer class="workspace-footer">

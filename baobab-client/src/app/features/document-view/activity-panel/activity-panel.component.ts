@@ -15,6 +15,7 @@ import {
   formatVersionChangeValue,
   normalizeVersionChangesPayload
 } from '../../../utils/helpers/version-changes.helper';
+import { initials } from '../../../utils/helpers/initials.helper';
 import { ActivityItem } from '../document-view.facade';
 import { AutomationService } from '../../automation/automation.service';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
@@ -88,7 +89,7 @@ interface VersionRecord {
                 <article class="px-4 py-3">
                   <div class="flex items-start gap-2.5">
                     <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                      {{ item.title.slice(0, 2).toUpperCase() }}
+                      @if (item.actor) { {{ initials(item.actor) }} } @else { <app-icon name="plus" [size]="12"></app-icon> }
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
@@ -128,8 +129,8 @@ interface VersionRecord {
                         <div class="rounded-md border border-border/70 bg-muted/40 p-2">
                           <p class="mb-1 font-semibold text-muted-foreground">{{ fieldLabel(change.field) }}</p>
                           <div class="space-y-1 font-mono">
-                            <div class="text-destructive line-through decoration-rose-300">{{ change.from }}</div>
-                            <div class="text-brand">+ {{ change.to }}</div>
+                            <div class="text-destructive line-through decoration-rose-300">{{ display(change.field, change.from) }}</div>
+                            <div class="text-brand">+ {{ display(change.field, change.to) }}</div>
                           </div>
                         </div>
                         }
@@ -156,7 +157,7 @@ interface VersionRecord {
               @for (comment of comments(); track comment.id) {
                 <div class="flex gap-2.5">
                   <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                    {{ comment.createdBy.slice(0, 2).toUpperCase() }}
+                    {{ initials(comment.createdBy) }}
                   </div>
                   <div class="flex-1">
                     <div class="mb-1 flex items-baseline gap-2">
@@ -238,8 +239,14 @@ export class ActivityPanelComponent {
   readonly collapsed = input(false);
   /** Field labels by field name, so changes read "End Date" rather than "end_date". */
   readonly fieldLabels = input<Record<string, string>>({});
+  /** Link fields and the document each points to. */
+  readonly linkTargets = input<Record<string, string>>({});
+  /** Names of linked records, by "Document:id", fetched once each. */
+  private readonly linkNames = signal<Record<string, string>>({});
+  private readonly requestedLinks = new Set<string>();
   readonly toggleCollapsed = output<void>();
 
+  protected readonly initials = initials;
   readonly activeTab = signal<ActivityTab>('trail');
   readonly comments = signal<CommentRecord[]>([]);
   readonly versions = signal<VersionRecord[]>([]);
@@ -256,8 +263,11 @@ export class ActivityPanelComponent {
     }
     const changes = [...versions]
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-      .map(version => ({ title: version.changedBy, detail: '', timestamp: version.createdAt, changes: version.changes }));
-    return [...changes, ...this.items().filter(item => item.title === 'Created')];
+      .map((version): ActivityItem => ({
+        title: version.changedBy, actor: version.changedBy, detail: '', timestamp: version.createdAt,
+        changes: version.changes, kind: 'changed'
+      }));
+    return [...changes, ...this.items().filter(item => item.kind === 'created')];
   });
   protected readonly activeTabLoading = computed(() =>
     this.activeTab() === 'trail' ? this.loadingVersions() : this.loadingComments()
@@ -462,7 +472,10 @@ export class ActivityPanelComponent {
               createdAt: String(record['created_at'] ?? ''),
               changes: this.normalizeChanges(String(record['ref_type'] ?? documentType), record['changes'])
             }))
+              // A save that changed nothing shown here, such as only server-kept fields, is not worth a row.
+              .filter(version => version.changes.length > 0)
           );
+          this.resolveLinkNames();
         }
       });
   }
@@ -492,6 +505,30 @@ export class ActivityPanelComponent {
     const documentTypeMatches = documentTypeCandidates.length === 0 || documentTypeCandidates.includes(documentType);
     const referenceMatches = referenceCandidates.length === 0 || targetCandidates.some(target => referenceCandidates.includes(target));
     return documentTypeMatches && referenceMatches;
+  }
+
+  /** A changed value as people know it: a linked record by its name rather than its id. */
+  protected display(field: string, value: string): string {
+    const target = this.linkTargets()[field];
+    return (target && this.linkNames()[`${target}:${value}`]) || value;
+  }
+
+  private resolveLinkNames(): void {
+    const targets = this.linkTargets();
+    for (const version of this.versions()) {
+      for (const change of version.changes) {
+        const target = targets[change.field];
+        for (const value of target ? [change.from, change.to] : []) {
+          const key = `${target}:${value}`;
+          if (!value || value === 'empty' || this.requestedLinks.has(key)) continue;
+          this.requestedLinks.add(key);
+          this.http.getDocument(target, value, true).subscribe({
+            next: record => this.linkNames.update(names => ({ ...names, [key]: String(record['name'] ?? value) })),
+            error: () => void 0
+          });
+        }
+      }
+    }
   }
 
   protected fieldLabel(field: string): string {

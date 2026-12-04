@@ -50,6 +50,8 @@ class BaobabListFiltersIntegrationTest {
     @Autowired private MockMvc mvc;
 
     private String suffix;
+    private String northOneId;
+    private String southOneId;
 
     /** Users who cannot delete tasks see only northern ones, and never their priority. */
     @TestConfiguration
@@ -77,9 +79,9 @@ class BaobabListFiltersIntegrationTest {
     @BeforeEach
     void createTasks() throws Exception {
         suffix = UUID.randomUUID().toString().substring(0, 8);
-        createTask("North one " + suffix, "2026-01-10", "Low");
+        northOneId = createTask("North one " + suffix, "2026-01-10", "Low");
         createTask("North two " + suffix, "2026-03-10", "High");
-        createTask("South one " + suffix, "2026-02-10", "High");
+        southOneId = createTask("South one " + suffix, "2026-02-10", "High");
         createTask("North none " + suffix, null, "Medium");
     }
 
@@ -136,6 +138,16 @@ class BaobabListFiltersIntegrationTest {
         list("?priority=High", clerk).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void aRecordReadByItsIdStaysWithinTheUsersScope() throws Exception {
+        String clerk = clerkWithTaskRights();
+        // Links store ids, so a form showing a link's title reads the record by id.
+        as(get("/api/document/Task/" + northOneId), clerk)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value("North one " + suffix));
+        as(get("/api/document/Task/" + southOneId), clerk).andExpect(status().isNotFound());
+    }
+
     private static String filters(String... triples) {
         return java.net.URLEncoder.encode("[" + String.join(",", triples) + "]", java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
     }
@@ -144,11 +156,11 @@ class BaobabListFiltersIntegrationTest {
         return as(get(java.net.URI.create("/api/document/Task" + query)), actor);
     }
 
-    private void createTask(String subject, String dueDate, String priority) throws Exception {
+    private String createTask(String subject, String dueDate, String priority) throws Exception {
         String due = dueDate == null ? "" : ", \"due_date\": \"" + dueDate + "\"";
-        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+        return JsonPath.read(as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"subject\": \"" + subject + "\", \"priority\": \"" + priority + "\"" + due + "}"), ADMIN)
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
     private String clerkWithTaskRights() throws Exception {

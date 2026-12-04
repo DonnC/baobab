@@ -47,11 +47,13 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--depends-on` (repeatable), optional `--rpa java` |
 | `baobab app install SOURCE` | Both | A git URL, local folder or release ZIP |
 | `baobab app update RELEASE.zip` | Server | A newer release of an installed app, including migrations and portals |
+| `baobab app sample-data NAME` | Both | Load the app's sample records once per workspace at the next start; `--yes` |
+| `baobab app export-data NAME` | Clone | Write records from a running Baobab to the app's `baobab/data/sample` (default) or `--kind seed`; `-d DOC`, `--backend`, `--username`, password from `BAOBAB_PASSWORD`; `--force` replaces |
 | `baobab app uninstall NAME` | Both | Back up, then remove all the app's data; `--force`, `--backup/--no-backup`, `--target` |
 | `baobab app enable NAME [--target PATH]` | Both | Reactivate |
 | `baobab app delete NAME` | Both | Uninstall and remove the folder (archived into the backup on a server); same options |
 
-`app install` options: `--build/--no-build` (source only), `--branch` (git only), `--target`, `--restart/--no-restart`, `--rehearsal/--no-rehearsal` (server; skipping is recorded), and for PostgreSQL `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`.
+`app install` options: `--build/--no-build` (source only), `--sample-data/--no-sample-data` (clone; asked when omitted), `--branch` (git only), `--target`, `--restart/--no-restart`, `--rehearsal/--no-rehearsal` (server; skipping is recorded), and for PostgreSQL `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`.
 
 `app update` options: `--target`, `--restart/--no-restart`, `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`. The rehearsal password is prompted.
 

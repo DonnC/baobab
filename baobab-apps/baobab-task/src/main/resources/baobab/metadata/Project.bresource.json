@@ -86,7 +86,7 @@
   }, {
     "field_id" : "id_4_q1ydw",
     "fieldname" : "ops_terminal",
-    "label" : "Ops Terminal",
+    "label" : "Tasks at a glance",
     "fieldtype" : "text",
     "storage" : "jsonb",
     "required" : false,

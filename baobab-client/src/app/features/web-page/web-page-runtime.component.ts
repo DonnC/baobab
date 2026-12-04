@@ -2,12 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, afterRenderEffect, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { catchError, distinctUntilChanged, firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { formatDate } from '@angular/common';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabWebPageRuntime } from '../../data-access/models/baobab-api.models';
 import { RequestContextService } from '../../core/auth/request-context.service';
+import { BrowserAuth } from '../../core/auth/browser-auth';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 
@@ -71,6 +72,7 @@ export class WebPageRuntimeComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly overlay = inject(OverlayManagerService);
   private readonly requestContext = inject(RequestContextService);
+  private readonly browserAuth = inject(BrowserAuth);
 
   private readonly hostRef = viewChild<ElementRef<HTMLDivElement>>('pageHost');
   private styleElement: HTMLStyleElement | null = null;
@@ -138,13 +140,24 @@ export class WebPageRuntimeComponent {
   }
 
   private resolvePageState(path: string) {
-    // Anonymous visitors must use the guest resolver directly, not wait for a private 401.
+    // Pages live outside Desk's guarded routes, so a reload or a shared link resumes the sign-in here first.
     if (!this.requestContext.accessToken() && !this.requestContext.browserSession()) {
-      return this.http.resolveWebPage(path, true).pipe(
-        map(page => ({ page, error: null } as RuntimePageState)),
-        catchError(error => of<RuntimePageState>(this.buildResolveErrorState(path, error)))
-      );
+      return from(this.browserAuth.restore()).pipe(switchMap(signedIn => signedIn
+        ? this.resolveSignedIn(path)
+        : this.resolveAsGuest(path)));
     }
+    return this.resolveSignedIn(path);
+  }
+
+  /** Anonymous visitors use the guest resolver directly rather than waiting for a private 401. */
+  private resolveAsGuest(path: string) {
+    return this.http.resolveWebPage(path, true).pipe(
+      map(page => ({ page, error: null } as RuntimePageState)),
+      catchError(error => of<RuntimePageState>(this.buildResolveErrorState(path, error)))
+    );
+  }
+
+  private resolveSignedIn(path: string) {
     return this.http.resolveWebPage(path).pipe(
       map(page => ({ page, error: null } as RuntimePageState)),
       catchError(error => {
