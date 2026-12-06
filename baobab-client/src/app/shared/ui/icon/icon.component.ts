@@ -24,6 +24,7 @@ export type IconName =
   | 'filter'
   | 'database'
   | 'download'
+  | 'upload'
   | 'eye'
   | 'file-code-2'
   | 'file-archive'
@@ -94,6 +95,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   filter: ['M22 3H2l8 9.46V19l4 2v-8.54z'],
   columns: ['M12 3v18', 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
   database: ['M12 3c-4.4 0-8 1.8-8 4v10c0 2.2 3.6 4 8 4s8-1.8 8-4V7c0-2.2-3.6-4-8-4Z', 'M4 7c0 2.2 3.6 4 8 4s8-1.8 8-4', 'M4 12c0 2.2 3.6 4 8 4s8-1.8 8-4'],
+  upload: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 8 5-5 5 5', 'M12 3v12'],
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
   eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'],
   'file-code-2': ['M14 3v5h5', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'm10 13-2 2 2 2', 'm14 17 2-2-2-2'],

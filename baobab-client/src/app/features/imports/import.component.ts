@@ -1,0 +1,122 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, computed } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom, timer } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+interface Field { fieldname: string; label: string; required: boolean; fieldtype: string; options?: string; default?: unknown; }
+interface Run { id: string; document_type: string; mode: string; state: string; file_name: string; total: number; error_message?: string; headers: string[]; mapping: Record<string,string>; clear: string[]; counts: {state:string;count:number}[]; }
+interface Row { row_number: number; state: string; error_message?: string; result_name?: string; cells: string[]; }
+
+@Component({
+  selector: 'app-import',
+  imports: [FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './import.component.html',
+  host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}
+})
+export class ImportComponent {
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly document = this.route.snapshot.paramMap.get('documentType')!;
+  readonly mode = signal('Insert');
+  readonly run = signal<Run|null>(null);
+  readonly history = signal<Run[]>([]);
+  readonly fields = signal<Field[]>([]);
+  readonly rows = signal<Row[]>([]);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly offset = signal(0);
+  readonly editable = computed(() => ['Draft','Ready'].includes(this.run()?.state ?? ''));
+  readonly active = computed(() => ['Uploaded','Checking','Running'].includes(this.run()?.state ?? ''));
+  readonly processed = computed(() => (this.run()?.counts ?? []).filter(c => ['Success','Error'].includes(c.state)).reduce((sum,c) => sum+Number(c.count),0));
+  readonly mapping = signal<Record<string,string>>({});
+  readonly clear = signal<string[]>([]);
+  file: File|null = null;
+  sheet = '';
+  delimiter = ',';
+  private refreshing = false;
+
+  constructor() {
+    this.refreshFields();
+    this.refreshHistory();
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const id = params.get('run');
+      if (id && id !== this.run()?.id) void this.open(id);
+      if (!id) this.run.set(null);
+    });
+    timer(2000,2000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if(this.active() && !this.refreshing) void this.refresh();
+    });
+  }
+  async refreshFields() {
+    try { this.fields.set(await firstValueFrom(this.http.get<Field[]>('/api/imports/fields',{params:{document:this.document,mode:this.mode()}}))); }
+    catch { this.error.set('You do not have access to import this document.'); }
+  }
+  async refreshHistory() {
+    try { this.history.set(await firstValueFrom(this.http.get<Run[]>('/api/imports',{params:{document:this.document}}))); }
+    catch { this.error.set('Could not load imports.'); }
+  }
+  selectFile(event: Event) { this.file = (event.target as HTMLInputElement).files?.item(0) ?? null; }
+  async upload() {
+    if(!this.file) {this.error.set('Choose a CSV or XLSX file.'); return;}
+    await this.act(async () => {
+      const body = new FormData();body.append('file',this.file!);body.append('document',this.document);body.append('mode',this.mode());body.append('sheet',this.sheet);body.append('delimiter',this.delimiter);
+      const run = await firstValueFrom(this.http.post<Run>('/api/imports',body));
+      await this.router.navigate([], {relativeTo:this.route,queryParams:{run:run.id}});
+      await this.refreshHistory();
+    });
+  }
+  async open(id: string) {
+    await this.act(async () => {
+      const run = await firstValueFrom(this.http.get<Run>('/api/imports/'+encodeURIComponent(id)));
+      if(run.document_type !== this.document) throw new Error('Import belongs to another document.');
+      this.run.set(run);this.mode.set(run.mode);this.mapping.set({...run.mapping});this.clear.set([...run.clear]);this.offset.set(0);
+      await this.refreshFields();await this.loadRows();
+    });
+  }
+  async refresh() {
+    const id=this.run()?.id;if(!id)return;this.refreshing=true;
+    try {
+      const previous=this.run()!.state;
+      const run=await firstValueFrom(this.http.get<Run>('/api/imports/'+encodeURIComponent(id)));
+      if(this.run()?.id !== id)return;
+      this.run.set(run);
+      if(previous==='Uploaded' && run.state==='Draft') {this.mapping.set({...run.mapping});this.clear.set([...run.clear]);}
+      await this.loadRows();
+      if(!this.active()) await this.refreshHistory();
+    } catch {this.error.set('Could not refresh import progress.');}
+    finally {this.refreshing=false;}
+  }
+  async loadRows() {
+    const run=this.run();if(!run)return;
+    this.rows.set(await firstValueFrom(this.http.get<Row[]>('/api/imports/'+encodeURIComponent(run.id)+'/rows',{params:{offset:this.offset()}})));
+  }
+  async page(change:number) {this.offset.update(n=>Math.max(0,n+change));await this.act(()=>this.loadRows());}
+  setClear(field:string, checked:boolean) {this.clear.update(fields=>checked?[...new Set([...fields,field])]:fields.filter(f=>f!==field));}
+  updateMapping(header:string,field:string) {this.mapping.update(mapping=>({...mapping,[header]:field}));}
+  mappingChanged() {return JSON.stringify(this.mapping())!==JSON.stringify(this.run()?.mapping) || JSON.stringify(this.clear())!==JSON.stringify(this.run()?.clear);}
+  mappedFields() {return this.fields().filter(f=>f.fieldname!=='_target' && Object.values(this.mapping()).includes(f.fieldname));}
+  async command(action: string) {
+    await this.act(async () => {
+      const body=action==='check'?{mapping:this.mapping(),clear:this.clear().filter(f=>Object.values(this.mapping()).includes(f))}:{};
+      this.run.set(await firstValueFrom(this.http.post<Run>('/api/imports/'+encodeURIComponent(this.run()!.id)+'/'+action,body)));
+      await this.loadRows();await this.refreshHistory();
+    });
+  }
+  async download(kind:'template'|'errors') {
+    await this.act(async () => {
+      const url=kind==='template'?'/api/imports/template':'/api/imports/'+encodeURIComponent(this.run()!.id)+'/errors';
+      const blob=await firstValueFrom(this.http.get(url,{responseType:'blob',params:kind==='template'?{document:this.document,mode:this.mode()}:{}}));
+      const object=URL.createObjectURL(blob),a=document.createElement('a');a.href=object;a.download=kind==='template'?this.document+'-template.csv':'import-errors.csv';a.click();URL.revokeObjectURL(object);
+    });
+  }
+  private async act(work:()=>Promise<void>) {
+    this.busy.set(true);this.error.set('');
+    try {await work();} catch(e:any) {this.error.set(e?.error?.message ?? e?.message ?? 'Could not complete this operation.');}
+    finally {this.busy.set(false);}
+  }
+}

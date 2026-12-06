@@ -1,0 +1,55 @@
+<section class="mx-auto w-full max-w-6xl space-y-6 p-8">
+  <header class="flex items-center justify-between gap-4">
+    <div><a class="text-sm text-muted-foreground hover:text-foreground" [routerLink]="['/desk/app',document]">{{ document }}</a><h1 class="mt-1 text-xl font-semibold">Import {{ document }}</h1></div>
+    @if(run()) {<a class="rounded border border-border px-3 py-2 text-sm" [routerLink]="[]" [queryParams]="{}">New import</a>}
+  </header>
+  @if(error()) {<p role="alert" class="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p>}
+  @if(!run()) {
+    <form class="space-y-4 rounded-lg border border-border bg-card p-5" (ngSubmit)="upload()">
+      <div class="flex flex-wrap items-end gap-4">
+        <label class="grid gap-1 text-sm">Mode<select name="mode" [ngModel]="mode()" (ngModelChange)="mode.set($event);refreshFields()" class="rounded border border-input bg-card p-2"><option>Insert</option><option>Update</option></select></label>
+        <button type="button" class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="download('template')">Download template</button>
+      </div>
+      <label class="grid gap-1 text-sm">CSV or Excel (.xlsx)<input type="file" accept=".csv,.xlsx" (change)="selectFile($event)" class="rounded border border-input p-2" required></label>
+      <div class="flex flex-wrap gap-4">
+        <label class="grid gap-1 text-sm">CSV delimiter<select name="delimiter" [(ngModel)]="delimiter" class="rounded border border-input bg-card p-2"><option value=",">Comma</option><option value=";">Semicolon</option><option [value]="'\t'">Tab</option></select></label>
+        <label class="grid gap-1 text-sm">Excel worksheet<input name="sheet" [(ngModel)]="sheet" placeholder="First sheet" class="rounded border border-input bg-card p-2"></label>
+      </div>
+      <button type="submit" [disabled]="busy()" class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground">Upload</button>
+    </form>
+  } @else { @if(run();as current) {
+    <div class="space-y-4 rounded-lg border border-border bg-card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-4"><div><h2 class="font-semibold">{{ current.file_name }}</h2><p class="text-sm text-muted-foreground">{{ current.mode }} · {{ current.state }} · {{ current.total }} rows</p></div>
+        <div class="flex gap-2">
+          @if(active()) {<button class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="command('cancel')">Cancel</button>}
+          @if(['Cancelled','Failed'].includes(current.state)) {<button class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="command('resume')">Resume checked rows</button>}
+          <button class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="download('errors')">Download errors</button>
+        </div>
+      </div>
+      @if(current.error_message) {<p role="status" class="text-sm text-red-700">{{ current.error_message }}</p>}
+      @if(current.state==='Running' || current.state.startsWith('Completed') || current.state==='Cancelled') {
+        <progress class="h-2 w-full accent-emerald-600" [value]="processed()" [max]="current.total || 1"></progress>
+        <p class="text-sm text-muted-foreground">{{ processed() }} of {{ current.total }} processed @for(count of current.counts;track count.state) { · {{ count.state }}: {{ count.count }} }</p>
+      }
+      @if(editable()) {
+        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-border"><th class="py-2">Source column</th><th class="py-2">Document field</th></tr></thead><tbody>
+          @for(header of current.headers;track header) {<tr class="border-b border-border"><td class="py-2 pr-4">{{ header }}</td><td class="py-2"><select class="w-full rounded border border-input bg-card p-2" [attr.aria-label]="'Map '+header" [ngModel]="mapping()[header]" (ngModelChange)="updateMapping(header,$event)"><option value="">Ignore</option>@for(field of fields();track field.fieldname) {<option [value]="field.fieldname">{{ field.label }}{{ field.required ? ' *' : '' }} · {{ field.fieldtype }}{{ field.options ? ' · '+field.options : '' }}</option>}</select></td></tr>}
+        </tbody></table></div>
+        @if(current.mode==='Update') {
+          <fieldset class="space-y-2"><legend class="mb-2 text-sm font-medium">Clear existing values when these columns are empty</legend>@for(field of mappedFields();track field.fieldname) {<label class="mr-5 inline-flex items-center gap-2 text-sm"><input type="checkbox" [checked]="clear().includes(field.fieldname)" (change)="setClear(field.fieldname,$any($event.target).checked)">{{ field.label }}</label>}</fieldset>
+        }
+        <div class="flex gap-3"><button class="rounded border border-border px-4 py-2 text-sm" [disabled]="busy()" (click)="command('check')">Check file</button>
+          @if(current.state==='Ready') {<button class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground" [disabled]="busy() || mappingChanged()" (click)="command('start')">Start checked import</button>}
+        </div>
+        @if(current.state==='Ready') {<p class="text-sm text-muted-foreground">Preflight passed. Business rules run when records are saved. Mapping changes require another check.</p>}
+      }
+    </div>
+    @if(current.headers.length) {
+      <div class="overflow-x-auto rounded-lg border border-border bg-card"><table class="w-full whitespace-nowrap text-left text-sm"><thead><tr class="border-b border-border"><th class="p-3">Row</th><th class="p-3">Result</th>@for(header of current.headers;track header) {<th class="p-3">{{ header }}</th>}<th class="p-3">Message</th></tr></thead><tbody>
+        @for(row of rows();track row.row_number) {<tr class="border-b border-border"><td class="p-3">{{ row.row_number }}</td><td class="p-3">{{ row.state }} @if(row.state==='Success' && row.result_name) {<a class="text-brand underline" [routerLink]="['/desk/app',document,row.result_name]">{{ row.result_name }}</a>}</td>@for(cell of row.cells;track $index) {<td class="max-w-64 truncate p-3" [title]="cell">{{ cell }}</td>}<td class="p-3 text-red-700">{{ row.error_message }}</td></tr>}
+      </tbody></table></div>
+      <nav class="flex items-center justify-end gap-4 text-sm" aria-label="Import rows"><button [disabled]="offset()===0 || busy()" (click)="page(-50)">Previous</button><span>{{ offset()+1 }}–{{ offset()+rows().length }}</span><button [disabled]="offset()+50>=current.total || busy()" (click)="page(50)">Next</button></nav>
+    }
+  }}
+  <section class="space-y-2"><h2 class="font-semibold">Recent imports</h2>@for(item of history();track item.id) {<a class="flex justify-between gap-4 rounded border border-border bg-card p-3 text-sm hover:bg-accent" [routerLink]="[]" [queryParams]="{run:item.id}"><span>{{ item.file_name }} · {{ item.mode }}</span><span>{{ item.state }}</span></a>}@empty {<p class="text-sm text-muted-foreground">No imports yet.</p>}</section>
+</section>

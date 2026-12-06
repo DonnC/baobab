@@ -87,6 +87,12 @@
           </div>
           }
         </div>
+        @if (viewModel.schema.module !== 'core' && !viewModel.schema.virtual_document && !viewModel.schema.user_cannot_create) {
+        <a [routerLink]="['/', deskRoute, 'imports', viewModel.documentType]" title="Import records" aria-label="Import records"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="upload" [size]="16"></app-icon>
+        </a>
+        }
         @if (viewModel.documentType === 'RolePermission') {
         <a [routerLink]="['/', deskRoute, appRoute, 'RolePermission']" title="Permission grid" aria-label="Permission grid"
           class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">

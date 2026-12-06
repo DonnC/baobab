@@ -144,3 +144,25 @@ def cli_tests() -> None:
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         raise fail(str(error)) from error
     console.print("CLI tests passed.")
+
+
+@app.command("import")
+def data_import(database: str = typer.Option("h2", help="h2 or postgres; PostgreSQL uses an owned disposable container."),
+                review: bool = typer.Option(False, help="Start a Project/Task-only scratch Desk for human review; stop with baobab down."),
+                desk: bool = typer.Option(False, help="Check the running isolated review in a browser and capture screenshots.")) -> None:
+    """Verify background Project/Task imports, isolation, conflicts, controls and row checkpoints."""
+    from baobab_cli.services.import_testing import run_import_test, start_import_review
+    try:
+        workspace = resolve_workspace()
+        with workspace_operation(workspace):
+            if desk:
+                from baobab_cli.services.import_desk_check import check_import_desk
+                result = check_import_desk(workspace)
+            else:
+                result = start_import_review(workspace) if review else run_import_test(workspace, database)
+    except (ValueError, OSError) as error:
+        raise fail(str(error)) from error
+    if review and not desk:
+        console.print(f"Import review: http://127.0.0.1:4200/desk/imports/Project\nScratch data: {result}\nStop: baobab down")
+    else:
+        console.print(f"Import checks passed. Results: {result}")

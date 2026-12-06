@@ -5,7 +5,9 @@ description: Main-record CSV and Excel imports, background execution and Project
 
 ## Status and scope
 
-Design baseline dated 2026-12-06. This page describes proposed behaviour; it is not an available API or command reference. Implementation and verification belong on `feat/data-import`, targeting `develop`. Merge only after the acceptance checks below pass and the owner reviews the result.
+Design baseline dated 2026-12-06. The initial main-record implementation is on `feat/data-import`, targeting `develop`; see [Import records](/build/data-import) for its API, commands and operating limits. This page retains the design and acceptance scenarios. Merge follows verification and owner review.
+
+The implementation fences each source-row transaction with a database run-row lock, rather than introducing worker leases. Document writes and successful outcomes commit under that lock; a lost connection releases it so another worker can continue unprocessed rows. Imports have a dedicated bounded background worker.
 
 The first version imports **main records only**. One source row becomes one record of one selected document type. Project and Task are the reference documents for testing; the engine must work from metadata for other eligible documents without special cases for either example.
 

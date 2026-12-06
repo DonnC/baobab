@@ -39,6 +39,7 @@
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
+      {"title": "Import records", "href": "/build/data-import"},
       {"title": "Background work", "href": "/build/background-work"},
       {"title": "Automation (experimental)", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},

@@ -209,3 +209,17 @@ The document cache is per server. A direct write can leave it stale. Across seve
 ## Performance
 
 Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. `baobab test benchmark` compares paths. H2 results say nothing about PostgreSQL.
+
+## Main-record imports
+
+Desk's list toolbar opens Import. `baobab import` and `/api/imports` use the same server application service.
+CSV/XLSX -> upload -> explicit mapping/ignore -> background check -> review -> Start -> background results.
+Only writable tenant-scoped main app documents; child/core/virtual documents and attachments are excluded.
+Task updates preserve existing sub-task rows. Insert uses normal naming; Update requires `_target` name/ID.
+Blank update cells preserve values unless a mapped field is explicitly selected for clearing. Links resolve
+existing scoped names/IDs. Imports require READ and CREATE/WRITE, apply field/record policies, and restore
+current persisted submitter identity for each background row. Provider-only users are unsupported for now.
+Each row and successful checkpoint commit together; Cancel preserves successes, Resume skips successes.
+No bulk undo or exactly-once guarantee for external hook effects. Error corrections are new imports.
+Limits: 5 MiB source, 32 MiB expanded XLSX, 5000 rows, 128 columns; no formula evaluation or macro workbooks.
+See `docs/build/data-import.mdx` for the exact API and conversion rules.

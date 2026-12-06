@@ -187,3 +187,12 @@ Published through Actuator, and copied each minute into **System Metric** record
 | `baobab.audit.save` | `documentType` |
 
 Only `health` and `info` are exposed by default. Add `metrics` to `management.endpoints.web.exposure.include` for authenticated callers, and never expose Actuator publicly. App metrics go through `Baobab.metrics()` or Micrometer. Step metadata carries `referenceType`, `referenceId` and `parentRun` when set. When a native step's code changes under the same version, it is re-pinned on start if no unfinished run uses it; otherwise that step is held back (logged, its runs wait) and the server still starts, so the runs can be stopped or reconciled (`baobab rpa reconcile`). Examples: `baobab-java-rpa-playwright` also ships `task-research` (a second bot via `WorkflowIdentity.named`, works on Task through the generic facade, triggered by a High priority Task, retries its read-only step, writes one comment per run); `baobab-apps/python-rpa-selenium/task-follow-up.json` is an external polling bot that comments on open High priority Tasks over REST. Both idle when Task is not installed.
+
+## Built-in imports
+
+Main-record imports use their own bounded durable worker, not a generic Background Job row. A run-row
+lock fences each source-row transaction; a successful document save and its outcome commit together.
+Restarted workers continue persisted unprocessed rows; Cancel/Resume do not replay successes. They honour
+`baobab.scheduling.enabled`, upgrade maintenance and `baobab.imports.poll-interval` (2000 ms default).
+Business writes execute as the current persisted submitting identity, with permissions/scopes/field policies.
+Do not substitute system execution or AppDataLoader for user imports. See `docs/build/data-import.mdx`.

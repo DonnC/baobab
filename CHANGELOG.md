@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Data import
+
+- Import main records from CSV or Excel in Desk or through the CLI, with templates, column mapping, background checks, insert/update modes and downloadable row errors. Progress survives leaving Desk, updates preserve child rows, and cancelled imports can continue from completed-row checkpoints.
+
 ### Security
 
 - Jackson moves from 2.17.3 to 2.18.12 in the server and the Java RPA SDK, fixing known `jackson-databind` vulnerabilities. Spring Boot 3.3 still manages the other library versions.

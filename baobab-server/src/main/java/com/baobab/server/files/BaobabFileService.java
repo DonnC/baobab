@@ -76,6 +76,19 @@ public class BaobabFileService {
                 new MultipartFileContentSource(multipartFile));
     }
 
+    /** Private source artifact owned only by its uploader; not a business-record attachment. */
+    public BaobabStoredMediaResponse uploadPrivateSource(MultipartFile file) {
+        BaobabStoredMediaResponse stored = upload(
+                new BaobabFileUploadCommand(BaobabConstants.Resources.FILE, null, null, true, null, null), file);
+        BaobabFileDescriptor descriptor = requireDescriptor(UUID.fromString(stored.fileId()));
+        GenericDocument document = descriptor.document();
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_TYPE, null);
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, null);
+        baobabDB.save(fileDefinition(), document);
+        cacheDescriptor(descriptor);
+        return toStoredMedia(descriptor);
+    }
+
     public BaobabStoredMediaResponse uploadInline(BaobabInlineFileUploadCommand command) {
         if (command == null) {
             throw new BaobabValidationException("Inline file upload command is required");

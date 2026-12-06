@@ -27,6 +27,7 @@ export const routes: Routes = [
     canActivate: [sessionGuard],
     canActivateChild: [sessionGuard],
     children: [
+      { path: 'imports/:documentType', loadComponent: () => import('./features/imports/import.component').then(m => m.ImportComponent) },
       { path: 'automation', loadComponent: () => import('./features/automation/automation.component').then(m => m.AutomationComponent) },
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },
