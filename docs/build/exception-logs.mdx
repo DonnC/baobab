@@ -1,0 +1,47 @@
+---
+title: Exception logs
+description: Inspect failures, repeated occurrences and captured diagnostics in Desk.
+---
+
+Exception Log records are written by the framework and trusted app code. Desk provides a read-only diagnostic workspace, including its default document form.
+
+## Find a failure
+
+1. Open **Exceptions** in Desk.
+2. Filter by severity, source, last-seen date or repeated entries. Sources can be app-defined names.
+3. Search the title, request ID, error code or request path. The list pages on the server, newest seen first.
+4. Open a row for its diagnostics. Use **Refresh exceptions** when needed; there is no automatic polling.
+
+The list requests summary columns. Trace and snapshot data are loaded when an entry opens. Where field policies need complete records, the framework reads the necessary full record before applying those policies and selecting the response fields.
+
+![Exception summary list with severity, sources and repeat counts](/assets/screens/desk-exception-logs.png)
+
+## Inspect an entry
+
+| Area | Content |
+| --- | --- |
+| Overview | Root cause, failure location, severity, source, error code, occurrences and first/last seen |
+| Latest occurrence correlation | Latest request ID and client IP |
+| Stack trace | Escaped, copyable text with an expandable panel |
+| Original captured context | Captured request, actor, server, user agent, request details and snapshot |
+| Related record | Link to the job or document, when supplied |
+
+Repeated failures are grouped within the configured repeat window. They update the count, last-seen time, request ID and client IP. Trace, snapshot and other captured context remain from the original entry. Individual occurrence history is not stored. Reads bypass the document cache so repeat counts remain current.
+
+Diagnostic previews are limited to 65,536 characters. Copy operates on the displayed text. Stored text is never rendered as executable HTML. Structured request details and snapshots mask secret-bearing keys recursively, including collections; app code should keep secrets out of unstructured messages and traces.
+
+![Read-only exception details and captured diagnostics](/assets/screens/desk-exception-details.png)
+
+## Access and server code
+
+Normal document READ permissions, record scopes and field policies apply. **Default document view** and **Workspace view** switch presentations without granting mutation rights. Server-managed execution/evidence records reject generic REST create, update, delete and document-method requests. Configuration documents keep their intended administration workflows.
+
+Apps submit custom failures through `BaobabExceptionLogger`, and custom work through `JobManager`; see [Background work](/build/background-work). No generic REST enqueue or exception-creation endpoint is provided. Trusted services still write the underlying records and retention runs on the server.
+
+## Summary reads
+
+```http
+GET /api/document/ExceptionLog?fields=name,title,level,source,occurrences,last_seen&limit=25&offset=0&order_by=last_seen&order=desc
+```
+
+Optional `fields` selects 1–32 distinct physical/system columns. JSON and child fields are excluded from this summary API. Filters, sorting and scoped total counts retain the normal document API behavior. Custom/virtual storage and value-dependent field policies use the full-record path before shaping the selected response.

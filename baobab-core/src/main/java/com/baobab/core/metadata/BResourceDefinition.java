@@ -112,6 +112,11 @@ public record BResourceDefinition(
         return !coreDocument();
     }
 
+    @JsonProperty("read_only")
+    public boolean readOnly() {
+        return coreDocument() && com.baobab.core.utils.BaobabConstants.Resources.SERVER_MANAGED.contains(resourceName);
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new BaobabConfigurationException(fieldName + " must not be blank");

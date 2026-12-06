@@ -10,7 +10,7 @@ Baobab has two ways to move work off the request thread, and runs recurring work
 | Trigger | A document lifecycle event, after the transaction commits | Your code queues it with `JobManager`, or its schedule comes round |
 | Stored | No. Queued in memory; lost if the server stops | Yes. A `BackgroundJob` record with status, progress and error |
 | Runs as | The user who saved the document | The system, in the tenant that queued it |
-| Retries | None | None. A failed job stays `Failed` |
+| Retries | None | Ordinary failed jobs stay `Failed`; resumable jobs opt into interrupted-chunk recovery |
 | Typical use | Notifications, realtime updates, cache warming | Imports, report generation, recalculations, external sync |
 
 ```mermaid
@@ -45,7 +45,7 @@ public void notifyAssignee(Task task, HookContext context) {
 
 ## Background jobs
 
-A job is a public method on a Spring bean, marked `@BaobabJob`. It takes no arguments or one `Map<String, Object>`. Only marked methods can run: a queued job names its bean and method as data, and it runs with system privileges.
+A job is a public method on a Spring bean, marked `@BaobabJob`. It takes no arguments, one `Map<String, Object>`, or one `JobContext`. Only marked methods can run: a queued job names its bean and method as data, and it runs with system privileges.
 
 ```java
 @Component("monthlyStatements")
@@ -67,6 +67,60 @@ String jobName = jobManager.enqueue("monthlyStatements", "generate", Map.of("mon
 
 `enqueue` returns the job's name. The `BackgroundJob` record moves from `Queued` to `Running` to `Completed` or `Failed`; on failure its error log holds the full stack trace. Arguments are stored as JSON, so pass identifiers and small values, not documents.
 
+![Background Jobs with filters, queue names and paged results](/assets/screens/desk-background-jobs.png)
+
+### Simple calls and optional controls
+
+```java
+jobs.enqueue("reports", "refresh");
+jobs.enqueue("reports", "refresh", Map.of("month", "2026-12"));
+String id = jobs.enqueue("reports", "refresh", Map.of("month", "2026-12"),
+        JobOptions.builder().label("December report").queue("reports")
+                .timeout(Duration.ofSeconds(90))
+                .referenceType("Project").referenceName(projectName).build());
+```
+
+`JobOptions.workload(JobWorkload.SHORT)` and `LONG` are convenience presets. Custom queue names are supported. Configure capacity on the servers that consume them, for example:
+
+```properties
+baobab.jobs.queues=short:1,normal:2,long:1,reports:2
+```
+
+Each pair reserves that many worker slots on this server; the pool stays bounded. Zero declares a known queue without consuming it on this server, so a web server can submit work consumed elsewhere. Queues may be consumed on dedicated servers. All names used for submission must be configured on the submitting server as well. Unknown names fail before saving a job. Keep `normal` configured for older callers. Without `baobab.jobs.queues`, `baobab.jobs.workers` sets the normal worker count (default two), alongside one short and one long worker. Size total worker capacity with the database pool.
+
+Labels may repeat. The returned job ID is unique and can be passed to `jobs.find(id)` or `jobs.result(id)` later. These are trusted Java APIs; user-facing endpoints must enforce document permissions and scopes. A reference labels the work; it grants no access and does not restore a submitter's authorization automatically.
+
+### Results and execution context
+
+```java
+@BaobabJob
+public JobResult refresh(Map<String, Object> args) {
+    return JobResult.json(Map.of("processed", 3000));
+    // Or JobResult.document("Project", name), or JobResult.file(fileId).
+}
+
+@BaobabJob(resumable = true)
+public JobContinuation process(JobContext job) {
+    job.checkActive();
+    var checkpoint = job.checkpoint();
+    // Commit bounded, idempotent item work using app services.
+    job.checkpoint(Map.of("lastId", lastId));
+    if (finished) {
+        job.result(JobResult.document("Project", resultName));
+        return JobContinuation.done();
+    }
+    return JobContinuation.again(progress);
+}
+```
+
+Arguments, checkpoint and inline result JSON are capped at 64 KiB each, measured as UTF-8. Large outputs belong in normal private Files or app records; the job stores their reference. `jobs.result(id)` returns a value only after Completed. Non-void job methods return `JobResult` or `JobContinuation`; do not rely on arbitrary return values. Void methods remain supported.
+
+Checkpoint, result and progress changes commit when an invocation yields. They are not atomic with independently committed app transactions. For reliable resume, app item outcomes must commit with their business writes and be safe to revisit. Imports retain that per-record boundary.
+
+`timeout(Duration)` accepts an arbitrary positive duration of at least one millisecond. It limits accumulated execution time across chunks, excluding time waiting in the queue. No execution duration is imposed when omitted. `JobContext.remaining()` exposes the remaining budget; configure external clients with their own connection/read deadlines. The worker interrupts at expiry and records a timeout failure when the invocation exits. Java code that ignores interruption retains its slot and database fence until it actually exits; it is never detached and replayed in parallel. A server crash can lose the uncommitted chunk's time accounting.
+
+![Job progress with checkpoint, execution time and custom queue](/assets/screens/desk-background-job-details.png)
+
 ### Real-world shapes
 
 - **Bulk import.** A file upload stores the file and queues `imports.run` with the file id. The job validates each row, saves through the document services and writes a per-row result document.
@@ -74,6 +128,29 @@ String jobName = jobManager.enqueue("monthlyStatements", "generate", Map.of("mon
 - **External sync.** `crm.syncCustomers` is a scheduled job that runs nightly. It pages through the remote API and upserts by external id.
 
 Make jobs idempotent and record progress in your own documents. Nothing retries a failed job automatically.
+
+## Bounded chunks and shared worker capacity
+
+All jobs use the shared framework runner. Default capacity per server is one short worker, two normal workers and one long worker. Queue lanes rotate by workload, submitting tenant and owner, with one running job per lane. Ordinary methods keep their existing contract and occupy a worker until they return.
+
+For long jobs, opt into resumable chunks and return `JobContinuation`:
+
+```java
+@BaobabJob(resumable = true)
+public JobContinuation generate(Map<String, Object> args) {
+    // Process a bounded batch. Persist each item's outcome with its own transaction.
+    // Use those outcomes to skip committed items after an interruption.
+    return JobContinuation.again(40); // Queued again; use done() when finished.
+}
+```
+
+`JobContinuation` can also carry a small `nextArguments` map for the next chunk. The same Background Job record carries progress through Queued → Running → Queued until Completed. Do not put files or large payloads in arguments. Imports use this path for file reading, preflight and record execution.
+
+The runner commits a claim token, then holds a database row lock as an execution fence while invoking a chunk. Application work runs outside that fence transaction, so its own item transactions can commit independently. After a crash the lock is released. Only unlocked, stale executions can be recovered; tokens prevent an earlier delayed worker from executing a reclaimed job. A newly started server no longer marks another server's live jobs Failed.
+
+Recovery defaults to 30 seconds (`baobab.jobs.recovery-delay-seconds`, minimum 5). Only `resumable = true` methods may continue after interruption. Ordinary interrupted jobs become Failed and need reconciliation before an operator queues them again. A failed method is not automatically retried. Idempotent work or transactional per-item checkpoints remain the app's responsibility; external effects are not exactly-once.
+
+Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Size the worker count together with the database pool and reserve connections for foreground requests. `baobab.scheduling.enabled=false` and upgrade maintenance prevent new dispatch. The poll interval defaults to 1 second; a completed chunk immediately offers the next fair queue turn without waiting for that poll.
 
 ## Scheduled jobs
 
@@ -107,11 +184,32 @@ Baobab ships these scheduled jobs:
 
 Every minute each server copies its [metrics](/operate/configuration#metrics) into **System Metric** records: one per metric and tag set, with count, average and maximum milliseconds. **Instance** names the server, and values count from that server's start, shown as **Counting Since**. Set `baobab.metrics.publish-enabled=false` to stop publishing.
 
+1. Open **Metrics** from Desk's Operations navigation.
+2. Filter metric names, an exact server instance or tags; sort by publication time, count or timings.
+3. Open a series for its count, average/maximum milliseconds, tags and counting start.
+4. Use **Refresh metrics** to fetch the latest published snapshot. Refresh is manual.
+
+![Metrics filtered and paged on the server](/assets/screens/desk-metrics.png)
+
+The workspace and its **Default document view** are read-only. Normal System Metric READ permissions and
+field policies apply. The list requests selected summary columns in pages of 25; details load on demand.
+
+![Metric snapshot details](/assets/screens/desk-metric-details.png)
+
+Values are cumulative snapshots, not a historical time series. Counter-only metrics record no timings;
+zero milliseconds alone does not identify a counter. **Last published** is the last stored update, not a
+server heartbeat: an unchanged count is not rewritten. Old series can remain after an instance stops.
+No health thresholds or cross-series totals are inferred. Server publication remains independent of
+manual Desk refresh and can be disabled with the existing property above.
+
 ## Configuration
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `5000` | Milliseconds between job polls; each poll runs up to 10 queued jobs |
+| `baobab.jobs.poll-interval` | `1000` | Milliseconds between queue polls; free slots also dispatch after a chunk finishes |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total |
+| `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
+| `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |
 | `baobab.jobs.initial-delay` | `5000` | Milliseconds before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Milliseconds between checks for due scheduled jobs |
 | `baobab.scheduling.enabled` | `true` | `false` stops the job worker and scheduler on this instance |
@@ -128,11 +226,21 @@ Jobs and scheduled runs do not start while an upgrade holds the maintenance gate
 
 ## Several servers
 
-Instances that share a database can all run the worker and scheduler. A queued job is claimed with a single conditional update before it runs, and a due scheduled run is claimed the same way, so each runs once. Queued jobs run oldest first.
+Instances that share a database can all run the worker and scheduler. Job claims use database locks and execution tokens. A live execution holds its job lock, preventing another instance from recovering it. The queue gives turns to tenant/owner lanes; each lane runs one job at a time. Scheduled runs retain their conditional due-run claim.
 
 ## Limits
 
 - A scheduled run always runs in the `default` tenant, because scheduled jobs belong to the installation. To work in another tenant, wrap the work in `TenantContext.runAs(TenantContext.system(tenantId), ...)`.
-- A job that is `Running` when its server stops is marked `Failed` with an "Interrupted" error when the server starts again. Queue it again if it is still needed. With several servers, a restart marks all running jobs, including those another server is still running, so give long jobs to one worker instance.
-- Throughput is up to 10 jobs per poll interval per worker. Keep each job's work substantial rather than queuing thousands of tiny jobs.
+- After the recovery delay, an unlocked interrupted job is reclaimed. Ordinary jobs are marked `Failed` without replaying their work; resumable jobs continue from their own durable checkpoints. A live execution on another server is left alone.
+- Each server admits at most the sum of configured queue worker slots concurrently (default 4). A free slot immediately takes the next fair turn. Legacy jobs occupy a slot until they return; resumable jobs should yield bounded chunks.
 - A scheduled run that falls due while every server is stopped runs once on the next tick, not once per missed time.
+
+## Inspecting jobs
+
+Desk's Background Jobs page uses manual refresh. Open a job to inspect its progress, arguments, checkpoint, result or failure. **Default document view** opens the schema form for inspection; server-managed execution records stay read-only there too. Generic REST create/update/delete/method calls are refused even when a role contains broad grants. Submit work through the trusted `JobManager` Java API. Scheduling configuration remains a separate administration workflow.
+
+See [Exception logs](/build/exception-logs) for failures across jobs, hooks and requests.
+
+## Shared framework vocabulary
+
+Job states and field keys live in `BaobabConstants.JOB_STATUS_*` and `BaobabConstants.JobFields`. Execution failures use `BaobabJobException.Reason`; validation and configuration failures retain their existing Baobab exception families. Apps can inject `BaobabJsonUtils` for bounded JSON and lossless snapshots. Its shared policies preserve nulls and decimal precision without changing the HTTP mapper.

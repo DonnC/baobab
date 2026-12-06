@@ -149,7 +149,8 @@ def cli_tests() -> None:
 @app.command("import")
 def data_import(database: str = typer.Option("h2", help="h2 or postgres; PostgreSQL uses an owned disposable container."),
                 review: bool = typer.Option(False, help="Start a Project/Task-only scratch Desk for human review; stop with baobab down."),
-                desk: bool = typer.Option(False, help="Check the running isolated review in a browser and capture screenshots.")) -> None:
+                desk: bool = typer.Option(False, help="Check the running isolated review in a browser and capture screenshots."),
+                performance: bool = typer.Option(False, help="Measure five concurrent submitters with 500 rows each, outside CI.")) -> None:
     """Verify background Project/Task imports, isolation, conflicts, controls and row checkpoints."""
     from baobab_cli.services.import_testing import run_import_test, start_import_review
     try:
@@ -159,7 +160,7 @@ def data_import(database: str = typer.Option("h2", help="h2 or postgres; Postgre
                 from baobab_cli.services.import_desk_check import check_import_desk
                 result = check_import_desk(workspace)
             else:
-                result = start_import_review(workspace) if review else run_import_test(workspace, database)
+                result = start_import_review(workspace) if review else run_import_test(workspace, database, performance=performance)
     except (ValueError, OSError) as error:
         raise fail(str(error)) from error
     if review and not desk:

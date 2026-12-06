@@ -8,7 +8,7 @@ from baobab_cli.services.maven import maven_command_prefix
 from baobab_cli.services.postgres_testing import OwnedPostgres
 
 
-def run_import_test(workspace, database="h2"):
+def run_import_test(workspace, database="h2", performance=False):
     if database not in {"h2", "postgres"}:
         raise ValueError("Database must be h2 or postgres")
     run_id = uuid.uuid4().hex
@@ -23,9 +23,15 @@ def run_import_test(workspace, database="h2"):
             config = postgres.start()
             env["BAOBAB_IMPORT_TEST_URL"] = config["baobab.datasource.url"]
             env["BAOBAB_TEST_DB_PASSWORD"] = postgres.password
-        tests = "ImportIntegrationTest,ImportFileReaderTest" if not postgres else "ImportPostgresIntegrationTest,ImportFileReaderTest"
+        tests = "ImportIntegrationTest,ImportFileReaderTest,BackgroundJobQueueIntegrationTest" if not postgres else "ImportPostgresIntegrationTest,ImportFileReaderTest,BackgroundJobQueuePostgresIntegrationTest"
+        tests += ",CoreRecordAccessIntegrationTest,BaobabListQueryPlannerTest"
+        if performance:
+            tests = "ImportPerformanceIntegrationTest"
+            env["BAOBAB_IMPORT_PERFORMANCE"] = "1"
         command = [*maven_command_prefix(workspace), "-pl", "baobab-server", "-am", "test",
                    "-Dtest=" + tests, "-Dsurefire.failIfNoSpecifiedTests=false"]
+        if performance:
+            command.append("-Dbaobab.import.performance.report=" + str(result / "performance.json"))
         with (result / "verify.log").open("w", encoding="utf-8") as output:
             completed = subprocess.run(command, cwd=workspace.root, env=env, stdout=output, stderr=subprocess.STDOUT, check=False)
         (result / "result.json").write_text(json.dumps({"database": database, "exit_code": completed.returncode, "tests": tests}, indent=2) + "\n")
@@ -58,6 +64,7 @@ def start_import_review(workspace):
     settings["baobab.bootstrap.apps-directory"] = str(workspace.apps_dir)
     # Demo credentials are explicitly enabled only in this owned loopback test profile.
     settings["baobab.security.authentication.local.enabled"] = "true"
+    settings["baobab.jobs.queues"] = "short:1,normal:2,long:1,reports:1"
     process = None
     desk = None
     try:

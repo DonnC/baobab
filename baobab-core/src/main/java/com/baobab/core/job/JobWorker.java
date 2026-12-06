@@ -1,174 +1,146 @@
 package com.baobab.core.job;
 
+import static com.baobab.core.utils.BaobabConstants.*;
+import static com.baobab.core.utils.BaobabConstants.JobFields.*;
+
 import com.baobab.core.document.BackgroundJob;
-import com.baobab.core.exception.BaobabConfigurationException;
-import com.baobab.core.exception.BaobabNotFoundException;
-import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.BaobabSecurityContextHolder;
 import com.baobab.core.service.BaobabExceptionLogger;
-import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.core.exception.BaobabJobException;
+import static com.baobab.core.exception.BaobabJobException.Reason.*;
+import jakarta.annotation.PreDestroy;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.util.ClassUtils;
-import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.beans.factory.annotation.Value;
-import java.nio.file.Path;
+import org.springframework.util.ClassUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
+/** Bounded framework worker pool. Fair queue lanes are shared by ordinary and resumable jobs. */
 @Component
-@RequiredArgsConstructor
-@Slf4j
 public class JobWorker {
-
-    private final BackgroundJobService jobService;
+    private static final Logger LOG = LoggerFactory.getLogger(JobWorker.class);
     private final ApplicationContext context;
-    private final ObjectMapper objectMapper;
-    @Value("${baobab.bootstrap.workspaceRoot:}")
-    private String workspaceRoot = "";
-    @Value("${baobab.scheduling.enabled:true}")
-    private boolean schedulingEnabled = true;
+    private final BaobabJsonUtils json;
+    private final BackgroundJobQueue queue;
+    private final ExecutorService executor;
+    private final java.util.Map<String, Semaphore> slots = new java.util.LinkedHashMap<>();
+    private final ScheduledExecutorService timeouts = Executors.newSingleThreadScheduledExecutor(task -> { Thread thread = new Thread(task, "baobab-job-timeouts"); thread.setDaemon(true); return thread; });
+    private final int workerLimit;
+    private volatile boolean ready;
+    @Value("${baobab.bootstrap.workspaceRoot:}") private String workspaceRoot = "";
+    @Value("${baobab.scheduling.enabled:true}") private boolean schedulingEnabled = true;
 
-    static final int JOBS_PER_POLL = 10;
+    public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, int workers) {
+        this(context, json, queue, new JobQueues("normal:" + workers));
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, JobQueues queues) {
+        this.context = context; this.json = json; this.queue = queue;
+        queues.workers().forEach((name, count) -> slots.put(name, new Semaphore(count)));
+        this.workerLimit = queues.workers().values().stream().mapToInt(Integer::intValue).sum();
+        AtomicInteger sequence = new AtomicInteger();
+        this.executor = Executors.newFixedThreadPool(Math.max(1, workerLimit), task -> {
+            Thread thread = new Thread(task, "baobab-job-" + sequence.incrementAndGet()); thread.setDaemon(true); return thread;
+        });
+    }
+    @EventListener(ContextRefreshedEvent.class) public void ready() { ready = true; }
 
-    /**
-     * Runs up to {@link #JOBS_PER_POLL} queued jobs. Each job is claimed with a conditional
-     * update first, so instances polling the same database never run the same job twice.
-     */
-    @Scheduled(
-            fixedDelayString = "${baobab.jobs.poll-interval:5000}",
-            initialDelayString = "${baobab.jobs.initial-delay:5000}")
+    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:1000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
     public void executeQueuedJobs() {
-        if (!schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) {
-            return;
-        }
-        try {
-            for (BackgroundJob job : jobService.getQueuedJobsPrivileged(JOBS_PER_POLL)) {
-                executeWithinJobTenant(job, () -> {
-                    if (jobService.claim(job)) {
-                        processJob(job);
-                    }
+        if (!ready || !schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
+        slots.forEach((name, capacity) -> dispatch(name, capacity));
+    }
+    private void dispatch(String name, Semaphore capacity) {
+        while (capacity.tryAcquire()) {
+            try {
+                BackgroundJobQueue.Claim claim = queue.next(name);
+                if (claim == null) { capacity.release(); return; }
+                executor.execute(() -> {
+                    try { execute(claim); }
+                    finally { capacity.release(); if (!executor.isShutdown()) executeQueuedJobs(); }
                 });
+            } catch (RuntimeException failure) {
+                capacity.release(); LOG.error("Background job dispatch failed", failure); return;
             }
-        } catch (Exception e) {
-            if (e instanceof BaobabNotFoundException
-                    && e.getMessage() != null
-                    && (e.getMessage().contains(BaobabConstants.Resources.BACKGROUND_JOB)
-                            || e.getMessage().contains(BackgroundJob.class.getSimpleName()))) {
-                log.debug("BackgroundJob metadata is not loaded yet; skipping this poll cycle.");
-                return;
-            }
-            if (e instanceof BaobabConfigurationException
-                    && e.getMessage() != null
-                    && e.getMessage().contains("Missing JDBC support")) {
-                log.debug("Background job polling skipped because JDBC persistence is not configured in this context.");
-                return;
-            }
-            if (isBackgroundJobSchemaNotReady(e)) {
-                log.debug("Background job polling skipped because the BackgroundJob schema is still being prepared.");
-                return;
-            }
-            log.error("Job worker loop failed", e);
         }
     }
-
-    private boolean isBackgroundJobSchemaNotReady(Exception exception) {
-        Throwable current = exception;
-        while (current != null) {
-            if (current instanceof BadSqlGrammarException badSqlGrammarException) {
-                String sql = badSqlGrammarException.getSql();
-                String message = badSqlGrammarException.getMostSpecificCause() == null
-                        ? badSqlGrammarException.getMessage()
-                        : badSqlGrammarException.getMostSpecificCause().getMessage();
-                if (referencesBackgroundJobSchema(sql) && indicatesMissingSchemaObject(message)) {
-                    return true;
-                }
-            }
-            current = current.getCause();
-        }
+    /** Execute one real queue claim synchronously, for isolated acceptance checks. */
+    public boolean runNext() {
+        for (String name : slots.keySet()) { var claim = queue.next(name); if (claim != null) { execute(claim); return true; } }
         return false;
     }
-
-    private boolean referencesBackgroundJobSchema(String sql) {
-        return sql != null && sql.toLowerCase().contains("tabbackgroundjob");
+    private void execute(BackgroundJobQueue.Claim claim) {
+        var previous = BaobabSecurityContextHolder.current().orElse(null);
+        BaobabSecurityContextHolder.clear();
+        try { queue.execute(claim, job -> processJob(job, claim.recovered())); }
+        catch (RuntimeException failure) { LOG.error("Background job execution interrupted: {}", claim.name(), failure); }
+        finally { if (previous != null) BaobabSecurityContextHolder.set(previous); else BaobabSecurityContextHolder.clear(); }
     }
-
-    private boolean indicatesMissingSchemaObject(String message) {
-        if (message == null) {
-            return false;
-        }
-        String normalized = message.toLowerCase();
-        return (normalized.contains("table") || normalized.contains("column"))
-                && normalized.contains("not found");
-    }
-
-    private void processJob(BackgroundJob job) {
+    void processJob(BackgroundJob job, boolean recovered) {
+        long started = System.nanoTime();
+        JobExecutionBudget budget = null;
         try {
             Object bean = context.getBean(job.getJobClass());
-            Method method = findMethod(bean, job.getMethodName());
-            if (method.getParameterCount() == 0) {
-                method.invoke(bean);
-            } else {
-                String argsJson = job.getArgumentsJson();
-                Map<String, Object> args = argsJson == null || argsJson.isBlank()
-                        ? Map.of()
-                        : objectMapper.readValue(argsJson, new TypeReference<>() {
-                        });
-                method.invoke(bean, args);
-            }
-
-            job.setStatus(BaobabConstants.JOB_STATUS_COMPLETED);
-            job.setProgress(100);
-        } catch (Exception e) {
-            // Reflection wraps the job's own exception; record that one, not the wrapper.
-            Throwable failure = e instanceof InvocationTargetException invocation && invocation.getCause() != null
-                    ? invocation.getCause()
-                    : e;
-            log.error("Background Job Failed: {}", job.getName(), failure);
-            job.setStatus(BaobabConstants.JOB_STATUS_FAILED);
-            job.setErrorLog(BaobabExceptionLogger.stackTraceOf(failure));
-            recordFailure(job, failure);
+            Method method = JobMethods.find(bean, job.getMethodName());
+            BaobabJob contract = AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
+            if (recovered && !contract.resumable()) throw new BaobabJobException(INTERRUPTED, "Interrupted ordinary job; reconcile its effects before queuing it again");
+            Map<String,Object> args = job.getArgumentsJson() == null || job.getArgumentsJson().isBlank() ? Map.of()
+                    : json.read(job.getArgumentsJson(), new TypeReference<>() {});
+            budget = new JobExecutionBudget(job, timeouts);
+            JobContext execution = new JobContext(job, json, args, budget);
+            Object result = method.getParameterCount() == 0 ? method.invoke(bean) : method.invoke(bean, method.getParameterTypes()[0] == JobContext.class ? execution : args);
+            budget.check();
+            if (result != null && !(result instanceof JobResult) && !(result instanceof JobContinuation)) throw new BaobabJobException(INVALID_RESULT, "Return JobResult for stored outputs");
+            if (result instanceof JobContinuation && !contract.resumable()) throw new BaobabJobException(INVALID_RESULT, "JobContinuation requires resumable=true");
+            if (result instanceof JobResult output) execution.result(output);
+            if (contract.resumable() && !(result instanceof JobContinuation)) throw new BaobabJobException(INVALID_RESULT, "A resumable @BaobabJob must return JobContinuation");
+            if (result instanceof JobContinuation step) {
+                job.setProgress(step.complete() ? 100 : Math.min(99, step.progress()));
+                job.setStatus(step.complete() ? JOB_STATUS_COMPLETED : JOB_STATUS_QUEUED);
+                if (step.nextArguments() != null) job.setArgumentsJson(json.writeBounded(step.nextArguments(), JobContext.MAX_JSON_BYTES));
+            } else { job.setStatus(JOB_STATUS_COMPLETED); job.setProgress(100); }
+            job.setErrorLog(null);
+            budget.check();
+        } catch (Exception error) {
+            Throwable failure = error instanceof InvocationTargetException invocation && invocation.getCause() != null ? invocation.getCause() : error;
+            if (!(failure instanceof com.baobab.core.exception.BaobabException)) failure = new BaobabJobException(EXECUTION_FAILED, "Background job execution failed", failure);
+            if (budget != null && budget.expired()) failure = new BaobabJobException(TIMEOUT, "Job execution duration exceeded", failure);
+            job.getData().remove(RESULT_JSON);
+            job.setStatus(JOB_STATUS_FAILED); job.setErrorLog(BaobabExceptionLogger.stackTraceOf(failure));
+            LOG.error("Background job failed: {}", job.getName(), failure);
+            try {
+                var logger = context.getBeanProvider(BaobabExceptionLogger.class).getIfAvailable();
+                if (logger != null) logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Background job failed: " + job.getName())
+                        .source("job").referenceType("BackgroundJob").referenceId(job.getId()).throwable(failure).build());
+            } catch (Exception loggingFailure) { LOG.warn("Could not record job failure", loggingFailure); }
         } finally {
-            jobService.save(job);
+            if (budget != null) budget.close();
+            long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            long used = ((Number) job.getData().getOrDefault(EXECUTION_MILLIS, 0L)).longValue();
+            job.getData().put(EXECUTION_MILLIS, used + elapsed);
         }
     }
-
-    private void executeWithinJobTenant(BackgroundJob job, Runnable action) {
-        TenantContext.runAs(TenantContext.system(job.getTenantId()), action);
-    }
-
-    private Method findMethod(Object bean, String methodName) {
-        Class<?> beanClass = ClassUtils.getUserClass(bean);
-        for (Method m : beanClass.getMethods()) {
-            if (m.getName().equals(methodName) && AnnotatedElementUtils.hasAnnotation(m, BaobabJob.class)) {
-                return m;
-            }
-        }
-        throw new IllegalArgumentException("No @BaobabJob method " + methodName + " on " + beanClass.getSimpleName()
-                + ". Only methods marked @BaobabJob can run as background jobs.");
-    }
-
-    private void recordFailure(BackgroundJob job, Throwable failure) {
-        try {
-            BaobabExceptionLogger logger = context.getBeanProvider(BaobabExceptionLogger.class).getIfAvailable();
-            if (logger != null) {
-                logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Background job failed: " + job.getName())
-                        .source("job")
-                        .referenceType(BaobabConstants.Resources.BACKGROUND_JOB)
-                        .referenceId(job.getId())
-                        .throwable(failure)
-                        .build());
-            }
-        } catch (Exception loggingFailure) {
-            log.warn("Failed to queue ExceptionLog entry for job {}: {}", job.getName(), loggingFailure.getMessage());
-        }
+    public int activeWorkers() { return workerLimit - slots.values().stream().mapToInt(Semaphore::availablePermits).sum(); }
+    @PreDestroy public void close() {
+        ready = false;
+        timeouts.shutdownNow();
+        executor.shutdown();
+        try { if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow(); }
+        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); executor.shutdownNow(); }
     }
 }

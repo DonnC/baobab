@@ -25,7 +25,7 @@ import {
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { LinkChoice, ListFilterPanelComponent } from './list-filter-panel.component';
 import { canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
-import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DEFAULT_DOCUMENT_VIEW_DATA_KEY, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './file-browser.component';
@@ -93,6 +93,8 @@ export class ListViewComponent {
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
+  protected readonly defaultDocumentView = Boolean(this.route.snapshot.data[DEFAULT_DOCUMENT_VIEW_DATA_KEY]);
+  protected readonly documentRoute = this.route.snapshot.data[DEFAULT_DOCUMENT_VIEW_DATA_KEY] ? CORE_DOCUMENTS_ROUTE : APP_ROUTE;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly pageTitle = computed(() => this.vm()?.schema.resource_label ?? 'Documents');
   protected readonly pageMeta = computed(() => {
@@ -150,10 +152,10 @@ export class ListViewComponent {
   protected readonly canCreateCurrentDocument = computed(() => {
     const current = this.vm();
     return current
-      ? resolveDocumentPermission(this.status(), current.documentType).create && !Boolean(current.schema.user_cannot_create)
+      ? resolveDocumentPermission(this.status(), current.documentType).create && !Boolean(current.schema.user_cannot_create) && !current.schema.read_only
       : false;
   });
-  protected readonly isFileView = computed(() => this.vm()?.documentType === 'File');
+  protected readonly isFileView = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'File');
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {
     const current = this.vm();
     if (!current) {
@@ -316,7 +318,7 @@ export class ListViewComponent {
   protected openRow(documentType: string, name: unknown, event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
     if (!name || target?.closest('a, button, input, select, textarea, label') || window.getSelection()?.toString()) return;
-    const path = ['/', this.deskRoute, this.appRoute, documentType, String(name)];
+    const path = ['/', this.deskRoute, this.documentRoute, documentType, String(name)];
     if (event.ctrlKey || event.metaKey) {
       window.open(this.router.serializeUrl(this.router.createUrlTree(path)), '_blank', 'noopener');
       return;

@@ -23,15 +23,22 @@ public class AuthorizedDocumentWriter {
     private final BaobabFieldPolicies policies;
     private final BaobabDocumentPayloadNormalizer normalizer;
     private final TransactionTemplate transactions;
+    private final com.baobab.core.metadata.BResourceRegistry registry;
 
     public AuthorizedDocumentWriter(DocumentService<BaobabDocument> documents, BaobabSecurityService security,
             BaobabRecordScopes scopes, BaobabFieldPolicies policies, BaobabDocumentPayloadNormalizer normalizer,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager, com.baobab.core.metadata.BResourceRegistry registry) {
         this.documents = documents; this.security = security; this.scopes = scopes;
         this.policies = policies; this.normalizer = normalizer; this.transactions = new TransactionTemplate(manager);
+        this.registry = registry;
     }
     public void require(String type, String action) {
+        if (!"READ".equals(action)) requireClientMutation(type);
         if (!security.hasDocumentPermission(type, action)) throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(Locale.ROOT) + " " + type);
+    }
+    public void requireClientMutation(String type) {
+        if (registry.getRequired(type).readOnly())
+            throw new BaobabPermissionDeniedException(type + " is managed by server code and is read-only through this API");
     }
     public List<FilterCriterion> conditions(String type) { return scopes.conditions(type); }
     public Optional<BaobabDocument> find(String type, String key) {
@@ -41,6 +48,15 @@ public class AuthorizedDocumentWriter {
         filters.add(new FilterCriterion("name", SqlFilterOperator.EQ, found.get().getName()));
         return documents.getList(type, filters, 1, 0).isEmpty() ? Optional.empty() : found;
     }
+    /** Small, scoped and field-filtered examples for import templates. */
+    public List<Map<String, Object>> examples(String type, int limit) {
+        require(type, "READ");
+        return documents.getList(type, scopes.conditions(type), Math.min(limit, 3), 0).stream()
+                .map(document -> policies.beforeResponse(type,
+                        new LinkedHashMap<>(documents.toDocumentMap(type, document))))
+                .toList();
+    }
+
     public BaobabDocument write(String type, String key, Map<String, Object> input, String draftId) {
         require(type, key == null ? "CREATE" : "WRITE");
         return transactions.execute(status -> {

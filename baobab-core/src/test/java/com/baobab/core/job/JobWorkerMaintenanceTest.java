@@ -13,21 +13,22 @@ import static org.mockito.Mockito.*;
 class JobWorkerMaintenanceTest {
     @TempDir Path root;
     @Test void maintenancePreventsAnyQueuedJobReadOrExecution() throws Exception {
-        var service = mock(BackgroundJobService.class);
-        var worker = new JobWorker(service, mock(ApplicationContext.class), new ObjectMapper());
+        var service = mock(BackgroundJobQueue.class);
+        var worker = new JobWorker(mock(ApplicationContext.class), mock(com.baobab.core.utils.BaobabJsonUtils.class), service, 1);
         ReflectionTestUtils.setField(worker, "workspaceRoot", root.toString());
+        worker.ready();
         var marker = root.resolve(".baobab/state/upgrade-maintenance.json");
         Files.createDirectories(marker.getParent()); Files.writeString(marker, "pending");
         worker.executeQueuedJobs();
         verifyNoInteractions(service);
         Files.delete(marker);
-        when(service.getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL)).thenReturn(List.of());
+        when(service.next(JobQueues.NORMAL)).thenReturn(null);
         worker.executeQueuedJobs();
-        verify(service).getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL);
+        verify(service).next(JobQueues.NORMAL);
     }
     @Test void rehearsalSchedulingFlagSuppressesFrameworkJobs() {
-        var service = mock(BackgroundJobService.class);
-        var worker = new JobWorker(service, mock(ApplicationContext.class), new ObjectMapper());
+        var service = mock(BackgroundJobQueue.class);
+        var worker = new JobWorker(mock(ApplicationContext.class), mock(com.baobab.core.utils.BaobabJsonUtils.class), service, 1);
         ReflectionTestUtils.setField(worker, "schedulingEnabled", false);
         worker.executeQueuedJobs();
         verifyNoInteractions(service);

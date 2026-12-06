@@ -18,7 +18,7 @@ Pick by whether the work must survive a restart.
 | Trigger | A lifecycle event, after commit | `JobManager`, or a schedule |
 | Stored | No, in memory, lost on stop | Yes, a `BackgroundJob` record |
 | Runs as | The user who saved | The system, in the queuing tenant |
-| Retries | None | None. A failed job stays `Failed` |
+| Retries | None | Failed jobs stay Failed; resumable chunks opt into interruption recovery |
 | Use for | Notifications, cache warming | Imports, reports, recalculation, sync |
 
 Neither is an outbox. For guaranteed delivery, store the intent in a document in the same transaction and have a scheduled job send and mark it.
@@ -55,7 +55,7 @@ Write jobs that are:
 
 - **Idempotent**: running twice is safe. Skip what already exists.
 - **Progress-recording**: write per-row outcomes to your own documents.
-- **Substantial**: up to 10 jobs run per poll per worker, so do not queue thousands of tiny ones.
+- **Bounded**: resumable jobs yield small chunks through `JobContinuation`; legacy jobs occupy a worker until they return. Default allocations are short1/normal2/long1, with fair turns across tenant/owner lanes per queue.
 
 Shapes that work: a bulk import that stores the file, queues with its id, validates rows and saves through services; a month-end run skipping customers already done; a nightly sync upserting by external id.
 
@@ -87,7 +87,7 @@ Built in:
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `5000` | Milliseconds between polls |
+| `baobab.jobs.poll-interval` | `1000` | Milliseconds between polls |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
 | `baobab.scheduling.enabled` | `true` | `false` stops the worker and scheduler on this server |
@@ -99,11 +99,11 @@ Built in:
 
 A full async pool runs work on the caller's thread rather than refusing it.
 
-Several servers can share a database: each job and due run is claimed once, oldest first.
+Several servers share database job claims and execution fences. Fair turns rotate within each workload queue by tenant/owner.
 
 Limits:
 
-- A `Running` job whose server stopped is marked `Failed` at next start. With several servers a restart marks **all** running jobs, even another server's, so give long jobs to one worker.
+- Stale unlocked resumable jobs recover; ordinary interrupted jobs fail without replay. A live execution keeps its database fence, including while ignoring timeout interruption.
 - A run missed while every server was down runs once, not once per missed time.
 - Jobs do not start while an upgrade holds the maintenance gate.
 
@@ -188,11 +188,43 @@ Published through Actuator, and copied each minute into **System Metric** record
 
 Only `health` and `info` are exposed by default. Add `metrics` to `management.endpoints.web.exposure.include` for authenticated callers, and never expose Actuator publicly. App metrics go through `Baobab.metrics()` or Micrometer. Step metadata carries `referenceType`, `referenceId` and `parentRun` when set. When a native step's code changes under the same version, it is re-pinned on start if no unfinished run uses it; otherwise that step is held back (logged, its runs wait) and the server still starts, so the runs can be stopped or reconciled (`baobab rpa reconcile`). Examples: `baobab-java-rpa-playwright` also ships `task-research` (a second bot via `WorkflowIdentity.named`, works on Task through the generic facade, triggered by a High priority Task, retries its read-only step, writes one comment per run); `baobab-apps/python-rpa-selenium/task-follow-up.json` is an external polling bot that comments on open High priority Tasks over REST. Both idle when Task is not installed.
 
-## Built-in imports
+## Shared resumable jobs and imports
 
-Main-record imports use their own bounded durable worker, not a generic Background Job row. A run-row
-lock fences each source-row transaction; a successful document save and its outcome commit together.
-Restarted workers continue persisted unprocessed rows; Cancel/Resume do not replay successes. They honour
-`baobab.scheduling.enabled`, upgrade maintenance and `baobab.imports.poll-interval` (2000 ms default).
-Business writes execute as the current persisted submitting identity, with permissions/scopes/field policies.
-Do not substitute system execution or AppDataLoader for user imports. See `docs/build/data-import.mdx`.
+All background jobs share a bounded worker pool (default short1/normal2/long1 per server). Tenant/owner
+lanes rotate fairly within each queue; each lane runs one job at a time. Legacy methods still complete in one invocation.
+`@BaobabJob(resumable=true)` methods return `JobContinuation.again(progress)` or `.done()`; they must bound
+work per invocation and commit their own idempotent item/checkpoints. The job record carries progress and
+optional small nextArguments. A database execution fence and claim tokens prevent simultaneous execution.
+Only stale unlocked resumable work recovers (default 30 seconds); ordinary interrupted jobs become Failed.
+No automatic retry of Failed jobs or exactly-once external effects. Never run global failInterruptedJobs at
+server startup: another server may own the job. Worker slots consume fence connections plus item connections;
+leave database pool capacity for HTTP requests. Poll default 1000 ms; finished chunks immediately redispatch.
+
+Imports use those ordinary Background Job records (documentImports.process), restoring the submitter's
+current persisted identity for business writes. Source staging streams CSV/XLSX into bounded batches; XLSX
+shared strings spool to disk. Check/save chunks yield after 100 rows or ~250 ms; each record/checkpoint still
+commits independently. Import pages link to jobs when permitted. There is no separate import scheduler.
+See `docs/build/data-import.mdx` and `docs/build/background-work.mdx`.
+
+## Shared job API and vocabulary
+
+See `docs/build/background-work.mdx` for the overloads and examples. `enqueue(bean,method)`, the existing Map overload, and `enqueue(bean,method,args,JobOptions)` share the runner. JobOptions supplies a friendly label, record reference, workload preset or custom queue, and arbitrary positive Duration. Configure `baobab.jobs.queues=short:1,normal:2,long:1,reports:2` on submitters/consumers; defaults reserve short1/normal2/long1. `baobab.jobs.workers` only sets the default normal allocation. Unknown submission queues fail explicitly. Budgets accumulate across chunks, exclude queue wait, interrupt but never detach code. External calls need client timeouts.
+
+Jobs accept no argument, Map, or JobContext. Return JobResult for small JSON, a document reference or File reference. Resumable jobs return JobContinuation and may set their result through JobContext. Context metadata commits on yield, so item checkpoints still belong in the app's transaction. Args/checkpoint/result each cap at64KiB. `find/result` are trusted Java APIs requiring permission/scopes at user-facing boundaries. `@BaobabJob` queue/label/timeoutMillis defaults apply to basic and scheduled submissions. The existing scheduler still owns repetition.
+
+Reuse `BaobabConstants.JOB_STATUS_*` and `JobFields`; add fields there. `JobQueues` owns queue names/configuration; `JobMethods` shares handler resolution. Use Baobab exception families; `BaobabJobException.Reason` differentiates execution failures. Inject existing `BaobabJsonUtils` (bounded JSON/lossless snapshots); do not construct per-feature mappers.
+
+## Operational read-only views
+
+Background Job and Exception Log use manual refresh (no automatic API polling). Default schema views are
+also read-only for server-managed execution/evidence records. Generic REST mutations are forbidden, while
+JobManager and BaobabExceptionLogger remain trusted Java submission APIs. Exception Log details bypass the
+document cache because repeat aggregation updates storage directly. Original captured context and latest
+repeat correlation differ; there is no individual-occurrence timeline. Structured snapshots/request data
+share recursive secret masking, including nested collections.
+
+System Metric also has a read-only manual-refresh workspace at `/desk/app/SystemMetric`, retaining default
+document list/form access. Filter metric/instance/tags and sort count/timings/publication on the server;
+summary pages select stored columns. Counts/timings are cumulative from the recorded server start, not
+historical samples. Publication skips unchanged counts, so modified_at is not a heartbeat. Metric rows
+may outlive a stopped instance. Do not infer health, percentiles or sums across unrelated series.

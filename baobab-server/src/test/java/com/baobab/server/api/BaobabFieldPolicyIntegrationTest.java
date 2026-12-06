@@ -50,6 +50,7 @@ class BaobabFieldPolicyIntegrationTest {
                 @Override
                 public void beforeResponse(String documentType, Map<String, Object> document) {
                     if ("Task".equals(documentType) && !Baobab.can("Task", "DELETE")) {
+                        if ("projection-private".equals(document.get("description"))) document.put("subject", "masked");
                         document.remove("completion_artifact_url");
                         document.computeIfPresent("description", (field, value) -> "hidden");
                     }
@@ -88,6 +89,13 @@ class BaobabFieldPolicyIntegrationTest {
                 .andExpect(jsonPath("$.completion_artifact_url").doesNotExist());
         as(get("/api/document/Task"), clerk)
                 .andExpect(jsonPath("$[?(@.name == '" + task + "')].description").value("hidden"));
+
+        String privateTask=JsonPath.read(as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\":\"Private projection\",\"description\":\"projection-private\"}"),ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(),"$.name");
+        as(get("/api/document/Task").param("fields","name,subject").param("name",privateTask),clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].subject").value("masked"))
+                .andExpect(jsonPath("$[0].description").doesNotExist());
 
         // The form sends back what it was shown; only the fields the clerk may change are saved.
         as(put("/api/document/Task/" + task).contentType(MediaType.APPLICATION_JSON).content("""

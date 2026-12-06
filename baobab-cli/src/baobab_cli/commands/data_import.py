@@ -40,8 +40,7 @@ def echo(value):
 
 
 @app.command("upload")
-def upload(document: str, file: Path, mode: str = typer.Option("Insert"), sheet: str = typer.Option(""),
-           delimiter: str = typer.Option(","), url: str = URL, tenant: str = TENANT, token_env: str = TOKEN_ENV):
+def upload(document: str, file: Path, mode: str = typer.Option("Insert"), url: str = URL, tenant: str = TENANT, token_env: str = TOKEN_ENV):
     """Upload CSV/XLSX; parsing runs in the background. Returns the import ID."""
     with management_errors():
         if not file.is_file() or file.stat().st_size > 5 * 1024 * 1024:
@@ -50,7 +49,7 @@ def upload(document: str, file: Path, mode: str = typer.Option("Insert"), sheet:
             raise fail("Mode must be Insert or Update")
         boundary = "baobab" + uuid.uuid4().hex
         parts = []
-        for key, value in dict(document=document, mode=mode, sheet=sheet, delimiter=delimiter).items():
+        for key, value in dict(document=document, mode=mode).items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
         filename = file.name.replace('"', "_").replace("\r", "_").replace("\n", "_")
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + file.read_bytes() + b"\r\n")

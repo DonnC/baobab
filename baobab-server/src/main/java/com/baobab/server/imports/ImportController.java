@@ -16,17 +16,18 @@ public class ImportController {
     public record Mapping(Map<String,String> mapping,Set<String> clear) {}
     @GetMapping("/fields") public Object fields(@RequestParam String document,@RequestParam(defaultValue="Insert") String mode) {return imports.fields(document,mode);}
     @GetMapping("/template") public ResponseEntity<byte[]> template(@RequestParam String document,@RequestParam(defaultValue="Insert") String mode) {
-        String csv=imports.fields(document,mode).stream().map(f->quote(f.get("fieldname"))).collect(java.util.stream.Collectors.joining(","))+"\r\n";
+        String csv=imports.template(document,mode).stream().map(row -> row.stream().map(ImportController::quote)
+                .collect(java.util.stream.Collectors.joining(","))).collect(java.util.stream.Collectors.joining("\r\n")) + "\r\n";
         return download(csv,document+"-template.csv");
     }
     @GetMapping public Object list(@RequestParam String document) {return imports.list(document);}
     @PostMapping(consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> create(@RequestParam String document,@RequestParam(defaultValue="Insert") String mode,
-            @RequestParam MultipartFile file,@RequestParam(required=false) String sheet,@RequestParam(defaultValue=",") String delimiter) {
-        return ResponseEntity.accepted().body(imports.create(document,mode,file,sheet,delimiter));
+            @RequestParam MultipartFile file) {
+        return ResponseEntity.accepted().body(imports.create(document,mode,file));
     }
     @GetMapping("/{id}") public Object status(@PathVariable String id) {return imports.status(id);}
-    @GetMapping("/{id}/rows") public Object rows(@PathVariable String id,@RequestParam(defaultValue="0") int offset) {return imports.rows(id,offset);}
+    @GetMapping("/{id}/rows") public Object rows(@PathVariable String id,@RequestParam(defaultValue="0") int offset, @RequestParam(defaultValue="50") int limit) {return imports.rowViews(id,offset,limit);}
     @PostMapping("/{id}/check") public ResponseEntity<?> check(@PathVariable String id,@RequestBody Mapping body) {
         imports.check(id,body.mapping()==null?Map.of():body.mapping(),body.clear()==null?Set.of():body.clear());return accepted(id);
     }
@@ -36,12 +37,19 @@ public class ImportController {
     @GetMapping("/{id}/errors") public ResponseEntity<byte[]> errors(@PathVariable String id) {
         var run=imports.status(id); @SuppressWarnings("unchecked") var headers=(List<String>)run.get("headers");
         var csv=new StringBuilder("source_row,error,");csv.append(headers.stream().map(ImportController::quote).collect(java.util.stream.Collectors.joining(","))).append("\r\n");
+        boolean reported = false;
         for(int offset=0;;offset+=50) {
             var page=imports.rows(id,offset); if(page.isEmpty()) break;
             for(var row:page) if(Set.of("Invalid","Error").contains(String.valueOf(row.get("state")))) {
+                reported = true;
                 csv.append(quote(row.get("row_number"))).append(',').append(quote(row.get("error_message")));
                 for(Object cell:(List<?>)row.get("cells")) csv.append(',').append(quote(cell));csv.append("\r\n");
             }
+        }
+        if (!reported && run.get("error_message") != null) {
+            csv.append(quote("")).append(',').append(quote(run.get("error_message")));
+            for (String ignored : headers) csv.append(',').append(quote(""));
+            csv.append("\r\n");
         }
         return download(csv.toString(),"import-errors.csv");
     }

@@ -59,6 +59,12 @@ public final class BaobabConstants {
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String SYSTEM_METRIC = "SystemMetric";
+        public static final String AUTOMATION_RUN = "AutomationRun";
+        public static final String AUTOMATION_BOT = "AutomationBot";
+        /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
+        public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
+                BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC,
+                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT);
 
         private Resources() {
         }
@@ -256,6 +262,16 @@ public final class BaobabConstants {
         public static final String ARGUMENTS_JSON = "arguments_json";
         public static final String PROGRESS = "progress";
         public static final String ERROR_LOG = "error_log";
+        public static final String QUEUE_NAME = "queue_name";
+        public static final String LABEL = "label";
+        public static final String REFERENCE_TYPE = "reference_type";
+        public static final String REFERENCE_NAME = "reference_name";
+        public static final String CHECKPOINT_JSON = "checkpoint_json";
+        public static final String RESULT_JSON = "result_json";
+        public static final String TIMEOUT_MILLIS = "timeout_millis";
+        public static final String EXECUTION_MILLIS = "execution_millis";
+        public static final String EXECUTION_TOKEN = "_execution_token";
+
 
         private JobFields() {
         }

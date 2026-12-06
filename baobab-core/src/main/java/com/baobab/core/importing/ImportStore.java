@@ -18,6 +18,8 @@ public class ImportStore {
         this.jdbc = jdbc; this.transactions = new TransactionTemplate(manager);
         new BaobabMigrationService(jdbc.getDataSource()).executeClasspathMigrationIfChanged("framework:imports",
             "com/baobab/core/importing/import-changelog.xml", ImportStore.class.getClassLoader());
+        new BaobabMigrationService(jdbc.getDataSource()).executeClasspathMigrationIfChanged("framework:import-jobs",
+            "com/baobab/core/importing/import-jobs-changelog.xml", ImportStore.class.getClassLoader());
     }
     public List<Map<String,Object>> query(String sql, Object... args) {
         return jdbc.queryForList(sql,args).stream().map(row -> {

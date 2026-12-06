@@ -67,7 +67,7 @@ public class BaobabExceptionLogger {
         entry.setRequestPath(command.requestPath());
         entry.setMessage(resolveMessage(command));
         entry.setStackTrace(command.stackTrace());
-        entry.setSnapshot(writeJson(command.snapshot()));
+        entry.setSnapshot(writeJson(command.snapshot() == null ? null : mask(command.snapshot())));
         entry.setRequestDetails(writeJson(maskRequestDetails(command.requestDetails())));
         entry.setOccurrences(1);
         entry.setLastSeen(now);
@@ -147,13 +147,22 @@ public class BaobabExceptionLogger {
                     || normalized.contains("api-key")
                     || normalized.contains("apikey")) {
                 masked.put(name, "***");
-            } else if (value instanceof Map<?, ?> nested) {
-                masked.put(name, mask(nested));
             } else {
-                masked.put(name, value);
+                masked.put(name, maskValue(value));
             }
         });
         return masked;
+    }
+
+    private static Object maskValue(Object value) {
+        if (value instanceof Map<?,?> nested) return mask(nested);
+        if (value instanceof Iterable<?> items) {
+            var safe = new java.util.ArrayList<Object>();
+            for (Object item : items) safe.add(maskValue(item));
+            return safe;
+        }
+        if (value instanceof Object[] items) return java.util.Arrays.stream(items).map(BaobabExceptionLogger::maskValue).toList();
+        return value;
     }
 
     private static final String SERVER_NAME = resolveServerName();

@@ -148,10 +148,11 @@ export class DocumentViewFacade {
     const lifecycle = {
       ...((runtimeMetadata['lifecycle'] as Record<string, unknown> | null) ?? {}),
       is_new: !record?.['id'] && (!name || name === NEW_DOCUMENT_KEY),
-      readonly: false
+      readonly: Boolean(schema.read_only)
     };
     const metadata = {
       ...runtimeMetadata,
+      read_only: Boolean(schema.read_only),
       currentUser: runtimeMetadata['currentUser'] ?? { name: this.context.actor() },
       tenant: runtimeMetadata['tenant'] ?? { id: this.context.tenantId() },
       document_type: runtimeMetadata['document_type'] ?? documentType,

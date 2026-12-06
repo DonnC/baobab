@@ -99,14 +99,18 @@
           <app-icon name="grid-3x3" [size]="16"></app-icon>
         </a>
         }
+        @if (defaultDocumentView) {
+        <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType]" title="Workspace view" aria-label="Workspace view"
+          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><app-icon name="layout-grid" [size]="16" /></a>
+        }
         @if (canDesignCurrentDocument()) {
-        <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']" [queryParams]="builderQuery"
+        <a [routerLink]="['/', deskRoute, documentRoute, viewModel.documentType, 'new']" [queryParams]="builderQuery"
           title="Design this form" aria-label="Design this form" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <app-icon name="pencil-ruler" [size]="16"></app-icon>
         </a>
         }
         @if (canCreateCurrentDocument()) {
-        <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']"
+        <a [routerLink]="['/', deskRoute, documentRoute, viewModel.documentType, 'new']"
           [title]="'New ' + viewModel.schema.resource_label"
           class="ml-1 flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90">
           <app-icon name="plus" [size]="14"></app-icon>
@@ -187,7 +191,7 @@
           @for (column of activeColumns(); track column.key) {
           <td class="px-3 py-2.5 text-xs text-muted-foreground">
             @if (column.key === 'name') {
-            <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, row['name']]"
+            <a [routerLink]="['/', deskRoute, documentRoute, viewModel.documentType, row['name']]"
               class="font-mono text-[11px] font-semibold text-brand transition hover:underline">
               {{ readValue(row, column.key) }}
             </a>
@@ -226,7 +230,7 @@
             } @else {
             <p class="text-sm font-medium text-foreground">No {{ pageTitle().toLowerCase() }} records yet.</p>
             @if (canCreateCurrentDocument()) {
-            <a [routerLink]="['/', deskRoute, appRoute, viewModel.documentType, 'new']"
+            <a [routerLink]="['/', deskRoute, documentRoute, viewModel.documentType, 'new']"
               class="mt-4 inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-brand-foreground hover:opacity-90">
               <app-icon name="plus" [size]="14"></app-icon> New {{ pageTitle() }}
             </a>

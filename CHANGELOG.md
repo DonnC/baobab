@@ -4,9 +4,19 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Metrics has a read-only Desk workspace with server filters, sorting, paged snapshots, timing details, manual refresh and access to the default document view.
+
 ### Data import
 
+- Templates include three sample records. Uploads support drag-and-drop, comma CSV and the first Excel sheet, with a three-record preview and visible error alerts. Task ships import test CSVs in its resources.
+- Imports use the framework Background Job queue. The shared runner adds bounded workers, fair owner/tenant scheduling, resumable chunks and execution fences. CSV/XLSX parsing streams into bounded batches, with Excel shared strings spooled to disk.
+
 - Import main records from CSV or Excel in Desk or through the CLI, with templates, column mapping, background checks, insert/update modes and downloadable row errors. Progress survives leaving Desk, updates preserve child rows, and cancelled imports can continue from completed-row checkpoints.
+
+### Background jobs
+
+- Queue app-defined work with simple overloads or options for labels, custom queues, execution budgets and record references. Jobs can return small results or references to app records and Files, and resumable work can use a shared execution context. Scheduled runs retain the same framework scheduler.
+- Desk has a dedicated job list and read-only execution details with filters, paging, progress, arguments, checkpoints, results and failures.
 
 ### Security
 
@@ -14,6 +24,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Desk's development dependencies take the available security fixes.
 
 ### Desk
+
+- Exception Logs has a diagnostic list and details view with severity/source/search/date/repeat filters, paged summaries, root cause, captured context and copyable traces. Operational job/log pages use manual refresh.
+- Server-managed core execution/evidence records are read-only through Desk and generic REST. Trusted Java services retain mutation access. Exception repeat reads stay fresh and structured snapshots share recursive secret masking.
+- Document lists can request physical summary fields while preserving permissions and field policies. PostgreSQL date filters use the SQL dialect's JDBC conversion.
+
+- Revamped workspaces retain a shared default document list/form route. Background Jobs exposes it for inspecting records and contributor work, with a link back to the operational view.
 
 - Forms use vant-flow 1.2.0: a cleaner default look, compact spacing in Desk, no schema version beside the form title, labels above table fields, and open and copy buttons beside email and link values.
 

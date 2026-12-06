@@ -75,6 +75,7 @@ export interface BaobabFieldDefinition {
 }
 
 export interface BaobabResourceDefinition {
+  read_only?: boolean;
   resource_name: string;
   resource_label: string;
   module: string;

@@ -26,8 +26,8 @@ class ImportFileReaderTest {
     }
     @Test void readsExcelTextWithoutLosingCodesAndValidatesWorksheetSelection() throws Exception {
         var bytes=ImportIntegrationTest.workbook(List.of(List.of("code"),List.of("00012")));
-        assertThat(reader.read(new ByteArrayInputStream(bytes),"data.xlsx","Data",",").rows().get(0).cells()).containsExactly("00012");
-        assertThatThrownBy(()->reader.read(new ByteArrayInputStream(bytes),"data.xlsx","Missing",",")).hasMessageContaining("not found");
+        assertThat(reader.read(new ByteArrayInputStream(bytes),"data.xlsx",null,",").rows().get(0).cells()).containsExactly("00012");
+        assertThatThrownBy(()->reader.read(new ByteArrayInputStream(bytes),"data.xlsx","Missing",",")).hasMessageContaining("first worksheet");
     }
     @Test void downloadableCsvNeutralizesSpreadsheetFormulas() {
         assertThat(ImportController.quote("  =1+1")).isEqualTo("\"'  =1+1\"");
@@ -40,7 +40,15 @@ class ImportFileReaderTest {
         byte[] external=change(workbook,"xl/_rels/workbook.xml.rels",xml->xml.replace("Target=\"worksheets/sheet1.xml\"","Target=\"https://example.org/data.xml\" TargetMode=\"External\""));
         assertThatThrownBy(()->reader.read(new ByteArrayInputStream(external),"data.xlsx",null,",")).hasMessageContaining("relationship");
         byte[] entities=change(workbook,"xl/workbook.xml",xml->"<!"+"DOC"+"TYPE workbook [<!ENTITY external SYSTEM 'file:///not-readable'>]>"+xml);
-        assertThatThrownBy(()->reader.read(new ByteArrayInputStream(entities),"data.xlsx",null,",")).isInstanceOf(org.xml.sax.SAXException.class);
+        assertThatThrownBy(()->reader.read(new ByteArrayInputStream(entities),"data.xlsx",null,",")).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+    }
+    @Test void streamsFiveThousandRowsBeforeReachingEndOfFile() throws Exception {
+        StringBuilder text=new StringBuilder("subject,description\n");
+        for(int i=0;i<5000;i++)text.append("Task ").append(i).append(',').append("x".repeat(512)).append('\n');
+        var input=new ByteArrayInputStream(text.toString().getBytes(StandardCharsets.UTF_8));
+        int[] seen={0};boolean[] unreadAtFirst={false};
+        var result=reader.stream(input,"large.csv",row->{if(seen[0]++==0)unreadAtFirst[0]=input.available()>0;});
+        assertThat(result.rows()).isEqualTo(5000);assertThat(seen[0]).isEqualTo(5000);assertThat(unreadAtFirst[0]).isTrue();
     }
     private static byte[] change(byte[] bytes,String path,java.util.function.UnaryOperator<String> transform) throws Exception {
         var output=new ByteArrayOutputStream();

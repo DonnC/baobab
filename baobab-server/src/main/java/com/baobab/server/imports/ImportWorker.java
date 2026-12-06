@@ -1,29 +1,30 @@
 package com.baobab.server.imports;
 
-import com.baobab.core.utils.BaobabUpgradeMaintenance;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Scheduled;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.job.BaobabJob;
+import com.baobab.core.job.JobContinuation;
 import org.springframework.stereotype.Component;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
-/** Bounded background work; durable run/row locks also coordinate workers on separate servers. */
-@Component
+/** Import work is dispatched, fenced and recovered by the framework's ordinary Background Job runner. */
+@Component("documentImports")
 public class ImportWorker {
-    private static final Logger LOG=LoggerFactory.getLogger(ImportWorker.class);
     private final ImportService imports;
-    private volatile boolean ready;
-    @Value("${baobab.scheduling.enabled:true}") private boolean enabled;
-    @Value("${baobab.bootstrap.workspaceRoot:}") private String workspace;
-    public ImportWorker(ImportService imports) {this.imports=imports;}
-    @EventListener(ApplicationReadyEvent.class) public void ready() {ready=true;}
-    @Scheduled(fixedDelayString="${baobab.imports.poll-interval:2000}", initialDelayString="${baobab.imports.initial-delay:2000}")
-    public void poll() {
-        if(!ready || !enabled || BaobabUpgradeMaintenance.isActive(Path.of(workspace))) return;
-        try { for(String id:imports.due()) for(int i=0;i<25 && imports.advance(id);i++) { /* bounded row transactions */ } }
-        catch(RuntimeException e) {LOG.error("Import worker poll failed",e);}
+    public ImportWorker(ImportService imports) { this.imports = imports; }
+
+    @BaobabJob(resumable = true)
+    public JobContinuation process(Map<String,Object> args) {
+        String id = String.valueOf(args.get("importId")), phase = String.valueOf(args.get("phase"));
+        var before = imports.workState(id, phase);
+        if (!before.phase().equals(phase)) return JobContinuation.done();
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(250);
+        for (int count = 0; count < 100; count++) {
+            if (!imports.advance(id) || System.nanoTime() >= deadline) break;
+        }
+        var after = imports.workState(id, phase);
+        if (after.phase().equals("Failed")) throw new BaobabValidationException(after.error());
+        if (!after.phase().equals(phase)) return JobContinuation.done();
+        return JobContinuation.again(after.total() == 0 ? 0 : Math.min(99, after.processed() * 100 / after.total()));
     }
 }

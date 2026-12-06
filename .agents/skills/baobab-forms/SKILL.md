@@ -180,3 +180,17 @@ Stored scripts can change after deployment where permissions allow, but this is 
 ## Portals
 
 The form renderer and these scripts are Desk features. Importing `@baobab/portal-sdk` does not run them in a portal. See `baobab-portals`.
+
+## Custom workspaces and the default document view
+
+Operational/core workspaces must expose a Default document view link. Shared routes are
+`/desk/documents/:documentType` for the schema list and `/desk/documents/:documentType/:name` for the form.
+Route data uses `DEFAULT_DOCUMENT_VIEW_DATA_KEY` from routes.const.ts. Default-view row/new/designer links
+stay in that route; `?mode=dev` retains the usual authoring path. Workspace view returns to the custom screen.
+The default route bypasses bespoke Client Script/Web Page/Version presentations, but preserves client scripts,
+permissions, readonly state and server authoring checks. Core authoring still needs the normal explicit
+configuration and design permission; opening the default view grants nothing.
+
+Server-managed `document_schema.read_only` also applies to the default view: no save/copy/delete or mutable
+record actions. Inspect fields without turning them into a Desk editor. Core schema authoring is separate
+and still governed by its explicit configuration/permissions.

@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(classes=BaobabServerApplication.class,properties={"baobab.imports.initial-delay=3600000"})
+@SpringBootTest(classes=BaobabServerApplication.class,properties={"baobab.jobs.initial-delay=3600000"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @org.springframework.context.annotation.Import(ImportIntegrationTest.Policies.class)
@@ -29,7 +29,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ImportIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
-    @Autowired ImportWorker worker;
+    @Autowired com.baobab.core.job.JobWorker backgroundWorker;
+    final WorkerDrain worker = new WorkerDrain();
+    class WorkerDrain { void poll() { for (int i=0; i<100 && backgroundWorker.runNext(); i++) { } } }
     @Autowired ImportService imports;
     @Autowired ImportStore store;
     @Autowired com.baobab.core.persistence.BaobabListQueryPlanner dialect;
@@ -159,6 +161,30 @@ class ImportIntegrationTest {
         store.jdbc.update("UPDATE "+dialect.sqlDialect().tableName("tabUser")+" SET enabled=false WHERE email=? AND tenant_id=?",ACTOR,TENANT);
         try {worker.poll();assertThat(store.run(id).get("state")).isEqualTo("Failed");assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND state='Success'",Integer.class,id)).isZero();}
         finally {store.jdbc.update("UPDATE "+dialect.sqlDialect().tableName("tabUser")+" SET enabled=true WHERE email=? AND tenant_id=?",ACTOR,TENANT);}
+    }
+    @Test void templatesContainThreeRowsAndPreviewStartsAtFirstRecords() throws Exception {
+        for (String type : List.of("Project","Task")) {
+            String template=mvc.perform(auth(get("/api/imports/template").param("document",type))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var parsed=new ImportFileReader().read(new ByteArrayInputStream(template.getBytes(StandardCharsets.UTF_8)),"template.csv",null,",");
+            assertThat(parsed.rows()).hasSize(3);
+            assertThat(parsed.headers()).doesNotContain("tenant_id","sub_task_items");
+        }
+        String id=upload("Task","Insert","subject\nFirst\nSecond\nThird\nFourth\n");worker.poll();
+        JsonNode preview=mapper.readTree(mvc.perform(auth(get("/api/imports/{id}/rows",id).param("limit","3"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(preview).hasSize(3);assertThat(preview.get(0).path("cells").get(0).asText()).isEqualTo("First");
+        assertThat(run(id).path("job_name").asText()).startsWith("JOB-");
+    }
+    @Test void failedFilesHaveDownloadableFileLevelErrors() throws Exception {
+        String id=upload("Task","Insert","subject,subject\nOne,Two\n");worker.poll();
+        assertThat(run(id).path("state").asText()).isEqualTo("Failed");
+        String report=mvc.perform(auth(get("/api/imports/{id}/errors",id))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(report).contains("Column headers");
+    }
+    @Test void overLimitFileRollsBackStagedBatches() throws Exception {
+        var csv=new StringBuilder("subject\n");for(int i=0;i<5001;i++)csv.append("Large input ").append(i).append('\n');
+        String id=upload("Task","Insert",csv.toString());worker.poll();
+        assertThat(run(id).path("state").asText()).isEqualTo("Failed");
+        assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=?",Integer.class,id)).isZero();
     }
     private String upload(String type,String mode,String csv) throws Exception {return upload(type,mode,"rows.csv",csv.getBytes(StandardCharsets.UTF_8));}
     private String upload(String type,String mode,String name,byte[] bytes) throws Exception {

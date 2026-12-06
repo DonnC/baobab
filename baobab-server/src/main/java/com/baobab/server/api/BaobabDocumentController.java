@@ -24,18 +24,20 @@ public class BaobabDocumentController {
 
     static final int MAX_LIST_LIMIT = 1000;
     /** List request parameters that are not field filters. */
-    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order");
+    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order", "fields");
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
     private final BaobabDocumentResponseFormatter responseFormatter;
     private final BaobabListFilters listFilters;
     private final AuthorizedDocumentWriter writer;
+    private final DocumentListProjection projection;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentResponseFormatter responseFormatter,
-            BaobabListFilters listFilters, AuthorizedDocumentWriter writer) {
+            BaobabListFilters listFilters, AuthorizedDocumentWriter writer, DocumentListProjection projection) {
+        this.projection = projection;
         this.writer = writer;
         this.listFilters = listFilters;
         this.documentService = documentService;
@@ -50,6 +52,7 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<List<?>> getList(@PathVariable String documentType,
             @RequestParam(required = false) String filters,
+            @RequestParam(required = false) String fields,
             @RequestParam Map<String, String> queryParams,
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "0") int offset,
@@ -65,8 +68,9 @@ public class BaobabDocumentController {
             });
             ListOrder listOrder = listFilters.order(documentType, orderBy, order);
             filterCriteria.addAll(writer.conditions(documentType));
-            List<?> documents = documentService.getList(
-                    documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
+            List<?> documents = fields == null ? documentService.getList(
+                    documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset)
+                    : projection.read(documentType, fields, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
             java.util.OptionalLong total = documentService.count(documentType, filterCriteria);
             ResponseEntity.BodyBuilder response = ResponseEntity.ok();
@@ -74,7 +78,7 @@ public class BaobabDocumentController {
                 response.header(TOTAL_COUNT_HEADER, Long.toString(total.getAsLong()));
             }
             return response.body(documents.stream()
-                    .map(document -> toResponsePayload(documentType, (BaobabDocument) document))
+                    .map(document -> fields == null ? toResponsePayload(documentType, (BaobabDocument) document) : document)
                     .toList());
         });
     }
@@ -116,6 +120,7 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'DELETE')")
     public ResponseEntity<Void> delete(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "delete", () -> {
+            writer.require(documentType, "DELETE");
             BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             documentService.delete(doc);
@@ -130,6 +135,7 @@ public class BaobabDocumentController {
             @PathVariable String method,
             @RequestBody(required = false) Map<String, Object> args) {
         return withTenant(documentType, "write", () -> {
+            writer.requireClientMutation(documentType);
             BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             // The method names the action it needs (write by default, or its own, such as approve).

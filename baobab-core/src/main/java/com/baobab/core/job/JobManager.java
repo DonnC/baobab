@@ -1,5 +1,8 @@
 package com.baobab.core.job;
 
+import static com.baobab.core.utils.BaobabConstants.*;
+import static com.baobab.core.utils.BaobabConstants.JobFields.*;
+
 import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,27 +20,53 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JobManager {
 
-    private final ObjectMapper objectMapper;
+    private final com.baobab.core.utils.BaobabJsonUtils json;
     private final BackgroundJobService jobService;
+    private final JobQueues queues;
+    private final org.springframework.context.ApplicationContext context;
+
+    public String enqueue(String beanName, String methodName) { return enqueue(beanName, methodName, Map.of()); }
 
     public String enqueue(String beanName, String methodName, Map<String, Object> args) {
+        var method = JobMethods.find(context, beanName, methodName);
+        var contract = org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
+        return enqueue(beanName, methodName, args, JobOptions.builder().queue(contract.queue())
+                .label(contract.label().isBlank() ? null : contract.label())
+                .timeout(contract.timeoutMillis() == 0 ? null : java.time.Duration.ofMillis(contract.timeoutMillis())).build());
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public String enqueue(String beanName, String methodName, Map<String, Object> args, JobOptions options) {
+        if (beanName == null || beanName.isBlank() || beanName.length() > 140 || methodName == null || methodName.isBlank() || methodName.length() > 140) throw new com.baobab.core.exception.BaobabValidationException("A job needs a valid bean and method name");
+        if (options == null) options = JobOptions.defaults();
+        JobMethods.find(context, beanName, methodName);
+        queues.require(options.queue());
         BackgroundJob job = new BackgroundJob();
         String jobId = UUID.randomUUID().toString();
 
-        job.setName("JOB-" + Instant.now().getEpochSecond() + "-" + jobId.substring(0, 4));
+        job.setName("JOB-" + Instant.now().getEpochSecond() + "-" + jobId);
         job.setDocstatus(0);
-        job.setStatus("Queued");
+        job.setStatus(JOB_STATUS_QUEUED);
         job.setJobClass(beanName);
         job.setMethodName(methodName);
         job.setProgress(0);
+        job.setQueueName(options.queue());
+        if (options.timeout() != null) job.getData().put(TIMEOUT_MILLIS, options.timeout().toMillis());
+        job.setLabel(options.label());
+        job.getData().put(REFERENCE_TYPE, options.referenceType());
+        job.getData().put(REFERENCE_NAME, options.referenceName());
 
-        try {
-            job.setArgumentsJson(args != null ? objectMapper.writeValueAsString(args) : null);
-        } catch (Exception e) {
-            throw new BaobabPersistenceException("Failed to serialize job arguments", e);
-        }
+        job.setArgumentsJson(args != null ? json.writeBounded(args, JobContext.MAX_JSON_BYTES) : null);
 
         jobService.save(job);
         return job.getName();
+    }
+
+    /** Trusted server API; callers exposing this to users must enforce BackgroundJob read/scopes. */
+    public java.util.Optional<BackgroundJob> find(String name) { return jobService.getDocument(Resources.BACKGROUND_JOB, name); }
+
+    public java.util.Optional<JobResult> result(String name) {
+        return find(name).filter(job -> JOB_STATUS_COMPLETED.equals(job.getStatus())).map(job -> job.getData().get(RESULT_JSON))
+                .map(value -> json.read(value.toString(), JobResult.class));
     }
 }

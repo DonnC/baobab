@@ -10,20 +10,24 @@
         <label class="grid gap-1 text-sm">Mode<select name="mode" [ngModel]="mode()" (ngModelChange)="mode.set($event);refreshFields()" class="rounded border border-input bg-card p-2"><option>Insert</option><option>Update</option></select></label>
         <button type="button" class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="download('template')">Download template</button>
       </div>
-      <label class="grid gap-1 text-sm">CSV or Excel (.xlsx)<input type="file" accept=".csv,.xlsx" (change)="selectFile($event)" class="rounded border border-input p-2" required></label>
-      <div class="flex flex-wrap gap-4">
-        <label class="grid gap-1 text-sm">CSV delimiter<select name="delimiter" [(ngModel)]="delimiter" class="rounded border border-input bg-card p-2"><option value=",">Comma</option><option value=";">Semicolon</option><option [value]="'\t'">Tab</option></select></label>
-        <label class="grid gap-1 text-sm">Excel worksheet<input name="sheet" [(ngModel)]="sheet" placeholder="First sheet" class="rounded border border-input bg-card p-2"></label>
-      </div>
+      <label class="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-input bg-background px-6 py-10 text-center transition-colors focus-within:ring-2 focus-within:ring-brand/30"
+        [class.border-brand]="dragging()" [class.bg-accent]="dragging()"
+        (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="dropFile($event)">
+        <span class="pointer-events-none text-sm font-medium">Drop a CSV or Excel file here</span>
+        <span class="pointer-events-none text-sm text-muted-foreground">or choose a file</span>
+        <input type="file" accept=".csv,.xlsx" aria-label="Choose a CSV or Excel file" (change)="selectFile($event)" class="sr-only">
+        @if(selectedFileName()) {<span class="pointer-events-none mt-2 text-sm font-semibold text-brand">{{ selectedFileName() }}</span>}
+      </label>
       <button type="submit" [disabled]="busy()" class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground">Upload</button>
     </form>
   } @else { @if(run();as current) {
     <div class="space-y-4 rounded-lg border border-border bg-card p-5">
       <div class="flex flex-wrap items-center justify-between gap-4"><div><h2 class="font-semibold">{{ current.file_name }}</h2><p class="text-sm text-muted-foreground">{{ current.mode }} · {{ current.state }} · {{ current.total }} rows</p></div>
-        <div class="flex gap-2">
+        <div class="flex items-center gap-2">
+          @if(current.job_name) {<a class="rounded border border-border px-3 py-2 text-sm" [routerLink]="['/desk/app/BackgroundJob',current.job_name]">Background job</a>}
           @if(active()) {<button class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="command('cancel')">Cancel</button>}
           @if(['Cancelled','Failed'].includes(current.state)) {<button class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="command('resume')">Resume checked rows</button>}
-          <button class="rounded border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="download('errors')">Download errors</button>
+          <button class="rounded border border-border px-3 py-2 text-sm" [class.border-destructive]="hasErrors()" [class.text-destructive]="hasErrors()" [class.ring-2]="hasErrors()" [class.ring-destructive]="hasErrors()" [attr.aria-label]="hasErrors() ? 'Download errors — attention required' : 'Download errors'" [disabled]="busy()" (click)="download('errors')"><span [hidden]="!hasErrors()" aria-hidden="true">! </span>Download errors</button>
         </div>
       </div>
       @if(current.error_message) {<p role="status" class="text-sm text-red-700">{{ current.error_message }}</p>}
@@ -45,10 +49,13 @@
       }
     </div>
     @if(current.headers.length) {
+      <h2 class="font-semibold">{{ previewOnly() ? 'File preview' : 'Row results' }}</h2>
       <div class="overflow-x-auto rounded-lg border border-border bg-card"><table class="w-full whitespace-nowrap text-left text-sm"><thead><tr class="border-b border-border"><th class="p-3">Row</th><th class="p-3">Result</th>@for(header of current.headers;track header) {<th class="p-3">{{ header }}</th>}<th class="p-3">Message</th></tr></thead><tbody>
-        @for(row of rows();track row.row_number) {<tr class="border-b border-border"><td class="p-3">{{ row.row_number }}</td><td class="p-3">{{ row.state }} @if(row.state==='Success' && row.result_name) {<a class="text-brand underline" [routerLink]="['/desk/app',document,row.result_name]">{{ row.result_name }}</a>}</td>@for(cell of row.cells;track $index) {<td class="max-w-64 truncate p-3" [title]="cell">{{ cell }}</td>}<td class="p-3 text-red-700">{{ row.error_message }}</td></tr>}
+        @for(row of rows();track row.row_number) {<tr class="border-b border-border"><td class="p-3">{{ row.row_number }}</td><td class="p-3">{{ row.state }} @if(row.state==='Success' && row.result_name) {<a class="text-brand underline" [routerLink]="['/desk/app',document,row.result_name]">{{ row.result_name }}</a>}</td>@for(cell of row.cells;track $index) {<td class="max-w-64 truncate p-3" [title]="cell.slice(0,512)">{{ cell.slice(0,160) }}</td>}<td class="p-3 text-red-700">{{ row.error_message }}</td></tr>}
       </tbody></table></div>
+      @if(previewOnly()) {<p class="text-sm text-muted-foreground">First {{ rows().length }} of {{ current.total }} records</p>} @else {
       <nav class="flex items-center justify-end gap-4 text-sm" aria-label="Import rows"><button [disabled]="offset()===0 || busy()" (click)="page(-50)">Previous</button><span>{{ offset()+1 }}–{{ offset()+rows().length }}</span><button [disabled]="offset()+50>=current.total || busy()" (click)="page(50)">Next</button></nav>
+      }
     }
   }}
   <section class="space-y-2"><h2 class="font-semibold">Recent imports</h2>@for(item of history();track item.id) {<a class="flex justify-between gap-4 rounded border border-border bg-card p-3 text-sm hover:bg-accent" [routerLink]="[]" [queryParams]="{run:item.id}"><span>{{ item.file_name }} · {{ item.mode }}</span><span>{{ item.state }}</span></a>}@empty {<p class="text-sm text-muted-foreground">No imports yet.</p>}</section>

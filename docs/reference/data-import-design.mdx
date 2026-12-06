@@ -7,13 +7,13 @@ description: Main-record CSV and Excel imports, background execution and Project
 
 Design baseline dated 2026-12-06. The initial main-record implementation is on `feat/data-import`, targeting `develop`; see [Import records](/build/data-import) for its API, commands and operating limits. This page retains the design and acceptance scenarios. Merge follows verification and owner review.
 
-The implementation fences each source-row transaction with a database run-row lock, rather than introducing worker leases. Document writes and successful outcomes commit under that lock; a lost connection releases it so another worker can continue unprocessed rows. Imports have a dedicated bounded background worker.
+The implementation fences each source-row transaction with a database run-row lock, rather than introducing worker leases. Document writes and successful outcomes commit under that lock; a lost connection releases it so another worker can continue unprocessed rows. Imports enqueue resumable jobs on the shared framework Background Job runner.
 
 The first version imports **main records only**. One source row becomes one record of one selected document type. Project and Task are the reference documents for testing; the engine must work from metadata for other eligible documents without special cases for either example.
 
 | Included | Deferred |
 | --- | --- |
-| CSV and XLSX, one selected sheet | Legacy XLS, macro-enabled workbooks, multi-sheet imports |
+| Comma CSV and XLSX, first sheet | Legacy XLS, macro-enabled workbooks, multi-sheet imports |
 | Metadata-based templates and column mapping | Child documents and child-table fields |
 | Explicit Insert or Update mode | Upsert and arbitrary business-key matching |
 | Links to existing accessible records | Creating related records inside the same import |
@@ -37,7 +37,7 @@ flowchart LR
 ```
 
 1. Open **Import** from a document list. The document is already selected. Choose Insert or Update.
-2. Download a template, or upload an existing CSV/XLSX file. Select the worksheet for XLSX or delimiter for CSV.
+2. Download a template, or upload an existing CSV/XLSX file. XLSX uses its first sheet; CSV uses commas.
 3. Review suggested mappings by field name/label. Each source column must be mapped or explicitly ignored. Each destination accepts at most one source column.
 4. Start a background check. Preview shows intended changes, counts and paginated errors. Checking performs no document writes.
 5. Start the checked import. No long-running save work happens in the HTTP request. Returning to the list or closing Desk does not cancel the run.

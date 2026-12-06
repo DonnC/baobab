@@ -27,7 +27,8 @@ public class ImportService {
     private static final Set<String> SYSTEM = Set.of("id","name","tenant_id","owner","created_by","created_at","modified_by","modified_at","docstatus","version","parent_id","parenttype","parentfield","idx");
     private static final Set<String> ACTIVE = Set.of("Uploaded","Checking","Running");
     private final ImportStore store;
-    private final ObjectMapper mapper;
+    private final com.baobab.core.job.JobManager jobs;
+    private final com.baobab.core.utils.BaobabJsonUtils json;
     private final ImportFileReader reader;
     private final BResourceRegistry registry;
     private final AuthorizedDocumentWriter writer;
@@ -37,10 +38,10 @@ public class ImportService {
     private final BaobabListQueryPlanner sql;
     private final BaobabDocumentAuthoringService authoring;
 
-    public ImportService(ImportStore store, ObjectMapper mapper, ImportFileReader reader, BResourceRegistry registry,
+    public ImportService(ImportStore store, com.baobab.core.utils.BaobabJsonUtils json, ImportFileReader reader, BResourceRegistry registry,
             AuthorizedDocumentWriter writer, BaobabFieldPolicies policies, BaobabSecurityService security,
-            BaobabFileService files, BaobabListQueryPlanner sql, BaobabDocumentAuthoringService authoring) {
-        this.store=store; this.mapper=mapper.copy().setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS).enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS); this.reader=reader; this.registry=registry; this.writer=writer;
+            BaobabFileService files, BaobabListQueryPlanner sql, BaobabDocumentAuthoringService authoring, com.baobab.core.job.JobManager jobs) {
+        this.jobs = jobs; this.store=store; this.json=json; this.reader=reader; this.registry=registry; this.writer=writer;
         this.policies=policies; this.security=security; this.files=files; this.sql=sql; this.authoring=authoring;
     }
     public List<Map<String,Object>> fields(String type, String mode) {
@@ -53,13 +54,60 @@ public class ImportService {
         }
         return result;
     }
-    public Map<String,Object> create(String type, String mode, MultipartFile file, String sheet, String delimiter) {
+    /** Three illustrative rows, using readable existing targets for updates and links where available. */
+    public List<List<String>> template(String type, String mode) {
+        var columns = fields(type, mode);
+        var examples = "Update".equals(mode) ? writer.examples(type, 3) : List.<Map<String,Object>>of();
+        var links = new HashMap<String, List<Map<String,Object>>>();
+        var rows = new ArrayList<List<String>>();
+        rows.add(columns.stream().map(field -> String.valueOf(field.get("fieldname"))).toList());
+        for (int index = 0; index < 3; index++) {
+            var row = new ArrayList<String>();
+            var existing = index < examples.size() ? examples.get(index) : Map.<String,Object>of();
+            for (var field : columns) {
+                String key = String.valueOf(field.get("fieldname"));
+                if (key.equals("_target")) {
+                    row.add(String.valueOf(existing.getOrDefault("name", "EXISTING_RECORD_" + (index + 1))));
+                    continue;
+                }
+                if (existing.containsKey(key)) {
+                    row.add(existing.get(key) == null ? "" : existing.get(key).toString());
+                    continue;
+                }
+                Object fallback = field.get("default");
+                if (fallback != null) { row.add(fallback.toString()); continue; }
+                String label = String.valueOf(field.get("label"));
+                String value = switch (String.valueOf(field.get("fieldtype"))) {
+                    case "int" -> String.valueOf(index + 1);
+                    case "float", "currency" -> (index + 1) + ".00";
+                    case "boolean", "check" -> "true";
+                    case "date" -> LocalDate.now().plusDays(index).toString();
+                    case "datetime" -> LocalDate.now().plusDays(index).atStartOfDay().atOffset(ZoneOffset.UTC).toString();
+                    case "select" -> Optional.ofNullable(field.get("options")).map(Object::toString)
+                            .filter(options -> !options.isBlank()).map(options -> options.split("\\R")[0].trim()).orElse("");
+                    case "link" -> {
+                        String target = String.valueOf(field.get("options"));
+                        var choices = links.computeIfAbsent(target, ignored -> {
+                            if (!security.hasDocumentPermission(target, "READ")) return List.of();
+                            return writer.examples(target, 3);
+                        });
+                        yield choices.isEmpty() ? "" : String.valueOf(choices.get(index % choices.size()).getOrDefault("name", ""));
+                    }
+                    default -> "Example " + label + " " + (index + 1);
+                };
+                row.add(value);
+            }
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String,Object> create(String type, String mode, MultipartFile file) {
         authorize(type,mode);
         if (file.getSize()<=0 || file.getSize()>ImportFileReader.MAX_BYTES) throw bad("Choose a non-empty file up to 5 MiB");
         String name=Optional.ofNullable(file.getOriginalFilename()).orElse("");
         if (name.length()>255 || !name.toLowerCase(Locale.ROOT).matches(".*\\.(csv|xlsx)")) throw bad("Choose a CSV or XLSX file");
-        if (sheet != null && sheet.length()>255) throw bad("Worksheet name is too long");
-        if (delimiter==null || delimiter.length()!=1 || ",;\t".indexOf(delimiter.charAt(0))<0) throw bad("Choose comma, semicolon or tab");
         var execution=TenantContext.requireCurrent();
         if (execution.systemMode()) throw bad("An import needs a submitting user");
         // Provider identities without persisted membership cannot be safely reauthorized by the worker.
@@ -68,7 +116,8 @@ public class ImportService {
         String id=UUID.randomUUID().toString();
         var media=files.uploadPrivateSource(file);
         store.jdbc.update("INSERT INTO baobab_import_run (id,tenant_id,actor,document_type,mode,state,file_id,file_name,sheet,delimiter,headers_json,mapping_json,clear_json,total,created_at) VALUES (?,?,?,?,?,'Uploaded',?,?,?,?,?,'{}','[]',0,?)",
-            id,execution.tenantId(),execution.userId(),type,mode,media.fileId(),name,sheet,delimiter,"[]",System.currentTimeMillis());
+            id,execution.tenantId(),execution.userId(),type,mode,media.fileId(),name,null,",","[]",System.currentTimeMillis());
+        enqueue(id, "Uploaded");
         return status(id);
     }
     public List<Map<String,Object>> list(String type) {
@@ -79,20 +128,32 @@ public class ImportService {
     public Map<String,Object> status(String id) {
         var run=owned(id); var result=new LinkedHashMap<String,Object>();
         for(String key:List.of("id","document_type","mode","state","file_name","total","error_message","created_at")) result.put(key,run.get(key));
+        result.put("job_name", security.hasDocumentPermission("BackgroundJob", "READ") ? run.get("job_name") : null);
         result.put("headers",read(str(run,"headers_json"),new TypeReference<List<String>>(){}));
         result.put("mapping",read(str(run,"mapping_json"),new TypeReference<Map<String,String>>(){}));
         result.put("clear",read(str(run,"clear_json"),new TypeReference<List<String>>(){}));
         result.put("counts",store.query("SELECT state,COUNT(*) AS count FROM baobab_import_row WHERE run_id=? GROUP BY state",id));
         return result;
     }
-    public List<Map<String,Object>> rows(String id, int offset) {
+    public List<Map<String,Object>> rows(String id, int offset) { return rows(id, offset, 50); }
+    public List<Map<String,Object>> rows(String id, int offset, int limit) {
         var run=owned(id); String type=str(run,"document_type");
-        var rows=store.query("SELECT row_number,source_json,state,error_message,result_name,target_id FROM baobab_import_row WHERE run_id=? ORDER BY row_number LIMIT 50 OFFSET ?",id,Math.max(0,offset));
+        var rows=store.query("SELECT row_number,source_json,state,error_message,result_name,target_id FROM baobab_import_row WHERE run_id=? ORDER BY row_number LIMIT ? OFFSET ?",id,Math.max(1,Math.min(50,limit)),Math.max(0,offset));
         for(var row:rows) {
             // Source values were supplied by this user, not read from business records. Never expose stored plans.
             row.put("cells",read(str(row,"source_json"),new TypeReference<List<String>>(){})); row.remove("source_json");
             String target=str(row,"target_id");
             if (target!=null && writer.find(type,target).isEmpty()) { row.remove("target_id"); row.remove("result_name"); }
+        }
+        return rows;
+    }
+    /** Small display cells; full original values are retained for execution and error downloads. */
+    public List<Map<String,Object>> rowViews(String id, int offset, int limit) {
+        var rows = rows(id, offset, limit);
+        for (var row : rows) {
+            @SuppressWarnings("unchecked") var cells = (List<String>) row.get("cells");
+            row.put("truncated", cells.stream().anyMatch(cell -> cell.length() > 512));
+            row.put("cells", cells.stream().map(cell -> cell.length() > 512 ? cell.substring(0,512) + "…" : cell).toList());
         }
         return rows;
     }
@@ -114,6 +175,7 @@ public class ImportService {
             if (!destinations.containsAll(clear) || clear.contains("_target")) throw bad("Clear-empty fields must be mapped writable fields");
             store.jdbc.update("UPDATE baobab_import_run SET mapping_json=?,clear_json=?,schema_hash=?,state='Checking',error_message=NULL WHERE id=?",json(mapping),json(clear),hash(type),id);
             store.jdbc.update("UPDATE baobab_import_row SET plan_json=NULL,state='Unchecked',error_message=NULL,target_id=NULL,result_name=NULL WHERE run_id=?",id);
+            enqueue(id, "Checking");
             return null;
         });
     }
@@ -123,7 +185,7 @@ public class ImportService {
             if (Set.of("Running","Completed","CompletedWithErrors").contains(state)) return null;
             if (!state.equals("Ready")) throw bad("Check the import successfully before starting");
             authorize(str(run,"document_type"),str(run,"mode")); requireSchema(run);
-            store.state(id,"Running",null); return null;
+            store.state(id,"Running",null); enqueue(id, "Running"); return null;
         });
     }
     public void cancel(String id) { owned(id); store.locked(id,r->{ if(ACTIVE.contains(str(r,"state"))) store.state(id,"Cancelled",null); return null; }); }
@@ -132,10 +194,21 @@ public class ImportService {
             if (!Set.of("Cancelled","Failed").contains(str(r,"state"))) throw bad("Only cancelled or stopped imports can resume");
             requireSchema(r); authorize(str(r,"document_type"),str(r,"mode"));
             if(store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND state='Planned'",Integer.class,id)==0) throw bad("No checked rows remain to resume");
-            store.state(id,"Running",null); return null;
+            store.state(id,"Running",null); enqueue(id, "Running"); return null;
         });
     }
-    public List<String> due() { return store.jdbc.queryForList("SELECT id FROM baobab_import_run WHERE state IN ('Uploaded','Checking','Running') ORDER BY created_at LIMIT 10",String.class); }
+    private void enqueue(String id, String phase) {
+        String job = jobs.enqueue("documentImports", "process", Map.of("importId", id, "phase", phase));
+        store.jdbc.update("UPDATE baobab_import_run SET job_name=? WHERE id=?", job, id);
+    }
+    public record WorkState(String phase, int total, int processed, String error) {}
+    public WorkState workState(String id, String phase) {
+        var run = store.run(id);
+        if (run == null) throw bad("Import no longer exists");
+        String rowCondition = phase.equals("Checking") ? "state<>'Unchecked'" : "state IN ('Success','Error')";
+        int processed = store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND " + rowCondition, Integer.class, id);
+        return new WorkState(str(run,"state"), ((Number)run.get("total")).intValue(), processed, str(run,"error_message"));
+    }
 
     /** A database run-row lock is held until both the document and its result commit. No stale worker can overlap. */
     public boolean advance(String id) {
@@ -200,7 +273,16 @@ public class ImportService {
     }
     private void load(Map<String,Object> run) {
         try(var input=files.loadContent(UUID.fromString(str(run,"file_id"))).getInputStream()) {
-            var sheet=reader.read(input,str(run,"file_name"),str(run,"sheet"),str(run,"delimiter"));
+            var batch = new ArrayList<ImportFileReader.SourceRow>(100);
+            int[] characters = {0};
+            var sheet=reader.stream(input,str(run,"file_name"), row -> {
+                int size = row.cells().stream().mapToInt(String::length).sum();
+                if (!batch.isEmpty() && (batch.size() >= 100 || characters[0] + size > 512 * 1024)) {
+                    stage(str(run,"id"), batch); batch.clear(); characters[0] = 0;
+                }
+                batch.add(row); characters[0] += size;
+            });
+            if (!batch.isEmpty()) stage(str(run,"id"), batch);
             var mapping=new LinkedHashMap<String,String>(); var fields=eligible(str(run,"document_type"));
             for(String header:sheet.headers()) {
                 String target=fields.stream().filter(f->header.equalsIgnoreCase(f.fieldname()) || header.equalsIgnoreCase(f.label())).map(BFieldDefinition::fieldname).findFirst().orElse("");
@@ -208,10 +290,15 @@ public class ImportService {
                 mapping.put(header,target);
             }
             String id=str(run,"id");
-            for(var row:sheet.rows()) store.jdbc.update("INSERT INTO baobab_import_row (run_id,row_number,source_json,state) VALUES (?,?,?,'Unchecked')",id,row.number(),json(row.cells()));
-            store.jdbc.update("UPDATE baobab_import_run SET state='Draft',total=?,headers_json=?,mapping_json=? WHERE id=?",sheet.rows().size(),json(sheet.headers()),json(mapping),id);
+            store.jdbc.update("UPDATE baobab_import_run SET state='Draft',total=?,headers_json=?,mapping_json=? WHERE id=?",sheet.rows(),json(sheet.headers()),json(mapping),id);
         } catch(BaobabValidationException e) { throw e; }
-        catch(Exception e) { throw bad("Could not read the file. Check its format and worksheet selection."); }
+        catch(Exception e) { throw bad("Could not read the file. Use a comma-separated CSV or an XLSX workbook with data on its first sheet."); }
+    }
+    private void stage(String id, List<ImportFileReader.SourceRow> rows) {
+        store.jdbc.batchUpdate("INSERT INTO baobab_import_row (run_id,row_number,source_json,state) VALUES (?,?,?,'Unchecked')",
+                rows, 100, (statement, row) -> {
+                    statement.setString(1,id); statement.setInt(2,row.number()); statement.setString(3,json(row.cells()));
+                });
     }
     private ImportPlan plan(Map<String,Object> run, Map<String,Object> row) {
         String type=str(run,"document_type"),mode=str(run,"mode");
@@ -252,12 +339,12 @@ public class ImportService {
             return switch(f.fieldtype()) {
                 case INT -> Long.valueOf(text.trim());
                 case FLOAT,CURRENCY -> new BigDecimal(text.trim());
-                case BOOLEAN,CHECK -> switch(text.trim().toLowerCase(Locale.ROOT)) { case "true","yes","1" -> true; case "false","no","0" -> false; default -> throw new IllegalArgumentException(); };
+                case BOOLEAN,CHECK -> switch(text.trim().toLowerCase(Locale.ROOT)) { case "true","yes","1" -> true; case "false","no","0" -> false; default -> throw bad("Invalid value for " + f.label()); };
                 case DATE -> LocalDate.parse(text.trim()).toString();
                 case DATETIME -> OffsetDateTime.parse(text.trim()).toString();
                 case LINK -> resolveLink(f,text.trim());
-                case SELECT -> { if(f.options()!=null && !f.options().isBlank() && Arrays.stream(f.options().split("\\R")).noneMatch(v->v.trim().equals(text))) throw new IllegalArgumentException(); yield text; }
-                case TABLE -> throw new IllegalArgumentException();
+                case SELECT -> { if(f.options()!=null && !f.options().isBlank() && Arrays.stream(f.options().split("\\R")).noneMatch(v->v.trim().equals(text))) throw bad("Invalid value for " + f.label()); yield text; }
+                case TABLE -> throw bad("Invalid value for " + f.label());
                 default -> text;
             };
         } catch(BaobabPermissionDeniedException e) { throw e; }
@@ -307,11 +394,11 @@ public class ImportService {
     }
     private String hash(String type) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((json(registry.getRequired(type))+authoring.find(type).map(a->a.vantSchema().toString()).orElse("")).getBytes(StandardCharsets.UTF_8))); }
-        catch(Exception e) { throw new IllegalStateException(e); }
+        catch(Exception e) { throw new com.baobab.core.exception.BaobabConfigurationException("Could not fingerprint the import schema", e); }
     }
     private void requireSchema(Map<String,Object> run) { if(!Objects.equals(str(run,"schema_hash"),hash(str(run,"document_type")))) throw bad("Document schema changed. Create and check a new import."); }
-    public String json(Object value) { try { return mapper.writeValueAsString(value); } catch(Exception e) { throw new IllegalStateException(e); } }
-    private <T>T read(String text,TypeReference<T> type) { try {return mapper.readValue(text,type);}catch(Exception e){throw new IllegalStateException(e);} }
+    public String json(Object value) { return json.writeSnapshot(value); }
+    private <T>T read(String text,TypeReference<T> type) { return json.readSnapshot(text,type); }
     private static String str(Map<String,Object> map,String key) { var value=map.get(key);return value==null?null:value.toString(); }
     private static String safe(RuntimeException failure) {
         if (integrityFailure(failure)) return "Record could not be saved. Check required values and duplicate names.";

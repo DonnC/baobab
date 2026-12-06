@@ -167,3 +167,5 @@ field or an empty string to ignore. Update templates use `_target` for the recor
 `baobab test import --review` starts a Project/Task-only scratch Desk on 4200 for human verification;
 normal installed apps/data are unchanged, and `baobab down` stops it. Its H2 data is disposable.
 `baobab test import --desk` checks that running review through the login page and saves screenshots.
+`baobab test import --database postgres --performance` measures five submitters with 500 Task inserts each;
+this is a local workload measurement, not a demonstrated production capacity.

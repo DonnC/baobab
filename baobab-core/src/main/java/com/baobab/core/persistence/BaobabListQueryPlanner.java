@@ -115,7 +115,29 @@ public class BaobabListQueryPlanner {
         sql.append(oldestFirst ? "created_at ASC" : "created_at DESC").append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
-        return new ListQueryPlan(sql.toString(), List.copyOf(parameters));
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
+    /** Validate stored columns for a bounded summary response. */
+    public List<String> validateProjection(BResourceDefinition definition, List<String> fields) {
+        if (fields.isEmpty() || fields.size() > 32 || fields.stream().distinct().count() != fields.size())
+            throw new com.baobab.core.exception.BaobabValidationException("Select 1–32 distinct fields");
+        var physical = definition.physicalFields().stream().map(BFieldDefinition::fieldname).collect(java.util.stream.Collectors.toSet());
+        for (String name : fields) {
+            boolean system = systemField(name).isPresent() || java.util.Set.of(
+                    com.baobab.core.utils.BaobabConstants.FIELD_ID, com.baobab.core.utils.BaobabConstants.FIELD_TENANT_ID,
+                    com.baobab.core.utils.BaobabConstants.FIELD_VERSION).contains(name);
+            if (!name.matches("[a-zA-Z_][a-zA-Z0-9_]*") || !system && !physical.contains(name))
+                throw new com.baobab.core.exception.BaobabValidationException("Summary fields must be stored columns: " + name);
+        }
+        return List.copyOf(fields);
+    }
+
+    public ListQueryPlan planProjectedListQuery(BResourceDefinition definition, List<FilterCriterion> filters,
+            ListOrder order, List<String> fields, int limit, int offset, String tenantId) {
+        List<String> selected = validateProjection(definition, fields);
+        var base = planListQuery(definition, filters, order, limit, offset, tenantId);
+        return new ListQueryPlan("SELECT " + String.join(",", selected) + base.sql().substring("SELECT *".length()), base.parameters());
     }
 
     /** Counts what {@link #planListQuery} would list with the same filters, across all pages. */
@@ -123,7 +145,7 @@ public class BaobabListQueryPlanner {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ");
         List<Object> parameters = new ArrayList<>();
         appendFromWhere(sql, parameters, definition, filters, tenantId, true);
-        return new ListQueryPlan(sql.toString(), List.copyOf(parameters));
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
     }
 
     private void appendFromWhere(
