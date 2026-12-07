@@ -1,3 +1,4 @@
+import { readonlyDatetimeLocal } from '../../../utils/helpers/datetime-display.helper';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import {
   DocumentDefinition,
@@ -36,6 +37,20 @@ export class VantWrapperComponent {
   readonly linkDataSource = input<VfLinkDataSource | null>(null);
   readonly linkRequestObserver = input<VfLinkRequestObserver | null>(null);
 
+  protected readonly rendererData = computed(() => {
+    const data = this.initialData() ?? {};
+    if (!this.readonly() && !this.metadata()['read_only']) return data;
+    const display = {...data};
+    for (const section of this.effectiveDocument()?.sections ?? []) {
+      for (const column of section.columns ?? []) {
+        for (const field of column.fields ?? []) {
+          if (field.fieldtype === 'Datetime') display[field.fieldname] = readonlyDatetimeLocal(data[field.fieldname]);
+        }
+      }
+    }
+    return display;
+  });
+
   readonly formAction = output<VfRendererButtonEvent>();
   readonly formChange = output<VfRendererChangeEvent>();
   readonly schemaChange = output<DocumentDefinition>();
@@ -57,7 +72,15 @@ export class VantWrapperComponent {
     }
 
     const effective: DocumentDefinition = structuredClone(schema);
-    if (serverReadOnly) effective.actions = {...effective.actions, submit: {label: 'Save', ...effective.actions?.submit, visible: false}};
+    if (serverReadOnly) {
+      effective.actions = {...effective.actions, submit: {label: 'Save', ...effective.actions?.submit, visible: false}};
+      // Vant1.2's per-field overlay masks Link navigation. Document-level readonly still locks every input.
+      for (const section of [...effective.sections, ...(effective.steps ?? []).flatMap(step => step.sections)]) {
+        for (const column of section.columns) for (const field of column.fields) {
+          if (field.fieldtype === 'Link') delete field.read_only;
+        }
+      }
+    }
     if (title) {
       effective.name = title;
     }

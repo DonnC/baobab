@@ -34,6 +34,8 @@ public class AuditTrailService {
     private final BResourceRegistry resourceRegistry;
     private final BaobabDB baobabDB;
     private final BaobabMetrics metrics;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
 
     public AuditTrailService(
             HookManager hookManager,
@@ -97,6 +99,8 @@ public class AuditTrailService {
             versionDocument.getData().put(BaobabConstants.VersionFields.CHANGES, changes);
 
             baobabDB.save(versionDefinition, versionDocument, SaveOptions.appendOnlyInsert());
+            ctx.sharedState().put(AuditFields.VERSION_ID, versionDocument.getName());
+            if (events != null) events.publishEvent(new VersionRecordedEvent(doc.getTenantId(),documentType,doc.getId().toString(),versionDocument.getName()));
             if (metrics != null) {
                 metrics.recordTimer(
                         BaobabConstants.Metrics.AUDIT_SAVE,

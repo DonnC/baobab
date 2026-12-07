@@ -1,3 +1,4 @@
+import { isDynamicLink } from '../../utils/helpers/vant-schema-runtime.helper';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 
@@ -100,9 +101,10 @@ export class ListViewFacade {
 
         return {
           ...field,
-          fieldtype: authoredField.fieldtype,
-          in_list_view: authoredField.in_list_view,
-          options: authoredField.options ?? field.options
+          // Polymorphic form links have per-row targets, not a fixed lookup/filter document.
+          fieldtype: isDynamicLink(authoredField.options) ? 'data' : authoredField.fieldtype,
+          in_list_view: authoredField.in_list_view ?? field.in_list_view,
+          options: isDynamicLink(authoredField.options) ? undefined : authoredField.options ?? field.options
         };
       })
     };

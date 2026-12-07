@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@lombok.extern.slf4j.Slf4j
 public class BaobabExceptionLogger {
 
     private final ExceptionLogService exceptionLogService;
@@ -40,7 +41,8 @@ public class BaobabExceptionLogger {
         this.eventPublisher = eventPublisher;
     }
 
-    public ExceptionLog log(ExceptionLogCommand command) {
+    /** Explicit blocking persistence, returning the stored or aggregated entry. */
+    public ExceptionLog logSync(ExceptionLogCommand command) {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
         java.time.Instant now = java.time.Instant.now();
@@ -86,13 +88,13 @@ public class BaobabExceptionLogger {
                 () -> exceptionLogService.insert(BaobabConstants.Resources.EXCEPTION_LOG, entry));
     }
 
-    public ExceptionLog logException(
+    public void logException(
             String title,
             String source,
             Throwable throwable,
             Map<String, Object> snapshot,
             Map<String, Object> requestDetails) {
-        return log(ExceptionLogCommand.builder(title)
+        log(ExceptionLogCommand.builder(title)
                 .source(source)
                 .throwable(throwable)
                 .snapshot(snapshot)
@@ -100,10 +102,23 @@ public class BaobabExceptionLogger {
                 .build());
     }
 
+    /** Default fire-and-forget submission; use logSync when a stored result is required. */
+    public void log(ExceptionLogCommand command) {logAsync(command);}
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.baobab.core.metrics.BaobabMetrics metrics;
+    private final java.util.concurrent.atomic.AtomicLong lastAsyncFailureLog = new java.util.concurrent.atomic.AtomicLong();
+
     public void logAsync(ExceptionLogCommand command) {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
-        eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));
+        try {eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));}
+        catch (RuntimeException failure) {
+            if(metrics!=null) metrics.incrementCounter(BaobabConstants.Metrics.EXCEPTION_LOG_CAPTURE_FAILURE,Map.of("reason","queue"));
+            long now=System.currentTimeMillis(),previous=lastAsyncFailureLog.get();
+            if(now-previous>=60000 && lastAsyncFailureLog.compareAndSet(previous,now))
+                log.error("Exception log queue unavailable; failureType={}",failure.getClass().getSimpleName());
+        }
     }
 
     private TenantExecution defaultExecution() {
@@ -132,37 +147,8 @@ public class BaobabExceptionLogger {
         return mask(requestDetails);
     }
 
-    /** Masks secrets at every depth: request headers sit in a nested map. */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> mask(Map<?, ?> values) {
-        Map<String, Object> masked = new LinkedHashMap<>();
-        values.forEach((key, value) -> {
-            String name = key == null ? "" : key.toString();
-            String normalized = name.toLowerCase(java.util.Locale.ROOT);
-            if (normalized.contains("authorization")
-                    || normalized.contains("secret")
-                    || normalized.contains("password")
-                    || normalized.contains("token")
-                    || normalized.contains("cookie")
-                    || normalized.contains("api-key")
-                    || normalized.contains("apikey")) {
-                masked.put(name, "***");
-            } else {
-                masked.put(name, maskValue(value));
-            }
-        });
-        return masked;
-    }
-
-    private static Object maskValue(Object value) {
-        if (value instanceof Map<?,?> nested) return mask(nested);
-        if (value instanceof Iterable<?> items) {
-            var safe = new java.util.ArrayList<Object>();
-            for (Object item : items) safe.add(maskValue(item));
-            return safe;
-        }
-        if (value instanceof Object[] items) return java.util.Arrays.stream(items).map(BaobabExceptionLogger::maskValue).toList();
-        return value;
+    private static Map<String,Object> mask(Map<?,?> values) {
+        return com.baobab.core.utils.BaobabSecretUtils.mask(values);
     }
 
     private static final String SERVER_NAME = resolveServerName();

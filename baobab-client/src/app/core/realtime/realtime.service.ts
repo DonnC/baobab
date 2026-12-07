@@ -1,11 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import { Client, IMessage } from '@stomp/stompjs';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
 
 import { RequestContextService } from '../auth/request-context.service';
 import { RealtimeMessage } from '../../data-access/models/baobab-api.models';
 import { WS_BASE_PATH } from '../../utils/constants/api-endpoints.const';
 import { NOTIFICATION_MAX_ITEMS } from '../../utils/constants/ui-shell.const';
+
+export const VERSION_RECORDED_CATEGORY = 'document.version.recorded';
 
 const USER_NOTIFICATIONS_DESTINATION = '/user/queue/notifications';
 const tenantDocumentsDestination = (tenantId: string): string => `/topic/tenant/${tenantId}/documents`;
@@ -17,6 +19,9 @@ export class RealtimeService {
   private readonly context = inject(RequestContextService);
   private readonly notificationsSubject = new BehaviorSubject<RealtimeMessage[]>([]);
   private readonly connectionSubject = new BehaviorSubject<'idle' | 'connecting' | 'connected'>('idle');
+
+  private readonly documentEventsSubject = new Subject<RealtimeMessage>();
+  readonly documentEvents$ = this.documentEventsSubject.asObservable();
 
   private client: Client | null = null;
   private connectedTenant: string | null = null;
@@ -84,6 +89,8 @@ export class RealtimeService {
   }
 
   private push(message: RealtimeMessage): void {
+    this.documentEventsSubject.next(message);
+    if (message.category === VERSION_RECORDED_CATEGORY) return;
     this.notificationsSubject.next(
       [message, ...this.notificationsSubject.value].slice(0, NOTIFICATION_MAX_ITEMS)
     );

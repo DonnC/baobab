@@ -89,11 +89,21 @@ const normalizeLookupConfig = (existing?: DocumentField['link_config']) => {
   };
 };
 
+/** Baobab inspection links can resolve their document target from a sibling field, without evaluation. */
+export const DYNAMIC_LINK_PREFIX = 'field:';
+export const isDynamicLink = (options?: string | null): boolean => Boolean(options?.startsWith(DYNAMIC_LINK_PREFIX));
+
 const cloneField = (
   field: DocumentField,
-  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>
+  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>,
+  record: Record<string, unknown>
 ): DocumentField => {
   const cloned = structuredClone(field);
+  if (cloned.fieldtype === 'Link' && isDynamicLink(cloned.options)) {
+    const target = record[cloned.options!.slice(DYNAMIC_LINK_PREFIX.length)];
+    cloned.options = typeof target === 'string' ? target.trim() : '';
+    if (!cloned.options) {cloned.fieldtype = 'Data'; delete cloned.link_config;}
+  }
   const targetDocument = typeof cloned.options === 'string' ? cloned.options.trim() : '';
 
   if (cloned.fieldtype === 'Link' && targetDocument) {
@@ -128,11 +138,12 @@ const cloneField = (
 
 const cloneColumns = (
   columns: { id: string; fields: DocumentField[] }[],
-  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>
+  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>,
+  record: Record<string, unknown>
 ) =>
   columns.map(column => ({
     ...column,
-    fields: column.fields.map(field => cloneField(field, childSchemas))
+    fields: column.fields.map(field => cloneField(field, childSchemas, record))
   }));
 
 const collectDocumentFields = (document: DocumentDefinition): DocumentField[] => {
@@ -158,18 +169,19 @@ export const collectChildRuntimeTargets = (document: DocumentDefinition): string
 
 export const applyBaobabRuntimeHints = (
   schema: DocumentDefinition,
-  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null> = new Map()
+  childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null> = new Map(),
+  record: Record<string, unknown> = {}
 ): DocumentDefinition => ({
   ...structuredClone(schema),
   sections: schema.sections.map(section => ({
     ...section,
-    columns: cloneColumns(section.columns, childSchemas)
+    columns: cloneColumns(section.columns, childSchemas, record)
   })),
   steps: schema.steps?.map(step => ({
     ...step,
     sections: step.sections.map(section => ({
       ...section,
-      columns: cloneColumns(section.columns, childSchemas)
+      columns: cloneColumns(section.columns, childSchemas, record)
     }))
   }))
 });

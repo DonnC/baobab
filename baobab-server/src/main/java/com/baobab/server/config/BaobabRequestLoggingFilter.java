@@ -36,11 +36,14 @@ public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String requestId = request.getHeader(BaobabConstants.HEADER_REQUEST_ID);
+        String requestId = com.baobab.core.audit.AuditExecutionContext.current().map(context->context.requestId)
+                .orElse(request.getHeader(BaobabConstants.HEADER_REQUEST_ID));
         if (requestId == null || requestId.isBlank()) {
             requestId = UUID.randomUUID().toString();
         }
-        response.setHeader(BaobabConstants.HEADER_REQUEST_ID, requestId);
+        String responseId=com.baobab.core.audit.AuditExecutionContext.current()
+                .map(context->context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId).orElse(requestId);
+        response.setHeader(BaobabConstants.HEADER_REQUEST_ID, responseId);
         String tenant = valueOrDefault(request.getHeader(BaobabConstants.HEADER_TENANT), BaobabConstants.DEFAULT_TENANT);
         String actor = valueOrDefault(request.getHeader(BaobabConstants.HEADER_ACTOR), BaobabConstants.DEFAULT_ACTOR);
         String origin = logOriginResolver.resolve(request.getRequestURI());

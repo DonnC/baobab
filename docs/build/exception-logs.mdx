@@ -45,3 +45,15 @@ GET /api/document/ExceptionLog?fields=name,title,level,source,occurrences,last_s
 ```
 
 Optional `fields` selects 1–32 distinct physical/system columns. JSON and child fields are excluded from this summary API. Filters, sorting and scoped total counts retain the normal document API behavior. Custom/virtual storage and value-dependent field policies use the full-record path before shaping the selected response.
+
+## Developer writes
+
+`BaobabExceptionLogger.log(command)` and `logException(...)` submit asynchronously by default.
+`logAsync(command)` remains an explicit alias. Use `logSync(command)` to wait for and return the stored or
+aggregated entry. Existing Java callers that previously used a return value from `log` must call `logSync`.
+Framework API, hook and job failures use the asynchronous path.
+
+The isolated pool uses `baobab.exception-log.workers` (2 by default, range1–8) and
+`baobab.exception-log.queue-capacity` (500, range1–10000). Queue saturation never writes on the caller
+thread. It counts `exception_log.capture_failure` and emits rate-limited diagnostics. The queue is in memory;
+shutdown drains up to ten seconds, but crashes or saturation can lose entries.

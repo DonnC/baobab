@@ -1,0 +1,157 @@
+---
+title: Activity and security audit
+description: Correlate requests, committed document actions and background work without imposing retention policy.
+---
+
+Audit Event is structured evidence of framework activity. Desk provides manual-refresh lists and details;
+trusted app code can record additional business events. Retention and archival belong to the deployment's apps.
+
+## Find an action
+
+1. Open **Activity** under Operations. Use **Sign-ins**, **Sign-outs**, **Denied**, **Failed**, **Record changes** or **Jobs** for common investigations. Search fields use exact matches; combine them with outcome, category and date.
+2. Open an event for its identity, target, request context and bounded additional details.
+3. Select a request ID to find correlated events. An operation ID connects background work across execution chunks.
+4. Readers granted the separate `AuditEvent.read_installation` action can open **Installation security** for
+   unauthenticated attempts. Claimed actor/tenant headers never establish identity or membership.
+
+Each list page requests 25 summary rows. Details load on demand. Tenant Activity supports the standard
+**Default document view** escape, which remains read-only. Installation security is a separately authorized
+partition and uses its dedicated detail route rather than changing the active tenant. The standard list includes occurrence time,
+action, outcome, actor and the captured record name. The default form uses Vant's native Record Link, resolved
+from the event's reference type and stable ID. Name at Occurrence retains the historical label; deleted or
+inaccessible targets may no longer open, while the captured evidence remains.
+
+![Filtered activity with authenticated actors and outcomes](/assets/screens/desk-activity.png)
+
+![Standard Audit Event list](/assets/screens/desk-audit-default-list.png)
+
+![Read-only audit form with native record navigation](/assets/screens/desk-audit-default-form.png)
+
+## What each record means
+
+| Category | Evidence |
+| --- | --- |
+| DOCUMENT | Committed lifecycle creation, update or deletion; stable target ID and name at occurrence |
+| SECURITY | Login/logout and password endpoint outcomes; challenges remain distinct from denied attempts |
+| REQUEST | HTTP method, normalized route, status and authenticated identity where known; bodies and query strings are omitted |
+| JOB | Queued, started and terminal work; effective system actor, submitter and shared operation ID |
+| APPLICATION | Explicit events from trusted custom app logic |
+
+An HTTP success is the request's outcome, not proof of an external effect or business settlement. Generic
+single-record reads carry their resolved target; custom endpoints can bind an authorized target through
+`AuditExecutionContext.target(type, document)` or record an explicit semantic event. Bulk/list responses do
+not enumerate every returned record into the request event. File metadata/content/download requests carry File references; a successful download response does not prove
+client receipt. Health/static traffic and internal evidence
+writes are not automatically recorded as document mutations.
+
+Automatic and custom Audit Event submissions are **asynchronous by default**. Document and job submissions
+are released only after the business transaction commits; rolled-back operations leave no success event.
+A detached, bounded entry freezes actor, tenant, occurrence time and correlation before queueing. Version
+continues to own transactional field diffs; audit events reference it without copying values.
+
+Each server uses `baobab.audit.workers` (default 2, range 1–8) and `baobab.audit.queue-capacity` (default 500,
+range 1–10000). Saturation never falls back to database writes on the caller. Queue rejection or persistence
+failure increments `baobab.audit.capture.failure` with source/reason and rate-limits safe server diagnostics.
+Queued evidence is in memory: a crash or full queue can lose it. Shutdown drains for up to ten seconds.
+This is fire-and-forget capture, not a durable outbox or proof of delivery.
+
+Routine successful GET/HEAD/OPTIONS requests are omitted by default, including audit browsing, session checks
+and progress polls. Security actions, explicit file actions, failures and other HTTP mutations retain
+request outcomes. `baobab.audit.capture-reads=true` opts into successful read envelopes when needed.
+Tracked saves with no field change do not create a document-update event. A document mutation and its HTTP
+outcome are separate correlated facts; they are not repeated field snapshots.
+
+## Document activity
+
+A document's **Activity** tab shows only its latest **20 Version field changes**. **View more field changes**
+opens the Version list with the source type/ID and newest-first sort already selected. Comments and bot runs
+retain their own tabs. Audit actions stay in the global Activity workspace.
+
+After a tracked save commits, the existing WebSocket broker sends an identifier-only hint. Desk retrieves
+that one Version through source/Version permissions and record scopes, then prepends it without refetching
+the timeline. Messages carry no historical field values and do not appear as notification toasts. Realtime
+is in process, has no replay and does not span servers; manual refresh remains available after disconnects.
+
+Historical diffs do not contain a complete old record. The scoped field-change endpoint conservatively
+withholds diff values when custom field policies are active, because value-dependent policies cannot safely
+be evaluated on a partial diff. Metadata remains visible. The general Version API retains its existing
+permission contract; grant it narrowly. Reading audit metadata never grants target-record or Version access.
+
+![Document field changes retain Version ownership](/assets/screens/desk-document-activity.png)
+
+## Record custom events
+
+Inject `com.baobab.core.audit.AuditRecorder` into trusted app code:
+
+```java
+String event = audit.record("shipping.dispatched", "Shipment", shipment.getId().toString());
+```
+
+Optional details and controls use the builder:
+
+```java
+String event = audit.record(AuditEventRequest.builder()
+    .action("shipping.dispatched")
+    .category(AuditCategory.APPLICATION)
+    .outcome(AuditOutcome.COMPLETED)
+    .referenceType("Shipment")
+    .referenceId(shipment.getId().toString())
+    .referenceName(shipment.getName())
+    .source("shipping")
+    .operationId(dispatchId)
+    .details(Map.of("parcel_count", 3))
+    .build());
+```
+
+The returned ID identifies a submission; it does not confirm persistence. Record a completed action after
+its local work succeeds. If synchronous evidence is required, explicitly use `audit.recordSync(...)` with
+either overload. It joins the caller transaction and propagates append failure. App-owned external effects
+need their own reconciliation/delivery guarantees. Direct services and these Java APIs are
+trusted; enforce permissions before acting on user input. No generic REST event-submission endpoint exists.
+
+Details are capped at 16 KiB JSON and structural secret-bearing keys are masked recursively. Never include
+credentials or entire record snapshots in free text. Identifiers are bounded; timestamps are UTC instants.
+`schema_version` identifies the stored event contract. Categories and outcomes are shared Java enums; custom
+actions are bounded namespaced identifiers.
+
+An app can register an `AuditCapturePolicy` bean to select which automatic document/request captures it
+needs. Returning false narrows automatic capture; explicit trusted submissions remain available. Excluding
+capture creates a coverage gap and must be accounted for by that deployment.
+
+## Query and correlation
+
+```http
+GET /api/document/AuditEvent?fields=name,occurred_at,action,outcome,actor,reference_type,reference_id,request_id&limit=25&offset=0&order_by=occurred_at&order=desc
+```
+
+Normal document permissions, tenant scoping and field policies apply. Composite indexes cover tenant/time,
+reference, actor and request correlation. Query through Java document services in app jobs, or use the read
+API for authorized consumers. Avoid loading the full ledger into memory.
+
+`X-Baobab-Request-Id` preserves the existing caller-correlation response behaviour, with bounded sanitization.
+`X-Baobab-Audit-Id` is always generated by the server for captured requests and matches the event's
+`request_id`. A supplied request ID is stored separately as `external_request_id`. Neither ID authenticates
+an actor. Each event also carries a server `instance`: a UUID generated once per JVM by default.
+Set `baobab.audit.instance` to a deployment-managed instance label when stable infrastructure correlation is
+needed; labels are bounded to 140 characters. When a refusal occurs before MVC route matching, the stored route falls back to `/api/**` rather than
+copying arbitrary URL segments. Peer IP comes from the established request boundary; arbitrary forwarded headers are not trusted.
+
+![Denied sign-in recorded separately from tenant activity](/assets/screens/desk-security-activity.png)
+
+## Retention belongs to apps
+
+The framework supplies no audit expiry period, purge worker, industry preset, archive workflow or legal-hold
+engine. Events remain until trusted deployment/app maintenance removes them. Choose lifetime and storage
+capacity for the actual use case.
+
+Custom apps can filter by tenant, category, action, reference and occurrence time, apply their own eligibility
+or hold rules, then use existing Background Jobs and trusted document services to archive or delete eligible
+rows in bounded batches. `AuditEventService.delete(event)` remains available to trusted Java maintenance;
+Desk and generic REST mutation routes remain read-only. The writer rejects ordinary service saves: append
+new events with AuditRecorder instead of rewriting existing evidence.
+
+Existing Background Job and Exception Log cleanup policies are separate operational features. Audit is not
+backed by those short-lived records, though links may point to them. Removed events or Version records can
+leave incomplete history. Append-only application writes are not tamper-proof storage against trusted code
+or database administrators. No historical backfill, cross-system chronology or universal capture of raw SQL,
+custom security chains and external effects is implied.

@@ -13,26 +13,18 @@
     "tenant_scoped": false,
     "track_changes": false,
     "table_name": "tabSystemMetric",
-    "autoname": "field:metric_key"
+    "autoname": "field:metric_key",
+    "readonly_after_save": true
   },
   "sections": [
     {
-      "id": "generated_main",
-      "label": "Main",
-      "description": "",
+      "id": "systemmetric-section-0",
+      "label": "Metric",
       "columns_count": 2,
       "columns": [
         {
-          "id": "generated_left",
+          "id": "systemmetric-section-0-column-0",
           "fields": [
-            {
-              "id": "system-metric-metric-key",
-              "fieldname": "metric_key",
-              "fieldtype": "Data",
-              "label": "Metric Key",
-              "mandatory": true,
-              "indexed": true
-            },
             {
               "id": "system-metric-metric",
               "fieldname": "metric",
@@ -40,15 +32,23 @@
               "label": "Metric",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
             {
-              "id": "system-metric-tags",
-              "fieldname": "tags",
+              "id": "system-metric-metric-key",
+              "fieldname": "metric_key",
               "fieldtype": "Data",
-              "label": "Tags",
-              "in_list_view": true
-            },
+              "label": "Metric Key",
+              "mandatory": true,
+              "indexed": true,
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "systemmetric-section-0-column-1",
+          "fields": [
             {
               "id": "system-metric-instance",
               "fieldname": "instance",
@@ -56,39 +56,64 @@
               "label": "Instance",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
+            {
+              "id": "system-metric-tags",
+              "fieldname": "tags",
+              "fieldtype": "Text",
+              "label": "Tags",
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "systemmetric-section-1",
+      "label": "Measurement",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "systemmetric-section-1-column-0",
+          "fields": [
             {
               "id": "system-metric-count",
               "fieldname": "count",
               "fieldtype": "Int",
               "label": "Count",
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "system-metric-since",
+              "fieldname": "since",
+              "fieldtype": "Datetime",
+              "label": "Counting Since",
+              "read_only": true
             }
           ]
         },
         {
-          "id": "generated_right",
+          "id": "systemmetric-section-1-column-1",
           "fields": [
             {
               "id": "system-metric-average-ms",
               "fieldname": "average_ms",
               "fieldtype": "Float",
               "label": "Average ms",
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
             {
               "id": "system-metric-max-ms",
               "fieldname": "max_ms",
               "fieldtype": "Int",
               "label": "Max ms",
-              "in_list_view": true
-            },
-            {
-              "id": "system-metric-since",
-              "fieldname": "since",
-              "fieldtype": "Datetime",
-              "label": "Counting Since"
+              "in_list_view": true,
+              "read_only": true
             }
           ]
         }
@@ -106,5 +131,6 @@
       "visible": false,
       "type": "primary"
     }
-  }
+  },
+  "readonly_after_save": true
 }

@@ -15,3 +15,8 @@ Business rules belong in apps under `baobab-apps/`, not in the framework. See [C
 
 - Execution/evidence core documents are read-only in Desk and generic REST, including their default document views. Trusted server services can mutate them; supported developer submissions use JobManager or BaobabExceptionLogger. Do not introduce generic REST enqueue/log-write endpoints. Core configuration documents retain their intended administration flows.
 - Background Job and Exception Log workspaces use manual refresh; no automatic polling. Active import progress polling is separate.
+
+- Audit data is structured framework infrastructure; audit retention, archival and purging belong to custom apps/deployment policy using existing background jobs and trusted data APIs. Do not assume an industry or implement audit expiry defaults or a retention engine. Integrate existing document activity and Version history; preserve their ownership and server-side visibility checks.
+
+- Audit and exception recording default to bounded fire-and-forget execution; explicit synchronous APIs remain available. Automatic audit events submit after commit, omit routine successful reads by default, and retain meaningful actor/target/outcome/correlation context. Never use caller-runs for evidence queues or a BackgroundJob per event. (2026-12-07)
+- Document Activity contains Version field changes only: latest20 with a filtered Version-list continuation. Reuse WebSockets for identifier-only committed-change hints and authorize the single Version fetch; do not broadcast historical values. Read-only forms retain control appearance and server-enforced immutability. (2026-12-07)

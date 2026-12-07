@@ -289,3 +289,13 @@ The tenant comes from the session (chosen at sign-in, or `X-Baobab-Tenant` for A
 Every route needs sign-in by default. Public: the login API, public Web Pages, public files, portal assets, health. To open a route for guests, see `baobab-portals`.
 
 For sensitive workloads, also review audit retention, encrypted storage, key management and `SECURITY.md`.
+
+## Activity evidence
+
+Request audit uses resolved identities and server-generated X-Baobab-Audit-Id, independent of optional text
+logging. Existing X-Baobab-Request-Id caller correlation is preserved separately and is not authentication.
+Anonymous/failed attempts live in a reserved installation-security partition; AuditEvent.read_installation
+is a separate declared action. Generic tenant headers never grant that access. Scoped document activity
+checks source READ/scopes; Version values also need Version READ and are conservatively withheld when
+custom field policies apply. Generic Version access retains its existing contract and must stay narrow.
+Audit capture defaults to bounded async after commit. Routine successful reads are omitted (baobab.audit.capture-reads opts in); security actions, failures and meaningful writes remain. Capture failures preserve the response and surface safe, rate-limited errors/metrics; no durable delivery claim. Explicit AuditRecorder.recordSync joins the business transaction.

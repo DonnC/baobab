@@ -97,7 +97,7 @@ Built in:
 | `baobab.async.max-pool-size` | `20` | |
 | `baobab.async.queue-capacity` | `500` | |
 
-A full async pool runs work on the caller's thread rather than refusing it.
+A full hook pool runs work on the caller's thread rather than refusing it. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
 
 Several servers share database job claims and execution fences. Fair turns rotate within each workload queue by tenant/owner.
 
@@ -228,3 +228,5 @@ document list/form access. Filter metric/instance/tags and sort count/timings/pu
 summary pages select stored columns. Counts/timings are cumulative from the recorded server start, not
 historical samples. Publication skips unchanged counts, so modified_at is not a heartbeat. Metric rows
 may outlive a stopped instance. Do not infer health, percentiles or sums across unrelated series.
+
+Evidence APIs default to fire-and-forget: AuditRecorder.record and BaobabExceptionLogger.log/logException (logAsync remains an alias). Explicit recordSync/logSync return stored results and may block/fail. Audit schedules only after commit; exceptions are independent of rollback. Dedicated evidence pools default to2 workers/500 pending each (baobab.audit.* / baobab.exception-log.* workers and queue-capacity). Saturation is counted and safely logged, never caller-run. In-memory evidence is best effort.

@@ -84,10 +84,29 @@ public class JobWorker {
         for (String name : slots.keySet()) { var claim = queue.next(name); if (claim != null) { execute(claim); return true; } }
         return false;
     }
+    private com.baobab.core.audit.AuditRecorder audit;
+    private java.util.List<com.baobab.core.audit.AuditCapturePolicy> auditPolicies = java.util.List.of();
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setAuditRecorder(com.baobab.core.audit.AuditRecorder recorder, org.springframework.beans.factory.ObjectProvider<com.baobab.core.audit.AuditCapturePolicy> policies) {
+        this.audit=recorder;this.auditPolicies=policies.orderedStream().toList();
+    }
     private void execute(BackgroundJobQueue.Claim claim) {
         var previous = BaobabSecurityContextHolder.current().orElse(null);
         BaobabSecurityContextHolder.clear();
-        try { queue.execute(claim, job -> processJob(job, claim.recovered())); }
+        try { queue.execute(claim, job -> {
+            try(var scope=com.baobab.core.audit.AuditExecutionContext.open(null,null,null,null,null)) {
+                var auditContext=com.baobab.core.audit.AuditExecutionContext.requireCurrent();
+                auditContext.operationId=job.getName();auditContext.initiator=job.getOwner();
+                if(audit!=null && auditPolicies.stream().allMatch(policy->policy.captureDocument(Resources.BACKGROUND_JOB))
+                        && !Boolean.TRUE.equals(job.getData().putIfAbsent(AUDIT_STARTED,true))) {
+                    audit.record(com.baobab.core.audit.AuditEventRequest.builder()
+                        .action(com.baobab.core.audit.AuditFields.JOB_STARTED).category(com.baobab.core.audit.AuditCategory.JOB)
+                        .referenceType(Resources.BACKGROUND_JOB).referenceId(job.getId().toString()).referenceName(job.getName())
+                        .operationId(job.getName()).initiator(job.getOwner()).source("job").build());
+                }
+                processJob(job, claim.recovered());
+            }
+        }); }
         catch (RuntimeException failure) { LOG.error("Background job execution interrupted: {}", claim.name(), failure); }
         finally { if (previous != null) BaobabSecurityContextHolder.set(previous); else BaobabSecurityContextHolder.clear(); }
     }

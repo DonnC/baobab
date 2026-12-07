@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="audit-event-indexes-1" author="baobab">
+    <createIndex tableName="tabAuditEvent" indexName="idx_audit_tenant_time"><column name="tenant_id"/><column name="occurred_at"/><column name="name"/></createIndex>
+    <createIndex tableName="tabAuditEvent" indexName="idx_audit_reference"><column name="tenant_id"/><column name="reference_type"/><column name="reference_id"/><column name="occurred_at"/></createIndex>
+    <createIndex tableName="tabAuditEvent" indexName="idx_audit_actor"><column name="tenant_id"/><column name="actor"/><column name="occurred_at"/></createIndex>
+    <createIndex tableName="tabAuditEvent" indexName="idx_audit_request"><column name="tenant_id"/><column name="request_id"/><column name="occurred_at"/></createIndex>
+  </changeSet>
+</databaseChangeLog>

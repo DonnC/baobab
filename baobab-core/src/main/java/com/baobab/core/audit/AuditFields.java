@@ -1,0 +1,22 @@
+package com.baobab.core.audit;
+
+/** Persisted AuditEvent vocabulary; shared by framework captures and custom apps. */
+public final class AuditFields {
+    private AuditFields() {}
+    public static final String OCCURRED_AT = "occurred_at", CATEGORY = "category", ACTION = "action", OUTCOME = "outcome",
+            INSTANCE = "instance", ACTOR = "actor", ACTOR_KIND = "actor_kind", INITIATOR = "initiator", SOURCE = "source",
+            REFERENCE_TYPE = "reference_type", REFERENCE_ID = "reference_id", REFERENCE_NAME = "reference_name",
+            REQUEST_ID = "request_id", EXTERNAL_REQUEST_ID = "external_request_id", OPERATION_ID = "operation_id",
+            HTTP_METHOD = "http_method", REQUEST_PATH = "request_path", HTTP_STATUS = "http_status",
+            CLIENT_IP = "client_ip", USER_AGENT = "user_agent", REASON_CODE = "reason_code",
+            SCHEMA_VERSION = "schema_version", DETAILS = "details";
+    public static final String DOCUMENT_CREATED = "document.created", DOCUMENT_UPDATED = "document.updated", DOCUMENT_DELETED = "document.deleted";
+    public static final String FILE_DOWNLOAD = "file.download", FILE_CONTENT = "file.content", FILE_METADATA = "file.metadata";
+    public static final String JOB_QUEUED = "job.queued", JOB_STARTED = "job.started", JOB_COMPLETED = "job.completed", JOB_FAILED = "job.failed";
+    public static final String HTTP_REQUEST = "http.request", AUTH_LOGIN = "auth.login", AUTH_LOGOUT = "auth.logout",
+            AUTH_PASSWORD_CHANGED = "auth.password.changed", AUTH_PASSWORD_RESET = "auth.password.reset";
+    public static final String VERSION_RECORDED = "document.version.recorded";
+    public static final String READ_INSTALLATION = "read_installation";
+    public static final String VERSION_ID = "version_id";
+    public static final int DETAILS_MAX_BYTES = 16 * 1024;
+}

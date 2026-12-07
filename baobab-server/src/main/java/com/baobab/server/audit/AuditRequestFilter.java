@@ -1,0 +1,63 @@
+package com.baobab.server.audit;
+
+import com.baobab.core.audit.*;
+import com.baobab.core.security.*;
+import com.baobab.core.utils.BaobabConstants;
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerMapping;
+import java.io.IOException;
+import java.util.List;
+
+/** Metadata-only envelopes. A separate transaction preserves rejected/rolled-back request outcomes. */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+@Slf4j
+public class AuditRequestFilter extends OncePerRequestFilter {
+    /** Reserved partition: unauthenticated claims are never attributed to a tenant membership. */
+    public static final String INSTALLATION_SCOPE = "__baobab_security__";
+    private final AuditRequestWriter writer;
+    @org.springframework.beans.factory.annotation.Value("${baobab.audit.capture-reads:false}")
+    private boolean captureReads;
+    private final List<AuditCapturePolicy> policies;
+    public AuditRequestFilter(AuditRequestWriter writer,List<AuditCapturePolicy> policies) {
+        this.writer=writer;this.policies=policies;
+    }
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path=request.getRequestURI().substring(request.getContextPath().length());
+        return !path.startsWith("/api/") || policies.stream().anyMatch(policy->!policy.captureRequest(request.getMethod(),path));
+    }
+    @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
+        try(var ignored=AuditExecutionContext.open(request.getHeader(BaobabConstants.HEADER_REQUEST_ID),request.getMethod(),null,
+                request.getRemoteAddr(),request.getHeader("User-Agent"))) {
+            var context=AuditExecutionContext.requireCurrent();
+            response.setHeader(BaobabConstants.HEADER_AUDIT_ID,context.requestId);
+            response.setHeader(BaobabConstants.HEADER_REQUEST_ID,context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId);
+            boolean failed=true;
+            try { chain.doFilter(request,response); failed=false; }
+            finally {
+                int status=failed?500:response.getStatus();
+                var outcome=context.outcome!=null?context.outcome:status==401||status==403||status==429?AuditOutcome.DENIED:status>=400?AuditOutcome.FAILED:AuditOutcome.COMPLETED;
+                String pattern=String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+                // A route pattern avoids persisting arbitrary values embedded in app URL segments.
+                if("null".equals(pattern)) pattern="/api/**";
+                String finalPattern=pattern;
+                boolean successfulRead = status < 400 && java.util.Set.of("GET","HEAD","OPTIONS").contains(request.getMethod());
+                // Routine reads (including ledger browsing and progress polls) do not produce envelopes.
+                // Explicit semantic reads, authentication and failures remain visible.
+                if (!successfulRead || captureReads || context.action != null) {
+                    writer.submit(AuditExecutionContext.snapshot(),AuditEventRequest.builder()
+                            .action(context.action==null?AuditFields.HTTP_REQUEST:context.action)
+                            .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
+                            .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
+                            .reasonCode(status>=400?"HTTP_"+status:null).source("http").build());
+                }
+            }
+        }
+    }
+}

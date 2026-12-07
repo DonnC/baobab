@@ -65,7 +65,7 @@ class BaobabExceptionLoggerTest {
 
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "developer@baobab.local", Set.of("Developer"), false));
         try {
-            logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Task hook failed")
+            logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Task hook failed")
                     .source("task")
                     .build());
         } finally {
@@ -111,7 +111,7 @@ class BaobabExceptionLoggerTest {
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
         TenantContext.clear();
-        ExceptionLog saved = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Background failure")
+        ExceptionLog saved = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Background failure")
                 .source("system")
                 .message("Background exploded")
                 .build());
@@ -136,7 +136,7 @@ class BaobabExceptionLoggerTest {
         when(exceptionLogService.recordRepeat(org.mockito.ArgumentMatchers.eq(recent), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.eq("req-9"), org.mockito.ArgumentMatchers.eq("10.0.0.7"))).thenReturn(true);
 
-        ExceptionLog logged = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
+        ExceptionLog logged = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
                 .source("api")
                 .throwable(new IllegalStateException("boom"))
                 .caller("req-9", "10.0.0.7", "Mozilla/5.0")
@@ -156,7 +156,7 @@ class BaobabExceptionLoggerTest {
         when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-        ExceptionLog logged = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Failure").source("api").message("x").build());
+        ExceptionLog logged = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Failure").source("api").message("x").build());
 
         assertThat(logged.getOccurrences()).isEqualTo(1);
         org.mockito.Mockito.verify(exceptionLogService, org.mockito.Mockito.never())
@@ -175,7 +175,7 @@ class BaobabExceptionLoggerTest {
         headers.put("Cookie", "baobab_session=xyz");
         headers.put("User-Agent", "Mozilla/5.0");
 
-        ExceptionLog logged = logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
+        ExceptionLog logged = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
                 .source("api")
                 .throwable(new IllegalStateException("save failed", new java.sql.SQLException("column \"user\" does not exist")))
                 .requestContext("POST", "/api/document/Task", null, headers)

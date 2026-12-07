@@ -39,6 +39,8 @@ export const routes: Routes = [
       { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/AuditEvent`, loadComponent: () => import('./features/audit/audit.component').then(m => m.AuditComponent) },
+      { path: `${APP_ROUTE}/AuditEvent/:name`, loadComponent: () => import('./features/audit/audit.component').then(m => m.AuditComponent) },
       { path: `${APP_ROUTE}/SystemMetric`, loadComponent: () => import('./features/system-metrics/system-metrics.component').then(m => m.SystemMetricsComponent) },
       { path: `${APP_ROUTE}/SystemMetric/:name`, loadComponent: () => import('./features/system-metrics/system-metrics.component').then(m => m.SystemMetricsComponent) },
       { path: `${APP_ROUTE}/ExceptionLog`, loadComponent: () => import('./features/exception-logs/exception-logs.component').then(m => m.ExceptionLogsComponent) },

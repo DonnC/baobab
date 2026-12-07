@@ -1,150 +1,223 @@
 {
-    "name": "BackgroundJob",
-    "module": "core",
-    "description": "Background Job",
-    "version": "1",
-    "is_child_table": false,
-    "is_stepper": false,
-    "show_section_navigator": false,
-    "intro_color": "blue",
-    "metadata": {
-        "resource_label": "Background Job",
-        "resource_type": "document",
-        "tenant_scoped": true,
-        "track_changes": false,
-        "user_cannot_create": true,
-        "table_name": "tabBackgroundJob",
-        "autoname": "UUID"
-    },
-    "sections": [
+  "name": "BackgroundJob",
+  "module": "core",
+  "description": "Background Job",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Background Job",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "user_cannot_create": true,
+    "table_name": "tabBackgroundJob",
+    "autoname": "UUID",
+    "readonly_after_save": true
+  },
+  "sections": [
+    {
+      "id": "backgroundjob-section-0",
+      "label": "Execution",
+      "columns_count": 2,
+      "columns": [
         {
-            "id": "generated_main",
-            "label": "Main",
-            "description": "",
-            "columns_count": 2,
-            "columns": [
-                {
-                    "id": "generated_left",
-                    "fields": [
-                        {
-                            "id": "job-status",
-                            "fieldname": "status",
-                            "fieldtype": "Select",
-                            "label": "Status",
-                            "mandatory": true,
-                            "default": "Queued",
-                            "in_list_view": true,
-                            "options": "Queued\nRunning\nCompleted\nFailed"
-                        },
-                        {
-                            "id": "job-method-name",
-                            "fieldname": "method_name",
-                            "fieldtype": "Data",
-                            "label": "Method Name",
-                            "mandatory": true
-                        },
-                        {
-                            "id": "job-progress",
-                            "fieldname": "progress",
-                            "fieldtype": "Int",
-                            "label": "Progress",
-                            "default": 0,
-                            "in_list_view": true
-                        },
-                        {
-                            "id": "job-label",
-                            "fieldname": "label",
-                            "fieldtype": "Data",
-                            "label": "Label"
-                        },
-                        {
-                            "id": "job-queue-name",
-                            "fieldname": "queue_name",
-                            "fieldtype": "Data",
-                            "label": "Queue",
-                            "default": "normal"
-                        },
-                        {
-                            "id": "job-reference-type",
-                            "fieldname": "reference_type",
-                            "fieldtype": "Data",
-                            "label": "Reference Type",
-                            "virtual": true
-                        },
-                        {
-                            "id": "job-reference-name",
-                            "fieldname": "reference_name",
-                            "fieldtype": "Data",
-                            "label": "Reference Name",
-                            "virtual": true
-                        }
-                    ]
-                },
-                {
-                    "id": "generated_right",
-                    "fields": [
-                        {
-                            "id": "job-class",
-                            "fieldname": "job_class",
-                            "fieldtype": "Data",
-                            "label": "Job Class",
-                            "mandatory": true
-                        },
-                        {
-                            "id": "job-arguments-json",
-                            "fieldname": "arguments_json",
-                            "fieldtype": "Text",
-                            "label": "Arguments JSON"
-                        },
-                        {
-                            "id": "job-error-log",
-                            "fieldname": "error_log",
-                            "fieldtype": "Text",
-                            "label": "Error Log"
-                        },
-                        {
-                            "id": "job-checkpoint-json",
-                            "fieldname": "checkpoint_json",
-                            "fieldtype": "Text",
-                            "label": "Checkpoint JSON",
-                            "virtual": true
-                        },
-                        {
-                            "id": "job-result-json",
-                            "fieldname": "result_json",
-                            "fieldtype": "Text",
-                            "label": "Result JSON",
-                            "virtual": true
-                        },
-                        {
-                            "id": "job-timeout-millis",
-                            "fieldname": "timeout_millis",
-                            "label": "Execution budget (ms)",
-                            "fieldtype": "Int",
-                            "virtual": true
-                        },
-                        {
-                            "id": "job-execution-millis",
-                            "fieldname": "execution_millis",
-                            "label": "Execution time (ms)",
-                            "fieldtype": "Int",
-                            "virtual": true
-                        }
-                    ]
-                }
-            ]
-        }
-    ],
-    "actions": {
-        "save": {
-            "label": "Save Draft",
-            "visible": true,
-            "type": "secondary"
+          "id": "backgroundjob-section-0-column-0",
+          "fields": [
+            {
+              "id": "job-label",
+              "fieldname": "label",
+              "fieldtype": "Data",
+              "label": "Label",
+              "read_only": true
+            },
+            {
+              "id": "job-class",
+              "fieldname": "job_class",
+              "fieldtype": "Data",
+              "label": "Job Class",
+              "mandatory": true,
+              "read_only": true
+            },
+            {
+              "id": "job-method-name",
+              "fieldname": "method_name",
+              "fieldtype": "Data",
+              "label": "Method Name",
+              "mandatory": true,
+              "read_only": true
+            }
+          ]
         },
-        "submit": {
-            "label": "Save",
-            "visible": true,
-            "type": "primary"
+        {
+          "id": "backgroundjob-section-0-column-1",
+          "fields": [
+            {
+              "id": "job-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "default": "Queued",
+              "in_list_view": true,
+              "options": "Queued\nRunning\nCompleted\nFailed",
+              "read_only": true
+            },
+            {
+              "id": "job-progress",
+              "fieldname": "progress",
+              "fieldtype": "Int",
+              "label": "Progress",
+              "default": 0,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "job-queue-name",
+              "fieldname": "queue_name",
+              "fieldtype": "Data",
+              "label": "Queue",
+              "default": "normal",
+              "read_only": true
+            }
+          ]
         }
+      ]
+    },
+    {
+      "id": "backgroundjob-section-1",
+      "label": "Context",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "backgroundjob-section-1-column-0",
+          "fields": [
+            {
+              "id": "job-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Reference Type",
+              "virtual": true,
+              "read_only": true
+            },
+            {
+              "id": "job-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Link",
+              "label": "Record",
+              "virtual": true,
+              "options": "field:reference_type"
+            }
+          ]
+        },
+        {
+          "id": "backgroundjob-section-1-column-1",
+          "fields": [
+            {
+              "id": "job-timeout-millis",
+              "fieldname": "timeout_millis",
+              "label": "Execution budget (ms)",
+              "fieldtype": "Int",
+              "virtual": true,
+              "read_only": true
+            },
+            {
+              "id": "job-execution-millis",
+              "fieldname": "execution_millis",
+              "label": "Execution time (ms)",
+              "fieldtype": "Int",
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backgroundjob-section-2",
+      "label": "Arguments and checkpoint",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "backgroundjob-section-2-column-0",
+          "fields": [
+            {
+              "id": "job-arguments-json",
+              "fieldname": "arguments_json",
+              "fieldtype": "Text",
+              "label": "Arguments JSON",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "backgroundjob-section-2-column-1",
+          "fields": [
+            {
+              "id": "job-checkpoint-json",
+              "fieldname": "checkpoint_json",
+              "fieldtype": "Text",
+              "label": "Checkpoint JSON",
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backgroundjob-section-3",
+      "label": "Result",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "backgroundjob-section-3-column-0",
+          "fields": [
+            {
+              "id": "job-result-json",
+              "fieldname": "result_json",
+              "fieldtype": "Text",
+              "label": "Result JSON",
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backgroundjob-section-4",
+      "label": "Failure",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "backgroundjob-section-4-column-0",
+          "fields": [
+            {
+              "id": "job-error-log",
+              "fieldname": "error_log",
+              "fieldtype": "Text",
+              "label": "Error Log",
+              "read_only": true
+            }
+          ]
+        }
+      ]
     }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": false,
+      "type": "primary"
+    }
+  },
+  "readonly_after_save": true
 }

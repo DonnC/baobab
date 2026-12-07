@@ -44,9 +44,13 @@ public class AuthorizedDocumentWriter {
     public Optional<BaobabDocument> find(String type, String key) {
         var found = documents.getDocument(type, key);
         var filters = new ArrayList<>(scopes.conditions(type));
-        if (found.isEmpty() || filters.isEmpty()) return found;
-        filters.add(new FilterCriterion("name", SqlFilterOperator.EQ, found.get().getName()));
-        return documents.getList(type, filters, 1, 0).isEmpty() ? Optional.empty() : found;
+        if (found.isEmpty()) return found;
+        if (!filters.isEmpty()) {
+            filters.add(new FilterCriterion("name", SqlFilterOperator.EQ, found.get().getName()));
+            if (documents.getList(type, filters, 1, 0).isEmpty()) return Optional.empty();
+        }
+        com.baobab.core.audit.AuditExecutionContext.target(type,found.get());
+        return found;
     }
     /** Small, scoped and field-filtered examples for import templates. */
     public List<Map<String, Object>> examples(String type, int limit) {

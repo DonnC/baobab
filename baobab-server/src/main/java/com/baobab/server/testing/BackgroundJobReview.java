@@ -51,9 +51,9 @@ public class BackgroundJobReview {
                     .caller("review-request-"+key,"127.0.0.1","Baobab review fixture")
                     .snapshot(Map.of("record","Task "+key,"password","review-sensitive-password","steps",List.of(Map.of("token","review-sensitive-token"))))
                     .build();
-            var entry=logger.log(command);entry.setServer("review-server");exceptions.save(entry);
+            var entry=logger.logSync(command);entry.setServer("review-server");exceptions.save(entry);
             names.add(entry.getName());
-            if(index<12) for(int repeat=0;repeat<3;repeat++) logger.log(command);
+            if(index<12) for(int repeat=0;repeat<3;repeat++) logger.logSync(command);
         }
         return names;
     }

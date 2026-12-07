@@ -42,6 +42,7 @@
       {"title": "Import records", "href": "/build/data-import"},
       {"title": "Background work", "href": "/build/background-work"},
       {"title": "Exception logs", "href": "/build/exception-logs"},
+      {"title": "Activity and audit", "href": "/build/activity-audit"},
       {"title": "Automation (experimental)", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
       {"title": "Web Pages", "href": "/build/web-pages"},

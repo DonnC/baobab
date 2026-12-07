@@ -296,7 +296,7 @@ public class BaobabGeneratorService {
                 sqlType = "date";
                 break;
             case DATETIME:
-                javaType = "java.time.LocalDateTime";
+                javaType = ownerDefinition.coreDocument() ? "java.time.Instant" : "java.time.LocalDateTime";
                 sqlType = "timestamp with time zone";
                 break;
             case TEXT:

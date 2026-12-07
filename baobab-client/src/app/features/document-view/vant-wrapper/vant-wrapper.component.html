@@ -9,8 +9,8 @@
   } @else {
     <vf-renderer
       [document]="schema"
-      [initialData]="initialData() ?? {}"
-      [readonly]="readonly()"
+      [initialData]="rendererData()"
+      [readonly]="readonly() || !!metadata()['read_only']"
       [showVersion]="false"
       density="compact"
       [metadata]="metadata()"

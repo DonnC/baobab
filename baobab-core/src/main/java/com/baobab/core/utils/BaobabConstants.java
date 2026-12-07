@@ -40,6 +40,7 @@ public final class BaobabConstants {
     public static final String HEADER_ACTOR = "X-Baobab-Actor";
     public static final String HEADER_CLIENT_ID = "X-Baobab-Client-Id";
     public static final String HEADER_CLIENT_SECRET = "X-Baobab-Client-Secret";
+    public static final String HEADER_AUDIT_ID = "X-Baobab-Audit-Id";
     public static final String HEADER_REQUEST_ID = "X-Baobab-Request-Id";
 
     public static final class Resources {
@@ -47,6 +48,7 @@ public final class BaobabConstants {
         public static final String COMMENT = "Comment";
         public static final String FILE = "File";
         public static final String VERSION = "Version";
+        public static final String AUDIT_EVENT = "AuditEvent";
         public static final String WORKFLOW_ACTION = "WorkflowAction";
         public static final String BACKGROUND_JOB = "BackgroundJob";
         public static final String CLIENT_SCRIPT = "ClientScript";
@@ -63,7 +65,7 @@ public final class BaobabConstants {
         public static final String AUTOMATION_BOT = "AutomationBot";
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
-                BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC,
+                BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
                 INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT);
 
         private Resources() {
@@ -145,6 +147,8 @@ public final class BaobabConstants {
         public static final String ROW_MORPH = "baobab.db.morph";
         public static final String HOOK_EXECUTION = "baobab.hook.execution";
         public static final String HOOK_FAILURE = "baobab.hook.failure";
+        public static final String EXCEPTION_LOG_CAPTURE_FAILURE = "exception_log.capture_failure";
+        public static final String AUDIT_CAPTURE_FAILURE = "baobab.audit.capture.failure";
         public static final String AUDIT_SAVE = "baobab.audit.save";
 
         private Metrics() {
@@ -256,6 +260,7 @@ public final class BaobabConstants {
     }
 
     public static final class JobFields {
+        public static final String AUDIT_STARTED = "audit_started";
         public static final String STATUS = "status";
         public static final String JOB_CLASS = "job_class";
         public static final String METHOD_NAME = "method_name";

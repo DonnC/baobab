@@ -63,7 +63,7 @@ public final class HookContext {
                 execution.tenantId(),
                 execution.userId(),
                 execution.roles(),
-                null,
+                com.baobab.core.audit.AuditExecutionContext.current().map(state -> state.requestId).orElse(null),
                 execution.systemMode(),
                 document,
                 oldDocument,

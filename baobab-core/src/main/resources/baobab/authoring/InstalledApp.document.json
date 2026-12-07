@@ -13,18 +13,27 @@
     "tenant_scoped": false,
     "track_changes": false,
     "table_name": "tabInstalledApp",
-    "autoname": "field:app_id"
+    "autoname": "field:app_id",
+    "readonly_after_save": true
   },
   "sections": [
     {
-      "id": "generated_main",
-      "label": "Main",
-      "description": "",
+      "id": "installedapp-section-0",
+      "label": "Application",
       "columns_count": 2,
       "columns": [
         {
-          "id": "generated_left",
+          "id": "installedapp-section-0-column-0",
           "fields": [
+            {
+              "id": "installed-app-app-label",
+              "fieldname": "app_label",
+              "fieldtype": "Data",
+              "label": "App Label",
+              "mandatory": true,
+              "in_list_view": true,
+              "read_only": true
+            },
             {
               "id": "installed-app-id",
               "fieldname": "app_id",
@@ -32,7 +41,8 @@
               "label": "App ID",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
             {
               "id": "installed-app-app-name",
@@ -41,61 +51,14 @@
               "label": "App Name",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true
-            },
-            {
-              "id": "installed-app-package-name",
-              "fieldname": "package_name",
-              "fieldtype": "Data",
-              "label": "Package Name",
-              "mandatory": true
-            },
-            {
-              "id": "installed-app-manifest-version",
-              "fieldname": "manifest_version",
-              "fieldtype": "Data",
-              "label": "Manifest Version",
-              "mandatory": true
-            },
-            {
-              "id": "installed-app-installed",
-              "fieldname": "installed",
-              "fieldtype": "Check",
-              "label": "Installed",
-              "mandatory": true,
-              "default": true,
-              "indexed": true,
-              "in_list_view": true
-            },
-            {
-              "id": "installed-app-author",
-              "fieldname": "author",
-              "fieldtype": "Data",
-              "label": "Author",
-              "virtual": true
+              "in_list_view": true,
+              "read_only": true
             }
           ]
         },
         {
-          "id": "generated_right",
+          "id": "installedapp-section-0-column-1",
           "fields": [
-            {
-              "id": "installed-app-artifact-id",
-              "fieldname": "artifact_id",
-              "fieldtype": "Data",
-              "label": "Artifact ID",
-              "mandatory": true,
-              "indexed": true,
-              "in_list_view": true
-            },
-            {
-              "id": "installed-app-app-label",
-              "fieldname": "app_label",
-              "fieldtype": "Data",
-              "label": "App Label",
-              "mandatory": true,
-              "in_list_view": true
-            },
             {
               "id": "installed-app-version",
               "fieldname": "app_version",
@@ -103,17 +66,67 @@
               "label": "App Version",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
             {
-              "id": "installed-app-enabled",
-              "fieldname": "enabled",
-              "fieldtype": "Check",
-              "label": "Enabled",
+              "id": "installed-app-author",
+              "fieldname": "author",
+              "fieldtype": "Data",
+              "label": "Author",
+              "virtual": true,
+              "read_only": true
+            },
+            {
+              "id": "installed-app-description",
+              "fieldname": "description",
+              "fieldtype": "Text",
+              "label": "Description",
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "installedapp-section-1",
+      "label": "Java package",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "installedapp-section-1-column-0",
+          "fields": [
+            {
+              "id": "installed-app-package-name",
+              "fieldname": "package_name",
+              "fieldtype": "Data",
+              "label": "Package Name",
               "mandatory": true,
-              "default": true,
+              "read_only": true
+            },
+            {
+              "id": "installed-app-artifact-id",
+              "fieldname": "artifact_id",
+              "fieldtype": "Data",
+              "label": "Artifact ID",
+              "mandatory": true,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "installedapp-section-1-column-1",
+          "fields": [
+            {
+              "id": "installed-app-manifest-version",
+              "fieldname": "manifest_version",
+              "fieldtype": "Data",
+              "label": "Manifest Version",
+              "mandatory": true,
+              "read_only": true
             },
             {
               "id": "installed-app-install-order",
@@ -122,14 +135,47 @@
               "label": "Install Order",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true
-            },
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "installedapp-section-2",
+      "label": "Installation",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "installedapp-section-2-column-0",
+          "fields": [
             {
-              "id": "installed-app-description",
-              "fieldname": "description",
-              "fieldtype": "Text",
-              "label": "Description",
-              "virtual": true
+              "id": "installed-app-installed",
+              "fieldname": "installed",
+              "fieldtype": "Check",
+              "label": "Installed",
+              "mandatory": true,
+              "default": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "installedapp-section-2-column-1",
+          "fields": [
+            {
+              "id": "installed-app-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "mandatory": true,
+              "default": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
             }
           ]
         }
@@ -139,13 +185,14 @@
   "actions": {
     "save": {
       "label": "Save Draft",
-      "visible": true,
+      "visible": false,
       "type": "secondary"
     },
     "submit": {
       "label": "Save",
-      "visible": true,
+      "visible": false,
       "type": "primary"
     }
-  }
+  },
+  "readonly_after_save": true
 }

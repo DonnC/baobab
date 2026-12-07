@@ -1,3 +1,4 @@
+import { DIAGNOSTIC_TEXT_LIMIT } from './diagnostic-text.helper';
 export interface NormalizedVersionChange {
   field: string;
   oldValue: unknown;
@@ -82,9 +83,14 @@ export function formatVersionChangeValue(value: unknown): string {
   return String(value);
 }
 
+const MAX_DIFF_CELLS = 250_000;
+const omittedCodeDiff = (): CodeDiffLine[] => [{type:'unchanged',lineNumber:null,content:'Code diff preview omitted because the change is too large.'}];
+
 export function buildCodeDiff(oldValue: unknown, newValue: unknown): CodeDiffLine[] {
+  if ([oldValue,newValue].some(value => typeof value === 'string' && value.length > DIAGNOSTIC_TEXT_LIMIT)) return omittedCodeDiff();
   const oldLines = toCodeLines(oldValue);
   const newLines = toCodeLines(newValue);
+  if ((oldLines.length+1)*(newLines.length+1) > MAX_DIFF_CELLS) return omittedCodeDiff();
   const table = buildLcsTable(oldLines, newLines);
   const lines: CodeDiffLine[] = [];
   let oldIndex = 0;

@@ -198,3 +198,9 @@ Rules:
 ## Core documents
 
 The framework's own documents, which apps can link to: `User`, `UserRoleAssignment`, `Role`, `RolePermission`, `Comment`, `Version`, `File`, `WorkflowAction`, `ClientScript`, `WebPage`, `ExceptionLog`, `BackgroundJob`, `ScheduledJob`, `InstalledApp`, `InstalledAppEvent`.
+
+Core system DATETIME source generation uses java.time.Instant, matching UTC evidence timestamps. App
+DATETIME generation retains its existing LocalDateTime contract. Generate base classes through the existing
+generator/template; never manually patch generated accessors.
+
+Core inspection forms use real section columns in authoring JSON; columns_count alone does not distribute a single fields array. Group summary/identity/reference/diagnostics into intentional sections. Server-managed forms remain read-only with hidden save actions; do not change the physical schema for layout. Document Activity shows20 Version rows only, with filtered continuation; global Activity owns audit actions.
