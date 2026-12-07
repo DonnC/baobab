@@ -21,6 +21,7 @@ import { formatExceptionLogRecordForDisplay } from '../../utils/helpers/exceptio
 import { BaobabMediaService } from './baobab-media.service';
 
 export interface ActivityItem {
+  id?: string;
   title: string;
   /** Who did it; the avatar shows their initials. */
   actor?: string;
@@ -93,7 +94,7 @@ export class DocumentViewFacade {
 
         return childSchemas$.pipe(
           switchMap(childSchemas => {
-            const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas);
+            const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas, record ?? {});
             return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
               map(hydratedRecord => formatExceptionLogRecordForDisplay(documentType, hydratedRecord)),
               map(hydratedRecord => this.toVm(documentType, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))

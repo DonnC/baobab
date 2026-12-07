@@ -1,6 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.audit.*;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -76,6 +77,8 @@ public class BaobabFileController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaobabStoredMediaResponse> metadata(@PathVariable UUID fileId) {
         requireReadable(fileId);
+        AuditExecutionContext.target(BaobabConstants.Resources.FILE,fileId.toString(),fileId.toString());
+        AuditExecutionContext.action(AuditFields.FILE_METADATA,AuditCategory.REQUEST);
         return ResponseEntity.ok(fileService.getMedia(fileId));
     }
 
@@ -142,6 +145,8 @@ public class BaobabFileController {
     }
 
     private ResponseEntity<Resource> render(UUID fileId, boolean download) {
+        AuditExecutionContext.target(BaobabConstants.Resources.FILE,fileId.toString(),fileId.toString());
+        AuditExecutionContext.action(download?AuditFields.FILE_DOWNLOAD:AuditFields.FILE_CONTENT,AuditCategory.REQUEST);
         Resource resource = fileService.loadContent(fileId);
         MediaType mediaType = fileService.resolveMediaType(fileId);
         String fileName = fileService.resolveDownloadFileName(fileId);

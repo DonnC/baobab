@@ -153,7 +153,7 @@ class ScheduledJobsIntegrationTest {
 
     @Test
     void shouldKeepTextFieldsSetThroughTypedSetters() {
-        var entry = TenantContext.callAs(TenantContext.system(null), () -> exceptionLogger.log(
+        var entry = TenantContext.callAs(TenantContext.system(null), () -> exceptionLogger.logSync(
                 com.baobab.core.service.BaobabExceptionLogger.ExceptionLogCommand.builder("Typed setter check")
                         .throwable(new IllegalStateException("boom"))
                         .build()));

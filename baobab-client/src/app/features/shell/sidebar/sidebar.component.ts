@@ -69,6 +69,7 @@ export class SidebarComponent {
         { label: 'Background Jobs', documentType: 'BackgroundJob', icon: 'timer' },
         { label: 'Scheduled Jobs', documentType: 'ScheduledJob', icon: 'calendar-clock' },
         { label: 'App Events', documentType: 'InstalledAppEvent', icon: 'zap' },
+        { label: 'Activity', documentType: 'AuditEvent', icon: 'shield-check' },
         { label: 'Exceptions', documentType: 'ExceptionLog', icon: 'file-archive' },
         { label: 'Versions', documentType: 'Version', icon: 'arrow-up-down' },
         { label: 'Metrics', documentType: 'SystemMetric', icon: 'activity' }

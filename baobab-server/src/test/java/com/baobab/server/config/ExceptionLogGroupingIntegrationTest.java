@@ -39,7 +39,7 @@ class ExceptionLogGroupingIntegrationTest {
         String title = "Grouping check " + UUID.randomUUID();
 
         for (int request = 1; request <= 3; request++) {
-            logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
+            logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                     .source("api")
                     .throwable(new IllegalStateException("record " + request + " failed"))
                     .requestContext("PUT", "/api/document/Task/TSK-" + request, null, null)

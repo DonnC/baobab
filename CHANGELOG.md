@@ -4,7 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
-- Metrics has a read-only Desk workspace with server filters, sorting, paged snapshots, timing details, manual refresh and access to the default document view.
+### Activity and security audit
+
+- Correlate authenticated requests, committed document actions and background jobs through structured, read-only Audit Events. Desk provides tenant and separately permissioned installation-security views with filters, paging and manual refresh.
+- Document Activity shows the latest20 Version field changes, receives committed-change hints over WebSockets and fetches one authorized change at a time. Older history opens in a filtered Version list. Audit metadata does not grant access to protected historical values.
+- Audit and exception logging default to bounded asynchronous execution with explicit synchronous APIs. Routine successful reads are omitted from audit by default; sign-in/out and failure filters make security events easy to find. Queue saturation never runs evidence writes on the caller.
+- Core inspection forms group related fields into real columns and sections; read-only controls retain their borders and spacing. Polymorphic references use native Link controls; the standard Audit Event list includes useful event columns.
+- Audit retention, archival and purging remain app-owned. Custom apps can record events and use existing document services and background jobs for their own maintenance policies.
 
 ### Data import
 
@@ -24,6 +30,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Desk's development dependencies take the available security fixes.
 
 ### Desk
+
+- Metrics has a read-only Desk workspace with server filters, sorting, paged snapshots, timing details, manual refresh and access to the default document view.
 
 - Exception Logs has a diagnostic list and details view with severity/source/search/date/repeat filters, paged summaries, root cause, captured context and copyable traces. Operational job/log pages use manual refresh.
 - Server-managed core execution/evidence records are read-only through Desk and generic REST. Trusted Java services retain mutation access. Exception repeat reads stay fresh and structured snapshots share recursive secret masking.

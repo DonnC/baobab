@@ -1,6 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.security.*;
+import com.baobab.core.audit.*;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.auth.BaobabSessionCookie;
 import com.baobab.server.auth.BaobabSessionStore;
@@ -35,6 +36,7 @@ public class BaobabAuthenticationController {
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest servletRequest,
             @RequestHeader(value = BaobabConstants.HEADER_TENANT, defaultValue = BaobabConstants.DEFAULT_TENANT) String tenant) {
+        AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_LOGIN,AuditCategory.SECURITY);
         if (request.username() == null || request.username().isBlank() || request.username().length() > 254
                 || request.password() == null || request.password().isEmpty() || request.password().length() > 1024
                 || tenant.isBlank() || tenant.length() > 100) {
@@ -49,10 +51,12 @@ public class BaobabAuthenticationController {
                     request.username().trim(), request.password(), request.factors()));
             if (user == null || !tenant.equals(user.tenantId())) return denied();
             BaobabSessionStore.LoginSession session = sessions.issue(user);
+            AuditExecutionContext.identity(user.tenantId(),user.username(),AuditActorKind.USER);
             return ResponseEntity.ok().header("Cache-Control", "no-store")
                     .header(HttpHeaders.SET_COOKIE, BaobabSessionCookie.issue(servletRequest, session.accessToken(), sessions.maxLifetime()))
                     .body(session);
         } catch (BaobabSignInChallenge challenge) {
+            AuditExecutionContext.current().ifPresent(context->context.outcome=AuditOutcome.CHALLENGED);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("Cache-Control", "no-store").body(Map.of(
                     "message", "Sign-in needs another step", "challenge", challenge.challenge(), "details", challenge.details()));
         } catch (AuthenticationServiceException exception) {
@@ -67,6 +71,7 @@ public class BaobabAuthenticationController {
     @PostMapping("/password")
     public ResponseEntity<?> changePassword(Authentication authentication, @RequestBody PasswordChange request) {
         if (authentication == null || !(authentication.getPrincipal() instanceof BaobabAuthenticatedUser user)) return denied();
+        AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_CHANGED,AuditCategory.SECURITY);
         BaobabCredentialManager manager = credentials.getIfAvailable();
         if (manager == null) return managedElsewhere();
         var decision = limits.account(user.tenantId(), user.username());
@@ -79,6 +84,7 @@ public class BaobabAuthenticationController {
     /** Someone allowed to edit users sets another user's password: a new account, or a reset. */
     @PutMapping("/users/{username}/password")
     public ResponseEntity<?> setPassword(@PathVariable String username, @RequestBody PasswordSet request) {
+        AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_RESET,AuditCategory.SECURITY);
         if (!security.hasDocumentPermission(BaobabConstants.Resources.USER, "WRITE"))
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "You may not set passwords for users"));
         BaobabCredentialManager manager = credentials.getIfAvailable();
@@ -101,6 +107,7 @@ public class BaobabAuthenticationController {
     public ResponseEntity<?> logout(Authentication authentication, HttpServletRequest servletRequest,
             @RequestHeader(value = "Authorization", defaultValue = "") String authorization) {
         if (authentication == null || !(authentication.getPrincipal() instanceof BaobabAuthenticatedUser)) return denied();
+        AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_LOGOUT,AuditCategory.SECURITY);
         String token = authorization.startsWith("Bearer ") ? authorization.substring("Bearer ".length())
                 : BaobabSessionCookie.read(servletRequest).orElse(null);
         if (token == null) return denied();

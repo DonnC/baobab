@@ -1,4 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RealtimeService, VERSION_RECORDED_CATEGORY } from '../../../core/realtime/realtime.service';
+import { APP_ROUTE, DESK_ROUTE } from '../../../utils/constants/routes.const';
+import { encodeFilters } from '../../../utils/helpers/list-filter.helper';
 import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 
@@ -18,6 +23,8 @@ import {
 import { initials } from '../../../utils/helpers/initials.helper';
 import { ActivityItem } from '../document-view.facade';
 import { AutomationService } from '../../automation/automation.service';
+import { AuditService } from '../../audit/audit.service';
+import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
 
 export type ActivityTab = 'trail' | 'comments' | 'automation';
@@ -49,7 +56,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IconComponent, Datetime, DocumentAutomationComponent],
+  imports: [RouterLink, FormsModule, IconComponent, Datetime, DocumentAutomationComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
@@ -85,7 +92,7 @@ interface VersionRecord {
 
         @if (activeTab() === 'trail') {
           <div class="flex-1 overflow-y-auto divide-y divide-border">
-              @for (item of activityItems(); track item.title + item.timestamp) {
+              @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
                 <article class="px-4 py-3">
                   <div class="flex items-start gap-2.5">
                     <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
@@ -141,9 +148,17 @@ interface VersionRecord {
                   </div>
                 </article>
               } @empty {
-                <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : 'No activity yet.' }}</p>
+                <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : changesError() || 'No field changes recorded.' }}</p>
               }
           </div>
+        }
+
+        @if (activeTab() === 'trail') {
+          @if (hasMoreVersions()) {
+            <div class="border-t border-border px-4 py-3 text-xs">
+              <a [routerLink]="versionsLink" [queryParams]="versionsQuery()" class="font-medium text-brand hover:underline">View more field changes</a>
+            </div>
+          }
         }
 
         @if (activeTab() === 'automation') {
@@ -222,6 +237,18 @@ interface VersionRecord {
 })
 export class ActivityPanelComponent {
   private readonly http = inject(BaobabHttpService);
+  private readonly audit = inject(AuditService);
+  private readonly realtime = inject(RealtimeService);
+  private readonly destroy = inject(DestroyRef);
+  readonly hasMoreVersions = signal(false);
+  readonly changesError = signal('');
+  readonly versionsLink = ['/', DESK_ROUTE, APP_ROUTE, 'Version'];
+  readonly versionsQuery = computed(() => ({
+    filters: encodeFilters([
+      {field:'ref_type',op:'=',value:this.documentType() ?? ''},
+      {field:'ref_id',op:'=',value:this.documentId() ?? this.documentName() ?? ''}
+    ]), sort:'-created_at'
+  }));
   private readonly context = inject(RequestContextService);
   private readonly overlay = inject(OverlayManagerService);
   protected readonly automation = inject(AutomationService);
@@ -229,6 +256,7 @@ export class ActivityPanelComponent {
   private readonly loadedKey = signal<string | null>(null);
   private readonly commentsRequestKey = signal<string | null>(null);
   private readonly versionsRequestKey = signal<string | null>(null);
+  private activityRequest = 0;
   private readonly commentsLoadedKey = signal<string | null>(null);
   private readonly versionsLoadedKey = signal<string | null>(null);
 
@@ -258,22 +286,34 @@ export class ActivityPanelComponent {
   // Changes newest first, then who created the record, which versions do not record.
   readonly activityItems = computed<ActivityItem[]>(() => {
     const versions = this.versions();
-    if (versions.length === 0) {
-      return this.items();
-    }
     const changes = [...versions]
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       .map((version): ActivityItem => ({
-        title: version.changedBy, actor: version.changedBy, detail: '', timestamp: version.createdAt,
+        id: 'version:'+version.id, title: version.changedBy, actor: version.changedBy, detail: 'Changed this record.', timestamp: version.createdAt,
         changes: version.changes, kind: 'changed'
       }));
-    return [...changes, ...this.items().filter(item => item.kind === 'created')];
+    return changes;
   });
   protected readonly activeTabLoading = computed(() =>
     this.activeTab() === 'trail' ? this.loadingVersions() : this.loadingComments()
   );
 
   constructor() {
+    this.realtime.documentEvents$.pipe(takeUntilDestroyed(this.destroy)).subscribe(event => {
+      const type = this.documentType(), target = this.documentId() ?? this.documentName();
+      const version = String(event.payload?.['version_id'] ?? '');
+      if (!type || !target || event.category !== VERSION_RECORDED_CATEGORY || event.documentType !== type
+          || String(event.payload?.['id'] ?? '') !== target || !version || this.collapsed()) return;
+      const key = `${type}:${target}`;
+      this.audit.version(type,target,version).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next: record => {
+          if (`${this.documentType()}:${this.documentId() ?? this.documentName()}` !== key) return;
+          this.mergeVersions([record]); this.resolveLinkNames();
+        },
+        error: () => {if (`${this.documentType()}:${this.documentId() ?? this.documentName()}` === key)
+          this.changesError.set('Live field change unavailable. Refresh to retry.');}
+      });
+    });
     effect(() => {
       const documentType = this.documentType();
       const target = this.documentId() ?? this.documentName();
@@ -284,7 +324,10 @@ export class ActivityPanelComponent {
 
       this.loadedKey.set(key);
       this.comments.set([]);
+      this.versionsRequestKey.set(null);
+      this.activityRequest++;
       this.versions.set([]);
+      this.hasMoreVersions.set(false);
       this.commentsLoadedKey.set(null);
       this.versionsLoadedKey.set(null);
     });
@@ -452,32 +495,38 @@ export class ActivityPanelComponent {
   }
 
   private loadVersions(documentType: string, documentReference: string, documentName?: string | null): void {
-    const requestKey = `${documentType}:${documentReference}`;
+    const requestKey = `${documentType}:${documentReference}:${++this.activityRequest}`;
     this.versionsRequestKey.set(requestKey);
+    this.hasMoreVersions.set(false);
+    this.versions.set([]);
     this.loadingVersions.set(true);
-    this.http
-      .getList('Version', { ref_type: documentType, ref_id: documentReference })
+    this.audit
+      .versions(documentType, documentReference)
       .pipe(finalize(() => this.loadingVersions.set(false)))
       .subscribe({
         next: records => {
           if (this.versionsRequestKey() !== requestKey) {
             return;
           }
-          this.versions.set(
-            records
-              .filter(record => this.matchesReferenceRecord(record, documentType, documentReference, documentName))
-              .map(record => ({
-              id: String(record['id'] ?? record['name']),
-              changedBy: String(record['changed_by'] ?? 'Unknown'),
-              createdAt: String(record['created_at'] ?? ''),
-              changes: this.normalizeChanges(String(record['ref_type'] ?? documentType), record['changes'])
-            }))
-              // A save that changed nothing shown here, such as only server-kept fields, is not worth a row.
-              .filter(version => version.changes.length > 0)
-          );
+          this.changesError.set('');
+          this.hasMoreVersions.set(records.length > 20);
+          this.mergeVersions(records.filter(record => this.matchesReferenceRecord(record,documentType,documentReference,documentName)));
           this.resolveLinkNames();
-        }
+        }, error: () => { if(this.versionsRequestKey() === requestKey) {this.versions.set([]);this.changesError.set('Field changes unavailable. Check access or refresh.');} }
       });
+  }
+
+  private mergeVersions(records: BaobabDocument[]): void {
+    const incoming: VersionRecord[] = records.map(record => ({
+      id: String(record['name'] ?? record['id']), changedBy: String(record['changed_by'] ?? 'Unknown'),
+      createdAt: String(record['created_at'] ?? ''),
+      changes: this.normalizeChanges(String(record['ref_type'] ?? this.documentType()),record['changes'])
+    }));
+    const merged = Array.from(new Map([...this.versions(),...incoming].map(row => [row.id,row])).values())
+      .sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    if (merged.length > 20) this.hasMoreVersions.set(true);
+    this.versions.set(merged.slice(0,20));
+    this.changesError.set('');
   }
 
   private matchesReferenceRecord(

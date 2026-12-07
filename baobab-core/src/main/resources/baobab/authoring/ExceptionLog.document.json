@@ -1,218 +1,297 @@
 {
-  "name" : "ExceptionLog",
-  "module" : "core",
-  "description" : "Exception Log",
-  "version" : "1",
-  "is_child_table" : false,
-  "is_stepper" : false,
-  "show_section_navigator" : false,
-  "intro_color" : "red",
-  "metadata" : {
+  "name": "ExceptionLog",
+  "module": "core",
+  "description": "Exception Log",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "red",
+  "metadata": {
     "resource_label": "Exception Log",
-    "resource_type" : "document",
-    "tenant_scoped" : true,
-    "track_changes" : false,
-    "user_cannot_create" : true,
-    "table_name" : "tabExceptionLog",
-    "autoname" : "UUID",
-    "readonly_after_save" : true
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "user_cannot_create": true,
+    "table_name": "tabExceptionLog",
+    "autoname": "UUID",
+    "readonly_after_save": true
   },
-  "sections" : [ {
-    "id" : "exception-log-main",
-    "label" : "Exception",
-    "description" : "Structured exception information for debugging and support.",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "exception-log-left",
-      "fields" : [ {
-        "id" : "exception-log-title",
-        "fieldname" : "title",
-        "fieldtype" : "Data",
-        "label" : "Title",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "exception-log-source",
-        "fieldname" : "source",
-        "fieldtype" : "Data",
-        "label" : "Source",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "exception-log-reference-type",
-        "fieldname" : "reference_type",
-        "fieldtype" : "Url",
-        "label" : "Reference Document",
-        "options" : "Document",
-        "link_config" : {
-          "method" : "GET",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20,
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "data_source" : "/api/core/document/Document/options",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "results_path" : "items"
+  "sections": [
+    {
+      "id": "exceptionlog-section-0",
+      "label": "Exception",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "exceptionlog-section-0-column-0",
+          "fields": [
+            {
+              "id": "exception-log-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-source",
+              "fieldname": "source",
+              "fieldtype": "Data",
+              "label": "Source",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-error-code",
+              "fieldname": "error_code",
+              "fieldtype": "Data",
+              "label": "Error Code",
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-class",
+              "fieldname": "exception_class",
+              "fieldtype": "Text",
+              "label": "Exception Class",
+              "indexed": true,
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "exceptionlog-section-0-column-1",
+          "fields": [
+            {
+              "id": "exception-log-level",
+              "fieldname": "level",
+              "fieldtype": "Select",
+              "label": "Level",
+              "mandatory": true,
+              "default": "ERROR",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "TRACE\nDEBUG\nINFO\nWARN\nERROR\nFATAL",
+              "read_only": true
+            },
+            {
+              "id": "exception-log-occurrences",
+              "fieldname": "occurrences",
+              "fieldtype": "Int",
+              "label": "Occurrences",
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-last-seen",
+              "fieldname": "last_seen",
+              "fieldtype": "Datetime",
+              "label": "Last Seen",
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-origin",
+              "fieldname": "origin",
+              "fieldtype": "Data",
+              "label": "Failed At",
+              "read_only": true
+            }
+          ]
         }
-      }, {
-        "id" : "exception-log-reference-id",
-        "fieldname" : "reference_id",
-        "fieldtype" : "Data",
-        "label" : "Reference ID",
-        "indexed" : true
-      }, {
-        "id" : "exception-log-error-code",
-        "fieldname" : "error_code",
-        "fieldtype" : "Data",
-        "label" : "Error Code",
-        "indexed" : true,
-        "in_list_view" : true
-      } ]
-    }, {
-      "id" : "exception-log-right",
-      "fields" : [ {
-        "id" : "exception-log-level",
-        "fieldname" : "level",
-        "fieldtype" : "Select",
-        "label" : "Level",
-        "mandatory" : true,
-        "default" : "ERROR",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "TRACE\nDEBUG\nINFO\nWARN\nERROR\nFATAL"
-      }, {
-        "id" : "exception-log-class",
-        "fieldname" : "exception_class",
-        "fieldtype" : "Text",
-        "label" : "Exception Class",
-        "indexed" : true
-      }, {
-        "id" : "exception-log-message",
-        "fieldname" : "message",
-        "fieldtype" : "Text",
-        "label" : "Message",
-        "mandatory" : true
-      }, {
-        "id" : "exception-log-occurrences",
-        "fieldname" : "occurrences",
-        "fieldtype" : "Int",
-        "label" : "Occurrences",
-        "in_list_view" : true
-      }, {
-        "id" : "exception-log-last-seen",
-        "fieldname" : "last_seen",
-        "fieldtype" : "Datetime",
-        "label" : "Last Seen",
-        "in_list_view" : true
-      }, {
-        "id" : "exception-log-root-cause",
-        "fieldname" : "root_cause",
-        "fieldtype" : "Text",
-        "label" : "Root Cause"
-      }, {
-        "id" : "exception-log-origin",
-        "fieldname" : "origin",
-        "fieldtype" : "Data",
-        "label" : "Failed At"
-      } ]
-    } ]
-  }, {
-    "id" : "exception-log-details",
-    "label" : "Request Details",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "exception-log-details-left",
-      "fields" : [ {
-        "id" : "exception-log-request-method",
-        "fieldname" : "request_method",
-        "fieldtype" : "Data",
-        "label" : "Request Method",
-        "indexed" : true
-      }, {
-        "id" : "exception-log-request-details",
-        "fieldname" : "request_details",
-        "fieldtype" : "Text Editor",
-        "label" : "Request Details",
-        "read_only" : true
-      } ]
-    }, {
-      "id" : "id_4_mmfgs",
-      "fields" : [ {
-        "id" : "exception-log-request-path",
-        "fieldname" : "request_path",
-        "fieldtype" : "Data",
-        "label" : "Request Path",
-        "indexed" : true
-      }, {
-        "id" : "exception-log-request-id",
-        "fieldname" : "request_id",
-        "fieldtype" : "Data",
-        "label" : "Request ID"
-      }, {
-        "id" : "exception-log-client-ip",
-        "fieldname" : "client_ip",
-        "fieldtype" : "Data",
-        "label" : "Client IP"
-      }, {
-        "id" : "exception-log-user-agent",
-        "fieldname" : "user_agent",
-        "fieldtype" : "Text",
-        "label" : "User Agent"
-      }, {
-        "id" : "exception-log-server",
-        "fieldname" : "server",
-        "fieldtype" : "Data",
-        "label" : "Server"
-      }, {
-        "id" : "exception-log-fingerprint",
-        "fieldname" : "fingerprint",
-        "fieldtype" : "Data",
-        "label" : "Fingerprint",
-        "hidden" : true,
-        "indexed" : true
-      } ]
-    } ]
-  }, {
-    "id" : "id_1_tgrj2",
-    "label" : "Detailed Error",
-    "columns" : [ {
-      "id" : "id_2_8gak1",
-      "fields" : [ {
-        "id" : "exception-log-snapshot",
-        "fieldname" : "snapshot",
-        "fieldtype" : "Text Editor",
-        "label" : "Snapshot",
-        "read_only" : true
-      }, {
-        "id" : "exception-log-stack-trace",
-        "fieldname" : "stack_trace",
-        "fieldtype" : "Text Editor",
-        "label" : "Stack Trace",
-        "read_only" : true
-      } ]
-    } ],
-    "columns_count" : 1,
-    "collapsible" : true
-  } ],
-  "actions" : {
-    "save" : {
-      "label" : "Save Draft",
-      "visible" : false,
-      "type" : "secondary"
+      ]
     },
-    "submit" : {
-      "label" : "Save",
-      "visible" : false,
-      "type" : "primary"
+    {
+      "id": "exceptionlog-section-1",
+      "label": "Message",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "exceptionlog-section-1-column-0",
+          "fields": [
+            {
+              "id": "exception-log-message",
+              "fieldname": "message",
+              "fieldtype": "Text",
+              "label": "Message",
+              "mandatory": true,
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "exceptionlog-section-1-column-1",
+          "fields": [
+            {
+              "id": "exception-log-root-cause",
+              "fieldname": "root_cause",
+              "fieldtype": "Text",
+              "label": "Root Cause",
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exceptionlog-section-2",
+      "label": "Reference",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "exceptionlog-section-2-column-0",
+          "fields": [
+            {
+              "id": "exception-log-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Reference Document",
+              "read_only": true
+            },
+            {
+              "id": "exception-log-reference-id",
+              "fieldname": "reference_id",
+              "fieldtype": "Link",
+              "label": "Record",
+              "indexed": true,
+              "options": "field:reference_type"
+            }
+          ]
+        },
+        {
+          "id": "exceptionlog-section-2-column-1",
+          "fields": [
+            {
+              "id": "exception-log-request-id",
+              "fieldname": "request_id",
+              "fieldtype": "Data",
+              "label": "Request ID",
+              "read_only": true
+            },
+            {
+              "id": "exception-log-server",
+              "fieldname": "server",
+              "fieldtype": "Data",
+              "label": "Server",
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exceptionlog-section-3",
+      "label": "Request",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "exceptionlog-section-3-column-0",
+          "fields": [
+            {
+              "id": "exception-log-request-method",
+              "fieldname": "request_method",
+              "fieldtype": "Data",
+              "label": "Request Method",
+              "indexed": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-request-path",
+              "fieldname": "request_path",
+              "fieldtype": "Data",
+              "label": "Request Path",
+              "indexed": true,
+              "read_only": true
+            },
+            {
+              "id": "exception-log-client-ip",
+              "fieldname": "client_ip",
+              "fieldtype": "Data",
+              "label": "Client IP",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "exceptionlog-section-3-column-1",
+          "fields": [
+            {
+              "id": "exception-log-user-agent",
+              "fieldname": "user_agent",
+              "fieldtype": "Text",
+              "label": "User Agent",
+              "read_only": true
+            },
+            {
+              "id": "exception-log-request-details",
+              "fieldname": "request_details",
+              "fieldtype": "Text Editor",
+              "label": "Request Details",
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exceptionlog-section-4",
+      "label": "Diagnostics",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "exceptionlog-section-4-column-0",
+          "fields": [
+            {
+              "id": "exception-log-stack-trace",
+              "fieldname": "stack_trace",
+              "fieldtype": "Text Editor",
+              "label": "Stack Trace",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "exceptionlog-section-4-column-1",
+          "fields": [
+            {
+              "id": "exception-log-snapshot",
+              "fieldname": "snapshot",
+              "fieldtype": "Text Editor",
+              "label": "Snapshot",
+              "read_only": true
+            },
+            {
+              "id": "exception-log-fingerprint",
+              "fieldname": "fingerprint",
+              "fieldtype": "Data",
+              "label": "Fingerprint",
+              "hidden": true,
+              "indexed": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": false,
+      "type": "primary"
     }
   },
-  "track_changes" : false,
-  "readonly_after_save" : true
+  "track_changes": false,
+  "readonly_after_save": true
 }

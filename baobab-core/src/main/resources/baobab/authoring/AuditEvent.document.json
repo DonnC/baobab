@@ -1,0 +1,299 @@
+{
+  "name": "AuditEvent",
+  "module": "core",
+  "description": "Audit Event",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Audit Event",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "user_cannot_create": true,
+    "table_name": "tabAuditEvent",
+    "autoname": "UUID",
+    "readonly_after_save": true
+  },
+  "sections": [
+    {
+      "id": "auditevent-section-0",
+      "label": "Event",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "auditevent-section-0-column-0",
+          "fields": [
+            {
+              "id": "audit-event-action",
+              "fieldname": "action",
+              "fieldtype": "Data",
+              "label": "Action",
+              "read_only": true,
+              "in_list_view": true
+            },
+            {
+              "id": "audit-event-category",
+              "fieldname": "category",
+              "fieldtype": "Data",
+              "label": "Category",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-source",
+              "fieldname": "source",
+              "fieldtype": "Data",
+              "label": "Source",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        },
+        {
+          "id": "auditevent-section-0-column-1",
+          "fields": [
+            {
+              "id": "audit-event-outcome",
+              "fieldname": "outcome",
+              "fieldtype": "Data",
+              "label": "Outcome",
+              "read_only": true,
+              "in_list_view": true
+            },
+            {
+              "id": "audit-event-occurred-at",
+              "fieldname": "occurred_at",
+              "fieldtype": "Datetime",
+              "label": "Occurred At",
+              "read_only": true,
+              "in_list_view": true
+            },
+            {
+              "id": "audit-event-reason-code",
+              "fieldname": "reason_code",
+              "fieldtype": "Data",
+              "label": "Reason Code",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auditevent-section-1",
+      "label": "Identity",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "auditevent-section-1-column-0",
+          "fields": [
+            {
+              "id": "audit-event-actor",
+              "fieldname": "actor",
+              "fieldtype": "Data",
+              "label": "Actor",
+              "read_only": true,
+              "in_list_view": true
+            },
+            {
+              "id": "audit-event-actor-kind",
+              "fieldname": "actor_kind",
+              "fieldtype": "Data",
+              "label": "Actor Kind",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        },
+        {
+          "id": "auditevent-section-1-column-1",
+          "fields": [
+            {
+              "id": "audit-event-initiator",
+              "fieldname": "initiator",
+              "fieldtype": "Data",
+              "label": "Initiator",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-instance",
+              "fieldname": "instance",
+              "fieldtype": "Data",
+              "label": "Server Instance",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auditevent-section-2",
+      "label": "Record",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "auditevent-section-2-column-0",
+          "fields": [
+            {
+              "id": "audit-event-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Reference Type",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Name at Occurrence",
+              "read_only": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "auditevent-section-2-column-1",
+          "fields": [
+            {
+              "id": "audit-event-reference-id",
+              "fieldname": "reference_id",
+              "fieldtype": "Link",
+              "label": "Record",
+              "options": "field:reference_type",
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-operation-id",
+              "fieldname": "operation_id",
+              "fieldtype": "Data",
+              "label": "Operation Id",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auditevent-section-3",
+      "label": "Request",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "auditevent-section-3-column-0",
+          "fields": [
+            {
+              "id": "audit-event-http-method",
+              "fieldname": "http_method",
+              "fieldtype": "Data",
+              "label": "Http Method",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-http-status",
+              "fieldname": "http_status",
+              "fieldtype": "Int",
+              "label": "Http Status",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-client-ip",
+              "fieldname": "client_ip",
+              "fieldtype": "Data",
+              "label": "Client Ip",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        },
+        {
+          "id": "auditevent-section-3-column-1",
+          "fields": [
+            {
+              "id": "audit-event-request-id",
+              "fieldname": "request_id",
+              "fieldtype": "Data",
+              "label": "Request Id",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-external-request-id",
+              "fieldname": "external_request_id",
+              "fieldtype": "Data",
+              "label": "External Request Id",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-request-path",
+              "fieldname": "request_path",
+              "fieldtype": "Text",
+              "label": "Request Path",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-user-agent",
+              "fieldname": "user_agent",
+              "fieldtype": "Text",
+              "label": "User Agent",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auditevent-section-4",
+      "label": "Details",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "auditevent-section-4-column-0",
+          "fields": [
+            {
+              "id": "audit-event-details",
+              "fieldname": "details",
+              "fieldtype": "Text",
+              "label": "Details",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-schema-version",
+              "fieldname": "schema_version",
+              "fieldtype": "Int",
+              "label": "Schema Version",
+              "read_only": true,
+              "in_list_view": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": false,
+      "type": "primary"
+    }
+  },
+  "readonly_after_save": true
+}

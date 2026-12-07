@@ -136,3 +136,5 @@ Interpret results honestly:
 - Report what a faster path skips: validation, hooks, history, cache.
 
 See `docs/reference/load-testing/README.md` and `docs/reference/load-testing/CALL-PATHS.md`.
+
+For Desk socket checks, the development proxy preserves Host on /baobab-ws so Spring can validate the browser Origin. Do not loosen server origin checks to work around proxy rewriting. A green HTTP status indicator is not proof the STOMP socket connected; verify an actual committed event reaches the browser.

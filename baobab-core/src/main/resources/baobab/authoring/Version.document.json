@@ -1,86 +1,103 @@
 {
-    "name":  "Version",
-    "module":  "core",
-    "description":  "Version",
-    "version":  "1",
-    "is_child_table":  false,
-    "is_stepper":  false,
-    "show_section_navigator":  false,
-    "intro_color":  "blue",
-    "metadata":  {
-                     "resource_label": "Version",
-                     "resource_type":  "document",
-                     "tenant_scoped":  true,
-                     "track_changes":  false,
-                     "user_cannot_create":  true,
-                     "table_name":  "tabVersion",
-                     "autoname":  "UUID"
-                 },
-    "sections":  [
-                     {
-                         "id":  "generated_main",
-                         "label":  "Main",
-                         "description":  "",
-                         "columns_count":  2,
-                         "columns":  [
-                                         {
-                                             "id":  "generated_left",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "version-ref-document-type",
-                                                                "fieldname":  "ref_type",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Reference Document Type",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "version-changed-by",
-                                                                "fieldname":  "changed_by",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Changed By",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            }
-                                                        ]
-                                         },
-                                         {
-                                             "id":  "generated_right",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "version-ref-id",
-                                                                "fieldname":  "ref_id",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Reference ID",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "version-changes",
-                                                                "fieldname":  "changes",
-                                                                "fieldtype":  "Text",
-                                                                "label":  "Changes",
-                                                                "mandatory":  true,
-                                                                "virtual":  true
-                                                            }
-                                                        ]
-                                         }
-                                     ]
-                     }
-                 ],
-    "actions":  {
-                    "save":  {
-                                 "label":  "Save Draft",
-                                 "visible":  true,
-                                 "type":  "secondary"
-                             },
-                    "submit":  {
-                                   "label":  "Save",
-                                   "visible":  true,
-                                   "type":  "primary"
-                               }
-                }
+  "name": "Version",
+  "module": "core",
+  "description": "Version",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Version",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "user_cannot_create": true,
+    "table_name": "tabVersion",
+    "autoname": "UUID",
+    "readonly_after_save": true
+  },
+  "sections": [
+    {
+      "id": "version-section-0",
+      "label": "Change",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "version-section-0-column-0",
+          "fields": [
+            {
+              "id": "version-ref-document-type",
+              "fieldname": "ref_type",
+              "fieldtype": "Data",
+              "label": "Reference Document Type",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "version-ref-id",
+              "fieldname": "ref_id",
+              "fieldtype": "Link",
+              "label": "Record",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "field:ref_type"
+            }
+          ]
+        },
+        {
+          "id": "version-section-0-column-1",
+          "fields": [
+            {
+              "id": "version-changed-by",
+              "fieldname": "changed_by",
+              "fieldtype": "Data",
+              "label": "Changed By",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "version-section-1",
+      "label": "Field changes",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "version-section-1-column-0",
+          "fields": [
+            {
+              "id": "version-changes",
+              "fieldname": "changes",
+              "fieldtype": "Text",
+              "label": "Changes",
+              "mandatory": true,
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": false,
+      "type": "primary"
+    }
+  },
+  "readonly_after_save": true
 }

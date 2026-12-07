@@ -12,6 +12,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BaobabExtractedSchemaMapperTest {
 
     @Test
+    void polymorphicInspectionLinksKeepStringStorageInsteadOfUuidRelationships() {
+        var contract = new BaobabExtractedSchemaContract("Evidence", "Evidence", "core", "tabEvidence",
+                true, "UUID", false, true, false, null, false,
+                List.of(new BaobabExtractedFieldContract("reference", "reference_id", "Record", "Link",
+                        false, null, true, false, false, false, "field:reference_type"),
+                        new BaobabExtractedFieldContract("customer", "customer", "Customer", "Link",
+                        false, null, false, false, false, false, "Customer")));
+        var definition = new BaobabExtractedSchemaMapper().map(contract);
+        assertThat(definition.getRequiredField("reference_id"))
+                .extracting("fieldtype", "storage", "options")
+                .containsExactly(BFieldType.DATA, FieldStorage.PHYSICAL, "field:reference_type");
+        assertThat(definition.getRequiredField("customer").fieldtype()).isEqualTo(BFieldType.LINK);
+    }
+
+    @Test
     void shouldMapExtractedBaobabContractIntoResourceDefinition() {
         BaobabExtractedSchemaContract contract = new BaobabExtractedSchemaContract(
                 "Quality Inspection",

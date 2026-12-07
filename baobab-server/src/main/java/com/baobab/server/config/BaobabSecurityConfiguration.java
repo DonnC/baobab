@@ -277,6 +277,8 @@ public class BaobabSecurityConfiguration {
                 snapshot = securityService.resolveSnapshot(effectiveTenant, effectiveActor, false);
             }
 
+            com.baobab.core.audit.AuditExecutionContext.identity(effectiveTenant,effectiveActor,
+                    machineClient != null ? com.baobab.core.audit.AuditActorKind.MACHINE : identity != null ? com.baobab.core.audit.AuditActorKind.USER : com.baobab.core.audit.AuditActorKind.DEVELOPMENT);
             List<String> roles = snapshot.roles();
 
             BaobabLocal.setContext(BaobabLocal.Context.builder()

@@ -194,3 +194,15 @@ configuration and design permission; opening the default view grants nothing.
 Server-managed `document_schema.read_only` also applies to the default view: no save/copy/delete or mutable
 record actions. Inspect fields without turning them into a Desk editor. Core schema authoring is separate
 and still governed by its explicit configuration/permissions.
+
+## Polymorphic inspection references
+
+Use native Vant Link fields for record references, including read-only core forms. Baobab's record-load
+adapter resolves `options: "field:reference_type"` from that sibling's stored value into a normal Link target
+and data source. This is an inspection-time Baobab hint, not a Vant schema property or live dependent-picker
+contract. Missing target types remain plain data. Keep polymorphic storage fields/IDs unchanged, without
+adding a fixed foreign key. Audit's reference_id opens the stable target; reference_name preserves the name
+at occurrence. Identity strings (anonymous/system/external/machine actors) are not automatically User links.
+List authoring flags fall back to metadata when omitted; explicit false still hides a default column.
+
+Polymorphic `field:` Links must compile to DATA storage in BaobabExtractedSchemaMapper, never fixed UUID Link storage. Fresh-schema tests must cover draft/string references as well as persisted UUIDs; an already-running schema can hide an incorrect mapping. Shared Java prefix: BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX.

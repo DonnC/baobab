@@ -234,3 +234,14 @@ Record decisions with `document.recordWorkflowAction(action, currentState, nextS
 ## Testing rules
 
 Test the invalid case and every entry path that must enforce the rule. `baobab test run` covers Java, CLI and portals; see `baobab-testing`.
+
+## Structured audit
+
+`AuditRecorder.record(action,type,id)` and `AuditEventRequest.builder()` append trusted custom events
+asynchronously after commit; apply user-facing authorization first. Use AuditCategory/AuditOutcome and
+AuditFields constants. Details cap16KiB and mask structural secret keys; omit free-text secrets and snapshots.
+Lifecycle audit submissions are released only after commit; Version retains transactional field diffs. Core AuditEvent is
+read-only in Desk/REST and normal service saves, but trusted service deletion remains available for app-owned
+maintenance. No framework audit expiry/purge/archive policy. See docs/build/activity-audit.mdx.
+
+AuditRecorder.record(...) defaults to bounded asynchronous append after commit; its ID is a submission reference, not a receipt. Use recordSync(...) explicitly for atomic evidence that may reject the business transaction. Version field diffs remain transactional. Do not enqueue one BackgroundJob per audit event.

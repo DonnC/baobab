@@ -53,10 +53,10 @@ class CoreRecordAccessIntegrationTest {
     @Test void repeatReadsAreFreshAndKeepOriginalCapture() throws Exception {
         var failure=new com.baobab.core.exception.BaobabValidationException("Repeat fixture");
         String title="repeat-"+UUID.randomUUID();
-        var first=TenantContext.callAs(TenantContext.system("default"),()->logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
+        var first=TenantContext.callAs(TenantContext.system("default"),()->logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                 .source("test").throwable(failure).snapshot(Map.of("captured","original","password","must-be-masked","nested",List.of(Map.of("token","nested-sensitive-value")))).build()));
         as(get("/api/document/ExceptionLog/{name}",first.getName())).andExpect(status().isOk()).andExpect(jsonPath("$.occurrences").value(1));
-        TenantContext.runAs(TenantContext.system("default"),()->logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
+        TenantContext.runAs(TenantContext.system("default"),()->logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                 .source("test").throwable(failure).snapshot(Map.of("captured","later")).build()));
         as(get("/api/document/ExceptionLog/{name}",first.getName())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.occurrences").value(2)).andExpect(jsonPath("$.snapshot").value(org.hamcrest.Matchers.containsString("original")))
@@ -65,9 +65,9 @@ class CoreRecordAccessIntegrationTest {
     }
     @Test void summaryProjectionOmitsHeavyDataAndCannotCrossTenants() throws Exception {
         String title="summary-"+UUID.randomUUID();
-        var entry=TenantContext.callAs(TenantContext.system("default"),()->logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
+        var entry=TenantContext.callAs(TenantContext.system("default"),()->logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                 .source("test").message("Summary fixture").stackTrace("trace".repeat(20000)).snapshot(Map.of("payload","snapshot".repeat(10000))).build()));
-        TenantContext.runAs(TenantContext.system("another-tenant"),()->logger.log(BaobabExceptionLogger.ExceptionLogCommand.builder(title).source("test").message("Other tenant").build()));
+        TenantContext.runAs(TenantContext.system("another-tenant"),()->logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title).source("test").message("Other tenant").build()));
         as(get("/api/document/ExceptionLog").param("fields","name,title,occurrences,last_seen").param("title",title))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count","1"))
                 .andExpect(jsonPath("$[0].name").value(entry.getName())).andExpect(jsonPath("$[0].stack_trace").doesNotExist())
