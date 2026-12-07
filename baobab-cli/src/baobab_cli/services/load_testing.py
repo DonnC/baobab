@@ -130,9 +130,9 @@ def await_isolated_server(process: subprocess.Popen, host: str, run_id: str, roo
 
 
 def launch_isolated_server(workspace: Workspace, root: Path, settings: dict[str, str], java_options: list[str],
-                           extra_environment: dict[str, str] | None = None) -> subprocess.Popen:
+                           extra_environment: dict[str, str] | None = None, *, bootstrap_root: Path | None = None) -> subprocess.Popen:
     """Start the built server jar with generated settings only; inherited Spring configuration is dropped."""
-    command = [resolve_java(), *java_options, f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}", "-jar",
+    command = [resolve_java(), *java_options, f"-Dbaobab.bootstrap.workspaceRoot={bootstrap_root or workspace.root}", "-jar",
                str(server_jar_path(workspace.server_dir)), *[f"--{key}={value}" for key, value in settings.items()]]
     environment = {key: value for key, value in os.environ.items() if not key.startswith(("SPRING_", "BAOBAB_DATASOURCE_"))}
     environment.update(extra_environment or {})

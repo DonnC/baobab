@@ -141,7 +141,7 @@ class ScheduledJobsIntegrationTest {
     void shouldKeepQueuedJobArguments() {
         jdbcTemplate.update("DELETE FROM tabBackgroundJob");
         String name = TenantContext.callAs(TenantContext.system(null),
-                () -> jobManager.enqueue("monthlyStatements", "generate", java.util.Map.of("month", "2026-10")));
+                () -> jobManager.enqueue("exceptionLogRetention", "purgeExpiredLogs", java.util.Map.of("month", "2026-10")));
 
         var queued = backgroundJobService.getQueuedJobsPrivileged(10);
 

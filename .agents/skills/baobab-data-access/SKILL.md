@@ -209,3 +209,39 @@ The document cache is per server. A direct write can leave it stale. Across seve
 ## Performance
 
 Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. `baobab test benchmark` compares paths. H2 results say nothing about PostgreSQL.
+
+## Main-record imports
+
+Desk's list toolbar opens Import. `baobab import` and `/api/imports` use the same server application service.
+CSV/XLSX -> upload -> explicit mapping/ignore -> background check -> review -> Start -> background results.
+Only writable tenant-scoped main app documents; child/core/virtual documents and attachments are excluded.
+Task updates preserve existing sub-task rows. Insert uses normal naming; Update requires `_target` name/ID.
+Blank update cells preserve values unless a mapped field is explicitly selected for clearing. Links resolve
+existing scoped names/IDs. Imports require READ and CREATE/WRITE, apply field/record policies, and restore
+current persisted submitter identity for each background row. Provider-only users are unsupported for now.
+Each row and successful checkpoint commit together; Cancel preserves successes, Resume skips successes.
+No bulk undo or exactly-once guarantee for external hook effects. Error corrections are new imports.
+Limits: 5 MiB source, 32 MiB expanded XLSX, 5000 rows, 128 columns; no formula evaluation or macro workbooks.
+See `docs/build/data-import.mdx` for the exact API and conversion rules.
+
+Import templates contain three sample records. Desk supports drop/choose upload, comma CSV and the first
+XLSX sheet, with three initial preview rows. Errors use the existing popup service and highlight the report
+button. Imports enqueue shared framework Background Jobs; there is no separate import scheduler. The
+shared runner supports fair bounded resumable chunks. Production parsing streams to bounded database
+batches; XLSX shared strings spool to temporary disk storage. Display rows abbreviate long cells, while
+execution/error downloads retain full source values. The current 5 MiB/5000-row limits remain deliberate.
+
+## Read-only execution/evidence and summary lists
+
+Core schema responses include derived `read_only` ownership metadata. Server-managed jobs, exceptions,
+versions, metrics, installation state/history, workflow evidence and automation read models reject generic
+REST create/update/delete/method calls, even with broad role grants. Trusted services remain writable.
+Developer custom execution/evidence submission uses JobManager/BaobabExceptionLogger; no generic REST
+enqueue/log creation API. Configuration and user content retain their intended administration APIs.
+
+`GET /api/document/ExceptionLog?fields=name,title,level,source,occurrences,last_seen` selects 1–32 distinct
+physical/system columns. JSON/child fields and invalid names are rejected. Permissions, record scopes,
+filters, ordering, total counts, secret removal and field policies still apply. Without value-dependent
+policies/custom storage, SQL fetches only selected columns. When policies need full record context or
+storage is virtual/custom, use the normal full-record read, apply policies, then retain selected fields.
+This fallback is intentional; do not trim fields before policy evaluation.

@@ -36,8 +36,8 @@ import java.util.UUID;
 @Configuration
 @ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "true")
 public class AutomationDocuments {
-    static final String RUN = "AutomationRun";
-    static final String BOT = "AutomationBot";
+    static final String RUN = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_RUN;
+    static final String BOT = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_BOT;
     private static final int LIST_LIMIT = 1000;
 
     /** Registered after core metadata loads (50) and before permissions are seeded (225). */

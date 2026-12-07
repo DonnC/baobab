@@ -1,0 +1,71 @@
+<section class="mx-auto w-full max-w-[1440px] p-5 md:p-8">
+  <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      @if (name()) { <a [routerLink]="listLink" queryParamsHandling="preserve" class="mb-2 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"><app-icon name="chevron-left" [size]="14" />Exception Logs</a> }
+      @else { <p class="mb-1 text-sm text-muted-foreground">Operations</p> }
+      <h1 class="text-2xl font-semibold tracking-tight">{{ name() ? 'Exception details' : 'Exception Logs' }}</h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="rounded-lg border border-border bg-card p-2.5 text-muted-foreground hover:text-foreground"><app-icon name="file-text" [size]="16" /></a>
+      <button type="button" (click)="refresh()" [disabled]="busy()" title="Refresh exceptions" aria-label="Refresh exceptions" class="rounded-lg border border-border bg-card p-2.5 disabled:opacity-50"><app-icon name="refresh-cw" [size]="16" [class.animate-spin]="busy()" /></button>
+    </div>
+  </header>
+  @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{{ error() }}</p> }
+  @if (!name()) {
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <form (submit)="$event.preventDefault(); apply(levelInput.value,sourceInput.value,fieldInput.value,searchInput.value,sinceInput.value,repeatedInput.checked)" class="flex flex-wrap items-center gap-3 border-b border-border p-4">
+        <select #levelInput aria-label="Severity" [value]="level()" class="rounded-md border border-border bg-background px-3 py-2 text-sm"><option value="">All severities</option>@for (level of levels;track level) { <option [value]="level">{{ level }}</option> }</select>
+        <input #sourceInput aria-label="Source" placeholder="Any source" list="exception-sources" [value]="source()" maxlength="140" class="w-36 rounded-md border border-border bg-background px-3 py-2 text-sm">
+        <datalist id="exception-sources">@for (source of sources;track source) { <option [value]="source"></option> }</datalist>
+        <select #fieldInput aria-label="Search field" [value]="field()" class="rounded-md border border-border bg-background px-3 py-2 text-sm">@for (field of searchFields;track field.value) { <option [value]="field.value">{{ field.label }}</option> }</select>
+        <input #searchInput type="search" aria-label="Search exceptions" placeholder="Search exceptions…" [value]="query()" maxlength="200" class="min-w-40 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm">
+        <label class="flex items-center gap-2 text-xs text-muted-foreground">Seen since<input #sinceInput type="date" aria-label="Seen since" [value]="since()" class="rounded-md border border-border bg-background px-2 py-2 text-sm text-foreground"></label>
+        <label class="flex items-center gap-2 text-sm"><input #repeatedInput type="checkbox" [checked]="repeated()" class="accent-brand">Repeated only</label>
+        <button type="submit" class="rounded-md border border-border px-3 py-2 text-sm">Apply</button>
+        <a [routerLink]="listLink" class="text-xs text-muted-foreground hover:text-foreground">Reset</a>
+      </form>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-border bg-muted/30 text-xs text-muted-foreground"><tr><th class="px-5 py-3 font-medium">Exception / failed at</th><th class="px-4 py-3 font-medium">Severity</th><th class="px-4 py-3 font-medium">Source</th><th class="px-4 py-3 font-medium text-right">Occurrences</th><th class="px-5 py-3 font-medium">Last seen</th></tr></thead>
+          <tbody>
+            @for (row of rows();track row['name']) {
+              <tr class="border-b border-border last:border-0 hover:bg-accent/40">
+                <td class="max-w-xl px-5 py-4"><a [routerLink]="recordLink(row)" queryParamsHandling="preserve" class="block truncate font-medium hover:text-brand" [title]="text(row,'title')">{{ text(row,'title') }}</a><p class="mt-1 truncate font-mono text-[11px] text-muted-foreground" [title]="text(row,'origin')">{{ text(row,'origin') || text(row,'request_path') || text(row,'error_code') }}</p></td>
+                <td class="px-4 py-4"><app-status-badge [label]="text(row,'level')" [tone]="tone(text(row,'level'))" /></td>
+                <td class="max-w-40 truncate px-4 py-4 text-muted-foreground">{{ text(row,'source') }}</td>
+                <td class="px-4 py-4 text-right font-medium tabular-nums">{{ occurrences(row) }}</td>
+                <td class="whitespace-nowrap px-5 py-4 text-muted-foreground"><app-datetime [value]="row['last_seen'] || row['created_at']" /></td>
+              </tr>
+            } @empty { <tr><td colspan="5" class="px-5 py-16 text-center text-muted-foreground">{{ busy() ? 'Loading exceptions…' : error() ? 'Exceptions unavailable' : 'No exceptions match this view.' }}</td></tr> }
+          </tbody>
+        </table>
+      </div>
+      <footer class="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground"><span>{{ rows().length ? page()*pageSize+1 : 0 }}–{{ rows().length ? page()*pageSize+rows().length : 0 }}{{ total() === null ? '' : ' of '+total() }} entries</span><div class="flex gap-4"><button type="button" aria-label="Previous page" (click)="changePage(-1)" [disabled]="busy() || page()===0" class="disabled:opacity-40">Previous</button><button type="button" aria-label="Next page" (click)="changePage(1)" [disabled]="busy() || (total()===null ? rows().length<pageSize : (page()+1)*pageSize >= total()!)" class="disabled:opacity-40">Next</button></div></footer>
+    </div>
+  } @else if (record(); as current) {
+    <article class="overflow-hidden rounded-xl border border-border bg-card">
+      <div class="flex flex-wrap items-start justify-between gap-4 border-b border-border p-6"><div class="min-w-0 flex-1"><h2 class="break-words text-xl font-semibold">{{ text(current,'title') }}</h2><p class="mt-2 break-all font-mono text-xs text-muted-foreground">{{ text(current,'name') }}</p></div><app-status-badge [label]="text(current,'level')" [tone]="tone(text(current,'level'))" size="md" /></div>
+      <div class="grid gap-5 p-6 md:grid-cols-3">
+        <div class="md:col-span-3"><p class="mb-2 text-xs font-medium text-muted-foreground">Root cause</p><p class="whitespace-pre-wrap break-words font-mono text-sm">{{ text(current,'root_cause') || text(current,'message') }}</p></div>
+        @if (text(current,'origin')) { <div class="md:col-span-3"><p class="mb-2 text-xs font-medium text-muted-foreground">Failed at</p><p class="break-all font-mono text-sm">{{ text(current,'origin') }}</p></div> }
+        <div><p class="mb-2 text-xs text-muted-foreground">Source</p><p class="text-sm">{{ text(current,'source') }}</p></div>
+        <div><p class="mb-2 text-xs text-muted-foreground">Occurrences</p><p class="text-sm font-semibold tabular-nums">{{ occurrences(current) }}</p></div>
+        <div><p class="mb-2 text-xs text-muted-foreground">Error code</p><p class="font-mono text-sm">{{ text(current,'error_code') || '—' }}</p></div>
+        <div><p class="mb-2 text-xs text-muted-foreground">First seen</p><p class="text-sm">{{ text(current,'created_at') | date:'medium' }}</p></div>
+        <div><p class="mb-2 text-xs text-muted-foreground">Last seen</p><p class="text-sm">{{ (text(current,'last_seen') || text(current,'created_at')) | date:'medium' }}</p></div>
+        @if (reference(current); as link) { <div><p class="mb-2 text-xs text-muted-foreground">Related record</p><a [routerLink]="link" class="break-all text-sm text-brand hover:underline">{{ text(current,'reference_type') }} · {{ text(current,'reference_id') }}</a></div> }
+      </div>
+    </article>
+    <section class="mt-5 overflow-hidden rounded-xl border border-border bg-card"><h2 class="border-b border-border px-6 py-4 text-sm font-semibold">Latest occurrence correlation</h2><div class="grid gap-5 p-6 md:grid-cols-2"><div><p class="mb-2 text-xs text-muted-foreground">Request ID</p><p class="break-all font-mono text-sm">{{ text(current,'request_id') || '—' }}</p></div><div><p class="mb-2 text-xs text-muted-foreground">Client IP</p><p class="font-mono text-sm">{{ text(current,'client_ip') || '—' }}</p></div></div></section>
+    <div class="mt-5"><app-diagnostic-panel label="Stack trace" [value]="current['stack_trace']" /></div>
+    <section class="mt-5 overflow-hidden rounded-xl border border-border bg-card"><h2 class="border-b border-border px-6 py-4 text-sm font-semibold">Original captured context</h2><div class="grid gap-5 p-6 md:grid-cols-2">
+      <div><p class="mb-2 text-xs text-muted-foreground">Request</p><p class="break-all font-mono text-sm">{{ text(current,'request_method') }} {{ text(current,'request_path') || '—' }}</p></div>
+      <div><p class="mb-2 text-xs text-muted-foreground">Captured by</p><p class="break-all text-sm">{{ text(current,'owner') || '—' }}</p></div>
+      <div><p class="mb-2 text-xs text-muted-foreground">Server</p><p class="break-all font-mono text-sm">{{ text(current,'server') || '—' }}</p></div>
+      <div><p class="mb-2 text-xs text-muted-foreground">User agent</p><p class="break-words text-sm">{{ text(current,'user_agent') || '—' }}</p></div>
+      <div class="md:col-span-2"><app-diagnostic-panel label="Request details" [value]="current['request_details']" /></div>
+      <div class="md:col-span-2"><app-diagnostic-panel label="Snapshot" [value]="current['snapshot']" /></div>
+    </div></section>
+  } @else if (busy()) { <p class="py-12 text-center text-sm text-muted-foreground">Loading exception…</p> }
+  @if (updated()) { <p class="mt-4 text-right text-xs text-muted-foreground">Refreshed {{ updated() | date:'mediumTime' }}</p> }
+</section>

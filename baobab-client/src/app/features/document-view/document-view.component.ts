@@ -45,6 +45,8 @@ import {
 } from '../../data-access/models/baobab-api.models';
 import {
   APP_ROUTE,
+  CORE_DOCUMENTS_ROUTE,
+  DEFAULT_DOCUMENT_VIEW_DATA_KEY,
   DESK_ROUTE,
   DEV_MODE_QUERY_PARAM,
   DEV_MODE_VALUE,
@@ -238,7 +240,9 @@ export class DocumentViewComponent {
   private readonly initialDraftRecord = signal<Record<string, unknown> | null>(null);
 
   protected readonly deskRoute = DESK_ROUTE;
-  protected readonly appRoute = APP_ROUTE;
+  protected readonly appRoute = this.route.snapshot.data[DEFAULT_DOCUMENT_VIEW_DATA_KEY] ? CORE_DOCUMENTS_ROUTE : APP_ROUTE;
+  protected readonly workspaceRoute = APP_ROUTE;
+  protected readonly defaultDocumentView = Boolean(this.route.snapshot.data[DEFAULT_DOCUMENT_VIEW_DATA_KEY]);
   protected readonly newDocumentKey = NEW_DOCUMENT_KEY;
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
@@ -246,10 +250,11 @@ export class DocumentViewComponent {
   protected readonly normalizedFormInitialData = computed(() =>
     normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
   );
-  protected readonly isClientScriptDesk = computed(() => this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
-  protected readonly isWebPageDesk = computed(() => this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
+  protected readonly isClientScriptDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
+  protected readonly isWebPageDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
   protected readonly readonly = computed(() => {
     const current = this.vm();
+    if (!current?.builderMode && current?.metadata?.['read_only']) return true;
     if (!current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
       return true;
     }
@@ -306,7 +311,7 @@ export class DocumentViewComponent {
   });
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
-  protected readonly isVersionDocument = computed(() => this.vm()?.documentType === 'Version' && !this.vm()?.builderMode);
+  protected readonly isVersionDocument = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'Version' && !this.vm()?.builderMode);
   protected readonly showActivityPanel = computed(() => {
     const current = this.vm();
     return Boolean(current && !current.builderMode && current.documentName && current.documentType !== 'Version');
@@ -349,7 +354,7 @@ export class DocumentViewComponent {
     if (!current) {
       return false;
     }
-    return !Boolean(current.extractedContract.user_cannot_create);
+    return !this.readonly() && !Boolean(current.extractedContract.user_cannot_create);
   });
 
   constructor() {
@@ -464,7 +469,7 @@ export class DocumentViewComponent {
   protected deleteCurrentRecord(): void {
     const current = this.vm();
     const documentName = current?.documentName;
-    if (!current || !documentName) {
+    if (!current || !documentName || this.readonly()) {
       return;
     }
 

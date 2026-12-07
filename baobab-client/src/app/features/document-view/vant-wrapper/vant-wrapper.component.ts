@@ -49,13 +49,15 @@ export class VantWrapperComponent {
     const loneGeneratedSection = this.mode() !== 'builder' && schema.sections?.length === 1
       && !schema.is_stepper && /^main$/i.test(schema.sections[0].label ?? '');
     const rendering = this.mode() !== 'builder';
+    const serverReadOnly = rendering && Boolean(this.metadata()['read_only']);
     const title = rendering ? this.displayTitle() : null;
     const module = rendering ? this.displayModule() : null;
-    if (!detachedScript && !loneGeneratedSection && !title && !module) {
+    if (!detachedScript && !loneGeneratedSection && !title && !module && !serverReadOnly) {
       return schema;
     }
 
     const effective: DocumentDefinition = structuredClone(schema);
+    if (serverReadOnly) effective.actions = {...effective.actions, submit: {label: 'Save', ...effective.actions?.submit, visible: false}};
     if (title) {
       effective.name = title;
     }

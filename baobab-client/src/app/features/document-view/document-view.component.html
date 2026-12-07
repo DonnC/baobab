@@ -37,6 +37,10 @@
     }
 
     <div class="flex items-center gap-2">
+      @if (defaultDocumentView) {
+      <a [routerLink]="viewModel.documentName ? ['/', deskRoute, workspaceRoute, viewModel.documentType, viewModel.documentName] : ['/', deskRoute, workspaceRoute, viewModel.documentType]"
+        title="Workspace view" aria-label="Workspace view" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><app-icon name="layout-grid" [size]="16" /></a>
+      }
       @if (viewModel.builderMode) {
       <button type="button" (click)="toggleDocumentSettings()" title="Document Settings"
         class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
@@ -85,7 +89,7 @@
       </div>
       }
 
-      @if (viewModel.documentName && !viewModel.builderMode && runnableActions().length) {
+      @if (viewModel.documentName && !viewModel.builderMode && !readonly() && runnableActions().length) {
       <div class="relative">
         <button type="button" (click)="actionsMenuOpen.set(!actionsMenuOpen())" [disabled]="!!runningAction()"
           title="Actions" aria-label="Actions" [attr.aria-expanded]="actionsMenuOpen()"
@@ -120,7 +124,7 @@
             New Record
           </button>
           }
-          @if (viewModel.documentName) {
+          @if (viewModel.documentName && !readonly()) {
           <button type="button" (click)="copyCurrentRecord()"
             class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
             <app-icon name="layers" [size]="14"></app-icon>
@@ -137,7 +141,7 @@
             <app-icon name="arrow-right" [size]="14"></app-icon>
             Copy Link
           </button>
-          @if (viewModel.documentName) {
+          @if (viewModel.documentName && !readonly()) {
           <button type="button" (click)="deleteCurrentRecord()"
             class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-destructive transition-colors hover:bg-destructive-muted">
             <app-icon name="trash" [size]="14"></app-icon>

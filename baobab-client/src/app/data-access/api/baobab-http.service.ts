@@ -52,6 +52,7 @@ export interface BaobabDocumentAction {
 }
 
 export interface BaobabListRequest {
+  fields?: string[];
   limit: number;
   offset: number;
   /** [field, operator, value] triples. */
@@ -208,6 +209,7 @@ export class BaobabHttpService {
    */
   getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
     let params = new HttpParams().set('limit', request.limit).set('offset', request.offset);
+    if (request.fields?.length) params = params.set('fields', request.fields.join(','));
     if (request.filters?.length) {
       params = params.set('filters', JSON.stringify(request.filters));
     }

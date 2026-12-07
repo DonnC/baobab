@@ -447,6 +447,20 @@ public class BaobabDB {
         return getRawList(definition, filters, limit, offset, mode, false);
     }
 
+    /** A scoped summary reads only selected physical columns, leaving large JSON/trace data in storage. */
+    public List<Map<String, Object>> getProjectedList(BResourceDefinition definition, List<FilterCriterion> filters,
+            ListOrder order, List<String> fields, int limit, int offset) {
+        requireJdbcTemplate();
+        var plan = listQueryPlanner.planProjectedListQuery(definition, filters, order, fields, limit, offset, currentTenantId(definition));
+        return jdbcTemplate.query(plan.sql(), (rs, index) -> {
+            Map<String,Object> row = mapRawRow(rs);
+            for (var field : definition.physicalFields())
+                if (field.fieldtype() == BFieldType.DATETIME && row.containsKey(field.fieldname()))
+                    row.put(field.fieldname(), BaobabTimeUtils.toInstant(row.get(field.fieldname())));
+            return row;
+        }, plan.parameters().toArray());
+    }
+
     public List<Map<String, Object>> getRawList(
             BResourceDefinition definition,
             List<FilterCriterion> filters,

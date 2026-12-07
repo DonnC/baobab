@@ -43,9 +43,7 @@ class JobWorkerExecutionTest {
         job.setJobClass("reportJobs");
         job.setMethodName(method);
         job.setArgumentsJson(method.equals("rebuild") ? "{\"month\":\"2026-10\"}" : null);
-        when(service.getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL)).thenReturn(List.of(job));
-        when(service.claim(job)).thenReturn(true);
-        new JobWorker(service, context, new ObjectMapper()).executeQueuedJobs();
+        new JobWorker(context, new com.baobab.core.utils.BaobabJsonUtils(new ObjectMapper()), mock(BackgroundJobQueue.class), 1).processJob(job, false);
         return job;
     }
 
@@ -59,9 +57,9 @@ class JobWorkerExecutionTest {
         job.setName("JOB-2");
         job.setJobClass("reportJobs");
         job.setMethodName("rebuild");
-        when(service.getQueuedJobsPrivileged(JobWorker.JOBS_PER_POLL)).thenReturn(List.of(job));
-        when(service.claim(job)).thenReturn(false);
-        new JobWorker(service, context, new ObjectMapper()).executeQueuedJobs();
+        var queue = mock(BackgroundJobQueue.class);
+        when(queue.next()).thenReturn(null);
+        assertThat(new JobWorker(context, new com.baobab.core.utils.BaobabJsonUtils(new ObjectMapper()), queue, 1).runNext()).isFalse();
         assertThat(bean.runs).isZero();
     }
 
@@ -86,6 +84,6 @@ class JobWorkerExecutionTest {
     void shouldRecordTheJobsOwnFailureRatherThanTheReflectionWrapper() {
         BackgroundJob job = run(new ReportJobs(), "broken");
         assertThat(job.getStatus()).isEqualTo(BaobabConstants.JOB_STATUS_FAILED);
-        assertThat(job.getErrorLog()).startsWith("java.lang.IllegalStateException: ledger is locked");
+        assertThat(job.getErrorLog()).startsWith("com.baobab.core.exception.BaobabJobException:").contains("Caused by: java.lang.IllegalStateException: ledger is locked").doesNotContain("InvocationTargetException");
     }
 }

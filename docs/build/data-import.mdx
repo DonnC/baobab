@@ -1,0 +1,117 @@
+---
+title: Import records
+description: Import main records from CSV or Excel with mapping, background checks and row results.
+---
+
+Import creates or updates main records through their normal services, validation, hooks and history. It supports writable, tenant-scoped application documents. Core, child and virtual documents are excluded.
+
+```mermaid
+flowchart LR
+  File[CSV or XLSX] --> Mapping[Map columns]
+  Mapping --> Check[Background check]
+  Check --> Preview[Review rows]
+  Preview --> Import[Background import]
+  Import --> Results[Results and errors]
+```
+
+## In Desk
+
+1. Open the document list and choose **Import records** in the toolbar.
+2. Choose **Insert** or **Update**, then download a CSV template containing three sample records, or upload a CSV/XLSX file.
+3. Drop the file into the upload area or choose it. CSV uses commas; Excel uses its first sheet automatically.
+4. Map each column to a document field, or choose **Ignore**. Review suggested mappings and the first three file records before continuing.
+5. Choose **Check file**. Preflight checks the complete file without saving records. Fix any reported errors and check again.
+6. Review the checked rows, then choose **Start checked import**. You can leave Desk and return through **Recent imports** on the same import page.
+
+![Map a Project CSV to document fields in Desk](/assets/screens/desk-import-mapping.png)
+
+Business rules run when records are saved. Preflight does not run save hooks, so a row can still fail later if a rule or the underlying data changes.
+
+## Inserts, updates and links
+
+| Input | Behaviour |
+| --- | --- |
+| Insert | Creates records with normal naming and defaults |
+| Update target | Map a column containing an existing record's name or ID to **Record name or ID** |
+| Missing update target | Row error; no implicit creation |
+| Repeated update target | Preflight error, even if one row uses the name and another its ID |
+| Unmapped fields | Existing values remain |
+| Empty cells | Preserve existing values on update; normal defaults on insert |
+| Clear-empty selection | Explicitly clear the selected mapped fields when their cells are empty |
+| Link | Exact name or ID of an existing record the submitting user can read within their scope |
+| Changed after preflight | Conflict; a newer record is not overwritten |
+
+Changing a mapping or clear-empty selection requires another check. Do not put ownership, tenant, audit fields or lifecycle state in the import mapping.
+
+The Task app includes ready-to-use CSVs at `baobab-apps/baobab-task/src/main/resources/baobab/import-examples/projects.csv` and `tasks.csv`. Import Projects before Tasks.
+
+For example, first import Projects using `project_name,start_date,status`. After that run completes, import Tasks using `subject,project,priority,due_date`, with `project` containing an existing Project name or ID. Task naming and defaults apply normally.
+
+Child fields are not importable in this version. Updating a Task preserves its existing sub-task rows. If an app requires child data for a new record, its validation still applies.
+
+## Progress and recovery
+
+Checking and execution run in the background. Each record and its successful result commit together in a separate transaction. Ordinary row errors roll back that row while other valid rows continue. Permission loss or a server error stops the run.
+
+**Cancel** stops between records and retains completed records. **Resume checked rows** continues unprocessed checked rows after cancellation or a stopped run; successful rows are skipped. Work left running by a server restart continues from persisted row outcomes when the worker starts again.
+
+Errors show a popup and highlight **Download errors**. Use that button to obtain source rows and reasons, including file-level parsing errors. Correct the file and upload a new import. Never replay successful inserts when preparing a correction file. There is no bulk undo, automatic retry of failed rows or exactly-once guarantee for external actions in app hooks.
+
+Import history, source files and row results are private to the submitter in their tenant. Imports recheck the submitter's active membership and current permissions during background processing. Provider-only identities without persisted membership are not supported yet.
+
+![Completed Task import with links to the saved records](/assets/screens/desk-import-results.png)
+
+![Invalid import row with an alert and highlighted error download](/assets/screens/desk-import-error.png)
+
+## File limits
+
+| Limit | Maximum |
+| --- | --- |
+| Upload | 5 MiB |
+| Expanded Excel archive | 32 MiB |
+| Data rows | 5,000 |
+| Columns | 128 |
+| Excel sheets | 32; import uses the first |
+| Cell length | 32,768 characters |
+
+CSV must use UTF-8. Use ISO dates such as `2026-12-06`, offset timestamps such as `2026-12-06T10:00:00+02:00`, decimal points for numbers, and `true/false`, `yes/no` or `1/0` for booleans. Text cells preserve codes such as `0012`. Excel date cells with standard date formatting are supported; use ISO text for timestamps.
+
+Paste formula results as values before importing. The reader never evaluates formulas or follows external workbook relationships. Macro-enabled and legacy Excel formats are unsupported. Error downloads escape formula-like text for safe spreadsheet viewing.
+
+## API and CLI
+
+All operations use `/api/imports` and the same application service as Desk. File uploads and check/start requests return before background work finishes.
+
+| Request | Purpose |
+| --- | --- |
+| `GET /fields?document=Task&mode=Insert` | Eligible fields, types, requirements, defaults and options |
+| `GET /template?document=Task&mode=Insert` | CSV header and three sample records |
+| `POST /` | Multipart `file`, `document`, `mode`, comma-separated CSV or the first XLSX sheet |
+| `GET /?document=Task` | Latest 50 imports owned by the caller |
+| `GET /{id}` | State, mapping and row counts |
+| `GET /{id}/rows?offset=0` | Display rows (`limit=3` for preview, at most 50 for results); long cells are abbreviated |
+| `POST /{id}/check` | JSON `mapping` from every header to a field or empty string, plus optional `clear` field list |
+| `POST /{id}/start` | Start a successfully checked import; repeated Start is idempotent |
+| `POST /{id}/cancel` | Stop between row transactions |
+| `POST /{id}/resume` | Continue remaining checked rows |
+| `GET /{id}/errors` | CSV of failed rows and safe reasons |
+
+Require READ and CREATE for inserts, or READ and WRITE for updates. An update must also be within the user's record scope; linked documents need READ. Protected and hidden fields cannot be mapped. Background authorization uses current persisted membership and grants, not a saved session token or copied roles.
+
+The CLI takes an authorized token from `BAOBAB_TOKEN` and uses HTTPS, or loopback HTTP for testing. See `baobab import --help` for upload, template, check, start, status, rows, list, cancel, resume and errors commands. A check mapping file is a JSON object, for example `{"Subject":"subject","Record":"_target","Ignored column":""}`. For updates, the template includes `_target`.
+
+## Developer verification
+
+Run `baobab test import --database postgres` for the Project/Task acceptance checks on an owned disposable PostgreSQL container. The default `baobab test import` uses isolated H2. `--performance` measures five submitters importing 500 Tasks each and records processing time, status latency, active workers and sampled heap; it runs outside CI. Both exercise the background worker, permissions, conflicts, child preservation and transaction checkpoints.
+
+For a human check, run `baobab test import --review` after building with `baobab setup`. It starts a Project/Task-only scratch workspace at `http://127.0.0.1:4200/desk/imports/Project`, with workspace `default` and the local demo sign-in. It leaves the owner's normal apps and database unchanged. Stop it with `baobab down`; review data is disposable and lost when its in-memory database stops. `baobab test import --desk` checks that running review in a browser and saves screenshots with its evidence.
+
+Imports enqueue ordinary framework **Background Job** records for reading, checking and executing. The import page links to the current job when the user may read Background Jobs. There is no separate import scheduler.
+
+Imports use the normal queue, with two workers per server by default (`baobab.jobs.workers`). The shared runner also reserves one short and one long worker by default; custom queue allocations use `baobab.jobs.queues`. Each queue permits one active job per submitting tenant/owner. It rotates queue lanes fairly and lets resumable jobs yield after bounded chunks. Import checks and execution yield after 100 rows or approximately 250 ms, whichever is reached first; an individual record's business logic can take longer. Each record and its successful outcome still commit together in a separate transaction.
+
+CSV reads incrementally. XLSX spools to a bounded temporary archive and streams XML; shared strings and their index are stored on disk. Source records stage through database batches of at most 100 rows and a 512-Ki-character budget (a single larger row remains bounded by the cell/column limits). This avoids retaining the file's complete row collection or expanded workbook in memory. Temporary parsing artifacts are removed after success or failure. The UI does not parse file contents: it requests the first three preview records, caps displayed cells and pages results.
+
+The framework holds a database execution fence while each job chunk runs, and fences stale claims with tokens. An interrupted resumable job can continue when its execution is unlocked and stale (`baobab.jobs.recovery-delay-seconds`, default 30). Interrupted ordinary jobs become Failed rather than being replayed. No external side effect is made exactly-once by this mechanism. The runner honours scheduling and upgrade maintenance controls.
+
+The worker limit is per server, and must fit the database pool: allow a connection for each active execution fence, additional connections for its item transactions, and capacity for foreground requests. Queue fairness and bounded workers do not establish an unlimited user count. File limits stay in place; source/result retention remains manual.

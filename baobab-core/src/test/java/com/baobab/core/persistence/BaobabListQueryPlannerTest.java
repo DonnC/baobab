@@ -16,6 +16,19 @@ class BaobabListQueryPlannerTest {
     private final BaobabListQueryPlanner planner = new BaobabListQueryPlanner();
 
     @Test
+    void summariesSelectOnlyRequestedColumnsAndBindInstantWithTheDialect() {
+        var definition = new BResourceDefinition("ExceptionLog","Exception Log","core","tabExceptionLog",true,"UUID",
+                List.of(new BFieldDefinition("seen","last_seen","Last Seen",BFieldType.DATETIME,FieldStorage.PHYSICAL,false,null,true,true),
+                        new BFieldDefinition("trace","stack_trace","Stack Trace",BFieldType.TEXT,FieldStorage.JSONB,false,null,false,false)));
+        var instant=java.time.Instant.parse("2026-12-06T00:00:00Z");
+        var plan=planner.planProjectedListQuery(definition,List.of(new FilterCriterion("last_seen",SqlFilterOperator.GTE,instant)),null,List.of("name","last_seen"),25,0,"default");
+        assertThat(plan.sql()).startsWith("SELECT name,last_seen FROM").doesNotContain("additional_data").doesNotContain("stack_trace");
+        assertThat(plan.parameters()).contains(instant.atOffset(java.time.ZoneOffset.UTC));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->planner.validateProjection(definition,List.of("stack_trace")))
+                .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+    }
+
+    @Test
     void shouldBuildTenantScopedQueryForPhysicalAndJsonbFilters() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",

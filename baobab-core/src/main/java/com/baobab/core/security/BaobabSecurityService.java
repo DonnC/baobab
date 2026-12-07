@@ -85,7 +85,12 @@ public class BaobabSecurityService {
             return buildSystemSnapshot(effectiveTenant, effectiveActor);
         }
         return permissionCache.get(cacheKey("user", effectiveTenant, effectiveActor),
-                () -> TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
+                () -> resolveFreshSnapshot(effectiveTenant, effectiveActor));
+    }
+
+    /** Resolve persisted membership and grants now, for delegated background work. */
+    public BaobabSecuritySnapshot resolveFreshSnapshot(String effectiveTenant, String effectiveActor) {
+        return TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
             Optional<BaobabDocument> user = resolveUser(effectiveActor);
             List<ResolvedRole> resolvedRoles = resolveRoles(user.orElse(null));
             List<String> roles = resolvedRoles.stream().map(ResolvedRole::name).toList();
@@ -106,7 +111,7 @@ public class BaobabSecurityService {
                     currentUser,
                     Map.copyOf(modulePermissions),
                     Map.copyOf(documentPermissions));
-        }));
+        });
     }
 
     /** Whether a snapshot belongs to a user who may still act: present, enabled and Active. */

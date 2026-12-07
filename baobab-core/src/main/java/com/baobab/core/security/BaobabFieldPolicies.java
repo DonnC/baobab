@@ -46,4 +46,7 @@ public class BaobabFieldPolicies {
     private static boolean isSystem() {
         return TenantContext.current().map(TenantExecution::systemMode).orElse(false);
     }
+
+    /** Value-dependent policies need the complete record before selected fields can be returned. */
+    public boolean requiresFullRecord() { return !policies.isEmpty() && !isSystem(); }
 }

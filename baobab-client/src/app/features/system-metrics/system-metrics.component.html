@@ -1,0 +1,65 @@
+<section class="mx-auto w-full max-w-[1440px] p-5 md:p-8">
+  <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      @if (name()) { <a [routerLink]="listLink" queryParamsHandling="preserve" class="mb-2 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"><app-icon name="chevron-left" [size]="14" />Metrics</a> }
+      @else { <p class="mb-1 text-sm text-muted-foreground">Operations</p> }
+      <h1 class="text-2xl font-semibold tracking-tight">{{ name() ? 'Metric details' : 'Metrics' }}</h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="ui-btn-secondary ui-btn-icon"><app-icon name="file-text" [size]="16" /></a>
+      <button type="button" (click)="refresh()" [disabled]="busy()" title="Refresh metrics" aria-label="Refresh metrics" class="ui-btn-secondary ui-btn-icon"><app-icon name="refresh-cw" [size]="16" [class.animate-spin]="busy()" /></button>
+    </div>
+  </header>
+  @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{{ error() }}</p> }
+  @if (!name()) {
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <form (submit)="$event.preventDefault(); apply(queryInput.value, instanceInput.value, tagsInput.value, sortInput.value)" class="flex flex-wrap items-end gap-3 border-b border-border p-4">
+        <label class="min-w-48 flex-1"><span class="ui-label">Metric</span><input #queryInput type="search" aria-label="Search metrics" placeholder="Search metric names…" [value]="query()" maxlength="200" class="ui-input"></label>
+        <label><span class="ui-label">Server instance</span><input #instanceInput aria-label="Server instance" placeholder="Any instance" [value]="instance()" maxlength="140" class="ui-input"></label>
+        <label><span class="ui-label">Tags</span><input #tagsInput type="search" aria-label="Search tags" placeholder="e.g. documentType=Task" [value]="tags()" maxlength="200" class="ui-input"></label>
+        <label><span class="ui-label">Sort by</span><select #sortInput aria-label="Sort metrics" [value]="sort()" class="ui-select">@for (sort of sorts; track sort.value) { <option [value]="sort.value">{{ sort.label }}</option> }</select></label>
+        <button type="submit" class="ui-btn-secondary h-8 py-0">Apply</button>
+        <a [routerLink]="listLink" class="ui-btn-ghost h-8 py-0">Reset</a>
+      </form>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-border bg-muted/30 text-xs text-muted-foreground"><tr><th class="px-5 py-3 font-medium">Metric / tags</th><th class="px-4 py-3 font-medium">Instance</th><th class="px-4 py-3 text-right font-medium">Count</th><th class="px-4 py-3 text-right font-medium">Average ms</th><th class="px-4 py-3 text-right font-medium">Maximum ms</th><th class="px-5 py-3 font-medium">Last published</th></tr></thead>
+          <tbody>
+            @for (row of rows(); track row['name']) {
+              <tr class="border-b border-border last:border-0 hover:bg-accent/40">
+                <td class="max-w-md px-5 py-4"><a [routerLink]="recordLink(row)" queryParamsHandling="preserve" class="block truncate font-medium hover:text-brand" [title]="text(row, 'metric')">{{ text(row, 'metric') || '—' }}</a><p class="mt-1 truncate font-mono text-[11px] text-muted-foreground" [title]="text(row, 'tags')">{{ text(row, 'tags') || 'No tags' }}</p></td>
+                <td class="max-w-48 truncate px-4 py-4 text-muted-foreground" [title]="text(row, 'instance')">{{ text(row, 'instance') || '—' }}</td>
+                <td class="px-4 py-4 text-right font-medium tabular-nums">{{ (amount(row, 'count') | number:'1.0-0') ?? '—' }}</td>
+                <td class="px-4 py-4 text-right tabular-nums">{{ (amount(row, 'average_ms') | number:'1.0-2') ?? '—' }}</td>
+                <td class="px-4 py-4 text-right tabular-nums">{{ (amount(row, 'max_ms') | number:'1.0-0') ?? '—' }}</td>
+                <td class="whitespace-nowrap px-5 py-4 text-muted-foreground"><app-datetime [value]="row['modified_at']" /></td>
+              </tr>
+            } @empty { <tr><td colspan="6" class="px-5 py-16 text-center text-muted-foreground">{{ busy() ? 'Loading metrics…' : error() ? 'Metrics unavailable' : 'No published metrics match this view.' }}</td></tr> }
+          </tbody>
+        </table>
+      </div>
+      <footer class="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground"><span>{{ rows().length ? page()*pageSize+1 : 0 }}–{{ rows().length ? page()*pageSize+rows().length : 0 }}{{ total() === null ? '' : ' of '+total() }} series</span><div class="flex gap-4"><button type="button" aria-label="Previous page" (click)="changePage(-1)" [disabled]="busy() || page()===0" class="disabled:opacity-40">Previous</button><button type="button" aria-label="Next page" (click)="changePage(1)" [disabled]="busy() || (total()===null ? rows().length<pageSize : (page()+1)*pageSize >= total()!)" class="disabled:opacity-40">Next</button></div></footer>
+    </div>
+  } @else if (record(); as current) {
+    <article class="overflow-hidden rounded-xl border border-border bg-card">
+      <header class="border-b border-border p-6"><h2 class="break-all text-xl font-semibold">{{ text(current, 'metric') || '—' }}</h2><p class="mt-2 break-all font-mono text-xs text-muted-foreground">{{ text(current, 'instance') || '—' }}</p></header>
+      <dl class="grid divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">
+        <div class="p-6"><dt class="text-xs text-muted-foreground">Count</dt><dd class="mt-3 text-3xl font-semibold tabular-nums">{{ (amount(current, 'count') | number:'1.0-0') ?? '—' }}</dd></div>
+        <div class="p-6"><dt class="text-xs text-muted-foreground">Average time</dt><dd class="mt-3 text-3xl font-semibold tabular-nums">{{ (amount(current, 'average_ms') | number:'1.0-2') ?? '—' }} <span class="text-sm font-normal text-muted-foreground">ms</span></dd></div>
+        <div class="p-6"><dt class="text-xs text-muted-foreground">Maximum time</dt><dd class="mt-3 text-3xl font-semibold tabular-nums">{{ (amount(current, 'max_ms') | number:'1.0-0') ?? '—' }} <span class="text-sm font-normal text-muted-foreground">ms</span></dd></div>
+      </dl>
+    </article>
+    <section class="mt-5 overflow-hidden rounded-xl border border-border bg-card">
+      <h2 class="border-b border-border px-6 py-4 text-sm font-semibold">Published snapshot</h2>
+      <dl class="grid gap-6 p-6 md:grid-cols-2">
+        <div><dt class="mb-2 text-xs text-muted-foreground">Counting since</dt><dd class="text-sm">{{ (text(current, 'since') | date:'medium') || '—' }}</dd></div>
+        <div><dt class="mb-2 text-xs text-muted-foreground">Last published</dt><dd class="text-sm">{{ (text(current, 'modified_at') | date:'medium') || '—' }}</dd></div>
+        <div class="md:col-span-2"><dt class="mb-2 text-xs text-muted-foreground">Tags</dt><dd class="whitespace-pre-wrap break-all font-mono text-sm">{{ text(current, 'tags') || 'No tags' }}</dd></div>
+        <div><dt class="mb-2 text-xs text-muted-foreground">Metric key</dt><dd class="break-all font-mono text-xs">{{ text(current, 'metric_key') || '—' }}</dd></div>
+        <div><dt class="mb-2 text-xs text-muted-foreground">Record</dt><dd class="break-all font-mono text-xs">{{ text(current, 'name') }}</dd></div>
+      </dl>
+      <p class="border-t border-border px-6 py-4 text-xs text-muted-foreground">Cumulative values since this server started. Counter-only metrics record no timings.</p>
+    </section>
+  } @else if (busy()) { <p class="py-12 text-center text-sm text-muted-foreground">Loading metric…</p> }
+  @if (updated()) { <p class="mt-4 text-right text-xs text-muted-foreground">Refreshed {{ updated() | date:'mediumTime' }}</p> }
+</section>

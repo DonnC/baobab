@@ -60,12 +60,8 @@ public class ScheduledJobRegistrar implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         TenantContext.runAs(TenantContext.system(null), () -> {
-            if (schedulingEnabled) {
-                int interrupted = backgroundJobService.failInterruptedJobs();
-                if (interrupted > 0) {
-                    log.warn("Marked {} background job(s) interrupted by the last shutdown as Failed", interrupted);
-                }
-            }
+            // The shared worker recovers only unlocked, stale executions. A new server must not
+            // mark another server's live job Failed during startup.
             List<Registration> registrations = discover();
             registrations.forEach(this::upsert);
             switchOffMissing(registrations.stream().map(Registration::jobName).collect(Collectors.toSet()));

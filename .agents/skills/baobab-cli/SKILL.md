@@ -155,3 +155,17 @@ Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into p
 | `BAOBAB_UPGRADE_RECOVERY_PASSWORD` | Recovery password |
 
 Avoid passing passwords as arguments, since they end up in shell history and process lists.
+
+## Main-record imports
+
+`baobab import --help`: template, upload, check, start, status, rows, list, cancel, resume and errors.
+They call `/api/imports` with `--url`, `--tenant`, and `--token-env BAOBAB_TOKEN`. Never pass a token value
+on the command line. Mapping for check is a JSON file supplied with `--mapping`; each header maps to a
+field or an empty string to ignore. Update templates use `_target` for the record name or ID.
+`--clear FIELD` explicitly clears that mapped field for blank update cells; the default preserves values.
+`baobab test import [--database h2|postgres]` runs background Project/Task acceptance checks on a fresh DB.
+`baobab test import --review` starts a Project/Task-only scratch Desk on 4200 for human verification;
+normal installed apps/data are unchanged, and `baobab down` stops it. Its H2 data is disposable.
+`baobab test import --desk` checks that running review through the login page and saves screenshots.
+`baobab test import --database postgres --performance` measures five submitters with 500 Task inserts each;
+this is a local workload measurement, not a demonstrated production capacity.
