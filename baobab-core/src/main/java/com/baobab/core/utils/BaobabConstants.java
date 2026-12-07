@@ -111,6 +111,7 @@ public final class BaobabConstants {
     }
 
     public static final class Metadata {
+        public static final String DYNAMIC_LINK_PREFIX = "field:";
         public static final String DOCUMENT_TYPE = "documentType";
         public static final String EVENT = "event";
 

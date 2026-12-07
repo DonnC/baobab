@@ -35,6 +35,12 @@ public class BaobabExtractedSchemaMapper {
 
     private BFieldDefinition mapField(BaobabExtractedFieldContract field) {
         BFieldType mappedType = mapFieldType(field.fieldtype());
+        // A sibling-selected target is a presentation hint, not a fixed UUID relationship.
+        // Preserve string names/draft references and do not generate foreign keys for these fields.
+        if (mappedType == BFieldType.LINK && field.options() != null
+                && field.options().startsWith(com.baobab.core.utils.BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX)) {
+            mappedType = BFieldType.DATA;
+        }
         return new BFieldDefinition(
                 field.fieldId(),
                 field.fieldname(),

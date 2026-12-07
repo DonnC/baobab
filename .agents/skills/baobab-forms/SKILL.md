@@ -204,3 +204,5 @@ contract. Missing target types remain plain data. Keep polymorphic storage field
 adding a fixed foreign key. Audit's reference_id opens the stable target; reference_name preserves the name
 at occurrence. Identity strings (anonymous/system/external/machine actors) are not automatically User links.
 List authoring flags fall back to metadata when omitted; explicit false still hides a default column.
+
+Polymorphic `field:` Links must compile to DATA storage in BaobabExtractedSchemaMapper, never fixed UUID Link storage. Fresh-schema tests must cover draft/string references as well as persisted UUIDs; an already-running schema can hide an incorrect mapping. Shared Java prefix: BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX.
