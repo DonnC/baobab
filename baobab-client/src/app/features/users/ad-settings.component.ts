@@ -42,7 +42,7 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
             <label class="flex items-center gap-2"><input type="checkbox" name="provision-on-login" [ngModel]="values['provision-on-login'] === 'true'" (ngModelChange)="setBoolean('provision-on-login',$event)" />Create a local user after verified AD login</label>
           </div>
         </fieldset>
-        <p class="text-sm text-muted-foreground">Restart Baobab to apply. Certificates are managed in the server trust store. Custom authentication providers take precedence. Identity source identifies existing links; keep it stable.</p>
+        <p class="text-sm text-muted-foreground">Restart the server to apply. Certificates are managed in the server trust store. Custom authentication providers take precedence. Identity source identifies existing links; keep it stable.</p>
       </form>
     }
   </section>`
@@ -62,7 +62,7 @@ export class AdSettingsComponent {
     for (const key of ['enabled','domain-scope','provision-on-login']) this.values[key] = String(result[key]);
     this.hasPassword.set(!!result['hasBindPassword']);this.passwordManaged.set(!!result['passwordManagedByDeployment']); this.activeEnabled.set(!!result['activeEnabled']);
     this.overridden.set((result['overriddenFields'] as string[]) ?? []); this.password='';this.loaded.set(true);
-    this.message.set(result['restartRequired'] ? 'Settings saved. Restart Baobab to apply.' : '');
+    this.message.set(result['restartRequired'] ? 'Settings saved. Restart the server to apply.' : '');
   }
   async load() {
     this.busy.set(true);
@@ -74,7 +74,7 @@ export class AdSettingsComponent {
     this.busy.set(true);this.error.set('');this.message.set('');
     try {
       const result = await firstValueFrom(this.http.put<Record<string,unknown>>('/api/authentication/ad-settings', {...this.values, 'bind-password': this.password}));
-      this.apply(result); this.message.set('Settings saved. Restart Baobab to apply.');
+      this.apply(result); this.message.set('Settings saved. Restart the server to apply.');
     } catch { this.error.set('Could not save. Check the LDAPS endpoint, base DN and required fields.'); }
     finally { this.busy.set(false); }
   }

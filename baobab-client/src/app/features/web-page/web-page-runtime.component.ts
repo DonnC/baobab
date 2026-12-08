@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { BrandingService } from '../../core/branding/branding.service';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, afterRenderEffect, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -67,6 +68,7 @@ const isListOptions = (value: ListOptions | Record<string, string | number>): va
   `
 })
 export class WebPageRuntimeComponent {
+  private readonly branding = inject(BrandingService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(BaobabHttpService);
@@ -135,7 +137,7 @@ export class WebPageRuntimeComponent {
       this.styleElement = style;
     }
 
-    document.title = page.title || 'Baobab';
+    document.title = page.title || this.branding.productName();
     void this.executePageScript(host, page);
   }
 
@@ -230,8 +232,8 @@ export class WebPageRuntimeComponent {
       call_method: (documentType: string, name: string, method: string, args: Record<string, unknown> = {}) =>
         firstValueFrom(this.http.callMethod(documentType, name, method, args)),
       navigate: (path: string) => this.router.navigateByUrl(path),
-      msgprint: (message: string, title = 'Baobab') => this.overlay.showInfo(title, message),
-      notify: (message: string, title = 'Baobab') => this.overlay.showSuccess(title, message),
+      msgprint: (message: string, title = this.branding.productName()) => this.overlay.showInfo(title, message),
+      notify: (message: string, title = this.branding.productName()) => this.overlay.showSuccess(title, message),
       today: () => formatDate(new Date(), 'yyyy-MM-dd', 'en-US'),
       now: () => new Date().toISOString()
     };
@@ -282,7 +284,7 @@ export class WebPageRuntimeComponent {
       if (error.status >= 500 || error.status === 0) {
         return {
           page: null,
-          error: 'The Baobab backend is unavailable or failed while resolving this WebPage.'
+          error: 'The server is unavailable or failed while resolving this page.'
         };
       }
     }

@@ -72,7 +72,7 @@ public class BaobabSecurityConfiguration {
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(portals).permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/**", "/api/web-pages/public/**", "/h2-console/**", "/files/public/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/**", "/api/branding", "/api/web-pages/public/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)

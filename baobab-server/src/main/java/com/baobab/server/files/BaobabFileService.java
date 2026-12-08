@@ -15,6 +15,7 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.config.BaobabFileStorageProperties;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -33,11 +34,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class BaobabFileService {
 
     private static final Duration FILE_CACHE_TTL = Duration.ofMinutes(5);
+    private static final Pattern FILE_LINK = Pattern.compile(
+            "(?:/api/core/files|" + Pattern.quote(BaobabConstants.FileStorage.PUBLIC_ROUTE_PREFIX) + "/[^/]+)/([0-9a-fA-F-]{36})(?:[/?]|$)");
 
     private final BaobabDB baobabDB;
     private final BResourceRegistry resourceRegistry;
@@ -56,6 +61,35 @@ public class BaobabFileService {
         this.fileCache = cacheManager.region(BaobabConstants.CacheRegions.FILES);
         this.storageProviderRegistry = storageProviderRegistry;
         this.properties = properties;
+    }
+
+    /**
+     * The file an attachment value refers to: a media object ({@code fileId} or {@code url}), that object as JSON
+     * text, a private or public file link, or a bare file id.
+     */
+    public static Optional<UUID> fileIdOf(Object value) {
+        if (value instanceof Map<?, ?> media) {
+            Object reference = media.get("fileId") != null ? media.get("fileId") : media.get("url");
+            return reference == null ? Optional.empty() : fileIdOf(reference.toString());
+        }
+        if (!(value instanceof String text) || text.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = text.trim();
+        if (trimmed.startsWith("{")) {
+            try {
+                return fileIdOf(BaobabJsonUtils.toMap(trimmed));
+            } catch (RuntimeException notJson) {
+                return Optional.empty();
+            }
+        }
+        Matcher link = FILE_LINK.matcher(trimmed);
+        String candidate = link.find() ? link.group(1) : trimmed;
+        try {
+            return Optional.of(UUID.fromString(candidate));
+        } catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
+        }
     }
 
     public BaobabStoredMediaResponse upload(BaobabFileUploadCommand command, MultipartFile multipartFile) {

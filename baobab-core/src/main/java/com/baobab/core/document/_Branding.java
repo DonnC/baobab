@@ -1,0 +1,29 @@
+package com.baobab.core.document;
+
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
+
+@Getter
+@Setter
+@ToString(callSuper = true)
+@NoArgsConstructor
+public abstract class _Branding extends BaobabDocument {
+
+    // Text, colour and flag values have their own columns; images are stored in additional_data.
+    private String productName;
+    private String brandColor;
+    private String sidebarColor;
+    private String supportUrl;
+    private Boolean showPoweredBy;
+
+    public Object getLogo() { return getData().get("logo"); }
+    public void setLogo(Object value) { putDataValue("logo", value); }
+
+    public Object getLogoDark() { return getData().get("logo_dark"); }
+    public void setLogoDark(Object value) { putDataValue("logo_dark", value); }
+
+    public Object getFavicon() { return getData().get("favicon"); }
+    public void setFavicon(Object value) { putDataValue("favicon", value); }
+}

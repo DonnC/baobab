@@ -1,8 +1,8 @@
 <section class="flex min-h-screen items-center justify-center bg-background px-6 py-10">
   <div class="w-full max-w-[288px]">
     <div class="mb-6 flex items-center justify-center gap-3">
-      <img src="logo.png" alt="" class="h-7 w-7 object-contain">
-      <span class="text-[15px] font-medium tracking-[-0.01em] text-foreground">Baobab Desk</span>
+      <img [src]="branding.logo()" alt="" class="h-7 w-7 object-contain">
+      <span class="text-[15px] font-medium tracking-[-0.01em] text-foreground">{{ branding.deskName() }}</span>
     </div>
 
     <div class="rounded-[8px] border border-border bg-card p-5 shadow-sm">
@@ -78,5 +78,14 @@
       Already have an account?
       <a [routerLink]="loginRoute" class="font-medium text-brand hover:underline">Sign in</a>
     </p>
+    @if (branding.current().supportUrl) {
+      <a [href]="branding.current().supportUrl" target="_blank" rel="noopener noreferrer" title="Support"
+        class="mx-auto mt-3 flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <app-icon name="life-buoy" [size]="13"></app-icon><span>Support</span>
+      </a>
+    }
+    @if (branding.poweredBy()) {
+      <p class="mt-6 text-center text-[11px] text-muted-foreground/80">Powered by Baobab</p>
+    }
   </div>
 </section>

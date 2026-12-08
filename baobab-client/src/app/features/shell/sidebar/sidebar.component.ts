@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { AutomationService } from '../../automation/automation.service';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { BrandingService } from '../../../core/branding/branding.service';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
@@ -23,6 +24,7 @@ function readCollapsedGroups(): ReadonlySet<string> {
 })
 export class SidebarComponent {
   protected readonly automation = inject(AutomationService);
+  protected readonly branding = inject(BrandingService);
   readonly catalog = input<WorkspaceCatalog | null>(null);
   readonly collapsed = input(false);
   readonly status = input<BaobabSystemStatus | null>(null);
@@ -54,6 +56,12 @@ export class SidebarComponent {
       ]
     },
     {
+      label: 'Settings',
+      links: [
+        { label: 'Branding', documentType: 'Branding', icon: 'palette' }
+      ]
+    },
+    {
       label: 'Build',
       links: [
         { label: 'Documents', route: ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE], icon: 'book-open' },
@@ -82,7 +90,7 @@ export class SidebarComponent {
     const visibleDocuments = new Set(this.status()?.loaded_document_types ?? []);
     const builder = isWorkspaceBuilder(this.status());
     return this.coreGroups
-      .filter(group => builder || group.label === 'Access')
+      .filter(group => builder || group.label === 'Access' || group.label === 'Settings')
       .map(group => ({
         label: group.label,
         links: group.links.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType))

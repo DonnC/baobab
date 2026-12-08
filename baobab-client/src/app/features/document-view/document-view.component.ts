@@ -81,6 +81,7 @@ import { Datetime } from '../../shared/ui/datetime/datetime';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
+import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/branding.service';
 
 @Component({
   selector: 'app-document-view',
@@ -114,6 +115,7 @@ export class DocumentViewComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly overlay = inject(OverlayManagerService);
   private readonly secretsService = inject(BaobabSecretsService);
+  private readonly branding = inject(BrandingService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
   private readonly shellState = inject(ShellStateService);
   private readonly schemaCache = inject(SchemaCacheService);
@@ -600,6 +602,7 @@ export class DocumentViewComponent {
         this.attachmentDraftId.set(null);
         this.facade.primeDocument(current.documentType, saved);
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
+        if (current.documentType === BRANDING_DOCUMENT_TYPE) void this.branding.load(true);
         const fingerprint = buildDocumentRecordFingerprint(saved);
         this.savedFormFingerprint.set(fingerprint);
         this.currentFormFingerprint.set(fingerprint);
@@ -639,7 +642,7 @@ export class DocumentViewComponent {
         this.facade.invalidate(current.documentType);
         this.saving.set(false);
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
-        this.overlay.showSuccess('Authoring Saved', 'Baobab refreshed the runtime schema.');
+        this.overlay.showSuccess('Authoring Saved', 'The runtime schema was refreshed.');
       },
       error: () => this.saving.set(false)
     });
