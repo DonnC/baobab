@@ -1,0 +1,67 @@
+---
+title: Branding
+description: Show your own product name, colours, logo and support link in Desk and on the sign-in page.
+---
+
+Desk and its sign-in page take their name, colours, logo, favicon and support link from two places:
+
+| Source | Set by | Applies to |
+| --- | --- | --- |
+| `baobab.branding.*` runtime settings | The operator | The whole site |
+| The **Branding** record in Desk (Settings → Branding) | A System Manager in that workspace | That workspace; each value it fills replaces the site setting |
+
+Values left empty fall back to the site settings, and from there to Baobab's own look.
+
+## Site settings
+
+Add them to `production.properties` and restart:
+
+```properties
+baobab.branding.product-name=Northwind
+baobab.branding.brand-color=#1D4ED8
+baobab.branding.sidebar-color=#0F172A
+baobab.branding.logo-url=/static/northwind/logo.svg
+baobab.branding.logo-dark-url=/static/northwind/logo-light.svg
+baobab.branding.favicon-url=/static/northwind/favicon.png
+baobab.branding.support-url=https://help.northwind.example
+baobab.branding.show-powered-by=true
+baobab.branding.workspace=default
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `product-name` | `Baobab` | Browser title, sidebar and sign-in heading |
+| `brand-color` | Baobab green | Buttons, links and focus rings, as `#RRGGBB`. Desk picks readable text for it. |
+| `sidebar-color` | Baobab dark | Sidebar background, as `#RRGGBB` |
+| `logo-url`, `logo-dark-url` | Baobab mark | Logo on light and dark backgrounds |
+| `favicon-url` | Baobab icon | Browser tab icon |
+| `support-url` | none | Support link on the sign-in and sign-up pages |
+| `show-powered-by` | `true` | Shows "Powered by Baobab" under the sign-in form when the product has its own name |
+| `workspace` | `default` | The workspace whose Branding record the sign-in page shows |
+
+Image settings are links. Serve them from your proxy or from a public file in Baobab.
+
+## Workspace branding
+
+Each workspace has at most one Branding record, always named **Branding**. Its images are uploaded in the form and must be public PNG, JPEG or WebP files; the favicon may also be an ICO file. Colours must be `#RRGGBB` and the support link must start with `https://` or `http://`. Any other value is refused when the record is saved.
+
+Signed-in users see their own workspace's branding. Before sign-in Baobab cannot know the workspace, so the sign-in page shows the branding of `baobab.branding.workspace`.
+
+## How Desk reads it
+
+`GET /api/branding` returns the resolved values and needs no sign-in:
+
+```json
+{
+  "productName": "Northwind",
+  "brandColor": "#1D4ED8",
+  "sidebarColor": "#0F172A",
+  "logoUrl": "/files/public/default/9b0c…/logo.png",
+  "supportUrl": "https://help.northwind.example",
+  "showPoweredBy": true
+}
+```
+
+A signed-out request always gets the site workspace's branding; a workspace header or query parameter does not change it, so the endpoint does not reveal which workspaces exist. Responses may be cached privately for one minute, so a change reaches open pages within a minute or on their next load.
+
+Portals can call the same endpoint to match Desk.

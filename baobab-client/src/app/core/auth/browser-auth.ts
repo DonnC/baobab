@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { RequestContextService } from './request-context.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { silentHttpContext } from '../interceptors/http-context-tokens';
+import { BrandingService } from '../branding/branding.service';
 
 export interface AuthenticatedUser {
   id: string; username: string; email?: string; displayName?: string; tenantId: string;
@@ -24,6 +25,7 @@ export class BrowserAuth {
   private readonly context = inject(RequestContextService);
   private readonly router = inject(Router);
   private readonly realtime = inject(RealtimeService);
+  private readonly branding = inject(BrandingService);
   private readonly identity = signal<AuthenticatedUser | null>(null);
   private restoring: Promise<boolean> | null = null;
   readonly user = this.identity.asReadonly();
@@ -72,10 +74,12 @@ export class BrowserAuth {
     this.identity.set(null);
     this.context.endBrowserSession();
     this.realtime.disconnect();
+    void this.branding.load();
   }
 
   private start(user: AuthenticatedUser): void {
     this.identity.set(user);
     this.context.startBrowserSession(user.username);
+    void this.branding.load(); // The workspace may brand itself.
   }
 }

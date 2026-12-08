@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { BrandingService } from '../../core/branding/branding.service';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -19,6 +20,7 @@ export class LoginComponent {
   protected readonly email = signal('');
   protected readonly password = signal('');
   protected readonly showPassword = signal(false);
+  protected readonly branding = inject(BrandingService);
   private readonly auth = inject(BrowserAuth);
   private readonly route = inject(ActivatedRoute);
   protected readonly tenant = signal(inject(RequestContextService).tenantId());

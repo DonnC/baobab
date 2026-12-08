@@ -12,6 +12,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Table rows are read from their child tables when generic records load, and are no longer copied into the parent record's JSON.
 - Desk uses vant-flow 1.4.0: a value typed into a Password field is staged as soon as the person leaves the field, and the form only holds the staged token until the record is saved.
 
+### Branding
+
+- Set the product name, brand and sidebar colours, logos, favicon, support link and "Powered by Baobab" line for a site with `baobab.branding.*`, and override them per workspace with a Branding record in Desk Settings.
+- Desk applies them to the browser title, favicon, sidebar, sign-in and sign-up pages, buttons and links, choosing readable text for the brand colour. User-facing messages no longer name Baobab.
+- Branding values are checked before they are saved: `#RRGGBB` colours, http(s) links and public PNG, JPEG, WebP or ICO uploads. The public `GET /api/branding` shows signed-out visitors only the site workspace's branding.
+- Attachment values stored as public file links are recognised everywhere a file id is read, so record responses expand them like private files.
+
 ### Authentication and User management
 
 - Add private AD setup in the CLI and Desk, preserve TLS verification, handle domain-scoped directory paging, and apply current local permissions to linked AD sessions.

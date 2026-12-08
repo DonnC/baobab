@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 export type IconName =
   | 'activity'
+  | 'palette'
+  | 'life-buoy'
   | 'app-window'
   | 'arrow-right'
   | 'arrow-up-down'
@@ -75,6 +77,8 @@ export type IconName =
 
 const ICON_PATHS: Record<IconName, string[]> = {
   activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  palette: ['M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z', 'M13.5 6.5h.01', 'M17.5 10.5h.01', 'M8.5 7.5h.01', 'M6.5 12.5h.01'],
+  'life-buoy': ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z', 'M4.93 4.93l4.24 4.24', 'M14.83 9.17l4.24-4.24', 'M14.83 14.83l4.24 4.24', 'M9.17 14.83l-4.24 4.24'],
   'calendar-clock': ['M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5', 'M16 2v4', 'M8 2v4', 'M3 10h5', 'M17.5 17.5 16 16.3V14', 'M22 16a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z'],
   'app-window': ['M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14H4z', 'M4 8h16', 'M8 5h.01', 'M11 5h.01'],
   'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],

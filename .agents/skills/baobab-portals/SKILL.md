@@ -16,6 +16,8 @@ description: Build custom frontends on Baobab. Use when creating an Angular, Rea
 
 Portals are static browser builds. There is no server-side rendering. They are served by the same server, need no extra Nginx route, and run same-origin, so they share the host's trust. Untrusted third-party code needs a separate boundary.
 
+To match the site's look, read the public `GET /api/branding` (product name, brand and sidebar colours, logo, favicon, support link). See the operations skill.
+
 ## Create a portal
 
 With the owning app installed, from the clone:

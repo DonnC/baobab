@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideTestBranding } from '../branding/branding.testing';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
@@ -14,7 +15,7 @@ describe('Browser authentication', () => {
   let http: HttpTestingController;
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [
+    TestBed.configureTestingModule({ providers: [provideTestBranding(), 
       provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, deploymentInterceptor])), provideHttpClientTesting(),
       { provide: Router, useValue: { navigateByUrl: jasmine.createSpy().and.resolveTo(true) } }
     ] });

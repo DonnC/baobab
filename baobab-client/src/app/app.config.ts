@@ -2,6 +2,8 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ApplicationConfig,
   ErrorHandler,
+  inject,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection
 } from '@angular/core';
@@ -14,6 +16,7 @@ import { httpErrorInterceptor } from './core/interceptors/http-error.interceptor
 import { tenantInterceptor } from './core/interceptors/tenant.interceptor';
 import { deploymentInterceptor } from './core/interceptors/deployment.interceptor';
 import { routes } from './app.routes';
+import { BrandingService } from './core/branding/branding.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -22,6 +25,8 @@ export const appConfig: ApplicationConfig = {
     provideAnimations(),
     provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
-    { provide: ErrorHandler, useClass: GlobalErrorHandler }
+    { provide: ErrorHandler, useClass: GlobalErrorHandler },
+    // Never blocks start-up: built-in branding stays until the site's arrives.
+    provideAppInitializer(() => { void inject(BrandingService).load(); })
   ]
 };

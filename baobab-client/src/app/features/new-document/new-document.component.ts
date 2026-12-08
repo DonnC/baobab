@@ -29,7 +29,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
       <div class="mx-auto max-w-4xl px-8 py-10">
         <div class="mb-8">
           <span class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Developer</span>
-          <h1 class="mt-1 text-2xl font-semibold tracking-tight text-foreground">Create New Baobab Document</h1>
+          <h1 class="mt-1 text-2xl font-semibold tracking-tight text-foreground">Create New Document</h1>
           <p class="mt-1.5 max-w-xl text-sm text-muted-foreground">
             Initialize a new schema definition. After creating it, you will be redirected to the builder.
           </p>

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideTestBranding } from '../../core/branding/branding.testing';
 import { ActivatedRoute, Router, UrlSegment } from '@angular/router';
 import { of } from 'rxjs';
 import { WebPageRuntimeComponent } from './web-page-runtime.component';
@@ -12,7 +13,7 @@ const pageAt = (path: string, isPublic: boolean) => ({ name: 'test', title: 'Pag
   script: 'page.onCleanup(() => window.dispatchEvent(new Event("page-disposed")));', styles: '' });
 
 const render = async (path: string, resolve: jasmine.Spy, signedIn: boolean) => {
-  TestBed.configureTestingModule({ providers: [
+  TestBed.configureTestingModule({ providers: [provideTestBranding(), 
     { provide: ActivatedRoute, useValue: { url: of([new UrlSegment(path, {})]) } },
     { provide: Router, useValue: { navigate: jasmine.createSpy(), navigateByUrl: jasmine.createSpy() } },
     { provide: BaobabHttpService, useValue: { resolveWebPage: resolve } },

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { BrandingService } from '../../core/branding/branding.service';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -22,6 +23,7 @@ export class SignupComponent {
   protected readonly confirmPassword = signal('');
   protected readonly showPassword = signal(false);
 
+  protected readonly branding = inject(BrandingService);
   private readonly http = inject(HttpClient);
   private readonly context = inject(RequestContextService);
   protected readonly busy = signal(false);

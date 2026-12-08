@@ -1,4 +1,5 @@
 import { formatDate } from '@angular/common';
+import { BrandingService } from '../../core/branding/branding.service';
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -28,6 +29,7 @@ interface ScriptListOptions {
 
 @Injectable({ providedIn: 'root' })
 export class BaobabScriptBridgeService {
+  private readonly branding = inject(BrandingService);
   private readonly http = inject(BaobabHttpService);
   private readonly overlay = inject(OverlayManagerService);
   private readonly router = inject(Router);
@@ -51,8 +53,8 @@ export class BaobabScriptBridgeService {
       get_current_doc: () => this.activeContext,
       call_method: (type: string, key: string, method: string, args: Record<string, unknown> = {}) =>
         firstValueFrom(this.http.callMethod(type, key, method, args)),
-      msgprint: (message: string, title = 'Baobab') => this.overlay.showInfo(title, message),
-      notify: (message: string, title = 'Baobab') => this.overlay.showSuccess(title, message),
+      msgprint: (message: string, title = this.branding.productName()) => this.overlay.showInfo(title, message),
+      notify: (message: string, title = this.branding.productName()) => this.overlay.showSuccess(title, message),
       confirm: (message: string) => firstValueFrom(this.overlay.confirm(message)),
       set_route: (documentTypeValue: string, documentName: string | null = null) =>
         this.navigateToDocument(documentTypeValue, documentName),
