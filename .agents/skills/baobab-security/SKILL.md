@@ -272,6 +272,17 @@ class PayrollPrivacy implements BaobabFieldPolicy {
 
 A form script that hides or masks a field only changes the screen; the browser still has the value.
 
+## Secret fields
+
+Form Password fields are Secret fields (`fieldtype: secret`): encrypted with AES-256-GCM under the site key, bound to tenant, type, record and field (`table.column` for table rows), never returned.
+
+- Responses, rows, lists and pickers show `{"isSet": true}` or `null`. Lists refuse to filter or sort by them; Version records the change masked.
+- Send `{"isSet": true}` to keep, `{"isSet": true, "ref": token}` to replace with a staged value, a plain string to replace (API), `null`/`""`/`{"isSet": false}` to clear. Encrypted values from clients are refused.
+- `POST /api/secrets/stage` `{documentType, field, value}` returns `{ref}`: same user, type and field, 15 minutes, needs CREATE or WRITE.
+- Server code reads a value with `BaobabSecrets.reveal(document, "field")`. Nothing else decrypts.
+- Keys: the server creates owner-only `.baobab/keys/site.key` on first start; other `*.key` files there are older keys that still decrypt. Backups carry the folder and restore installs it (the replaced key is kept). `BAOBAB_SECRET_KEY` overrides and is deployment-managed (not backed up). Startup fails when a recorded key id is missing; it never creates a key for a database that already uses one. No key CLI commands.
+- Making a field Secret encrypts existing plain values on the next start, including `__del_` copies (then emptied).
+
 ## Tenants and sites
 
 | | Tenant | Site |

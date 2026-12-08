@@ -66,8 +66,13 @@ def cold_snapshot(workspace, output):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(workspace.root / relative, target)
     if safety.inventory(workspace.root) != initial: raise ValueError('Runtime changed during cold snapshot; keep writers paused.')
+    from baobab_cli.services import secret_keys
+    # The site keys travel with the data, outside the file inventory, so restores can always read Secret values.
+    keys = secret_keys.copy(workspace.root, output / 'runtime')
     safety.save_json(output / 'snapshot.json', {'format': 'baobab-cold-runtime-v1', 'source': str(workspace.root),
-                                              'identity': safety.identity(workspace), 'files': initial})
+                                              'identity': safety.identity(workspace), 'files': initial,
+                                              'secret_key_id': secret_keys.current_id(workspace.root, release.runtime_environment(workspace)),
+                                              'secret_keys': keys})
     return output
 
 
@@ -126,6 +131,9 @@ def boot_h2_candidate(workspace, url, user, password):
                     f'--{namespace}.password=${{BAOBAB_APP_DB_PASSWORD}}', f'--{namespace}.driver-class-name=org.h2.Driver']
     environment = {k: v for k, v in os.environ.items() if not k.startswith(('SPRING_', 'BAOBAB_'))}
     environment['BAOBAB_APP_DB_PASSWORD'] = password
+    from baobab_cli.services.release import runtime_environment
+    site_key = runtime_environment(workspace).get('BAOBAB_SECRET_KEY')
+    if site_key: environment['BAOBAB_SECRET_KEY'] = site_key  # The rehearsal copy holds the same encrypted values.
     process = None
     try:
         with log.open('wb') as stream:
@@ -363,12 +371,42 @@ def enable(workspace, name):
     return output
 
 
+def check_snapshot_keys(snapshot, report):
+    """Refuses a snapshot whose Secret values the restored runtime could not read."""
+    from baobab_cli.services import secret_keys
+    runtime = snapshot / 'runtime'
+    secrets = runtime / '.baobab' / 'config' / 'secrets.json'
+    saved = json.loads(secrets.read_text()) if secrets.is_file() else {}
+    managed = {secret_keys.ENVIRONMENT_VARIABLE: saved[secret_keys.ENVIRONMENT_VARIABLE]} if saved.get(secret_keys.ENVIRONMENT_VARIABLE) else {}
+    carried = secret_keys.keyring(runtime)
+    missing = [key for key in report.get('secret_keys', []) if key not in carried]
+    if missing: raise ValueError(f'Snapshot site keys are missing: {", ".join(missing)}.')
+    secret_keys.check(runtime, carried, report.get('secret_key_id'), managed)
+
+
+def verify_snapshot(snapshot):
+    """Checks a runtime snapshot can be restored, without restoring it."""
+    snapshot = snapshot.resolve()
+    report = json.loads((snapshot / 'snapshot.json').read_text())
+    if report.get('format') != 'baobab-cold-runtime-v1': raise ValueError('Unsupported matched snapshot.')
+    if safety.inventory(snapshot / 'runtime') != report['files']: raise ValueError('Snapshot files/checksums changed.')
+    database = json.loads((snapshot / 'database.json').read_text())
+    if database['kind'] == 'postgres' and safety.digest((snapshot / 'database.dump').read_bytes()) != database['dump_sha256']:
+        raise ValueError('Database dump changed.')
+    checks = [f"Runtime files and {database['kind']} database match their recorded checksums."]
+    check_snapshot_keys(snapshot, report)
+    checks.append(f"Secret values use site key {report['secret_key_id']}, which the snapshot can supply."
+                  if report.get('secret_key_id') else 'No site key was recorded, so none is needed to read it.')
+    return checks
+
+
 def restore_snapshot(snapshot, target, recovery_url=None, recovery_user=None, recovery_password=None):
     snapshot = snapshot.resolve(); target = target.resolve()
     report = json.loads((snapshot / 'snapshot.json').read_text())
     if report.get('format') != 'baobab-cold-runtime-v1': raise ValueError('Unsupported matched snapshot.')
     if target.exists() or snapshot in target.parents: raise ValueError('Restore requires a NEW directory outside the snapshot.')
     if safety.inventory(snapshot / 'runtime') != report['files']: raise ValueError('Snapshot files/checksums changed.')
+    check_snapshot_keys(snapshot, report)
     database = json.loads((snapshot / 'database.json').read_text())
     original_config = properties(release.runtime_workspace(snapshot / 'runtime'))
     if database['kind'] == 'postgres':

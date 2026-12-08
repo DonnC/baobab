@@ -115,8 +115,9 @@ Each site has its own command: `baobab-acme status`, `baobab-acme app update ...
 | --- | --- |
 | `baobab backup create` | `--output`, `--include-files/--no-include-files`, `--target`, `--db-url`, `--db-username`, `--db-password` |
 | `baobab backup restore INPUT` | `--target`, `--recovery-db-url`, `--recovery-db-user`, `--db-url`, `--db-username`, `--db-password` |
+| `baobab backup verify INPUT` | Check an archive or snapshot, including its site keys, without restoring |
 
-In a clone, `create` archives the database. On a runtime it makes a matched snapshot; stop the runtime first.
+In a clone, `create` archives the database. On a runtime it makes a matched snapshot; stop the runtime first. Backups carry the site key folder (`.baobab/keys`) and restore puts it back; there are no key commands, the server creates and keeps the keys.
 
 ## Automation
 

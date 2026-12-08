@@ -6,7 +6,7 @@ import {
   VfLinkRequestObserver,
   VfBuilder,
   VfMediaHandler,
-  VfMediaResolver,
+  VfMediaResolver, VfSecretHandler,
   VfRenderer,
   VfRendererButtonEvent,
   VfFormContext,
@@ -35,6 +35,7 @@ export class VantWrapperComponent {
   readonly detachedClientScript = input<string | null>(null);
   readonly mediaHandler = input<VfMediaHandler | null>(null);
   readonly mediaResolver = input<VfMediaResolver | null>(null);
+  readonly secretHandler = input<VfSecretHandler | null>(null);
   readonly linkDataSource = input<VfLinkDataSource | null>(null);
   readonly linkRequestObserver = input<VfLinkRequestObserver | null>(null);
 

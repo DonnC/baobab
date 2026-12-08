@@ -19,6 +19,7 @@ public final class AuditFields {
     public static final String AUTH_REGISTER = "auth.register", AUTH_VERIFICATION = "auth.verification";
     public static final String USERS_SYNC = "users.sync", USERS_REFETCH = "users.refetch";
     public static final String USER_API_ROTATE = "users.api_credentials.rotate", USER_API_REVOKE = "users.api_credentials.revoke";
+    public static final String SECRET_STAGE = "secrets.stage";
     public static final String VERSION_RECORDED = "document.version.recorded";
     public static final String READ_INSTALLATION = "read_installation";
     public static final String VERSION_ID = "version_id";

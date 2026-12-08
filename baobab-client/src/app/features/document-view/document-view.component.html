@@ -318,7 +318,7 @@
             [displayTitle]="viewModel.resourceLabel" [displayModule]="moduleLabel()"
             [showScriptEditor]="false" [readonly]="readonly()" [initialData]="normalizedFormInitialData()"
             [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
-            [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
+            [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" [secretHandler]="secretHandler()" (schemaChange)="onSchemaChange($event)"
             [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver"
             (formReady)="formReady($event)" (formAction)="onFormAction($event)" (formChange)="onFormChange($event)">
           </app-vant-wrapper>

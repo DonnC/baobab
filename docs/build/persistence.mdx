@@ -17,7 +17,8 @@ When a document is saved from its form, the server decides each field's storage:
 
 | Form field type | Stored in |
 | --- | --- |
-| Data, Password, Url, Select, Int, Float, Date, Datetime, Time, Check, Link | Its own column |
+| Data, Url, Select, Int, Float, Date, Datetime, Time, Check, Link | Its own column |
+| Password | Its own column, encrypted (see [secret fields](/build/security#secret-fields)) |
 | Text, Text Editor, Html, JSONTable | `additional_data` |
 | Attach, Signature | `additional_data` (the file itself is a File record) |
 | ChildTable | Rows of the child document's table |

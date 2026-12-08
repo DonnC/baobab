@@ -92,7 +92,8 @@ The form builder uses authoring types; metadata stores the mapped type.
 
 | Authoring type | Metadata `fieldtype` | Stored in |
 | --- | --- | --- |
-| Data, Password, Url | `data` | Own column |
+| Data, Url | `data` | Own column |
+| Password | `secret` | Own column, encrypted; see `baobab-security` (Secret fields) |
 | Select | `select` | Own column |
 | Int | `int` | Own column |
 | Float | `float` | Own column |

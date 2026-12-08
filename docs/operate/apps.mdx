@@ -134,6 +134,8 @@ baobab backup restore /absolute/path/snapshot-UUID --target /new/recovery/runtim
 
 For PostgreSQL, also supply `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped for configuration and inspection.
 
+Snapshots include the site keys that encrypt [secret fields](/build/security#secret-fields), so a restored runtime reads its Secret values without extra steps. Keep snapshots in protected storage. `baobab backup verify` checks a snapshot, including its keys, without restoring it.
+
 Guarded PostgreSQL installation and upgrade snapshots use [`release upgrade restore`](/operate/updates#recovery) instead of `backup restore`.
 
 ## Deactivate or remove

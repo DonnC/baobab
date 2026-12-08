@@ -186,7 +186,8 @@ def assert_stopped(workspace):
         raise ValueError('Stop Baobab first. Reverse-proxy maintenance and paused external writers are also required.')
 
 
-EXCLUDED = {'.baobab/backups', '.baobab/releases', '.baobab/logs', '.baobab/state', '.baobab/upgrades'}
+# Site keys are not part of the inventory (the server creates them when it starts); snapshots copy them separately.
+EXCLUDED = {'.baobab/backups', '.baobab/releases', '.baobab/logs', '.baobab/state', '.baobab/upgrades', '.baobab/keys'}
 
 
 def inventory(root):
@@ -277,6 +278,8 @@ def prepare(workspace, contract_path, packages, output, writers_paused, *, new_a
     for name in source_files:
         target = output / 'runtime' / name; target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(workspace.root / name, target)
+    from baobab_cli.services import secret_keys
+    secret_keys.copy(workspace.root, output / 'runtime')  # Rehearsal and recovery must read Secret values.
     copied = []
     for index, (kind, _, path, _, _) in enumerate(supplied):
         target = output / f'candidate-{index}-{kind}.zip'; shutil.copy2(path, target); copied.append(target.name)

@@ -372,6 +372,56 @@ class BranchScope implements BaobabRecordScope {
 
 Every scope's conditions must hold. They are added to list queries and link pickers, so pages and counts stay correct, and checked before a single record is read, changed or deleted: a record outside the scope answers 404, so its existence is not revealed, and a save that would move a record out of the scope is refused with 403. `Baobab.get` applies them too. Work running as the framework, and document services called from code, are not scoped.
 
+## Secret fields
+
+A Password field in a form is a Secret field: Baobab encrypts its value before it is saved and never returns it. Use it for API keys, tokens and other credentials an app must keep and use later. Values a person types to sign in are not stored this way; sign-in passwords belong to the credential provider.
+
+Each value is encrypted with AES-256-GCM under the site key. It is bound to its workspace, document type, record and field, so a value copied into another record or field does not open. A Secret column of a table field is bound to its parent record and to `table.column`.
+
+### What clients see and send
+
+Records, table rows, lists and link pickers show a Secret field as `{"isSet": true}`, or `null` when it is empty. Lists cannot filter or sort by it, and Version history records that it changed, without its values.
+
+| Send | Effect |
+| --- | --- |
+| `{"isSet": true}` | Keep the stored value |
+| `{"isSet": true, "ref": "bstg:..."}` | Replace it with a value staged by `POST /api/secrets/stage` |
+| A plain string | Replace it (API clients) |
+| `null`, `""` or `{"isSet": false}` | Clear it |
+
+Desk stages what a person types as soon as they leave the field: `POST /api/secrets/stage` with `{"documentType": "...", "field": "api_key", "value": "..."}` returns a `ref` that only the same user can use for that field, for 15 minutes. Use `table.column` for a column of a table field. An encrypted value sent from outside is refused.
+
+### Using a stored value
+
+Trusted server code reads a value with `BaobabSecrets`:
+
+```java
+@Service
+class SupplierClient {
+    private final BaobabSecrets secrets;
+
+    SupplierClient(BaobabSecrets secrets) {
+        this.secrets = secrets;
+    }
+
+    String apiKey(BaobabDocument supplier) {
+        return secrets.reveal(supplier, "api_key");
+    }
+}
+```
+
+### The site key
+
+Baobab manages the key. On first start the server creates `.baobab/keys/site.key` in the site folder, readable by its owner only, and uses it from then on. Backups and snapshots include the key folder, and a restore puts it back, so restored data can always be read. Protect backups as you protect the database itself.
+
+Keys are never deleted. When a restore brings data written with another key, that key becomes `site.key` and the one it replaces stays in the folder, so every value written with either key still opens.
+
+Baobab records the id of every key that has encrypted a stored value. A server that does not have one of them refuses to start, rather than fail on the first Secret value it reads. It never creates a key for a database that already uses one: give every server of a site the same key folder, or set `BAOBAB_SECRET_KEY` (base64 of 32 bytes) to manage the key yourself. A key from `BAOBAB_SECRET_KEY` is not written to backups. `baobab.security.secret-key-dir` moves the folder.
+
+### Upgrades
+
+When a field becomes a Secret field, the next start encrypts its existing plain values once, including values a type change moved to a `__del_` column, which it then empties. A field that stops being a Secret field keeps encrypted values; clear or re-enter them.
+
 ## Files
 
 A private file can be read by whoever may read the record it is attached to, within their record scope. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for. Public files (`isPrivate=false`) are served to anyone at their shareable link.
@@ -406,7 +456,7 @@ A form script that hides or masks a field only changes the screen: the browser s
 
 Document Activity requires source/Version access. With unknown or value-dependent policies, historical values are withheld. A static type/field-only policy may override `requiresFullRecord()` to return false and enumerate every hidden field in `hiddenFields(type)`; those fields are removed from activity diffs. Keep the default for any policy depending on record values.
 
-A field policy does not yet cover generic change history (`Version` records show changed values), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
+A field policy does not yet cover generic change history (`Version` records show changed values, except for Secret fields), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
 
 ## What permissions do not cover
 
