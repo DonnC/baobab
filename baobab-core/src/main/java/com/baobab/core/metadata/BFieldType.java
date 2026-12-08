@@ -16,7 +16,9 @@ public enum BFieldType {
     CURRENCY,
     BOOLEAN,
     TEXTEDITOR,
-    CHECK;
+    CHECK,
+    /** Stored encrypted; never returned, listed, filtered, exported or kept in Version history. */
+    SECRET;
 
     @JsonCreator
     public static BFieldType fromValue(String value) {

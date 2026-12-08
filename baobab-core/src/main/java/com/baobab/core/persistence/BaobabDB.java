@@ -123,6 +123,9 @@ public class BaobabDB {
                 columns.add(field.fieldname());
                 parameters.add(readFieldValue(resource, field));
                 jsonbPayload.remove(field.fieldname());
+            } else if (field.fieldtype() == BFieldType.TABLE) {
+                // Rows are stored in the child table; a copy here would go stale.
+                jsonbPayload.remove(field.fieldname());
             }
         }
 
@@ -388,7 +391,7 @@ public class BaobabDB {
                 sql.toString(),
                 (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition),
                 parameters.toArray());
-        return results.stream().findFirst();
+        return results.stream().findFirst().map(document -> withTableRows(definition, document));
     }
 
     public Optional<BaobabDocument> getDocumentById(BResourceDefinition definition, UUID id) {
@@ -403,7 +406,13 @@ public class BaobabDB {
                 sql.toString(),
                 (resultSet, rowNum) -> mapRow(resultSet, rowNum, definition),
                 parameters.toArray());
-        return results.stream().findFirst();
+        return results.stream().findFirst().map(document -> withTableRows(definition, document));
+    }
+
+    /** Table rows live in their child tables; a loaded record carries them like a typed document does. */
+    private BaobabDocument withTableRows(BResourceDefinition definition, BaobabDocument document) {
+        hydrateFetches(document, definition, null, mergeDefaultFetches(definition, null, true));
+        return document;
     }
 
     /**
@@ -680,6 +689,8 @@ public class BaobabDB {
             if (isColumnBackedField(field)) {
                 assignments.add(field.fieldname() + " = ?");
                 parameters.add(readFieldValue(resource, field));
+                jsonbPayload.remove(field.fieldname());
+            } else if (field.fieldtype() == BFieldType.TABLE) {
                 jsonbPayload.remove(field.fieldname());
             }
         }

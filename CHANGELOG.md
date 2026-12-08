@@ -4,6 +4,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Secret fields
+
+- Password fields are encrypted at rest with AES-256-GCM under a site key and never returned: records, table rows, lists and pickers show only whether a value is set. Clients keep, replace (through short-lived staged values) or clear them explicitly; server code reads them with `BaobabSecrets`. Version history records changes without values.
+- Baobab creates and keeps the site key itself, in an owner-only key folder; `BAOBAB_SECRET_KEY` can supply it instead. Backups and snapshots include the key folder and restores put it back, keeping any key they replace. A server that lacks a key its database uses refuses to start. `baobab backup verify` checks a backup, including its keys, without restoring it.
+- Existing plain values, including copies a type change left in retired columns, are encrypted on the next start.
+- Table rows are read from their child tables when generic records load, and are no longer copied into the parent record's JSON.
+- Desk uses vant-flow 1.4.0: a value typed into a Password field is staged as soon as the person leaves the field, and the form only holds the staged token until the record is saved.
+
 ### Authentication and User management
 
 - Add private AD setup in the CLI and Desk, preserve TLS verification, handle domain-scoped directory paging, and apply current local permissions to linked AD sessions.

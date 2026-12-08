@@ -88,6 +88,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Autowired(required = false)
     protected NamingService namingService;
 
+    @Autowired(required = false)
+    protected com.baobab.core.security.BaobabSecrets secrets;
+
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
@@ -202,6 +205,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeSave(doc);
         fireHook(documentType, HookEvent.BEFORE_SAVE, doc, lifecycleContext);
 
+        sealSecrets(definition, documentType, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
         boolean markSaved = saved != doc && isNew(doc);
@@ -719,6 +723,61 @@ public abstract class DocumentService<T extends BaobabDocument> {
             doc.setDocstatus(BaobabConstants.DOCSTATUS_DRAFT);
         }
         applyDefaultValues(definition, doc);
+    }
+
+    /**
+     * Encrypts every plain value in a Secret field, after hooks have run, so nothing unencrypted reaches the database.
+     * Child-table rows are bound to their parent record, table and column.
+     */
+    private void sealSecrets(BResourceDefinition definition, String documentType, BaobabDocument doc) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() == BFieldType.SECRET) {
+                Object value = readSecretValue(doc, field);
+                if (value instanceof String text && !text.isEmpty() && !com.baobab.core.security.BaobabSecrets.isSealed(text)) {
+                    writeSecretValue(doc, field, requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname()));
+                } else if (value != null && !(value instanceof String)) {
+                    throw new BaobabValidationException(field.label() + " must be text.");
+                }
+            } else if (field.fieldtype() == BFieldType.TABLE && field.options() != null) {
+                BResourceDefinition child = resourceRegistry.find(field.options()).orElse(null);
+                if (child == null || child.fields().stream().noneMatch(column -> column.fieldtype() == BFieldType.SECRET)) continue;
+                Object rows = readSecretValue(doc, field);
+                if (!(rows instanceof List<?> list)) continue;
+                for (Object row : list) {
+                    for (BFieldDefinition column : child.fields()) {
+                        if (column.fieldtype() != BFieldType.SECRET) continue;
+                        Object value = row instanceof BaobabDocument rowDocument ? readSecretValue(rowDocument, column)
+                                : row instanceof Map<?, ?> map ? map.get(column.fieldname()) : null;
+                        if (!(value instanceof String text) || text.isEmpty() || com.baobab.core.security.BaobabSecrets.isSealed(text)) continue;
+                        String sealed = requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname() + "." + column.fieldname());
+                        if (row instanceof BaobabDocument rowDocument) writeSecretValue(rowDocument, column, sealed);
+                        else if (row instanceof Map<?, ?> map) ((Map<String, Object>) map).put(column.fieldname(), sealed);
+                    }
+                }
+            }
+        }
+    }
+
+    private com.baobab.core.security.BaobabSecrets requireSecrets() {
+        if (secrets == null) throw new BaobabConfigurationException("Secret fields are not available in this server.");
+        return secrets;
+    }
+
+    private Object readSecretValue(BaobabDocument document, BFieldDefinition field) {
+        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
+        String property = toCamelCase(field.fieldname());
+        if (wrapper.isReadableProperty(property)) return wrapper.getPropertyValue(property);
+        return document.getData().get(field.fieldname());
+    }
+
+    private void writeSecretValue(BaobabDocument document, BFieldDefinition field, String value) {
+        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
+        String property = toCamelCase(field.fieldname());
+        if (wrapper.isWritableProperty(property)) {
+            wrapper.setPropertyValue(property, value);
+            if (field.storage() == FieldStorage.PHYSICAL) return;
+        }
+        document.getData().put(field.fieldname(), value);
     }
 
     private String resolveDocumentName(BResourceDefinition definition, T doc) {

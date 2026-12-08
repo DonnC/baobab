@@ -78,10 +78,13 @@ Each site has its own command, such as `baobab-acme status`. Commands that act f
 
 ```bash
 baobab backup create
+baobab backup verify /path/to/snapshot-UUID
 baobab backup restore /path/to/snapshot-UUID --target /new/recovery/runtime
 ```
 
 In a clone, `backup create` archives the development database. On a runtime it takes a matched snapshot of the runtime, database, configuration and files; stop the runtime first. See [manage apps](/operate/apps#back-up-and-restore).
+
+Backups include the site keys that encrypt [secret fields](/build/security#secret-fields), and restore puts them back. `backup verify` checks an archive or snapshot without restoring it, including that its Secret values can be read after a restore. Restore refuses, before changing anything, data whose key it cannot supply.
 
 ## Discover options
 

@@ -81,6 +81,21 @@ def restore_backup(
     )
 
 
+@app.command("verify")
+@command_errors
+def verify_backup(input_file: Path) -> None:
+    """Check a backup archive or runtime snapshot can be restored, including the site key its Secret values need."""
+    if (input_file / 'snapshot.json').is_file():
+        from baobab_cli.services.managed_apps import verify_snapshot
+        checks = verify_snapshot(input_file)
+    else:
+        from baobab_cli.services.backup_service import verify_archive
+        checks = verify_archive(resolve_workspace(), input_file)
+    for check in checks:
+        console.print(check)
+    console.print("[green]Backup verified.[/green]")
+
+
 def build_database_config(
     workspace,
     db_url: str | None,

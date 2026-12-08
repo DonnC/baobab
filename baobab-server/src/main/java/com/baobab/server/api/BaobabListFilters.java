@@ -105,6 +105,9 @@ public class BaobabListFilters {
         if (field.fieldtype() == BFieldType.TABLE) {
             throw new BaobabValidationException("A list cannot be sorted by the table " + field.label() + ".");
         }
+        if (field.fieldtype() == BFieldType.SECRET) {
+            throw new BaobabValidationException("A list cannot be sorted by the secret " + field.label() + ".");
+        }
         String normalized = direction == null || direction.isBlank() ? "asc" : direction.trim().toLowerCase(Locale.ROOT);
         return switch (normalized) {
             case "asc" -> ListOrder.ascending(field.fieldname());
@@ -117,6 +120,9 @@ public class BaobabListFilters {
         BFieldDefinition field = fields.require(fieldname);
         if (field.fieldtype() == BFieldType.TABLE) {
             throw new BaobabValidationException("A list cannot be filtered by the table " + field.label() + ".");
+        }
+        if (field.fieldtype() == BFieldType.SECRET) {
+            throw new BaobabValidationException("A list cannot be filtered by the secret " + field.label() + ".");
         }
         String name = field.fieldname();
         switch (operator.trim().toLowerCase(Locale.ROOT)) {

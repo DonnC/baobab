@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from baobab_cli.services.database_config import DatabaseConfig, is_h2_file_url, is_postgres_url
+from baobab_cli.services import secret_keys
 from baobab_cli.services.java_runtime import resolve_java
 from baobab_cli.services.workspace import Workspace
 
@@ -45,6 +46,8 @@ def backup_snapshot(
         "host": db_config.host,
         "port": db_config.port,
         "files_included": include_files,
+        # The site keys travel with the data (keys/<id>.key) so a restore can always read its Secret values.
+        "secret_key_id": secret_keys.current_id(workspace.root),
     }
 
     included_files: list[str]
@@ -81,11 +84,61 @@ def backup_snapshot(
         if include_files and workspace.files_dir.exists():
             included_files.extend(archive_files_directory(archive, workspace.files_dir))
 
+        for kept_id, material in secret_keys.keyring(workspace.root).items():
+            archive.writestr(f"{KEYS_FOLDER}/{kept_id}.key", material + "\n")
+            included_files.append(f"{KEYS_FOLDER}/{kept_id}.key")
+
         temp_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         archive.write(temp_manifest, arcname=manifest_filename)
     temp_manifest.unlink(missing_ok=True)
+    if os.name != "nt":
+        archive_path.chmod(0o600)  # It holds the database and the site keys.
 
     return BackupResult(output_file=archive_path, included_files=[*included_files, manifest_filename])
+
+
+KEYS_FOLDER = "keys"
+
+
+def archive_keys(archive_path: Path) -> dict[str, str]:
+    """The site keys a backup carries, by id."""
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        return {Path(name).stem: archive.read(name).decode("ascii").strip()
+                for name in archive.namelist() if name.startswith(KEYS_FOLDER + "/") and name.endswith(".key")}
+
+
+def read_manifest(archive_path: Path) -> dict:
+    """The snapshot manifest inside a backup archive; empty for archives made without one."""
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            for name in archive.namelist():
+                if name.endswith(".json") and "/" not in name:
+                    manifest = json.loads(archive.read(name))
+                    if isinstance(manifest, dict) and manifest.get("scope") == "baobab-snapshot":
+                        return manifest
+    except (OSError, zipfile.BadZipFile, ValueError) as error:
+        raise ValueError(f"{archive_path} is not a readable Baobab backup.") from error
+    return {}
+
+
+def verify_archive(workspace: Workspace, input_file: Path) -> list[str]:
+    """Checks a backup archive can be restored here, without restoring it."""
+    archive_path = input_file.expanduser().resolve()
+    manifest = read_manifest(archive_path)
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        broken = archive.testzip()
+        if broken:
+            raise ValueError(f"{archive_path} is damaged: {broken} does not match its checksum.")
+        names = archive.namelist()
+    if not any(name.endswith(".sql") and "/" not in name for name in names):
+        raise ValueError(f"{archive_path} has no database dump.")
+    created = f", created {manifest['created_at']}" if manifest.get("created_at") else ", no manifest"
+    checks = [f"Archive intact: {len(names)} entries, database dump present{created}."]
+    recorded = manifest.get("secret_key_id")
+    secret_keys.check(workspace.root, archive_keys(archive_path), recorded)
+    checks.append(f"Secret values use site key {recorded}, which a restore here can read." if recorded
+                  else "No site key was recorded, so none is needed to read it.")
+    return checks
 
 
 def resolve_pg_dump() -> str:
@@ -232,6 +285,9 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
     if not archive_path.exists():
         raise ValueError(f"Backup archive does not exist: {archive_path}")
 
+    needed = read_manifest(archive_path).get("secret_key_id")
+    carried = archive_keys(archive_path)
+    secret_keys.check(workspace.root, carried, needed)
     temp_dir = workspace.backups_dir / f"restore_{timestamp()}"
     temp_dir.mkdir(parents=True, exist_ok=True)
     try:
@@ -274,6 +330,8 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
             raise ValueError("Restore commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
 
         restored_files.extend(restore_files_directory(workspace, temp_dir))
+        secret_keys.install(workspace.root, carried, needed)
+        restored_files.extend(f"{KEYS_FOLDER}/{kept_id}.key" for kept_id in carried)
 
         return RestoreResult(input_file=archive_path, restored_files=restored_files)
     finally:

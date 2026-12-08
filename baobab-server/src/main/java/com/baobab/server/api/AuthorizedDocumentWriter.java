@@ -24,13 +24,15 @@ public class AuthorizedDocumentWriter {
     private final BaobabDocumentPayloadNormalizer normalizer;
     private final TransactionTemplate transactions;
     private final com.baobab.core.metadata.BResourceRegistry registry;
+    private final com.baobab.server.secrets.SecretFields secretFields;
 
     public AuthorizedDocumentWriter(DocumentService<BaobabDocument> documents, BaobabSecurityService security,
             BaobabRecordScopes scopes, BaobabFieldPolicies policies, BaobabDocumentPayloadNormalizer normalizer,
-            PlatformTransactionManager manager, com.baobab.core.metadata.BResourceRegistry registry) {
+            PlatformTransactionManager manager, com.baobab.core.metadata.BResourceRegistry registry,
+            com.baobab.server.secrets.SecretFields secretFields) {
         this.documents = documents; this.security = security; this.scopes = scopes;
         this.policies = policies; this.normalizer = normalizer; this.transactions = new TransactionTemplate(manager);
-        this.registry = registry;
+        this.registry = registry; this.secretFields = secretFields;
     }
     public void require(String type, String action) {
         if (!"READ".equals(action)) requireClientMutation(type);
@@ -82,6 +84,7 @@ public class AuthorizedDocumentWriter {
             accepted.keySet().removeAll(OWNED);
             accepted.keySet().removeAll(policies.protectedFields(type));
             if (key != null) { accepted.remove("id"); accepted.remove("name"); }
+            secretFields.resolve(type, accepted, key == null ? Map.of() : documents.toDocumentMap(type, doc));
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
             documents.hydrateDocument(type, doc, normalized);
             BaobabDocument saved = key == null ? documents.insert(type, doc) : documents.save(doc);

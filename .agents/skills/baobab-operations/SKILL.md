@@ -236,6 +236,8 @@ baobab backup restore /path/snapshot-UUID --target /new/recovery/runtime
 
 A snapshot covers the runtime, database, configuration and files. For PostgreSQL also pass `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped.
 
+The server creates the site key that encrypts Secret fields (`.baobab/keys/site.key`) on first start. Snapshots, guarded-upgrade snapshots and clone backups include the key folder and restore it, so store them as securely as the database. `baobab backup verify PATH` checks a backup and its keys without restoring. A server refuses to start when the database uses a key it lacks; servers of one site share the key folder or set `BAOBAB_SECRET_KEY`.
+
 Guarded snapshots restore differently, and never over the original:
 
 ```bash

@@ -133,6 +133,7 @@ public class BaobabVantSchemaSynthesizer {
     private String toVantFieldType(BFieldDefinition field) {
         return switch (field.fieldtype()) {
             case DATA -> "Data";
+            case SECRET -> "Password";
             case SELECT -> "Select";
             case INT -> "Int";
             case FLOAT -> "Float";

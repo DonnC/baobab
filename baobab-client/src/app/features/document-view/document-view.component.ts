@@ -80,6 +80,7 @@ import {
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
+import { BaobabSecretsService } from './baobab-secrets.service';
 
 @Component({
   selector: 'app-document-view',
@@ -112,6 +113,7 @@ export class DocumentViewComponent {
   private readonly facade = inject(DocumentViewFacade);
   private readonly http = inject(BaobabHttpService);
   private readonly overlay = inject(OverlayManagerService);
+  private readonly secretsService = inject(BaobabSecretsService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
   private readonly shellState = inject(ShellStateService);
   private readonly schemaCache = inject(SchemaCacheService);
@@ -313,6 +315,10 @@ export class DocumentViewComponent {
     });
   });
   protected readonly mediaResolver = computed(() => this.mediaService.createMediaResolver());
+  protected readonly secretHandler = computed(() => {
+    const current = this.vm();
+    return !current || current.builderMode || this.readonly() ? null : this.secretsService.createSecretHandler(current.documentType);
+  });
   protected readonly authoringAutoname = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
