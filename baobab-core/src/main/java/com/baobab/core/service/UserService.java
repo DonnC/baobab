@@ -1,5 +1,7 @@
 package com.baobab.core.service;
 
+import static com.baobab.core.security.BaobabUserFields.*;
+
 import com.baobab.core.document.User;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabValidationException;
@@ -21,11 +23,12 @@ import java.util.UUID;
 
 import static com.baobab.core.utils.BaobabTextUtils.trimToNull;
 
+@com.baobab.core.controller.BaobabActions({com.baobab.core.security.BaobabUserFields.SYNC_USERS, com.baobab.core.security.BaobabUserFields.MANAGE_AUTHENTICATION})
 @Service
 @Slf4j
 public class UserService extends DocumentService<User> {
 
-    private static final Set<String> ALLOWED_STATUSES = Set.of("Active", "Disabled", "Invited", "Locked");
+    private static final Set<String> ALLOWED_STATUSES = Set.of(STATUS_ACTIVE, STATUS_DISABLED, STATUS_INVITED, STATUS_LOCKED);
     private final PasswordEncoder passwordEncoder;
 
     public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder) {
@@ -36,6 +39,11 @@ public class UserService extends DocumentService<User> {
     @Override
     protected void beforeValidate(User doc) {
         doc.setEmail(normalizeEmail(doc.getEmail()));
+        doc.setName(doc.getEmail());
+        boolean emailTaken = baobabDB.getList(User.class, java.util.List.of(
+                new FilterCriterion("email", SqlFilterOperator.EQ, doc.getEmail()))).stream()
+                .anyMatch(other -> !java.util.Objects.equals(other.getId(), doc.getId()));
+        if (emailTaken) throw new BaobabValidationException("A user with this email already exists.");
         doc.setFirstName(normalizeText(doc.getFirstName()));
         doc.setLastName(normalizeText(doc.getLastName()));
         doc.setDisplayName(buildDisplayName(doc));
@@ -60,7 +68,7 @@ public class UserService extends DocumentService<User> {
                 BaobabSecurityService.ROLE_SYSTEM_MANAGER).map(row -> row.getId()).orElse(null);
         if (!BaobabSecurityService.ADMIN_EMAIL.equals(doc.getName())
                 || !BaobabSecurityService.ADMIN_EMAIL.equals(doc.getEmail())
-                || !Boolean.TRUE.equals(doc.getEnabled()) || !"Active".equals(doc.getStatus())
+                || !Boolean.TRUE.equals(doc.getEnabled()) || !STATUS_ACTIVE.equals(doc.getStatus())
                 || administratorRole == null || !administratorRole.equals(doc.getPrimaryRole())) {
             throw new BaobabValidationException("The system administrator must retain its identity, active status and System Manager role.");
         }
@@ -109,16 +117,16 @@ public class UserService extends DocumentService<User> {
 
     private String normalizeStatus(String status, Boolean enabled) {
         if (status == null || status.isBlank()) {
-            return Boolean.FALSE.equals(enabled) ? "Disabled" : "Active";
+            return Boolean.FALSE.equals(enabled) ? STATUS_DISABLED : STATUS_ACTIVE;
         }
-        if (Boolean.FALSE.equals(enabled) && "Active".equalsIgnoreCase(status.trim())) {
-            return "Disabled";
+        if (Boolean.FALSE.equals(enabled) && STATUS_ACTIVE.equalsIgnoreCase(status.trim())) {
+            return STATUS_DISABLED;
         }
         return switch (status.trim().toLowerCase(Locale.ROOT)) {
-            case "active" -> "Active";
-            case "disabled" -> "Disabled";
-            case "invited" -> "Invited";
-            case "locked" -> "Locked";
+            case "active" -> STATUS_ACTIVE;
+            case "disabled" -> STATUS_DISABLED;
+            case "invited" -> STATUS_INVITED;
+            case "locked" -> STATUS_LOCKED;
             default -> status.trim();
         };
     }
@@ -176,7 +184,7 @@ public class UserService extends DocumentService<User> {
         }
 
         if (doc.getClientId() == null) {
-            throw new BaobabValidationException("Client ID is required when Machine Client is enabled.");
+            throw new BaobabValidationException("Client ID is required when API access is enabled.");
         }
         boolean clientIdTaken = baobabDB.getList(User.class,
                         java.util.List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, doc.getClientId()))).stream()

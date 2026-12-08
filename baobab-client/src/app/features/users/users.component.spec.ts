@@ -1,0 +1,37 @@
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, of } from 'rxjs';
+import { ShellStateService } from '../shell/shell-state.service';
+import { UsersComponent } from './users.component';
+
+describe('User management workspace', () => {
+  function setup(name = '') {
+    const params = new BehaviorSubject(convertToParamMap(name ? {name} : {}));
+    TestBed.configureTestingModule({ imports: [UsersComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      {provide: ShellStateService, useValue: {status$: of(null)}},
+      {provide: ActivatedRoute, useValue: {paramMap: params, queryParamMap: of(convertToParamMap({}))}}] });
+    const fixture = TestBed.createComponent(UsersComponent);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/users/provider').flush({source: 'local',capabilities: ['LOGIN','REGISTER'],canWrite: true,canCreate: true,canSync: true}); tick();
+    return {fixture,http,params};
+  }
+  it('shows useful identity and API columns without automatic refresh', fakeAsync(() => {
+    const {fixture,http} = setup();
+    http.expectOne(req => req.url === '/api/document/User').flush([{id:'id',name:'alice@example.org',email:'alice@example.org',first_name:'Alice',status:'Active',client_auth_enabled:true}],{headers:{'X-Total-Count':'1'}});tick();fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Alice');
+    expect(fixture.nativeElement.textContent).toContain('API access');
+    expect(fixture.nativeElement.textContent).not.toContain('Sync users');
+    tick(60000);http.verify();fixture.destroy();
+  }));
+  it('offers shared generation controls only to users with write access', fakeAsync(() => {
+    const {fixture,http} = setup('alice@example.org');
+    http.expectOne('/api/document/User/alice%40example.org').flush({id:'id',name:'alice@example.org',email:'alice@example.org',version:1});tick();fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-user-api-credentials')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('Generate API key');
+    fixture.componentInstance.provider.set({canManageAuthentication:false,source:'local',capabilities:[],canWrite:false,canCreate:false,canSync:false});fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Generate API key');
+    http.verify();fixture.destroy();
+  }));
+});

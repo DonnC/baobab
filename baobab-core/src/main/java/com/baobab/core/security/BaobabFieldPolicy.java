@@ -13,6 +13,9 @@ import java.util.Set;
  */
 public interface BaobabFieldPolicy {
 
+    /** Opt out only when response filtering depends solely on type/field names, never record values. */
+    default boolean requiresFullRecord() { return true; }
+
     /**
      * Adjusts a document before it leaves the server through the API or a link picker:
      * remove a key to hide it, or replace its value to mask it. Child-table rows are lists

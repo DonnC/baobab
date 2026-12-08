@@ -203,4 +203,4 @@ Core system DATETIME source generation uses java.time.Instant, matching UTC evid
 DATETIME generation retains its existing LocalDateTime contract. Generate base classes through the existing
 generator/template; never manually patch generated accessors.
 
-Core inspection forms use real section columns in authoring JSON; columns_count alone does not distribute a single fields array. Group summary/identity/reference/diagnostics into intentional sections. Server-managed forms remain read-only with hidden save actions; do not change the physical schema for layout. Document Activity shows20 Version rows only, with filtered continuation; global Activity owns audit actions.
+Core inspection forms use real section columns in authoring JSON; columns_count alone does not distribute a single fields array. Group summary/identity/reference/diagnostics into intentional sections. Server-managed forms remain read-only with hidden save actions; do not change the physical schema for layout. Document Activity shows 20 Version rows only, with filtered continuation; global Activity owns audit actions.

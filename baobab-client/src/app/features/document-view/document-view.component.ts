@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
-import { DocumentDefinition, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
+import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
 
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
@@ -56,6 +56,8 @@ import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/document-runtime-metadata.helper';
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
+import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
+import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
 import { BaobabMediaService } from './baobab-media.service';
@@ -91,6 +93,7 @@ import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../u
     ClientScriptStudioComponent,
     WebPageStudioComponent,
     ActivityPanelComponent,
+    UserApiCredentialsComponent,
     Datetime,
     EmptyStateComponent,
     LucideAngularModule
@@ -157,23 +160,47 @@ export class DocumentViewComponent {
   protected readonly passwordOpen = signal(false);
   protected readonly passwordVisible = signal(false);
   protected readonly passwordValue = signal('');
+  protected readonly passwordConfirm = signal('');
+  protected readonly passwordMismatch = computed(() => !!this.passwordConfirm() && this.passwordValue() !== this.passwordConfirm());
   protected readonly passwordSaving = signal(false);
 
-  protected canSetPassword(): boolean {
+  protected canManageUserCredentials(): boolean {
     const current = this.vm();
     return current?.documentType === 'User' && !!current.documentName && !current.builderMode
-      && !!current.record?.['email'] && this.canEditUsers();
+      && !!current.record?.['email'] && this.canEditUsers() && !this.readonly();
+  }
+
+  protected canSetPassword(): boolean { return this.canManageUserCredentials(); }
+  protected userCredentialsChanged(): void { this.reload$.next(); }
+  private readonly userApiControls = viewChild(UserApiCredentialsComponent);
+  private readonly nativeForm = signal<VfFormContext | null>(null, {equal: () => false});
+  protected formReady(frm: VfFormContext): void { this.nativeForm.set(frm); }
+  private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
+    if (!this.canManageUserCredentials()) return;
+    if (this.hasUnsavedChanges()) {
+      this.overlay.showInfo('Save profile first', 'Save your pending profile changes before managing API credentials.');
+      return;
+    }
+    await this.userApiControls()?.[action]();
+  }
+
+  protected togglePasswordForm(): void {
+    const open = !this.passwordOpen();
+    this.passwordValue.set(''); this.passwordConfirm.set(''); this.passwordVisible.set(false);
+    this.passwordOpen.set(open);
   }
 
   protected savePassword(): void {
     const email = String(this.vm()?.record?.['email'] ?? '');
     const password = this.passwordValue();
     if (!email || !password || this.passwordSaving()) return;
+    if (password !== this.passwordConfirm()) { this.overlay.showError('Password not set', 'Passwords do not match.'); return; }
     this.passwordSaving.set(true);
     this.http.setUserPassword(email, password).subscribe({
       next: () => {
         this.passwordSaving.set(false);
         this.passwordValue.set('');
+        this.passwordConfirm.set('');
         this.passwordOpen.set(false);
         this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
       },
@@ -358,6 +385,16 @@ export class DocumentViewComponent {
   });
 
   constructor() {
+    effect(() => {
+      const frm = this.nativeForm();
+      const current = this.vm();
+      const allowed = this.canManageUserCredentials();
+      const enabled = !!current?.record?.['client_auth_enabled'];
+      const email = String(current?.record?.['email'] ?? '');
+      if (!frm || current?.documentType !== 'User') return;
+      untracked(() => registerUserApiFormButtons(frm, allowed && frm.get_value('email') === email, enabled,
+        () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
+    });
     effect(() => {
       const current = this.vm();
       if (!current) {
@@ -562,7 +599,7 @@ export class DocumentViewComponent {
         this.currentFormFingerprint.set(fingerprint);
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
-        if (!current.documentName && typeof saved['name'] === 'string') {
+        if (typeof saved['name'] === 'string' && current.documentName !== saved['name']) {
           this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, saved['name']]);
         }
       },

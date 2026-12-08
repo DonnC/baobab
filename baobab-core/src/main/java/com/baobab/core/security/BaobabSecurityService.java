@@ -115,6 +115,12 @@ public class BaobabSecurityService {
     }
 
     /** Whether a snapshot belongs to a user who may still act: present, enabled and Active. */
+    /** Interactive sessions can be disabled without removing the same User's API credentials. */
+    public boolean isInteractiveLoginEnabled(BaobabAuthenticatedUser identity) {
+        return TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->
+                resolveUser(identity.username()).map(user -> !Boolean.FALSE.equals(user.getData().get(BaobabUserFields.LOGIN_ENABLED))).orElse(true));
+    }
+
     public static boolean isActiveUser(BaobabSecuritySnapshot snapshot) {
         BaobabCurrentUser user = snapshot == null ? null : snapshot.currentUser();
         return user != null && user.enabled() && "Active".equals(user.status());
@@ -288,6 +294,13 @@ public class BaobabSecurityService {
 
     /** Resolve authorization from trusted provider roles, without requiring a local User mirror. */
     public BaobabSecuritySnapshot resolveAuthenticatedUserSnapshot(BaobabAuthenticatedUser identity) {
+        Object localId = identity.metadata().get(BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID);
+        if (localId != null) {
+            boolean matches = TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->
+                    resolveUser(identity.username()).map(user -> user.getId().toString().equals(localId.toString())).orElse(false));
+            if (!matches) return new BaobabSecuritySnapshot(identity.tenantId(), false, null, Map.of(), Map.of());
+            return resolveSnapshot(identity.tenantId(), identity.username(), false);
+        }
         if (LOCAL_IDENTITY_SOURCE.equals(identity.metadata().get("source"))) {
             // Local accounts live in this tenant, so their current status and roles apply immediately.
             return resolveSnapshot(identity.tenantId(), identity.username(), false);

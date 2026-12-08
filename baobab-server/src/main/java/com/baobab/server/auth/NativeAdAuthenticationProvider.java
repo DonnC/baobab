@@ -1,0 +1,169 @@
+package com.baobab.server.auth;
+
+import static com.baobab.core.security.BaobabUserFields.*;
+
+import com.baobab.core.exception.*;
+import com.baobab.core.security.*;
+import org.springframework.core.env.Environment;
+import org.springframework.ldap.core.*;
+import org.springframework.ldap.core.support.*;
+import org.springframework.ldap.control.PagedResultsDirContextProcessor;
+import org.springframework.ldap.control.AbstractRequestControlDirContextProcessor;
+import org.springframework.ldap.support.LdapEncoder;
+import javax.naming.directory.SearchControls;
+import java.util.*;
+import java.util.function.Consumer;
+
+/** Optional read-only AD adapter. Sessions, local authorization and jobs remain framework-owned. */
+public final class NativeAdAuthenticationProvider implements BaobabAuthenticationProvider {
+    private static final String DOMAIN_SCOPE_OID="1.2.840.113556.1.4.1339";
+    private static final String PREFIX="baobab.security.authentication.ad.";
+    private final LdapContextSource context;
+    private final LdapTemplate ldap;
+    private final BaobabIdentityUsers users;
+    private final BaobabSecurityService security;
+    private final String tenant, source, base, filter;
+    private final boolean provision, domainScope;
+    public NativeAdAuthenticationProvider(Environment env, BaobabIdentityUsers users, BaobabSecurityService security) {
+        this(env,users,security,null,null);
+    }
+    NativeAdAuthenticationProvider(Environment env,BaobabIdentityUsers users,BaobabSecurityService security,
+            LdapContextSource suppliedContext,LdapTemplate suppliedLookup) {
+        this.users=users; this.security=security;
+        tenant=env.getProperty(PREFIX+"tenant","default"); source=env.getProperty(PREFIX+"source","ad");
+        base=env.getProperty(PREFIX+"search-base","");
+        filter=env.getProperty(PREFIX+"user-filter","(&(objectClass=user)(!(objectClass=computer))(mail=*))");
+        provision=env.getProperty(PREFIX+"provision-on-login",Boolean.class,false);
+        domainScope=env.getProperty(PREFIX+"domain-scope",Boolean.class,true);
+        String url=env.getProperty(PREFIX+"url","");
+        if(!url.startsWith("ldaps://")) throw new BaobabConfigurationException("AD requires an ldaps:// URL with trusted TLS");
+        String bind=env.getProperty(PREFIX+"bind-user",""); String password=env.getProperty(PREFIX+"bind-password","");
+        if(bind.isBlank() || password.isBlank()) throw new BaobabConfigurationException("AD lookup needs configured read-only bind credentials");
+        context=suppliedContext==null?new LdapContextSource():suppliedContext; context.setUrl(url); context.setBase(env.getProperty(PREFIX+"base",""));
+        context.setUserDn(bind); context.setPassword(password); context.setPooled(false);
+        context.setBaseEnvironmentProperties(Map.of("com.sun.jndi.ldap.connect.timeout", "5000", "com.sun.jndi.ldap.read.timeout", "10000", "java.naming.ldap.attributes.binary", "objectGUID"));
+        context.afterPropertiesSet(); ldap=suppliedLookup==null?new LdapTemplate(context):suppliedLookup;
+        // Restrict the configured naming context explicitly; never swallow partial-result/referral failures.
+    }
+    @Override public String source() { return source; }
+    @Override public Set<Capability> capabilities() { return Set.of(Capability.LOGIN,Capability.FIND_USER,Capability.SEARCH_USERS,Capability.REFETCH,Capability.SYNC); }
+    private void tenant(String value) { if(!tenant.equals(value)) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
+    @Override public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest request) {
+        tenant(request.tenantId());
+        if(request.password()==null || request.password().isEmpty()) throw rejected();
+        String login=request.username();
+        javax.naming.directory.DirContext bound=null;
+        try {
+            var found=ldap.search(base,loginFilter(login),controls(2),(ContextMapper<DirectoryIdentity>) entry->{
+                var user=(DirContextOperations)entry;
+                return new DirectoryIdentity(user.getNameInNamespace(),profile(user.getAttributes("")));
+            },searchProcessor(null));
+            if(found.size()!=1 || !found.get(0).profile().enabled()) throw rejected();
+            var matched=found.get(0);
+            // Bind the exact entry whose profile was found; never map a separately bound principal by caller text.
+            bound=context.getContext(matched.dn(),request.password());
+            var profile=matched.profile();
+            return TenantContext.callAs(TenantContext.system(tenant),()->{
+                var user=users.find(source,profile.externalId()).orElseGet(()->{
+                    if(!provision) throw rejected();
+                    return users.upsert(source,profile);
+                });
+                if(!Boolean.TRUE.equals(user.getEnabled()) || !STATUS_ACTIVE.equals(user.getStatus())
+                        || Boolean.FALSE.equals(user.getData().get(BaobabUserFields.LOGIN_ENABLED))) throw rejected();
+                var snapshot=security.resolveFreshSnapshot(tenant,user.getEmail());
+                return new BaobabAuthenticatedUser(user.getId().toString(),user.getEmail(),user.getEmail(),user.getDisplayName(),
+                        tenant,Set.copyOf(snapshot.roles()),Map.of("source",source,BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID,user.getId().toString()));
+            });
+        } catch(org.springframework.ldap.AuthenticationException error) { throw rejected(); }
+        catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
+        finally { if(bound!=null) try { bound.close(); } catch(javax.naming.NamingException ignored) { } }
+    }
+    record DirectoryIdentity(String dn,BaobabUserProfile profile) {}
+    String loginFilter(String name) {
+        String value=LdapEncoder.filterEncode(name);
+        return "(&"+filter+"(|(mail="+value+")(userPrincipalName="+value+")(sAMAccountName="+value+")))";
+    }
+    @Override public Optional<BaobabUserProfile> findUser(String tenant,String externalId) {
+        tenant(tenant);
+        if(externalId.contains("@")) {
+            try {
+                var found=ldap.search(base,loginFilter(externalId),controls(2),this::profile,searchProcessor(null));
+                if(found.size()>1) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.IDENTITY_CONFLICT,"Directory identity is ambiguous");
+                return found.stream().findFirst();
+            } catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
+        }
+        byte[] guid;
+        try { guid=Base64.getUrlDecoder().decode(externalId); }
+        catch(IllegalArgumentException error) { throw new BaobabValidationException("Invalid AD external ID",error); }
+        if(guid.length!=16) throw new BaobabValidationException("Invalid AD external ID");
+        StringBuilder encoded=new StringBuilder(); for(byte b:guid) encoded.append(String.format("\\%02x",b&255));
+        try {
+            var found=ldap.search(base,"(&"+filter+"(objectGUID="+encoded+"))",controls(2),this::profile,searchProcessor(null));
+            if(found.size()>1) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.IDENTITY_CONFLICT,"Directory identity is ambiguous");
+            return found.stream().findFirst();
+        } catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
+    }
+    @Override public BaobabUserProfile refetch(String tenant,String externalId) {
+        return findUser(tenant,externalId).orElseThrow(()->new BaobabNotFoundException("Directory user",externalId));
+    }
+    @Override public BaobabUserPage searchUsers(BaobabUserQuery query) {
+        tenant(query.tenantId());
+        if(query.cursor()!=null) throw new BaobabValidationException("AD search has no durable paging cursor; use background sync for all users");
+        try {
+            // A single bounded page; its connection-scoped cookie is deliberately not exposed as a durable cursor.
+            return SingleContextSource.doWithSingleContext(context, operations->{
+                var page=new PagedResultsDirContextProcessor(query.limit());
+                var result=operations.search(base,searchFilter(query.search()),controls(0),this::profile,searchProcessor(page));
+                return new BaobabUserPage(result,null,page.hasMore());
+            });
+        } catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
+    }
+    @Override public void sync(BaobabUserQuery query, Consumer<List<BaobabUserProfile>> batch) {
+        tenant(query.tenantId());
+        try {
+            SingleContextSource.doWithSingleContext(context,operations->{
+                var page=new PagedResultsDirContextProcessor(query.limit());
+                do {
+                    if(Thread.currentThread().isInterrupted()) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"Directory sync interrupted");
+                    batch.accept(operations.search(base,searchFilter(query.search()),controls(0),this::profile,searchProcessor(page)));
+                } while(page.hasMore());
+                return null;
+            });
+        } catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
+    }
+    DirContextProcessor searchProcessor(DirContextProcessor paging) {
+        var processors=new AggregateDirContextProcessor();
+        if(domainScope) processors.addDirContextProcessor(new AbstractRequestControlDirContextProcessor() {
+            @Override public javax.naming.ldap.Control createRequestControl() {
+                return new javax.naming.ldap.BasicControl(DOMAIN_SCOPE_OID,true,null);
+            }
+            @Override public void postProcess(javax.naming.directory.DirContext ignored) { }
+        });
+        if(paging!=null) processors.addDirContextProcessor(paging);
+        return processors;
+    }
+    private String searchFilter(String search) {
+        if(search==null || search.isBlank()) return filter;
+        String escaped=LdapEncoder.filterEncode(search);
+        return "(&"+filter+"(|(mail=*"+escaped+"*)(displayName=*"+escaped+"*)))";
+    }
+    private SearchControls controls(int count) {
+        var controls=new SearchControls(); controls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+        controls.setCountLimit(count); controls.setTimeLimit(10000);
+        controls.setReturningAttributes(new String[]{"objectGUID","mail","givenName","sn","mobile","userAccountControl","msDS-User-Account-Control-Computed"});
+        return controls;
+    }
+    BaobabUserProfile profile(javax.naming.directory.Attributes attributes) throws javax.naming.NamingException {
+        Object raw=attributes.get("objectGUID")==null?null:attributes.get("objectGUID").get();
+        if(!(raw instanceof byte[] guid) || guid.length!=16) throw new BaobabValidationException("Directory user has no stable objectGUID");
+        long flags=Long.parseLong(value(attributes,"userAccountControl","0"));
+        boolean enabled=(flags&2)==0 && (Long.parseLong(value(attributes,"msDS-User-Account-Control-Computed","0"))&16)==0;
+        return new BaobabUserProfile(Base64.getUrlEncoder().withoutPadding().encodeToString(guid),value(attributes,"mail",null),
+                value(attributes,"givenName",null),value(attributes,"sn",null),value(attributes,"mobile",null),enabled,Map.of());
+    }
+    private static String value(javax.naming.directory.Attributes attrs,String key,String fallback) throws javax.naming.NamingException {
+        var value=attrs.get(key); return value==null?fallback:Objects.toString(value.get(),fallback);
+    }
+    private static BaobabAuthenticationException rejected() { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
+    private static BaobabAuthenticationException unavailable(Exception cause) { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"Directory is temporarily unavailable",cause); }
+}

@@ -9,6 +9,7 @@ import {
   VfMediaResolver,
   VfRenderer,
   VfRendererButtonEvent,
+  VfFormContext,
   VfRendererChangeEvent,
   VfToastOutlet
 } from 'vant-flow';
@@ -52,6 +53,7 @@ export class VantWrapperComponent {
   });
 
   readonly formAction = output<VfRendererButtonEvent>();
+  readonly formReady = output<VfFormContext>();
   readonly formChange = output<VfRendererChangeEvent>();
   readonly schemaChange = output<DocumentDefinition>();
   protected readonly effectiveDocument = computed(() => {

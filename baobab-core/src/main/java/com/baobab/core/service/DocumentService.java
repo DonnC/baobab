@@ -216,6 +216,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
         }
         fireHook(documentType, HookEvent.AFTER_SAVE, saved, lifecycleContext);
+        if (lifecycleContext.oldDocument() != null && !java.util.Objects.equals(lifecycleContext.oldDocument().getName(), saved.getName()))
+            evictCachedDocument(definition, documentType, (T) lifecycleContext.oldDocument());
         cacheDocument(definition, documentType, saved);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_SAVE, startedAt, documentType);
         return saved;
@@ -609,7 +611,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 BaobabConstants.CacheRegions.DOCUMENTS,
                 definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
         try {
-            String snapshot = objectMapper.writeValueAsString(toDocumentMap(documentType, document));
+            String snapshot = objectMapper.writeValueAsString(internalSnapshot(documentType, document));
             String name = document.getName();
             String id = document.getId() == null ? null : document.getId().toString();
             CommittedEffects.run(() -> {
@@ -1111,6 +1113,13 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
     }
 
+    /** Internal snapshots retain persisted extension data; public responses remain metadata/field-policy controlled. */
+    private Map<String, Object> internalSnapshot(String documentType, T document) {
+        Map<String, Object> snapshot = new LinkedHashMap<>(document.getData());
+        snapshot.putAll(toDocumentMap(documentType, document));
+        return snapshot;
+    }
+
     private GenericDocument adaptDocumentForGenericCaller(String documentType, BaobabDocument source) {
         if (source instanceof GenericDocument genericDocument) {
             genericDocument.setResourceType(documentType);
@@ -1118,7 +1127,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         GenericDocument generic = new GenericDocument();
         generic.setResourceType(documentType);
-        applyIncomingValues(resourceRegistry.getRequired(documentType), generic, toDocumentMap(documentType, (T) source));
+        applyIncomingValues(resourceRegistry.getRequired(documentType), generic, internalSnapshot(documentType, (T) source));
         return generic;
     }
 

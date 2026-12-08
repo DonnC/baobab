@@ -2,6 +2,7 @@ package com.baobab.core.audit;
 
 /** Persisted AuditEvent vocabulary; shared by framework captures and custom apps. */
 public final class AuditFields {
+    public static final String AUTHENTICATION_SETTINGS_UPDATE = "security.authentication_settings.update";
     private AuditFields() {}
     public static final String OCCURRED_AT = "occurred_at", CATEGORY = "category", ACTION = "action", OUTCOME = "outcome",
             INSTANCE = "instance", ACTOR = "actor", ACTOR_KIND = "actor_kind", INITIATOR = "initiator", SOURCE = "source",
@@ -15,6 +16,9 @@ public final class AuditFields {
     public static final String JOB_QUEUED = "job.queued", JOB_STARTED = "job.started", JOB_COMPLETED = "job.completed", JOB_FAILED = "job.failed";
     public static final String HTTP_REQUEST = "http.request", AUTH_LOGIN = "auth.login", AUTH_LOGOUT = "auth.logout",
             AUTH_PASSWORD_CHANGED = "auth.password.changed", AUTH_PASSWORD_RESET = "auth.password.reset";
+    public static final String AUTH_REGISTER = "auth.register", AUTH_VERIFICATION = "auth.verification";
+    public static final String USERS_SYNC = "users.sync", USERS_REFETCH = "users.refetch";
+    public static final String USER_API_ROTATE = "users.api_credentials.rotate", USER_API_REVOKE = "users.api_credentials.revoke";
     public static final String VERSION_RECORDED = "document.version.recorded";
     public static final String READ_INSTALLATION = "read_installation";
     public static final String VERSION_ID = "version_id";

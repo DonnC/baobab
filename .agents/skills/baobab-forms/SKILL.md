@@ -206,3 +206,12 @@ at occurrence. Identity strings (anonymous/system/external/machine actors) are n
 List authoring flags fall back to metadata when omitted; explicit false still hides a default column.
 
 Polymorphic `field:` Links must compile to DATA storage in BaobabExtractedSchemaMapper, never fixed UUID Link storage. Fresh-schema tests must cover draft/string references as well as persisted UUIDs; an already-running schema can hide an incorrect mapping. Shared Java prefix: BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX.
+
+## Native form commands in Desk
+
+Prefer Vant's existing formReady/VfFormContext.add_custom_button API for form commands.
+VantWrapper forwards formReady; register runtime callbacks after renderer initialization rather than
+putting functions into a JSON schema that the wrapper clones. Return false from a command callback to
+suppress the ordinary formAction/save event. Preserve unrelated app-added buttons when refreshing defaults.
+User credential actions use this path and the same controller as the User workspace. They save immediately
+after confirmation; pending profile edits must be saved first. Other profile fields use the normal Save.

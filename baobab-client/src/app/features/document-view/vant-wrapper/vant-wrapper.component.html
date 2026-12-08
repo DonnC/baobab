@@ -18,6 +18,7 @@
       [mediaResolver]="mediaResolver() ?? undefined"
       [linkDataSource]="linkDataSource() ?? undefined"
       [linkRequestObserver]="linkRequestObserver() ?? undefined"
+      (formReady)="formReady.emit($event)"
       (formAction)="emitAction($event)"
       (formChange)="emitChange($event)">
     </vf-renderer>

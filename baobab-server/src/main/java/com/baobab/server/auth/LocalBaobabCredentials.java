@@ -73,6 +73,19 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         store(tenant, name, newPassword);
     }
 
+    /** Keep credentials attached to the same User when its primary email/name changes. */
+    @com.baobab.core.hooks.BaobabHook(resource = "User", event = com.baobab.core.hooks.HookEvent.BEFORE_SAVE)
+    public void userRenamed(com.baobab.core.hooks.HookContext context) {
+        if (context.oldDocument() == null) return;
+        String previous = String.valueOf(context.oldDocument().fieldValue("email"));
+        String current = String.valueOf(context.document().fieldValue("email"));
+        if (previous.equalsIgnoreCase(current)) return;
+        // The User lifecycle has already checked email uniqueness; this participates in its transaction.
+        database.jdbc.update("DELETE FROM baobab_auth_credentials WHERE tenant_id=? AND user_name=? AND EXISTS (SELECT 1 FROM baobab_auth_credentials WHERE tenant_id=? AND user_name=?)",
+                context.tenantId(),current,context.tenantId(),previous);
+        database.jdbc.update("UPDATE baobab_auth_credentials SET user_name=? WHERE tenant_id=? AND user_name=?",current,context.tenantId(),previous);
+    }
+
     private void store(String tenant, String name, String password) {
         requireStrong(name, password);
         String hash = encoder.encode(password);

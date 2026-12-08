@@ -297,5 +297,60 @@ logging. Existing X-Baobab-Request-Id caller correlation is preserved separately
 Anonymous/failed attempts live in a reserved installation-security partition; AuditEvent.read_installation
 is a separate declared action. Generic tenant headers never grant that access. Scoped document activity
 checks source READ/scopes; Version values also need Version READ and are conservatively withheld when
-custom field policies apply. Generic Version access retains its existing contract and must stay narrow.
+value-dependent or unknown custom field policies apply. Static type/field-only policies may explicitly
+override requiresFullRecord() to false and declare every hidden field in hiddenFields(type); history then
+removes those fields rather than hiding every diff. Never opt out for record-value-dependent logic. Generic Version access retains its existing contract and must stay narrow.
 Audit capture defaults to bounded async after commit. Routine successful reads are omitted (baobab.audit.capture-reads opts in); security actions, failures and meaningful writes remain. Capture failures preserve the response and surface safe, rate-limited errors/metrics; no durable delivery claim. Explicit AuditRecorder.recordSync joins the business transaction.
+
+## Universal identity lifecycle
+
+`BaobabAuthenticationProvider` keeps one abstract authenticate method plus optional register, findUser,
+searchUsers, refetch, sync, beginVerification/verify and password methods. Declare supported Capability
+values; default methods throw BaobabAuthenticationException(UNSUPPORTED_OPERATION). New provider failures
+use this Baobab family/reason enum. Spring authentication exceptions remain compatible.
+Apps inject core `BaobabIdentityManager`: provider(), register(request), findUser(email), searchUsers(search),
+sync([JobOptions]) and refetch(email[,JobOptions]). Provider operations are trusted Java; authorize custom
+HTTP entry points. Sync/refetch enforce User read/write, sync_users and record scopes; job execution restores
+and rechecks a human submitter. Scheduled trusted code can use an explicit system tenant context.
+
+Email remains the primary user-facing identifier, normalized and tenant-unique; UUID is internal. Phone is
+optional. User.getData persists extension maps, including through internal caches. Provider additionalData
+is stored under private provider_data; never automatically expose it in authenticated-user metadata.
+Identity bindings are server-owned source/externalId to User UUID; matching email alone never links accounts.
+Generic client writes cannot forge identity bindings. Shared User auth keys/statuses live in BaobabUserFields.
+
+Native AD: opt-in baobab.security.authentication.ad.enabled, ldaps URL, base/search-base, read-only bind-user/
+bind-password, source and tenant. Search then bind exact matched DN; objectGUID identity, no directory writes,
+no local fallback. provision-on-login defaults false. AD sync streams pages on one connection through an
+ordinary long framework job, commits each user, no restartable LDAP cursor or per-user job; reruns idempotent.
+Partial scans never delete/disable missing accounts. Only one sync per source/tenant; refetch is a normal job.
+
+Public register defaults off (baobab.security.registration.enabled and .tenant); never assign caller roles.
+Verification API delegates to providers, which MUST bind and expire flows, enforce single use and attempts;
+no built-in SMS/email transport. PASSWORDLESS_LOGIN is explicit and needs a portal supplying factors.
+Desk User workspace reuses standard forms for editing, supports independent login/API access and one-time
+credential generation/rotation/revocation. Same User/permissions for all uses; no human/machine type.
+See docs/build/security.mdx for supported operations, configuration and limitations.
+
+Credential UI: newly generated API credentials open a native modal showing/copying only the one-time secret. Shared UserApiCredentialsComponent supplies Generate/Rotate/Revoke commands; the workspace renders its controls and the standard Vant form registers native frm.add_custom_button handlers through formReady, with pending edits saved first. API key stays visible on the record, with no copy icon.
+Keep raw client_secret hidden in standard User forms to avoid browser credential autofill into Client Label.
+Client Label is an optional description, never assigned from the signed-in actor. Password setting and
+registration require matching confirmation fields. User Activity reuses Version diffs; audit events stay
+in the global audit workspace, and secret values remain masked.
+
+Compact generated credentials: core BaobabApiKeys owns bbk_ +12 CSPRNG bytes (20 characters) and bbs_
++20 CSPRNG bytes (31 characters/160 random bits). Do not shorten by truncating UUIDs or passwords.
+Existing API identifiers remain valid and secret rotation preserves them. Schema uniqueness is per tenant
+and client_id; append migrations rather than editing applied changesets. Visible names are API key/API
+secret; keep persisted/wire client_id/client_secret and existing headers compatible.
+
+Credential generation/rotation/revocation are explicit immediate commands, not draft form edits. Their
+confirmation text states immediate persistence; the one-time secret dialog acknowledges Saved, and revoke
+shows saved-result feedback. Native form callbacks return false to avoid an unintended generic Save.
+
+AD administration: `baobab auth configure-ad` writes private `.baobab/authentication-ad.properties` for
+clones/runtimes; restart applies it. Deployment properties override the file. Optional Desk management
+requires ad.settings-enabled, ad.settings-tenant and User manage_authentication. Secrets never return in
+settings responses; blank preserves the password. Trust anchors stay operator-managed in the server JVM.
+Native AD sessions set BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID to the linked UUID, so local roles and
+status remain authoritative after sign-in. Other providers retain trusted provider-role behavior by default.

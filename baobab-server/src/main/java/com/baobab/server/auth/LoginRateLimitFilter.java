@@ -11,7 +11,7 @@ public final class LoginRateLimitFilter extends OncePerRequestFilter {
     public LoginRateLimitFilter(LoginRateLimiter limits) { this.limits = limits; }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!request.getMethod().equals("POST") || !request.getRequestURI().equals(request.getContextPath() + "/api/auth/login")) {
+        if (!request.getMethod().equals("POST") || !java.util.Set.of("/api/auth/login", "/api/auth/register", "/api/auth/verification/start", "/api/auth/verification/complete").contains(request.getRequestURI().substring(request.getContextPath().length()))) {
             chain.doFilter(request, response); return;
         }
         LoginRateLimiter.Decision decision;

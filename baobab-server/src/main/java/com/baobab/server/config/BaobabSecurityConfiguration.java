@@ -188,8 +188,7 @@ public class BaobabSecurityConfiguration {
                     : BaobabConstants.DEFAULT_TENANT;
 
             // Login is anonymous, never a trusted development actor. Tenant remains framework-managed.
-            if (request.getServletPath().equals("/api/auth/login")
-                    || request.getRequestURI().equals(request.getContextPath() + "/api/auth/login")) {
+            if (java.util.Set.of("/api/auth/login", "/api/auth/register", "/api/auth/verification/start", "/api/auth/verification/complete").contains(request.getRequestURI().substring(request.getContextPath().length()))) {
                 TenantContext.setCurrent(new TenantExecution(effectiveTenant, "anonymous", Set.of(), false));
                 try { filterChain.doFilter(request, response); }
                 finally { BaobabSecurityContextHolder.clear(); TenantContext.clear(); BaobabLocal.clear(); SecurityContextHolder.clearContext(); }
@@ -207,6 +206,7 @@ public class BaobabSecurityConfiguration {
                     return;
                 }
             }
+            boolean ownSession = identity != null;
             if (bearer && identity == null) {
                 try { identity = authenticateForeignToken(sessionToken, effectiveTenant); }
                 catch (RuntimeException rejected) { identity = null; }
@@ -245,7 +245,7 @@ public class BaobabSecurityConfiguration {
             String effectiveActor;
             if (identity != null) {
                 snapshot = securityService.resolveAuthenticatedUserSnapshot(identity);
-                if (!BaobabSecurityService.isActiveUser(snapshot)) {
+                if (!BaobabSecurityService.isActiveUser(snapshot) || (ownSession && !securityService.isInteractiveLoginEnabled(identity))) {
                     // Disabling a user ends their sessions at once, not when the token expires.
                     sessions.revoke(sessionToken);
                     writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
@@ -293,6 +293,8 @@ public class BaobabSecurityConfiguration {
                     Set.copyOf(roles),
                     false));
             BaobabSecurityContextHolder.set(snapshot);
+            if (identity != null) identity = new BaobabAuthenticatedUser(identity.id(), identity.username(),
+                    identity.email(), identity.displayName(), identity.tenantId(), Set.copyOf(roles), identity.metadata());
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
                             identity == null ? effectiveActor : identity,
