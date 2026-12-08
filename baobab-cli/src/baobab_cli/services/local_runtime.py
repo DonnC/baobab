@@ -158,14 +158,16 @@ def wait_until_ready(url: str, log_path: Path, *, timeout: float = 120, interval
     raise ValueError(f"{url} did not become ready within {timeout:g}s.{startup_cause(log_path, since)} Full log: {log_path}")
 
 
-def start_desk(workspace: Workspace) -> dict:
+def start_desk(workspace: Workspace, *, port: int = 4200, proxy_config: Path | None = None) -> dict:
     client = workspace.root / "baobab-client"
     entry = client / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"
     if not entry.exists():
         raise ValueError("Angular CLI is missing. Run `baobab setup` first.")
     log = workspace.config_dir / "logs" / "desk.out.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = [resolve_node(), str(entry), "serve", "--host", "127.0.0.1", "--port", "4200"]
+    command = [resolve_node(), str(entry), "serve", "--host", "127.0.0.1", "--port", str(port)]
+    if proxy_config is not None:
+        command.extend(["--proxy-config", str(proxy_config.resolve())])
     environment = dict(os.environ, NG_CLI_ANALYTICS="false")
     with log.open("ab") as output:
         process = subprocess.Popen(command, cwd=client, stdout=output, stderr=subprocess.STDOUT,

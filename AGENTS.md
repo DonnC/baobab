@@ -20,3 +20,13 @@ Business rules belong in apps under `baobab-apps/`, not in the framework. See [C
 
 - Audit and exception recording default to bounded fire-and-forget execution; explicit synchronous APIs remain available. Automatic audit events submit after commit, omit routine successful reads by default, and retain meaningful actor/target/outcome/correlation context. Never use caller-runs for evidence queues or a BackgroundJob per event. (2026-12-07)
 - Document Activity contains Version field changes only: latest20 with a filtered Version-list continuation. Reuse WebSockets for identifier-only committed-change hints and authorize the single Version fetch; do not broadcast historical values. Read-only forms retain control appearance and server-enforced immutability. (2026-12-07)
+
+- Authentication uses the universal `BaobabAuthenticationProvider` contract with explicit optional
+  capabilities and Baobab failures for unsupported operations. Preserve login-only provider compatibility.
+  Email is the primary normalized, tenant-unique User identifier; UUID is internal. Phone is optional and
+  User extension maps remain available. API credentials are an optional capability of any User, without
+  mandatory human/machine types. Sync/refetch use `BaobabIdentityManager` and framework jobs. (2026-12-07)
+
+- Reuse Vant native form buttons (`formReady` / `frm.add_custom_button`) before adding parallel panels to
+  standard document forms. Explicit server commands return false from their callback to suppress generic
+  form Save; make immediate persistence clear while ordinary profile edits retain their Save workflow.

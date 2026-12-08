@@ -4,10 +4,19 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Authentication and User management
+
+- Add private AD setup in the CLI and Desk, preserve TLS verification, handle domain-scoped directory paging, and apply current local permissions to linked AD sessions.
+
+- Extend the pluggable authentication contract with optional registration, user lookup/search, verification, password and directory operations, retaining existing login providers.
+- Add opt-in native AD authentication and directory sync/refetch through framework Background Jobs, with stable external identity bindings and preserved local authorization.
+- Add a User management workspace with standard form editing, independent interactive/API access, and one-time API credential rotation. User email remains the primary tenant-unique identifier; phone and extension data are optional.
+- Preserve persisted extension data through internal document caches; public fields remain controlled by metadata and policies.
+
 ### Activity and security audit
 
 - Correlate authenticated requests, committed document actions and background jobs through structured, read-only Audit Events. Desk provides tenant and separately permissioned installation-security views with filters, paging and manual refresh.
-- Document Activity shows the latest20 Version field changes, receives committed-change hints over WebSockets and fetches one authorized change at a time. Older history opens in a filtered Version list. Audit metadata does not grant access to protected historical values.
+- Document Activity shows the latest 20 Version field changes, receives committed-change hints over WebSockets and fetches one authorized change at a time. Older history opens in a filtered Version list. Audit metadata does not grant access to protected historical values.
 - Audit and exception logging default to bounded asynchronous execution with explicit synchronous APIs. Routine successful reads are omitted from audit by default; sign-in/out and failure filters make security events easy to find. Queue saturation never runs evidence writes on the caller.
 - Core inspection forms group related fields into real columns and sections; read-only controls retain their borders and spacing. Polymorphic references use native Link controls; the standard Audit Event list includes useful event columns.
 - Audit retention, archival and purging remain app-owned. Custom apps can record events and use existing document services and background jobs for their own maintenance policies.
@@ -40,6 +49,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Revamped workspaces retain a shared default document list/form route. Background Jobs exposes it for inspecting records and contributor work, with a link back to the operational view.
 
 - Forms use vant-flow 1.2.0: a cleaner default look, compact spacing in Desk, no schema version beside the form title, labels above table fields, and open and copy buttons beside email and link values.
+- Forms use vant-flow 1.3.0: long forms get section links that follow the reader, guided steps get compact progress with Back and Continue, and form columns stack in narrow panels.
 
 ## 0.1.0 - 2026-12-04 (developer preview)
 

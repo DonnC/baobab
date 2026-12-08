@@ -647,6 +647,7 @@ public class BaobabDB {
 
     private int executeUpdate(BResourceDefinition definition, BaobabDocument resource) {
         List<String> assignments = new ArrayList<>();
+        assignments.add("name = ?");
         assignments.add("owner = ?");
         assignments.add("modified_at = ?");
         assignments.add("created_by = ?");
@@ -654,6 +655,7 @@ public class BaobabDB {
         assignments.add("docstatus = ?");
         assignments.add("version = COALESCE(version, 0) + 1");
         List<Object> parameters = new ArrayList<>();
+        parameters.add(resource.getName());
         parameters.add(resource.getOwner());
         parameters.add(resource.getModifiedAt());
         parameters.add(resource.getCreatedBy());

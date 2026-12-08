@@ -26,19 +26,22 @@ public class BaobabAuthenticationController {
     private final LoginRateLimiter limits;
     private final org.springframework.beans.factory.ObjectProvider<BaobabCredentialManager> credentials;
     private final BaobabSecurityService security;
+    private final AuthorizedDocumentWriter writer;
     public BaobabAuthenticationController(BaobabAuthenticationGateway provider, BaobabSessionStore sessions, LoginRateLimiter limits,
-            org.springframework.beans.factory.ObjectProvider<BaobabCredentialManager> credentials, BaobabSecurityService security) {
+            org.springframework.beans.factory.ObjectProvider<BaobabCredentialManager> credentials, BaobabSecurityService security, AuthorizedDocumentWriter writer) {
         this.provider = provider; this.sessions = sessions;
         this.limits = limits;
         this.credentials = credentials;
-        this.security = security;
+        this.security = security; this.writer = writer;
     }
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest servletRequest,
             @RequestHeader(value = BaobabConstants.HEADER_TENANT, defaultValue = BaobabConstants.DEFAULT_TENANT) String tenant) {
         AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_LOGIN,AuditCategory.SECURITY);
         if (request.username() == null || request.username().isBlank() || request.username().length() > 254
-                || request.password() == null || request.password().isEmpty() || request.password().length() > 1024
+                || ((request.password() == null || request.password().isEmpty())
+                    && !provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.PASSWORDLESS_LOGIN))
+                || (request.password() != null && request.password().length() > 1024)
                 || tenant.isBlank() || tenant.length() > 100) {
             return ResponseEntity.badRequest().body(Map.of("message", "Username/email, password and tenant are required"));
         }
@@ -49,7 +52,7 @@ public class BaobabAuthenticationController {
                     .body(Map.of("message", "Too many sign-in attempts. Try again later."));
             BaobabAuthenticatedUser user = provider.authenticate(new BaobabAuthenticationRequest(tenant,
                     request.username().trim(), request.password(), request.factors()));
-            if (user == null || !tenant.equals(user.tenantId())) return denied();
+            if (user == null || !tenant.equals(user.tenantId()) || !security.isInteractiveLoginEnabled(user)) return denied();
             BaobabSessionStore.LoginSession session = sessions.issue(user);
             AuditExecutionContext.identity(user.tenantId(),user.username(),AuditActorKind.USER);
             return ResponseEntity.ok().header("Cache-Control", "no-store")
@@ -59,6 +62,9 @@ public class BaobabAuthenticationController {
             AuditExecutionContext.current().ifPresent(context->context.outcome=AuditOutcome.CHALLENGED);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("Cache-Control", "no-store").body(Map.of(
                     "message", "Sign-in needs another step", "challenge", challenge.challenge(), "details", challenge.details()));
+        } catch (com.baobab.core.exception.BaobabAuthenticationException exception) {
+            if (exception.getReason() == com.baobab.core.exception.BaobabAuthenticationException.Reason.INVALID_CREDENTIALS) return denied();
+            return ResponseEntity.status(exception.getStatusCode()).header("Cache-Control", "no-store").body(Map.of("message", "Authentication could not be completed", "code", exception.getErrorCode()));
         } catch (AuthenticationServiceException exception) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", "Authentication is temporarily unavailable"));
         } catch (AuthenticationException exception) { return denied(); }
@@ -73,11 +79,13 @@ public class BaobabAuthenticationController {
         if (authentication == null || !(authentication.getPrincipal() instanceof BaobabAuthenticatedUser user)) return denied();
         AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_CHANGED,AuditCategory.SECURITY);
         BaobabCredentialManager manager = credentials.getIfAvailable();
-        if (manager == null) return managedElsewhere();
+        boolean providerPassword = provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.CHANGE_PASSWORD);
+        if (!providerPassword && (manager == null || !java.util.Set.of("custom","spring").contains(provider.current().source()))) return managedElsewhere();
         var decision = limits.account(user.tenantId(), user.username());
         if (!decision.allowed()) return ResponseEntity.status(429).header("Retry-After", Long.toString(decision.retryAfterSeconds()))
                 .body(Map.of("message", "Too many attempts. Try again later."));
-        manager.changePassword(user.tenantId(), user.username(), request.currentPassword(), request.newPassword());
+        if (providerPassword) provider.current().changePassword(user.tenantId(), user.username(), request.currentPassword(), request.newPassword());
+        else manager.changePassword(user.tenantId(), user.username(), request.currentPassword(), request.newPassword());
         return ResponseEntity.noContent().build();
     }
 
@@ -88,8 +96,11 @@ public class BaobabAuthenticationController {
         if (!security.hasDocumentPermission(BaobabConstants.Resources.USER, "WRITE"))
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "You may not set passwords for users"));
         BaobabCredentialManager manager = credentials.getIfAvailable();
-        if (manager == null) return managedElsewhere();
-        manager.setPassword(TenantContext.requireTenantId(), username, request.password());
+        boolean providerPassword = provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.SET_PASSWORD);
+        if (!providerPassword && (manager == null || !java.util.Set.of("custom","spring").contains(provider.current().source()))) return managedElsewhere();
+        if (writer.find(BaobabConstants.Resources.USER, username).isEmpty()) throw new com.baobab.core.exception.BaobabNotFoundException("User",username);
+        if (providerPassword) provider.current().setPassword(TenantContext.requireTenantId(), username, request.password());
+        else manager.setPassword(TenantContext.requireTenantId(), username, request.password());
         return ResponseEntity.noContent().build();
     }
 

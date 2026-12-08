@@ -13,6 +13,7 @@ public class SpringBaobabAuthenticationProvider implements BaobabAuthenticationP
     private final String tenant;
     public SpringBaobabAuthenticationProvider(AuthenticationManager manager) { this(manager, "default"); }
     public SpringBaobabAuthenticationProvider(AuthenticationManager manager, String tenant) { this.manager = manager; this.tenant = tenant; }
+    @Override public String source() { return "spring"; }
     @Override public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest request) {
         var input = UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password());
         input.setDetails(Map.of("tenantId", request.tenantId()));

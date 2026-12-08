@@ -22,16 +22,21 @@ public class BaobabAuthenticationConfiguration {
     @Bean
     public BaobabAuthenticationGateway baobabAuthenticationGateway(ObjectProvider<AuthenticationManager> managers,
             ObjectProvider<BaobabAuthenticationProvider> customProviders,
-            ObjectProvider<UserDetailsService> users, PasswordEncoder encoder, Environment environment, ObjectMapper mapper,
+            ObjectProvider<UserDetailsService> users, PasswordEncoder encoder, Environment deploymentEnvironment, ObjectMapper mapper,
             ObjectProvider<com.baobab.core.security.BaobabSecurityService> securityServices,
-            ObjectProvider<LocalBaobabCredentials> localCredentials) {
+            ObjectProvider<LocalBaobabCredentials> localCredentials, ObjectProvider<BaobabIdentityUsers> identityUsers,
+            ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactions, ObjectProvider<AdSettings> adSettings) {
+        AdSettings savedSettings = adSettings.getIfAvailable();
+        Environment environment = savedSettings == null ? deploymentEnvironment : savedSettings.environment();
+        if (environment.getProperty("baobab.security.authentication.ad.enabled", Boolean.class, false))
+            return new BaobabAuthenticationGateway(customProviders, new NativeAdAuthenticationProvider(environment, identityUsers.getObject(), securityServices.getObject()));
         String endpoint = environment.getProperty("baobab.security.authentication.api-url");
         if (endpoint != null && !endpoint.isBlank()) {
             return new BaobabAuthenticationGateway(customProviders, new RemoteApiBaobabAuthenticationProvider(endpoint, mapper,
                     environment.getProperty("baobab.security.authentication.allow-loopback-http", Boolean.class, false)));
         }
         // Lazy resolution permits application authentication beans without coupling startup to a user store.
-        return new BaobabAuthenticationGateway(customProviders, new SpringBaobabAuthenticationProvider(authentication -> {
+        BaobabAuthenticationProvider fallback = new SpringBaobabAuthenticationProvider(authentication -> {
             AuthenticationManager manager = managers.getIfAvailable();
             if (manager != null) return manager.authenticate(authentication);
             UserDetailsService service = users.getIfAvailable();
@@ -66,7 +71,10 @@ public class BaobabAuthenticationConfiguration {
             DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
             provider.setUserDetailsService(service); provider.setPasswordEncoder(encoder);
             return new ProviderManager(provider).authenticate(authentication);
-        }, environment.getProperty("baobab.security.authentication.spring-tenant", "default")));
+        }, environment.getProperty("baobab.security.authentication.spring-tenant", "default"));
+        if (localCredentials.getIfAvailable() != null && managers.getIfAvailable() == null && users.getIfAvailable() == null && identityUsers.getIfAvailable() != null && transactions.getIfAvailable() != null)
+            fallback = new LocalLifecycleAuthenticationProvider(fallback, localCredentials.getObject(), identityUsers.getObject(), transactions.getObject());
+        return new BaobabAuthenticationGateway(customProviders, fallback);
     }
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="baobab.security.authentication.local.enabled", havingValue="true")

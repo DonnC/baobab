@@ -9,6 +9,7 @@
       <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-foreground">Create your account</h1>
       <p class="mt-1 text-xs text-muted-foreground">Fill in the details below to get started.</p>
 
+      @if (created()) { <p role="status" class="mt-5 text-sm">Account created. <a [routerLink]="loginRoute" class="text-brand underline">Sign in</a></p> } @else {
       <form class="mt-5 space-y-4" (ngSubmit)="createAccount()">
         <div>
           <label class="mb-1.5 block text-xs font-medium text-foreground">
@@ -49,7 +50,7 @@
               [ngModel]="password()"
               (ngModelChange)="updatePassword($event)"
               name="password"
-              placeholder="Min. 6 characters"
+              placeholder="Password"
               autocomplete="new-password" />
             <button
               type="button"
@@ -61,10 +62,16 @@
           </div>
         </div>
 
-        <button class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
+        <label class="block text-xs font-medium">Confirm password
+          <input class="ui-input mt-1.5 h-9 border-input px-3 text-sm" [type]="showPassword() ? 'text' : 'password'"
+            [ngModel]="confirmPassword()" (ngModelChange)="confirmPassword.set($event)" name="confirmPassword" autocomplete="new-password" required />
+        </label>
+        @if (error()) { <p role="alert" class="text-xs text-destructive">{{ error() }}</p> }
+        <button [disabled]="busy()" class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
           Create account
         </button>
       </form>
+      }
     </div>
 
     <p class="mt-4 text-center text-xs text-muted-foreground">

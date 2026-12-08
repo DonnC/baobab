@@ -64,26 +64,32 @@
 
       @if (canSetPassword()) {
       <div class="relative">
-        <button type="button" (click)="passwordOpen.set(!passwordOpen())" title="Set password" aria-label="Set password"
+        <button type="button" (click)="togglePasswordForm()" title="Set password" aria-label="Set password"
           [attr.aria-expanded]="passwordOpen()"
           class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <app-icon name="key-round" [size]="16"></app-icon>
         </button>
         @if (passwordOpen()) {
-        <form class="absolute right-0 top-10 z-20 flex w-72 items-center gap-1 rounded-lg border border-border bg-card p-2 shadow-lg"
+        <form class="absolute right-0 top-10 z-20 w-80 space-y-3 rounded-lg border border-border bg-card p-4 shadow-lg"
           (submit)="$event.preventDefault(); savePassword()">
-          <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password"
-            placeholder="New password" [value]="passwordValue()" (input)="passwordValue.set($any($event.target).value)"
-            class="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-brand">
-          <button type="button" (click)="passwordVisible.set(!passwordVisible())"
-            [title]="passwordVisible() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="passwordVisible()"
-            class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
-            <app-icon name="eye" [size]="14"></app-icon>
-          </button>
-          <button type="submit" [disabled]="!passwordValue() || passwordSaving()" title="Save password" aria-label="Save password"
-            class="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50">
-            <app-icon [name]="passwordSaving() ? 'loader' : 'check'" [size]="14" [class.animate-spin]="passwordSaving()"></app-icon>
-          </button>
+          <label class="block text-xs font-medium">New password
+            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password" required
+              [value]="passwordValue()" (input)="passwordValue.set($any($event.target).value)"
+              class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:ring-1 focus:ring-brand">
+          </label>
+          <label class="block text-xs font-medium">Confirm new password
+            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="Confirm new password" required
+              [value]="passwordConfirm()" (input)="passwordConfirm.set($any($event.target).value)"
+              class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:ring-1 focus:ring-brand">
+          </label>
+          @if (passwordMismatch()) { <p role="alert" class="text-xs text-destructive">Passwords do not match.</p> }
+          <div class="flex items-center justify-between gap-3">
+            <button type="button" (click)="passwordVisible.set(!passwordVisible())"
+              [title]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-label]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-pressed]="passwordVisible()"
+              class="rounded p-2 text-muted-foreground hover:bg-accent"><app-icon name="eye" [size]="14" /></button>
+            <button type="submit" [disabled]="!passwordValue() || passwordValue() !== passwordConfirm() || passwordSaving()"
+              class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{{ passwordSaving() ? 'Saving…' : 'Set password' }}</button>
+          </div>
         </form>
         }
       </div>
@@ -292,6 +298,10 @@
         }
       </section>
       } @else if (activeSchema(); as schema) {
+      @if (canManageUserCredentials()) {
+        <app-user-api-credentials [email]="$any(viewModel.record?.['email'])" [enabled]="!!viewModel.record?.['client_auth_enabled']"
+          [canManage]="true" [showButtons]="false" [disabled]="hasUnsavedChanges()" (changed)="userCredentialsChanged()" />
+      }
       <!-- A filled-in form brings its own card; only the builder needs Desk's frame. -->
       <section [class]="viewModel.builderMode ? 'overflow-hidden rounded-lg border border-border bg-card' : ''">
         <div [class]="viewModel.builderMode ? 'p-3 sm:p-5 lg:p-6' : ''">
@@ -310,7 +320,7 @@
             [metadata]="builderMetadata()" [detachedClientScript]="viewModel.detachedClientScript"
             [mediaHandler]="mediaHandler()" [mediaResolver]="mediaResolver()" (schemaChange)="onSchemaChange($event)"
             [linkDataSource]="linkDataSource" [linkRequestObserver]="linkRequestObserver"
-            (formAction)="onFormAction($event)" (formChange)="onFormChange($event)">
+            (formReady)="formReady($event)" (formAction)="onFormAction($event)" (formChange)="onFormChange($event)">
           </app-vant-wrapper>
           } @placeholder {
           <div class="flex items-center justify-center p-12 text-sm text-muted-foreground">

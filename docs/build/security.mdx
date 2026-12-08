@@ -35,7 +35,7 @@ Providers must reject disabled users and verify tenant membership. A requested t
 
 ## Choose an authentication provider
 
-Baobab uses the first of these that is configured:
+Baobab uses a custom provider bean first, then configured native AD, HTTP, Spring Security or local credentials:
 
 1. **A custom provider bean** in an installed app. Use it to call an existing identity API, such as a directory service, with its own payload and mapping:
 
@@ -69,6 +69,152 @@ Baobab uses the first of these that is configured:
 4. **Local credentials** (`baobab.security.authentication.local.enabled: true`), stored as BCrypt hashes in a private table. The Linux installer sets these up for the initial accounts.
 
 With none of these configured, sign-in is refused. There is no built-in human password.
+
+### User lifecycle
+
+`BaobabAuthenticationProvider` remains a functional interface: existing login lambdas still work. It also
+contains optional registration, find/search, refetch/sync, verification and password methods. Override the
+operations your source supports and declare their `Capability` values. Unsupported defaults throw
+`BaobabAuthenticationException` with `Reason.UNSUPPORTED_OPERATION` (501), never silent success.
+New providers use this exception family for credential rejection, unavailable sources and identity conflicts;
+existing Spring authentication exceptions remain supported.
+
+| Source | Standard operations |
+| --- | --- |
+| Local credentials | Login, register, find/search local users, set/change password |
+| Native AD | Login, find/search, refetch and directory sync; no directory writes |
+| HTTP adapter | Login using the existing exact JSON contract |
+| App provider | Any declared subset of the same contract |
+
+User email is the main identifier and document name. It is trimmed/lowercased by the lifecycle and unique
+within its tenant; the internal UUID remains the stable record identity. Mobile (`phone`) is optional.
+`User.getData()` provides persisted extension space. Provider profiles carry `additionalData`; imported
+extensions are stored under the server-only `provider_data` namespace, never copied into browser identity
+metadata. `BaobabAuthenticatedUser.metadata` is explicitly public. Never place credentials in public metadata.
+
+Apps inject the core `BaobabIdentityManager` facade:
+
+```java
+var user = identities.findUser("alice@example.org");
+var page = identities.searchUsers("alice@");
+
+// Trusted Java enrollment; public HTTP enrollment has its own opt-in policy.
+var created = identities.register(new BaobabRegistrationRequest(
+    TenantContext.requireTenantId(), "alice@example.org", password,
+    "Alice", null, null, Map.of("department", "Operations")));
+
+String syncJob = identities.sync();
+String refreshJob = identities.refetch("alice@example.org");
+String customJob = identities.sync(JobOptions.builder()
+    .label("Directory refresh").queue("long")
+    .timeout(Duration.ofMinutes(20)).build());
+
+var status = jobs.find(syncJob);
+var result = jobs.result(syncJob); // Present after successful completion.
+```
+
+Types live in `com.baobab.core.security` and `com.baobab.core.job`. Calls use the current tenant context.
+Provider lookup/registration APIs are trusted Java; authorize app endpoints that expose them. Sync/refetch
+also enforce User permissions, the `sync_users` action, scopes and applicable profile field policies.
+Administrators grant that action through the normal role permission grid. Queued work rechecks a human
+submitter's current identity; trusted scheduled code can explicitly run in a system tenant context.
+
+Public `POST /api/auth/register` is disabled by default. Enable `baobab.security.registration.enabled=true`
+and select `baobab.security.registration.tenant` (default `default`) deliberately. Its JSON uses the
+`BaobabRegistrationRequest` fields above, including `tenantId`; it creates no roles or grants from caller data,
+and does not sign the new account in. Adding a User through Desk is administrative profile creation;
+registration invokes the configured provider. Neither implies provisioning an AD account.
+
+SMS, email and other proofs use `beginVerification` / `verify` with `BaobabVerificationRequest`. Public
+transport endpoints are `/api/auth/verification/start` and `/api/auth/verification/complete`. They enforce
+shared request/account limits. The provider must enforce purpose/user/tenant binding, expiry, single use and
+attempt limits for its opaque flow ID; Baobab supplies no SMS/email transport or OTP generator. Verification
+success alone does not issue a session. Sign-in still completes through `authenticate` and its existing
+challenge contract. A provider declaring `PASSWORDLESS_LOGIN` may accept a login without a password;
+custom portals can supply the corresponding factors.
+
+### Native AD
+
+Enable `baobab.security.authentication.ad.enabled=true` and configure these properties under that prefix:
+
+| Property | Purpose |
+| --- | --- |
+| `url` | `ldaps://` directory endpoint; JVM-trusted certificate required |
+| `base` | Directory base DN |
+| `search-base` | Optional relative subtree |
+| `bind-user`, `bind-password` | Read-only lookup account, supplied through deployment secrets |
+| `tenant` | Bound tenant, default `default` |
+| `source` | Stable identity source key, default `ad` |
+| `user-filter` | Trusted administrator filter; defaults to non-computer users with mail |
+| `domain-scope` | Default true; require AD searches to stay in the configured naming context, avoiding continuation referrals. Set false only for an explicitly designed referral strategy; partial-result failures remain errors. |
+| `provision-on-login` | Default false; explicit enrollment of a successfully verified directory identity |
+
+Use the directory's certificate DNS name in `url`; an IP address works only if it is present in the
+certificate's subject alternative names. Supply the organization's issuing CA through an application-scoped
+JVM trust store when it is not already trusted. Keep hostname and certificate verification enabled; do not
+import a test CA into system-wide trust as a shortcut.
+
+Profiles map AD `givenName` and `sn` into Baobab first/last names, with `mobile` as the optional phone.
+These structured fields may differ from the directory's `name` (RDN), which older integrations sometimes
+use as a single display string. Disabled or locked accounts are returned as disabled profiles and cannot
+sign in; directory reads do not attempt passwords or unlock accounts.
+
+Login searches exact mail, UPN or account name, then binds the exact matched DN. User input is escaped;
+empty passwords and ambiguous results fail. Lookups use bounded connection/read/search timeouts. Passwords
+are never stored. AD objectGUID plus the source identifies the linked local User. An existing email belonging
+to another identity causes a conflict; email matching alone never links accounts. Local roles remain local.
+A directory failure never falls through to a local password. LDAP connections are closed after use.
+
+Directory sync runs in the existing long job queue, reading pages of 100 and committing each user separately.
+It keeps the LDAP connection for the paged scan, with at most one sync queued/running per tenant/source.
+LDAP paging cookies are connection-bound, so this adapter uses an ordinary bounded-time job rather than
+claiming restartable cursors. An interrupted run fails; rerunning upserts the same identities. It occupies
+one long worker until it returns and reports a processed-count result on completion. Refetch is a separate
+normal job. No new executor, scheduler or job per user is created. Apps can schedule `identities.sync()` from
+their normal `@BaobabJob` methods. There is no automatic schedule or deletion of missing directory users.
+Directory disable/lock state can disable a profile; synchronization does not unlock a locally disabled user.
+Changes do not provide immediate external revocation between checks. A normal AD search returns one bounded
+page with `truncated=true` when more exist; use sync for a full scan.
+
+### Administrator directory settings
+
+Run `baobab auth configure-ad` from a clone or packaged runtime. The guided setup asks for the endpoint,
+search scope and a masked lookup password, then writes `.baobab/authentication-ad.properties` atomically
+with owner-only permissions on POSIX systems. It makes no directory or user-password requests. Blank
+password input preserves the existing value. Protect this file as deployment configuration, including in
+backups; Windows administrators must restrict the directory ACL.
+
+If Desk management is enabled during setup, open **Users → Authentication settings**. Access requires the
+User `manage_authentication` action and the configured management workspace. An operator can also opt in
+through `baobab.security.authentication.ad.settings-enabled=true` and `.settings-tenant=default`.
+Settings apply after restart. API responses never return the lookup password; an empty password field
+preserves it. Connection secrets are configuration, not User records or Version history. Deployment
+properties/environment variables override this private file; overridden values are identified in Desk.
+
+For clones, use `baobab down` then `baobab up --no-setup`; packaged runtimes use `baobab restart`.
+Manage the trusted issuing CA through the server JVM trust store separately. Desk does not install trust
+anchors, bypass TLS, restart the server or submit password tests automatically. In multi-node deployments,
+manage the same file on every node; this file is deployment-local, not a shared-database settings record.
+Custom provider beans retain precedence. Keep the source stable after linking users.
+
+Native AD sessions reference the linked local User UUID for authorization: current local roles, status and
+interactive-login restrictions apply on later requests through the existing permission cache/invalidation.
+Custom providers continue to own their roles unless they explicitly supply
+`BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID` in trusted identity metadata; that UUID must match the local
+user. A missing or mismatched binding denies access.
+
+### Desk user management
+
+Open **User** for a dedicated list/detail workspace. Filter status/API access, inspect identity and credentials,
+control interactive login independently from API access, and queue supported directory operations. Profile
+and role editing reuse the standard document form, including custom fields and server validation. Both
+standard views remain accessible. Every account is a User; there is no required human/machine classification.
+
+API credential generation/rotation opens a modal showing only the one-time API secret, with a copy button, and stores only its hash. Both views use the same credential commands. The standard form exposes them through native Vant form buttons. Generate/Rotate/Revoke save immediately after confirmation; they need no additional Save. Other profile edits use the ordinary Save button and must be saved before credential commands run. The optional Client Label describes the access; raw secrets are hidden in the standard User form. Password forms require confirmation. Revocation removes
+that User's credential pair. These actions require User write permission, record scope and applicable field
+policies. The first version reuses the existing single credential pair per User. New API keys use `bbk_` plus 16 URL-safe characters (20 total); API secrets use `bbs_` plus 27 URL-safe characters (31 total, 160 random bits). Generation uses `BaobabApiKeys` and the JDK CSPRNG; public identifiers and secrets are generated independently. The secret size follows [OWASP randomness guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet). Rotation keeps an existing API key, including legacy identifiers, and replaces its secret. UI labels are API key/API secret; stored `client_id`/`client_secret` fields and existing client authentication headers remain compatible. API access uses the same
+roles/scopes as interactive access; possessing credentials does not grant roles. Protect credential response
+handling and never record generated secrets in logs or screenshots.
 
 ### A second sign-in step
 
@@ -258,7 +404,9 @@ class PayrollPrivacy implements BaobabFieldPolicy {
 
 A form script that hides or masks a field only changes the screen: the browser still receives the value. Use a field policy whenever the value itself must stay on the server.
 
-A field policy does not yet cover change history (`Version` records show changed values), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
+Document Activity requires source/Version access. With unknown or value-dependent policies, historical values are withheld. A static type/field-only policy may override `requiresFullRecord()` to return false and enumerate every hidden field in `hiddenFields(type)`; those fields are removed from activity diffs. Keep the default for any policy depending on record values.
+
+A field policy does not yet cover generic change history (`Version` records show changed values), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
 
 ## What permissions do not cover
 

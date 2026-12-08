@@ -48,5 +48,16 @@ public class BaobabFieldPolicies {
     }
 
     /** Value-dependent policies need the complete record before selected fields can be returned. */
-    public boolean requiresFullRecord() { return !policies.isEmpty() && !isSystem(); }
+    public boolean requiresFullRecord() { return !isSystem() && policies.stream().anyMatch(BaobabFieldPolicy::requiresFullRecord); }
+
+    /** Static policies can safely remove named historical fields. Unknown/value-dependent policies withhold values. */
+    public Map<String,Object> historicalChanges(String documentType, Object changes) {
+        if (requiresFullRecord()) return Map.of();
+        Object parsed = changes instanceof String text ? com.baobab.core.utils.BaobabJsonUtils.toMap(text) : changes;
+        if (!(parsed instanceof Map<?,?> values)) return Map.of();
+        Map<String,Object> safe = new java.util.LinkedHashMap<>();
+        Set<String> hidden = hiddenFields(documentType);
+        values.forEach((key,value) -> { if (!hidden.contains(String.valueOf(key))) safe.put(String.valueOf(key),value); });
+        return safe;
+    }
 }

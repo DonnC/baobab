@@ -1,0 +1,57 @@
+<div class="flex min-h-0 flex-1 overflow-hidden">
+<section class="mx-auto w-full max-w-[1440px] flex-1 overflow-auto p-5 md:p-8">
+  <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      @if (name()) { <a [routerLink]="listLink" class="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground"><app-icon name="chevron-left" [size]="14" />Users</a> }
+      @else { <p class="mb-1 text-sm text-muted-foreground">Access management</p> }
+      <h1 class="text-2xl font-semibold tracking-tight">{{ name() ? display(record() || {}) : 'Users' }}</h1>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      @if (!name() && provider()?.canManageAuthentication) { <a [routerLink]="authenticationLink" class="rounded-lg border border-border bg-card px-4 py-2 text-sm">Authentication settings</a> }
+      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="rounded-lg border border-border bg-card p-2.5"><app-icon name="file-text" [size]="16" /></a>
+      <button type="button" aria-label="Refresh users" title="Refresh users" (click)="refresh()" [disabled]="busy() || saving()" class="rounded-lg border border-border bg-card p-2.5 disabled:opacity-50"><app-icon name="refresh-cw" [size]="16" /></button>
+      @if (!name() && provider()?.canSync && supports('SYNC')) { <button type="button" (click)="synchronize()" [disabled]="saving()" class="rounded-lg border border-border bg-card px-4 py-2 text-sm">Sync users</button> }
+      @if (!name() && provider()?.canCreate) { <a [routerLink]="addLink" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white">Add user</a> }
+      @if (name() && record()) { <button type="button" (click)="activityOpen.set(!activityOpen())" [attr.aria-expanded]="activityOpen()" class="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"><app-icon name="activity" [size]="16" />Activity</button> }
+      @if (name() && provider()?.canWrite && record()) { <a [routerLink]="defaultFormLink()" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white">Edit profile & roles</a> }
+    </div>
+  </header>
+  @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{{ error() }}</p> }
+  @if (job()) { <p role="status" class="mb-5 rounded-lg border border-brand/30 bg-brand/5 p-4 text-sm">Background work queued. <a [routerLink]="jobLink()" class="font-medium text-brand underline">View job</a></p> }
+  @if (!name()) {
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <form (submit)="$event.preventDefault(); search(queryInput.value,statusInput.value,apiInput.value)" class="flex flex-wrap items-center gap-3 border-b border-border p-4">
+        <input #queryInput type="search" aria-label="Search users by email" placeholder="Search email" [value]="query()" class="min-w-56 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+        <select #statusInput aria-label="User status" [value]="status()" class="rounded-lg border border-border bg-background px-3 py-2 text-sm"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Invited</option><option>Locked</option></select>
+        <select #apiInput aria-label="API access" [value]="apiFilter()" class="rounded-lg border border-border bg-background px-3 py-2 text-sm"><option value="">All API access</option><option value="true">API enabled</option><option value="false">API disabled</option></select>
+        <button type="submit" [disabled]="busy()" class="rounded-lg border border-border px-4 py-2 text-sm">Apply</button>
+      </form>
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="border-b border-border bg-muted/30 text-xs text-muted-foreground"><tr><th class="px-5 py-3 font-medium">User</th><th class="px-5 py-3 font-medium">Email</th><th class="px-5 py-3 font-medium">Status</th><th class="px-5 py-3 font-medium">Primary role</th><th class="px-5 py-3 font-medium">API access</th></tr></thead>
+        <tbody>@for (row of rows(); track row['id']) { <tr class="border-b border-border last:border-0 hover:bg-accent/40"><td class="px-5 py-4"><a [routerLink]="recordLink(row)" class="font-medium hover:text-brand">{{ display(row) }}</a></td><td class="px-5 py-4 text-muted-foreground">{{ text(row,'email') }}</td><td class="px-5 py-4"><span class="rounded-full bg-muted px-2.5 py-1 text-xs">{{ text(row,'status') || '—' }}</span></td><td class="px-5 py-4">{{ roleName(row) }}</td><td class="px-5 py-4">{{ row['client_auth_enabled'] ? 'Enabled' : 'Disabled' }}</td></tr> }
+        @empty { <tr><td colspan="5" class="px-5 py-16 text-center text-muted-foreground">{{ busy() ? 'Loading users…' : error() ? 'Users unavailable' : 'No users match this view.' }}</td></tr> }</tbody>
+      </table></div>
+      <footer class="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground"><span>{{ rows().length ? page()*pageSize+1 : 0 }}–{{ page()*pageSize+rows().length }}{{ total() === null ? '' : ' of '+total() }}</span><div class="flex gap-4"><button type="button" (click)="changePage(-1)" [disabled]="busy() || page() === 0" class="disabled:opacity-40">Previous</button><button type="button" (click)="changePage(1)" [disabled]="busy() || (total() === null ? rows().length < pageSize : (page()+1)*pageSize >= total()!)" class="disabled:opacity-40">Next</button></div></footer>
+    </div>
+  } @else if (record(); as current) {
+    <div class="grid gap-5 lg:grid-cols-2">
+      <article class="rounded-xl border border-border bg-card"><h2 class="border-b border-border px-6 py-4 text-sm font-semibold">Profile</h2><dl class="grid gap-6 p-6 sm:grid-cols-2">
+        <div><dt class="text-xs text-muted-foreground">Email</dt><dd class="mt-2 break-all text-sm">{{ text(current,'email') }}</dd></div><div><dt class="text-xs text-muted-foreground">Mobile number</dt><dd class="mt-2 text-sm">{{ text(current,'phone') || '—' }}</dd></div>
+        <div class="sm:col-span-2"><dt class="text-xs text-muted-foreground">Internal record ID</dt><dd class="mt-2 break-all font-mono text-xs">{{ text(current,'id') }}</dd></div>
+      </dl></article>
+      <article class="rounded-xl border border-border bg-card"><h2 class="border-b border-border px-6 py-4 text-sm font-semibold">Access</h2><dl class="grid gap-6 p-6 sm:grid-cols-2"><div><dt class="text-xs text-muted-foreground">Status</dt><dd class="mt-2 text-sm">{{ text(current,'status') }}</dd></div><div><dt class="text-xs text-muted-foreground">Interactive login</dt><dd class="mt-2 text-sm">{{ current['login_enabled'] === false ? 'Disabled' : 'Enabled' }}</dd></div><div class="sm:col-span-2"><dt class="text-xs text-muted-foreground">Primary role</dt><dd class="mt-2 text-sm">{{ roleName(current) }}</dd></div></dl>
+        @if (provider()?.canWrite) { <div class="flex flex-wrap gap-3 border-t border-border px-6 py-4 text-sm"><button type="button" [disabled]="saving()" (click)="toggle('enabled')" class="text-brand">{{ current['enabled'] === false ? 'Enable user' : 'Disable user' }}</button><button type="button" [disabled]="saving()" (click)="toggle('login_enabled')" class="text-brand">{{ current['login_enabled'] === false ? 'Enable login' : 'Disable login' }}</button></div> }
+      </article>
+      <article class="rounded-xl border border-border bg-card"><h2 class="border-b border-border px-6 py-4 text-sm font-semibold">Authentication</h2><dl class="grid gap-6 p-6 sm:grid-cols-2"><div><dt class="text-xs text-muted-foreground">Linked identity source</dt><dd class="mt-2 text-sm">{{ text(current,'identity_source') || 'Unlinked' }}</dd></div><div><dt class="text-xs text-muted-foreground">Last login</dt><dd class="mt-2 text-sm">{{ (text(current,'last_login_at') | date:'medium') || '—' }}</dd></div><div class="sm:col-span-2"><dt class="text-xs text-muted-foreground">Last directory refresh</dt><dd class="mt-2 text-sm">{{ (text(current,'last_sync_at') | date:'medium') || '—' }}</dd></div></dl>
+        @if (provider()?.canSync && supports('REFETCH') && text(current,'identity_source') === provider()?.source) { <div class="border-t border-border px-6 py-4"><button type="button" [disabled]="saving()" (click)="synchronize(true)" class="text-sm text-brand">Refetch user</button></div> }
+      </article>
+      <article class="rounded-xl border border-border bg-card"><h2 class="border-b border-border px-6 py-4 text-sm font-semibold">API access</h2><dl class="grid gap-6 p-6 sm:grid-cols-2"><div><dt class="text-xs text-muted-foreground">Access</dt><dd class="mt-2 text-sm">{{ current['client_auth_enabled'] ? 'Enabled' : 'Disabled' }}</dd></div><div><dt class="text-xs text-muted-foreground">Last used</dt><dd class="mt-2 text-sm">{{ (text(current,'client_last_used_at') | date:'medium') || '—' }}</dd></div><div class="sm:col-span-2"><dt class="text-xs text-muted-foreground">API key</dt><dd class="mt-2 break-all font-mono text-xs">{{ text(current,'client_id') || '—' }}</dd></div></dl>
+        <div class="border-t border-border px-6 py-4"><app-user-api-credentials [email]="text(current,'email')" [enabled]="!!current['client_auth_enabled']" [canManage]="!!provider()?.canWrite" (changed)="refresh()" /></div>
+      </article>
+    </div>
+  } @else if (busy()) { <p class="py-12 text-center text-sm text-muted-foreground">Loading user…</p> }
+</section>
+
+@if (activityOpen() && record(); as current) {
+  <app-activity-panel documentType="User" [documentName]="text(current,'name')" [documentId]="text(current,'id')" [fieldLabels]="activityLabels" (toggleCollapsed)="activityOpen.set(false)" />
+}
+</div>

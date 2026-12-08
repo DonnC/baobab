@@ -84,9 +84,7 @@ public class AuditReadController {
         filters.add(new FilterCriterion(BaobabConstants.VersionFields.REFERENCE_ID,SqlFilterOperator.EQ,target.getId().toString()));
         return documents.getList(BaobabConstants.Resources.VERSION,filters,ListOrder.descending(BaobabConstants.FIELD_CREATED_AT),21,offset).stream().map(version->{
             var safe=formatter.format(BaobabConstants.Resources.VERSION,documents.toDocumentMap(BaobabConstants.Resources.VERSION,version));
-            // A historical diff is not a complete old record: value-dependent policies cannot safely
-            // inspect it. With any active field policy return metadata, withholding all diff values.
-            if(policies.requiresFullRecord()) safe.put(BaobabConstants.VersionFields.CHANGES,Map.of());
+            safe.put(BaobabConstants.VersionFields.CHANGES,policies.historicalChanges(type,safe.get(BaobabConstants.VersionFields.CHANGES)));
             return safe;
         }).toList();
     }
@@ -100,7 +98,7 @@ public class AuditReadController {
                 || !target.getId().toString().equals(String.valueOf(row.fieldValue(BaobabConstants.VersionFields.REFERENCE_ID))))
             throw new BaobabNotFoundException("Version",version);
         var safe=formatter.format(BaobabConstants.Resources.VERSION,documents.toDocumentMap(BaobabConstants.Resources.VERSION,row));
-        if(policies.requiresFullRecord()) safe.put(BaobabConstants.VersionFields.CHANGES,Map.of());
+        safe.put(BaobabConstants.VersionFields.CHANGES,policies.historicalChanges(type,safe.get(BaobabConstants.VersionFields.CHANGES)));
         return safe;
     }
 

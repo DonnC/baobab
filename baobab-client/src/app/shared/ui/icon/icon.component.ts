@@ -40,6 +40,7 @@ export type IconName =
   | 'home'
   | 'key-round'
   | 'layers'
+  | 'copy'
   | 'layout-grid'
   | 'list'
   | 'lock'
@@ -111,6 +112,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   'hard-drive': ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M3 14h18', 'M7 17h.01', 'M11 17h.01'],
   home: ['m3 11 9-8 9 8', 'M5 10v10h14V10', 'M9 20v-6h6v6'],
   'key-round': ['M2 18a6 6 0 1 0 6-6 6 6 0 0 0-6 6Z', 'M14 14l8-8', 'M18 6l2 2', 'M16 8l2 2'],
+  copy: ['M9 9h11v11H9z', 'M5 15H3V3h12v2'],
   layers: ['m12 3 9 4.5-9 4.5L3 7.5 12 3Z', 'm3 12 9 4.5 9-4.5', 'm3 16.5 9 4.5 9-4.5'],
   'layout-grid': ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],

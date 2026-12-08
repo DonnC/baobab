@@ -38,6 +38,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab status [--check] [--port N] [--target PATH]` | State; `--check` fails unless ready and verifies Desk, portal and protected routes |
 | `baobab logs [--lines N] [--target PATH]` | Recent logs; the journal for systemd services |
 | `baobab --version` | CLI version |
+| `baobab auth configure-ad [--target PATH]` | Guided private AD setup for clone/runtime; masked lookup secret, optional Desk management, restart to apply; no directory/password test |
 
 ## Apps
 

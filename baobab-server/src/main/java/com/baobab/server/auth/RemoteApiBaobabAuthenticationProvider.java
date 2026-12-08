@@ -27,6 +27,7 @@ public class RemoteApiBaobabAuthenticationProvider implements BaobabAuthenticati
             throw new IllegalArgumentException("Authentication API requires HTTPS; HTTP is only opt-in for loopback tests");
         }
     }
+    @Override public String source() { return "http"; }
     @Override public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest credentials) {
         try {
             HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(10))
