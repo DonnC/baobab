@@ -4,6 +4,7 @@ import { sessionGuard } from './core/auth/session-guard';
 import {
   APP_ROUTE,
   CORE_DOCUMENTS_ROUTE,
+  CUSTOMIZE_ROUTE,
   DEFAULT_DOCUMENT_VIEW_DATA_KEY,
   DESK_ROUTE,
   DEV_ROUTE,
@@ -35,6 +36,7 @@ export const routes: Routes = [
       { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
       { path: `${CORE_DOCUMENTS_ROUTE}/:documentType`, data: { [DEFAULT_DOCUMENT_VIEW_DATA_KEY]: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: `${CORE_DOCUMENTS_ROUTE}/:documentType/:name`, data: { [DEFAULT_DOCUMENT_VIEW_DATA_KEY]: true }, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
+      { path: `${CUSTOMIZE_ROUTE}/:documentType`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.CUSTOMIZE_ROUTES) },
       { path: 'new-document', loadChildren: () => import('./features/document-view/document.routes').then(m => m.NEW_DOCUMENT_ROUTES) },
       { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },

@@ -9,7 +9,7 @@ import {
   WorkspaceDocumentSummary
 } from '../../data-access/models/baobab-api.models';
 import { IconName } from '../../shared/ui/icon/icon.component';
-import { EDITABLE_CORE_DOCUMENTS } from '../constants/ui-shell.const';
+import { EDITABLE_CORE_DOCUMENTS, SERVER_MANAGED_DOCUMENTS } from '../constants/ui-shell.const';
 
 const APP_ICON_BY_ID: Record<string, IconName> = {
   task: 'blocks'
@@ -116,6 +116,16 @@ export const canManageDocument = (
   const modulePermission = resolveModulePermission(status, module);
   return modulePermission.design || (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(documentType));
 };
+
+/** In builder mode, a designer may add an app's fields to any document except records Baobab writes itself. */
+export const canCustomizeDocument = (
+  documentType: string,
+  module: string,
+  status?: BaobabSystemStatus | null
+): boolean =>
+  Boolean(status?.capabilities?.authoring_mutation)
+  && !SERVER_MANAGED_DOCUMENTS.has(documentType)
+  && (resolveDocumentPermission(status, documentType).design || resolveModulePermission(status, module).design);
 
 const toDocumentSummary = (
   schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module' | 'user_cannot_create'>,

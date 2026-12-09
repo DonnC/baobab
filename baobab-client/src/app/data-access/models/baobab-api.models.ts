@@ -1,4 +1,4 @@
-import type { DocumentDefinition } from 'vant-flow';
+import type { DocumentDefinition, VfFormCustomization } from 'vant-flow';
 
 export interface RequestContext {
   tenantId: string;
@@ -140,6 +140,22 @@ export interface BaobabDocumentRuntimeDescriptor {
   client_script: BaobabClientScriptDefinition | null;
   script_editor: BaobabScriptEditorDescriptor;
   runtime_metadata: Record<string, unknown>;
+  /** Other apps' additions to vant_schema, in the order they apply. */
+  customizations?: VfFormCustomization[];
+}
+
+/** An app that may appear on the customize screen; editable when its source is in this workspace. */
+export interface BaobabCustomizingApp {
+  app_id: string;
+  label: string;
+  editable: boolean;
+}
+
+export interface BaobabCustomizationView {
+  document_type: string;
+  vant_schema: DocumentDefinition;
+  customizations: VfFormCustomization[];
+  apps: BaobabCustomizingApp[];
 }
 
 export interface BaobabStoredMedia {

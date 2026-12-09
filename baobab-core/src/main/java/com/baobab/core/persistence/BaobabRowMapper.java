@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -62,6 +63,8 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             }
 
             BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(instance);
+            // Custom fields added by another app have columns but no Java property; they are read into the data map.
+            Map<String, Object> customColumns = new LinkedHashMap<>();
             ResultSetMetaData metaData = rs.getMetaData();
             int columnCount = metaData.getColumnCount();
 
@@ -79,10 +82,14 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
                 String propertyName = convertSnakeToCamel(columnName);
                 if (wrapper.isWritableProperty(propertyName)) {
                     wrapper.setPropertyValue(propertyName, convertValue(value, wrapper.getPropertyType(propertyName)));
+                } else if (columnName.startsWith(BaobabConstants.CUSTOM_FIELD_PREFIX)) {
+                    customColumns.put(columnName, value);
                 }
             }
 
-            instance.setData(readAdditionalData(rs.getObject("additional_data")));
+            Map<String, Object> data = new LinkedHashMap<>(readAdditionalData(rs.getObject("additional_data")));
+            data.putAll(customColumns);
+            instance.setData(data);
             if (metrics != null) {
                 metrics.recordTimer(
                         BaobabConstants.Metrics.ROW_MORPH,

@@ -20,6 +20,23 @@ public final class BaobabConstants {
 
     /** Never returned by the API; change history records that they changed, not their values. */
     public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash");
+
+    /** Fields an app adds to a document it does not own are named {@code custom_<app_id>_<field>}; no other field may start so. */
+    public static final String CUSTOM_FIELD_PREFIX = "custom_";
+
+    public static final class Customization {
+        /** Where an app keeps its customizations: {@code <dir>/<Document>/<fieldname>.json} and {@code <section id>.section.json}. */
+        public static final String SOURCE_DIRECTORY = "src/main/resources/baobab/customizations";
+        public static final String DEPLOYED_DIRECTORY = "baobab/customizations";
+        public static final String SECTION_SUFFIX = ".section.json";
+
+        private Customization() {
+        }
+
+        public static String fieldPrefix(String appId) {
+            return CUSTOM_FIELD_PREFIX + appId + "_";
+        }
+    }
     public static final String MASKED_VALUE = "********";
 
     // DocStatus Flags

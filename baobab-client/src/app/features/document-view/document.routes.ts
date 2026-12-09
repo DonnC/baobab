@@ -31,6 +31,14 @@ export const DOCUMENT_ROUTES: Routes = [
   }
 ];
 
+export const CUSTOMIZE_ROUTES: Routes = [
+  {
+    path: '',
+    providers: documentProviders,
+    loadComponent: () => import('../customize/customize-form.component').then(m => m.CustomizeFormComponent)
+  }
+];
+
 export const NEW_DOCUMENT_ROUTES: Routes = [
   {
     path: '',

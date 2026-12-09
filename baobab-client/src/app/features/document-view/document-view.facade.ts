@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
-import { DocumentDefinition } from 'vant-flow';
+import { DocumentDefinition, composeForm } from 'vant-flow';
 
 import { RequestContextService } from '../../core/auth/request-context.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -79,7 +79,10 @@ export class DocumentViewFacade {
         })
       ),
       switchMap(({ schema, authoring, runtime, record }) => {
-        const baseDocument = authoring?.vant_schema ?? runtime?.vant_schema ?? buildDocumentDefinitionFromSchema(schema);
+        // The builder designs the original form; records show it with other apps' customizations composed on top.
+        const baseDocument = authoring?.vant_schema
+          ?? (runtime ? composeForm(runtime.vant_schema, runtime.customizations ?? []).document : null)
+          ?? buildDocumentDefinitionFromSchema(schema);
         const childTargets = collectChildRuntimeTargets(baseDocument);
         const childSchemas$ = childTargets.length === 0
           ? of(new Map<string, BaobabResourceDefinition | null>())

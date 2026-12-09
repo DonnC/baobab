@@ -34,5 +34,12 @@ export const buildDocumentDefinitionPath = (documentType: string): string =>
 export const buildDocumentClientScriptPath = (documentType: string): string =>
   `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_CLIENT_SCRIPT_SUFFIX}`;
 
+export const DOCUMENT_CUSTOMIZATIONS_SUFFIX = 'customizations';
+
+/** Every app's customization of a document; with an app id, that app's own. */
+export const buildDocumentCustomizationsPath = (documentType: string, appId?: string): string =>
+  `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_CUSTOMIZATIONS_SUFFIX}`
+  + (appId ? `/${encodeURIComponent(appId)}` : '');
+
 export const buildDocumentFormRuntimePath = (documentType: string): string =>
   `${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/${DOCUMENT_FORM_RUNTIME_SUFFIX}`;

@@ -24,8 +24,8 @@ import {
 } from '../../utils/helpers/list-filter.helper';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { LinkChoice, ListFilterPanelComponent } from './list-filter-panel.component';
-import { canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DEFAULT_DOCUMENT_VIEW_DATA_KEY, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
+import { canCustomizeDocument, canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DEFAULT_DOCUMENT_VIEW_DATA_KEY, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './file-browser.component';
@@ -149,6 +149,11 @@ export class ListViewComponent {
     const current = this.vm();
     return current ? canManageDocument(current.documentType, current.schema.module, this.status()) : false;
   });
+  protected readonly canCustomizeCurrentDocument = computed(() => {
+    const current = this.vm();
+    return current ? canCustomizeDocument(current.documentType, current.schema.module, this.status()) : false;
+  });
+  protected readonly customizeRoute = CUSTOMIZE_ROUTE;
   protected readonly canCreateCurrentDocument = computed(() => {
     const current = this.vm();
     return current
