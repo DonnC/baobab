@@ -309,6 +309,50 @@ public class BaobabMigrationService {
         }
     }
 
+    /** The table's index names, lower-case; empty when the table does not exist yet. */
+    public Set<String> getExistingIndexes(String tableName) {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            Set<String> indexes = new HashSet<>();
+            for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+                try (ResultSet resultSet = metaData.getIndexInfo(null, null, candidate, false, true)) {
+                    while (resultSet.next()) {
+                        String name = resultSet.getString("INDEX_NAME");
+                        if (name != null) {
+                            indexes.add(name.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+                if (!indexes.isEmpty()) {
+                    break;
+                }
+            }
+            return Set.copyOf(indexes);
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to inspect indexes for " + tableName, exception);
+        }
+    }
+
+    /**
+     * Whether two records already share a non-empty value in {@code column}, within one tenant when
+     * {@code tenantScoped}. A unique index cannot be created over such rows.
+     */
+    public boolean hasDuplicateValues(String tableName, String column, boolean tenantScoped, boolean textColumn) {
+        String groupBy = tenantScoped ? "tenant_id, " + column : column;
+        String blank = textColumn ? " AND " + column + " <> ''" : "";
+        String sql = "SELECT 1 FROM " + tableName + " WHERE " + column + " IS NOT NULL" + blank
+                + " GROUP BY " + groupBy + " HAVING COUNT(*) > 1";
+        try (Connection connection = dataSource.getConnection();
+             java.sql.Statement statement = connection.createStatement()) {
+            statement.setMaxRows(1);
+            try (ResultSet resultSet = statement.executeQuery(sql)) {
+                return resultSet.next();
+            }
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to check " + tableName + "." + column + " for duplicate values", exception);
+        }
+    }
+
     public String databaseShortName() {
         try (Connection connection = dataSource.getConnection()) {
             Database database = DatabaseFactory.getInstance()

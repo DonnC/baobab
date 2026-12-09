@@ -229,6 +229,30 @@ public class BaobabGeneratorServiceTest {
                 .contains("StockReceipt.ranges");
     }
 
+    @Test
+    public void shouldNotAddAChangelogToTheAppWhenTheTableAlreadyMatches() throws Exception {
+        BaobabMigrationService migrationService = mock(BaobabMigrationService.class);
+        BaobabGeneratorTestConfiguration configuration = new BaobabGeneratorTestConfiguration();
+        BaobabGeneratorService generatorService = new BaobabGeneratorService(
+                configuration.freemarkerConfig(), migrationService, configuration.resourceRegistry());
+        ReflectionTestUtils.setField(generatorService, "projectRoot", tempDir.toString());
+        Files.createDirectories(tempDir.resolve("baobab-stock"));
+        BResourceDefinition depot = new BResourceDefinition("Depot", "Depot", "stock", "tabDepot", true, "UUID",
+                List.of(new BFieldDefinition("depot_code", "depot_code", "Depot Code", BFieldType.DATA,
+                        FieldStorage.PHYSICAL, true, null, false, true)));
+        org.mockito.Mockito.when(migrationService.getExistingColumns("tabDepot")).thenReturn(List.of(
+                "id", "name", "tenant_id", "owner", "created_at", "modified_at", "created_by", "modified_by",
+                "docstatus", "version", "additional_data", "depot_code"));
+        org.mockito.Mockito.when(migrationService.getExistingColumnTypes("tabDepot")).thenReturn(java.util.Map.of("depot_code", "text"));
+
+        generatorService.generate(depot, "com.example.stock", "baobab-stock");
+
+        Path updates = tempDir.resolve("baobab-stock/src/main/resources/db/changelog/updates");
+        assertThat(!Files.exists(updates) || Files.list(updates).findAny().isEmpty()).isTrue();
+        assertThat(tempDir.resolve("baobab-stock/src/main/java/com/example/stock/document/_Depot.java")).exists();
+        org.mockito.Mockito.verify(migrationService, org.mockito.Mockito.never()).executeMigration(org.mockito.ArgumentMatchers.anyString());
+    }
+
     private Path latestChangelog(Path updatesDir) throws Exception {
         try (Stream<Path> paths = Files.list(updatesDir)) {
             return paths

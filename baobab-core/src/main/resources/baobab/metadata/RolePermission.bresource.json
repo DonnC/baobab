@@ -102,7 +102,7 @@
     "fieldname" : "actions",
     "label" : "Actions",
     "fieldtype" : "text",
-    "storage" : "physical",
+    "storage": "jsonb",
     "required" : false,
     "indexed" : false,
     "in_list_view" : false
@@ -111,7 +111,7 @@
     "fieldname" : "shipped_actions",
     "label" : "Shipped Actions",
     "fieldtype" : "text",
-    "storage" : "physical",
+    "storage": "jsonb",
     "required" : false,
     "indexed" : false,
     "in_list_view" : false

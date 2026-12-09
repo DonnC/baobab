@@ -35,6 +35,24 @@ class InMemoryBaobabCacheManagerTest {
     }
 
     @Test
+    void evictEverywhereRemovesTheKeyForEveryTenantAndKeepsOtherKeys() {
+        BaobabCacheRegion region = new InMemoryBaobabCacheManager().region("forms", CacheScope.TENANT);
+        for (String tenant : new String[]{"tenant-a", "tenant-b"}) {
+            TenantContext.setCurrent(new TenantExecution(tenant, "alice", Set.of("Admin"), false));
+            region.put("User", tenant + "-user-form");
+            region.put("Role", tenant + "-role-form");
+        }
+
+        region.evictEverywhere("User");
+
+        for (String tenant : new String[]{"tenant-a", "tenant-b"}) {
+            TenantContext.setCurrent(new TenantExecution(tenant, "alice", Set.of("Admin"), false));
+            assertThat(region.get("User")).isEmpty();
+            assertThat(region.get("Role")).contains(tenant + "-role-form");
+        }
+    }
+
+    @Test
     void shouldExpireEntriesAfterTtl() throws InterruptedException {
         InMemoryBaobabCacheManager cacheManager = new InMemoryBaobabCacheManager();
         BaobabCacheRegion region = cacheManager.region("runtime", CacheScope.GLOBAL);

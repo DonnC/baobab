@@ -23,6 +23,14 @@
     </span>
     }
 
+    @if (showAssistant()) {
+    <button type="button" (click)="openAssistant()" data-assistant-trigger
+      class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      title="Assistant">
+      <app-icon name="sparkles" [size]="16"></app-icon><span class="sr-only">Assistant</span>
+    </button>
+    }
+
     <div class="relative">
       <button type="button" (click)="toggleTray()" data-notification-trigger="tray"
         class="relative flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

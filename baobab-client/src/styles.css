@@ -187,3 +187,16 @@ textarea {
 .cdk-drop-list-dragging .canvas-field:not(.cdk-drag-placeholder) {
   @apply transition-transform duration-200;
 }
+
+/* ── Assistant answers (rendered markdown) ─────────────────*/
+.assistant-answer > * + * { @apply mt-2; }
+.assistant-answer h3, .assistant-answer h4, .assistant-answer h5, .assistant-answer h6 { @apply font-semibold text-foreground; }
+.assistant-answer ul { @apply list-disc pl-5; }
+.assistant-answer ol { @apply list-decimal pl-5; }
+.assistant-answer code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]; }
+.assistant-answer pre { @apply overflow-x-auto rounded-md border border-border bg-muted p-3 text-xs leading-5; }
+.assistant-answer pre code { @apply bg-transparent p-0; }
+.assistant-answer a { @apply underline underline-offset-2; }
+.assistant-answer table { @apply my-2 block w-full overflow-x-auto border-collapse text-xs; }
+.assistant-answer th, .assistant-answer td { @apply border border-border px-2 py-1 text-left align-top; }
+.assistant-answer th { @apply bg-muted font-semibold; }

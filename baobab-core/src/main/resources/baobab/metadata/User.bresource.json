@@ -139,7 +139,7 @@
       "fieldname": "client_label",
       "label": "API label",
       "fieldtype": "data",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": false,
       "indexed": false,
       "in_list_view": false

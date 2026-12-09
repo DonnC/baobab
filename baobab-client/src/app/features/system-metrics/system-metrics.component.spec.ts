@@ -18,7 +18,8 @@ describe('Metrics workspace', () => {
     expect(request.request.params.get('offset')).toBe('25');
     expect(request.request.params.get('limit')).toBe('25');
     expect(request.request.params.get('order_by')).toBe('average_ms');
-    expect(request.request.params.get('fields')).not.toContain('additional_data');
+    // Metric rows are small, and tags are stored as JSON, which summary field lists leave out: whole rows are listed.
+    expect(request.request.params.get('fields')).toBeNull();
     expect(JSON.parse(request.request.params.get('filters')!)).toEqual([['metric','like','%save%'],['instance','=','node-b'],['tags','like','%documentType=Task%']]);
     request.flush([{name: 'metric-a', metric: 'baobab.document.save', count: 1234, average_ms: 12.34, max_ms: 83}], {headers: {'X-Total-Count': '40'}});
     await Promise.resolve(); await Promise.resolve(); fixture.detectChanges();

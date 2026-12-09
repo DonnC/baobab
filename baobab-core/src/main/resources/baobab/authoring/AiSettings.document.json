@@ -1,0 +1,166 @@
+{
+  "name": "AiSettings",
+  "module": "core",
+  "description": "AI Settings",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "AI Settings",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabAiSettings",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "ai_settings_provider",
+      "label": "Provider",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "ai_settings_provider_0",
+          "fields": [
+            {
+              "id": "ai-settings-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "description": "Turns the assistant on in this workspace.",
+              "default": false
+            },
+            {
+              "id": "ai-settings-provider",
+              "fieldname": "provider",
+              "fieldtype": "Select",
+              "label": "Provider",
+              "options": "anthropic\nopenai-compatible",
+              "description": "OpenAI-compatible covers OpenAI, Gemini, Ollama, vLLM and LM Studio.",
+              "default": "anthropic"
+            },
+            {
+              "id": "ai-settings-model",
+              "fieldname": "model",
+              "fieldtype": "Data",
+              "label": "Model",
+              "description": "Use Check connection to list the models your key can use."
+            },
+            {
+              "id": "ai-settings-base-url",
+              "fieldname": "base_url",
+              "fieldtype": "Data",
+              "label": "Base URL",
+              "description": "Only for OpenAI-compatible providers, e.g. http://localhost:11434/v1 for Ollama.",
+              "placeholder": "https://api.openai.com/v1"
+            }
+          ]
+        },
+        {
+          "id": "ai_settings_provider_1",
+          "fields": [
+            {
+              "id": "ai-settings-api-key",
+              "fieldname": "api_key",
+              "fieldtype": "Password",
+              "label": "API Key",
+              "description": "Stored encrypted. Not needed for local models."
+            },
+            {
+              "id": "ai-settings-effort",
+              "fieldname": "effort",
+              "fieldtype": "Select",
+              "label": "Effort",
+              "options": "default\nlow\nmedium\nhigh",
+              "description": "How hard the model thinks before answering. Default lets the model decide; choose low, medium or high only for models with effort or reasoning control.",
+              "default": "default"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai_settings_limits",
+      "label": "Limits",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "ai_settings_limits_0",
+          "fields": [
+            {
+              "id": "ai-settings-max-tool-calls",
+              "fieldname": "max_tool_calls",
+              "fieldtype": "Int",
+              "label": "Tool Calls per Answer",
+              "default": "12"
+            },
+            {
+              "id": "ai-settings-user-daily-tokens",
+              "fieldname": "user_daily_tokens",
+              "fieldtype": "Int",
+              "label": "Tokens per User per Day",
+              "description": "0 means no limit.",
+              "default": "500000"
+            }
+          ]
+        },
+        {
+          "id": "ai_settings_limits_1",
+          "fields": [
+            {
+              "id": "ai-settings-tenant-monthly-tokens",
+              "fieldname": "tenant_monthly_tokens",
+              "fieldtype": "Int",
+              "label": "Tokens per Workspace per Month",
+              "description": "0 means no limit.",
+              "default": "0"
+            },
+            {
+              "id": "ai-settings-hidden-fields",
+              "fieldname": "hidden_fields",
+              "fieldtype": "Text",
+              "label": "Hidden Fields",
+              "description": "One per line, as Document.field (e.g. Employee.salary). The assistant never sees them. Secret fields are always hidden."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai_settings_guidance",
+      "label": "Organization Guidance",
+      "description": "Extra guidance for every chat in this workspace. Use with care: it reaches every answer.",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "ai_settings_guidance_0",
+          "fields": [
+            {
+              "id": "ai-settings-organization-instructions",
+              "fieldname": "organization_instructions",
+              "fieldtype": "Text",
+              "label": "Organization Instructions",
+              "description": "Shown to the model in every chat, for example \"Use British English\" or \"When asked about loans, remind users of the four-eyes approval policy\". It cannot widen what the assistant may do or override its rules; text that tries is refused. Up to 4,000 characters. Every change is recorded in the audit log and Version history."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

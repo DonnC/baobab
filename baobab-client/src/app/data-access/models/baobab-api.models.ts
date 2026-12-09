@@ -149,6 +149,8 @@ export interface BaobabCustomizingApp {
   app_id: string;
   label: string;
   editable: boolean;
+  /** How this app's field names start, e.g. `custom_fvd_stock_`. */
+  field_prefix: string;
 }
 
 export interface BaobabCustomizationView {

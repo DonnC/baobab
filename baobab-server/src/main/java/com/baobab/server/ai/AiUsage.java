@@ -1,0 +1,96 @@
+package com.baobab.server.ai;
+
+import com.baobab.core.document.AiMessage;
+import com.baobab.core.exception.BaobabAiException;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
+import org.springframework.stereotype.Component;
+
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Token use per user per day and per workspace per month, for the limits in AI Settings. Counters start from the
+ * stored messages the first time they are needed and are kept up to date in memory; days and months are UTC.
+ */
+@Component
+public class AiUsage {
+    private static final int SCAN_LIMIT = 100_000;
+    private final AiMessageService messages;
+    private final Clock clock;
+    private final Map<String, AtomicLong> counters = new ConcurrentHashMap<>();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AiUsage(AiMessageService messages) {
+        this(messages, Clock.systemUTC());
+    }
+
+    AiUsage(AiMessageService messages, Clock clock) {
+        this.messages = messages;
+        this.clock = clock;
+    }
+
+    /** Throws {@link BaobabAiException.Reason#LIMIT_REACHED} when either limit is used up. */
+    public void check(AiConfig config, String workspace, String user) {
+        if (config.userDailyTokens() > 0 && userToday(workspace, user) >= config.userDailyTokens()) {
+            throw new BaobabAiException(BaobabAiException.Reason.LIMIT_REACHED,
+                    "You have used today's assistant allowance. It resets at midnight UTC.");
+        }
+        if (config.tenantMonthlyTokens() > 0 && workspaceThisMonth(workspace) >= config.tenantMonthlyTokens()) {
+            throw new BaobabAiException(BaobabAiException.Reason.LIMIT_REACHED,
+                    "This workspace has used this month's assistant allowance. An administrator can raise it in AI Settings.");
+        }
+    }
+
+    public void add(String workspace, String user, long tokens) {
+        if (tokens <= 0) return;
+        userCounter(workspace, user).addAndGet(tokens);
+        workspaceCounter(workspace).addAndGet(tokens);
+    }
+
+    public long userToday(String workspace, String user) { return userCounter(workspace, user).get(); }
+
+    public long workspaceThisMonth(String workspace) { return workspaceCounter(workspace).get(); }
+
+    /** Tokens per user this month, for administrators. */
+    public Map<String, Long> byUserThisMonth(String workspace) {
+        Map<String, Long> totals = new TreeMap<>();
+        for (AiMessage message : stored(workspace, monthStart(), null)) {
+            totals.merge(Objects.toString(message.getOwner(), ""), tokens(message), Long::sum);
+        }
+        return totals;
+    }
+
+    private AtomicLong userCounter(String workspace, String user) {
+        LocalDate today = LocalDate.now(clock);
+        return counters.computeIfAbsent("u|" + workspace + "|" + user + "|" + today,
+                key -> new AtomicLong(sum(stored(workspace, today.atStartOfDay().toInstant(ZoneOffset.UTC), user))));
+    }
+
+    private AtomicLong workspaceCounter(String workspace) {
+        YearMonth month = YearMonth.now(clock);
+        return counters.computeIfAbsent("w|" + workspace + "|" + month,
+                key -> new AtomicLong(sum(stored(workspace, monthStart(), null))));
+    }
+
+    private Instant monthStart() { return YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC); }
+
+    private List<AiMessage> stored(String workspace, Instant since, String owner) {
+        List<FilterCriterion> filters = new ArrayList<>();
+        filters.add(new FilterCriterion("created_at", SqlFilterOperator.GTE, since));
+        if (owner != null) filters.add(new FilterCriterion("owner", SqlFilterOperator.EQ, owner));
+        filters.add(new FilterCriterion("role", SqlFilterOperator.EQ, "assistant"));
+        return TenantContext.callAs(TenantContext.system(workspace),
+                () -> messages.getList(BaobabConstants.Resources.AI_MESSAGE, filters, SCAN_LIMIT, 0));
+    }
+
+    private static long sum(List<AiMessage> messages) { return messages.stream().mapToLong(AiUsage::tokens).sum(); }
+
+    private static long tokens(AiMessage message) {
+        return (message.getInputTokens() == null ? 0 : message.getInputTokens()) + (message.getOutputTokens() == null ? 0 : message.getOutputTokens());
+    }
+}

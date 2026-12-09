@@ -281,7 +281,7 @@ public class BaobabDocumentCustomizationService {
         if (!node.isObject()) {
             throw new BaobabValidationException("A custom field must be an object.");
         }
-        ObjectNode field = ((ObjectNode) node).deepCopy();
+        ObjectNode field = withoutDefaults(((ObjectNode) node).deepCopy());
         field.remove("custom");
         String fieldname = field.path("fieldname").asText("");
         String prefix = BaobabConstants.Customization.fieldPrefix(appId);
@@ -295,11 +295,22 @@ public class BaobabDocumentCustomizationService {
         return field;
     }
 
+    /**
+     * Drops top-level settings that only restate a default ({@code false}, {@code null} or empty text), so a
+     * saved file shows what the developer chose. Every vant-flow field and section flag is off when absent.
+     */
+    private static ObjectNode withoutDefaults(ObjectNode element) {
+        element.properties().removeIf(entry -> entry.getValue().isNull()
+                || (entry.getValue().isBoolean() && !entry.getValue().asBoolean())
+                || (entry.getValue().isTextual() && entry.getValue().asText().isEmpty()));
+        return element;
+    }
+
     private ObjectNode validSection(String appId, JsonNode node) {
         if (!node.isObject()) {
             throw new BaobabValidationException("A custom section must be an object.");
         }
-        ObjectNode section = ((ObjectNode) node).deepCopy();
+        ObjectNode section = withoutDefaults(((ObjectNode) node).deepCopy());
         section.remove("custom");
         String id = section.path("id").asText("");
         String prefix = BaobabConstants.Customization.fieldPrefix(appId) + "section_";

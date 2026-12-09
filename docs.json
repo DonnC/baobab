@@ -43,6 +43,7 @@
       {"title": "Background work", "href": "/build/background-work"},
       {"title": "Exception logs", "href": "/build/exception-logs"},
       {"title": "Activity and audit", "href": "/build/activity-audit"},
+      {"title": "Assistant", "href": "/build/assistant"},
       {"title": "Automation (experimental)", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
       {"title": "Customize other documents", "href": "/build/customization"},

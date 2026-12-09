@@ -79,6 +79,8 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
                 }
 
                 Object value = rs.getObject(i);
+                // H2 returns long text columns as CLOBs; read them as text, as PostgreSQL returns them.
+                if (value instanceof java.sql.Clob) value = com.baobab.core.utils.BaobabJsonUtils.columnText(value);
                 String propertyName = convertSnakeToCamel(columnName);
                 if (wrapper.isWritableProperty(propertyName)) {
                     wrapper.setPropertyValue(propertyName, convertValue(value, wrapper.getPropertyType(propertyName)));

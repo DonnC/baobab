@@ -1,34 +1,80 @@
-# Baobab
+<p align="center">
+  <img src="docs/assets/baobab-logo.png" alt="Baobab" width="96">
+</p>
 
-A framework for building business applications with Spring Boot and Angular, and running many of them on one platform.
+<h1 align="center">Baobab</h1>
 
-**[Documentation](https://docs.page/DonnC/baobab)** · [Quickstart](https://docs.page/DonnC/baobab/start/quickstart) · [Changelog](CHANGELOG.md)
+<p align="center">
+  Build business apps on Spring Boot and Angular, and run them together on one platform.
+</p>
 
-> **Developer preview.** Baobab is under active development and not yet recommended for production. See [capabilities and limitations](docs/reference/status.mdx) and the [security status](SECURITY.md).
+<p align="center">
+  <a href="https://github.com/DonnC/baobab/actions/workflows/verify.yml"><img src="https://github.com/DonnC/baobab/actions/workflows/verify.yml/badge.svg?branch=develop" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/status-developer%20preview-orange.svg" alt="Developer preview">
+  <img src="https://img.shields.io/badge/Java-17-red.svg" alt="Java 17">
+  <img src="https://img.shields.io/badge/Angular-20-dd0031.svg" alt="Angular 20">
+</p>
 
-Teams that build internal tools often end up with a separate service, database, portal and deployment for every small feature. Each one repeats the same work: sign-in, permissions, data models, migrations, CRUD screens, integration clients, packaging and server setup. Baobab does that shared work once. Developers build **apps**: the documents, business rules and screens that are specific to their problem. Baobab runs them together and handles the rest.
+<p align="center">
+  <a href="https://docs.page/DonnC/baobab"><b>Documentation</b></a> ·
+  <a href="https://docs.page/DonnC/baobab/start/quickstart">Quickstart</a> ·
+  <a href="https://docs.page/DonnC/baobab/build">Build an app</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
 ![A Project record in Baobab Desk, with its change history open](docs/assets/document-view.png)
 
-## What you get
+## Why Baobab
 
-- **Documents from metadata.** Describe a document and its fields; Baobab generates Java models and database migrations and serves a REST API for it.
-- **Business rules where they belong.** Services and lifecycle hooks run on every save, whether it comes from a form, a portal or an API client.
-- **Desk.** An Angular workspace for every document, with no frontend code to write: lists that filter, sort and count on the server, forms laid out in a drag-and-drop builder, client scripts, comments and field-by-field change history.
-- **Roles that travel with the app.** Apps ship their roles and permissions; administrators tick the actions each role may perform, and record scopes and field policies limit what each user sees, in Desk and the API alike.
-- **Portals.** When an app needs its own experience, ship a custom Angular (or any SPA) frontend inside the app, served by the same server and using the same APIs.
-- **Shared services.** Pluggable sign-in, files, background and scheduled jobs, realtime notifications and error logs for every app.
-- **Apps that arrive ready to explore.** An app can ship sample records, form scripts, pages and roles; ask for the samples at install time and every screen has something to show.
-- **Apps that build on each other.** Put a shared integration, such as a customer lookup or a messaging gateway, in one app; other apps declare a dependency and call it.
-- **One command line.** `baobab` sets up a clone, runs it locally, creates and installs apps, builds releases, and installs, backs up and upgrades servers with rehearsal and recovery.
+Every internal tool needs sign-in, permissions, data models, migrations, screens and deployment. Baobab provides them once. You write **apps**: the documents, rules and screens specific to your business.
 
-![Filtering the Task list by status and priority](docs/assets/screens/desk-list-filter.png)
+## Features
 
-## Get started
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-builder.png" alt="The form builder">
+      <h3>Documents from metadata</h3>
+      Describe a document and its fields. Baobab generates the Java model, the database migration and a REST API, and Desk lays out the form in a drag-and-drop builder.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-list-filter.png" alt="Filtering the Task list">
+      <h3>Desk, with no frontend code</h3>
+      Lists that filter, sort and count on the server, forms, comments, client scripts and field-by-field change history for every document.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-role-permission.png" alt="Role permissions">
+      <h3>Roles that ship with the app</h3>
+      Apps bring their roles. Administrators tick what each role may do, and record scopes and field policies apply in Desk and the API alike.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/task-portal-overview.png" alt="A custom portal">
+      <h3>Custom portals</h3>
+      When an app needs its own experience, ship an Angular (or any SPA) portal inside it, served by the same server on the same APIs.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-background-jobs.png" alt="Background jobs">
+      <h3>Shared services</h3>
+      Sign-in providers, files, background and scheduled jobs, realtime updates, audit and error logs, ready for every app.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-assistant-record.png" alt="The assistant beside a record">
+      <h3>Assistant <sup>experimental</sup></h3>
+      Ask about Baobab or your records. It acts as the signed-in user, asks before it reads or changes data, and works with Claude or any OpenAI-compatible model. <a href="docs/build/assistant.mdx">Read more</a>.
+    </td>
+  </tr>
+</table>
 
-You need Git, Java 17, Python 3.10 or newer and Node.js 22.12 or newer. No database server or Docker: local runs use an embedded database.
+Also included: apps that depend on each other, sample data on install, data import, and one `baobab` command for development, releases, backups and upgrades.
 
-**1. Clone and start**
+## Quick start
+
+You need Git, Java 17, Python 3.10+ and Node.js 22.12+. No database server or Docker.
 
 ```sh
 git clone https://github.com/DonnC/baobab.git
@@ -36,75 +82,57 @@ cd baobab
 python3 baobab.py up
 ```
 
-The first run installs the `baobab` command, builds everything and starts Baobab. It takes a few minutes. On Windows, use `python` instead of `python3`.
+The first run builds everything and asks which example apps to install. Say yes to **task**.
 
-**2. Pick the examples**
-
-The first run asks, once, whether to install each example app; the answer defaults to no. Say yes to **task** for the full tour.
-
-| Example | What it is |
-| --- | --- |
-| `task` | Projects, tasks and timesheets, with sample records, a form script, a web page and a portal |
-| `java-rpa-playwright` | A Java browser bot that runs inside Baobab |
-
-**3. Sign in to Desk**
-
-Open [http://127.0.0.1:4200](http://127.0.0.1:4200/login) and sign in to workspace `default` as `developer@baobab.local` with password `developer-secret`. These local accounts exist only on your machine.
-
-**4. Look around**
-
-- **Task** in the sidebar: three projects and eighteen tasks with sub-tasks, comments, timesheets and change history, all sample data you can edit.
-- Open a project: its form script shows **Tasks at a glance**, with progress and what is blocked or overdue.
-- Under **Pages** on the Task module: the **Task summary** web page, and the **Operations** portal, a separate Angular app served at [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) with the same sign-in.
-- **Documents**, **Client Scripts** and **Web Pages** under Build: change a form in the drag-and-drop builder, or add a document of your own.
-
-**5. Stop and start again**
+Open [127.0.0.1:4200](http://127.0.0.1:4200/login) and sign in to workspace `default` as `developer@baobab.local` / `developer-secret` (local only).
 
 ```sh
-baobab down              # stops everything and keeps your data
-baobab up --no-setup     # starts again without rebuilding
+baobab down              # stop, keeping your data
+baobab up --no-setup     # start again without rebuilding
 ```
 
-Missed the examples? `baobab setup --example task`. Next, read the [quickstart](https://docs.page/DonnC/baobab/start/quickstart) and [build your first app](https://docs.page/DonnC/baobab/build).
+Next: the [quickstart](https://docs.page/DonnC/baobab/start/quickstart) tour.
 
-## Build your application
+## How it works
 
-An app is its own git repository inside `baobab-apps/`. It owns its documents, services, business rules and optional portals; Baobab supplies the shared infrastructure:
+An app is its own git repository inside `baobab-apps/`. It owns its documents, services and portals; Baobab runs it alongside other apps.
 
 ```mermaid
 flowchart LR
-    Definitions[Document definitions] --> Generation[Java models and Liquibase migrations]
-    Generation --> Services[Document services and hooks]
+    Definitions[Document definitions] --> Generation[Java models and migrations]
+    Generation --> Services[Services and hooks]
     Services --> Database[(Database)]
     API[REST API] --> Services
-    Desk[Angular Desk] --> API
-    Portals[Custom portals and integrations] --> API
-    CLI[baobab CLI] --> Deployment[Build, install and upgrade]
+    Desk[Desk] --> API
+    Portals[Portals and integrations] --> API
 ```
 
 ```sh
-baobab app create                                           # Scaffold a new app
-baobab app install https://github.com/team/baobab-expenses.git   # Add a teammate's app
-baobab release app expenses --output expenses-release.zip   # Package it for a server
+baobab app create                                    # scaffold an app
+baobab release app expenses --output expenses.zip    # package it
+baobab app install expenses.zip                      # on a server: backup, rehearse, install
 ```
-
-On a server, `baobab app install expenses-release.zip` takes a backup, rehearses the installation on a copy and only then installs it.
-
-Apps run as trusted code in a shared JVM. Baobab is under active development; see [capabilities and limitations](docs/reference/status.mdx) before planning a deployment.
 
 ## Documentation
 
-- [Quickstart](docs/start/quickstart.mdx): run Baobab and explore Task.
-- [Concepts](docs/start/concepts.mdx): the terms used throughout the docs.
-- [Build an app](docs/build.mdx): documents, services, scripts and portals.
-- [Architecture](docs/start/architecture.mdx): generation, request handling and persistence.
-- [Deploy on Linux](docs/operate/install.mdx): compiled packages, configuration and Nginx.
-- [Updates and recovery](docs/operate/updates.mdx): framework, apps, portals and CLI.
-- [Agent skills](.agents/skills/README.md): teach a coding agent how to build with Baobab.
-- [Changelog](CHANGELOG.md)
+| | |
+| --- | --- |
+| [Quickstart](docs/start/quickstart.mdx) | Run Baobab and explore the Task example |
+| [Concepts](docs/start/concepts.mdx) | The terms used throughout the docs |
+| [Build an app](docs/build.mdx) | Documents, services, scripts and portals |
+| [Architecture](docs/start/architecture.mdx) | Generation, requests and persistence |
+| [Deploy on Linux](docs/operate/install.mdx) | Packages, configuration and Nginx |
+| [Updates and recovery](docs/operate/updates.mdx) | Framework, apps, portals and CLI |
+| [Agent skills](.agents/skills/README.md) | Teach a coding agent to build with Baobab |
+
+## Status
+
+Baobab is a developer preview and not yet recommended for production. Apps run as trusted code in one JVM. See [capabilities and limitations](docs/reference/status.mdx) and [security](SECURITY.md).
 
 ## Contributing
 
-See [Contributing](CONTRIBUTING.md), [Code of conduct](CODE_OF_CONDUCT.md) and [Security](SECURITY.md).
+Issues and pull requests are welcome. Start with [Contributing](CONTRIBUTING.md) and the [Code of conduct](CODE_OF_CONDUCT.md).
 
-[MIT license](LICENSE) · Created by Donald Chinhuru.
+## License
+
+[MIT](LICENSE) © Donald Chinhuru and Baobab contributors.

@@ -1,0 +1,54 @@
+import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
+import { VfLinkDataSourceRequest } from 'vant-flow';
+
+import { BaobabHttpService, BaobabListResult } from '../../data-access/api/baobab-http.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
+
+const customer: BaobabResourceDefinition = {
+  resource_name: 'Customer',
+  resource_label: 'Customer',
+  module: 'sales',
+  table_name: 'tabCustomer',
+  tenant_scoped: true,
+  autoname: null,
+  track_changes: false,
+  fields: [
+    { field_id: 'code', fieldname: 'code', label: 'Code', fieldtype: 'Data', storage: 'PHYSICAL', required: false, in_list_view: true },
+    { field_id: 'customer_name', fieldname: 'customer_name', label: 'Customer Name', fieldtype: 'Data', storage: 'PHYSICAL', required: false, in_list_view: true },
+    { field_id: 'credit', fieldname: 'credit', label: 'Credit', fieldtype: 'Float', storage: 'PHYSICAL', required: false, in_list_view: true },
+    { field_id: 'notes', fieldname: 'notes', label: 'Notes', fieldtype: 'Data', storage: 'JSONB', required: false }
+  ]
+};
+
+describe('BaobabLinkDataSourceService', () => {
+  let http: jasmine.SpyObj<BaobabHttpService>;
+
+  beforeEach(() => {
+    http = jasmine.createSpyObj<BaobabHttpService>('BaobabHttpService', ['getListResult', 'getDocument']);
+    const cache = jasmine.createSpyObj<SchemaCacheService>('SchemaCacheService', ['getSchema']);
+    cache.getSchema.and.returnValue(of(customer));
+    TestBed.configureTestingModule({
+      providers: [{ provide: BaobabHttpService, useValue: http }, { provide: SchemaCacheService, useValue: cache }]
+    });
+  });
+
+  const request = (query: string) => ({ query, field: { fieldtype: 'Link', options: 'Customer' } }) as unknown as VfLinkDataSourceRequest;
+
+  it('searches the name and every shown text title on the server, once per record', async () => {
+    const tafara = { id: 'c-1', name: 'CUST-0001', customer_name: 'Tafara Stores' };
+    http.getDocument.and.returnValue(throwError(() => new Error('not found')));
+    http.getListResult.and.callFake((_type, list) => {
+      const field = list.filters?.[0]?.[0];
+      return of<BaobabListResult>({ rows: field === 'customer_name' || field === 'code' ? [tafara] : [], total: null });
+    });
+
+    const options = await TestBed.inject(BaobabLinkDataSourceService).dataSource(request('tafara')) as Array<{ id: string; title: string }>;
+
+    const searched = http.getListResult.calls.allArgs().map(([, list]) => list.filters?.[0]);
+    expect(searched).toEqual([['name', 'like', '%tafara%'], ['code', 'like', '%tafara%'], ['customer_name', 'like', '%tafara%']]);
+    expect(options.map(option => option.id)).toEqual(['c-1']);
+  });
+});

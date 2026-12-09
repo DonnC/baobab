@@ -4,6 +4,26 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Assistant (experimental)
+
+- **Organization Instructions** in AI Settings add workspace guidance to every chat. They cannot override the assistant's rules (such text is refused) and every change is audited.
+- Chat activity and suggested values use plain words and field labels instead of tool names, file paths and fieldnames. Answers render Markdown tables.
+- Agents: apps add named assistants (`BaobabAiAgent`, or many through `BaobabAiAgentCatalog`) with their own guidance and tool selection on the same engine, approvals and guardrails; a chat starts with `"agent"` and keeps it.
+- Each request carries a bounded window of the conversation: the latest 60 messages, older tool results shortened, about 120,000 characters at most.
+- Record chats work on new records too: the assistant sees the unsaved values, and the chat moves onto the record when it is saved (`POST /api/ai/conversations/{id}/record`).
+- Users archive chats instead of deleting them (`POST /api/ai/conversations/{id}/archive`): archived chats leave their lists and cannot be continued, and are kept with their messages.
+- Applied suggestions stay marked as applied. Record chats open read-only on the **Assistant** page, with a link to continue beside the record.
+- The Metrics page loads again, and filters on JSON-stored fields (such as metric tags) work on H2.
+- Desk uses vant-flow 1.6.1, whose `frm.set_value` fixes make **Apply to form** work after a save or reload.
+- Desk has an assistant: a general chat on the new **Assistant** page (sparkles button in the top bar) and a record chat from the **Assistant** button beside **Activity** on saved records, whose suggested values **Apply to form** fills in for review.
+- It knows Baobab and vant-flow from the skills and docs packaged into the server at build time, and finds an app's markdown under `baobab/knowledge/<app-id>/` without configuration.
+- It runs as the signed-in user. Searching, reading and changing records, running document methods and read-only SQL (with the new `run_sql` action) each wait for the user's approval in the chat; reads can be allowed for the rest of a chat per document type. Every data action is recorded in the audit log as `ai.<tool>`. Source-code tools are offered only in developer mode.
+- Administrators configure it in **AI Settings**: provider, model, base URL, sealed API key, effort, tool and token limits, and fields to hide. **Check connection** opens a dialog listing the models the key can reach. `baobab.ai.*` (or `BAOBAB_AI_*`) can turn it off for the site or supply the key.
+- Providers, in the new `baobab-ai` module: Anthropic, on the official Anthropic Java SDK, and any OpenAI-compatible server, such as OpenAI, Google Gemini or Ollama. Apps can add providers and tools as Spring beans (`BaobabAiProvider`, `BaobabAiTool`).
+- Guardrails enforced by the server: no changes to framework documents or system fields, only document methods marked `@BaobabMethod(assistant = true)`, repeated calls stop the answer, and replies that repeat the instructions are withheld. Blocked, suspicious, repeated and leaked attempts are recorded as `SECURITY` audit events (`ai.blocked`, `ai.suspicious`, `ai.repeated_action`, `ai.repeated_denial`, `ai.instructions_leak`). App code that calls outside systems can refuse during assistant calls with `BaobabAiExecution.refuse(...)`.
+- Conversations are private to their owner and read-only through the generic document API. Administrators see token usage per user, not conversation text.
+- `baobab setup` installs Desk's dependencies before the server build, so the server can package the vant-flow skill.
+
 ### Document customization
 
 - Apps add fields and sections to documents they do not own, including Baobab's own (for example HR fields on User), as one file per field under `baobab/customizations/<Document>/`. Names are `custom_<app_id>_<field>`; original fields stay locked. Custom fields get real columns, apply in app install order and reach Desk through the form runtime's `customizations`.
@@ -11,6 +31,18 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Documents of apps installed as packages can no longer be designed in place outside contributor mode, and a document's own fields may not start with `custom_`.
 - Typed documents read custom columns into their data map.
 - Desk uses vant-flow 1.5.0: a Customize form screen, reached from the wrench on a document's list, the Users screen and Documents, adds the chosen app's fields in place while the original form and other apps' fields stay locked.
+- App ids with a hyphen get custom fields with an underscore (`fvd-stock` adds `custom_fvd_stock_…`); before, such apps could not save any custom field. The customizations API returns each app's `field_prefix`.
+- `baobab app uninstall` removes the app's custom columns, retired ones included, and the values it kept in other documents' JSON data. Another app whose prefix starts the same way (`hr` and `hr-extra`) keeps its fields.
+- Saved customization files leave out settings at their default, such as `"hidden": false`.
+
+### Hardening
+
+- Desk uses vant-flow 1.6.0: form builder palette items can be clicked or added with Enter, the canvas shows fieldnames instead of internal ids, and the Customize form screen's app picker and Save sit in the builder header.
+- The form builder's **Unique** switch is enforced: a save that would give a second record of the tenant the same value is refused with a message naming the field, and physical unique fields get a unique index. **Index** (`indexed`) now adds a database index. Existing duplicates hold the unique index back, with a log warning, until they are fixed.
+- Saving a document design no longer adds a `db/changelog/updates/<timestamp>_sync_<document>.xml` to the app when the table already matches.
+- A form's design, client script or customization change now reaches every tenant at once; before, other tenants could keep the old form for up to ten minutes.
+- Link pickers also search the other text fields an option shows as its title.
+- The metadata of six core fields now matches how they have always been stored (`AuditEvent.request_path`, `AuditEvent.user_agent`, `RolePermission.actions`, `RolePermission.shipped_actions`, `SystemMetric.tags`, `User.client_label`). Nothing moves.
 
 ### Secret fields
 

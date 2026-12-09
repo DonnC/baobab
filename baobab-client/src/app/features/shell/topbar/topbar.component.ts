@@ -6,7 +6,8 @@ import { BrowserAuth } from '../../../core/auth/browser-auth';
 import { RealtimeMessage, RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { Datetime } from '../../../shared/ui/datetime/datetime';
-import { APP_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { AssistantService } from '../../assistant/assistant.service';
 
 type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
 
@@ -24,6 +25,14 @@ export class TopbarComponent {
     catch { window.alert('Local sign-out completed, but the server could not revoke the session. It expires automatically.'); }
   }
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly assistant = inject(AssistantService);
+  /** Shown to anyone allowed to use the assistant; its page explains when it still needs setting up. */
+  protected readonly showAssistant = computed(() => {
+    const status = this.assistant.status();
+    return !!status && status.site_enabled && (status.can_use || status.can_configure);
+  });
+  constructor() { void this.assistant.loadStatus(); }
+  protected openAssistant(): void { void this.router.navigate(['/', DESK_ROUTE, ASSISTANT_ROUTE]); }
 
   readonly context = input.required<RequestContext>();
   readonly catalog = input<WorkspaceCatalog | null>(null);

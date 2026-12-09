@@ -205,6 +205,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeSave(doc);
         fireHook(documentType, HookEvent.BEFORE_SAVE, doc, lifecycleContext);
 
+        requireUniqueValues(definition, documentType, doc);
         sealSecrets(definition, documentType, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
@@ -422,6 +423,18 @@ public abstract class DocumentService<T extends BaobabDocument> {
         for (Method method : methodOwner(documentType).getClass().getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null) {
+                methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
+            }
+        }
+        return methods;
+    }
+
+    /** The methods marked {@code @BaobabMethod(assistant = true)}, by name, with the permission each needs. */
+    public java.util.SortedMap<String, String> assistantMethods(String documentType) {
+        java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
+        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+            BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
+            if (annotation != null && annotation.assistant()) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
             }
         }
@@ -729,28 +742,54 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * Encrypts every plain value in a Secret field, after hooks have run, so nothing unencrypted reaches the database.
      * Child-table rows are bound to their parent record, table and column.
      */
+    /**
+     * Refuses a save that would give a {@code unique} field a value another record of the tenant already holds.
+     * Empty values are not compared and are stored as NULL, so several records may leave the field blank. This runs after the
+     * {@code beforeSave} hooks, which may still set values; the unique index that schema sync adds to physical
+     * columns closes the gap between this check and the insert when two saves race.
+     */
+    private void requireUniqueValues(BResourceDefinition definition, String documentType, T doc) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (!field.unique() || field.fieldtype() == BFieldType.SECRET || field.fieldtype() == BFieldType.TABLE) continue;
+            Object value = readFieldValue(doc, field);
+            if (value instanceof String text && text.isBlank()) {
+                // Blank is "no value": stored as NULL, which a unique index allows on many records.
+                writeFieldValue(doc, field, null);
+                continue;
+            }
+            if (value == null) continue;
+            List<T> holders = resolvePersistenceAdapter(definition, doc).getList(definition, docClass,
+                    List.of(new FilterCriterion(field.fieldname(), com.baobab.core.persistence.SqlFilterOperator.EQ, value)), 2, 0);
+            boolean takenByAnother = holders.stream().anyMatch(other -> doc.getId() == null || !doc.getId().equals(other.getId()));
+            if (takenByAnother) {
+                throw new BaobabValidationException(field.label() + " must be unique: another " + definition.resourceLabel()
+                        + " already has \"" + value + "\".");
+            }
+        }
+    }
+
     private void sealSecrets(BResourceDefinition definition, String documentType, BaobabDocument doc) {
         for (BFieldDefinition field : definition.fields()) {
             if (field.fieldtype() == BFieldType.SECRET) {
-                Object value = readSecretValue(doc, field);
+                Object value = readFieldValue(doc, field);
                 if (value instanceof String text && !text.isEmpty() && !com.baobab.core.security.BaobabSecrets.isSealed(text)) {
-                    writeSecretValue(doc, field, requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname()));
+                    writeFieldValue(doc, field, requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname()));
                 } else if (value != null && !(value instanceof String)) {
                     throw new BaobabValidationException(field.label() + " must be text.");
                 }
             } else if (field.fieldtype() == BFieldType.TABLE && field.options() != null) {
                 BResourceDefinition child = resourceRegistry.find(field.options()).orElse(null);
                 if (child == null || child.fields().stream().noneMatch(column -> column.fieldtype() == BFieldType.SECRET)) continue;
-                Object rows = readSecretValue(doc, field);
+                Object rows = readFieldValue(doc, field);
                 if (!(rows instanceof List<?> list)) continue;
                 for (Object row : list) {
                     for (BFieldDefinition column : child.fields()) {
                         if (column.fieldtype() != BFieldType.SECRET) continue;
-                        Object value = row instanceof BaobabDocument rowDocument ? readSecretValue(rowDocument, column)
+                        Object value = row instanceof BaobabDocument rowDocument ? readFieldValue(rowDocument, column)
                                 : row instanceof Map<?, ?> map ? map.get(column.fieldname()) : null;
                         if (!(value instanceof String text) || text.isEmpty() || com.baobab.core.security.BaobabSecrets.isSealed(text)) continue;
                         String sealed = requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname() + "." + column.fieldname());
-                        if (row instanceof BaobabDocument rowDocument) writeSecretValue(rowDocument, column, sealed);
+                        if (row instanceof BaobabDocument rowDocument) writeFieldValue(rowDocument, column, sealed);
                         else if (row instanceof Map<?, ?> map) ((Map<String, Object>) map).put(column.fieldname(), sealed);
                     }
                 }
@@ -763,14 +802,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return secrets;
     }
 
-    private Object readSecretValue(BaobabDocument document, BFieldDefinition field) {
+    private Object readFieldValue(BaobabDocument document, BFieldDefinition field) {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
         String property = toCamelCase(field.fieldname());
         if (wrapper.isReadableProperty(property)) return wrapper.getPropertyValue(property);
         return document.getData().get(field.fieldname());
     }
 
-    private void writeSecretValue(BaobabDocument document, BFieldDefinition field, String value) {
+    private void writeFieldValue(BaobabDocument document, BFieldDefinition field, String value) {
         BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
         String property = toCamelCase(field.fieldname());
         if (wrapper.isWritableProperty(property)) {

@@ -58,7 +58,8 @@ export class SidebarComponent {
     {
       label: 'Settings',
       links: [
-        { label: 'Branding', documentType: 'Branding', icon: 'palette' }
+        { label: 'Branding', documentType: 'Branding', icon: 'palette' },
+        { label: 'AI Settings', documentType: 'AiSettings', icon: 'sparkles' }
       ]
     },
     {

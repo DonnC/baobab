@@ -3,7 +3,7 @@ title: Customize other documents
 description: Add your app's fields to a document that Baobab or another app owns, without changing the original.
 ---
 
-An app can add fields and sections to a document it does not own: Baobab's own documents, such as **User**, or another app's. The original stays as it was shipped. Your additions live in your app and ship with it. When the app is uninstalled, its fields leave the form and their columns are retired at the next start, with the data kept.
+An app can add fields and sections to a document it does not own: Baobab's own documents, such as **User**, or another app's. The original stays as it was shipped. Your additions live in your app and ship with it. When the app is uninstalled, its fields and their data are removed with the rest of the app's data.
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,7 @@ flowchart LR
 
 | Rule | Detail |
 | --- | --- |
-| Names | `custom_<app_id>_<field>`, for example `custom_hr_branch`. Set once; renaming removes the field and adds a new one. |
+| Names | `custom_<app_id>_<field>`, for example `custom_hr_branch`. A `-` in the app id becomes `_`: `fvd-stock` adds `custom_fvd_stock_…`. Set once; renaming removes the field and adds a new one. |
 | Original fields | Locked: they cannot be moved, relabelled, hidden or removed. Your fields can depend on them, and your client scripts and server hooks can react to them. |
 | Reserved prefix | A document's own fields may not start with `custom_`. |
 | Several apps | Apps apply in install order. A later app can place its fields next to an earlier app's. |
@@ -58,7 +58,7 @@ baobab-apps/hr/src/main/resources/baobab/customizations/
 
 ## Storage
 
-Custom fields are stored like the document's own fields: Data, Select, Link, Date, Check and numbers get their own column, and long text, attachments and tables go in the document's JSON data. Columns are added when the server starts or a customization is saved. A removed field's column is retired, not dropped, so its data stays until you clean it up.
+Custom fields are stored like the document's own fields: Data, Select, Link, Date, Check and numbers get their own column, and long text, attachments and tables go in the document's JSON data. Columns are added when the server starts or a customization is saved. A field removed in the customize screen has its column retired, not dropped, so its data stays until you clean it up. `baobab app uninstall` removes the app's custom columns, retired ones included, and the values it kept in records' JSON data.
 
 On a document with a Java class, such as User, custom values are in the document's data map:
 

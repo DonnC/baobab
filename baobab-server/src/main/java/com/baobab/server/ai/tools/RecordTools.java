@@ -1,0 +1,273 @@
+package com.baobab.server.ai.tools;
+
+import com.baobab.core.ai.BaobabAiExecution;
+import com.baobab.core.Baobab;
+import com.baobab.core.ai.BaobabAiApproval;
+import com.baobab.core.ai.BaobabAiTool;
+import com.baobab.core.ai.BaobabAiToolContext;
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.ListOrder;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.server.api.AuthorizedDocumentWriter;
+import com.baobab.server.api.BaobabListFilters;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.*;
+
+import static com.baobab.server.ai.tools.AiSchemas.*;
+
+/**
+ * Reading and changing records as the user, through the same checks as the document API: role permissions, record
+ * scopes, field policies, validation, unique fields, hooks and Version history. Every tool here asks the user first.
+ */
+@Configuration
+public class RecordTools {
+    static final int MAX_ROWS = 50;
+
+    private static Map<String, Object> filtersSchema() {
+        return Map.of("type", "array", "description", "Filters as [field, operator, value]. Operators: =, !=, >, >=, <, <=, "
+                + "like (ignores case, % matches anything), in (a list), is with 'set' or 'not set'.",
+                "items", Map.of("type", "array"));
+    }
+
+    @Bean
+    BaobabAiTool searchRecordsTool(AiRecords records, BaobabListFilters filters, AuthorizedDocumentWriter writer,
+                                   DocumentService<BaobabDocument> documents) {
+        return new BaobabAiTool() {
+            public String name() { return "search_records"; }
+            public String description() {
+                return "Find records of a document type the user can read. Returns at most 50 records and the total that "
+                        + "match. Call describe_document_type first to know the field names.";
+            }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type"), "document_type", string("Document type name"),
+                        "filters", filtersSchema(), "order_by", string("Field to sort by"),
+                        "order", string("asc or desc"), "limit", integer("1-50, default 20"), "offset", integer("Skip this many"));
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = requireText(input, "document_type");
+                return BaobabAiApproval.read(type, "Read " + type + " records" + describeFilters(input));
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireReadable(requireText(input, "document_type"));
+                List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
+                rejectHiddenFilters(records, type, input);
+                criteria.addAll(writer.conditions(type));
+                ListOrder order = filters.order(type, text(input, "order_by"), text(input, "order"));
+                int limit = Math.max(1, number(input, "limit", 20, MAX_ROWS));
+                List<Map<String, Object>> rows = documents.getList(type, criteria, order, limit, number(input, "offset", 0, 100_000))
+                        .stream().map(document -> records.view(type, document)).toList();
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("records", rows);
+                documents.count(type, criteria).ifPresent(total -> result.put("total", total));
+                return result;
+            }
+        };
+    }
+
+    @Bean
+    BaobabAiTool countRecordsTool(AiRecords records, BaobabListFilters filters, AuthorizedDocumentWriter writer,
+                                  DocumentService<BaobabDocument> documents) {
+        return new BaobabAiTool() {
+            public String name() { return "count_records"; }
+            public String description() { return "Count records of a document type that match filters, without reading them."; }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type"), "document_type", string("Document type name"), "filters", filtersSchema());
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = requireText(input, "document_type");
+                return BaobabAiApproval.read(type, "Count " + type + " records" + describeFilters(input));
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireReadable(requireText(input, "document_type"));
+                rejectHiddenFilters(records, type, input);
+                List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
+                criteria.addAll(writer.conditions(type));
+                return Map.of("count", documents.count(type, criteria).orElse(0));
+            }
+        };
+    }
+
+    @Bean
+    BaobabAiTool readRecordTool(AiRecords records, AuthorizedDocumentWriter writer) {
+        return new BaobabAiTool() {
+            public String name() { return "read_record"; }
+            public String description() { return "Read one record by document type and name."; }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type", "name"), "document_type", string("Document type name"), "name", string("Record name"));
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = requireText(input, "document_type");
+                return BaobabAiApproval.read(type, "Read " + type + " " + requireText(input, "name"));
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireReadable(requireText(input, "document_type"));
+                String name = requireText(input, "name");
+                writer.require(type, "READ");
+                return records.view(type, writer.find(type, name).orElseThrow(() -> new BaobabNotFoundException(type, name)));
+            }
+        };
+    }
+
+    @Bean
+    BaobabAiTool createRecordTool(AiRecords records, AuthorizedDocumentWriter writer) {
+        return new BaobabAiTool() {
+            public String name() { return "create_record"; }
+            public String description() {
+                return "Create a record with the given field values, as the user. The user sees the values and must allow it.";
+            }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type", "values"), "document_type", string("Document type name"),
+                        "values", anyObject("Field values by fieldname"));
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                Map<String, Object> changes = new LinkedHashMap<>();
+                map(input, "values").forEach((field, value) -> changes.put(field, change(null, value)));
+                return BaobabAiApproval.write(type, "Create a " + type, changes);
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                BaobabDocument saved = writer.write(type, null, records.writable(type, map(input, "values")), null);
+                return Map.of("created", saved.getName(), "record", records.view(type, saved));
+            }
+        };
+    }
+
+    @Bean
+    BaobabAiTool updateRecordTool(AiRecords records, AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents) {
+        return new BaobabAiTool() {
+            public String name() { return "update_record"; }
+            public String description() {
+                return "Change fields of one record, as the user. Send only the fields to change. The user sees the "
+                        + "old and new values and must allow it.";
+            }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type", "name", "values"), "document_type", string("Document type name"),
+                        "name", string("Record name"), "values", anyObject("Field values to change, by fieldname"));
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                String name = requireText(input, "name");
+                Map<String, Object> current = Map.of();
+                try {
+                    current = writer.find(type, name).map(document -> records.view(type, document)).orElse(Map.of());
+                } catch (RuntimeException unreadable) {
+                    // The update itself will report the permission problem.
+                }
+                Map<String, Object> changes = new LinkedHashMap<>();
+                for (Map.Entry<String, Object> entry : map(input, "values").entrySet()) {
+                    changes.put(entry.getKey(), change(current.get(entry.getKey()), entry.getValue()));
+                }
+                return BaobabAiApproval.write(type, "Update " + type + " " + name, changes);
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                BaobabDocument saved = writer.write(type, requireText(input, "name"), records.writable(type, map(input, "values")), null);
+                return Map.of("updated", saved.getName(), "record", records.view(type, saved));
+            }
+        };
+    }
+
+    @Bean
+    BaobabAiTool deleteRecordTool(AiRecords records, AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents) {
+        return new BaobabAiTool() {
+            public String name() { return "delete_record"; }
+            public String description() { return "Delete one record, as the user. The user must allow it."; }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type", "name"), "document_type", string("Document type name"), "name", string("Record name"));
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                return BaobabAiApproval.write(type, "Delete " + type + " " + requireText(input, "name"), Map.of());
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                String name = requireText(input, "name");
+                writer.require(type, "DELETE");
+                documents.delete(writer.find(type, name).orElseThrow(() -> new BaobabNotFoundException(type, name)));
+                return Map.of("deleted", name);
+            }
+        };
+    }
+
+    @Bean
+    BaobabAiTool runDocumentMethodTool(AiRecords records, AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents) {
+        return new BaobabAiTool() {
+            public String name() { return "run_document_method"; }
+            public String description() {
+                return "Run a server method an app opened to the assistant (listed as methods by describe_document_type), "
+                        + "such as approve, on one record, as the user. The user must allow it.";
+            }
+            public Map<String, Object> inputSchema() {
+                return object(List.of("document_type", "name", "method"), "document_type", string("Document type name"),
+                        "name", string("Record name"), "method", string("Method name"), "args", anyObject("Method arguments"));
+            }
+            public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                requireAssistantMethod(documents, type, requireText(input, "method"));
+                return BaobabAiApproval.write(type, "Run " + requireText(input, "method") + " on " + type + " "
+                        + requireText(input, "name"), new LinkedHashMap<>(map(input, "args")));
+            }
+            public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+                String type = records.requireWritable(requireText(input, "document_type"));
+                String name = requireText(input, "name");
+                String method = requireText(input, "method");
+                writer.requireClientMutation(type);
+                requireAssistantMethod(documents, type, method);
+                BaobabDocument document = writer.find(type, name).orElseThrow(() -> new BaobabNotFoundException(type, name));
+                Baobab.requirePermission(type, documents.requiredMethodPermission(type, method));
+                Object result = documents.callWhitelistedMethod(method, document, map(input, "args"));
+                return Map.of("result", result == null ? "done" : result);
+            }
+        };
+    }
+
+    private static void requireAssistantMethod(DocumentService<BaobabDocument> documents, String type, String method) {
+        boolean opened;
+        try {
+            opened = documents.assistantMethods(type).containsKey(method);
+        } catch (RuntimeException noService) {
+            opened = false;
+        }
+        if (!opened) throw BaobabAiExecution.denied("run " + method + " on " + type + ", which its app has not opened to the assistant");
+    }
+
+    static Map<String, Object> change(Object before, Object after) {
+        Map<String, Object> change = new LinkedHashMap<>();
+        change.put("before", before);
+        change.put("after", after);
+        return change;
+    }
+
+    private static String filtersJson(Map<String, Object> input) {
+        Object value = input.get("filters");
+        if (value == null) return null;
+        return value instanceof String text ? text : BaobabJsonUtils.toJson(value);
+    }
+
+    private static void rejectHiddenFilters(AiRecords records, String type, Map<String, Object> input) {
+        Object value = input.get("filters");
+        if (!(value instanceof List<?> list)) return;
+        Set<String> hidden = records.hidden(type);
+        for (Object triple : list) {
+            if (triple instanceof List<?> parts && !parts.isEmpty() && hidden.contains(String.valueOf(parts.get(0)))) {
+                throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot filter by " + parts.get(0) + ".");
+            }
+        }
+    }
+
+    private static String describeFilters(Map<String, Object> input) {
+        Object value = input.get("filters");
+        if (!(value instanceof List<?> list) || list.isEmpty()) return "";
+        StringJoiner joiner = new StringJoiner(", ", " where ", "");
+        for (Object triple : list) {
+            if (triple instanceof List<?> parts && parts.size() == 3) joiner.add(parts.get(0) + " " + parts.get(1) + " " + parts.get(2));
+        }
+        return joiner.toString();
+    }
+}

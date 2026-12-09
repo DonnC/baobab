@@ -93,4 +93,26 @@
         </#list>
     </changeSet>
     </#if>
+
+    <#-- Field indexes follow the indexed and unique flags. Runtime sync only; app changelogs never carry them. -->
+    <#if (dropIndexes![])?has_content || (createIndexes![])?has_content>
+    <changeSet id="${changeSetPrefix}-indexes-${retypeStamp}" author="baobab-engine" failOnError="true">
+        <#list dropIndexes![] as indexName>
+        <dropIndex tableName="${tableName}" indexName="${indexName}"/>
+        </#list>
+        <#list createIndexes![] as index>
+        <#if index.clearBlanks>
+        <update tableName="${tableName}">
+            <column name="${index.column}" valueComputed="NULL"/>
+            <where>${index.column} = ''</where>
+        </update>
+        </#if>
+        <createIndex indexName="${index.indexName}" tableName="${tableName}" unique="${index.unique?c}">
+            <#list index.columns as column>
+            <column name="${column}"/>
+            </#list>
+        </createIndex>
+        </#list>
+    </changeSet>
+    </#if>
 </databaseChangeLog>

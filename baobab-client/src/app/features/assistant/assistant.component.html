@@ -1,0 +1,89 @@
+@if (!ready()) {
+<p class="p-6 text-sm text-muted-foreground">Loading the assistant…</p>
+} @else if (!available()) {
+<section class="mx-auto mt-16 max-w-md px-6 text-center" data-assistant-unavailable>
+  <app-icon name="sparkles" [size]="24" class="mx-auto mb-3 block text-muted-foreground"></app-icon>
+  <h1 class="text-base font-semibold text-foreground">Assistant</h1>
+  <p class="mt-2 text-sm text-muted-foreground">{{ unavailableReason() }}</p>
+  @if (status()?.can_configure) {
+  <a [routerLink]="settingsLink" class="mt-4 inline-flex items-center gap-2 rounded border border-border px-3 py-1.5 text-sm hover:bg-accent">
+    <app-icon name="settings" [size]="14"></app-icon> Open AI Settings
+  </a>
+  }
+</section>
+} @else {
+<aside class="hidden w-72 flex-shrink-0 flex-col border-r border-border bg-card md:flex" aria-label="Conversations">
+  <div class="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+    <h1 class="text-sm font-semibold text-foreground">Assistant</h1>
+    <div class="flex items-center gap-1">
+      @if (status()?.can_configure) {
+      <a [routerLink]="settingsLink" title="AI Settings"
+        class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+        <app-icon name="settings" [size]="14"></app-icon><span class="sr-only">AI Settings</span>
+      </a>
+      }
+      <button type="button" (click)="open(null)" title="New chat"
+        class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+        <app-icon name="plus" [size]="16"></app-icon><span class="sr-only">New chat</span>
+      </button>
+    </div>
+  </div>
+  <nav class="min-h-0 flex-1 overflow-y-auto p-2">
+    @for (conversation of conversations(); track conversation.id) {
+    <div role="button" tabindex="0" (click)="open(conversation.id)" (keydown.enter)="open(conversation.id)"
+      [class.bg-accent]="conversation.id === selected()"
+      class="group flex cursor-pointer items-start gap-2 rounded px-2 py-2 hover:bg-accent" data-assistant-conversation>
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm text-foreground">{{ conversation.title || 'New chat' }}</p>
+        <p class="truncate text-[11px] text-muted-foreground">
+          @if (conversation.mode === 'record') { {{ conversation.document_type }} · {{ conversation.record_name }} · }
+          @else if (conversation.mode === 'draft') { New {{ conversation.document_type }}, not saved · }
+          <app-datetime [value]="conversation.modified_at" />
+        </p>
+      </div>
+      <button type="button" (click)="archive(conversation, $event)" title="Archive chat" data-assistant-archive
+        class="invisible flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground group-hover:visible focus:visible">
+        <app-icon name="archive" [size]="12"></app-icon><span class="sr-only">Archive chat</span>
+      </button>
+    </div>
+    } @empty {
+    <p class="px-2 py-4 text-xs text-muted-foreground">No conversations yet.</p>
+    }
+  </nav>
+  <p class="border-t border-border px-3 py-2 text-[11px] leading-4 text-muted-foreground">
+    Conversations are private to you. Data actions ask first and are recorded in the audit log.
+  </p>
+</aside>
+
+<main class="flex min-w-0 flex-1 flex-col">
+  @let current = selected();
+  @for (conversation of conversations(); track conversation.id) {
+  @if (conversation.id === current && recordLink(conversation)) {
+  <div class="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+    <a class="inline-flex items-center gap-1 font-medium text-foreground hover:text-brand hover:underline" [routerLink]="recordLink(conversation)"
+      [queryParams]="{ assistant: conversation.id }" data-assistant-record-link>
+      Go to {{ conversation.document_type }} {{ conversation.record_name }}
+      <app-icon name="arrow-right" [size]="12" />
+    </a>
+  </div>
+  }
+  }
+  <div class="flex items-center justify-between border-b border-border px-3 py-2 md:hidden">
+    <h1 class="text-sm font-semibold">Assistant</h1>
+    <button type="button" (click)="open(null)" class="rounded border border-border px-2 py-1 text-xs">New chat</button>
+  </div>
+  <app-assistant-chat class="min-h-0 flex-1" [conversation]="selected()" (conversationChange)="onConversation($event)"
+    (changed)="refresh()" [notice]="selectedRecord() ? 'record' : selectedDraft() ? 'This chat was about a new ' + selectedDraft()!.document_type + ' that was not saved, so it can no longer be continued.' : null">
+    @if (selectedRecord(); as record) {
+    <span assistantNotice class="flex flex-wrap items-center justify-center gap-2" data-assistant-record-notice>
+      <span>This chat belongs to {{ record.record_name }}. Continue it on the record, where suggestions can be applied.</span>
+      <a class="inline-flex items-center gap-1 font-medium text-brand hover:underline"
+        [routerLink]="recordLink(record)" [queryParams]="{ assistant: record.id }">
+        Continue on the record
+        <app-icon name="arrow-right" [size]="14" />
+      </a>
+    </span>
+    }
+  </app-assistant-chat>
+</main>
+}

@@ -21,7 +21,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | Desk forms, form layout, client scripts, `frm`, custom buttons | `baobab-forms` |
 | Custom frontends, the portal SDK, Web Pages, guest pages | `baobab-portals` |
 | Async hooks, background and scheduled jobs, realtime, metrics, error logs | `baobab-background-work` |
-| Calling other systems, external clients, virtual documents | `baobab-integrations` |
+| Calling other systems, external clients, virtual documents, assistant tools, knowledge and model providers | `baobab-integrations` |
 | Deploy, sites, Nginx, configuration, install or update apps on a server, backup, recovery | `baobab-operations` |
 | Exact commands and flags | `baobab-cli` |
 | Tests, load tests, reading logs, diagnosing failures | `baobab-testing` |

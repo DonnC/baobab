@@ -28,6 +28,11 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-ai</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
@@ -99,6 +104,57 @@
 
     <build>
         <plugins>
+            <plugin>
+                <!-- The assistant's knowledge: Baobab's skills and docs, and the vant-flow skill from the package Desk
+                     is built with. Copied whole, so a new skill or doc page needs no configuration (see AiKnowledge). -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>assistant-knowledge-skills</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/baobab/knowledge/baobab/skills</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../.agents/skills</directory>
+                                    <includes><include>**/*.md</include></includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assistant-knowledge-docs</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/baobab/knowledge/baobab/docs</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../docs</directory>
+                                    <includes><include>**/*.md</include><include>**/*.mdx</include></includes>
+                                    <excludes><exclude>old-memory/**</exclude></excludes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assistant-knowledge-vant-flow</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/baobab/knowledge/vant-flow</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../baobab-client/node_modules/vant-flow/skills/vant-flow</directory>
+                                    <includes><include>**/*.md</include></includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <!-- Always rebuild the jar. Otherwise a change only in baobab-core leaves the previous
                      repackaged jar in place, and the server keeps running the old framework classes. -->

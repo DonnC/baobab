@@ -7,7 +7,7 @@ import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { Datetime } from '../../shared/ui/datetime/datetime';
-import { SYSTEM_METRIC, METRIC_SUMMARY_FIELDS, METRIC_SORTS } from '../../utils/constants/system-metric.const';
+import { SYSTEM_METRIC, METRIC_SORTS } from '../../utils/constants/system-metric.const';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
@@ -69,7 +69,7 @@ export class SystemMetricsComponent {
         if (this.instance().trim()) filters.push(['instance', '=', this.instance().trim()]);
         if (this.tags().trim()) filters.push(['tags', 'like', `%${this.tags().trim()}%`]);
         const result = await firstValueFrom(this.api.getListResult(SYSTEM_METRIC, {
-          limit: this.pageSize, offset: this.page() * this.pageSize, orderBy: this.sort(), order: 'desc', filters, fields: METRIC_SUMMARY_FIELDS
+          limit: this.pageSize, offset: this.page() * this.pageSize, orderBy: this.sort(), order: 'desc', filters
         }));
         if (version !== this.version) return;
         this.rows.set(result.rows);
