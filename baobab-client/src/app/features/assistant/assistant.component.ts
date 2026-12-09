@@ -86,8 +86,7 @@ export class AssistantComponent {
   /** Removes a chat from the user's lists after they confirm. It is kept, not deleted. */
   archive(conversation: AssistantConversation, event: Event): void {
     event.stopPropagation();
-    this.overlay.confirm(`Archive "${conversation.title || 'this chat'}"? It leaves your chat list and can no longer be continued. `
-      + 'It is kept for your organization\'s records.', 'Archive chat').subscribe(confirmed => {
+    this.overlay.confirm('Remove this chat from your list?', 'Archive chat').subscribe(confirmed => {
       if (!confirmed) return;
       this.assistant.archive(conversation.id).subscribe(() => {
         if (this.selected() === conversation.id) this.open(null);
