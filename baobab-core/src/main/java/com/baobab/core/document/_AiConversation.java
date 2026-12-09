@@ -22,6 +22,8 @@ public abstract class _AiConversation extends BaobabDocument {
     private String model;
     private Integer inputTokens;
     private Integer outputTokens;
+    /** Removed from the owner's chat list; the conversation and its messages are kept. */
+    private Boolean archived;
 
     /** Document types the user allowed the assistant to read for this conversation, one per line. */
     public String getAllowedReads() { Object value = getData().get("allowed_reads"); return value == null ? null : value.toString(); }

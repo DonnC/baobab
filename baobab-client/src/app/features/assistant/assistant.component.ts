@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { ASSISTANT_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { AssistantChatComponent } from './assistant-chat.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantConversation, AssistantService } from './assistant.service';
 
@@ -25,6 +26,7 @@ export class AssistantComponent {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly destroy = inject(DestroyRef);
+  private readonly overlay = inject(OverlayManagerService);
 
   readonly status = this.assistant.status;
   readonly ready = signal(false);
@@ -34,6 +36,11 @@ export class AssistantComponent {
   readonly selectedRecord = computed(() => {
     const conversation = this.conversations().find(item => item.id === this.selected());
     return conversation?.mode === 'record' && conversation.document_type && conversation.record_name ? conversation : null;
+  });
+  /** A chat about a new record that was never saved: there is no form left to apply its suggestions to. */
+  readonly selectedDraft = computed(() => {
+    const conversation = this.conversations().find(item => item.id === this.selected());
+    return conversation?.mode === 'draft' ? conversation : null;
   });
   readonly settingsLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, AI_SETTINGS_DOCUMENT_TYPE];
   readonly available = computed(() => this.assistant.available(this.status()));
@@ -76,12 +83,16 @@ export class AssistantComponent {
     }
   }
 
-  remove(conversation: AssistantConversation, event: Event): void {
+  /** Removes a chat from the user's lists after they confirm. It is kept, not deleted. */
+  archive(conversation: AssistantConversation, event: Event): void {
     event.stopPropagation();
-    if (!confirm(`Delete "${conversation.title || 'this conversation'}"? This cannot be undone.`)) return;
-    this.assistant.delete(conversation.id).subscribe(() => {
-      if (this.selected() === conversation.id) this.open(null);
-      this.refresh();
+    this.overlay.confirm(`Archive "${conversation.title || 'this chat'}"? It leaves your chat list and can no longer be continued. `
+      + 'It is kept for your organization\'s records.', 'Archive chat').subscribe(confirmed => {
+      if (!confirmed) return;
+      this.assistant.archive(conversation.id).subscribe(() => {
+        if (this.selected() === conversation.id) this.open(null);
+        this.refresh();
+      });
     });
   }
 

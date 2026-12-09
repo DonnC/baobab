@@ -117,8 +117,9 @@ export class AssistantService {
       { record_name: recordName }, { context: silentHttpContext() });
   }
 
-  delete(id: string): Observable<void> {
-    return this.http.delete<void>(`/api/ai/conversations/${encodeURIComponent(id)}`);
+  /** Removes a chat from the user's lists. The server keeps it and its messages. */
+  archive(id: string): Observable<void> {
+    return this.http.post<void>(`/api/ai/conversations/${encodeURIComponent(id)}/archive`, {});
   }
 
   /** Lists the models the saved settings can reach. Administrators only. */

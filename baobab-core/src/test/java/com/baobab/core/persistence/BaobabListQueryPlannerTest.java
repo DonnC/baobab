@@ -87,7 +87,7 @@ class BaobabListQueryPlannerTest {
                 "tenant-a"
         );
 
-        assertThat(plan.sql()).contains("JSON_VALUE(additional_data, '$.description') LIKE ?");
+        assertThat(plan.sql()).contains("BAOBAB_JSON_TEXT(additional_data, 'description') LIKE ?");
     }
 
     @Test

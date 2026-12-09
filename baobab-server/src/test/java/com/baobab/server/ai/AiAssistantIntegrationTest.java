@@ -317,8 +317,21 @@ class AiAssistantIntegrationTest {
         as(post("/api/document/AiMessage").contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"user\"}"), ADMIN)
                 .andExpect(status().is4xxClientError());
 
-        as(delete("/api/ai/conversations/" + id), ADMIN).andExpect(status().isNoContent());
+        // Another user can neither see, list nor archive it.
+        as(get("/api/ai/conversations"), "someone.else@example.test")
+                .andExpect(jsonPath("$[?(@.id=='" + id + "')]").isEmpty());
+        as(post("/api/ai/conversations/" + id + "/archive"), "someone.else@example.test").andExpect(status().is4xxClientError());
+
+        // Archiving removes it from the owner's lists but keeps the conversation and its messages.
+        as(post("/api/ai/conversations/" + id + "/archive"), ADMIN).andExpect(status().isNoContent());
         as(get("/api/ai/conversations/" + id), ADMIN).andExpect(status().isNotFound());
+        as(get("/api/ai/conversations"), ADMIN).andExpect(jsonPath("$[?(@.id=='" + id + "')]").isEmpty());
+        as(get("/api/document/AiConversation/" + id), ADMIN).andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
+        as(get("/api/document/AiMessage").param("filters", "[[\"conversation\",\"=\",\"" + id + "\"]]"), ADMIN)
+                .andExpect(jsonPath("$[?(@.conversation=='" + id + "')]").isNotEmpty());
+        fake.script.add(request -> text("Should not run."));
+        assertThat(chat(id, "Still there?").get("error")).isNotEmpty();
+        fake.script.clear();
     }
 
     @Test

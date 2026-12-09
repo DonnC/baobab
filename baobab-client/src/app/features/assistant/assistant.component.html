@@ -37,12 +37,13 @@
         <p class="truncate text-sm text-foreground">{{ conversation.title || 'New chat' }}</p>
         <p class="truncate text-[11px] text-muted-foreground">
           @if (conversation.mode === 'record') { {{ conversation.document_type }} · {{ conversation.record_name }} · }
+          @else if (conversation.mode === 'draft') { New {{ conversation.document_type }}, not saved · }
           <app-datetime [value]="conversation.modified_at" />
         </p>
       </div>
-      <button type="button" (click)="remove(conversation, $event)" title="Delete conversation"
-        class="invisible flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-destructive group-hover:visible focus:visible">
-        <app-icon name="trash" [size]="12"></app-icon><span class="sr-only">Delete conversation</span>
+      <button type="button" (click)="archive(conversation, $event)" title="Archive chat" data-assistant-archive
+        class="invisible flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground group-hover:visible focus:visible">
+        <app-icon name="archive" [size]="12"></app-icon><span class="sr-only">Archive chat</span>
       </button>
     </div>
     } @empty {
@@ -59,7 +60,11 @@
   @for (conversation of conversations(); track conversation.id) {
   @if (conversation.id === current && recordLink(conversation)) {
   <div class="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
-    About <a class="underline" [routerLink]="recordLink(conversation)">{{ conversation.document_type }} {{ conversation.record_name }}</a>
+    <a class="inline-flex items-center gap-1 font-medium text-foreground hover:text-brand hover:underline" [routerLink]="recordLink(conversation)"
+      [queryParams]="{ assistant: conversation.id }" data-assistant-record-link>
+      Go to {{ conversation.document_type }} {{ conversation.record_name }}
+      <app-icon name="arrow-right" [size]="12" />
+    </a>
   </div>
   }
   }
@@ -68,7 +73,7 @@
     <button type="button" (click)="open(null)" class="rounded border border-border px-2 py-1 text-xs">New chat</button>
   </div>
   <app-assistant-chat class="min-h-0 flex-1" [conversation]="selected()" (conversationChange)="onConversation($event)"
-    (changed)="refresh()" [notice]="selectedRecord() ? 'record' : null">
+    (changed)="refresh()" [notice]="selectedRecord() ? 'record' : selectedDraft() ? 'This chat was about a new ' + selectedDraft()!.document_type + ' that was not saved, so it can no longer be continued.' : null">
     @if (selectedRecord(); as record) {
     <span assistantNotice class="flex flex-wrap items-center justify-center gap-2" data-assistant-record-notice>
       <span>This chat belongs to {{ record.record_name }}. Continue it on the record, where suggestions can be applied.</span>

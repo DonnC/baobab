@@ -290,7 +290,14 @@ public class BaobabCoreConfiguration {
             return BaobabSqlDialect.POSTGRESQL;
         }
         try (Connection connection = dataSource.getConnection()) {
-            return BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName());
+            BaobabSqlDialect dialect = BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName());
+            try {
+                dialect.prepare(connection);
+            } catch (java.sql.SQLException unprepared) {
+                org.slf4j.LoggerFactory.getLogger(BaobabCoreConfiguration.class)
+                        .warn("Could not prepare the {} database; filters on JSON-stored fields may fail", dialect, unprepared);
+            }
+            return dialect;
         } catch (Exception exception) {
             return BaobabSqlDialect.POSTGRESQL;
         }

@@ -35,12 +35,24 @@ public enum BaobabSqlDialect {
         return POSTGRESQL;
     }
 
+    /**
+     * Prepares a database for the SQL this dialect emits: on H2, registers the JSON function that
+     * {@link #jsonTextExpression} calls. Safe to repeat.
+     */
+    public void prepare(java.sql.Connection connection) throws java.sql.SQLException {
+        if (this != H2) return;
+        try (var statement = connection.createStatement()) {
+            statement.execute("CREATE ALIAS IF NOT EXISTS " + H2JsonFunctions.TEXT + " DETERMINISTIC FOR \""
+                    + H2JsonFunctions.class.getName() + ".text\"");
+        }
+    }
+
     public String jsonTextExpression(String tableAlias, String fieldname) {
         String qualifiedAdditionalData = tableAlias == null || tableAlias.isBlank()
                 ? "additional_data"
                 : tableAlias + ".additional_data";
         return switch (this) {
-            case H2 -> "JSON_VALUE(" + qualifiedAdditionalData + ", '$." + fieldname + "')";
+            case H2 -> H2JsonFunctions.TEXT + "(" + qualifiedAdditionalData + ", '" + fieldname + "')";
             case POSTGRESQL -> qualifiedAdditionalData + " ->> '" + fieldname + "'";
         };
     }

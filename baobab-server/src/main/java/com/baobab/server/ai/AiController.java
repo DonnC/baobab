@@ -92,9 +92,10 @@ public class AiController {
         return result;
     }
 
-    @DeleteMapping("/conversations/{id}")
-    public ResponseEntity<Void> delete(@PathVariable String id) {
-        assistant.delete(id);
+    /** Removes a conversation from the user's lists. It and its messages are kept. */
+    @PostMapping("/conversations/{id}/archive")
+    public ResponseEntity<Void> archive(@PathVariable String id) {
+        assistant.archive(id);
         return ResponseEntity.noContent().build();
     }
 

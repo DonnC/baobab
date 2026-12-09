@@ -139,16 +139,18 @@ public class AiAssistant {
 
     // ---- Conversations ----
 
+    /** The user's own conversations, newest first; archived ones are left out. */
     public List<AiConversation> list(String documentType, String recordName) {
-        List<FilterCriterion> filters = new ArrayList<>(own());
+        List<FilterCriterion> filters = new ArrayList<>(visible());
         if (documentType != null) filters.add(new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType));
         if (recordName != null) filters.add(new FilterCriterion("record_name", SqlFilterOperator.EQ, recordName));
         return conversations.getList(BaobabConstants.Resources.AI_CONVERSATION, filters,
                 com.baobab.core.persistence.ListOrder.descending("modified_at"), 50, 0);
     }
 
+    /** One of the user's own conversations that is not archived. */
     public AiConversation conversation(String id) {
-        List<FilterCriterion> filters = new ArrayList<>(own());
+        List<FilterCriterion> filters = new ArrayList<>(visible());
         filters.add(new FilterCriterion("name", SqlFilterOperator.EQ, id));
         // The list query checks ownership; the full record is read after it, since list rows may leave out
         // fields stored as JSON (agent, allowed reads), and saving such a row would drop them.
@@ -166,10 +168,15 @@ public class AiAssistant {
         return found;
     }
 
-    public void delete(String id) {
+    /**
+     * Removes a conversation from the user's lists. Nothing is deleted: the conversation and its messages are kept,
+     * so retention stays with the deployment's own policy, and the user can no longer open or continue it.
+     */
+    public void archive(String id) {
         AiConversation conversation = conversation(id);
-        messages(conversation).forEach(messages::delete);
-        conversations.delete(conversation);
+        closePending(conversation);
+        conversation.setArchived(true);
+        conversations.save(conversation);
     }
 
     // ---- Asking and approving ----
@@ -676,6 +683,10 @@ public class AiAssistant {
 
     private List<FilterCriterion> own() {
         return List.of(new FilterCriterion("owner", SqlFilterOperator.EQ, TenantContext.requireCurrent().userId()));
+    }
+
+    private List<FilterCriterion> visible() {
+        return List.of(own().get(0), new FilterCriterion("archived", SqlFilterOperator.NE, true));
     }
 
     private static Map<String, Object> entry(BaobabAiMessage.ToolCall call, BaobabAiApproval approval) {

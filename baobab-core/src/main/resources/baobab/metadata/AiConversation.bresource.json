@@ -104,6 +104,17 @@
       "in_list_view": false
     },
     {
+      "field_id": "ai-conversation-archived",
+      "fieldname": "archived",
+      "label": "Archived",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": false,
+      "default_value": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
       "field_id": "ai-conversation-allowed-reads",
       "fieldname": "allowed_reads",
       "label": "Allowed Reads",

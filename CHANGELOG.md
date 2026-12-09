@@ -11,7 +11,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Agents: apps add named assistants (`BaobabAiAgent`, or many through `BaobabAiAgentCatalog`) with their own guidance and tool selection on the same engine, approvals and guardrails; a chat starts with `"agent"` and keeps it.
 - Each request carries a bounded window of the conversation: the latest 60 messages, older tool results shortened, about 120,000 characters at most.
 - Record chats work on new records too: the assistant sees the unsaved values, and the chat moves onto the record when it is saved (`POST /api/ai/conversations/{id}/record`).
+- Users archive chats instead of deleting them (`POST /api/ai/conversations/{id}/archive`): archived chats leave their lists and cannot be continued, and are kept with their messages.
 - Applied suggestions stay marked as applied. Record chats open read-only on the **Assistant** page, with a link to continue beside the record.
+- The Metrics page loads again, and filters on JSON-stored fields (such as metric tags) work on H2.
 - Desk uses vant-flow 1.6.1, whose `frm.set_value` fixes make **Apply to form** work after a save or reload.
 - Desk has an assistant: a general chat on the new **Assistant** page (sparkles button in the top bar) and a record chat from the **Assistant** button beside **Activity** on saved records, whose suggested values **Apply to form** fills in for review.
 - It knows Baobab and vant-flow from the skills and docs packaged into the server at build time, and finds an app's markdown under `baobab/knowledge/<app-id>/` without configuration.

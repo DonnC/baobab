@@ -91,6 +91,15 @@
               "default": "0"
             },
             {
+              "id": "ai-conversation-archived",
+              "fieldname": "archived",
+              "fieldtype": "Check",
+              "label": "Archived",
+              "in_list_view": true,
+              "default": "0",
+              "description": "Removed from the owner's chat list. The conversation and its messages are kept."
+            },
+            {
               "id": "ai-conversation-allowed-reads",
               "fieldname": "allowed_reads",
               "fieldtype": "Text",
