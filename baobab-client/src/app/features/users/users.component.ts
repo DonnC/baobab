@@ -12,7 +12,8 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { ShellStateService } from '../shell/shell-state.service';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { canCustomizeDocument } from '../../utils/helpers/workspace-catalog.helper';
 
 interface Provider { canManageAuthentication: boolean; source: string; capabilities: string[]; canWrite: boolean; canCreate: boolean; canSync: boolean; }
 const USERS_API = '/api/users';
@@ -24,7 +25,9 @@ const USERS_API = '/api/users';
 })
 export class UsersComponent {
   private readonly api = inject(BaobabHttpService);
-  private readonly canReadRoles = toSignal(inject(ShellStateService).status$.pipe(map(status => !!status?.security?.documents?.['Role']?.read)), {initialValue: false});
+  private readonly shellStatus = inject(ShellStateService).status$;
+  private readonly canReadRoles = toSignal(this.shellStatus.pipe(map(status => !!status?.security?.documents?.['Role']?.read)), {initialValue: false});
+  readonly canCustomize = toSignal(this.shellStatus.pipe(map(status => canCustomizeDocument('User', 'core', status))), {initialValue: false});
   readonly roleNames = signal<Record<string,string>>({});
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
@@ -51,6 +54,7 @@ export class UsersComponent {
   readonly listLink = ['/', DESK_ROUTE, APP_ROUTE, 'User'];
   readonly defaultLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, 'User'];
   readonly addLink = ['/', DESK_ROUTE, 'new', 'User'];
+  readonly customizeLink = ['/', DESK_ROUTE, CUSTOMIZE_ROUTE, 'User'];
   private revision = 0;
   constructor() {
     combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroy)).subscribe(([params, query]) => {

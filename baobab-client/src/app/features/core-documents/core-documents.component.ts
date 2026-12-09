@@ -6,8 +6,8 @@ import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
-import { childDocumentNames, resolveDocumentPermission, resolveModulePermission } from '../../utils/helpers/workspace-catalog.helper';
+import { APP_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
+import { canCustomizeDocument, childDocumentNames, resolveDocumentPermission, resolveModulePermission } from '../../utils/helpers/workspace-catalog.helper';
 import { ShellStateService } from '../shell/shell-state.service';
 
 interface CoreDocumentCard {
@@ -21,6 +21,7 @@ interface CoreDocumentCard {
   canRead: boolean;
   canCreate: boolean;
   canDesign: boolean;
+  canCustomize: boolean;
 }
 
 @Component({
@@ -60,7 +61,8 @@ export class CoreDocumentsComponent {
                     isChild: children.has(schema.resource_name) || this.isChildTable(schema),
                     canRead: permission.read,
                     canCreate: permission.create && !Boolean(schema.user_cannot_create),
-                    canDesign: permission.design
+                    canDesign: permission.design,
+                    canCustomize: canCustomizeDocument(schema.resource_name, schema.module, status)
                   } satisfies CoreDocumentCard;
                 })
                 .filter(document => document.canRead || document.canDesign)
@@ -77,6 +79,7 @@ export class CoreDocumentsComponent {
   protected readonly appRoute = APP_ROUTE;
   protected readonly pageTitle = computed(() => this.vm().title);
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
+  protected readonly customizeRoute = CUSTOMIZE_ROUTE;
   protected readonly query = signal('');
 
   /** Document types by app, apps first and the framework's own last, narrowed by the search. */

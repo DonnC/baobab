@@ -56,7 +56,7 @@ public class BaobabDocumentPayloadNormalizer {
         }
 
         normalized.putAll(payload);
-        Optional<BaobabDocumentAuthoringRecord> authoring = authoringService.find(documentType);
+        Optional<BaobabDocumentAuthoringRecord> authoring = authoringService.findWithCustomizations(documentType);
         if (authoring.isEmpty()) {
             normalized.remove(BaobabConstants.FileStorage.SAVE_PAYLOAD_ATTACHMENT_DRAFT_ID);
             return normalized;
@@ -120,7 +120,7 @@ public class BaobabDocumentPayloadNormalizer {
                     if (row instanceof Map<?, ?> rawRow) {
                         Map<String, Object> childPayload = new LinkedHashMap<>();
                         rawRow.forEach((key, value) -> childPayload.put(String.valueOf(key), value));
-                        JsonNode childSchema = authoringService.find(childDocumentType)
+                        JsonNode childSchema = authoringService.findWithCustomizations(childDocumentType)
                                 .map(BaobabDocumentAuthoringRecord::vantSchema)
                                 .orElse(null);
                         if (childSchema != null) {

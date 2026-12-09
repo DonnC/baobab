@@ -10,11 +10,14 @@ public class BaobabDocumentRuntimeService {
     private final BaobabDocumentDefinitionService documentDefinitionService;
     private final BaobabClientScriptService clientScriptService;
     private final BaobabSecurityService securityService;
+    private final BaobabDocumentCustomizationService customizationService;
 
     public BaobabDocumentRuntimeService(
             BaobabDocumentDefinitionService documentDefinitionService,
             BaobabClientScriptService clientScriptService,
-            BaobabSecurityService securityService) {
+            BaobabSecurityService securityService,
+            BaobabDocumentCustomizationService customizationService) {
+        this.customizationService = customizationService;
         this.documentDefinitionService = documentDefinitionService;
         this.clientScriptService = clientScriptService;
         this.securityService = securityService;
@@ -34,7 +37,8 @@ public class BaobabDocumentRuntimeService {
                             com.baobab.core.utils.BaobabConstants.ClientScriptEditor.RUNTIME_API,
                             true,
                             true),
-                    securityService.buildRuntimeMetadata(documentType));
+                    securityService.buildRuntimeMetadata(documentType),
+                    customizationService.vantCustomizations(documentType));
         } catch (IllegalArgumentException exception) {
             throw new BaobabConfigurationException(exception.getMessage());
         }

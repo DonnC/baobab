@@ -9,6 +9,7 @@
     <div class="flex flex-wrap items-center gap-2">
       @if (!name() && provider()?.canManageAuthentication) { <a [routerLink]="authenticationLink" class="rounded-lg border border-border bg-card px-4 py-2 text-sm">Authentication settings</a> }
       <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="rounded-lg border border-border bg-card p-2.5"><app-icon name="file-text" [size]="16" /></a>
+      @if (!name() && canCustomize()) { <a [routerLink]="customizeLink" data-testid="customize-form" title="Customize form" aria-label="Customize form" class="rounded-lg border border-border bg-card p-2.5"><app-icon name="wrench" [size]="16" /></a> }
       <button type="button" aria-label="Refresh users" title="Refresh users" (click)="refresh()" [disabled]="busy() || saving()" class="rounded-lg border border-border bg-card p-2.5 disabled:opacity-50"><app-icon name="refresh-cw" [size]="16" /></button>
       @if (!name() && provider()?.canSync && supports('SYNC')) { <button type="button" (click)="synchronize()" [disabled]="saving()" class="rounded-lg border border-border bg-card px-4 py-2 text-sm">Sync users</button> }
       @if (!name() && provider()?.canCreate) { <a [routerLink]="addLink" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white">Add user</a> }

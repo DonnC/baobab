@@ -45,7 +45,7 @@ public class BaobabDocumentResponseFormatter {
         }
         Map<String, Object> formatted = new LinkedHashMap<>(payload);
         formatted.keySet().removeAll(BaobabConstants.SECRET_FIELDS);
-        authoringService.find(documentType)
+        authoringService.findWithCustomizations(documentType)
                 .ifPresent(authoring -> formatFields(authoring.vantSchema(), formatted));
         return fieldPolicies.beforeResponse(documentType, formatted);
     }
@@ -68,7 +68,7 @@ public class BaobabDocumentResponseFormatter {
                 if (childDocumentType == null || childDocumentType.isBlank()) {
                     continue;
                 }
-                JsonNode childSchema = authoringService.find(childDocumentType)
+                JsonNode childSchema = authoringService.findWithCustomizations(childDocumentType)
                         .map(BaobabDocumentAuthoringRecord::vantSchema)
                         .orElse(null);
                 if (childSchema == null) {

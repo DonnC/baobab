@@ -205,3 +205,13 @@ DATETIME generation retains its existing LocalDateTime contract. Generate base c
 generator/template; never manually patch generated accessors.
 
 Core inspection forms use real section columns in authoring JSON; columns_count alone does not distribute a single fields array. Group summary/identity/reference/diagnostics into intentional sections. Server-managed forms remain read-only with hidden save actions; do not change the physical schema for layout. Document Activity shows 20 Version rows only, with filtered continuation; global Activity owns audit actions.
+
+## Adding fields to a document another app owns
+
+To add fields to `User`, another core document or another app's document, customize it instead of editing it. See `docs/build/customization.mdx`.
+
+- In builder mode, open the document's list in Desk and use **Customize form** (the wrench), or `PUT /api/core/document/{document}/customizations/{app_id}`. Only apps installed from source can keep customizations.
+- Each field is one file in the app: `src/main/resources/baobab/customizations/<Document>/custom_<app_id>_<field>.json`, holding `document_type`, `placement` (`after`, `before` or `column`) and `field`. Sections use `custom_<app_id>_section_<name>.section.json`.
+- Names are `custom_<app_id>_<field>` and cannot change once saved. Original fields stay locked: no moving, relabelling or hiding them (use a Client Script for behaviour).
+- Custom fields are real columns, apply in app install order, and are read and written by the generic and typed document APIs. Records Baobab writes itself (Background Job, Exception Log, Version, Audit Event and similar) cannot be customized.
+- A document's own fields may not start with `custom_`.

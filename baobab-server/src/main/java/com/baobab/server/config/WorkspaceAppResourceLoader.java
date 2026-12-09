@@ -155,6 +155,69 @@ public class WorkspaceAppResourceLoader {
         return files;
     }
 
+    /**
+     * The customizations each installed app ships, in install order: one file per custom field and per custom
+     * section, under {@code baobab/customizations/<Document>/}.
+     */
+    public List<AppCustomizationFile> loadInstalledAppCustomizations() {
+        List<AppCustomizationFile> files = new java.util.ArrayList<>();
+        for (InstalledAppModule module : installedAppModules()) {
+            Path root = firstExistingDirectory(
+                    module.moduleDir().resolve(com.baobab.core.utils.BaobabConstants.Customization.SOURCE_DIRECTORY),
+                    module.moduleDir().resolve(com.baobab.core.utils.BaobabConstants.Customization.DEPLOYED_DIRECTORY));
+            for (Path documentDir : subdirectories(root)) {
+                String documentType = documentDir.getFileName().toString();
+                for (Path file : resourceFiles(documentDir, ".json")) {
+                    files.add(new AppCustomizationFile(module.manifest().appId(), module.manifest().appLabel(),
+                            documentType, file.getFileName().toString(), readJson(file)));
+                }
+            }
+        }
+        return files;
+    }
+
+    /** A customization file and the app and document it belongs to. */
+    public record AppCustomizationFile(String appId, String appLabel, String documentType, String fileName, JsonNode content) {
+    }
+
+    /**
+     * Where an app's customizations are written: only an app whose source is in this workspace has one. Packaged
+     * apps are changed by releasing a new version, never edited in place.
+     */
+    public java.util.Optional<Path> customizationSourceDirectory(String appId) {
+        return installedAppModules().stream()
+                .filter(module -> module.manifest().appId().equals(appId))
+                .map(InstalledAppModule::moduleDir)
+                .filter(WorkspaceAppResourceLoader::hasSource)
+                .map(moduleDir -> moduleDir.resolve(com.baobab.core.utils.BaobabConstants.Customization.SOURCE_DIRECTORY))
+                .findFirst();
+    }
+
+    /** True when the app that owns {@code moduleKey} is installed from source in this workspace. */
+    public boolean isSourceApp(String moduleKey) {
+        return findConfiguredAppModule(moduleKey).map(ConfiguredAppModule::moduleDir).filter(WorkspaceAppResourceLoader::hasSource).isPresent();
+    }
+
+    /** True when {@code moduleKey} belongs to an installed app shipped as a package rather than as source. */
+    public boolean isPackagedApp(String moduleKey) {
+        return findConfiguredAppModule(moduleKey).map(ConfiguredAppModule::moduleDir).filter(dir -> !hasSource(dir)).isPresent();
+    }
+
+    private static boolean hasSource(Path moduleDir) {
+        return Files.isRegularFile(moduleDir.resolve("src/main/resources").resolve(APP_MANIFEST_FILE));
+    }
+
+    private List<Path> subdirectories(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream.filter(Files::isDirectory).sorted().toList();
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read app customizations from " + directory, exception);
+        }
+    }
+
     /** The form scripts each installed app ships, as {@code baobab/client-scripts/<Document>.js}. */
     public List<AppClientScript> loadInstalledAppClientScripts() {
         return installedAppModules().stream()

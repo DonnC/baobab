@@ -45,6 +45,7 @@
       {"title": "Activity and audit", "href": "/build/activity-audit"},
       {"title": "Automation (experimental)", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
+      {"title": "Customize other documents", "href": "/build/customization"},
       {"title": "Web Pages", "href": "/build/web-pages"},
       {"title": "App data", "href": "/build/app-data"},
       {"title": "Custom portals and forms", "href": "/build/portals"},

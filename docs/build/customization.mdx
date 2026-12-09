@@ -1,0 +1,77 @@
+---
+title: Customize other documents
+description: Add your app's fields to a document that Baobab or another app owns, without changing the original.
+---
+
+An app can add fields and sections to a document it does not own: Baobab's own documents, such as **User**, or another app's. The original stays as it was shipped. Your additions live in your app and ship with it. When the app is uninstalled, its fields leave the form and their columns are retired at the next start, with the data kept.
+
+```mermaid
+flowchart LR
+    O["User<br/>(Baobab)"] --> C{{Composed form}}
+    H["HR app<br/>custom_hr_branch"] --> C
+    P["Payroll app<br/>custom_payroll_grade"] --> C
+    C --> D[Desk form]
+    C --> S[Columns, validation, permissions]
+```
+
+## Rules
+
+| Rule | Detail |
+| --- | --- |
+| Names | `custom_<app_id>_<field>`, for example `custom_hr_branch`. Set once; renaming removes the field and adds a new one. |
+| Original fields | Locked: they cannot be moved, relabelled, hidden or removed. Your fields can depend on them, and your client scripts and server hooks can react to them. |
+| Reserved prefix | A document's own fields may not start with `custom_`. |
+| Several apps | Apps apply in install order. A later app can place its fields next to an earlier app's. |
+| Evidence documents | Records Baobab writes itself, such as AuditEvent, Version, ExceptionLog and BackgroundJob, cannot be customized. |
+| Your own app's documents | Design them instead. |
+
+## Who can change what
+
+| Mode | Your app's documents | Other apps' and Baobab's documents |
+| --- | --- | --- |
+| `baobab.runtime.mode=live` | No changes | No changes |
+| `baobab.runtime.mode=builder` | Design | Customize, when your app is installed from source in this workspace |
+| `baobab.runtime.allow-core-document-authoring=true` | Design | Design, Baobab's own included (for contributors) |
+
+An app installed as a package cannot be designed in place; customize its documents from your own app instead.
+
+## Files
+
+Each custom field and each custom section is one file in your app:
+
+```text
+baobab-apps/hr/src/main/resources/baobab/customizations/
+└── User/
+    ├── custom_hr_branch.json
+    └── custom_hr_section_organisation.section.json
+```
+
+```json
+{
+  "document_type": "User",
+  "placement": { "after": "email" },
+  "field": { "id": "custom_hr_branch", "fieldname": "custom_hr_branch", "fieldtype": "Link", "label": "Branch", "options": "Branch" }
+}
+```
+
+`placement` puts a field `after` or `before` another field's name, or at the end of a `column`. Sections go `after` or `before` another section, or in a `step`. If the anchor no longer exists after an upgrade, the field moves to the end of the form; nothing is dropped. Two developers adding different fields never edit the same file.
+
+## Storage
+
+Custom fields are stored like the document's own fields: Data, Select, Link, Date, Check and numbers get their own column, and long text, attachments and tables go in the document's JSON data. Columns are added when the server starts or a customization is saved. A removed field's column is retired, not dropped, so its data stays until you clean it up.
+
+On a document with a Java class, such as User, custom values are in the document's data map:
+
+```java
+String branch = (String) user.getData().get("custom_hr_branch");
+```
+
+## API
+
+| Request | Purpose |
+| --- | --- |
+| `GET /api/core/document/{document}/customizations` | The original form, every app's customization in apply order, and the apps that may customize it |
+| `PUT /api/core/document/{document}/customizations/{app_id}` | Replace that app's customization; writes its files and updates the columns |
+| `GET /api/core/document/{document}/form-runtime` | `customizations` lists them for the form, which places them on `vant_schema` |
+
+Both customization requests need design permission on the document; saving also needs builder mode.

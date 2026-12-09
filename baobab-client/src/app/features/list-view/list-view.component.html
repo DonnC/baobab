@@ -109,6 +109,12 @@
           <app-icon name="pencil-ruler" [size]="16"></app-icon>
         </a>
         }
+        @if (canCustomizeCurrentDocument()) {
+        <a [routerLink]="['/', deskRoute, customizeRoute, viewModel.documentType]" data-testid="customize-form"
+          title="Customize form" aria-label="Customize form" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <app-icon name="wrench" [size]="16"></app-icon>
+        </a>
+        }
         @if (canCreateCurrentDocument()) {
         <a [routerLink]="['/', deskRoute, documentRoute, viewModel.documentType, 'new']"
           [title]="'New ' + viewModel.schema.resource_label"

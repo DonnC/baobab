@@ -12,5 +12,7 @@ public record BaobabDocumentRuntimeDescriptor(
         @JsonProperty("document_schema") BResourceDefinition documentSchema,
         @JsonProperty("client_script") BaobabClientScriptDefinition clientScript,
         @JsonProperty("script_editor") BaobabClientScriptEditorDescriptor scriptEditor,
-        @JsonProperty("runtime_metadata") Map<String, Object> runtimeMetadata) {
+        @JsonProperty("runtime_metadata") Map<String, Object> runtimeMetadata,
+        // Other apps' additions to vant_schema, in the order they apply; Desk composes them with vant-flow.
+        @JsonProperty("customizations") java.util.List<JsonNode> customizations) {
 }

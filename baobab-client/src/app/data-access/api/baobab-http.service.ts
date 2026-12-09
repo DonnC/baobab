@@ -25,6 +25,7 @@ import {
   buildDocumentClientScriptPath,
   buildDocumentCollectionPath,
   buildDocumentFormRuntimePath,
+  buildDocumentCustomizationsPath,
   buildFileContentPath,
   buildDocumentItemPath,
   buildDocumentSchemaPath
@@ -40,8 +41,10 @@ import {
   BaobabStoredMedia,
   BaobabSystemStatus,
   BaobabWebPageRuntime,
-  BaobabAppPages
+  BaobabAppPages,
+  BaobabCustomizationView
 } from '../models/baobab-api.models';
+import type { VfFormCustomization } from 'vant-flow';
 
 /** A method callers may run on a document: the permission it needs, and whether the current user holds it. */
 export interface BaobabDocumentAction {
@@ -152,6 +155,15 @@ export class BaobabHttpService {
       this.toUrl(buildDocumentClientScriptPath(documentType)),
       payload
     );
+  }
+
+  getCustomizations(documentType: string): Observable<BaobabCustomizationView> {
+    return this.http.get<BaobabCustomizationView>(this.toUrl(buildDocumentCustomizationsPath(documentType)));
+  }
+
+  /** Replaces one app's customization of a document; the reply is what was saved, with fixed names. */
+  saveCustomization(documentType: string, appId: string, customization: VfFormCustomization): Observable<VfFormCustomization> {
+    return this.http.put<VfFormCustomization>(this.toUrl(buildDocumentCustomizationsPath(documentType, appId)), customization);
   }
 
   getFormRuntime(documentType: string): Observable<BaobabDocumentRuntimeDescriptor> {

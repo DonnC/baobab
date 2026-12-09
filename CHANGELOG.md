@@ -4,6 +4,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Document customization
+
+- Apps add fields and sections to documents they do not own, including Baobab's own (for example HR fields on User), as one file per field under `baobab/customizations/<Document>/`. Names are `custom_<app_id>_<field>`; original fields stay locked. Custom fields get real columns, apply in app install order and reach Desk through the form runtime's `customizations`.
+- `GET` and `PUT /api/core/document/{document}/customizations[/{app_id}]` read and save an app's customization in builder mode, for apps installed from source.
+- Documents of apps installed as packages can no longer be designed in place outside contributor mode, and a document's own fields may not start with `custom_`.
+- Typed documents read custom columns into their data map.
+- Desk uses vant-flow 1.5.0: a Customize form screen, reached from the wrench on a document's list, the Users screen and Documents, adds the chosen app's fields in place while the original form and other apps' fields stay locked.
+
 ### Secret fields
 
 - Password fields are encrypted at rest with AES-256-GCM under a site key and never returned: records, table rows, lists and pickers show only whether a value is set. Clients keep, replace (through short-lived staged values) or clear them explicitly; server code reads them with `BaobabSecrets`. Version history records changes without values.

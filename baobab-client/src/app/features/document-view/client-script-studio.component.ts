@@ -9,6 +9,7 @@ import {
   type DocumentDefinition,
   type DocumentField
 } from 'vant-flow';
+import { composeForm } from 'vant-flow';
 import { VF_BAOBAB_SCRIPT_NAMESPACE } from 'vant-flow/baobab';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
@@ -320,7 +321,7 @@ export class ClientScriptStudioComponent {
           return of(new Map<string, BaobabDocumentRuntimeDescriptor | null>());
         }
 
-        const childTargets = collectChildRuntimeTargets(runtime.vant_schema);
+        const childTargets = collectChildRuntimeTargets(composedSchema(runtime));
         if (childTargets.length === 0) {
           return of(new Map<string, BaobabDocumentRuntimeDescriptor | null>());
         }
@@ -342,7 +343,7 @@ export class ClientScriptStudioComponent {
     if (!runtime) {
       return [];
     }
-    return buildFieldExplorer(runtime.vant_schema, this.childRuntimeMap());
+    return buildFieldExplorer(composedSchema(runtime), this.childRuntimeMap());
   });
 
   constructor() {
@@ -548,4 +549,9 @@ export class ClientScriptStudioComponent {
     this.script.set(editor.getValue?.() ?? this.script());
     return true;
   }
+}
+
+/** The form scripts see: the original with other apps' custom fields composed on top. */
+function composedSchema(runtime: BaobabDocumentRuntimeDescriptor) {
+  return composeForm(runtime.vant_schema, runtime.customizations ?? []).document;
 }

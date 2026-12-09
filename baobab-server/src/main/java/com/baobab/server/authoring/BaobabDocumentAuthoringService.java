@@ -41,6 +41,7 @@ public class BaobabDocumentAuthoringService {
     private final Path runtimeSchemaWorkspace;
     private final BaobabDB baobabDB;
     private final BaobabSecurityBootstrapper securityBootstrapper;
+    private final BaobabDocumentCustomizationService customizations;
 
     public BaobabDocumentAuthoringService(
             BaobabDocumentAuthoringStore store,
@@ -54,6 +55,7 @@ public class BaobabDocumentAuthoringService {
             BaobabDB baobabDB,
             BaobabWorkspaceLocator workspaceLocator,
             BaobabSecurityBootstrapper securityBootstrapper,
+            BaobabDocumentCustomizationService customizations,
             @Value("${baobab.bootstrap.workspace:.baobab/runtime-schema}") String runtimeSchemaWorkspace) {
         this.store = store;
         this.resourceRegistry = resourceRegistry;
@@ -65,6 +67,7 @@ public class BaobabDocumentAuthoringService {
         this.runtimeModeGuard = runtimeModeGuard;
         this.baobabDB = baobabDB;
         this.securityBootstrapper = securityBootstrapper;
+        this.customizations = customizations;
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
@@ -79,20 +82,70 @@ public class BaobabDocumentAuthoringService {
         BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
+        requireNoCustomPrefix(definition);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
         com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
+        // The app's own files and classes describe only its own fields; other apps' custom fields join at runtime.
         persistBlueprintIfPossible(definition, record);
-        resourceRegistry.register(definition);
-        syncRuntimeSchema(definition);
+        BResourceDefinition effective = effectiveDefinition(record);
+        resourceRegistry.register(effective);
+        syncRuntimeSchema(effective);
         scaffoldAppSources(definition);
-        securityBootstrapper.ensureDeveloperPermissions(definition);
+        securityBootstrapper.ensureDeveloperPermissions(effective);
         return store.save(record);
     }
 
     public BaobabDocumentAuthoringRecord seedBundled(String documentType, BaobabDocumentAuthoringRequest request) {
         BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
-        resourceRegistry.register(extractedSchemaMapper.map(record.extractedSchema()));
+        resourceRegistry.register(effectiveDefinition(record));
         return store.save(record);
+    }
+
+    /** Re-registers the document with its current customizations and adds or retires their columns. */
+    public BResourceDefinition applyCustomizations(String documentType) {
+        BaobabDocumentAuthoringRecord record = store.find(documentType)
+                .orElseThrow(() -> new BaobabValidationException("Unknown document: " + documentType));
+        BResourceDefinition effective = effectiveDefinition(record);
+        com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(effective);
+        com.baobab.core.metadata.FieldDefaults.requireValidDefaults(effective);
+        resourceRegistry.register(effective);
+        syncRuntimeSchema(effective);
+        securityBootstrapper.ensureDeveloperPermissions(effective);
+        return effective;
+    }
+
+    /** The document's own field names, without other apps' custom fields. */
+    public List<String> originalFieldnames(String documentType) {
+        return store.find(documentType)
+                .map(record -> record.extractedSchema().fields().stream()
+                        .map(com.baobab.core.schema.BaobabExtractedFieldContract::fieldname)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    /**
+     * The authoring record with other apps' custom fields added to its form schema, for server code that needs to
+     * know every field. Desk and the design screen use {@link #find(String)} and the customizations themselves.
+     */
+    public Optional<BaobabDocumentAuthoringRecord> findWithCustomizations(String documentType) {
+        return find(documentType).map(record -> new BaobabDocumentAuthoringRecord(
+                record.documentType(),
+                customizations.withCustomFields(documentType, record.vantSchema()),
+                customizations.extend(record.extractedSchema(), record.vantSchema()),
+                record.clientScript()));
+    }
+
+    private BResourceDefinition effectiveDefinition(BaobabDocumentAuthoringRecord record) {
+        return extractedSchemaMapper.map(customizations.extend(record.extractedSchema(), record.vantSchema()));
+    }
+
+    private void requireNoCustomPrefix(BResourceDefinition definition) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldname() != null && field.fieldname().startsWith(com.baobab.core.utils.BaobabConstants.CUSTOM_FIELD_PREFIX)) {
+                throw new BaobabValidationException("Field " + field.fieldname() + ": names starting with "
+                        + com.baobab.core.utils.BaobabConstants.CUSTOM_FIELD_PREFIX + " are kept for fields other apps add.");
+            }
+        }
     }
 
     private BaobabDocumentAuthoringRecord buildRecord(String documentType, BaobabDocumentAuthoringRequest request) {
@@ -222,6 +275,12 @@ public class BaobabDocumentAuthoringService {
     private void assertAuthoringEditable(String documentType, BResourceDefinition definition) {
         if (definition.coreDocument()) {
             runtimeModeGuard.requireCoreDocumentAuthoringAllowed();
+        }
+        // A packaged app changes only by a new release; developers customize its documents instead.
+        if (!definition.coreDocument() && !runtimeModeGuard.allowsCoreDocumentAuthoring()
+                && appResourceLoader.isPackagedApp(definition.module())) {
+            throw new BaobabPermissionDeniedException("Document " + documentType
+                    + " belongs to an app installed as a package. Customize it, or design it in the app's source.");
         }
         resourceRegistry.find(documentType)
                 .filter(BResourceDefinition::coreDocument)

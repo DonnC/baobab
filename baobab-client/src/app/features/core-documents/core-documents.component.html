@@ -63,6 +63,12 @@
             <app-icon name="pencil-ruler" [size]="14"></app-icon>
           </a>
           }
+          @if (document.canCustomize) {
+          <a [routerLink]="['/', deskRoute, customizeRoute, document.documentType]" title="Customize form" aria-label="Customize form"
+            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-card hover:text-foreground">
+            <app-icon name="wrench" [size]="14"></app-icon>
+          </a>
+          }
           @if (document.canDesign && !document.isChild) {
           <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
             title="Form script" aria-label="Form script"
