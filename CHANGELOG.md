@@ -17,6 +17,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Hardening
 
+- Desk uses vant-flow 1.6.0: form builder palette items can be clicked or added with Enter, the canvas shows fieldnames instead of internal ids, and the Customize form screen's app picker and Save sit in the builder header.
 - The form builder's **Unique** switch is enforced: a save that would give a second record of the tenant the same value is refused with a message naming the field, and physical unique fields get a unique index. **Index** (`indexed`) now adds a database index. Existing duplicates hold the unique index back, with a log warning, until they are fixed.
 - Saving a document design no longer adds a `db/changelog/updates/<timestamp>_sync_<document>.xml` to the app when the table already matches.
 - A form's design, client script or customization change now reaches every tenant at once; before, other tenants could keep the old form for up to ten minutes.
