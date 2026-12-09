@@ -5,6 +5,7 @@ import {
   APP_ROUTE,
   CORE_DOCUMENTS_ROUTE,
   CUSTOMIZE_ROUTE,
+  ASSISTANT_ROUTE,
   DEFAULT_DOCUMENT_VIEW_DATA_KEY,
   DESK_ROUTE,
   DEV_ROUTE,
@@ -30,6 +31,8 @@ export const routes: Routes = [
     canActivateChild: [sessionGuard],
     children: [
       { path: 'imports/:documentType', loadComponent: () => import('./features/imports/import.component').then(m => m.ImportComponent) },
+      { path: ASSISTANT_ROUTE, loadComponent: () => import('./features/assistant/assistant.component').then(m => m.AssistantComponent) },
+      { path: `${ASSISTANT_ROUTE}/:id`, loadComponent: () => import('./features/assistant/assistant.component').then(m => m.AssistantComponent) },
       { path: 'automation', loadComponent: () => import('./features/automation/automation.component').then(m => m.AutomationComponent) },
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadComponent: () => import('./features/dev-mode/dev-home.component').then(m => m.DevHomeComponent) },

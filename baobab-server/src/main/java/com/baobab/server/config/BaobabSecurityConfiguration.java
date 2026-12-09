@@ -71,6 +71,9 @@ public class BaobabSecurityConfiguration {
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
+                        // An async dispatch only finishes a response, such as a server-sent event stream, whose
+                        // request was already authorized; the security context is not present on that dispatch.
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                         .requestMatchers(portals).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/**", "/api/branding", "/api/web-pages/public/**", "/h2-console/**", "/files/public/**").permitAll()
                         .anyRequest().authenticated())

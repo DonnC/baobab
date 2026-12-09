@@ -62,6 +62,18 @@
       </button>
       }
 
+      @if (showAssistantButton()) {
+      <button type="button" (click)="assistantOpen.set(!assistantOpen())" data-assistant-record-trigger
+        [title]="assistantOpen() ? 'Close the assistant' : 'Ask the assistant about this record'"
+        [attr.aria-pressed]="assistantOpen()"
+        class="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+        [class.bg-accent]="assistantOpen()" [class.text-foreground]="assistantOpen()"
+        [class.text-muted-foreground]="!assistantOpen()">
+        <app-icon name="sparkles" [size]="16"></app-icon>
+        <span>Assistant</span>
+      </button>
+      }
+
       @if (canSetPassword()) {
       <div class="relative">
         <button type="button" (click)="togglePasswordForm()" title="Set password" aria-label="Set password"
@@ -427,6 +439,13 @@
         </div>
       </div>
     </aside>
+    }
+
+    @if (assistantOpen() && !viewModel.builderMode) {
+    <app-assistant-record-panel [documentType]="viewModel.documentType" [name]="viewModel.documentName || null"
+      [preferred]="assistantConversation()" [draft]="viewModel.documentName ? null : assistantDraft"
+      (conversationChange)="assistantChat.set($event)"
+      (closed)="assistantOpen.set(false)" (apply)="applyAssistantValues($event)" />
     }
   </div>
 </section>

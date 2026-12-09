@@ -6,6 +6,7 @@ export const LOGIN_ROUTE = 'login';
 export const SIGNUP_ROUTE = 'signup';
 export const CORE_DOCUMENTS_ROUTE = 'documents';
 export const CUSTOMIZE_ROUTE = 'customize';
+export const ASSISTANT_ROUTE = 'assistant';
 export const DEFAULT_DOCUMENT_VIEW_DATA_KEY = 'defaultDocumentView';
 export const NEW_DOCUMENT_KEY = 'new';
 export const DEV_MODE_QUERY_PARAM = 'mode';

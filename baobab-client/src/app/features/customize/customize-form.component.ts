@@ -19,8 +19,10 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [VfBuilder, IconComponent, RouterLink],
+  // Fill the shell's content area so the builder scrolls inside it; the shell clips whatever overflows.
+  host: { class: 'flex min-h-0 flex-1 flex-col overflow-hidden' },
   template: `
-    <div class="flex h-full min-h-0 flex-col">
+    <div class="flex min-h-0 flex-1 flex-col">
       @if (error()) {
         <div role="alert" class="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">{{ error() }}</div>
       }

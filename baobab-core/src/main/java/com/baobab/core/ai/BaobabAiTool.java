@@ -1,0 +1,53 @@
+package com.baobab.core.ai;
+
+import java.util.Map;
+
+/**
+ * Something the assistant can do, registered as a Spring bean. Every tool bean is offered to the model
+ * automatically, in name order.
+ *
+ * <p>A tool runs as the signed-in user, inside their workspace, so normal permissions, record scopes and field rules
+ * apply when it goes through Baobab's document APIs. A tool that reads or changes data must say so in
+ * {@link #approval}; the assistant then asks the user before {@link #execute} is called.</p>
+ *
+ * <pre>{@code
+ * @Component
+ * class LeaveBalanceTool implements BaobabAiTool {
+ *     public String name() { return "leave_balance"; }
+ *     public String description() { return "Days of leave an employee has left this year."; }
+ *     public Map<String, Object> inputSchema() {
+ *         return Map.of("type", "object", "required", List.of("employee"),
+ *                 "properties", Map.of("employee", Map.of("type", "string")));
+ *     }
+ *     public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+ *         return BaobabAiApproval.read("Employee", "Read leave balance of " + input.get("employee"));
+ *     }
+ *     public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+ *         return leave.balance((String) input.get("employee"));
+ *     }
+ * }
+ * }</pre>
+ */
+public interface BaobabAiTool {
+
+    /** Unique snake_case name the model calls, such as {@code search_records}. */
+    String name();
+
+    /** When and why to use the tool, written for the model. */
+    String description();
+
+    /** JSON Schema of the input object. */
+    Map<String, Object> inputSchema();
+
+    /** Whether this call needs the user's approval, and how to describe it. Defaults to no approval. */
+    default BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) { return BaobabAiApproval.none(); }
+
+    /** Whether the tool is offered in this context, for example only in developer mode or only with a record. */
+    default boolean available(BaobabAiToolContext context) { return true; }
+
+    /**
+     * Runs the tool. The result is sent to the model as JSON; keep it small and free of secrets. Throw a Baobab
+     * exception to report a failure the model can read and recover from.
+     */
+    Object execute(Map<String, Object> input, BaobabAiToolContext context);
+}

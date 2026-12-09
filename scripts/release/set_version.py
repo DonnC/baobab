@@ -19,7 +19,7 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 
 # Maven: the project's own <version>, or the baobab-parent <parent> version.
 POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml"]
-POM_PARENT = ["baobab-core/pom.xml", "baobab-server/pom.xml", "baobab-apps/baobab-task/pom.xml",
+POM_PARENT = ["baobab-core/pom.xml", "baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-apps/baobab-task/pom.xml",
               "baobab-apps/baobab-java-rpa-playwright/pom.xml"]
 PYPROJECT = ["baobab-cli/pyproject.toml", "sdk/python/rpa/pyproject.toml"]
 PACKAGE_JSON = ["baobab-client/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json"]

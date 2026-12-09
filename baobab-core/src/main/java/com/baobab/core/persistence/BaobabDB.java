@@ -914,7 +914,7 @@ public class BaobabDB {
         Map<String, Object> additionalData = new LinkedHashMap<>();
         for (BFieldDefinition field : definition.fields()) {
             if (isColumnBackedField(field)) {
-                additionalData.put(field.fieldname(), resultSet.getObject(field.fieldname()));
+                additionalData.put(field.fieldname(), columnValue(resultSet.getObject(field.fieldname())));
             }
         }
         additionalData.putAll(readAdditionalData(resultSet.getObject("additional_data")));
@@ -937,7 +937,7 @@ public class BaobabDB {
         projection.put("version", versionValue == null ? null : ((Number) versionValue).longValue());
         for (BFieldDefinition field : definition.fields()) {
             if (isColumnBackedField(field)) {
-                projection.put(field.fieldname(), resultSet.getObject(field.fieldname()));
+                projection.put(field.fieldname(), columnValue(resultSet.getObject(field.fieldname())));
             }
         }
         projection.putAll(readAdditionalData(resultSet.getObject("additional_data")));
@@ -963,9 +963,14 @@ public class BaobabDB {
                 row.put(columnName, readAdditionalData(value));
                 continue;
             }
-            row.put(columnName, value);
+            row.put(columnName, columnValue(value));
         }
         return row;
+    }
+
+    /** H2 returns long text columns as CLOBs; read them as text so they map like PostgreSQL's strings. */
+    private static Object columnValue(Object value) throws SQLException {
+        return value instanceof java.sql.Clob ? BaobabJsonUtils.columnText(value) : value;
     }
 
     private void appendTenantPredicate(BResourceDefinition definition, StringBuilder sql, List<Object> parameters) {

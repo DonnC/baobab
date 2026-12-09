@@ -429,6 +429,18 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return methods;
     }
 
+    /** The methods marked {@code @BaobabMethod(assistant = true)}, by name, with the permission each needs. */
+    public java.util.SortedMap<String, String> assistantMethods(String documentType) {
+        java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
+        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+            BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
+            if (annotation != null && annotation.assistant()) {
+                methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
+            }
+        }
+        return methods;
+    }
+
     /**
      * The document's own actions, offered when granting a role: those its {@code @BaobabMethod}s ask for, and
      * those its service declares with {@code @BaobabActions} for code that checks them itself.

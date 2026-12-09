@@ -27,14 +27,17 @@ def run_local_setup(workspace: Workspace, *, skip_tests: bool = False, examples=
         raise ValueError("package-lock.json is required for reproducible client installation.")
     from baobab_cli.services.examples import select_examples
     select_examples(workspace, examples, skip=no_examples)
+    # Desk dependencies come first: the server build packages the vant-flow skill from them
+    # into the assistant's knowledge.
+    print("Installing locked client dependencies...", flush=True)
+    run_npm(["ci"], cwd=client)
     print("Building the framework and explicitly installed apps...", flush=True)
     build_installed_portals(workspace)
     # Apps are loaded at runtime, not Maven dependencies of the host. Build them first.
     installed_modules = [f"baobab-apps/{app.artifact_id}" for app in load_installed_apps_state(workspace).apps
                          if app.installed and app.enabled]
     build_modules(workspace, [*installed_modules, "baobab-server"], skip_tests=skip_tests)
-    print("Installing locked client dependencies and verifying the desk build...", flush=True)
-    run_npm(["ci"], cwd=client)
+    print("Verifying the desk build...", flush=True)
     run_npm(["run", "build", "--", "--configuration", "development"], cwd=client)
 
     return LocalSetupResult(

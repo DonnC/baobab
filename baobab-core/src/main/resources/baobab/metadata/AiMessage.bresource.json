@@ -1,0 +1,81 @@
+{
+  "resource_name": "AiMessage",
+  "resource_label": "AI Message",
+  "module": "core",
+  "table_name": "tabAiMessage",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "ai-message-conversation",
+      "fieldname": "conversation",
+      "label": "Conversation",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "AiConversation"
+    },
+    {
+      "field_id": "ai-message-role",
+      "fieldname": "role",
+      "label": "Role",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "user\nassistant\ntool"
+    },
+    {
+      "field_id": "ai-message-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "default_value": "done",
+      "indexed": false,
+      "in_list_view": false,
+      "options": "done\npending"
+    },
+    {
+      "field_id": "ai-message-content",
+      "fieldname": "content",
+      "label": "Content",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "ai-message-input-tokens",
+      "fieldname": "input_tokens",
+      "label": "Input Tokens",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "default_value": "0",
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "ai-message-output-tokens",
+      "fieldname": "output_tokens",
+      "label": "Output Tokens",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "default_value": "0",
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

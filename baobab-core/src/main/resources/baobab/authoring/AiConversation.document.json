@@ -1,0 +1,117 @@
+{
+  "name": "AiConversation",
+  "module": "core",
+  "description": "AI Conversation",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "AI Conversation",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabAiConversation",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "ai_conversation_main",
+      "label": "Conversation",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "ai_conversation_main_0",
+          "fields": [
+            {
+              "id": "ai-conversation-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "in_list_view": true
+            },
+            {
+              "id": "ai-conversation-mode",
+              "fieldname": "mode",
+              "fieldtype": "Select",
+              "label": "Mode",
+              "options": "global\nrecord\ndraft",
+              "in_list_view": true,
+              "default": "global"
+            },
+            {
+              "id": "ai-conversation-agent",
+              "fieldname": "agent",
+              "fieldtype": "Data",
+              "label": "Agent"
+            },
+            {
+              "id": "ai-conversation-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Data",
+              "label": "Document Type"
+            },
+            {
+              "id": "ai-conversation-record-name",
+              "fieldname": "record_name",
+              "fieldtype": "Data",
+              "label": "Record"
+            }
+          ]
+        },
+        {
+          "id": "ai_conversation_main_1",
+          "fields": [
+            {
+              "id": "ai-conversation-provider",
+              "fieldname": "provider",
+              "fieldtype": "Data",
+              "label": "Provider"
+            },
+            {
+              "id": "ai-conversation-model",
+              "fieldname": "model",
+              "fieldtype": "Data",
+              "label": "Model"
+            },
+            {
+              "id": "ai-conversation-input-tokens",
+              "fieldname": "input_tokens",
+              "fieldtype": "Int",
+              "label": "Input Tokens",
+              "default": "0"
+            },
+            {
+              "id": "ai-conversation-output-tokens",
+              "fieldname": "output_tokens",
+              "fieldtype": "Int",
+              "label": "Output Tokens",
+              "default": "0"
+            },
+            {
+              "id": "ai-conversation-allowed-reads",
+              "fieldname": "allowed_reads",
+              "fieldtype": "Text",
+              "label": "Allowed Reads",
+              "description": "Document types the user allowed the assistant to read for this conversation."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

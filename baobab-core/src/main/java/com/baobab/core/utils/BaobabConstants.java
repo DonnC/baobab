@@ -80,6 +80,9 @@ public final class BaobabConstants {
         public static final String USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
         public static final String WEB_PAGE = "WebPage";
         public static final String BRANDING = "Branding";
+        public static final String AI_SETTINGS = "AiSettings";
+        public static final String AI_CONVERSATION = "AiConversation";
+        public static final String AI_MESSAGE = "AiMessage";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String SYSTEM_METRIC = "SystemMetric";
@@ -88,7 +91,8 @@ public final class BaobabConstants {
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
-                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT);
+                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
+                AI_CONVERSATION, AI_MESSAGE);
 
         private Resources() {
         }

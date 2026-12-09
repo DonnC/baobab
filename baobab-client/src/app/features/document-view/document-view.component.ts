@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { BehaviorSubject, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
+import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
 
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -57,6 +57,9 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
+import { registerAssistantFormButtons } from '../assistant/assistant-form-buttons';
+import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
+import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
 import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
@@ -95,6 +98,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     ClientScriptStudioComponent,
     WebPageStudioComponent,
     ActivityPanelComponent,
+    AssistantRecordPanelComponent,
     UserApiCredentialsComponent,
     Datetime,
     EmptyStateComponent,
@@ -179,6 +183,61 @@ export class DocumentViewComponent {
   private readonly userApiControls = viewChild(UserApiCredentialsComponent);
   private readonly nativeForm = signal<VfFormContext | null>(null, {equal: () => false});
   protected formReady(frm: VfFormContext): void { this.nativeForm.set(frm); }
+  private readonly assistant = inject(AssistantService);
+  /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
+  protected readonly assistantOpen = signal(false);
+  /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */
+  protected readonly assistantConversation = toSignal(this.route.queryParamMap.pipe(map(params => params.get('assistant'))),
+    { initialValue: null });
+  protected readonly showAssistantButton = computed(() => {
+    const current = this.vm();
+    return !!current && !current.builderMode && this.assistant.available(this.assistant.status());
+  });
+  /** The chat open beside the form; a new record's chat moves onto the record when it is saved. */
+  protected readonly assistantChat = signal<string | null>(null);
+  /** The form's latest values, which a chat about a new record sees. */
+  private formValues: Record<string, unknown> = {};
+  protected readonly assistantDraft = (): Record<string, unknown> => this.formValues;
+
+  /** Puts the assistant's suggested values into the form; the user reviews them and saves as usual. */
+  protected applyAssistantValues(values: Record<string, unknown>): void {
+    const frm = this.nativeForm();
+    if (!frm || this.readonly()) return;
+    frm.set_value(values);
+  }
+
+  /**
+   * Lists the models the saved settings reach in a dialog that stays open, so the admin can pick one for Model.
+   * The choice fills the form; the admin saves as usual.
+   */
+  private async checkAssistantConnection(frm: VfFormContext): Promise<void> {
+    let models: { id: string; label: string }[];
+    try {
+      models = (await firstValueFrom(this.assistant.check())).models;
+      await this.assistant.loadStatus(true);
+    } catch (failure) {
+      const error = (failure as { error?: { message?: string } })?.error;
+      await frm.prompt([{
+        id: 'ai-check-result', fieldname: 'result', fieldtype: 'Text', label: 'What the provider said', read_only: true,
+        default: error?.message ?? 'No answer. Check the provider, base URL and API key, save, and try again.'
+      }], undefined, 'Connection failed', true);
+      return;
+    }
+    if (!models.length) {
+      await frm.prompt([{ id: 'ai-check-result', fieldname: 'result', fieldtype: 'Text', label: 'Result', read_only: true,
+        default: 'Connected, but the provider listed no models.' }], undefined, 'Connected', true);
+      return;
+    }
+    const ids = models.map(model => model.id).sort();
+    const current = String(frm.get_value('model') ?? '');
+    const values = await frm.prompt([{
+      id: 'ai-check-model', fieldname: 'model', fieldtype: 'Select', label: `Model (${ids.length} available)`, options: ids.join('\n'),
+      default: ids.includes(current) ? current : ids[0], mandatory: true,
+      description: 'Connected. Choose the model to use, then save AI Settings. Cancel keeps the current model.'
+    }], undefined, 'Connected');
+    if (values?.['model'] && values['model'] !== current) frm.set_value('model', values['model']);
+  }
+
   private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
     if (!this.canManageUserCredentials()) return;
     if (this.hasUnsavedChanges()) {
@@ -404,6 +463,21 @@ export class DocumentViewComponent {
         () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
     });
     effect(() => {
+      const frm = this.nativeForm();
+      const current = this.vm();
+      const status = this.assistant.status();
+      if (!frm || !current || current.builderMode) return;
+      const saved = !!current.documentName;
+      untracked(() => registerAssistantFormButtons(frm,
+        current.documentType === AI_SETTINGS_DOCUMENT_TYPE && saved && !!status?.can_configure,
+        () => this.checkAssistantConnection(frm)));
+    });
+    effect(() => {
+      const name = this.vm()?.documentName;
+      const requested = this.assistantConversation();
+      untracked(() => this.assistantOpen.set(!!name && !!requested));
+    });
+    effect(() => {
       const current = this.vm();
       if (!current) {
         return;
@@ -609,7 +683,17 @@ export class DocumentViewComponent {
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
         if (typeof saved['name'] === 'string' && current.documentName !== saved['name']) {
-          this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, saved['name']]);
+          const path = ['/', this.deskRoute, this.appRoute, current.documentType, saved['name']];
+          const chat = !current.documentName && this.assistantOpen() ? this.assistantChat() : null;
+          if (!chat) {
+            this.router.navigate(path);
+            return;
+          }
+          // The chat about the new record continues beside the saved record.
+          this.assistant.attach(chat, saved['name']).subscribe({
+            next: () => this.router.navigate(path, { queryParams: { assistant: chat } }),
+            error: () => this.router.navigate(path)
+          });
         }
       },
       error: () => this.saving.set(false)
@@ -617,6 +701,7 @@ export class DocumentViewComponent {
   }
 
   protected onFormChange(event: VfRendererChangeEvent): void {
+    this.formValues = (event.data ?? {}) as Record<string, unknown>;
     this.currentFormFingerprint.set(
       buildDocumentRecordFingerprint(event.data as Record<string, unknown>)
     );

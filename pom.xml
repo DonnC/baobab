@@ -22,6 +22,7 @@
     <modules>
         <module>sdk/java/rpa</module>
         <module>baobab-core</module>
+        <module>baobab-ai</module>
         <module>baobab-apps/baobab-task</module>
         <module>baobab-server</module>
     </modules>

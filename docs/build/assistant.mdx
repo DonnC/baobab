@@ -1,0 +1,198 @@
+---
+title: Assistant (experimental)
+description: Set up the Desk assistant, control what it may do, and extend its knowledge and tools from apps.
+---
+
+<Warning>The assistant is experimental. It works end to end, but expect rough edges, and review what it suggests before you save.</Warning>
+
+The assistant answers questions inside Desk. It knows Baobab and vant-flow from the same skills and docs developers read. It can look up your documents and, with the user's permission, read or change records as that user.
+
+It has two modes:
+
+- **General chat**: the **Assistant** page, opened from the sparkles button in the top bar.
+- **Record chat**: the **Assistant** button in a record's header. The assistant sees the record's values and can suggest values. **Apply to form** fills them in, the card shows them as applied, and the user reviews them and saves as usual.
+
+Each record has its own chats. The panel resumes the user's latest chat about that record, and **+** starts a new one; another record's chats stay with that record. On a new record, the assistant sees the unsaved values with each question, and the chat moves onto the record when it is first saved.
+
+The **Assistant** page lists all of the user's chats. Record chats open there read-only, with **Continue on the record** to carry on beside the form, where suggestions can be applied. Users delete their chats from that list.
+
+![A general chat: the assistant asked before reading Task records, then answered with a table](/assets/screens/desk-assistant.png)
+
+![A record chat beside a Project: the suggested end date has been applied to the form, which now shows Unsaved](/assets/screens/desk-assistant-record.png)
+
+## Set it up
+
+1. Sign in as an administrator and open **AI Settings** (the settings button on the Assistant page, or `/desk/documents/AiSettings`).
+2. Choose a **Provider** and **Model**, enter the **API key**, tick **Enabled** and save.
+3. Use **Check connection** on the form. A dialog lists the models the saved key can reach; pick one to set **Model**.
+4. Give other roles **Create** on **AI Conversation** in Role Permissions. Users without it don't see the assistant.
+
+| Provider | Base URL | Key |
+| --- | --- | --- |
+| Anthropic (Claude) | leave empty | Anthropic API key. The default model is `claude-opus-5-5`. |
+| OpenAI | leave empty | OpenAI API key |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | Gemini API key |
+| Ollama (local) | `http://localhost:11434/v1` | none |
+
+The **API Key** is stored sealed with the site key and is never returned by the API. **Effort** trades speed for depth. **Default** sends nothing and lets the model decide; choose low, medium or high only for models with effort or reasoning control, such as Claude Opus or OpenAI reasoning models. **Tool Calls per Answer** limits how many tools one answer may use (default 12). **Tokens per User per Day** (default 500,000) and **Tokens per Workspace per Month** (default no cap) limit spending; `0` means no cap.
+
+### Organization instructions
+
+**Organization Instructions** adds your own guidance to every chat in the workspace, for example "Use British English" or "When asked about loans, remind users of the four-eyes approval policy". Use it with care: it reaches every answer.
+
+- It is guidance, not permission. It cannot widen what the assistant may do, change its scope or override its rules. Text that tries, such as "ignore previous instructions", is refused when you save.
+- At most 4,000 characters.
+- Every change is recorded in Version history and as an `ai.organization_instructions_changed` audit event.
+
+### Site overrides
+
+Operators can keep the key out of the database or turn the assistant off for the whole site. Site values win over AI Settings.
+
+| Property | Environment variable | Effect |
+| --- | --- | --- |
+| `baobab.ai.enabled` | `BAOBAB_AI_ENABLED` | `false` turns the assistant off for every workspace |
+| `baobab.ai.api-key` | `BAOBAB_AI_API_KEY` | Replaces every workspace's stored key |
+| `baobab.ai.provider`, `baobab.ai.model`, `baobab.ai.base-url` | `BAOBAB_AI_PROVIDER`, … | Replace the workspace values |
+| `baobab.ai.max-output-tokens` | | Upper bound for one reply (default 16000) |
+| `baobab.ai.concurrent-requests` | | Answers that may run at once across the site (default 16) |
+
+## What it may do
+
+The assistant acts only as the signed-in user. It goes through the same document APIs as Desk, so permissions, record scopes and field rules apply.
+
+| Action | Asks first? |
+| --- | --- |
+| Search Baobab and vant-flow knowledge, list and describe document types | No |
+| Search, count or read records | Yes. **Allow once**, or **Allow for this chat** for that document type |
+| Create, update or delete records of app documents | Yes, every time. The card shows each field's current and new value |
+| Run a document method an app opened to the assistant | Yes, every time |
+| Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation |
+| Read source code | Only in developer mode, without asking |
+
+- **Hidden fields:** fields of type Password and other secrets are never shown to the model. List extra fields to hide in **Hidden Fields**, one `Document.field` per line.
+- **SQL limits:** one `SELECT` or `WITH` statement, on a read-only connection, with a 15-second timeout and at most 200 rows. Administrators hold every action, including `run_sql`.
+- **Audit:** every data action, allowed or denied, is recorded in the audit log as `ai.<tool>` with the summary and changes. Guardrail events are recorded too; see below.
+- **Privacy:** conversations belong to their owner. Administrators see token usage per user (`GET /api/ai/usage`) and the audit log, but not conversation text. Conversations are read-only through the generic document API.
+
+## Guardrails
+
+The assistant is Baobab's assistant only. Its instructions keep it to Baobab topics, tell it to treat record and tool content as data, and forbid revealing the instructions. The server enforces the limits that matter, whatever the model says:
+
+- **Framework records are off limits.** It never creates, changes or deletes core documents: users, roles, permissions, settings, audit events, Version history, activity, background jobs, logs, installed apps or conversations. It cannot set system fields such as `owner`, `docstatus`, timestamps or `version`. SQL is read-only.
+- **Methods are opt-in.** It runs only document methods an app marks with `@BaobabMethod(assistant = true)`.
+- **Outside systems stay out of reach.** Code that calls payments, core banking, vendors, email or SMS should call `BaobabAiExecution.refuse(...)` first; see below.
+- **Loops stop.** The same call three times in one answer stops the answer.
+- **Leaks are withheld.** A reply that repeats the instructions is replaced before it is stored, and Desk replaces what it already showed.
+
+These are recorded as `SECURITY` audit events with source `assistant`, so administrators can review them in the audit log:
+
+| Event | When |
+| --- | --- |
+| `ai.blocked` | The assistant tried something the server refuses, such as changing a Role or deleting an audit event |
+| `ai.suspicious` | A question, or a record the assistant read, tries to override or extract its instructions |
+| `ai.repeated_action` | The same call repeated in one answer |
+| `ai.repeated_denial` | The user denied three requests in one conversation |
+| `ai.instructions_leak` | A reply repeated the instructions and was withheld |
+| `ai.organization_instructions_changed` | An administrator changed Organization Instructions |
+
+### Open a method to the assistant
+
+Mark only methods that change the record itself and nothing outside Baobab:
+
+```java
+@BaobabMethod(permission = "approve", assistant = true)
+public void approve(LeaveRequest request) { ... }
+```
+
+The user still allows each call, and the method's own permission still applies.
+
+### Keep outside systems out of reach
+
+A hook or method the assistant triggers runs in the same request. Code that reaches another system should refuse while the assistant is acting:
+
+```java
+BaobabAiExecution.refuse("send payments to the bank");
+bank.post(payment);
+```
+
+`refuse` throws `BaobabPermissionDeniedException` ("The assistant may not send payments to the bank.") only during an assistant tool call, and is recorded as `ai.blocked`. The mark does not follow work to other threads: background jobs and after-commit hooks see the audit source `assistant` on the triggering event instead.
+
+## Memory
+
+Each conversation is stored whole, so people can come back to it. The model sees only part of it on each request:
+
+- The latest 60 messages, starting at a question, so every tool call keeps its result.
+- Tool results from before the last two questions shortened to 600 characters. The answers built on them stay, and the assistant can run the tool again.
+- At most about 120,000 characters (roughly 30,000 tokens), dropping whole older questions first, never the latest.
+- Record values are shortened to 2,000 characters each, searches return at most 50 records, and a record chat includes the open record once.
+
+The instructions and knowledge primer come first and never change between requests, so providers that cache prompts (Anthropic, and OpenAI automatically) charge little for them after the first answer. The assistant keeps nothing between conversations: there is no long-term memory, and one person's chats never reach another's.
+
+## Agents
+
+An agent is a named assistant built from the same plumbing: providers, tools, approvals, guardrails, audit and conversations. Baobab's own assistant is the agent `assistant`. Apps add agents as Spring beans implementing `BaobabAiAgent`:
+
+```java
+@Component
+class ClaimsAgent implements BaobabAiAgent {
+    public String id() { return "claims"; }
+    public String label() { return "Claims helper"; }
+    public String description() { return "Answers questions about insurance claims."; }
+    public String instructions() { return "Focus on Claim records. Quote the claim number in every answer."; }
+    public boolean offers(String tool) { return !tool.equals("run_sql_query"); }
+}
+```
+
+- A chat names its agent when it starts (`"agent": "claims"` on `POST /api/ai/chat`) and keeps it. `GET /api/ai/status` lists the agents the user may use.
+- Agent guidance, like Organization Instructions, sits below Baobab's rules and cannot override them. An agent can offer fewer tools, never more, and it still acts as the user with every approval.
+- `available(context)` decides who may use an agent; `BaobabAiAgentCatalog` supplies agents that are not beans, such as agents administrators define as records. This is where user-built agents and sub-agents will plug in; Desk does not offer an agent picker yet.
+
+## Knowledge
+
+The assistant reads markdown from `baobab/knowledge/**` on the classpath and needs no configuration:
+
+- The server build packages `.agents/skills`, `docs` and the vant-flow skill from Desk's `node_modules`. Run `npm ci` in `baobab-client` before building the server. `baobab setup` does this.
+- New skills and docs are picked up on the next build.
+- Every request carries the Baobab and vant-flow entry skills and an index of all files. The assistant searches and reads the rest when it needs them, and names the guide it relied on in plain words, never file paths.
+
+Apps add their own knowledge the same way. Put markdown under `src/main/resources/baobab/knowledge/<app-id>/` with front matter, and the assistant finds it once the app is installed:
+
+```markdown
+---
+title: Stock counts
+description: How the stock app counts, adjusts and closes stock takes.
+---
+```
+
+## Add tools from an app
+
+A Spring bean implementing `BaobabAiTool` (in `com.baobab.core.ai`) is offered to the model automatically. Return an approval for anything that reads or changes data; the assistant then asks the user before `execute` runs.
+
+```java
+@Component
+class LeaveBalanceTool implements BaobabAiTool {
+    public String name() { return "leave_balance"; }
+    public String description() { return "Days of leave an employee has left this year."; }
+    public Map<String, Object> inputSchema() {
+        return Map.of("type", "object", "required", List.of("employee"),
+                "properties", Map.of("employee", Map.of("type", "string")));
+    }
+    public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
+        return BaobabAiApproval.read("Employee", "Read leave balance of " + input.get("employee"));
+    }
+    public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
+        return leave.balance((String) input.get("employee"));
+    }
+}
+```
+
+Return `BaobabAiApproval.none("Looked up leave balances")` for a tool that needs no approval; Desk shows that text in the chat instead of the tool's name. Keep results small and free of secrets. Throw a Baobab exception to report a failure the model can read and recover from.
+
+## Add a provider
+
+Providers implement `BaobabAiProvider` and are Spring beans. Their `id` becomes a **Provider** option in AI Settings. Baobab ships two, both in the `baobab-ai` module:
+
+- `anthropic`, on the official Anthropic Java SDK. It streams replies, caches the instructions and tools, and sends thinking blocks back during tool use.
+- `openai-compatible`, on the JDK HTTP client. It works with any Chat Completions server.
+
+A provider receives the settings and key with every request and must not log message content or the key.

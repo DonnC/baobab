@@ -20,9 +20,16 @@ Teams that build internal tools often end up with a separate service, database, 
 - **Shared services.** Pluggable sign-in, files, background and scheduled jobs, realtime notifications and error logs for every app.
 - **Apps that arrive ready to explore.** An app can ship sample records, form scripts, pages and roles; ask for the samples at install time and every screen has something to show.
 - **Apps that build on each other.** Put a shared integration, such as a customer lookup or a messaging gateway, in one app; other apps declare a dependency and call it.
+- **An assistant in Desk (experimental).** Ask how to build or run something, or about your records. It knows Baobab from the same guides developers read, acts as the signed-in user, and asks before it reads or changes data.
 - **One command line.** `baobab` sets up a clone, runs it locally, creates and installs apps, builds releases, and installs, backs up and upgrades servers with rehearsal and recovery.
 
 ![Filtering the Task list by status and priority](docs/assets/screens/desk-list-filter.png)
+
+### Assistant (experimental)
+
+Open the assistant from the top bar for general questions, or beside **Activity** on any record to ask about that record. It suggests values you apply to the form and save as usual; searches, changes and read-only SQL each wait for your approval and are recorded in the audit log. It works with Anthropic (Claude) and any OpenAI-compatible server, including local models. Administrators turn it on in **AI Settings**. See [Assistant](docs/build/assistant.mdx).
+
+![The assistant beside a Project record, suggesting an end date that has been applied to the form](docs/assets/screens/desk-assistant-record.png)
 
 ## Get started
 
