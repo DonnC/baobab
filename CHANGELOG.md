@@ -10,6 +10,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `GET` and `PUT /api/core/document/{document}/customizations[/{app_id}]` read and save an app's customization in builder mode, for apps installed from source.
 - Documents of apps installed as packages can no longer be designed in place outside contributor mode, and a document's own fields may not start with `custom_`.
 - Typed documents read custom columns into their data map.
+- Desk uses vant-flow 1.5.0: a Customize form screen, reached from the wrench on a document's list, the Users screen and Documents, adds the chosen app's fields in place while the original form and other apps' fields stay locked.
 
 ### Secret fields
 
