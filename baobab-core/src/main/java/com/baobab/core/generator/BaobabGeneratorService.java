@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -75,7 +76,11 @@ public class BaobabGeneratorService {
             generateSource(model, "Service.ftl", servicePath);
         }
 
-        // 3. Generate Liquibase Changelog
+        // 3. Generate a Liquibase changelog, only when the table differs from the definition. Startup schema sync
+        // builds every table from its definition, so a file that would change nothing is noise in the app.
+        if (!changesTable(model)) {
+            return;
+        }
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
         Path changelogPath = Paths.get(moduleRoot, "src/main/resources/db/changelog/updates", changelogFileName);
@@ -84,6 +89,16 @@ public class BaobabGeneratorService {
 
         // 4. Trigger Live Migration
         migrationService.executeMigration(changelogPath.toString());
+    }
+
+    /** Whether the changelog for {@code model} would change the table: create it, or add, retype or retire columns. */
+    private static boolean changesTable(Map<String, Object> model) {
+        return !Boolean.TRUE.equals(model.get("tableExists"))
+                || !((List<?>) model.get("newFields")).isEmpty()
+                || !((List<?>) model.get("retypedFields")).isEmpty()
+                || !((List<?>) model.get("retiredFields")).isEmpty()
+                || (Boolean.TRUE.equals(model.get("includeForeignKeys"))
+                    && (!((List<?>) model.get("linkForeignKeys")).isEmpty() || Boolean.TRUE.equals(model.get("childForeignKeyMissing"))));
     }
 
     /** Brings the document's table in line with its definition; returns whether anything had to run. */
@@ -113,7 +128,10 @@ public class BaobabGeneratorService {
             // content means there is nothing to change.
             boolean applied = migrationService.executeMigrationIfChanged(
                     "runtime/" + changelogName, changelogPath.toString());
-            migrationService.markApplied(inputsKey, inputs);
+            // A unique index held back by duplicate values is tried again on the next sync, once they are fixed.
+            if (!Boolean.TRUE.equals(model.get("indexesDeferred"))) {
+                migrationService.markApplied(inputsKey, inputs);
+            }
             return applied;
         } catch (Exception exception) {
             throw new BaobabConfigurationException(
@@ -230,6 +248,7 @@ public class BaobabGeneratorService {
         model.put("relationImports", relationImports(definition, basePackage));
 
         List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
+        model.put("tableExists", !existingColumns.isEmpty());
         // A field whose type changed keeps its old column aside (data kept, as for a removed field) and gets
         // a new one of the right type, so saves never meet a column of the wrong type.
         List<FieldModel> retypedFields = detectRetypedFields(definition, existingColumns);
@@ -261,7 +280,85 @@ public class BaobabGeneratorService {
         List<String> retiredFields = detectRetiredFields(definition, existingColumns);
         model.put("retiredFields", retiredFields);
 
+        List<String> dropIndexes = new ArrayList<>();
+        List<IndexModel> createIndexes = new ArrayList<>();
+        boolean indexesDeferred = options.isIncludeIndexes()
+                && planFieldIndexes(definition, existingColumns, retypedFields, dropIndexes, createIndexes);
+        model.put("dropIndexes", dropIndexes);
+        model.put("createIndexes", createIndexes);
+        model.put("indexesDeferred", indexesDeferred);
+
         return model;
+    }
+
+    /** Index names schema sync owns start with these; other indexes on the table are never touched. */
+    static final String FIELD_INDEX_PREFIX = "fidx_";
+    static final String UNIQUE_FIELD_INDEX_PREFIX = "fuq_";
+    private static final int MAX_INDEX_NAME_LENGTH = 63;
+
+    /**
+     * Fills {@code drops} and {@code creates} so the table's field indexes match the {@code indexed} and
+     * {@code unique} flags of its physical columns. Tenant-scoped documents index {@code (tenant_id, column)},
+     * so uniqueness holds per tenant. Returns true when a unique index was held back because existing records
+     * already share a value; saves still refuse new duplicates, and the next sync tries again.
+     */
+    private boolean planFieldIndexes(BResourceDefinition definition, List<String> existingColumns,
+            List<FieldModel> retypedFields, List<String> drops, List<IndexModel> creates) {
+        Set<String> existing = migrationService.getExistingIndexes(definition.tableName());
+        Set<String> retyped = retypedFields.stream()
+                .map(field -> field.getDbColumnName().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        Map<String, IndexModel> wanted = new java.util.LinkedHashMap<>();
+        for (BFieldDefinition field : definition.fields()) {
+            if (effectiveStorage(field) != FieldStorage.PHYSICAL || !(field.unique() || field.indexed())) {
+                continue;
+            }
+            FieldModel column = mapField(definition, field);
+            String columnName = column.getDbColumnName().toLowerCase(Locale.ROOT);
+            String indexName = fieldIndexName(definition.resourceName(), columnName, field.unique());
+            boolean text = "text".equals(BaobabMigrationService.typeFamily(column.getSqlType()));
+            wanted.put(indexName, IndexModel.builder()
+                    .indexName(indexName)
+                    .column(columnName)
+                    .columns(definition.tenantScoped() ? List.of("tenant_id", columnName) : List.of(columnName))
+                    .unique(field.unique())
+                    .clearBlanks(field.unique() && text)
+                    .build());
+        }
+        for (String name : existing) {
+            boolean managed = name.startsWith(FIELD_INDEX_PREFIX) || name.startsWith(UNIQUE_FIELD_INDEX_PREFIX);
+            IndexModel keep = wanted.get(name);
+            if (managed && (keep == null || retyped.contains(keep.getColumn()))) {
+                drops.add(name);
+            }
+        }
+        boolean deferred = false;
+        for (IndexModel index : wanted.values()) {
+            boolean columnHasRows = existingColumns.contains(index.getColumn()) && !retyped.contains(index.getColumn());
+            if (existing.contains(index.getIndexName()) && !retyped.contains(index.getColumn())) {
+                continue;
+            }
+            if (index.isUnique() && columnHasRows && migrationService.hasDuplicateValues(
+                    definition.tableName(), index.getColumn(), definition.tenantScoped(), index.isClearBlanks())) {
+                log.warn("{}.{} is unique, but existing records share a value; saves refuse new duplicates, and the"
+                        + " unique index is added once the duplicates are fixed.", definition.resourceName(), index.getColumn());
+                deferred = true;
+                continue;
+            }
+            creates.add(index);
+        }
+        return deferred;
+    }
+
+    /** {@code fuq_<document>_<column>} or {@code fidx_<document>_<column>}, shortened with a hash past 63 characters. */
+    static String fieldIndexName(String resourceName, String column, boolean unique) {
+        String name = (unique ? UNIQUE_FIELD_INDEX_PREFIX : FIELD_INDEX_PREFIX)
+                + resourceName.toLowerCase(Locale.ROOT) + "_" + column.toLowerCase(Locale.ROOT);
+        if (name.length() <= MAX_INDEX_NAME_LENGTH) {
+            return name;
+        }
+        String hash = Integer.toHexString(name.hashCode() & 0x7fffffff);
+        return name.substring(0, MAX_INDEX_NAME_LENGTH - hash.length() - 1) + "_" + hash;
     }
 
     private FieldModel mapField(BResourceDefinition ownerDefinition, BFieldDefinition field) {
@@ -545,6 +642,17 @@ public class BaobabGeneratorService {
         private boolean cascadeDelete;
     }
 
+    /** A field index for the changelog template; {@code clearBlanks} stores empty text as NULL first. */
+    @Data
+    @Builder
+    public static class IndexModel {
+        private String indexName;
+        private String column;
+        private List<String> columns;
+        private boolean unique;
+        private boolean clearBlanks;
+    }
+
     @Data
     @Builder
     public static class SchemaSyncOptions {
@@ -554,6 +662,8 @@ public class BaobabGeneratorService {
         private boolean includeInitChangeSet;
         private boolean includeForeignKeys;
         private boolean runOnChange;
+        /** Keep field indexes in step with {@code indexed}/{@code unique}. Runtime only, never in app changelogs. */
+        private boolean includeIndexes;
 
         public static SchemaSyncOptions codegen() {
             return SchemaSyncOptions.builder()
@@ -574,6 +684,7 @@ public class BaobabGeneratorService {
                     .includeInitChangeSet(true)
                     .includeForeignKeys(false)
                     .runOnChange(true)
+                    .includeIndexes(true)
                     .build();
         }
 

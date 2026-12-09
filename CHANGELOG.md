@@ -11,6 +11,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Documents of apps installed as packages can no longer be designed in place outside contributor mode, and a document's own fields may not start with `custom_`.
 - Typed documents read custom columns into their data map.
 - Desk uses vant-flow 1.5.0: a Customize form screen, reached from the wrench on a document's list, the Users screen and Documents, adds the chosen app's fields in place while the original form and other apps' fields stay locked.
+- App ids with a hyphen get custom fields with an underscore (`fvd-stock` adds `custom_fvd_stock_…`); before, such apps could not save any custom field. The customizations API returns each app's `field_prefix`.
+- `baobab app uninstall` removes the app's custom columns, retired ones included, and the values it kept in other documents' JSON data. Another app whose prefix starts the same way (`hr` and `hr-extra`) keeps its fields.
+- Saved customization files leave out settings at their default, such as `"hidden": false`.
+
+### Hardening
+
+- The form builder's **Unique** switch is enforced: a save that would give a second record of the tenant the same value is refused with a message naming the field, and physical unique fields get a unique index. **Index** (`indexed`) now adds a database index. Existing duplicates hold the unique index back, with a log warning, until they are fixed.
+- Saving a document design no longer adds a `db/changelog/updates/<timestamp>_sync_<document>.xml` to the app when the table already matches.
+- A form's design, client script or customization change now reaches every tenant at once; before, other tenants could keep the old form for up to ten minutes.
+- Link pickers also search the other text fields an option shows as its title.
+- The metadata of six core fields now matches how they have always been stored (`AuditEvent.request_path`, `AuditEvent.user_agent`, `RolePermission.actions`, `RolePermission.shipped_actions`, `SystemMetric.tags`, `User.client_label`). Nothing moves.
 
 ### Secret fields
 

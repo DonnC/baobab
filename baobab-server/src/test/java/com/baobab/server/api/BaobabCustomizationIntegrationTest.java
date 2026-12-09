@@ -86,7 +86,8 @@ class BaobabCustomizationIntegrationTest {
                                               "columns": [{ "id": "id_7_abcde", "fields": [] }] },
                                  "placement": { "after": "account" } }],
                   "fields": [
-                    { "field": { "id": "id_1_x", "fieldname": "custom_hr_branch", "fieldtype": "Data", "label": "Branch" },
+                    { "field": { "id": "id_1_x", "fieldname": "custom_hr_branch", "fieldtype": "Data", "label": "Branch",
+                                 "hidden": false, "description": "", "mandatory": true },
                       "placement": { "after": "email" } },
                     { "field": { "id": "id_2_y", "fieldname": "custom_hr_cost_centre", "fieldtype": "Data", "label": "Cost centre",
                                  "custom": { "owner": "hr" } },
@@ -103,6 +104,9 @@ class BaobabCustomizationIntegrationTest {
 
         assertThat(JsonPath.<List<String>>read(saved, "$.fields[*].field.fieldname")).containsExactly("custom_hr_branch", "custom_hr_cost_centre");
         assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_cost_centre.json")).exists();
+        // Settings left at their default are not written; chosen ones are.
+        assertThat(Files.readString(USER_CUSTOMIZATIONS.resolve("custom_hr_branch.json")))
+                .contains("\"mandatory\" : true").doesNotContain("hidden").doesNotContain("description");
         assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_section_organisation.section.json")).exists();
         assertThat(columnExists("custom_hr_cost_centre")).isTrue();
         as(get("/api/core/document/User/schema"))

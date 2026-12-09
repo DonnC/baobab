@@ -14,7 +14,6 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,11 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 @SpringBootTest(classes = BaobabServerApplication.class)
 @ActiveProfiles("test")
 class CoreDocumentStorageConsistencyTest {
-
-    // Found when this check was added; each needs its own decision on where the field belongs and a data migration.
-    private static final Set<String> KNOWN = Set.of(
-            "AuditEvent.request_path", "AuditEvent.user_agent", "RolePermission.actions",
-            "RolePermission.shipped_actions", "SystemMetric.tags", "User.client_label");
 
     @Autowired private BResourceRegistry registry;
     @Autowired private ObjectMapper objectMapper;
@@ -47,7 +41,6 @@ class CoreDocumentStorageConsistencyTest {
             for (BFieldDefinition field : declared.fields()) {
                 running.fields().stream().filter(candidate -> candidate.fieldname().equals(field.fieldname())).findFirst()
                         .filter(candidate -> candidate.storage() != field.storage())
-                        .filter(candidate -> !KNOWN.contains(declared.resourceName() + "." + field.fieldname()))
                         .ifPresent(candidate -> mismatches.add(declared.resourceName() + "." + field.fieldname()
                                 + ": metadata " + field.storage() + ", running " + candidate.storage()));
             }

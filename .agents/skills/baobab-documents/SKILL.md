@@ -83,6 +83,9 @@ Requirements and warnings:
 - `track_changes`: writes `Version` history on update. Off by default, so do not assume history exists.
 - `user_cannot_create`: for documents only code creates.
 - `table_name`: `tab` plus the document name.
+- `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
+- `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.
+- Design saves write a `db/changelog/updates/*_sync_*.xml` only when the live table really differs; startup schema sync builds every table from its definition.
 
 Every table also has system columns, set by the server and ignored from request bodies: `id`, `name`, `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at`, `version`, and the JSON column `additional_data`.
 
@@ -212,6 +215,7 @@ To add fields to `User`, another core document or another app's document, custom
 
 - In builder mode, open the document's list in Desk and use **Customize form** (the wrench), or `PUT /api/core/document/{document}/customizations/{app_id}`. Only apps installed from source can keep customizations.
 - Each field is one file in the app: `src/main/resources/baobab/customizations/<Document>/custom_<app_id>_<field>.json`, holding `document_type`, `placement` (`after`, `before` or `column`) and `field`. Sections use `custom_<app_id>_section_<name>.section.json`.
-- Names are `custom_<app_id>_<field>` and cannot change once saved. Original fields stay locked: no moving, relabelling or hiding them (use a Client Script for behaviour).
+- Names are `custom_<app_id>_<field>`, with any `-` in the app id written as `_` (`fvd-stock` gives `custom_fvd_stock_`), and cannot change once saved. The customizations API returns each app's `field_prefix`. Original fields stay locked: no moving, relabelling or hiding them (use a Client Script for behaviour).
 - Custom fields are real columns, apply in app install order, and are read and written by the generic and typed document APIs. Records Baobab writes itself (Background Job, Exception Log, Version, Audit Event and similar) cannot be customized.
 - A document's own fields may not start with `custom_`.
+- Removing a custom field retires its column (data kept). Uninstalling the app (`baobab app uninstall`) drops its custom columns, including retired ones, and removes its keys from records' JSON data.

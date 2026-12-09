@@ -57,6 +57,17 @@ public class InMemoryBaobabCacheManager implements BaobabCacheManager {
         }
 
         @Override
+        public void evictEverywhere(String key) {
+            if (scope == CacheScope.GLOBAL) {
+                values.remove(key);
+                return;
+            }
+            // Tenant keys are "<tenant>:<key>". Removing an unrelated entry that happens to share the ending only
+            // costs a reload, so the suffix is enough.
+            values.keySet().removeIf(scopedKey -> scopedKey.endsWith(":" + key));
+        }
+
+        @Override
         public void clear() {
             if (scope == CacheScope.GLOBAL) {
                 values.clear();

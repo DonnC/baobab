@@ -60,8 +60,12 @@ def build_plan(workspace: Workspace, module: Path, manifest: dict) -> dict:
                     tables.append(table)
     # An app with no documents, such as a bot-only app, still leaves its install record, module permissions,
     # pages, jobs and migration ledger behind; those are matched by its id and package.
+    # The other apps' ids keep this app's purge off their custom fields when one prefix starts with another
+    # (custom_hr_ and custom_hr_extra_).
+    from baobab_cli.services.installed_apps_state import load_installed_apps_state
+    others = sorted({entry.app_id for entry in load_installed_apps_state(workspace).apps if entry.app_id != manifest["app_id"]})
     return {"appId": manifest["app_id"], "packageName": manifest.get("package_name", ""), "documents": documents,
-            "tables": tables, "changelogs": changelogs, "filesRoot": str(workspace.files_dir)}
+            "tables": tables, "changelogs": changelogs, "filesRoot": str(workspace.files_dir), "otherAppIds": others}
 
 
 def _server_jar(workspace: Workspace) -> Path:

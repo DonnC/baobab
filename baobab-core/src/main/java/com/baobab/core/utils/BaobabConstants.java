@@ -33,8 +33,12 @@ public final class BaobabConstants {
         private Customization() {
         }
 
+        /**
+         * {@code custom_<app>_}: the start of every field an app adds to another document. App ids use hyphens
+         * ({@code fvd-stock}), which column names cannot, so they become underscores ({@code custom_fvd_stock_}).
+         */
         public static String fieldPrefix(String appId) {
-            return CUSTOM_FIELD_PREFIX + appId + "_";
+            return CUSTOM_FIELD_PREFIX + appId.replace('-', '_') + "_";
         }
     }
     public static final String MASKED_VALUE = "********";
@@ -150,6 +154,12 @@ public final class BaobabConstants {
         public static final String DOCUMENTS = "documents";
         public static final String CLIENT_SCRIPTS = "client-scripts";
         public static final String FILES = "files";
+        /** A document's metadata (global; changes with its design or customizations). */
+        public static final String METADATA_SCHEMA = "metadata.schema";
+        /** A document's authoring record (global). */
+        public static final String METADATA_AUTHORING = "metadata.authoring";
+        /** A document's form runtime, built per tenant; a design change evicts it in every tenant. */
+        public static final String METADATA_FORM_RUNTIME = "metadata.form-runtime";
 
         private CacheRegions() {
         }

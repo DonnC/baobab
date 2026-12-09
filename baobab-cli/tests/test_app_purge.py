@@ -26,7 +26,9 @@ CHANGELOG = """<databaseChangeLog>
 class PlanTest(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
-        self.workspace = SimpleNamespace(files_dir=self.folder / "files")
+        self.workspace = SimpleNamespace(files_dir=self.folder / "files", config_dir=self.folder / ".baobab")
+        write(self.folder / ".baobab" / "installed-apps.json", json.dumps({"version": 1, "apps": [
+            {"app_id": "task", "artifact_id": "baobab-task"}, {"app_id": "task-extra", "artifact_id": "baobab-task-extra"}]}))
         self.manifest = {"app_id": "task", "package_name": "com.example.task"}
 
     def test_a_source_app_plans_its_documents_tables_and_changesets(self):
@@ -41,6 +43,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(sorted(plan["tables"]), ["tabRetiredThing", "tabSubTaskItem", "tabTask"])
         self.assertEqual(plan["changelogs"], [{"file": "001-task.xml", "ids": ["task-001", "task-002"]}])
         self.assertEqual(plan["packageName"], "com.example.task")
+        # Other apps are named so their custom fields survive this app's purge.
+        self.assertEqual(plan["otherAppIds"], ["task-extra"])
 
     def test_a_compiled_release_plans_from_its_jar(self):
         module = self.folder / "release"

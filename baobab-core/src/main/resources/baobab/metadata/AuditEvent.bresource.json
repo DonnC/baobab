@@ -173,7 +173,7 @@
       "fieldname": "request_path",
       "label": "Request Path",
       "fieldtype": "text",
-      "storage": "physical",
+      "storage": "jsonb",
       "indexed": false,
       "required": false,
       "in_list_view": false
@@ -203,7 +203,7 @@
       "fieldname": "user_agent",
       "label": "User Agent",
       "fieldtype": "text",
-      "storage": "physical",
+      "storage": "jsonb",
       "indexed": false,
       "required": false,
       "in_list_view": false

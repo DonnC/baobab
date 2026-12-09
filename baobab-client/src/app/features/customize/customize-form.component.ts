@@ -21,27 +21,6 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
   imports: [VfBuilder, IconComponent, RouterLink],
   template: `
     <div class="flex h-full min-h-0 flex-col">
-      <div class="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-card px-4">
-        <a [routerLink]="backLink()" title="Back to the list" aria-label="Back to the list"
-          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
-          <app-icon name="chevron-left" [size]="16" />
-        </a>
-        <span class="text-sm font-semibold text-foreground">{{ documentType() }}</span>
-        <span class="flex-1"></span>
-        @if (editableApps().length > 1) {
-          <select class="h-8 rounded border border-border bg-card px-2 text-xs" title="App that keeps these fields"
-            aria-label="App that keeps these fields" [value]="appId()" (change)="chooseApp($any($event.target).value)">
-            @for (app of editableApps(); track app.app_id) { <option [value]="app.app_id">{{ app.label }}</option> }
-          </select>
-        }
-        <button type="button" title="Save customization" aria-label="Save customization" data-testid="save-customization"
-          [disabled]="!draft() || saving()" (click)="save()"
-          class="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40">
-          <app-icon [name]="saving() ? 'loader' : 'save'" [size]="14" />
-          Save
-        </button>
-      </div>
-
       @if (error()) {
         <div role="alert" class="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">{{ error() }}</div>
       }
@@ -51,11 +30,27 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
           @if (config(); as active) {
             <vf-builder class="block h-full" [initialSchema]="loaded.vant_schema" [customize]="active"
               [customization]="saved()" [showScriptEditor]="false"
-              (customizationChange)="draft.set($event)" (exitCustomize)="exit()"></vf-builder>
+              (customizationChange)="draft.set($event)" (exitCustomize)="exit()">
+              <div vfBuilderActions class="flex items-center gap-2">
+                @if (editableApps().length > 1) {
+                  <select class="h-8 rounded border border-border bg-card px-2 text-xs" title="App that keeps these fields"
+                    aria-label="App that keeps these fields" [value]="appId()" (change)="chooseApp($any($event.target).value)">
+                    @for (app of editableApps(); track app.app_id) { <option [value]="app.app_id">{{ app.label }}</option> }
+                  </select>
+                }
+                <button type="button" title="Save customization" aria-label="Save customization" data-testid="save-customization"
+                  [disabled]="!draft() || saving()" (click)="save()"
+                  class="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40">
+                  <app-icon [name]="saving() ? 'loader' : 'save'" [size]="14" />
+                  Save
+                </button>
+              </div>
+            </vf-builder>
           } @else {
-            <div class="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground" data-testid="no-customizing-app">
+            <div class="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground" data-testid="no-customizing-app">
               <app-icon name="lock" [size]="20" />
               No app in this workspace can customize {{ documentType() }}.
+              <a [routerLink]="backLink()" class="text-xs font-medium text-brand underline">Back to {{ documentType() }}</a>
             </div>
           }
         }
@@ -92,7 +87,7 @@ export class CustomizeFormComponent {
     return {
       owner: app.app_id,
       label: app.label,
-      fieldnamePrefix: `custom_${app.app_id}_`,
+      fieldnamePrefix: app.field_prefix,
       title: view.document_type,
       customizations: view.customizations
     };

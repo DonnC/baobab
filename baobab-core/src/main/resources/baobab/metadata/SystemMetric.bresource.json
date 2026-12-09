@@ -32,7 +32,7 @@
       "fieldname": "tags",
       "label": "Tags",
       "fieldtype": "data",
-      "storage": "physical",
+      "storage": "jsonb",
       "required": false,
       "indexed": false,
       "in_list_view": true

@@ -89,6 +89,28 @@ class AppDataPurgeTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"})
+    void removesTheFieldsTheAppAddedToOtherDocumentsButNotAnotherAppsWithALongerPrefix(String dialect) throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID() + dialect, "sa", "")) {
+            exec(db, "CREATE TABLE tabUser (id UUID PRIMARY KEY, email VARCHAR(140), custom_hr_branch VARCHAR(140),"
+                            + " __del_20261201_custom_hr_grade VARCHAR(140), custom_hr_extra_badge VARCHAR(140), additional_data CLOB)",
+                    "INSERT INTO tabUser VALUES (RANDOM_UUID(), 'a@example.org', 'North', 'B2', 'X-1',"
+                            + " '{\"custom_hr_notes\":\"Night shift\",\"custom_hr_extra_note\":\"keep\",\"bio\":\"keep\"}')");
+
+            var plan = new AppDataPurge.Plan("hr", "", List.of(), List.of(), List.of(), files, List.of("hr-extra"));
+            var report = AppDataPurge.purge(db, plan);
+
+            assertThat(strings(db, "SELECT LOWER(COLUMN_NAME) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = 'tabuser'"))
+                    .contains("email", "custom_hr_extra_badge", "additional_data")
+                    .doesNotContain("custom_hr_branch", "__del_20261201_custom_hr_grade");
+            assertThat(strings(db, "SELECT additional_data FROM tabUser").get(0))
+                    .doesNotContain("custom_hr_notes").contains("custom_hr_extra_note", "bio");
+            assertThat(report.path("customColumnsDropped")).hasSize(2);
+            assertThat(report.path("customValuesRemoved").asInt()).isEqualTo(1);
+        }
+    }
+
     private static void exec(Connection db, String... statements) throws Exception {
         try (var statement = db.createStatement()) {
             for (String sql : statements) statement.execute(sql);

@@ -1,5 +1,7 @@
 package com.baobab.server.api;
 
+import com.baobab.core.utils.BaobabConstants;
+
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.CacheScope;
 import com.baobab.core.exception.BaobabNotFoundException;
@@ -32,7 +34,7 @@ import java.util.Optional;
 @RequestMapping("/api/core/document")
 public class BaobabCustomizationController {
 
-    private static final List<String> CACHE_REGIONS = List.of("metadata.schema", "metadata.authoring");
+    private static final List<String> CACHE_REGIONS = List.of(BaobabConstants.CacheRegions.METADATA_SCHEMA, BaobabConstants.CacheRegions.METADATA_AUTHORING);
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabDocumentAuthoringService authoringService;
@@ -56,11 +58,15 @@ public class BaobabCustomizationController {
         this.cacheManager = cacheManager;
     }
 
-    /** An app that can appear on the customize screen; {@code editable} when its source is in this workspace. */
+    /**
+     * An app that can appear on the customize screen; {@code editable} when its source is in this workspace.
+     * {@code field_prefix} is how its field names must start, so clients need not repeat the naming rule.
+     */
     public record CustomizingApp(
             @JsonProperty("app_id") String appId,
             @JsonProperty("label") String label,
-            @JsonProperty("editable") boolean editable) {
+            @JsonProperty("editable") boolean editable,
+            @JsonProperty("field_prefix") String fieldPrefix) {
     }
 
     /** The original form, every app's customization in the order they apply, and the apps that may customize it. */
@@ -84,7 +90,8 @@ public class BaobabCustomizationController {
                 .map(WorkspaceAppResourceLoader.InstalledAppModule::manifest)
                 .filter(manifest -> owningApp.filter(manifest.appId()::equals).isEmpty())
                 .map(manifest -> new CustomizingApp(manifest.appId(), manifest.appLabel(),
-                        builder && appResourceLoader.customizationSourceDirectory(manifest.appId()).isPresent()))
+                        builder && appResourceLoader.customizationSourceDirectory(manifest.appId()).isPresent(),
+                        BaobabConstants.Customization.fieldPrefix(manifest.appId())))
                 .toList();
         return ResponseEntity.ok(new CustomizationView(documentType, record.vantSchema(),
                 customizationService.vantCustomizations(documentType), apps));
@@ -102,8 +109,7 @@ public class BaobabCustomizationController {
                 authoringService.originalFieldnames(documentType));
         authoringService.applyCustomizations(documentType);
         CACHE_REGIONS.forEach(region -> cacheManager.region(region, CacheScope.GLOBAL).evict(documentType));
-        // The form runtime is cached per workspace; other workspaces pick the change up when their entry expires.
-        cacheManager.region("metadata.form-runtime", CacheScope.TENANT).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME, CacheScope.TENANT).evictEverywhere(documentType);
         return ResponseEntity.ok(saved);
     }
 

@@ -53,7 +53,7 @@ describe('CustomizeFormComponent', () => {
   };
 
   it('opens the form in customize mode for the first editable app', () => {
-    const fixture = create(view([{ app_id: 'hr', label: 'HR', editable: true }]));
+    const fixture = create(view([{ app_id: 'hr', label: 'HR', editable: true, field_prefix: 'custom_hr_' }]));
     const host: HTMLElement = fixture.nativeElement;
 
     expect(http.getCustomizations).toHaveBeenCalledWith('User');
@@ -62,7 +62,7 @@ describe('CustomizeFormComponent', () => {
   });
 
   it('saves the draft, keeps the saved names and refreshes the cached form', () => {
-    const fixture = create(view([{ app_id: 'hr', label: 'HR', editable: true }]));
+    const fixture = create(view([{ app_id: 'hr', label: 'HR', editable: true, field_prefix: 'custom_hr_' }]));
     const component = fixture.componentInstance as unknown as {
       draft: { set(value: VfFormCustomization): void };
       save(): void;
@@ -82,7 +82,7 @@ describe('CustomizeFormComponent', () => {
   });
 
   it('says so when no app in the workspace can keep the fields', () => {
-    const fixture = create(view([{ app_id: 'task', label: 'Task', editable: false }]));
+    const fixture = create(view([{ app_id: 'task', label: 'Task', editable: false, field_prefix: 'custom_task_' }]));
     expect(fixture.nativeElement.querySelector('[data-testid="no-customizing-app"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('vf-builder')).toBeNull();
   });

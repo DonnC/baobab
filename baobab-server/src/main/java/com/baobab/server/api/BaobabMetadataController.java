@@ -1,5 +1,7 @@
 package com.baobab.server.api;
 
+import com.baobab.core.utils.BaobabConstants;
+
 import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.security.BaobabRecordScopes;
 import com.baobab.core.document.BaobabDocument;
@@ -83,7 +85,7 @@ public class BaobabMetadataController {
     @GetMapping("/{documentType}/schema")
     @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<BResourceDefinition> getSchema(@PathVariable String documentType) {
-        BaobabCacheRegion cache = cacheManager.region("metadata.schema", CacheScope.GLOBAL);
+        BaobabCacheRegion cache = cacheManager.region(BaobabConstants.CacheRegions.METADATA_SCHEMA, CacheScope.GLOBAL);
         Object cached = cache.get(documentType).orElse(null);
         if (cached != null) {
             return ResponseEntity.ok((BResourceDefinition) cached);
@@ -172,9 +174,9 @@ public class BaobabMetadataController {
             clientScriptService.save(documentType, record.clientScript());
         }
 
-        cacheManager.region("metadata.schema", CacheScope.GLOBAL).evict(documentType);
-        cacheManager.region("metadata.authoring", CacheScope.GLOBAL).evict(documentType);
-        cacheManager.region("metadata.form-runtime", CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_SCHEMA, CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_AUTHORING, CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME, CacheScope.TENANT).evictEverywhere(documentType);
 
         return ResponseEntity.ok(record);
     }
@@ -182,7 +184,7 @@ public class BaobabMetadataController {
     @GetMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocumentAuthoringRecord> getAuthoring(@PathVariable String documentType) {
-        BaobabCacheRegion cache = cacheManager.region("metadata.authoring", CacheScope.GLOBAL);
+        BaobabCacheRegion cache = cacheManager.region(BaobabConstants.CacheRegions.METADATA_AUTHORING, CacheScope.GLOBAL);
         Object cached = cache.get(documentType).orElse(null);
         if (cached != null) {
             return ResponseEntity.ok((BaobabDocumentAuthoringRecord) cached);
@@ -201,9 +203,9 @@ public class BaobabMetadataController {
     public ResponseEntity<Void> deleteAuthoring(@PathVariable String documentType) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         authoringService.delete(documentType);
-        cacheManager.region("metadata.schema", CacheScope.GLOBAL).evict(documentType);
-        cacheManager.region("metadata.authoring", CacheScope.GLOBAL).evict(documentType);
-        cacheManager.region("metadata.form-runtime", CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_SCHEMA, CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_AUTHORING, CacheScope.GLOBAL).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME, CacheScope.TENANT).evictEverywhere(documentType);
         return ResponseEntity.noContent().build();
     }
 
@@ -223,7 +225,7 @@ public class BaobabMetadataController {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
 
-        cacheManager.region("metadata.form-runtime", CacheScope.TENANT).evict(documentType);
+        cacheManager.region(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME, CacheScope.TENANT).evictEverywhere(documentType);
 
         return ResponseEntity.ok(clientScriptService.save(documentType, definition));
     }
@@ -270,7 +272,7 @@ public class BaobabMetadataController {
     @GetMapping("/{documentType}/form-runtime")
     @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<BaobabDocumentRuntimeDescriptor> getFormRuntime(@PathVariable String documentType) {
-        BaobabCacheRegion cache = cacheManager.region("metadata.form-runtime", CacheScope.TENANT);
+        BaobabCacheRegion cache = cacheManager.region(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME, CacheScope.TENANT);
         Object cached = cache.get(documentType).orElse(null);
         if (cached != null) {
             return ResponseEntity.ok((BaobabDocumentRuntimeDescriptor) cached);

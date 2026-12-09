@@ -5,9 +5,12 @@ import { VfLinkDataSource, VfLinkDataSourceRequest } from 'vant-flow';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
-import { searchFieldFor } from '../../utils/helpers/list-filter.helper';
+import { fieldKind } from '../../utils/helpers/list-filter.helper';
 
 const OPTION_LIMIT = 20;
+/** Text fields searched besides the name; each is one request, so a few are enough. */
+const SEARCHED_TITLE_FIELDS = 3;
+const TITLE_FIELDNAMES = ['label', 'title', 'name', 'subject'];
 
 interface LinkOptionRecord {
   id: string;
@@ -49,9 +52,7 @@ export class BaobabLinkDataSourceService {
     const narrowing = Object.entries(this.normalizeFilters(request.filters))
       .map(([field, value]): [string, string, string] => [field, '=', String(value)]);
     const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
-    const titleFields = schema.fields
-      .filter(field => field.in_list_view || ['label', 'title', 'name', 'subject'].includes(field.fieldname))
-      .map(field => field.fieldname);
+    const titleFields = this.titleFields(schema);
 
     return this.zone.run(() =>
       rows
@@ -61,9 +62,16 @@ export class BaobabLinkDataSourceService {
     );
   }
 
+  /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */
+  private titleFields(schema: BaobabResourceDefinition): string[] {
+    return schema.fields
+      .filter(field => field.in_list_view || TITLE_FIELDNAMES.includes(field.fieldname))
+      .map(field => field.fieldname);
+  }
+
   /**
    * Searches every record on the server, not just a first page: the record whose id or name is the query
-   * (how a saved link finds its title), then names and the list's search field that contain it.
+   * (how a saved link finds its title), then records whose name or a shown text title contains it, ignoring case.
    */
   private async search(
     documentType: string,
@@ -72,11 +80,14 @@ export class BaobabLinkDataSourceService {
     narrowing: Array<[string, string, string]>
   ): Promise<BaobabDocument[]> {
     const pattern = `%${query}%`;
-    const searchField = searchFieldFor(schema);
-    const [exact, ...matches] = await Promise.all([
+    const textTitles = schema.fields
+      .filter(field => field.fieldname !== 'name' && fieldKind(field.fieldtype) === 'text'
+        && this.titleFields(schema).includes(field.fieldname))
+      .slice(0, SEARCHED_TITLE_FIELDS)
+      .map(field => field.fieldname);
+    const [exact, matches] = await Promise.all([
       /\s/.test(query) ? Promise.resolve(null) : firstValueFrom(this.http.getDocument(documentType, query, true)).catch(() => null),
-      this.page(documentType, [...narrowing, ['name', 'like', pattern]]),
-      searchField === 'name' ? Promise.resolve([]) : this.page(documentType, [...narrowing, [searchField, 'like', pattern]])
+      Promise.all(['name', ...textTitles].map(field => this.page(documentType, [...narrowing, [field, 'like', pattern]])))
     ]);
     const seen = new Set<string>();
     return [...(exact ? [exact] : []), ...matches.flat()].filter(row => {

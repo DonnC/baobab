@@ -106,6 +106,8 @@ Or write the metadata yourself. This is a complete first document for an app wit
 
 `module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
 
+`indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the server log names the field, and the index is added once the duplicates are fixed.
+
 <Tabs>
   <TabItem label="1. Create the document" value="create">
     <Image zoom src="/assets/screens/desk-new-document.png" alt="The Create New Baobab Document form" caption="Label, module, naming rule and behaviour options." />
