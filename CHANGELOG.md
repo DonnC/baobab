@@ -12,7 +12,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - A save refuses Data, Select and plain Link values longer than their 255-character column and names the field, instead of failing in the database.
 - Notification Rule, Template and Channel forms are grouped into sections, show labelled dropdowns (channel types, providers, events, document types and fields), use placeholders instead of help text, and hide trigger fields that do not apply. Channel settings show the chosen provider's example. Template and rule bodies are rich text editors.
 - MultiSelect fields are a compact box of small tokens with a filterable checkbox menu; Code fields can be resized by dragging.
-- Desk uses vant-flow's MultiSelect and Code fields (vant-flow release pending).
+- Desk uses vant-flow 1.7.0 (MultiSelect, Code, Color and Html fields).
 
 ### Notifications (experimental)
 
