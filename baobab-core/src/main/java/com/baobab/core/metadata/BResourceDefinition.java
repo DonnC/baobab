@@ -20,7 +20,12 @@ public record BResourceDefinition(
         @JsonProperty("user_cannot_create") boolean userCannotCreate,
         @JsonProperty("virtual_document") boolean virtualDocument,
         @JsonProperty("persistence_adapter") String persistenceAdapter,
+        @JsonProperty("single") boolean single,
         @JsonProperty("fields") List<BFieldDefinition> fields) {
+    /**
+     * A single document type has one record per workspace, named after the type: settings, for example. Reading it
+     * returns the saved record or a new one with default values; it cannot be created twice, renamed or deleted.
+     */
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
         resourceLabel = requireText(resourceLabel, "resource_label");
@@ -37,6 +42,28 @@ public record BResourceDefinition(
                 throw new BaobabConfigurationException("Duplicate fieldname detected: " + name);
             }
         });
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            boolean userCannotCreate,
+            boolean virtualDocument,
+            String persistenceAdapter,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, false, fields);
+    }
+
+    /** The same definition, single or not. */
+    public BResourceDefinition withSingle(boolean value) {
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, fields);
     }
 
     public BResourceDefinition(

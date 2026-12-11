@@ -84,6 +84,7 @@ export const extractBaobabContract = (
     virtual_document: toBoolean(source['virtual_document'] ?? metadata['virtual_document']),
     persistence_adapter: toNullableString(source['persistence_adapter'] ?? metadata['persistence_adapter']),
     is_child_table: toBoolean(source['is_child_table'] ?? metadata['is_child_table']),
+    single: toBoolean(source['single'] ?? metadata['single']),
     fields
   };
 };

@@ -113,3 +113,22 @@ test('portals find, start and follow bots with the signed-in session and the aut
     referenceType: 'Invoice', reference: 'INV-001' });
   assert.throws(() => api.controlRun('run-1', 'delete'), /pause, resume or stop/);
 });
+
+test('inbox and notification preferences use the notification endpoints', async () => {
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push([url, options.method || 'GET', options.body]);
+    return new Response(url.endsWith('/dismiss') ? null : '{"items":[],"unread":0}', { status: url.endsWith('/dismiss') ? 204 : 200 });
+  };
+  const api = new BaobabApi('default', '');
+  assert.deepEqual(await api.inbox({ unread: true, limit: 10 }), { items: [], unread: 0 });
+  await api.markNotificationRead('n2');
+  assert.equal(await api.dismissNotification('n1'), undefined);
+  await api.saveNotificationPreferences([{ event: '', channel_type: 'email' }]);
+  assert.deepEqual(calls, [
+    ['/api/notifications/inbox?unread=true&limit=10', 'GET', undefined],
+    ['/api/notifications/inbox/n2/read', 'POST', '{}'],
+    ['/api/notifications/inbox/n1/dismiss', 'POST', '{}'],
+    ['/api/notifications/preferences', 'PUT', '{"muted":[{"event":"","channel_type":"email"}]}'],
+  ]);
+});

@@ -23,7 +23,7 @@ import java.util.*;
  */
 @Service
 public class AiSettingsService extends DocumentService<AiSettings> {
-    public static final String NAME = "AI Settings";
+    public static final String NAME = BaobabConstants.Resources.AI_SETTINGS;
     static final int DEFAULT_MAX_TOOL_CALLS = 12;
     static final int MAX_ORGANIZATION_INSTRUCTIONS = 4_000;
 
@@ -43,11 +43,6 @@ public class AiSettingsService extends DocumentService<AiSettings> {
 
     @Override
     protected void validate(AiSettings settings) {
-        if (isNew(settings)) {
-            settings.setName(NAME);
-        } else if (!NAME.equals(settings.getName())) {
-            throw new BaobabValidationException("A workspace has one AI Settings record, named " + NAME + ".");
-        }
         String provider = trimmed(settings.getProvider());
         if (provider != null && providers.stream().noneMatch(p -> p.id().equals(provider))) {
             throw new BaobabValidationException("Provider must be one of: "

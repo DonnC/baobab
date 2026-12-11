@@ -25,14 +25,34 @@ public class AuthorizedDocumentWriter {
     private final TransactionTemplate transactions;
     private final com.baobab.core.metadata.BResourceRegistry registry;
     private final com.baobab.server.secrets.SecretFields secretFields;
+    private final com.baobab.server.runtime.BaobabRuntimeModeGuard runtimeModeGuard;
 
     public AuthorizedDocumentWriter(DocumentService<BaobabDocument> documents, BaobabSecurityService security,
             BaobabRecordScopes scopes, BaobabFieldPolicies policies, BaobabDocumentPayloadNormalizer normalizer,
             PlatformTransactionManager manager, com.baobab.core.metadata.BResourceRegistry registry,
-            com.baobab.server.secrets.SecretFields secretFields) {
+            com.baobab.server.secrets.SecretFields secretFields,
+            com.baobab.server.runtime.BaobabRuntimeModeGuard runtimeModeGuard) {
         this.documents = documents; this.security = security; this.scopes = scopes;
         this.policies = policies; this.normalizer = normalizer; this.transactions = new TransactionTemplate(manager);
-        this.registry = registry; this.secretFields = secretFields;
+        this.registry = registry; this.secretFields = secretFields; this.runtimeModeGuard = runtimeModeGuard;
+    }
+
+    /**
+     * A core document's client script ships with the framework, so like the core document itself it changes only when
+     * core authoring is allowed (contributor mode). The form builder applies the same rule.
+     */
+    public void requireClientScriptEditable(Object targetDocumentType) {
+        if (targetDocumentType == null) return;
+        registry.find(targetDocumentType.toString())
+                .filter(com.baobab.core.metadata.BResourceDefinition::coreDocument)
+                .ifPresent(core -> runtimeModeGuard.requireCoreDocumentAuthoringAllowed());
+    }
+
+    /** The same check for a stored Client Script record, before it is changed or deleted. */
+    public void requireClientScriptEditable(String type, BaobabDocument document) {
+        if (!com.baobab.core.utils.BaobabConstants.Resources.CLIENT_SCRIPT.equals(type) || document == null) return;
+        requireClientScriptEditable(documents.toDocumentMap(type, document)
+                .get(com.baobab.core.utils.BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
     }
     public void require(String type, String action) {
         if (!"READ".equals(action)) requireClientMutation(type);
@@ -63,11 +83,21 @@ public class AuthorizedDocumentWriter {
                 .toList();
     }
 
+    /** Whether {@code type} is a single document type: one record, named after the type. */
+    public boolean isSingle(String type) {
+        return registry.find(type).map(com.baobab.core.metadata.BResourceDefinition::single).orElse(false);
+    }
+
     public BaobabDocument write(String type, String key, Map<String, Object> input, String draftId) {
         require(type, key == null ? "CREATE" : "WRITE");
         return transactions.execute(status -> {
             BaobabDocument doc;
-            if (key == null) {
+            boolean single = isSingle(type);
+            // A single document is created by its first save, through either call.
+            boolean create = key == null || (single && type.equals(key) && find(type, key).isEmpty());
+            if (single && key == null && find(type, type).isPresent())
+                throw new BaobabConflictException(type + " already exists; change it instead.");
+            if (create) {
                 var fresh = new GenericDocument(); fresh.setResourceType(type); doc = fresh;
             } else {
                 doc = find(type, key).orElseThrow(() -> new BaobabNotFoundException(type, key));
@@ -80,14 +110,18 @@ public class AuthorizedDocumentWriter {
                         throw new BaobabConflictException(type + " was changed since it was loaded. Reload and try again.");
                 }
             }
+            if (com.baobab.core.utils.BaobabConstants.Resources.CLIENT_SCRIPT.equals(type)) {
+                if (!create) requireClientScriptEditable(type, doc);
+                requireClientScriptEditable(input.get(com.baobab.core.utils.BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
+            }
             var accepted = new LinkedHashMap<>(input);
             accepted.keySet().removeAll(OWNED);
             accepted.keySet().removeAll(policies.protectedFields(type));
-            if (key != null) { accepted.remove("id"); accepted.remove("name"); }
-            secretFields.resolve(type, accepted, key == null ? Map.of() : documents.toDocumentMap(type, doc));
+            if (key != null || single) { accepted.remove("id"); accepted.remove("name"); }
+            secretFields.resolve(type, accepted, create ? Map.of() : documents.toDocumentMap(type, doc));
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
             documents.hydrateDocument(type, doc, normalized);
-            BaobabDocument saved = key == null ? documents.insert(type, doc) : documents.save(doc);
+            BaobabDocument saved = create ? documents.insert(type, doc) : documents.save(doc);
             var conditions = scopes.conditions(type);
             if (!conditions.isEmpty() && !BaobabRecordScopes.matches(conditions, documents.toDocumentMap(type, saved)))
                 throw new BaobabPermissionDeniedException("This " + type + " would be outside the records you may work with.");

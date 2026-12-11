@@ -57,7 +57,7 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
-import { registerAssistantFormButtons } from '../assistant/assistant-form-buttons';
+import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
 import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
@@ -204,38 +204,6 @@ export class DocumentViewComponent {
     const frm = this.nativeForm();
     if (!frm || this.readonly()) return;
     frm.set_value(values);
-  }
-
-  /**
-   * Lists the models the saved settings reach in a dialog that stays open, so the admin can pick one for Model.
-   * The choice fills the form; the admin saves as usual.
-   */
-  private async checkAssistantConnection(frm: VfFormContext): Promise<void> {
-    let models: { id: string; label: string }[];
-    try {
-      models = (await firstValueFrom(this.assistant.check())).models;
-      await this.assistant.loadStatus(true);
-    } catch (failure) {
-      const error = (failure as { error?: { message?: string } })?.error;
-      await frm.prompt([{
-        id: 'ai-check-result', fieldname: 'result', fieldtype: 'Text', label: 'What the provider said', read_only: true,
-        default: error?.message ?? 'No answer. Check the provider, base URL and API key, save, and try again.'
-      }], undefined, 'Connection failed', true);
-      return;
-    }
-    if (!models.length) {
-      await frm.prompt([{ id: 'ai-check-result', fieldname: 'result', fieldtype: 'Text', label: 'Result', read_only: true,
-        default: 'Connected, but the provider listed no models.' }], undefined, 'Connected', true);
-      return;
-    }
-    const ids = models.map(model => model.id).sort();
-    const current = String(frm.get_value('model') ?? '');
-    const values = await frm.prompt([{
-      id: 'ai-check-model', fieldname: 'model', fieldtype: 'Select', label: `Model (${ids.length} available)`, options: ids.join('\n'),
-      default: ids.includes(current) ? current : ids[0], mandatory: true,
-      description: 'Connected. Choose the model to use, then save AI Settings. Cancel keeps the current model.'
-    }], undefined, 'Connected');
-    if (values?.['model'] && values['model'] !== current) frm.set_value('model', values['model']);
   }
 
   private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
@@ -398,6 +366,13 @@ export class DocumentViewComponent {
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
   });
+  protected readonly authoringSingle = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['single'] ?? metadata?.['single']);
+  });
+  /** A single document has one record, opened directly: no list, new record, copy or delete. */
+  protected readonly isSingle = computed(() => Boolean(this.vm()?.extractedContract.single));
   protected readonly authoringIsChildTable = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
@@ -448,7 +423,7 @@ export class DocumentViewComponent {
     if (!current) {
       return false;
     }
-    return !this.readonly() && !Boolean(current.extractedContract.user_cannot_create);
+    return !this.readonly() && !Boolean(current.extractedContract.user_cannot_create) && !current.extractedContract.single;
   });
 
   constructor() {
@@ -462,16 +437,9 @@ export class DocumentViewComponent {
       untracked(() => registerUserApiFormButtons(frm, allowed && frm.get_value('email') === email, enabled,
         () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
     });
-    effect(() => {
-      const frm = this.nativeForm();
-      const current = this.vm();
-      const status = this.assistant.status();
-      if (!frm || !current || current.builderMode) return;
-      const saved = !!current.documentName;
-      untracked(() => registerAssistantFormButtons(frm,
-        current.documentType === AI_SETTINGS_DOCUMENT_TYPE && saved && !!status?.can_configure,
-        () => this.checkAssistantConnection(frm)));
-    });
+    void firstValueFrom(this.http.getNotificationOptions())
+      .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))
+      .catch(() => undefined);
     effect(() => {
       const name = this.vm()?.documentName;
       const requested = this.assistantConversation();
@@ -547,6 +515,25 @@ export class DocumentViewComponent {
 
   protected toggleOptionsMenu(): void {
     this.optionsMenuOpen.update(current => !current);
+  }
+
+  /** Whether this user may send notifications, and beyond the inbox; loaded once per view. */
+  protected readonly notifyAccess = signal<{ send: boolean; external: boolean }>({ send: false, external: false });
+
+  protected async notifyAboutRecord(): Promise<void> {
+    this.optionsMenuOpen.set(false);
+    const frm = this.nativeForm();
+    const current = this.vm();
+    if (!frm || !current?.documentName) return;
+    const title = String(current.record?.['subject'] ?? current.record?.['title'] ?? current.documentName);
+    const request = await promptNotify(frm, current.documentType, current.documentName, title, this.notifyAccess().external);
+    if (!request) return;
+    try {
+      await firstValueFrom(this.http.sendNotification(request));
+      this.overlay.showSuccess('Notification sent', `Sent to ${request.recipients.length === 1 ? '1 recipient' : request.recipients.length + ' recipients'}.`);
+    } catch {
+      // The HTTP interceptor already shows why it was refused.
+    }
   }
 
   protected copyRecordLink(): void {
@@ -644,6 +631,14 @@ export class DocumentViewComponent {
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { user_cannot_create: value }));
   }
 
+  protected updateSingle(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { single: value }));
+  }
+
   protected updateIsChildTable(value: boolean): void {
     const schema = this.activeSchema();
     if (!schema) {
@@ -677,6 +672,7 @@ export class DocumentViewComponent {
         this.facade.primeDocument(current.documentType, saved);
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         if (current.documentType === BRANDING_DOCUMENT_TYPE) void this.branding.load(true);
+        if (current.documentType === AI_SETTINGS_DOCUMENT_TYPE) void this.assistant.loadStatus(true);
         const fingerprint = buildDocumentRecordFingerprint(saved);
         this.savedFormFingerprint.set(fingerprint);
         this.currentFormFingerprint.set(fingerprint);
@@ -784,6 +780,10 @@ export class DocumentViewComponent {
   }
 
   protected listRouteLink(): string[] {
+    // A single document has no list; its form opens from the module.
+    if (this.isSingle()) {
+      return this.moduleRouteLink();
+    }
     return ['/', this.deskRoute, this.appRoute, this.vm()?.documentType ?? 'Task'];
   }
 

@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  */
 @Service
 public class BrandingService extends DocumentService<Branding> {
-    public static final String NAME = "Branding";
+    public static final String NAME = BaobabConstants.Resources.BRANDING;
     private static final Pattern COLOUR = Pattern.compile("#[0-9A-Fa-f]{6}");
     private static final Set<String> IMAGES = Set.of("image/png", "image/jpeg", "image/webp", "image/x-icon", "image/vnd.microsoft.icon");
 
@@ -38,11 +38,6 @@ public class BrandingService extends DocumentService<Branding> {
 
     @Override
     protected void validate(Branding branding) {
-        if (isNew(branding)) {
-            branding.setName(NAME);
-        } else if (!NAME.equals(branding.getName())) {
-            throw new BaobabValidationException("A workspace has one Branding record, named " + NAME + ".");
-        }
         branding.setProductName(trimmed(branding.getProductName()));
         branding.setBrandColor(colour(branding.getBrandColor(), "Brand Colour"));
         branding.setSidebarColor(colour(branding.getSidebarColor(), "Sidebar Colour"));
@@ -55,7 +50,8 @@ public class BrandingService extends DocumentService<Branding> {
     /** Site settings with the workspace's Branding record over them. */
     public BrandingView resolve(String workspace) {
         Optional<Branding> record = TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME));
-        Branding branding = record.orElseGet(Branding::new);
+        // A switched-off record keeps its values but the workspace shows the site's own look.
+        Branding branding = record.filter(saved -> !Boolean.FALSE.equals(saved.getEnabled())).orElseGet(Branding::new);
         return TenantContext.callAs(TenantContext.system(workspace), () -> new BrandingView(
                 first(branding.getProductName(), site.getProductName()),
                 first(colourOrNull(branding.getBrandColor()), colourOrNull(site.getBrandColor())),

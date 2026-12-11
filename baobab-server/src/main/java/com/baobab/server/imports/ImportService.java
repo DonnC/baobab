@@ -226,6 +226,7 @@ public class ImportService {
                     if(rows.isEmpty()) {
                         int errors=store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND state IN ('Invalid','Error')",Integer.class,id);
                         store.state(id,state.equals("Checking") ? (errors==0 ? "Ready":"Draft") : (errors==0?"Completed":"CompletedWithErrors"),errors>0 && state.equals("Checking")?"Correct the row errors and check again":null);
+                        if(state.equals("Running")) notifyFinished(run, errors==0 ? "finished" : "finished with errors", errors);
                         return false;
                     }
                     var row=rows.get(0); rowNumber[0]=((Number)row.get("row_number")).intValue();
@@ -264,7 +265,9 @@ public class ImportService {
                 if(!Objects.equals(phase[0],str(run,"state"))) return false;
                 if(failure instanceof BaobabPermissionDeniedException || rowNumber[0]==0 || !(failure instanceof BaobabValidationException || failure instanceof BaobabConflictException || failure instanceof BaobabNotFoundException || integrityFailure(failure))) {
                     LOG.error("Import {} stopped at source row {}", id, rowNumber[0], failure);
-                    store.state(id,"Failed",safe(failure)); return false;
+                    store.state(id,"Failed",safe(failure));
+                    if("Running".equals(phase[0])) TenantContext.runAs(TenantContext.system(str(run,"tenant_id")), () -> notifyFinished(run, "stopped", -1));
+                    return false;
                 }
                 store.jdbc.update("UPDATE baobab_import_row SET state=?,error_message=? WHERE run_id=? AND row_number=? AND state=?",phase[0].equals("Checking")?"Invalid":"Error",safe(failure),id,rowNumber[0],phase[0].equals("Checking")?"Unchecked":"Planned");
                 return true;
@@ -343,7 +346,8 @@ public class ImportService {
                 case DATE -> LocalDate.parse(text.trim()).toString();
                 case DATETIME -> OffsetDateTime.parse(text.trim()).toString();
                 case LINK -> resolveLink(f,text.trim());
-                case SELECT -> { if(f.options()!=null && !f.options().isBlank() && Arrays.stream(f.options().split("\\R")).noneMatch(v->v.trim().equals(text))) throw bad("Invalid value for " + f.label()); yield text; }
+                case MULTISELECT -> { List<String> values = com.baobab.core.utils.BaobabFieldValues.stringList(text); List<String> allowed = com.baobab.core.utils.BaobabFieldValues.optionValues(f.options()); if(!allowed.isEmpty() && !allowed.containsAll(values)) throw bad("Invalid value for " + f.label()); yield values; }
+                case SELECT -> { if(f.options()!=null && !f.options().isBlank() && !com.baobab.core.utils.BaobabFieldValues.optionValues(f.options()).contains(text)) throw bad("Invalid value for " + f.label()); yield text; }
                 case TABLE -> throw bad("Invalid value for " + f.label());
                 default -> text;
             };
@@ -383,6 +387,34 @@ public class ImportService {
         if(run==null || !who.tenantId().equals(str(run,"tenant_id")) || !who.userId().equals(str(run,"actor"))) throw new BaobabNotFoundException("Import",id);
         writer.require(str(run,"document_type"),"READ"); return run;
     }
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setNotifications(org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications) {
+        this.notifications = notifications;
+    }
+
+    /** Tells the person who started an import that it is done, linking to its progress page. */
+    private void notifyFinished(Map<String,Object> run, String outcome, int errors) {
+        var sender = notifications == null ? null : notifications.getIfAvailable();
+        String actor = str(run,"actor");
+        if (sender == null || actor == null || !actor.contains("@")) return;
+        try {
+            String id = str(run,"id"), type = str(run,"document_type");
+            int total = ((Number) run.getOrDefault("total", 0)).intValue();
+            int imported = store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND state='Success'", Integer.class, id);
+            sender.notify(com.baobab.core.notification.SystemEvents.IMPORT_FINISHED)
+                    .to(com.baobab.core.notification.Recipient.user(actor))
+                    .link(com.baobab.core.notification.DeskLinks.page("imports/" + type) + "?run=" + java.net.URLEncoder.encode(id, java.nio.charset.StandardCharsets.UTF_8))
+                    .data("document_type", type).data("outcome", outcome).data("total", total).data("imported", imported)
+                    .data("errors", errors < 0 ? "Stopped" : String.valueOf(errors))
+                    .source("system").key("import-finished:" + id)
+                    .send();
+        } catch (RuntimeException notifying) {
+            LOG.warn("Could not notify {} about import {}: {}", actor, str(run,"id"), notifying.getMessage());
+        }
+    }
+
     private <T>T asSubmitter(Map<String,Object> run,Supplier<T> work) {
         var previous=BaobabSecurityContextHolder.current().orElse(null);
         try {

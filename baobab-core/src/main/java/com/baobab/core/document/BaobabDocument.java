@@ -41,7 +41,10 @@ public abstract class BaobabDocument implements Document {
     private Long version = 0L;
     private Integer docstatus = 0;
 
+    // Field values stay out of toString, so logging a record never writes its data, Secret values included.
+    @ToString.Exclude
     private final Map<String, Object> additionalData = new LinkedHashMap<>();
+    @ToString.Exclude
     private final List<PendingRelatedDocument> pendingRelatedDocuments = new ArrayList<>();
 
     @JsonIgnore
@@ -131,6 +134,12 @@ public abstract class BaobabDocument implements Document {
             return BigDecimal.valueOf(floatValue.doubleValue());
         }
         return new BigDecimal(value.toString());
+    }
+
+    /** A MultiSelect value as a list; a list, a JSON list or comma/new-line text all read the same. */
+    protected java.util.List<String> readStringListDataValue(String fieldname) {
+        Object value = additionalData.get(fieldname);
+        return value == null ? null : com.baobab.core.utils.BaobabFieldValues.stringList(value);
     }
 
     protected LocalDate readLocalDateDataValue(String fieldname) {

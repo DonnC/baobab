@@ -1,0 +1,73 @@
+{
+  "name": "NotificationPreference",
+  "module": "core",
+  "description": "Notification Preference",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Notification Preference",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabNotificationPreference",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "notification_preference_main",
+      "label": "Notification Preference",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_preference_main_0",
+          "fields": [
+            {
+              "id": "notification-preference-event",
+              "fieldname": "event",
+              "fieldtype": "Data",
+              "label": "Event",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-preference-channel-type",
+              "fieldname": "channel_type",
+              "fieldtype": "Data",
+              "label": "Channel Type",
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "notification_preference_main_1",
+          "fields": [
+            {
+              "id": "notification-preference-muted",
+              "fieldname": "muted",
+              "fieldtype": "Check",
+              "label": "Muted",
+              "default": "1",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

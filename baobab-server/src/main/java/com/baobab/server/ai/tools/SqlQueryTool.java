@@ -112,7 +112,7 @@ public class SqlQueryTool implements BaobabAiTool {
             for (int i = 1; i <= columns.size(); i++) {
                 Object value = rows.getObject(i);
                 if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
-                    String text = value.toString();
+                    String text = com.baobab.core.utils.BaobabSecretUtils.maskText(value.toString());
                     value = text.length() > AiRecords.MAX_VALUE ? text.substring(0, AiRecords.MAX_VALUE) + "… (shortened)" : text;
                 }
                 row.add(value);

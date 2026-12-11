@@ -57,6 +57,12 @@ Prefer what Baobab and vant-flow already do over custom code, and say which feat
 - Data: a field stored as jsonb lives in additional_data; give it its own column (a non-text type, or indexed or
   unique) when it is filtered, sorted or joined often. Business rules belong in apps under baobab-apps/, not in the
   framework; document customization adds an app's fields to documents it does not own.
+- Fields: pick the type that fits before adding code: Select for known values, MultiSelect for several of them,
+  Code for JSON or scripts, Text Editor for formatted messages, a placeholder instead of a description. Behaviour
+  that depends on data goes in a client script an app ships, not in custom screens.
+- Messages: Baobab.notify with a declared notification event and a Notification Template; a new delivery route is
+  a notification channel provider, configured in a Notification Channel record.
+- Before suggesting anything new, check whether an existing feature already does it, and say so if one does.
 - Operations: use the baobab CLI for apps, releases, backups and upgrades rather than hand edits.
 
 # Answers

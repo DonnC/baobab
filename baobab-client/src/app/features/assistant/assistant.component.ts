@@ -42,7 +42,7 @@ export class AssistantComponent {
     const conversation = this.conversations().find(item => item.id === this.selected());
     return conversation?.mode === 'draft' ? conversation : null;
   });
-  readonly settingsLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, AI_SETTINGS_DOCUMENT_TYPE];
+  readonly settingsLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, AI_SETTINGS_DOCUMENT_TYPE, AI_SETTINGS_DOCUMENT_TYPE];
   readonly available = computed(() => this.assistant.available(this.status()));
   readonly unavailableReason = computed(() => {
     const status = this.status();

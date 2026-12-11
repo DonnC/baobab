@@ -215,6 +215,12 @@ def pom_xml(artifact_id: str, required: list[dict] = (), *, automation: bool = F
             <version>${{project.version}}</version>
         </dependency>
         <dependency>
+            <!-- Your own @RestController classes; the Baobab server supplies Spring MVC at run time. -->
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>${{lombok.version}}</version>

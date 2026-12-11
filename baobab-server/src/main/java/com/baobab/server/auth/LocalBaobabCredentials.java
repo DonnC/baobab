@@ -8,18 +8,29 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.SecureRandom;
 import java.util.*;
 
 /** Private credential infrastructure; never document fields, audit payloads or public metadata. */
 public final class LocalBaobabCredentials implements BaobabCredentialManager {
+    /** Identity metadata flag: the session may only change its password until it does. */
+    public static final String PASSWORD_CHANGE_REQUIRED = "passwordChangeRequired";
+    private static final Logger log = LoggerFactory.getLogger(LocalBaobabCredentials.class);
+    private static final String PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
     private final SharedAuthenticationDatabase database;
     private final PasswordEncoder encoder;
     private final BaobabSecurityService security;
     private final ObjectMapper mapper;
     private final String dummyHash;
     private final int minimumLength;
+    private volatile Path initialPasswordsFile;
 
     public LocalBaobabCredentials(JdbcTemplate jdbc, PasswordEncoder encoder,
             BaobabSecurityService security, ObjectMapper mapper) {
@@ -35,6 +46,7 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         this.mapper = mapper;
         this.dummyHash = encoder.encode(UUID.randomUUID().toString());
         database.jdbc.execute("CREATE TABLE IF NOT EXISTS baobab_auth_credentials (tenant_id VARCHAR(100) NOT NULL, user_name VARCHAR(254) NOT NULL, password_hash VARCHAR(100) NOT NULL, PRIMARY KEY (tenant_id, user_name))");
+        database.jdbc.execute("ALTER TABLE baobab_auth_credentials ADD COLUMN IF NOT EXISTS must_change BOOLEAN DEFAULT FALSE NOT NULL");
     }
 
     public BaobabAuthenticatedUser authenticate(String tenant, String username, String password) {
@@ -42,14 +54,17 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
                 || password == null || password.isEmpty() || password.getBytes(StandardCharsets.UTF_8).length > 72)
             throw rejected();
         String name = username.strip().toLowerCase(Locale.ROOT);
-        var hashes = database.jdbc.queryForList("SELECT password_hash FROM baobab_auth_credentials WHERE tenant_id = ? AND user_name = ?", String.class, tenant, name);
-        boolean matches = encoder.matches(password, hashes.isEmpty() ? dummyHash : hashes.get(0));
-        if (!matches || hashes.isEmpty()) throw rejected();
+        var rows = database.jdbc.queryForList("SELECT password_hash, must_change FROM baobab_auth_credentials WHERE tenant_id = ? AND user_name = ?", tenant, name);
+        boolean matches = encoder.matches(password, rows.isEmpty() ? dummyHash : String.valueOf(rows.get(0).get("password_hash")));
+        if (!matches || rows.isEmpty()) throw rejected();
         var snapshot = security.resolveSnapshot(tenant, name, false);
         var user = snapshot.currentUser();
         if (user == null || !user.enabled() || !"Active".equals(user.status()) || !name.equalsIgnoreCase(user.email())) throw rejected();
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("source", BaobabSecurityService.LOCAL_IDENTITY_SOURCE);
+        if (Boolean.TRUE.equals(rows.get(0).get("must_change"))) metadata.put(PASSWORD_CHANGE_REQUIRED, true);
         return new BaobabAuthenticatedUser(user.actor(), user.email(), user.email(), user.displayName(),
-                tenant, Set.copyOf(snapshot.roles()), Map.of("source", BaobabSecurityService.LOCAL_IDENTITY_SOURCE));
+                tenant, Set.copyOf(snapshot.roles()), metadata);
     }
 
     @Override
@@ -61,7 +76,8 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         if (!matches || hashes.isEmpty()) throw new BaobabPermissionDeniedException("The current password is not correct");
         if (newPassword != null && newPassword.equals(currentPassword))
             throw new BaobabValidationException("Choose a password different from the current one");
-        store(tenant, name, newPassword);
+        store(tenant, name, newPassword, false);
+        forgetInitialPassword(tenant, name);
     }
 
     @Override
@@ -70,7 +86,13 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         var user = security.resolveSnapshot(tenant, name, false).currentUser();
         if (user == null || !name.equalsIgnoreCase(user.email()))
             throw new BaobabValidationException("There is no user " + username + " to set a password for");
-        store(tenant, name, newPassword);
+        store(tenant, name, newPassword, false);
+        forgetInitialPassword(tenant, name);
+    }
+
+    @Override
+    public void requirePasswordChange(String tenant, String username) {
+        database.jdbc.update("UPDATE baobab_auth_credentials SET must_change = TRUE WHERE tenant_id = ? AND user_name = ?", tenant, normalize(username));
     }
 
     /** Keep credentials attached to the same User when its primary email/name changes. */
@@ -86,14 +108,92 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         database.jdbc.update("UPDATE baobab_auth_credentials SET user_name=? WHERE tenant_id=? AND user_name=?",current,context.tenantId(),previous);
     }
 
-    private void store(String tenant, String name, String password) {
+    private void store(String tenant, String name, String password, boolean mustChange) {
         requireStrong(name, password);
         String hash = encoder.encode(password);
         database.locked(1, () -> {
             database.jdbc.update("DELETE FROM baobab_auth_credentials WHERE tenant_id = ? AND user_name = ?", tenant, name);
-            database.jdbc.update("INSERT INTO baobab_auth_credentials (tenant_id, user_name, password_hash) VALUES (?, ?, ?)", tenant, name, hash);
+            database.jdbc.update("INSERT INTO baobab_auth_credentials (tenant_id, user_name, password_hash, must_change) VALUES (?, ?, ?, ?)", tenant, name, hash, mustChange);
             return null;
         });
+    }
+
+    /**
+     * Gives each of the default accounts that has no password a random one, once. Signing in with it forces a change.
+     * The passwords are logged once and written to {@code file} (owner-only); a changed password leaves the file.
+     *
+     * @return the accounts that were given a password
+     */
+    public List<String> provisionInitialPasswords(String tenant, Path file, List<String> accounts) {
+        this.initialPasswordsFile = file;
+        Map<String, String> created = new LinkedHashMap<>();
+        database.locked(1, () -> {
+            for (String account : accounts) {
+                Integer count = database.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_auth_credentials WHERE tenant_id = ? AND user_name = ?", Integer.class, tenant, account);
+                if (count != null && count > 0) continue;
+                String password = randomPassword(account);
+                database.jdbc.update("INSERT INTO baobab_auth_credentials (tenant_id, user_name, password_hash, must_change) VALUES (?, ?, ?, TRUE)",
+                        tenant, account, encoder.encode(password));
+                created.put(account, password);
+            }
+            return null;
+        });
+        if (created.isEmpty()) return List.of();
+        Map<String, String> all = new LinkedHashMap<>(readInitialPasswords());
+        created.forEach((account, password) -> all.put(tenant + " " + account, password));
+        writeInitialPasswords(all);
+        StringBuilder banner = new StringBuilder("\n\n  Baobab created first-time passwords. Sign in and choose your own; Baobab asks you to.\n");
+        created.forEach((account, password) -> banner.append("    ").append(account).append("  ").append(password).append('\n'));
+        banner.append("  Also saved, readable only by this account, in ").append(file).append("\n");
+        log.warn(banner.toString());
+        return List.copyOf(created.keySet());
+    }
+
+    private String randomPassword(String account) {
+        String localPart = account.split("@")[0].toLowerCase(Locale.ROOT);
+        while (true) {
+            StringBuilder password = new StringBuilder(20);
+            for (int i = 0; i < 20; i++) password.append(PASSWORD_ALPHABET.charAt(RANDOM.nextInt(PASSWORD_ALPHABET.length())));
+            if (!password.toString().toLowerCase(Locale.ROOT).contains(localPart)) return password.toString();
+        }
+    }
+
+    private void forgetInitialPassword(String tenant, String name) {
+        Path file = initialPasswordsFile;
+        if (file == null || !Files.exists(file)) return;
+        Map<String, String> all = new LinkedHashMap<>(readInitialPasswords());
+        if (all.remove(tenant + " " + name) == null) return;
+        writeInitialPasswords(all);
+    }
+
+    private synchronized Map<String, String> readInitialPasswords() {
+        Path file = initialPasswordsFile;
+        Map<String, String> entries = new LinkedHashMap<>();
+        if (file == null || !Files.exists(file)) return entries;
+        try {
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String[] parts = line.strip().split("\\s+");
+                if (parts.length == 3 && !line.startsWith("#")) entries.put(parts[0] + " " + parts[1], parts[2]);
+            }
+        } catch (IOException failure) {
+            log.warn("Cannot read {}: {}", file, failure.getMessage());
+        }
+        return entries;
+    }
+
+    private synchronized void writeInitialPasswords(Map<String, String> entries) {
+        Path file = initialPasswordsFile;
+        try {
+            if (entries.isEmpty()) { Files.deleteIfExists(file); return; }
+            Files.createDirectories(file.getParent());
+            if (!Files.exists(file) && Files.getFileStore(file.getParent()).supportsFileAttributeView("posix"))
+                Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            StringBuilder text = new StringBuilder("# First-time passwords. Each line goes once its account chooses a new password.\n# workspace account password\n");
+            entries.forEach((key, password) -> text.append(key).append(' ').append(password).append('\n'));
+            Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        } catch (IOException failure) {
+            log.warn("Cannot update {}: {}", file, failure.getMessage());
+        }
     }
 
     private void requireStrong(String name, String password) {

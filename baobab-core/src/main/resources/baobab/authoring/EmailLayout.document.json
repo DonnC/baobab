@@ -1,0 +1,108 @@
+{
+  "name": "EmailLayout",
+  "module": "core",
+  "description": "Email Layout",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "single": true,
+    "resource_label": "Email Layout",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabEmailLayout",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [
+    {
+      "id": "email_layout_main",
+      "label": "Email Layout",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "email_layout_main_0",
+          "fields": [
+            {
+              "id": "email-layout-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": true,
+              "description": "Off sends emails without the layout."
+            },
+            {
+              "id": "email-layout-footer",
+              "fieldname": "footer",
+              "fieldtype": "Text",
+              "label": "Footer",
+              "placeholder": "Acme Ltd · 12 Main Street, Harare\nReply to this email if you need help.",
+              "description": "Shown at the bottom of every email."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "email_layout_source",
+      "label": "Layout",
+      "description": "",
+      "columns_count": 1,
+      "collapsible": true,
+      "collapsed": true,
+      "columns": [
+        {
+          "id": "email_layout_source_0",
+          "fields": [
+            {
+              "id": "email-layout-html",
+              "fieldname": "html",
+              "fieldtype": "Code",
+              "label": "Layout",
+              "options": "html",
+              "placeholder": "Empty uses the built-in layout. Press Edit built-in layout to start from a copy.",
+              "depends_on": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "email_layout_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "email_layout_help_0",
+          "fields": [
+            {
+              "id": "email-layout-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>What it does</h4>\n<p>Every email Baobab sends (rules, templates and system messages) is placed in this layout: your logo or product name, the subject, the message, an <b>Open</b> button and a footer. The colours, logo, name and support link come from <b>Branding</b>. SMS and WhatsApp are not affected.</p>\n<h4>Most workspaces only need</h4>\n<ul>\n<li><b>Branding</b>: set the product name, brand colour and logo there.</li>\n<li><b>Footer</b>: your address, a reply line or a legal note. Each line shows as a line.</li>\n<li><b>Preview</b> to see a sample email before saving.</li>\n</ul>\n<h4>Your own layout</h4>\n<p>Leave <b>Layout</b> empty to use the built-in one. To change it, press <b>Edit built-in layout</b> and edit the copy. It is a sandboxed FreeMarker template; write it as email HTML (tables and inline styles), because mail apps ignore most CSS.</p>\n<pre>${subject}                 the email subject\n${content?no_esc}          the message (required)\n[#if link??]...[/#if]        the Open button, when the email has a link\n${link}  ${action_label}   the link and its label (\"Open in Acme\")\n${brand.name}  ${brand.color}  ${brand.logo_url}  ${brand.support_url}\n${footer}  ${recipient.email}  ${year}</pre>\n<p>Values are escaped for you. A layout that fails to render is logged and the built-in layout is used, so mail still goes out.</p>\n<h4>Links and the logo</h4>\n<p>Mail apps need full addresses. The server setting <code>baobab.notifications.site-url</code> (for example <code>https://ops.example.org</code>) makes the Open button and the logo work; without it they are left out.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#email-layout\" target=\"_blank\" rel=\"noopener\">Email layout</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

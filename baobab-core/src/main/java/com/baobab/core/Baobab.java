@@ -155,6 +155,44 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * A notification about a named event, sent to people on one or more channels:
+     * {@code Baobab.notify("task.assigned").document(task).to(Recipient.user(email)).send()}.
+     * It is recorded with the caller's transaction and sent after commit.
+     */
+    public static com.baobab.core.notification.NotificationBuilder notify(String event) {
+        return getInstance(com.baobab.core.notification.BaobabNotifications.class).notify(event);
+    }
+
+    /**
+     * The plain value of a Secret (Password) field on a saved record, for trusted server code that must use a stored
+     * credential, such as calling a supplier's API. Use it at the point of use and never return, log or store it:
+     * REST, Desk, lists, Version history, imports, templates and the assistant only ever see {@code {"isSet": true}}.
+     * For a column of a table field pass {@code "table.column"}.
+     */
+    public static String secret(BaobabDocument document, String field) {
+        return getInstance(com.baobab.core.security.BaobabSecrets.class).reveal(document, field);
+    }
+
+    /** A notification whose subject, body and channels the code gives. */
+    public static com.baobab.core.notification.NotificationBuilder notification() {
+        return getInstance(com.baobab.core.notification.BaobabNotifications.class).notification();
+    }
+
+    /**
+     * The record of a single document type (settings, for example): the saved one, or a new unsaved one with the
+     * type's defaults. Like {@link #service(Class)} it trusts its caller and checks no permission, because code
+     * reads its settings to apply them; save changes with {@code Baobab.service(type).save(record)}.
+     */
+    public static <T extends BaobabDocument> T single(Class<T> type) {
+        return service(type).getSingle(type.getSimpleName());
+    }
+
+    /** {@link #single(Class)} for a document type without a class in your code. */
+    public static BaobabDocument single(String documentType) {
+        return getInstance(com.baobab.core.service.GenericDocumentService.class).getSingle(documentType);
+    }
+
+    /**
      * Lists documents as the current user: READ permission required, record scopes applied, equality filters on
      * {@code equals}. Use it when an app works with another app's documents without depending on its classes.
      */

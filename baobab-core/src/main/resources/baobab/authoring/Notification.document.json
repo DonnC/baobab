@@ -1,0 +1,145 @@
+{
+  "name": "Notification",
+  "module": "core",
+  "description": "Notification",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Notification",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabNotification",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "notification_main",
+      "label": "Notification",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_main_0",
+          "fields": [
+            {
+              "id": "notification-event",
+              "fieldname": "event",
+              "fieldtype": "Data",
+              "label": "Event",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-subject",
+              "fieldname": "subject",
+              "fieldtype": "Data",
+              "label": "Subject",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-body",
+              "fieldname": "body",
+              "fieldtype": "Text",
+              "label": "Body"
+            },
+            {
+              "id": "notification-channels",
+              "fieldname": "channels",
+              "fieldtype": "Data",
+              "label": "Channels",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-recipients",
+              "fieldname": "recipients",
+              "fieldtype": "Text",
+              "label": "Recipients"
+            },
+            {
+              "id": "notification-data-json",
+              "fieldname": "data_json",
+              "fieldtype": "Code",
+              "label": "Data",
+              "options": "json"
+            },
+            {
+              "id": "notification-action-url",
+              "fieldname": "action_url",
+              "fieldtype": "Data",
+              "label": "Link"
+            }
+          ]
+        },
+        {
+          "id": "notification_main_1",
+          "fields": [
+            {
+              "id": "notification-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Document Type"
+            },
+            {
+              "id": "notification-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Document"
+            },
+            {
+              "id": "notification-priority",
+              "fieldname": "priority",
+              "fieldtype": "Select",
+              "label": "Priority",
+              "options": "normal\nhigh\nlow",
+              "default": "normal"
+            },
+            {
+              "id": "notification-dedupe-key",
+              "fieldname": "dedupe_key",
+              "fieldtype": "Data",
+              "label": "Duplicate Key"
+            },
+            {
+              "id": "notification-send-at",
+              "fieldname": "send_at",
+              "fieldtype": "Datetime",
+              "label": "Send At"
+            },
+            {
+              "id": "notification-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "options": "Queued\nSent\nPartly sent\nFailed\nSuppressed",
+              "default": "Queued",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-source",
+              "fieldname": "source",
+              "fieldtype": "Data",
+              "label": "Source",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

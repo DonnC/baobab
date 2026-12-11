@@ -1,3 +1,5 @@
+import { parseSelectOptions } from 'vant-flow';
+
 import { BaobabFieldDefinition, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
 
 /** One list filter, sent to the server as a [field, operator, value] triple. */
@@ -127,7 +129,7 @@ const toFilterField = (field: BaobabFieldDefinition): ListFilterField | null => 
     return null;
   }
   const options = kind === 'select'
-    ? (field.options ?? '').split('\n').map(option => option.trim()).filter(Boolean)
+    ? parseSelectOptions(field.options).map(option => option.value)
     : [];
   return {
     fieldname: field.fieldname,

@@ -85,6 +85,34 @@ export class BaobabApi {
     });
   }
 
+  /** The signed-in user's in-app notifications, newest first, with the unread count. Experimental. */
+  inbox({ unread, limit, offset } = {}) {
+    return this.request('/api/notifications/inbox' + query({ unread, limit, offset }));
+  }
+
+  markNotificationRead(name) {
+    return this.request(`/api/notifications/inbox/${encodeURIComponent(name)}/read`, { method: 'POST', body: '{}' });
+  }
+
+  markAllNotificationsRead() {
+    return this.request('/api/notifications/inbox/read-all', { method: 'POST', body: '{}' });
+  }
+
+  /** Removes it from the inbox; it stays in the notification log. */
+  dismissNotification(name) {
+    return this.request(`/api/notifications/inbox/${encodeURIComponent(name)}/dismiss`, { method: 'POST', body: '{}' });
+  }
+
+  /** What the signed-in user can mute and has muted. */
+  notificationPreferences() {
+    return this.request('/api/notifications/preferences');
+  }
+
+  /** Replaces what the signed-in user has muted; an empty event or channel type means all. */
+  saveNotificationPreferences(muted) {
+    return this.request('/api/notifications/preferences', { method: 'PUT', body: JSON.stringify({ muted }) });
+  }
+
   /** Bots the signed-in user can see, by any part of their name, title, description or app, and by document type. */
   bots({ search, document } = {}) {
     return this.#automation('/bots' + query({ search, document }));

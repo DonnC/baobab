@@ -9,6 +9,7 @@ const api = new BaobabApi('default'); // same-origin Baobab hosting
 const user: BaobabUser = await api.login(username, password);
 const task = await api.getDocument<MyTask>('Task', reference);
 await api.saveDocument('Task', reference, {status: 'Done'});
+const { items, unread } = await api.inbox({ unread: true }); // in-app notifications (experimental)
 const summary = await api.request<MySummary>('/api/my-app/summary');
 await api.logout();
 ```

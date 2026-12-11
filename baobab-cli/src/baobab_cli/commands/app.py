@@ -98,6 +98,7 @@ def create_app(
         f"Package: {scaffolded.package_name}\n"
         f"Next step: add metadata under "
         f"{scaffolded.module_dir / 'src/main/resources/baobab/metadata'}\n"
+        "Restart Baobab to load it (`baobab up --no-setup`); `baobab dev` picks it up by itself.\n"
         "The app is its own git repository. Push it to your remote; others install it with "
         "`baobab app install <git-url>`."
     )
@@ -149,6 +150,11 @@ def install_app(
         installed = install_app_from_git(workspace, source, branch)
     else:
         installed = install_app_from_path(workspace, source)
+    _finish_local_install(workspace, installed, build, sample_data)
+
+
+def _finish_local_install(workspace, installed, build: bool, sample_data: bool | None) -> None:
+    """A clone: build the app and its portals, then offer its sample records."""
     if build:
         from baobab_cli.services.portals import build_app_portals
         # Portals first: the server refuses to start an app whose portal has no built index.html.
@@ -209,7 +215,7 @@ def _confirm_removal(name: str, backup: bool, also: str = "") -> None:
         raise typer.Abort()
 
 
-def _remove_locally(name: str, backup: bool, delete_source: bool) -> None:
+def _remove_locally(name: str, backup: bool, delete_source: bool, files: bool = True) -> None:
     """A clone: stop check, dependants, backup, purge, then state (and source when deleting)."""
     from baobab_cli.services import app_purge
     from baobab_cli.services.app_install import find_app_manifest, require_no_dependents
@@ -225,7 +231,7 @@ def _remove_locally(name: str, backup: bool, delete_source: bool) -> None:
         require_no_unpushed_work(module)  # Refuse before removing any data.
     backup_line = "Backup: skipped (--no-backup)"
     if backup:
-        backup_line = f"Backup: {backup_snapshot(workspace, build_database_config(workspace, None, None, None)).output_file}"
+        backup_line = f"Backup: {backup_snapshot(workspace, build_database_config(workspace, None, None, None), include_files=files).output_file}"
     report = app_purge.purge(workspace, module, json.loads(manifest.manifest_path.read_text(encoding="utf-8")))
     if delete_source:
         delete_app(workspace, name)
@@ -244,7 +250,8 @@ def _remove_locally(name: str, backup: bool, delete_source: bool) -> None:
 @command_errors
 def uninstall_app_command(
     name: str,
-    backup: bool = typer.Option(True, "--backup/--no-backup", help="Back up the database first (recommended)."),
+    backup: bool = typer.Option(True, "--backup/--no-backup", help="Back up the database and uploaded files first (recommended)."),
+    files: bool = typer.Option(True, "--files/--no-files", help="Clone: include uploaded files in that backup. Server backups always do."),
     force: bool = typer.Option(False, "--force", help="Do not ask for confirmation."),
     target: Path | None = typer.Option(None),
 ) -> None:
@@ -259,7 +266,7 @@ def uninstall_app_command(
             output = deactivate(workspace, name, backup=backup)
             console.print(f"App uninstalled and its data removed. Backup: {output or 'skipped (--no-backup)'}")
         return
-    _remove_locally(name, backup, delete_source=False)
+    _remove_locally(name, backup, delete_source=False, files=files)
 
 
 @app.command("delete")
@@ -267,7 +274,8 @@ def uninstall_app_command(
 def delete_app_command(
     name: str,
     force: bool = typer.Option(False, "--force", help="Do not ask for confirmation."),
-    backup: bool = typer.Option(True, "--backup/--no-backup", help="Back up the database first (recommended)."),
+    backup: bool = typer.Option(True, "--backup/--no-backup", help="Back up the database and uploaded files first (recommended)."),
+    files: bool = typer.Option(True, "--files/--no-files", help="Clone: include uploaded files in that backup. Server backups always do."),
     target: Path | None = typer.Option(None),
 ) -> None:
     """Uninstall an app, remove all of its data, and remove its folder too."""
@@ -281,16 +289,38 @@ def delete_app_command(
             output = deactivate(workspace, name, remove=True, backup=backup)
             console.print(f"App deleted and its data removed. {'Its files are archived in the backup: ' + str(output) if output else 'No backup was taken.'}")
         return
-    _remove_locally(name, backup, delete_source=True)
+    _remove_locally(name, backup, delete_source=True, files=files)
 
 
 @app.command('enable')
 @command_errors
-def enable_app_command(name: str, target: Path | None = typer.Option(None)) -> None:
+def enable_app_command(name: str, target: Path | None = typer.Option(None),
+                       build: bool = typer.Option(True, "--build/--no-build", help="Clone: build the app.")) -> None:
+    """Turn an app on again. In a clone, this installs an app already in baobab-apps, like `app install <folder>`."""
+    _, production = find_root(target)
+    if not production:
+        workspace = resolve_workspace(target)
+        module = _local_app_folder(workspace, name)
+        from baobab_cli.services.installed_apps_state import load_installed_apps_state
+        if any(name in (app.app_id, app.artifact_id) and app.installed and app.enabled for app in load_installed_apps_state(workspace).apps):
+            raise ValueError(f"App {name} is already enabled.")
+        _finish_local_install(workspace, install_app_from_path(workspace, str(module)), build, None)
+        console.print("Restart Baobab to load it (`baobab up --no-setup`); `baobab dev` restarts by itself.")
+        return
     from baobab_cli.services.managed_apps import enable
     workspace = operator.runtime(target)
     with workspace_operation(workspace):
         console.print(f'Existing verified app re-enabled; start the runtime explicitly. Backup: {enable(workspace, name)}')
+
+
+def _local_app_folder(workspace, name: str) -> Path:
+    """The folder in baobab-apps for an app id or artifact folder name."""
+    from baobab_cli.services.installed_apps_state import load_installed_apps_state
+    entry = next((app for app in load_installed_apps_state(workspace).apps if name in (app.app_id, app.artifact_id)), None)
+    folder = workspace.apps_dir / (entry.artifact_id if entry else name)
+    if not (folder / "src/main/resources/baobab-app.json").is_file():
+        raise ValueError(f"App {name} is not in {workspace.apps_dir}. Install it with `baobab app install <git-url or folder>`.")
+    return folder
 
 
 @app.command('sample-data')

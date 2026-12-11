@@ -60,7 +60,7 @@ export class CoreDocumentsComponent {
                     icon: this.resolveIcon(schema),
                     isChild: children.has(schema.resource_name) || this.isChildTable(schema),
                     canRead: permission.read,
-                    canCreate: permission.create && !Boolean(schema.user_cannot_create),
+                    canCreate: permission.create && !Boolean(schema.user_cannot_create) && !schema.single,
                     canDesign: permission.design,
                     canCustomize: canCustomizeDocument(schema.resource_name, schema.module, status)
                   } satisfies CoreDocumentCard;

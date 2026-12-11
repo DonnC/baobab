@@ -81,6 +81,8 @@ frm.on('refresh', async (_value, frm) => {
 
 Put a form's script in `src/main/resources/baobab/client-scripts/<Document>.js`, named after the document. Baobab adds it when the app is installed, if that document has no script yet. Like app web pages it is a starting point: once a script exists, edits made in Desk are kept on every start and upgrade, and uninstalling the app removes it. To turn a shipped script off, disable it rather than deleting it, or it is added again on the next start. The Task app's [`Project.js`](https://github.com/DonnC/baobab/blob/main/baobab-apps/baobab-task/src/main/resources/baobab/client-scripts/Project.js) is a full example.
 
+The framework ships scripts for its own documents the same way, from `baobab-server/src/main/resources/baobab/client-scripts/`; the notification setup forms fill their lists that way, and AI Settings adds **Check connection**. Like core documents, a core document's script can only be changed in contributor mode (`baobab.runtime.allow-core-document-authoring=true`), in the form builder and through the document API alike. Put form behaviour in a script like these rather than in Desk code.
+
 To run server logic from a button, call a [document method](/build/document-api#document-methods). The caller needs WRITE permission on the document:
 
 ```javascript
@@ -93,7 +95,12 @@ frm.on('refresh', (_value, frm) => {
 });
 ```
 
-`frm.call` posts to `/api/method/<method>`, which Baobab does not provide unless your app maps that route; use `baobab.call_method` for document methods.
+`frm.call` reaches any Baobab endpoint by path, through Desk's own HTTP setup (sign-in, tenant, base path). It never throws: it resolves `{ success, message, error }` and shows the error itself. A bare method name posts to `/api/method/<method>`, which Baobab does not provide unless your app maps that route; use `baobab.call_method` for document methods.
+
+```javascript
+const options = await frm.call({ method: '/api/notifications/options', type: 'GET' });
+if (options.success) frm.set_df_property('channel_type', 'options', options.message.channel_types.map(t => t.type).join('\n'));
+```
 
 `frm.metadata` describes who is using the form, so scripts never hardcode it:
 

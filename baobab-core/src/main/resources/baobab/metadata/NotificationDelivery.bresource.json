@@ -1,0 +1,169 @@
+{
+  "resource_name": "NotificationDelivery",
+  "resource_label": "Notification Delivery",
+  "module": "core",
+  "table_name": "tabNotificationDelivery",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "notification-delivery-notification",
+      "fieldname": "notification",
+      "label": "Notification",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Notification"
+    },
+    {
+      "field_id": "notification-delivery-channel-type",
+      "fieldname": "channel_type",
+      "label": "Channel Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-delivery-channel",
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-delivery-recipient",
+      "fieldname": "recipient",
+      "label": "Recipient",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-delivery-address",
+      "fieldname": "address",
+      "label": "Address",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-subject",
+      "fieldname": "subject",
+      "label": "Subject",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-body",
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-text-body",
+      "fieldname": "text_body",
+      "label": "Text",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "default_value": "Queued",
+      "options": "Queued\nSending\nSent\nRetrying\nFailed\nSkipped"
+    },
+    {
+      "field_id": "notification-delivery-attempts",
+      "fieldname": "attempts",
+      "label": "Attempts",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "0"
+    },
+    {
+      "field_id": "notification-delivery-next-attempt-at",
+      "fieldname": "next_attempt_at",
+      "label": "Next Attempt",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-lease-until",
+      "fieldname": "lease_until",
+      "label": "Lease Until",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-last-error",
+      "fieldname": "last_error",
+      "label": "Last Error",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-delivery-sent-at",
+      "fieldname": "sent_at",
+      "label": "Sent At",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-delivery-provider-message-id",
+      "fieldname": "provider_message_id",
+      "label": "Provider Message Id",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

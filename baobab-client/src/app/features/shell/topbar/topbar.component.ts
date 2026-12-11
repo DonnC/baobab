@@ -2,14 +2,17 @@ import { initials } from '../../../utils/helpers/initials.helper';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BrowserAuth } from '../../../core/auth/browser-auth';
+import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 
-import { RealtimeMessage, RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
+import { RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { Datetime } from '../../../shared/ui/datetime/datetime';
 import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
 import { AssistantService } from '../../assistant/assistant.service';
+import { InboxItem, NotificationInboxService } from '../../../core/notifications/notification-inbox.service';
+import { NotificationPreferencesService, cellState } from '../../../core/notifications/notification-preferences';
 
-type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
+type NotificationTab = 'all' | 'unread';
 
 @Component({
   selector: 'app-topbar',
@@ -20,27 +23,35 @@ type NotificationTab = 'all' | 'mentions' | 'assigned' | 'alerts';
 export class TopbarComponent {
   private readonly router = inject(Router);
   private readonly auth = inject(BrowserAuth);
+  private readonly overlays = inject(OverlayManagerService);
+  protected async changePassword(): Promise<void> {
+    this.accountOpen.set(false);
+    await this.router.navigate(['/change-password'], { queryParams: { returnUrl: this.router.url } });
+  }
   protected async signOut(): Promise<void> {
+    this.inbox.reset();
     try { await this.auth.logout(); }
-    catch { window.alert('Local sign-out completed, but the server could not revoke the session. It expires automatically.'); }
+    catch { this.overlays.showError('Signed out', 'The server could not end the session; it expires on its own.'); }
   }
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly assistant = inject(AssistantService);
+  protected readonly inbox = inject(NotificationInboxService);
   /** Shown to anyone allowed to use the assistant; its page explains when it still needs setting up. */
   protected readonly showAssistant = computed(() => {
     const status = this.assistant.status();
     return !!status && status.site_enabled && (status.can_use || status.can_configure);
   });
-  constructor() { void this.assistant.loadStatus(); }
+  constructor() {
+    void this.assistant.loadStatus();
+    this.inbox.ensureLoaded();
+  }
   protected openAssistant(): void { void this.router.navigate(['/', DESK_ROUTE, ASSISTANT_ROUTE]); }
 
   readonly context = input.required<RequestContext>();
   readonly catalog = input<WorkspaceCatalog | null>(null);
   /** Builders see the development-mode badge; plain users have no use for it. */
   readonly builder = input(false);
-  readonly notifications = input<RealtimeMessage[]>([]);
   readonly realtimeState = input<'idle' | 'connecting' | 'connected'>('idle');
-  readonly dismissNotification = output<string>();
   readonly toggleSidebar = output<void>();
 
   protected readonly trayOpen = signal(false);
@@ -48,6 +59,16 @@ export class TopbarComponent {
   protected readonly searchOpen = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly activeTab = signal<NotificationTab>('all');
+  protected readonly preferences = inject(NotificationPreferencesService);
+  protected readonly settingsOpen = signal(false);
+  protected readonly cellState = cellState;
+  protected channelLabel(type: string): string {
+    return this.preferences.preferences()?.channel_labels?.[type] ?? type;
+  }
+  protected readonly preferenceRows = computed(() => [
+    { name: '', label: 'Everything', mandatory: false },
+    ...(this.preferences.preferences()?.events ?? [])
+  ]);
   protected readonly searchResults = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
     const catalog = this.catalog();
@@ -75,30 +96,8 @@ export class TopbarComponent {
       .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))
       .slice(0, 8);
   });
-  protected readonly filteredNotifications = computed(() => {
-    const tab = this.activeTab();
-    if (tab === 'all') {
-      return this.notifications();
-    }
-
-    return this.notifications().filter(notification => {
-      const haystack = [
-        notification.category,
-        notification.title,
-        notification.message,
-        String(notification.payload?.['type'] ?? '')
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-
-      return tab === 'mentions'
-        ? haystack.includes('mention')
-        : tab === 'assigned'
-          ? haystack.includes('assign')
-          : haystack.includes('alert') || haystack.includes('system');
-    });
-  });
+  protected readonly filteredNotifications = computed(() =>
+    this.activeTab() === 'unread' ? this.inbox.items().filter(item => !item.read) : this.inbox.items());
 
   protected onToggleSidebar(): void {
     this.toggleSidebar.emit();
@@ -106,7 +105,9 @@ export class TopbarComponent {
 
   protected toggleTray(): void {
     this.accountOpen.set(false);
+    this.settingsOpen.set(false);
     this.trayOpen.update(current => !current);
+    if (this.trayOpen()) void this.inbox.load();
   }
 
   protected toggleAccount(): void {
@@ -128,14 +129,40 @@ export class TopbarComponent {
     void this.router.navigate(route);
   }
 
-  protected dismiss(createdAt: string): void {
-    this.dismissNotification.emit(createdAt);
+  protected open(item: InboxItem): void {
+    void this.inbox.markRead(item);
+    const link = item.link?.trim();
+    if (!link) return;
+    this.trayOpen.set(false);
+    if (link.startsWith('/') && !link.startsWith('//')) {
+      void this.router.navigateByUrl(link);
+    } else if (/^https?:\/\//i.test(link)) {
+      window.open(link, '_blank', 'noopener');
+    }
   }
 
-  protected dismissAll(): void {
-    for (const notification of this.notifications()) {
-      this.dismiss(notification.createdAt);
+  protected dismiss(item: InboxItem): void {
+    void this.inbox.dismiss(item);
+  }
+
+  protected markAllRead(): void {
+    void this.inbox.markAllRead();
+  }
+
+  protected toggleSettings(): void {
+    const opening = !this.settingsOpen();
+    this.settingsOpen.set(opening);
+    if (opening) {
+      this.preferences.load().catch(() => {
+        this.settingsOpen.set(false);
+        this.overlays.showError('Notification settings', 'Your notification settings could not be loaded.');
+      });
     }
+  }
+
+  protected togglePreference(event: string, channel: string): void {
+    this.preferences.toggle(event, channel).catch(() =>
+      this.overlays.showError('Notification settings', 'The change was not saved.'));
   }
 
   protected setTab(tab: NotificationTab): void {

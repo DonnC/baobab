@@ -71,6 +71,26 @@ class DevLoopTest(unittest.TestCase):
             self.assertEqual([True], restarted)
             self.assertTrue(reports[0].succeeded)
 
+    def test_an_app_created_while_running_is_built_and_loaded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, _ = self.workspace(Path(temp))
+            def create():
+                created = create_app_module(workspace, 'loans', 'baobab-loans')
+                touch(created / 'src/main/java/Loan.java')
+                upsert_installed_app(workspace, 'loans', 'baobab-loans')
+            built, restarted, _ = self.run_until(workspace, create)
+            self.assertEqual([['baobab-apps/baobab-loans']], built)
+            self.assertEqual([True], restarted)
+
+    def test_an_app_removed_while_running_restarts_without_building(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workspace, _ = self.workspace(Path(temp))
+            from baobab_cli.services.installed_apps_state import uninstall_installed_app
+            built, restarted, reports = self.run_until(workspace, lambda: uninstall_installed_app(workspace, 'expenses'))
+            self.assertEqual([], built)
+            self.assertEqual([True], restarted)
+            self.assertEqual(('baobab-apps/baobab-expenses',), reports[0].modules)
+
     def test_core_and_app_changes_build_together_with_server_last(self):
         with tempfile.TemporaryDirectory() as temp:
             workspace, module = self.workspace(Path(temp))

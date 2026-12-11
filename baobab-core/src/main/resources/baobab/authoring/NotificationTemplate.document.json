@@ -1,0 +1,148 @@
+{
+  "name": "NotificationTemplate",
+  "module": "core",
+  "description": "Notification Template",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Notification Template",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabNotificationTemplate",
+    "autoname": "field:template_name",
+    "user_cannot_create": false
+  },
+  "sections": [
+    {
+      "id": "notification_template_template",
+      "label": "Template",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_template_template_0",
+          "fields": [
+            {
+              "id": "notification-template-template-name",
+              "fieldname": "template_name",
+              "fieldtype": "Data",
+              "label": "Name",
+              "mandatory": true,
+              "placeholder": "Job failed email"
+            },
+            {
+              "id": "notification-template-event",
+              "fieldname": "event",
+              "fieldtype": "Select",
+              "label": "Send for",
+              "in_list_view": true,
+              "placeholder": "Choose an event"
+            }
+          ]
+        },
+        {
+          "id": "notification_template_template_1",
+          "fields": [
+            {
+              "id": "notification-template-channel-type",
+              "fieldname": "channel_type",
+              "fieldtype": "Select",
+              "label": "Channel",
+              "in_list_view": true,
+              "placeholder": "All channels"
+            },
+            {
+              "id": "notification-template-engine",
+              "fieldname": "engine",
+              "fieldtype": "Select",
+              "label": "Engine",
+              "options": "simple | Simple\nfreemarker | FreeMarker",
+              "default": "simple",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-template-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": "1",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_template_message",
+      "label": "Message",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_template_message_0",
+          "fields": [
+            {
+              "id": "notification-template-subject",
+              "fieldname": "subject",
+              "fieldtype": "Data",
+              "label": "Subject",
+              "placeholder": "{{ doc.name }} failed"
+            },
+            {
+              "id": "notification-template-body",
+              "fieldname": "body",
+              "fieldtype": "Text Editor",
+              "label": "Body",
+              "placeholder": "{{ recipient.full_name }}, {{ doc.name }} failed."
+            },
+            {
+              "id": "notification-template-text-body",
+              "fieldname": "text_body",
+              "fieldtype": "Text",
+              "label": "Text",
+              "placeholder": "{{ doc.name }} failed. {{ link }}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_template_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_template_help_0",
+          "fields": [
+            {
+              "id": "notification-template-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>When a template is used</h4>\n<p>A template words one <b>Event</b>. Baobab picks the template for the event and channel being sent; a template for <i>All channels</i> is the fallback. Notification Rules can also pick a template by name.</p>\n<h4>Placeholders</h4>\n<p>The <b>Simple</b> engine fills <code>{{ path }}</code> values. Values are escaped, and a missing one shows as nothing.</p>\n<pre>Subject:  {{ doc.name }} was approved\nBody:     Hi {{ recipient.full_name }}, {{ doc.name }} was approved by {{ data.approver }}.\n          {{ link }}</pre>\n<ul>\n<li><code>doc.*</code>: fields of the record the notification is about.</li>\n<li><code>data.*</code>: values passed by the code that sends it.</li>\n<li><code>recipient.*</code>: <code>full_name</code>, <code>email</code>, <code>phone</code>, <code>user</code>.</li>\n<li><code>event</code> and <code>link</code> (the Desk address the notification opens).</li>\n</ul>\n<h4>FreeMarker</h4>\n<p>Choose FreeMarker for conditions and lists. It is sandboxed: templates cannot reach Java classes.</p>\n<pre>[#if data.count gt 1]${data.count} items need review.[#else]One item needs review.[/#if]</pre>\n<h4>Text body</h4>\n<p>Used for SMS, WhatsApp and the plain-text part of an email. Leave it empty to send the body without its formatting.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#events-and-templates\" target=\"_blank\" rel=\"noopener\">Events and templates</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

@@ -206,6 +206,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         fireHook(documentType, HookEvent.BEFORE_SAVE, doc, lifecycleContext);
 
         requireUniqueValues(definition, documentType, doc);
+        requireColumnLengths(definition, doc);
         sealSecrets(definition, documentType, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
@@ -245,6 +246,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return;
         }
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (definition.single()) {
+            throw new BaobabValidationException(definition.resourceLabel() + " cannot be deleted; change its values instead.");
+        }
         T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc);
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
 
@@ -333,6 +337,42 @@ public abstract class DocumentService<T extends BaobabDocument> {
         Optional<T> loaded = loadByNameOrId(definition, documentType, docClass, key);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_GET, startedAt, documentType);
         return loaded;
+    }
+
+    /**
+     * The record of a single document type: the saved one, or a new unsaved one with the type's default values.
+     * Save it with {@link #save}; the first save creates it.
+     */
+    @Transactional(readOnly = true)
+    public T getSingle(String documentType) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (!definition.single()) {
+            throw new BaobabValidationException(definition.resourceLabel() + " is not a single document type.");
+        }
+        return getDocument(documentType, documentType).orElseGet(() -> newSingle(definition, documentType));
+    }
+
+    @SuppressWarnings("unchecked")
+    private T newSingle(BResourceDefinition definition, String documentType) {
+        T fresh;
+        if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
+            try {
+                var constructor = docClass.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                fresh = constructor.newInstance();
+            } catch (ReflectiveOperationException exception) {
+                throw new BaobabPersistenceException("Cannot create a " + docClass.getSimpleName(), exception);
+            }
+        } else {
+            fresh = (T) new GenericDocument();
+        }
+        fresh.setResourceType(documentType);
+        fresh.setName(documentType);
+        if (definition.tenantScoped()) {
+            TenantContext.current().map(execution -> execution.tenantId()).ifPresent(fresh::setTenantId);
+        }
+        applyDefaultValues(definition, fresh);
+        return fresh;
     }
 
     @Transactional(readOnly = true)
@@ -713,7 +753,13 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (doc.getId() == null) {
             doc.setId(UUID.randomUUID());
         }
-        if (doc.getName() == null || doc.getName().isBlank()) {
+        if (definition.single()) {
+            if (doc.getName() != null && !doc.getName().isBlank() && !definition.resourceName().equals(doc.getName())) {
+                throw new BaobabValidationException(definition.resourceLabel() + " has one record, named "
+                        + definition.resourceName() + ".");
+            }
+            doc.setName(definition.resourceName());
+        } else if (doc.getName() == null || doc.getName().isBlank()) {
             doc.setName(resolveDocumentName(definition, doc));
         }
         if (definition.tenantScoped() && (doc.getTenantId() == null || doc.getTenantId().isBlank())) {
@@ -764,6 +810,24 @@ public abstract class DocumentService<T extends BaobabDocument> {
             if (takenByAnother) {
                 throw new BaobabValidationException(field.label() + " must be unique: another " + definition.resourceLabel()
                         + " already has \"" + value + "\".");
+            }
+        }
+    }
+
+    /**
+     * Refuses text longer than the varchar column behind a physical Data, Select or plain Link field, so the person
+     * gets the field's name instead of a database error.
+     */
+    private void requireColumnLengths(BResourceDefinition definition, T doc) {
+        int limit = com.baobab.core.generator.BaobabGeneratorService.VARCHAR_LENGTH;
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.storage() != FieldStorage.PHYSICAL) continue;
+            BFieldType type = field.fieldtype();
+            boolean varchar = type == null || type == BFieldType.DATA || type == BFieldType.SELECT
+                    || (type == BFieldType.LINK && !isManagedLinkField(field));
+            if (varchar && readFieldValue(doc, field) instanceof String text && text.length() > limit) {
+                throw new BaobabValidationException(field.label() + " can hold at most " + limit + " characters ("
+                        + text.length() + " given).");
             }
         }
     }
@@ -847,6 +911,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     definition.userCannotCreate(),
                     definition.virtualDocument(),
                     definition.persistenceAdapter(),
+                    definition.single(),
                     definition.fields());
             return namingService.nextName(synthetic, tenantIdForNaming(definition, doc));
         }
@@ -1016,6 +1081,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         if (field.fieldtype() == BFieldType.LINK) {
             return BaobabUuidUtils.parseUuid(value).map(uuid -> (Object) uuid).orElse(value);
+        }
+        if (field.fieldtype() == BFieldType.MULTISELECT) {
+            List<String> values = com.baobab.core.utils.BaobabFieldValues.stringList(value);
+            return values.isEmpty() ? null : values;
         }
         return value;
     }

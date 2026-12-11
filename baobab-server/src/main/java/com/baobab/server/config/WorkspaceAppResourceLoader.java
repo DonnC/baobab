@@ -110,7 +110,35 @@ public class WorkspaceAppResourceLoader {
      * and {@code sample/*.json}, which loads only when someone asked for it. Files come in name order, from
      * {@code src/main/resources} in a clone or from the app's jar on a server.
      */
+    /** The framework's own seed records, such as default notification templates; they load like an app's seed data. */
+    static final String FRAMEWORK_DATA_PATTERN = "classpath*:/baobab/data/framework/*.json";
+    public static final String FRAMEWORK_APP_ID = "baobab";
+
     public List<AppData> loadAppData() {
+        List<AppData> data = new java.util.ArrayList<>();
+        java.util.SortedMap<String, JsonNode> framework = frameworkData();
+        if (!framework.isEmpty())
+            data.add(new AppData(FRAMEWORK_APP_ID, "baobab-server", framework, new java.util.TreeMap<>(), false));
+        data.addAll(installedAppData());
+        return data;
+    }
+
+    private java.util.SortedMap<String, JsonNode> frameworkData() {
+        java.util.SortedMap<String, JsonNode> files = new java.util.TreeMap<>();
+        try {
+            for (org.springframework.core.io.Resource resource
+                    : new org.springframework.core.io.support.PathMatchingResourcePatternResolver().getResources(FRAMEWORK_DATA_PATTERN)) {
+                try (var input = resource.getInputStream()) {
+                    files.put(resource.getFilename(), objectMapper.readTree(input));
+                }
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read the framework's seed records", exception);
+        }
+        return files;
+    }
+
+    private List<AppData> installedAppData() {
         return configuredAppModules().stream()
                 .filter(configured -> configured.entry().installed() && configured.entry().enabled())
                 .map(configured -> new AppData(

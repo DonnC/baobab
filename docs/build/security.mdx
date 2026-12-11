@@ -86,6 +86,23 @@ existing Spring authentication exceptions remain supported.
 | HTTP adapter | Login using the existing exact JSON contract |
 | App provider | Any declared subset of the same contract |
 
+### First-time and reset passwords
+
+With local credentials, `admin@baobab.local` and `developer@baobab.local` that have no password when the server starts
+each get a random one, once. Baobab logs them once and writes them to `.baobab/initial-passwords.txt` (owner-only); a
+line leaves the file when its account chooses a new password. The Linux installer asks for both passwords instead, and
+a local demo workspace skips the developer, which signs in with its example secret. Turn this off with
+`baobab.security.authentication.local.initial-passwords=false`.
+
+Signing in with such a password returns `user.metadata.passwordChangeRequired: true`. Until the user changes it, the
+session may call only `POST /api/auth/password`, `GET /api/auth/me`, `POST /api/auth/logout` and `GET /api/branding`;
+anything else answers 403 `ERR-AUTH-005`. A successful change returns a new, full session (and cookie) in place of the
+limited one. Desk opens **Choose a new password** at sign-in and keeps the user there until it is done.
+
+An administrator resets a password from the user's page (**Set password**) or with
+`PUT /api/auth/users/{email}/password` and `{"password": "...", "require_change": true}`; `require_change` asks for a new
+password at the next sign-in. Users change their own from the account menu (**Change password**).
+
 User email is the main identifier and document name. It is trimmed/lowercased by the lifecycle and unique
 within its tenant; the internal UUID remains the stable record identity. Mobile (`phone`) is optional.
 `User.getData()` provides persisted extension space. Provider profiles carry `additionalData`; imported
@@ -393,22 +410,27 @@ Desk stages what a person types as soon as they leave the field: `POST /api/secr
 
 ### Using a stored value
 
-Trusted server code reads a value with `BaobabSecrets`:
+Only trusted server code can read the plain value, at the point where it uses it:
 
 ```java
-@Service
-class SupplierClient {
-    private final BaobabSecrets secrets;
-
-    SupplierClient(BaobabSecrets secrets) {
-        this.secrets = secrets;
-    }
-
-    String apiKey(BaobabDocument supplier) {
-        return secrets.reveal(supplier, "api_key");
-    }
-}
+String apiKey = Baobab.secret(supplier, "api_key");          // or inject BaobabSecrets and call reveal(...)
+http.header("Authorization", "Bearer " + apiKey);           // use it; never return, log or store it
 ```
+
+For a column of a table field pass `"table.column"`. The generated getter (`getApiKey()`) returns the sealed value, not the secret.
+
+Nowhere else does the value leave the server:
+
+| Where | What it sees |
+| --- | --- |
+| REST, lists, link pickers, imports' examples | `{"isSet": true}` or `null` |
+| Desk | A set/not set state; typing a new value stages it, it is never read back |
+| Client scripts | The same masked value, through the REST API |
+| Version history and audit | Masked |
+| Notification templates | Secret fields are not available |
+| The assistant | Masked in records; its SQL results show `[secret]` |
+| Logs | Records print without their field values |
+| Database, backups | Encrypted, bound to workspace, document, record and field |
 
 ### The site key
 

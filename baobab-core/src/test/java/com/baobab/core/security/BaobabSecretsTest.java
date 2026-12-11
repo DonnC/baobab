@@ -22,6 +22,14 @@ class BaobabSecretsTest {
     private static final BaobabSecretKeys.Key SECOND = key(2);
 
     @Test
+    void maskHidesStoredAndStagedValuesInsideAnyText() {
+        String json = "{\"api_key\": \"bsec:v1:k1:QUJD+/=\", \"ref\": \"bstg:v1:abc.def\", \"name\": \"Mail\"}";
+        assertThat(com.baobab.core.utils.BaobabSecretUtils.maskText(json)).isEqualTo("{\"api_key\": \"[secret]\", \"ref\": \"[secret]\", \"name\": \"Mail\"}");
+        assertThat(com.baobab.core.utils.BaobabSecretUtils.maskText("plain text")).isEqualTo("plain text");
+        assertThat(com.baobab.core.utils.BaobabSecretUtils.maskText(null)).isNull();
+    }
+
+    @Test
     void valuesOpenOnlyWhereTheyWereSealed() {
         List<String> used = new ArrayList<>();
         BaobabSecrets secrets = new BaobabSecrets(keys(FIRST), Clock.systemUTC(), used::add);

@@ -295,8 +295,11 @@ public class BaobabDB {
                         var getter = wrapper.getPropertyDescriptor(propertyName).getReadMethod();
                         Class<?> elementClass = org.springframework.core.ResolvableType.forMethodReturnType(getter)
                                 .asCollection().getGeneric(0).resolve();
+                        // Use the declared element type when it names the child, or when the resolved class would
+                        // not fit it (a List<GenericDocument> property, as on User.role_assignments).
                         if (elementClass != null && BaobabDocument.class.isAssignableFrom(elementClass)
-                                && elementClass.getSimpleName().equals(childResourceType)) {
+                                && (elementClass.getSimpleName().equals(childResourceType)
+                                    || !elementClass.isAssignableFrom(childClass))) {
                             childClass = elementClass.asSubclass(BaobabDocument.class);
                         }
                     }
@@ -559,6 +562,23 @@ public class BaobabDB {
         String sql = "SELECT COUNT(*) FROM " + sqlDialect.tableName(definition.tableName()) + queryParts.whereClause();
         Long result = jdbcTemplate.queryForObject(sql, Long.class, queryParts.parameters().toArray());
         return result == null ? 0 : result;
+    }
+
+    /**
+     * Prepares the table of a single document type: refuses when a workspace holds more than one record, then names
+     * an existing record after the type, so a type that becomes single keeps its one record.
+     */
+    public void adoptSingleRecord(BResourceDefinition definition) {
+        requireJdbcTemplate();
+        String table = sqlDialect.tableName(definition.tableName());
+        Integer crowded = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (SELECT tenant_id FROM " + table
+                + " GROUP BY tenant_id HAVING COUNT(*) > 1) crowded", Integer.class);
+        if (crowded != null && crowded > 0) {
+            throw new BaobabValidationException(definition.resourceLabel() + " can be single only when each workspace has"
+                    + " at most one record. Keep one and try again.");
+        }
+        jdbcTemplate.update("UPDATE " + table + " SET name = ? WHERE name <> ?",
+                definition.resourceName(), definition.resourceName());
     }
 
     /**

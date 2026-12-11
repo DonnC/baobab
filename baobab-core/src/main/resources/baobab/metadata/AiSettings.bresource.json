@@ -8,6 +8,7 @@
   "track_changes": true,
   "user_cannot_create": false,
   "virtual_document": false,
+  "single": true,
   "fields": [
     {
       "field_id": "ai-settings-enabled",

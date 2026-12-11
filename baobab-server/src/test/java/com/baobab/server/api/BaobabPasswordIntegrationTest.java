@@ -14,16 +14,22 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Local accounts: administrators set passwords, users change their own, and only the newest one signs in. */
 @SpringBootTest(classes = BaobabServerApplication.class,
-        properties = "baobab.security.authentication.local.enabled=true")
+        properties = {"baobab.security.authentication.local.enabled=true",
+                "baobab.security.authentication.local.initial-passwords-file=target/password-test/initial-passwords.txt"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -34,6 +40,12 @@ class BaobabPasswordIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private int passwordNotices(String ignoredEmail) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE event = ? AND subject = 'Your password was changed'",
+                Integer.class, com.baobab.core.notification.SystemEvents.PASSWORD_CHANGED);
+    }
 
     @Test
     void administratorsSetPasswordsAndUsersChangeTheirOwn() throws Exception {
@@ -51,10 +63,49 @@ class BaobabPasswordIntegrationTest {
         setPassword(ADMIN, "taking-over-the-admin-1", null, token).andExpect(status().isForbidden());
 
         changePassword(token, "not-my-password-at-all", "granite-harbour-77-lamp").andExpect(status().isForbidden());
+        int noticed = passwordNotices(email);
         changePassword(token, "copper-river-ledger-42", "granite-harbour-77-lamp").andExpect(status().isNoContent());
+        // The person is told, so a change they did not make does not go unnoticed.
+        assertThat(passwordNotices(email)).isEqualTo(noticed + 1);
 
         signIn(email, "copper-river-ledger-42").andExpect(status().isUnauthorized());
         signIn(email, "granite-harbour-77-lamp").andExpect(status().isOk());
+    }
+
+    @Test
+    void firstTimePasswordsMustBeChangedBeforeAnythingElse() throws Exception {
+        Path file = Path.of("target/password-test/initial-passwords.txt");
+        String line = Files.readAllLines(file).stream().filter(l -> l.startsWith(TENANT + " " + ADMIN + " ")).findFirst().orElseThrow();
+        String initial = line.split(" ")[2];
+
+        String limited = JsonPath.read(signIn(ADMIN, initial).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.metadata.passwordChangeRequired").value(true))
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+        mvc.perform(get("/api/document/User").header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + limited))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR-AUTH-005"));
+        mvc.perform(get("/api/auth/me").header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + limited))
+                .andExpect(status().isOk());
+
+        String full = JsonPath.read(changePassword(limited, initial, "basalt-meadow-91-quill").andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.metadata.passwordChangeRequired").doesNotExist())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+        mvc.perform(get("/api/auth/me").header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + limited))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/document/User").header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + full))
+                .andExpect(status().isOk());
+        assertThat(Files.exists(file) ? Files.readString(file) : "").doesNotContain(ADMIN);
+
+        // A reset by an administrator can ask for a new password at the next sign-in.
+        String email = "clerk-" + UUID.randomUUID().toString().substring(0, 8) + "@example.org";
+        mvc.perform(post("/api/document/User").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"" + email + "\", \"first_name\": \"Clerk\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(put("/api/auth/users/" + email + "/password").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("password", "willow-signal-38-ember", "require_change", true))))
+                .andExpect(status().isNoContent());
+        signIn(email, "willow-signal-38-ember").andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.metadata.passwordChangeRequired").value(true));
     }
 
     private ResultActions setPassword(String user, String password, String actor, String token) throws Exception {

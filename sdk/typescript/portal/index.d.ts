@@ -24,6 +24,12 @@ export class BaobabApi {
   request<T>(path: string, options?: RequestInit): Promise<T>;
   getDocument<T>(document: string, name: string): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
+  inbox(filter?: { unread?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
+  markNotificationRead(name: string): Promise<BaobabInboxItem>;
+  markAllNotificationsRead(): Promise<{ marked: number }>;
+  dismissNotification(name: string): Promise<void>;
+  notificationPreferences(): Promise<BaobabNotificationPreferences>;
+  saveNotificationPreferences(muted: BaobabMutedNotification[]): Promise<BaobabNotificationPreferences>;
   bots(filter?: { search?: string; document?: string }): Promise<BaobabBot[]>;
   startBot(bot: string, key: string, options?: { input?: Record<string, unknown>; version?: string;
     reference?: BaobabRecordReference; parentRun?: string }): Promise<BaobabRun>;
@@ -44,4 +50,17 @@ export interface BaobabRunSummary {
 export interface BaobabRun extends Omit<BaobabRunSummary, 'workflow' | 'version'> {
   definition: { name: string; version: string };
   outputs?: Record<string, Record<string, unknown>>; data?: Record<string, unknown>;
+}
+export interface BaobabInboxItem {
+  name: string; title: string | null; message: string | null; link: string | null;
+  document_type: string | null; document: string | null; category: string | null; priority: string | null;
+  read: boolean; created_at: string;
+}
+export interface BaobabInbox { items: BaobabInboxItem[]; unread: number; }
+/** An empty event means every event; an empty channel type, every channel. */
+export interface BaobabMutedNotification { event: string; channel_type: string; }
+export interface BaobabNotificationPreferences {
+  events: { name: string; label: string; mandatory: boolean }[];
+  channel_types: string[];
+  muted: BaobabMutedNotification[];
 }

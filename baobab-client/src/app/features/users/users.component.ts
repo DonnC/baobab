@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { UserApiCredentialsComponent } from './user-api-credentials.component';
+import { SetPasswordDialogComponent } from './set-password-dialog.component';
 import { ActivityPanelComponent } from '../document-view/activity-panel/activity-panel.component';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -19,7 +20,7 @@ interface Provider { canManageAuthentication: boolean; source: string; capabilit
 const USERS_API = '/api/users';
 
 @Component({
-  selector: 'app-users', imports: [RouterLink, IconComponent, DatePipe, UserApiCredentialsComponent, ActivityPanelComponent],
+  selector: 'app-users', imports: [RouterLink, IconComponent, DatePipe, UserApiCredentialsComponent, ActivityPanelComponent, SetPasswordDialogComponent],
   templateUrl: './users.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
   host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}
 })
@@ -47,6 +48,8 @@ export class UsersComponent {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly activityOpen = signal(false);
+  readonly passwordDialogOpen = signal(false);
+  readonly passwordSet = signal(false);
   readonly activityLabels = {client_auth_enabled: 'API access enabled', client_id: 'API key', client_secret_hash: 'API secret', client_secret_rotated_at: 'Secret rotated at', client_label: 'API label', login_enabled: 'Interactive login'};
   readonly job = signal('');
   readonly pageSize = 25;

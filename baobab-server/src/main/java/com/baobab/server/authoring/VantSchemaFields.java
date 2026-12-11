@@ -14,6 +14,7 @@ public final class VantSchemaFields {
 
     public static final String FIELDTYPE_ATTACH = "Attach";
     public static final String FIELDTYPE_SIGNATURE = "Signature";
+    public static final String FIELDTYPE_HTML = "Html";
 
     private VantSchemaFields() {
     }

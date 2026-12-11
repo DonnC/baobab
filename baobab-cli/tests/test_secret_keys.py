@@ -99,7 +99,7 @@ class BackupKeyTest(unittest.TestCase):
             self.assertEqual(secret_keys.keyring(source.root), backup_service.archive_keys(archive))
             self.assertIn(secret_keys.key_id(key(1)), ' '.join(backup_service.verify_archive(target, archive)))
 
-            with mock.patch.object(backup_service, 'restore_h2_database'):
+            with mock.patch.object(backup_service, 'replace_h2_database'):
                 backup_service.restore_snapshot(target, config, archive)
             self.assertEqual(secret_keys.key_id(key(1)), secret_keys.current_id(target.root))
             self.assertIn(secret_keys.key_id(key(2)), secret_keys.keyring(target.root))

@@ -58,6 +58,9 @@ public class BaobabVantSchemaSynthesizer {
         metadata.put("track_changes", definition.trackChanges());
         metadata.put("user_cannot_create", definition.userCannotCreate());
         metadata.put("virtual_document", definition.virtualDocument());
+        if (definition.single()) {
+            metadata.put("single", true);
+        }
         if (hasText(definition.autoname())) {
             metadata.put("autoname", definition.autoname());
         }
@@ -144,6 +147,7 @@ public class BaobabVantSchemaSynthesizer {
             case BOOLEAN, CHECK -> "Check";
             case TABLE -> "ChildTable";
             case TEXT, TEXTEDITOR -> "Text";
+            case MULTISELECT -> "MultiSelect";
             default -> "Data";
         };
     }

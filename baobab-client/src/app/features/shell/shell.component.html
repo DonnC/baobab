@@ -8,10 +8,8 @@
   <section class="flex min-w-0 flex-1 flex-col overflow-hidden">
     <app-topbar [context]="state.context()" [catalog]="state.workspace$ | async"
       [builder]="isBuilder(state.status$ | async)"
-      [notifications]="(state.notifications$ | async) ?? []"
       [realtimeState]="(state.realtimeConnection$ | async) ?? 'idle'"
-      (toggleSidebar)="state.toggleSidebar()"
-      (dismissNotification)="state.dismissNotification($event)">
+      (toggleSidebar)="state.toggleSidebar()">
     </app-topbar>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">

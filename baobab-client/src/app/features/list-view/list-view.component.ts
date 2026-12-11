@@ -217,6 +217,14 @@ export class ListViewComponent {
       }
     });
     effect(() => {
+      // A single document has one record and no list: open its form instead.
+      const current = this.vm();
+      if (current?.schema.single) {
+        void this.router.navigate(['/', this.deskRoute, this.documentRoute, current.documentType, current.documentType],
+          { replaceUrl: true });
+      }
+    });
+    effect(() => {
       const documentType = this.vm()?.documentType;
       if (!documentType) {
         return;

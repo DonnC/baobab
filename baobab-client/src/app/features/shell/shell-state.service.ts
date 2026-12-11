@@ -83,7 +83,6 @@ export class ShellStateService {
 
   readonly context = this.requestContext.context;
   readonly sidebarCollapsed = computed(() => this.sidebarState() ?? this.narrow());
-  readonly notifications$ = this.realtime.notifications$;
   readonly realtimeConnection$ = this.realtime.connection$;
 
   connectRealtime(): void {
@@ -96,10 +95,6 @@ export class ShellStateService {
 
   toggleSidebar(): void {
     this.sidebarState.update(current => !(current ?? this.narrow()));
-  }
-
-  dismissNotification(createdAt: string): void {
-    this.realtime.dismiss(createdAt);
   }
 
   updateContext(patch: Partial<RequestContext>): void {

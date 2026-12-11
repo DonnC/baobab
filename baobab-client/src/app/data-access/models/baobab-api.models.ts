@@ -86,6 +86,8 @@ export interface BaobabResourceDefinition {
   user_cannot_create?: boolean;
   virtual_document?: boolean;
   persistence_adapter?: string | null;
+  /** One record per workspace, named after the type, opened directly as a form. */
+  single?: boolean;
   fields: BaobabFieldDefinition[];
 }
 
@@ -115,6 +117,7 @@ export interface BaobabExtractedSchemaContract {
   virtual_document: boolean;
   persistence_adapter: string | null;
   is_child_table: boolean;
+  single?: boolean;
   fields: BaobabExtractedFieldContract[];
 }
 

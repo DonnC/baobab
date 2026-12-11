@@ -1,115 +1,146 @@
 {
-  "name" : "Branding",
-  "module" : "core",
-  "description" : "Branding",
-  "version" : "1",
-  "is_child_table" : false,
-  "is_stepper" : false,
-  "show_section_navigator" : false,
-  "intro_color" : "blue",
-  "metadata" : {
-    "resource_label" : "Branding",
-    "resource_type" : "document",
-    "tenant_scoped" : true,
-    "track_changes" : true,
-    "table_name" : "tabBranding",
-    "autoname" : "UUID"
+  "name": "Branding",
+  "module": "core",
+  "description": "Branding",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "single": true,
+    "resource_label": "Branding",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabBranding",
+    "autoname": "UUID"
   },
-  "sections" : [ {
-    "id" : "branding_main",
-    "label" : "Branding",
-    "description" : "",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "branding_left",
-      "fields" : [ {
-        "id" : "branding-product-name",
-        "fieldname" : "product_name",
-        "fieldtype" : "Data",
-        "label" : "Product Name",
-        "in_list_view" : true
-      }, {
-        "id" : "branding-brand-color",
-        "fieldname" : "brand_color",
-        "fieldtype" : "Data",
-        "label" : "Brand Colour",
-        "regex" : "^#[0-9A-Fa-f]{6}$",
-        "placeholder" : "#16895A"
-      }, {
-        "id" : "branding-sidebar-color",
-        "fieldname" : "sidebar_color",
-        "fieldtype" : "Data",
-        "label" : "Sidebar Colour",
-        "regex" : "^#[0-9A-Fa-f]{6}$",
-        "placeholder" : "#252B3A"
-      } ]
-    }, {
-      "id" : "branding_right",
-      "fields" : [ {
-        "id" : "branding-show-powered-by",
-        "fieldname" : "show_powered_by",
-        "fieldtype" : "Check",
-        "label" : "Show Powered By",
-        "default" : true
-      }, {
-        "id" : "branding-support-url",
-        "fieldname" : "support_url",
-        "fieldtype" : "Url",
-        "label" : "Support Link"
-      } ]
-    } ]
-  }, {
-    "id" : "id_1_q9klx",
-    "label" : "Section",
-    "columns" : [ {
-      "id" : "id_2_171ml",
-      "fields" : [ {
-        "id" : "branding-favicon",
-        "fieldname" : "favicon",
-        "fieldtype" : "Attach",
-        "label" : "Favicon",
-        "options" : ".png,.ico,.jpg,.jpeg,.webp | 1MB",
-        "attach_config" : {
-          "is_private" : false
+  "sections": [
+    {
+      "id": "branding_main",
+      "label": "Branding",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "branding_left",
+          "fields": [
+            {
+              "id": "branding-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": true,
+              "description": "Off uses the site's default look."
+            },
+            {
+              "id": "branding-product-name",
+              "fieldname": "product_name",
+              "fieldtype": "Data",
+              "label": "Product Name",
+              "in_list_view": true
+            },
+            {
+              "id": "branding-brand-color",
+              "fieldname": "brand_color",
+              "fieldtype": "Color",
+              "label": "Brand Colour",
+              "placeholder": "#16895A"
+            },
+            {
+              "id": "branding-sidebar-color",
+              "fieldname": "sidebar_color",
+              "fieldtype": "Color",
+              "label": "Sidebar Colour",
+              "placeholder": "#252B3A"
+            }
+          ]
+        },
+        {
+          "id": "branding_right",
+          "fields": [
+            {
+              "id": "branding-show-powered-by",
+              "fieldname": "show_powered_by",
+              "fieldtype": "Check",
+              "label": "Show Powered By",
+              "default": true
+            },
+            {
+              "id": "branding-support-url",
+              "fieldname": "support_url",
+              "fieldtype": "Url",
+              "label": "Support Link"
+            }
+          ]
         }
-      } ]
-    }, {
-      "id" : "id_3_k6fbr",
-      "fields" : [ {
-        "id" : "branding-logo",
-        "fieldname" : "logo",
-        "fieldtype" : "Attach",
-        "label" : "Logo",
-        "options" : ".png,.jpg,.jpeg,.webp | 2MB",
-        "attach_config" : {
-          "is_private" : false
-        }
-      } ]
-    }, {
-      "id" : "id_4_zgqhx",
-      "fields" : [ {
-        "id" : "branding-logo-dark",
-        "fieldname" : "logo_dark",
-        "fieldtype" : "Attach",
-        "label" : "Logo on Dark",
-        "options" : ".png,.jpg,.jpeg,.webp | 2MB",
-        "attach_config" : {
-          "is_private" : false
-        }
-      } ]
-    } ],
-    "columns_count" : 3
-  } ],
-  "actions" : {
-    "save" : {
-      "label" : "Save Draft",
-      "visible" : false,
-      "type" : "secondary"
+      ]
     },
-    "submit" : {
-      "label" : "Save",
-      "visible" : true,
-      "type" : "primary"
+    {
+      "id": "branding_images",
+      "label": "Images",
+      "columns": [
+        {
+          "id": "branding_images_0",
+          "fields": [
+            {
+              "id": "branding-favicon",
+              "fieldname": "favicon",
+              "fieldtype": "Attach",
+              "label": "Favicon",
+              "options": ".png,.ico,.jpg,.jpeg,.webp | 1MB",
+              "attach_config": {
+                "is_private": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "branding_images_1",
+          "fields": [
+            {
+              "id": "branding-logo",
+              "fieldname": "logo",
+              "fieldtype": "Attach",
+              "label": "Logo",
+              "options": ".png,.jpg,.jpeg,.webp | 2MB",
+              "attach_config": {
+                "is_private": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "branding_images_2",
+          "fields": [
+            {
+              "id": "branding-logo-dark",
+              "fieldname": "logo_dark",
+              "fieldtype": "Attach",
+              "label": "Logo on Dark",
+              "options": ".png,.jpg,.jpeg,.webp | 2MB",
+              "attach_config": {
+                "is_private": false
+              }
+            }
+          ]
+        }
+      ],
+      "columns_count": 3,
+      "description": ""
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
     }
   }
 }

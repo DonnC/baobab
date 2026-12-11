@@ -64,9 +64,16 @@ const SYSTEM_DOCUMENT_NAMES = new Set([
   'File',
   'InstalledApp',
   'InstalledAppEvent',
+  'Notification',
+  'NotificationChannel',
+  'NotificationDelivery',
+  'NotificationPreference',
+  'NotificationRule',
+  'NotificationTemplate',
   'Role',
   'RolePermission',
   'User',
+  'UserNotification',
   'Version',
   'WebPage',
   'WorkflowAction'
@@ -128,13 +135,13 @@ export const canCustomizeDocument = (
   && (resolveDocumentPermission(status, documentType).design || resolveModulePermission(status, module).design);
 
 const toDocumentSummary = (
-  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module' | 'user_cannot_create'>,
+  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module' | 'user_cannot_create' | 'single'>,
   status: BaobabSystemStatus,
   description: string,
   isSystem: boolean
 ): WorkspaceDocumentSummary => {
   const permission = resolveDocumentPermission(status, schema.resource_name);
-  const userCannotCreate = Boolean(schema.user_cannot_create);
+  const userCannotCreate = Boolean(schema.user_cannot_create) || Boolean(schema.single);
   return {
     documentType: schema.resource_name,
     label: schema.resource_label,

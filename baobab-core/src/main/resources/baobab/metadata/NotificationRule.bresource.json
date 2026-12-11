@@ -1,0 +1,151 @@
+{
+  "resource_name": "NotificationRule",
+  "resource_label": "Notification Rule",
+  "module": "core",
+  "table_name": "tabNotificationRule",
+  "tenant_scoped": true,
+  "autoname": "field:rule_name",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "notification-rule-rule-name",
+      "fieldname": "rule_name",
+      "label": "Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-document-type",
+      "fieldname": "document_type",
+      "label": "Document Type",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-rule-trigger-type",
+      "fieldname": "trigger_type",
+      "label": "Trigger",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "New",
+      "options": "New\nSave\nValue change\nDelete\nDays before\nDays after"
+    },
+    {
+      "field_id": "notification-rule-field",
+      "fieldname": "field",
+      "label": "Field",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-changed-to",
+      "fieldname": "changed_to",
+      "label": "Changed to",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-days",
+      "fieldname": "days",
+      "label": "Days",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": "0"
+    },
+    {
+      "field_id": "notification-rule-conditions",
+      "fieldname": "conditions",
+      "label": "Conditions",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-recipients",
+      "fieldname": "recipients",
+      "label": "Recipients",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-channels",
+      "fieldname": "channels",
+      "label": "Channels",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "system"
+    },
+    {
+      "field_id": "notification-rule-template",
+      "fieldname": "template",
+      "label": "Template",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "NotificationTemplate"
+    },
+    {
+      "field_id": "notification-rule-subject",
+      "fieldname": "subject",
+      "label": "Subject",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-body",
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "1"
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

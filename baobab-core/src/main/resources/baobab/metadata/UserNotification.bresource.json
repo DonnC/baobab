@@ -1,0 +1,128 @@
+{
+  "resource_name": "UserNotification",
+  "resource_label": "User Notification",
+  "module": "core",
+  "table_name": "tabUserNotification",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "user-notification-notification",
+      "fieldname": "notification",
+      "label": "Notification",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false,
+      "options": "Notification"
+    },
+    {
+      "field_id": "user-notification-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "user-notification-message",
+      "fieldname": "message",
+      "label": "Message",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-action-url",
+      "fieldname": "action_url",
+      "label": "Link",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-reference-type",
+      "fieldname": "reference_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-reference-name",
+      "fieldname": "reference_name",
+      "label": "Document",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-category",
+      "fieldname": "category",
+      "label": "Category",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "user-notification-priority",
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-read",
+      "fieldname": "read",
+      "label": "Read",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "default_value": "0"
+    },
+    {
+      "field_id": "user-notification-read-at",
+      "fieldname": "read_at",
+      "label": "Read At",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-dismissed",
+      "fieldname": "dismissed",
+      "label": "Dismissed",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false,
+      "default_value": "0"
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

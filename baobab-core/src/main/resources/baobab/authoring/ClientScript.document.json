@@ -1,82 +1,105 @@
 {
-    "name":  "ClientScript",
-    "module":  "core",
-    "description":  "Client Script",
-    "version":  "1",
-    "is_child_table":  false,
-    "is_stepper":  false,
-    "show_section_navigator":  false,
-    "intro_color":  "blue",
-    "metadata":  {
-                     "resource_label": "Client Script",
-                     "resource_type":  "document",
-                     "tenant_scoped":  true,
-                     "track_changes":  true,
-                     "table_name":  "tabClientScript"
-                 },
-    "sections":  [
-                     {
-                         "id":  "generated_main",
-                         "label":  "Main",
-                         "description":  "",
-                         "columns_count":  2,
-                         "columns":  [
-                                         {
-                                             "id":  "generated_left",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "client-script-document-type",
-                                                                "fieldname":  "document_type",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Document Type",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "client-script-enabled",
-                                                                "fieldname":  "enabled",
-                                                                "fieldtype":  "Check",
-                                                                "label":  "Enabled",
-                                                                "mandatory":  true,
-                                                                "default":  "true",
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            }
-                                                        ]
-                                         },
-                                         {
-                                             "id":  "generated_right",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "client-script-script",
-                                                                "fieldname":  "script",
-                                                                "fieldtype":  "Text",
-                                                                "label":  "Script",
-                                                                "mandatory":  true
-                                                            },
-                                                            {
-                                                                "id":  "client-script-version",
-                                                                "fieldname":  "script_version",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Script Version",
-                                                                "in_list_view":  true
-                                                            }
-                                                        ]
-                                         }
-                                     ]
-                     }
-                 ],
-    "actions":  {
-                    "save":  {
-                                 "label":  "Save Draft",
-                                 "visible":  true,
-                                 "type":  "secondary"
-                             },
-                    "submit":  {
-                                   "label":  "Save",
-                                   "visible":  true,
-                                   "type":  "primary"
-                               }
-                }
+  "name": "ClientScript",
+  "module": "core",
+  "description": "Client Script",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Client Script",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabClientScript"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "client-script-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Data",
+              "label": "Document Type",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "client-script-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "mandatory": true,
+              "default": "true",
+              "indexed": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "client-script-script",
+              "fieldname": "script",
+              "fieldtype": "Code",
+              "label": "Script",
+              "mandatory": true,
+              "options": "javascript"
+            },
+            {
+              "id": "client-script-version",
+              "fieldname": "script_version",
+              "fieldtype": "Data",
+              "label": "Script Version",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "client_script_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "client_script_help_0",
+          "fields": [
+            {
+              "id": "client-script-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>What a client script does</h4>\n<p>It runs in the browser on the form of its <b>Document Type</b>: show or hide fields, fill values, check input and add buttons. Rules that must always hold belong on the server (Java hooks), because a browser script can be bypassed.</p>\n<h4>Events</h4>\n<pre>frm.on('refresh', () =&gt; {\n  frm.set_df_property('discount', 'hidden', !frm.get_value('is_member'));\n});\nfrm.on('status', value =&gt; {\n  if (value === 'Closed') frm.set_value('closed_on', baobab.today());\n});</pre>\n<p><code>refresh</code> runs when the form loads; a fieldname runs when that field changes; a <code>validate</code> handler that returns <code>false</code> stops the save.</p>\n<h4>Server calls and buttons</h4>\n<pre>frm.on('refresh', () =&gt; {\n  if (frm.is_new()) return;\n  frm.add_custom_button('Approve', async () =&gt; {\n    await baobab.call_method(frm.metadata.document_type, frm.metadata.document_name, 'approve', {});\n    baobab.notify('Approved');\n  }, 'primary');\n});</pre>\n<p><code>call_method</code> runs a document method on the server; the user needs Write on the document.</p>\n<p>Use <code>frm.msgprint</code>, <code>frm.confirm</code> and <code>frm.prompt</code> for messages; never browser alerts.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/scripts\" target=\"_blank\" rel=\"noopener\">Client scripts</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
 }

@@ -21,6 +21,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,6 +76,14 @@ class BrandingIntegrationTest {
         // One record per workspace.
         as(post("/api/document/Branding").contentType(MediaType.APPLICATION_JSON).content("{\"product_name\": \"Again\"}"))
                 .andExpect(status().is4xxClientError());
+
+        // Switched off, the workspace shows the site's look and keeps its values for later.
+        as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": false}"))
+                .andExpect(status().isOk());
+        as(get("/api/branding"))
+                .andExpect(jsonPath("$.productName").value("Harbour"))
+                .andExpect(jsonPath("$.showPoweredBy").value(true));
+        as(get("/api/document/Branding/Branding")).andExpect(jsonPath("$.product_name").value("Tidewater"));
     }
 
     @Test

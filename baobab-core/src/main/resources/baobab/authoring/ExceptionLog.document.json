@@ -231,9 +231,10 @@
             {
               "id": "exception-log-request-details",
               "fieldname": "request_details",
-              "fieldtype": "Text Editor",
+              "fieldtype": "Code",
               "label": "Request Details",
-              "read_only": true
+              "read_only": true,
+              "options": "json"
             }
           ]
         }
@@ -250,9 +251,10 @@
             {
               "id": "exception-log-stack-trace",
               "fieldname": "stack_trace",
-              "fieldtype": "Text Editor",
+              "fieldtype": "Code",
               "label": "Stack Trace",
-              "read_only": true
+              "read_only": true,
+              "options": "plaintext"
             }
           ]
         },
@@ -262,9 +264,10 @@
             {
               "id": "exception-log-snapshot",
               "fieldname": "snapshot",
-              "fieldtype": "Text Editor",
+              "fieldtype": "Code",
               "label": "Snapshot",
-              "read_only": true
+              "read_only": true,
+              "options": "json"
             },
             {
               "id": "exception-log-fingerprint",

@@ -82,6 +82,27 @@ Work out which you are in before running a command. A clone contains `baobab.py`
 
 Fresh clone sign-in: workspace `default`, `developer@baobab.local` / `developer-secret`. Machine client: `developer-client` / `developer-secret`. These exist only in fresh local clones. Packaged installs use passwords chosen during setup.
 
+## Reuse first: what already exists
+
+Before writing anything new, find the existing feature and use or extend it. A new mechanism needs a stated reason why the existing one cannot serve. Check this list first:
+
+| Need | Already there |
+| --- | --- |
+| A choice from known values | Select (`value \| Label` lines); MultiSelect for several, stored as a list |
+| JSON, scripts, queries | Code field, with the language in `options` |
+| A formatted message | Text Editor; plain Text for SMS-style text |
+| A hint in an empty field | The field's `placeholder`, never a description paragraph |
+| Show, require or lock a field on a condition | `depends_on`, `mandatory_depends_on`, `read_only_depends_on` |
+| Form behaviour that depends on data | A client script (`frm.on`, `frm.set_df_property`, `frm.set_filter`), shipped from `src/main/resources/baobab/client-scripts/<Document>.js`; core ones are editable only in contributor mode |
+| Records a feature needs out of the box | Shipped records, updated while unedited, like shipped client scripts |
+| Server rules, actions | Document service hooks, `@BaobabMethod` |
+| Slow or scheduled work | `JobManager` background jobs |
+| Sending a message | `Baobab.notify(event)`, `NotificationEvent` beans, `BaobabNotificationChannel` providers |
+| JSON | `BaobabJsonUtils` |
+| Who may do what | Role permissions, record scopes, field policies |
+
+Do not build form logic in Desk Angular when a form property or a client script can hold it.
+
 ## Rules that apply everywhere
 
 1. **Server rules are authoritative.** Hiding a field or disabling a button in a script enforces nothing. Validation, ownership, state transitions and confidentiality go in Java.

@@ -4,6 +4,7 @@ export const MODULE_ROUTE = 'module';
 export const DEV_ROUTE = 'dev';
 export const LOGIN_ROUTE = 'login';
 export const SIGNUP_ROUTE = 'signup';
+export const CHANGE_PASSWORD_ROUTE = 'change-password';
 export const CORE_DOCUMENTS_ROUTE = 'documents';
 export const CUSTOMIZE_ROUTE = 'customize';
 export const ASSISTANT_ROUTE = 'assistant';

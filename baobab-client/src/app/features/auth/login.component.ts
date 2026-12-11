@@ -40,6 +40,10 @@ export class LoginComponent {
       await this.auth.login(this.email().trim(), this.password(), this.tenant().trim());
       const requested = this.route.snapshot.queryParamMap.get('returnUrl');
       const destination = requested?.startsWith('/desk') && !requested.startsWith('//') ? requested : `/${DESK_ROUTE}/${DEV_ROUTE}`;
+      if (this.auth.passwordChangeRequired()) {
+        await this.router.navigate(['/change-password'], { queryParams: { returnUrl: destination } });
+        return;
+      }
       await this.router.navigateByUrl(destination);
     } catch (error) {
       const status = error instanceof HttpErrorResponse ? error.status : 0;

@@ -82,7 +82,7 @@ baobab backup verify /path/to/snapshot-UUID
 baobab backup restore /path/to/snapshot-UUID --target /new/recovery/runtime
 ```
 
-In a clone, `backup create` archives the development database. On a runtime it takes a matched snapshot of the runtime, database, configuration and files; stop the runtime first. See [manage apps](/operate/apps#back-up-and-restore).
+In a clone, `backup create` archives the development database and uploaded files (`--no-files` leaves the files out). `backup restore ARCHIVE` replaces the clone's database and files with the archive's: stop Baobab first. It backs up the current data before replacing it (`--no-safety-backup` skips that), and a failed restore leaves the database as it was. Restored app data comes back into use when the app is installed again. On a runtime it takes a matched snapshot of the runtime, database, configuration and files; stop the runtime first. See [manage apps](/operate/apps#back-up-and-restore).
 
 Backups include the site keys that encrypt [secret fields](/build/security#secret-fields), and restore puts them back. `backup verify` checks an archive or snapshot without restoring it, including that its Secret values can be read after a restore. Restore refuses, before changing anything, data whose key it cannot supply.
 

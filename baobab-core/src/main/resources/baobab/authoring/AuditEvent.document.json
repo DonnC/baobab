@@ -265,10 +265,11 @@
             {
               "id": "audit-event-details",
               "fieldname": "details",
-              "fieldtype": "Text",
+              "fieldtype": "Code",
               "label": "Details",
               "read_only": true,
-              "in_list_view": false
+              "in_list_view": false,
+              "options": "json"
             },
             {
               "id": "audit-event-schema-version",

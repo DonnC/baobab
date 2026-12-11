@@ -54,6 +54,8 @@ Desk and the Task portal are two frontends over the same server and database.
 
     These credentials apply to fresh source-development workspaces. Packaged installations use passwords chosen during setup. Keep the development profile on loopback.
 
+    `admin@baobab.local` gets a random first-time password on the first start. It is printed once in `.baobab/logs/engine.out.log` and kept in `.baobab/initial-passwords.txt` until you change it; Desk asks for a new one at the first sign-in.
+
     Desk initially contains core documents such as User, Role and Apps. No custom app is installed automatically.
 
     <Image zoom src="/assets/screens/desk-home.png" alt="Desk after signing in" caption="Desk after signing in." />

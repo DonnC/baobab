@@ -36,56 +36,111 @@
         class="relative flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         [class.bg-accent]="trayOpen()" title="Notifications">
         <app-icon name="bell" [size]="16"></app-icon>
-        @if (notifications().length > 0) {
-        <span class="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-red-500"></span>
+        <span class="sr-only">Notifications</span>
+        @if (inbox.hasUnread()) {
+        <span data-notification-unread
+          class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white">
+          {{ inbox.unread() > 99 ? '99+' : inbox.unread() }}
+        </span>
         }
       </button>
 
       @if (trayOpen()) {
       <section data-notification-panel="tray" class="absolute right-0 top-10 z-20 w-[min(24rem,calc(100vw-4rem))] overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
         <div class="flex items-center justify-between border-b border-border px-4 py-3">
-          <p class="text-sm font-medium text-foreground">Notifications</p>
-          <button type="button" class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
-            (click)="dismissAll()">Mark all read</button>
+          <p class="text-sm font-medium text-foreground">{{ settingsOpen() ? 'Notification settings' : 'Notifications' }}</p>
+          <div class="flex items-center gap-1">
+          @if (!settingsOpen() && inbox.hasUnread()) {
+          <button type="button" class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="Mark all read" (click)="markAllRead()">
+            <app-icon name="check-check" [size]="15"></app-icon><span class="sr-only">Mark all read</span>
+          </button>
+          }
+          <button type="button" data-notification-settings
+            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            [title]="settingsOpen() ? 'Back to notifications' : 'Notification settings'" (click)="toggleSettings()">
+            <app-icon [name]="settingsOpen() ? 'chevron-left' : 'settings'" [size]="15"></app-icon>
+            <span class="sr-only">{{ settingsOpen() ? 'Back to notifications' : 'Notification settings' }}</span>
+          </button>
+          </div>
         </div>
 
+        @if (settingsOpen()) {
+        <div class="max-h-[30rem] overflow-y-auto px-4 py-3" data-notification-preferences>
+          @if (preferences.preferences(); as prefs) {
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-xs text-muted-foreground">
+                <th class="pb-2 text-left font-medium"></th>
+                @for (channel of prefs.channel_types; track channel) {
+                <th class="pb-2 text-center font-medium">{{ channelLabel(channel) }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of preferenceRows(); track row.name) {
+              <tr class="border-t border-border" [attr.data-preference-event]="row.name || 'all'">
+                <td class="py-2 pr-2 text-foreground" [class.font-medium]="!row.name">
+                  {{ row.label }}
+                  @if (row.mandatory) {<app-icon name="lock" [size]="12" class="ml-1 inline text-muted-foreground" title="Always sent"></app-icon>}
+                </td>
+                @for (channel of prefs.channel_types; track channel) {
+                @let cell = cellState(prefs.muted, row.name, channel);
+                <td class="py-2 text-center">
+                  <input type="checkbox" class="h-4 w-4 accent-primary"
+                    [attr.aria-label]="row.label + ', ' + channelLabel(channel)"
+                    [checked]="row.mandatory || cell.on" [disabled]="row.mandatory || cell.locked || preferences.saving()"
+                    (change)="togglePreference(row.name, channel)" />
+                </td>
+                }
+              </tr>
+              }
+            </tbody>
+          </table>
+          } @else {
+          <div class="py-6 text-sm text-muted-foreground">Loading…</div>
+          }
+        </div>
+        } @else {
+
         <div class="flex items-center gap-1 border-b border-border px-3 py-2">
-          @for (tab of ['all', 'mentions', 'assigned', 'alerts']; track tab) {
+          @for (tab of ['all', 'unread']; track tab) {
           <button type="button" (click)="setTab($any(tab))"
             [class]="activeTab() === tab
               ? 'rounded border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground'
               : 'rounded px-3 py-1.5 text-xs font-medium text-muted-foreground'">
-            {{ tab === 'all' ? 'All' : tab === 'mentions' ? 'Mentions' : tab === 'assigned' ? 'Assigned' : 'Alerts' }}
+            {{ tab === 'all' ? 'All' : 'Unread' }}
           </button>
           }
         </div>
 
         <div class="max-h-[26rem] overflow-y-auto">
-          @for (notification of filteredNotifications(); track notification.createdAt) {
-          <article class="border-b border-border px-4 py-3 last:border-b-0">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium text-foreground">
-                  {{ notification.title || notification.category || 'Notification' }}
-                </p>
-                @if (notification.message) {
-                <p class="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{{ notification.message }}</p>
-                }
-                <div class="mt-2 text-[11px] text-muted-foreground opacity-70">
-                  <app-datetime [value]="notification.createdAt" />
-                </div>
+          @for (item of filteredNotifications(); track item.name) {
+          <article class="group flex items-start gap-3 border-b border-border px-4 py-3 last:border-b-0"
+            [class.bg-accent/40]="!item.read" [attr.data-notification-item]="item.name">
+            <button type="button" class="min-w-0 flex-1 text-left" (click)="open(item)">
+              <p class="flex items-center gap-2 truncate text-sm text-foreground" [class.font-semibold]="!item.read" [class.font-medium]="item.read">
+                @if (!item.read) {<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"></span>}
+                <span class="truncate">{{ item.title || 'Notification' }}</span>
+              </p>
+              @if (item.message) {
+              <p class="mt-1 line-clamp-2 whitespace-pre-line text-sm leading-5 text-muted-foreground">{{ item.message }}</p>
+              }
+              <div class="mt-2 text-[11px] text-muted-foreground opacity-70">
+                <app-datetime [value]="item.created_at" />
               </div>
-              <button type="button"
-                class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                (click)="dismiss(notification.createdAt)">
-                <app-icon name="x" [size]="14"></app-icon>
-              </button>
-            </div>
+            </button>
+            <button type="button" title="Dismiss"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+              (click)="dismiss(item)">
+              <app-icon name="x" [size]="14"></app-icon><span class="sr-only">Dismiss</span>
+            </button>
           </article>
           } @empty {
           <div class="px-4 py-8 text-sm text-muted-foreground">No notifications</div>
           }
         </div>
+        }
       </section>
       }
     </div>
@@ -103,6 +158,11 @@
           <p class="truncate text-sm font-medium text-foreground">{{ context().actor }}</p>
           <p class="mt-0.5 text-[11px] text-muted-foreground">{{ context().tenantId }}</p>
         </div>
+        <button type="button" (click)="changePassword()"
+          class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent">
+          <app-icon name="key-round" [size]="15" class="text-muted-foreground"></app-icon>
+          Change password
+        </button>
         <button type="button" (click)="signOut()"
           class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent">
           <app-icon name="log-out" [size]="15" class="text-muted-foreground"></app-icon>
