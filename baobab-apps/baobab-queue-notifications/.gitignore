@@ -1,0 +1,6 @@
+target/
+node_modules/
+.angular/
+dist/
+.env*
+.baobab-proxy.json

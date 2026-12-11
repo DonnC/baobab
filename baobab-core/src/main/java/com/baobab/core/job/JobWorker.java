@@ -4,6 +4,7 @@ import static com.baobab.core.utils.BaobabConstants.*;
 import static com.baobab.core.utils.BaobabConstants.JobFields.*;
 
 import com.baobab.core.document.BackgroundJob;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.BaobabSecurityContextHolder;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
@@ -147,12 +148,31 @@ public class JobWorker {
                 if (logger != null) logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Background job failed: " + job.getName())
                         .source("job").referenceType("BackgroundJob").referenceId(job.getId()).throwable(failure).build());
             } catch (Exception loggingFailure) { LOG.warn("Could not record job failure", loggingFailure); }
+            notifyFailure(job, failure);
         } finally {
             if (budget != null) budget.close();
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
             long used = ((Number) job.getData().getOrDefault(EXECUTION_MILLIS, 0L)).longValue();
             job.getData().put(EXECUTION_MILLIS, used + elapsed);
         }
+    }
+    /** Tells the person who started the job that it failed, in their Desk inbox. */
+    private void notifyFailure(BackgroundJob job, Throwable failure) {
+        String owner = job.getOwner();
+        if (owner == null || !owner.contains("@") || BaobabConstants.DEFAULT_ACTOR.equals(owner)) return;
+        try {
+            var sender = context.getBeanProvider(com.baobab.core.notification.BaobabNotifications.class).getIfAvailable();
+            if (sender == null) return;
+            Object label = job.getData().get(BaobabConstants.JobFields.LABEL);
+            sender.notify(com.baobab.core.notification.SystemEvents.JOB_FAILED)
+                    .to(com.baobab.core.notification.Recipient.user(owner))
+                    .document(BaobabConstants.Resources.BACKGROUND_JOB, job.getName())
+                    .data("label", label != null ? label.toString() : job.getMethodName())
+                    .data("error", failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage())
+                    .source("system")
+                    .key("job-failed:" + job.getName())
+                    .send();
+        } catch (RuntimeException notifying) { LOG.warn("Could not notify {} that job {} failed: {}", owner, job.getName(), notifying.getMessage()); }
     }
     public int activeWorkers() { return workerLimit - slots.values().stream().mapToInt(Semaphore::availablePermits).sum(); }
     @PreDestroy public void close() {

@@ -107,15 +107,27 @@ def run_dev(
     settle: float = 1.0,
     should_stop: Callable[[], bool] = lambda: False,
 ) -> None:
-    """Poll until stopped. A failed build or restart is reported and the loop waits for the next change."""
-    modules = watched_modules(workspace)
+    """Poll until stopped. A failed build or restart is reported and the loop waits for the next change.
+
+    The app list is read on every poll, so an app created, installed or removed while this runs is picked up.
+    """
     # A fresh list each session keeps it small; earlier writes are already in the baseline snapshot.
     (workspace.root / SERVER_WRITES_LOG).unlink(missing_ok=True)
-    current = {module: snapshot(paths) for module, paths in modules.items()}
+    current = {module: snapshot(paths) for module, paths in watched_modules(workspace).items()}
     while not should_stop():
         time.sleep(interval)
+        modules = watched_modules(workspace)
         latest = {module: snapshot(paths) for module, paths in modules.items()}
         changed = changed_modules(current, latest)
+        removed = sorted(set(current) - set(latest))
+        if removed and not changed:
+            current = latest
+            try:
+                restart(workspace)
+                report(DevCycle(tuple(removed), True, "App removed; backend restarted"))
+            except ValueError as error:
+                report(DevCycle(tuple(removed), False, str(error)))
+            continue
         if not changed:
             continue
         # Let editors and the Desk form builder finish writing before building.

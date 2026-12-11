@@ -8,6 +8,7 @@
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": {
+    "single": true,
     "resource_label": "AI Settings",
     "resource_type": "document",
     "tenant_scoped": true,
@@ -124,7 +125,7 @@
               "fieldname": "hidden_fields",
               "fieldtype": "Text",
               "label": "Hidden Fields",
-              "description": "One per line, as Document.field (e.g. Employee.salary). The assistant never sees them. Secret fields are always hidden."
+              "placeholder": "Employee.salary\nCustomer.credit_limit"
             }
           ]
         }

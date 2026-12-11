@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 export type IconName =
   | 'activity'
   | 'palette'
+  | 'mail'
   | 'life-buoy'
   | 'app-window'
   | 'arrow-right'
@@ -70,6 +71,7 @@ export type IconName =
   | 'unlock'
   | 'code'
   | 'check'
+  | 'check-check'
   | 'pencil'
   | 'file-plus'
   | 'pencil-ruler'
@@ -78,6 +80,7 @@ export type IconName =
 
 const ICON_PATHS: Record<IconName, string[]> = {
   activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  mail: ['M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'],
   palette: ['M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z', 'M13.5 6.5h.01', 'M17.5 10.5h.01', 'M8.5 7.5h.01', 'M6.5 12.5h.01'],
   'life-buoy': ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z', 'M4.93 4.93l4.24 4.24', 'M14.83 9.17l4.24-4.24', 'M14.83 14.83l4.24 4.24', 'M9.17 14.83l-4.24 4.24'],
   'calendar-clock': ['M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5', 'M16 2v4', 'M8 2v4', 'M3 10h5', 'M17.5 17.5 16 16.3V14', 'M22 16a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z'],
@@ -146,6 +149,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   unlock: ['M6 10h12v10H6z', 'M8 10V7a4 4 0 0 1 7.6-1.8'],
   code: ['m16 18 6-6-6-6', 'M8 6l-6 6 6 6'],
   check: ['M20 6 9 17l-5-5'],
+  'check-check': ['M18 6 7 17l-5-5', 'm22 10-7.5 7.5L13 16'],
   pencil: ['M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z', 'm15 5 4 4'],
   'file-plus': ['M14 3v5h5', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M12 12v6', 'M9 15h6'],
   'pencil-ruler': ['M13 7 8.7 2.7a2.4 2.4 0 0 0-3.4 0L2.7 5.3a2.4 2.4 0 0 0 0 3.4L7 13', 'm8 6 2-2', 'm18 16 2-2', 'm17 11 4.3 4.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L11 17', 'M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z'],

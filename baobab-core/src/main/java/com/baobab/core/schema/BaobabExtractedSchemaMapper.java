@@ -30,6 +30,7 @@ public class BaobabExtractedSchemaMapper {
                 contract.userCannotCreate(),
                 contract.virtualDocument(),
                 contract.persistenceAdapter(),
+                contract.single(),
                 fields);
     }
 
@@ -69,10 +70,11 @@ public class BaobabExtractedSchemaMapper {
 
     private BFieldType mapFieldType(String fieldtype) {
         return switch (normalizedKey(fieldtype)) {
-            case "data", "attach", "signature", "url" -> BFieldType.DATA;
+            case "data", "attach", "signature", "url", "color" -> BFieldType.DATA;
             case "password", "secret" -> BFieldType.SECRET;
-            case "text", "html", "text editor", "texteditor", "json table", "jsontable" -> BFieldType.TEXT;
+            case "text", "html", "text editor", "texteditor", "json table", "jsontable", "code" -> BFieldType.TEXT;
             case "select" -> BFieldType.SELECT;
+            case "multiselect", "multi select" -> BFieldType.MULTISELECT;
             case "int" -> BFieldType.INT;
             case "float" -> BFieldType.FLOAT;
             case "date" -> BFieldType.DATE;
@@ -95,7 +97,7 @@ public class BaobabExtractedSchemaMapper {
         if (fieldType == BFieldType.TABLE) {
             return FieldStorage.JSONB;
         }
-        if (fieldType == BFieldType.TEXT) {
+        if (fieldType == BFieldType.TEXT || fieldType == BFieldType.MULTISELECT) {
             return FieldStorage.JSONB;
         }
         return FieldStorage.PHYSICAL;

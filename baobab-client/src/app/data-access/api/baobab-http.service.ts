@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../features/notifications/notification-form-options';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
@@ -114,6 +115,16 @@ export class BaobabHttpService {
       context: silentHttpContext()
     });
   }
+
+  /** Dropdown choices for the notification setup forms. */
+  getNotificationOptions(): Observable<NotificationSetupOptions> {
+    return this.http.get<NotificationSetupOptions>(this.toUrl(NOTIFICATION_OPTIONS_PATH));
+  }
+
+  sendNotification(request: unknown): Observable<{ notification: string }> {
+    return this.http.post<{ notification: string }>(this.toUrl('/api/notifications'), request);
+  }
+
 
   getSchema(documentType: string): Observable<BaobabResourceDefinition> {
     return this.http.get<BaobabResourceDefinition>(this.toUrl(buildDocumentSchemaPath(documentType)));

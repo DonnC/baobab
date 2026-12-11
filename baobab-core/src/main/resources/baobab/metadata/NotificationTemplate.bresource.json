@@ -1,0 +1,98 @@
+{
+  "resource_name": "NotificationTemplate",
+  "resource_label": "Notification Template",
+  "module": "core",
+  "table_name": "tabNotificationTemplate",
+  "tenant_scoped": true,
+  "autoname": "field:template_name",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "notification-template-template-name",
+      "fieldname": "template_name",
+      "label": "Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-template-event",
+      "fieldname": "event",
+      "label": "Event",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-template-channel-type",
+      "fieldname": "channel_type",
+      "label": "Channel Type",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-template-engine",
+      "fieldname": "engine",
+      "label": "Engine",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "simple",
+      "options": "simple\nfreemarker"
+    },
+    {
+      "field_id": "notification-template-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "1"
+    },
+    {
+      "field_id": "notification-template-subject",
+      "fieldname": "subject",
+      "label": "Subject",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-template-body",
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-template-text-body",
+      "fieldname": "text_body",
+      "label": "Text",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

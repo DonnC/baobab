@@ -1,0 +1,16 @@
+{
+  "app_id": "queue-notifications",
+  "app_name": "baobab-queue-notifications",
+  "app_label": "Queue Notifications",
+  "package_name": "com.baobab.queue_notifications",
+  "artifact_id": "baobab-queue-notifications",
+  "version": "0.1.0",
+  "manifest_version": "1",
+  "dependencies": [
+    "baobab-core"
+  ],
+  "installed": false,
+  "enabled": false,
+  "author": "Donald Chinhuru",
+  "description": "Example notification channel: email and SMS handed to a Kafka topic for another service to send"
+}

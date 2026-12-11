@@ -5,7 +5,6 @@ import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { RequestContextService } from '../auth/request-context.service';
 import { RealtimeMessage } from '../../data-access/models/baobab-api.models';
 import { WS_BASE_PATH } from '../../utils/constants/api-endpoints.const';
-import { NOTIFICATION_MAX_ITEMS } from '../../utils/constants/ui-shell.const';
 
 export const VERSION_RECORDED_CATEGORY = 'document.version.recorded';
 
@@ -17,7 +16,6 @@ const socketUrl = (): string => `${socketProtocol()}//${location.host}${WS_BASE_
 @Injectable({ providedIn: 'root' })
 export class RealtimeService {
   private readonly context = inject(RequestContextService);
-  private readonly notificationsSubject = new BehaviorSubject<RealtimeMessage[]>([]);
   private readonly connectionSubject = new BehaviorSubject<'idle' | 'connecting' | 'connected'>('idle');
 
   private readonly documentEventsSubject = new Subject<RealtimeMessage>();
@@ -26,7 +24,6 @@ export class RealtimeService {
   private client: Client | null = null;
   private connectedTenant: string | null = null;
 
-  readonly notifications$: Observable<RealtimeMessage[]> = this.notificationsSubject.asObservable();
   readonly connection$: Observable<'idle' | 'connecting' | 'connected'> = this.connectionSubject.asObservable();
 
   connect(): void {
@@ -66,17 +63,10 @@ export class RealtimeService {
     this.client.activate();
   }
 
-  dismiss(createdAt: string): void {
-    this.notificationsSubject.next(
-      this.notificationsSubject.value.filter(item => item.createdAt !== createdAt)
-    );
-  }
-
   disconnect(): void {
     this.connectedTenant = null;
     this.client?.deactivate();
     this.client = null;
-    this.notificationsSubject.next([]);
     this.connectionSubject.next('idle');
   }
 
@@ -90,9 +80,5 @@ export class RealtimeService {
 
   private push(message: RealtimeMessage): void {
     this.documentEventsSubject.next(message);
-    if (message.category === VERSION_RECORDED_CATEGORY) return;
-    this.notificationsSubject.next(
-      [message, ...this.notificationsSubject.value].slice(0, NOTIFICATION_MAX_ITEMS)
-    );
   }
 }

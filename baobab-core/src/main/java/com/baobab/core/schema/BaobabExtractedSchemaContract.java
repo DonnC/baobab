@@ -16,5 +16,14 @@ public record BaobabExtractedSchemaContract(
         @JsonProperty("virtual_document") boolean virtualDocument,
         @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("is_child_table") boolean isChildTable,
+        @JsonProperty("single") boolean single,
         @JsonProperty("fields") List<BaobabExtractedFieldContract> fields) {
+
+    public BaobabExtractedSchemaContract(String documentType, String resourceLabel, String module, String tableName,
+                                         boolean tenantScoped, String autoname, boolean trackChanges,
+                                         boolean userCannotCreate, boolean virtualDocument, String persistenceAdapter,
+                                         boolean isChildTable, List<BaobabExtractedFieldContract> fields) {
+        this(documentType, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, isChildTable, false, fields);
+    }
 }

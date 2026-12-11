@@ -146,9 +146,10 @@
             {
               "id": "job-arguments-json",
               "fieldname": "arguments_json",
-              "fieldtype": "Text",
+              "fieldtype": "Code",
               "label": "Arguments JSON",
-              "read_only": true
+              "read_only": true,
+              "options": "json"
             }
           ]
         },
@@ -158,10 +159,11 @@
             {
               "id": "job-checkpoint-json",
               "fieldname": "checkpoint_json",
-              "fieldtype": "Text",
+              "fieldtype": "Code",
               "label": "Checkpoint JSON",
               "virtual": true,
-              "read_only": true
+              "read_only": true,
+              "options": "json"
             }
           ]
         }
@@ -178,10 +180,11 @@
             {
               "id": "job-result-json",
               "fieldname": "result_json",
-              "fieldtype": "Text",
+              "fieldtype": "Code",
               "label": "Result JSON",
               "virtual": true,
-              "read_only": true
+              "read_only": true,
+              "options": "json"
             }
           ]
         }
@@ -198,9 +201,10 @@
             {
               "id": "job-error-log",
               "fieldname": "error_log",
-              "fieldtype": "Text",
+              "fieldtype": "Code",
               "label": "Error Log",
-              "read_only": true
+              "read_only": true,
+              "options": "plaintext"
             }
           ]
         }

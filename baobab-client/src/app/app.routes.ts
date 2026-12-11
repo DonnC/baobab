@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { ShellComponent } from './features/shell/shell.component';
-import { sessionGuard } from './core/auth/session-guard';
+import { sessionGuard, signedInGuard } from './core/auth/session-guard';
 import {
   APP_ROUTE,
   CORE_DOCUMENTS_ROUTE,
@@ -11,7 +11,8 @@ import {
   DEV_ROUTE,
   LOGIN_ROUTE,
   MODULE_ROUTE,
-  SIGNUP_ROUTE
+  SIGNUP_ROUTE,
+  CHANGE_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
 
 export const routes: Routes = [
@@ -23,6 +24,11 @@ export const routes: Routes = [
   {
     path: SIGNUP_ROUTE,
     loadComponent: () => import('./features/auth/signup.component').then(m => m.SignupComponent)
+  },
+  {
+    path: CHANGE_PASSWORD_ROUTE,
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./features/auth/change-password.component').then(m => m.ChangePasswordComponent)
   },
   {
     path: DESK_ROUTE,

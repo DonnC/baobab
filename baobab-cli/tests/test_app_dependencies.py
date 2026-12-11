@@ -112,6 +112,8 @@ class SourceWorkspaceDependencyTest(unittest.TestCase):
             pom = (created.module_dir / 'pom.xml').read_text()
             self.assertIn('<artifactId>baobab-customer</artifactId>\n            <version>0.1.0-SNAPSHOT</version>\n'
                           '            <scope>provided</scope>', pom)
+            # Apps may add their own REST controllers.
+            self.assertIn('<artifactId>spring-web</artifactId>\n            <scope>provided</scope>', pom)
             with self.assertRaisesRegex(ValueError, 'must be in'):
                 scaffold_app(workspace, 'Sms', 'test', 'com.example.sms', depends_on=['messaging'])
 

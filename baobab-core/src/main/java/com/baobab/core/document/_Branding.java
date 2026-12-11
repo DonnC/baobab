@@ -12,6 +12,7 @@ import lombok.ToString;
 public abstract class _Branding extends BaobabDocument {
 
     // Text, colour and flag values have their own columns; images are stored in additional_data.
+    private Boolean enabled;
     private String productName;
     private String brandColor;
     private String sidebarColor;

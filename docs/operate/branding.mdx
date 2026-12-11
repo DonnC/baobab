@@ -43,7 +43,9 @@ Image settings are links. Serve them from your proxy or from a public file in Ba
 
 ## Workspace branding
 
-Each workspace has at most one Branding record, always named **Branding**. Its images are uploaded in the form and must be public PNG, JPEG or WebP files; the favicon may also be an ICO file. Colours must be `#RRGGBB` and the support link must start with `https://` or `http://`. Any other value is refused when the record is saved.
+Each workspace has at most one Branding record, always named **Branding**. Its images are uploaded in the form and must be public PNG, JPEG or WebP files; the favicon may also be an ICO file. Colours are picked with a swatch or typed as `#RRGGBB`, and the support link must start with `https://` or `http://`. Any other value is refused when the record is saved.
+
+Turn **Enabled** off to go back to the site settings without losing the record's values; turn it on again to restore them.
 
 Signed-in users see their own workspace's branding. Before sign-in Baobab cannot know the workspace, so the sign-in page shows the branding of `baobab.branding.workspace`.
 

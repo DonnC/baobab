@@ -4,6 +4,65 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Field types
+
+- **MultiSelect** fields store a list of values (a JSON list in `additional_data`; `List<String>` in generated classes). Lists, JSON lists and comma text are all accepted on save and import, and imports check values against the options.
+- **Code** fields edit JSON, HTML, JavaScript, CSS, SQL, Python and more with highlighting and formatting; they are stored as text. Core documents use them where values are code or data: Notification Channel settings, rule conditions, Web Page template/script/styles, Client Script, and the read-only JSON and stack traces of Background Jobs, Exception Logs, Audit Events, Versions and Notifications.
+- Select and MultiSelect options can carry labels: `value | Label` stores the value and shows the label. Imports and list filters read both forms.
+- A save refuses Data, Select and plain Link values longer than their 255-character column and names the field, instead of failing in the database.
+- Notification Rule, Template and Channel forms are grouped into sections, show labelled dropdowns (channel types, providers, events, document types and fields), use placeholders instead of help text, and hide trigger fields that do not apply. Channel settings show the chosen provider's example. Template and rule bodies are rich text editors.
+- MultiSelect fields are a compact box of small tokens with a filterable checkbox menu; Code fields can be resized by dragging.
+- Desk uses vant-flow's MultiSelect and Code fields (vant-flow release pending).
+
+### Notifications (experimental)
+
+- The Desk inbox channel type is now `system` (it was `in_app`). Code, REST calls and records that used `in_app` must use `system`.
+- Every workspace starts with default templates (Background job failed, Import finished, Password changed) and rules (Welcome new users, Branding changed, API access secret set). They load once and are never overwritten.
+- People are told when their password changes (`baobab.user.password_changed`, cannot be muted).
+- Channel providers describe themselves to Desk with `label()`, `typeLabel()` and `settingsExample()`. `/api/notifications/options` returns providers and document types with their labels.
+- FreeMarker templates accept square-bracket tags (`[#if]`), which the body editor keeps intact.
+- Emails are sent in a branded layout: logo or product name in the brand colour, the subject, the message, a button to the linked document and a footer. **Settings > Email Layout** adds footer lines, turns the layout off, or replaces it with your own FreeMarker layout, with a preview. Set `baobab.notifications.site-url` so buttons and logos use full addresses.
+- Notification Rule, Template and Channel, Client Script, Web Page and Role Permission forms have fuller help with examples.
+- Fixed: `{{ doc.field }}` placeholders in bodies saved from the Text Editor were sent as written, because the editor stored their spaces as `&nbsp;`. Single `&nbsp;` in HTML bodies are now read as spaces, so placeholders fill and text wraps.
+- Fixed: client scripts shipped by Baobab or an app now update to a new version. Saving trims a script, so an untouched copy looked edited in Desk and was kept.
+
+- `Baobab.notify(event)` sends notifications to users, roles, a record's owner or field, or outside addresses, through the in-app inbox, email (SMTP) and webhooks. They are recorded with the change and delivered after commit, so a rollback sends nothing. `sendNow()` delivers before returning.
+- Each delivery is retried with backoff and logged. **Notifications** and **Deliveries** in Desk show what was sent and why it failed; failed deliveries can be retried.
+- Channels are configured in Desk under **Notification Channels**, with a test send. Apps add channel types, such as SMS or a message queue, with a `BaobabNotificationChannel` bean.
+- The Desk bell is now a stored inbox with an unread count, mark read, mark all read and dismiss. New items arrive over the WebSocket as an id-only hint.
+- REST: `POST /api/notifications` (needs the `send` action; `send_external` for email, webhooks or raw addresses; rate limited per user) and `/api/notifications/inbox`.
+- Simple `{{ doc.field }}` templates; values are escaped in HTML and secret fields are never available.
+- **Events and templates:** apps declare events with default wording as `NotificationEvent` beans; **Notification Templates** in Desk replace the wording per event and channel type. A template can use sandboxed FreeMarker for conditions and loops.
+- **Notification Rules** in Desk send on new records, saves, a field changing, deletion, or some days before or after a date, with conditions and recipients such as the owner, a field, a role or a user.
+- Notifications can be scheduled with `at(...)`/`after(...)` (`send_at` over REST). `DeskLinks` builds links to records, filtered lists, new records and Desk pages; only site paths and http(s) links are accepted.
+- The framework notifies whoever started a background job when it fails, and whoever started an import when it finishes, linking to it.
+- Channel forms have Type and Provider dropdowns and a **Send test** button.
+- **HTTP gateways:** the `http` provider sends email, SMS and WhatsApp through a provider's HTTP API described in settings (URL, body with placeholders, bearer/basic/header auth, message id path). The docs include Mailtrap, form-posted SMS and WhatsApp presets. `baobab.notifications.webhook.*` settings are now `baobab.notifications.http.*`.
+- **Preferences:** people mute an event or a whole channel from **Notification settings** in the bell; muted deliveries are Skipped. Events marked `asMandatory()`, and notifications sent with `mandatory()`, always arrive.
+- `baobab notify test` and `baobab notify send` in the CLI; inbox and preference functions in the portal SDK.
+- Example app `baobab-queue-notifications` adds a `kafka` provider for email and SMS through the channel interface.
+
+### Forms and scripts
+
+- The framework ships client scripts for its own documents, as apps do; the notification setup forms use them. A core document's script, like the document, changes only in contributor mode, also through the document API.
+- Seed records can ship with the framework (`baobab/data/framework/`), loaded like apps' seed data.
+- Client scripts can call any Baobab endpoint by path with `frm.call({ method: '/api/...', type: 'GET' })`.
+
+### Single documents
+
+- A document type can be **single**: one record per workspace, named after the type, for settings and similar. Reading it returns the saved record or its defaults; the first save creates it; it cannot be created twice, renamed or deleted. Desk opens its form directly, and the builder has a **Single** switch. In code, `Baobab.single(Type.class)`; over REST, `GET`/`PUT /api/document/<Type>/<Type>`.
+- Branding and AI Settings are now single documents. The existing AI Settings record is renamed `AiSettings` on start; its history is kept.
+
+### Passwords and backups
+
+- Default accounts without a password get a random first-time password at start, logged once and kept in `.baobab/initial-passwords.txt` until changed. Signing in with it allows only a password change (`ERR-AUTH-005` elsewhere); the change returns a full session.
+- Desk: **Change password** in the account menu, a **Choose a new password** page at first sign-in, and **Set password** on a user's page, which can ask for a new password at the next sign-in (`require_change`).
+- Backups include uploaded files by default (`baobab backup create`, and the backup taken before `app uninstall` or `app delete`); `--no-files` leaves them out.
+- `baobab backup restore` in a clone now replaces the database instead of failing on a non-empty one. It refuses while Baobab runs, backs up the current data first (`--no-safety-backup` skips that), and leaves the database unchanged if the load fails. Tested: uninstall Task, restore the backup taken before it, install Task again, and its records and files are back.
+- New apps can define their own `@RestController` classes: the scaffold adds `spring-web` (provided).
+- `baobab dev` picks up apps created, installed or removed while it runs. `baobab app enable` works in a clone. `app create` says how to load the new app.
+- `/actuator/health` no longer reports DOWN because of Spring's default LDAP check on servers without a directory.
+
 ### Assistant (experimental)
 
 - **Organization Instructions** in AI Settings add workspace guidance to every chat. They cannot override the assistant's rules (such text is refused) and every change is audited.

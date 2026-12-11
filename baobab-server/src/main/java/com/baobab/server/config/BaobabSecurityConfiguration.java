@@ -130,6 +130,12 @@ public class BaobabSecurityConfiguration {
 
     public static class FastApiAuthFilter extends OncePerRequestFilter {
         private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
+        /** All a session may call while its password must be changed. */
+        private static final Set<String> PASSWORD_CHANGE_ALLOWED = Set.of("/api/auth/password", "/api/auth/me", "/api/auth/logout", "/api/branding");
+
+        static boolean passwordChangeRequired(BaobabAuthenticatedUser identity) {
+            return Boolean.TRUE.equals(identity.metadata().get(com.baobab.server.auth.LocalBaobabCredentials.PASSWORD_CHANGE_REQUIRED));
+        }
         private final BaobabSecurityService securityService;
         private final boolean developmentActorAuthEnabled;
         private final BaobabSessionStore sessions;
@@ -252,6 +258,11 @@ public class BaobabSecurityConfiguration {
                     // Disabling a user ends their sessions at once, not when the token expires.
                     sessions.revoke(sessionToken);
                     writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                    return;
+                }
+                if (ownSession && passwordChangeRequired(identity) && !PASSWORD_CHANGE_ALLOWED.contains(
+                        request.getRequestURI().substring(request.getContextPath().length()))) {
+                    writeError(new ObjectMapper(), request, response, 403, "Forbidden", "Choose a new password to continue.", "ERR-AUTH-005");
                     return;
                 }
                 effectiveActor = identity.username();

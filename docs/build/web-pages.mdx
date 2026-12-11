@@ -48,9 +48,12 @@ Stored scripts use `new Function` in the browser. Treat page authors as trusted 
 
 ## App defaults and tenant edits
 
-App-shipped page definitions are insert-only onboarding defaults. Startup preserves an existing tenant's edits rather than silently replacing its page. Updating the app's bundled template is therefore not an automatic update of every existing saved page.
+An app's pages are added to each workspace on start. Baobab remembers which version of the title, template, script and styles it shipped:
 
-Decide whether a page is managed source or a tenant fork before designing an explicit upgrade process. Do not overwrite tenant edits just to make a release appear current.
+- A page nobody has edited is updated when the app ships a new version.
+- A page someone has edited is kept as it is, and the log says so. To take the app's version again, delete the page; it is added on the next start.
+
+Route, module, Public and Enabled always stay as the workspace set them.
 
 ## Pick the appropriate surface
 

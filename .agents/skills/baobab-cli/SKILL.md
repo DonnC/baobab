@@ -51,7 +51,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab app sample-data NAME` | Both | Load the app's sample records once per workspace at the next start; `--yes` |
 | `baobab app export-data NAME` | Clone | Write records from a running Baobab to the app's `baobab/data/sample` (default) or `--kind seed`; `-d DOC`, `--backend`, `--username`, password from `BAOBAB_PASSWORD`; `--force` replaces |
 | `baobab app uninstall NAME` | Both | Back up, then remove all the app's data; `--force`, `--backup/--no-backup`, `--target` |
-| `baobab app enable NAME [--target PATH]` | Both | Reactivate |
+| `baobab app enable NAME [--target PATH]` | Both | Reactivate; in a clone, installs an app already in `baobab-apps/` |
 | `baobab app delete NAME` | Both | Uninstall and remove the folder (archived into the backup on a server); same options |
 
 `app install` options: `--build/--no-build` (source only), `--sample-data/--no-sample-data` (clone; asked when omitted), `--branch` (git only), `--target`, `--restart/--no-restart`, `--rehearsal/--no-rehearsal` (server; skipping is recorded), and for PostgreSQL `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`.
@@ -113,11 +113,11 @@ Each site has its own command: `baobab-acme status`, `baobab-acme app update ...
 
 | Command | Purpose |
 | --- | --- |
-| `baobab backup create` | `--output`, `--include-files/--no-include-files`, `--target`, `--db-url`, `--db-username`, `--db-password` |
-| `baobab backup restore INPUT` | `--target`, `--recovery-db-url`, `--recovery-db-user`, `--db-url`, `--db-username`, `--db-password` |
+| `baobab backup create` | `--output`, `--no-files` (uploaded files are included by default), `--target`, `--db-url`, `--db-username`, `--db-password` |
+| `baobab backup restore INPUT` | `--safety-backup/--no-safety-backup`, `--target`, `--recovery-db-url`, `--recovery-db-user`, `--db-url`, `--db-username`, `--db-password` |
 | `baobab backup verify INPUT` | Check an archive or snapshot, including its site keys, without restoring |
 
-In a clone, `create` archives the database. On a runtime it makes a matched snapshot; stop the runtime first. Backups carry the site key folder (`.baobab/keys`) and restore puts it back; there are no key commands, the server creates and keeps the keys.
+In a clone, `create` archives the database and uploaded files; `restore` replaces both (stop Baobab first; it backs up the current data before replacing it). An uninstalled app's restored data comes back when you install the app again. On a runtime it makes a matched snapshot; stop the runtime first. Backups carry the site key folder (`.baobab/keys`) and restore puts it back; there are no key commands, the server creates and keeps the keys.
 
 ## Automation
 

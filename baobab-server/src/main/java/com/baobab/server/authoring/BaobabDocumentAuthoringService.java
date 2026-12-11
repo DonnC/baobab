@@ -85,11 +85,21 @@ public class BaobabDocumentAuthoringService {
         requireNoCustomPrefix(definition);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
         com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
+        boolean single = definition.single() && !definition.virtualDocument() && definition.persistenceAdapter() == null;
+        if (definition.single() && record.extractedSchema().isChildTable()) {
+            throw new BaobabValidationException("A child table cannot be a single document.");
+        }
+        if (single && resourceRegistry.find(documentType).filter(existing -> !existing.single()).isPresent()) {
+            baobabDB.adoptSingleRecord(definition);   // refuses before anything changes when there are several records
+        }
         // The app's own files and classes describe only its own fields; other apps' custom fields join at runtime.
         persistBlueprintIfPossible(definition, record);
         BResourceDefinition effective = effectiveDefinition(record);
         resourceRegistry.register(effective);
         syncRuntimeSchema(effective);
+        if (single) {
+            baobabDB.adoptSingleRecord(effective);
+        }
         scaffoldAppSources(definition);
         securityBootstrapper.ensureDeveloperPermissions(effective);
         return store.save(record);

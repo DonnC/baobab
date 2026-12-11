@@ -82,6 +82,13 @@ Requirements and warnings:
 - `tenant_scoped`: keep `true` unless a document is deliberately shared by all tenants.
 - `track_changes`: writes `Version` history on update. Off by default, so do not assume history exists.
 - `user_cannot_create`: for documents only code creates.
+- `single`: one record per workspace, named after the document type (settings, for example). Reading
+  `GET /api/document/<Type>/<Type>` returns the saved record or an unsaved one with defaults; `PUT` to the same path
+  creates it the first time. A second create is refused (409), and delete and rename are refused. In Java,
+  `Baobab.single(MySettings.class)` (or `Baobab.single("MySettings")`) returns it, trusting the caller like
+  `Baobab.service`; save it with `Baobab.service(MySettings.class).save(record)`. Desk opens the form directly,
+  without a list. A child table cannot be single. Turning `single` on keeps an existing record (renamed after the
+  type) and is refused while a workspace holds several. Branding and AI Settings are single.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
 - `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.
@@ -104,11 +111,14 @@ The form builder uses authoring types; metadata stores the mapped type.
 | Datetime, Time | `datetime` | Own column |
 | Check | `boolean` | Own column |
 | Link | `link` | Own column |
-| Text, Text Editor, JSONTable | `text` | `additional_data` |
+| Text, Text Editor, Code, JSONTable | `text` | `additional_data` |
+| MultiSelect | `multiselect` | `additional_data`, a JSON list; typed classes get `List<String>` |
 | Html | `text` | `additional_data` |
 | Attach, Signature | `data` | `additional_data`; the file is a `File` record |
 | ChildTable | `table` | Rows of the child's table |
 | Button | none | Form only |
+
+Data, Select and plain Link columns are `varchar(255)`; saves refuse longer values with the field's name. Select/MultiSelect options are `value` or `value | Label` lines (`BaobabFieldValues.optionValues` reads them); MultiSelect values go through `BaobabFieldValues.stringList`, which accepts lists, JSON lists and comma text. Prefer Code (with a language in `options`) over Text for JSON, HTML, scripts and stack traces, and MultiSelect over comma-separated Data.
 
 `storage` is `physical` or `jsonb`. Marking a field `virtual` in authoring forces `additional_data`. The form type `Table` is treated as `JSONTable`.
 

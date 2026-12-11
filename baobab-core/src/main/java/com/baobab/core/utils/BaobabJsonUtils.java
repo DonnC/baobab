@@ -12,6 +12,7 @@ import org.postgresql.util.PGobject;
 import java.sql.Clob;
 import java.sql.SQLException;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -88,6 +89,17 @@ public class BaobabJsonUtils {
         }
     }
 
+    /** Indented JSON for people to read, such as an example shown in a form. */
+    public static String toPrettyJson(Object obj) {
+        if (obj == null)
+            return null;
+        try {
+            return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj);
+        } catch (JsonProcessingException e) {
+            throw new BaobabPersistenceException("JSON serialization error", e);
+        }
+    }
+
     public static Map<String, Object> toMap(String json) {
         if (json == null || json.isBlank())
             return Collections.emptyMap();
@@ -97,6 +109,19 @@ public class BaobabJsonUtils {
         } catch (Exception e) {
             log.error("Failed to parse JSON string to Map", e);
             throw new BaobabPersistenceException("JSON deserialization error", e);
+        }
+    }
+
+    /**
+     * The JSON list in {@code json}, or null when it is not a JSON list or the shared mapper is not set up yet. Does not
+     * log: callers use it to tell a JSON list from plain text.
+     */
+    public static List<?> listOrNull(String json) {
+        if (mapper == null || json == null || json.isBlank()) return null;
+        try {
+            return mapper.readValue(json, List.class);
+        } catch (Exception notAList) {
+            return null;
         }
     }
 

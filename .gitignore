@@ -20,6 +20,7 @@ baobab-server/.baobab/*
 !/baobab-apps/baobab-task/
 !/baobab-apps/baobab-java-rpa-playwright/
 !/baobab-apps/python-rpa-selenium/
+!/baobab-apps/baobab-queue-notifications/
 baobab-apps/python-rpa-selenium/.demo/
 baobab-apps/python-rpa-selenium/.venv/
 /dist/

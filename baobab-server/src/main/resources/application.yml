@@ -17,6 +17,10 @@ server:
   port: 8080
 
 management:
+  health:
+    # Directory sign-in checks its own server; Spring's default LDAP check would report DOWN on every install without one.
+    ldap:
+      enabled: false
   endpoint:
     health:
       probes:

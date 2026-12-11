@@ -74,7 +74,7 @@ class UninstallCommandTest(unittest.TestCase):
             self.assertIn("pass --force", refused.output)
             accepted = CliRunner().invoke(app, ["app", "uninstall", "task", "--no-backup", "--force"])
             self.assertEqual(accepted.exit_code, 0, accepted.output)
-            remove.assert_called_once_with("task", False, delete_source=False)
+            remove.assert_called_once_with("task", False, delete_source=False, files=True)
 
     def test_install_can_skip_the_rehearsal_on_a_server(self):
         installed = mock.Mock(return_value=Path("/backups/app-install-1"))
@@ -90,3 +90,23 @@ class UninstallCommandTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnableInCloneTest(unittest.TestCase):
+    def test_enable_in_a_clone_installs_the_app_from_its_folder(self):
+        from tests.test_app_install import build_workspace, create_app_module
+        from baobab_cli.services.installed_apps_state import load_installed_apps_state, uninstall_installed_app, upsert_installed_app
+        with tempfile.TemporaryDirectory() as temp:
+            workspace = build_workspace(Path(temp))
+            create_app_module(workspace, "loans", "baobab-loans")
+            upsert_installed_app(workspace, "loans", "baobab-loans")
+            uninstall_installed_app(workspace, "loans")
+            with mock.patch("baobab_cli.commands.app.find_root", return_value=(workspace.root, False)), \
+                    mock.patch("baobab_cli.commands.app.resolve_workspace", return_value=workspace):
+                result = CliRunner().invoke(app, ["app", "enable", "loans", "--no-build"])
+                self.assertEqual(result.exit_code, 0, result.output)
+                entry = next(a for a in load_installed_apps_state(workspace).apps if a.app_id == "loans")
+                self.assertTrue(entry.installed and entry.enabled)
+                again = CliRunner().invoke(app, ["app", "enable", "loans", "--no-build"])
+                self.assertNotEqual(again.exit_code, 0)
+                self.assertIn("already enabled", again.output)

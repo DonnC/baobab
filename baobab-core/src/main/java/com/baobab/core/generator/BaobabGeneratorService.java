@@ -40,6 +40,10 @@ import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 @Slf4j
 public class BaobabGeneratorService {
 
+    /** Length of the varchar column behind Data, Select and plain Link fields; saves check it. */
+    public static final int VARCHAR_LENGTH = 255;
+
+
     private final Configuration freemarkerConfig;
     private final BaobabMigrationService migrationService;
     private final BResourceRegistry resourceRegistry;
@@ -374,11 +378,11 @@ public class BaobabGeneratorService {
         switch (type) {
             case DATA, SELECT:
                 javaType = "String";
-                sqlType = "varchar(255)";
+                sqlType = "varchar(" + VARCHAR_LENGTH + ")";
                 break;
             case LINK:
                 javaType = managedLink ? "UUID" : "String";
-                sqlType = managedLink ? "uuid" : "varchar(255)";
+                sqlType = managedLink ? "uuid" : "varchar(" + VARCHAR_LENGTH + ")";
                 break;
             case INT:
                 javaType = "Integer";
@@ -400,13 +404,17 @@ public class BaobabGeneratorService {
                 javaType = "String";
                 sqlType = "TEXT";
                 break;
+            case MULTISELECT:
+                javaType = "java.util.List<String>";
+                sqlType = "TEXT";
+                break;
             case BOOLEAN:
                 javaType = "Boolean";
                 sqlType = "boolean";
                 break;
             default:
                 javaType = "String";
-                sqlType = "varchar(255)";
+                sqlType = "varchar(" + VARCHAR_LENGTH + ")";
         }
 
         return FieldModel.builder()
@@ -493,6 +501,9 @@ public class BaobabGeneratorService {
     }
 
     private FieldStorage effectiveStorage(BFieldDefinition field) {
+        if (field.fieldtype() == BFieldType.MULTISELECT) {
+            return FieldStorage.JSONB; // a list has no column of its own
+        }
         if (field.storage() != null) {
             return field.storage();
         }

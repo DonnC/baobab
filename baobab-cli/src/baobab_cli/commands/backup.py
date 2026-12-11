@@ -22,14 +22,14 @@ def create_backup(
     db_url: str | None = None,
     db_username: str | None = None,
     db_password: str | None = None,
-    include_files: bool | None = typer.Option(
-        None,
-        "--include-files/--no-include-files",
-        help="Include .baobab/files in the snapshot archive.",
+    include_files: bool = typer.Option(
+        True,
+        "--files/--no-files", "--include-files/--no-include-files",
+        help="Include uploaded files (.baobab/files). On by default.",
     ),
     target: Path | None = typer.Option(None),
 ) -> None:
-    """Clone: archive the database (and optionally files). Runtime: matched runtime, database, config and files snapshot."""
+    """Clone: archive the database and uploaded files. Runtime: matched runtime, database, config and files snapshot."""
     _, production = find_root(target)
     if production:
         if any(value is not None for value in (db_url, db_username, db_password, output)):
@@ -42,7 +42,6 @@ def create_backup(
             console.print(f'Matched database/runtime/config/files snapshot: {backup_runtime(workspace)}')
         return
     workspace = resolve_workspace()
-    if include_files is None: include_files = confirm('Include files in this backup?', default=False)
     db_config = build_database_config(workspace, db_url, db_username, db_password)
     result = backup_snapshot(workspace, db_config, output, include_files=include_files)
     console.print(
@@ -62,6 +61,10 @@ def restore_backup(
     target: Path | None = typer.Option(None, help="Runtime snapshots: NEW directory to restore into, left stopped."),
     recovery_db_url: str | None = typer.Option(None, help="Runtime snapshots on PostgreSQL: empty baobab_recovery_* database."),
     recovery_db_user: str | None = typer.Option(None),
+    safety_backup: bool = typer.Option(
+        True, "--safety-backup/--no-safety-backup",
+        help="Clone: back up the current database and files before replacing them. On by default.",
+    ),
 ) -> None:
     """Clone: restore a backup archive. Runtime: restore a matched snapshot into a new runtime folder."""
     if (input_file / 'snapshot.json').is_file():
@@ -72,7 +75,13 @@ def restore_backup(
         console.print(f'Snapshot restored and verified, left stopped: {restored}. The original runtime and database were not changed.')
         return
     workspace = resolve_workspace()
+    from baobab_cli.services.local_runtime import load_state
+    if load_state(workspace, "engine"):
+        raise ValueError("A restore replaces the database. Stop Baobab first: baobab down")
     db_config = build_database_config(workspace, db_url, db_username, db_password)
+    if safety_backup and has_database(workspace, db_config):
+        kept = backup_snapshot(workspace, db_config, None)
+        console.print(f"Current data backed up to {kept.output_file}")
     result = restore_snapshot(workspace, db_config, input_file)
     console.print(
         "[green]Baobab snapshot restored[/green]\n"
@@ -94,6 +103,15 @@ def verify_backup(input_file: Path) -> None:
     for check in checks:
         console.print(check)
     console.print("[green]Backup verified.[/green]")
+
+
+def has_database(workspace, db_config) -> bool:
+    """False for a clone whose H2 database was never created; there is nothing to keep."""
+    from baobab_cli.services.database_config import is_h2_file_url
+    from baobab_cli.services.backup_service import resolve_h2_target_files
+    if not is_h2_file_url(db_config.url):
+        return True
+    return resolve_h2_target_files(workspace, db_config.url)[0].exists()
 
 
 def build_database_config(

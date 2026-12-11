@@ -1,6 +1,6 @@
 ---
 name: baobab-background-work
-description: Run work outside the request in Baobab and publish events. Use when adding async hooks, @BaobabJob background or scheduled jobs, JobManager, realtime notifications, WebSockets, metrics, or ExceptionLog entries, or when deciding whether work must survive a restart.
+description: Run work outside the request in Baobab, publish events and send notifications. Use when adding async hooks, @BaobabJob background or scheduled jobs, JobManager, notifications (system/Desk inbox, email, webhook, custom channels), realtime messages, WebSockets, metrics, or ExceptionLog entries, or when deciding whether work must survive a restart.
 ---
 
 # Baobab background work and realtime
@@ -146,6 +146,38 @@ STOMP at `/baobab-ws`, with the deployment prefix. Destinations `/topic`, `/queu
 Record scopes do **not** apply to events, so keep confidential values out of titles and messages.
 
 The broker is in-process. With several servers, a message reaches only subscribers on the publishing server, even with shared sessions.
+
+## Notifications (experimental)
+
+Experimental: the API, rules and Desk screens may change. For messages people must see later, use notifications, not raw realtime. They are stored, delivered per channel and recipient, retried and logged.
+
+```java
+Baobab.notify("task.assigned")                     // or inject BaobabNotifications
+        .channels("system", "email")               // default: system (Desk inbox) only
+        .to(Recipient.user(task.getAssignedTo()), Recipient.role("Supervisor"))
+        .subject("New task: {{ doc.subject }}")
+        .body("<p>Due {{ doc.due_date }}</p>")     // text is derived when omitted
+        .document(task)                            // {{ doc.* }}, link, owner/field recipients
+        .key("task-" + task.getName())             // suppress repeats for an hour
+        .send();                                   // after commit; sendNow() in jobs/scripts
+```
+
+- Recipients: `user`, `role`, `owner()`, `field(name)`, `email`, `phone`; apps add kinds with `BaobabRecipientResolver`.
+- Templates are `{{ doc.x }}`, `{{ data.x }}`, `{{ recipient.full_name }}`, `{{ event }}`; values are escaped in HTML; no logic.
+- Channels are `NotificationChannel` records (Settings in Desk): `email/smtp`, `email|sms|whatsapp/http` (generic HTTP gateway described in settings: url, body with `{{ to }}`-style placeholders, auth, message_id), `webhook/http` (HMAC `X-Baobab-Signature`). Private addresses are refused unless `baobab.notifications.http.allow-private-addresses`. The `system` type (Desk inbox) needs none. Prefer a gateway preset over a vendor-specific channel.
+- New channel types or providers (chat, queues, vendor SDKs) are `BaobabNotificationChannel` beans in apps; see `baobab-apps/baobab-queue-notifications` (Kafka). Throw `BaobabNotificationException` `REJECTED` (final) or `SEND_FAILED` (retried). Override `label()`, `typeLabel()` and `settingsExample()` (every key `send` reads): Desk's channel form shows them. Only the provider reads the record's settings; the dispatcher passes them as `ChannelSettings` with the decrypted secret.
+- Declare events as `NotificationEvent` beans (they appear in the template Event list). The framework ships default templates (job failed, import finished, password changed) and rules (welcome new users, branding changed, API secret set) from `baobab-server/src/main/resources/baobab/data/framework/`, loaded once per workspace by `AppDataLoader` like app seed data. Before writing Java for "notify when X is saved", use a Notification Rule.
+- Template and rule bodies are Text Editor fields; FreeMarker tags there use square brackets (`[#if]`), detected automatically.
+- People mute events/channels (NotificationPreference, `/api/notifications/preferences`); muted deliveries are Skipped. Use `NotificationEvent.asMandatory()` or builder `.mandatory()` only for messages that must arrive.
+- CLI: `baobab notify test <channel> --to x`, `baobab notify send --to ... --subject ...`.
+- Notification, NotificationDelivery, NotificationPreference and UserNotification are server-managed. REST: `POST /api/notifications` needs the `send` action, `send_external` for other channels or raw addresses; `/api/notifications/inbox` is the caller's own inbox.
+- Desk's bell reads the inbox; the WebSocket carries only an id hint (category `notification`).
+- Declare events as `NotificationEvent` beans (`of(name, label).about(type).subject(...).body(...)`) and send `notify(event)` without wording; admins override it with NotificationTemplate records (engine `simple` or sandboxed `freemarker`). Wording precedence: `template(name)`, explicit subject/body, event+channel template, event template, event defaults.
+- NotificationRule records send without code: triggers New, Save, Value change, Delete, Days before/after a date field; JSON conditions; recipient lines `owner`, `field:x`, `role:x`, `user:x`, `email:x`, `phone:x`. Prefer them over hooks for plain "tell someone when" needs.
+- `send()` is async after commit; `at(...)`/`after(...)` schedule; `sendNow()` only in jobs/scripts. Links: `DeskLinks.document/list/newDocument/page`; only site paths and http(s).
+- Framework events: `SystemEvents.JOB_FAILED`, `SystemEvents.IMPORT_FINISHED`.
+
+Docs: `docs/build/notifications.mdx`.
 
 ## Exception log
 

@@ -35,6 +35,21 @@ describe('Browser authentication', () => {
       request.flush({});
     }
   });
+  it('a must-change session is flagged until the password change replaces it', async () => {
+    const pending = auth.login('alice', 'given-password', 'tenant-a');
+    http.expectOne('/api/auth/login').flush({ expiresAt: new Date(Date.now() + 60000).toISOString(),
+      user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: { passwordChangeRequired: true } } });
+    await pending;
+    expect(auth.passwordChangeRequired()).toBeTrue();
+    const change = auth.changePassword('given-password', 'my-own-password-1');
+    const request = http.expectOne('/api/auth/password');
+    expect(request.request.body).toEqual({ current_password: 'given-password', new_password: 'my-own-password-1' });
+    request.flush({ expiresAt: new Date(Date.now() + 60000).toISOString(),
+      user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: {} } });
+    await change;
+    expect(auth.passwordChangeRequired()).toBeFalse();
+    expect(auth.hasSession()).toBeTrue();
+  });
   it('authenticates against the selected tenant and never holds the session token', async () => {
     const pending = auth.login('alice', ' password ', 'tenant-a');
     const request = http.expectOne('/api/auth/login');

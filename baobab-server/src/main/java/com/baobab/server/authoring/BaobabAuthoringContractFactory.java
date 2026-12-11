@@ -57,6 +57,7 @@ public class BaobabAuthoringContractFactory {
                 resolveVirtualDocument(metadata, requestedContract),
                 resolvePersistenceAdapter(metadata, requestedContract),
                 resolveIsChildTable(vantSchema, requestedContract),
+                resolveSingle(metadata, requestedContract),
                 fields);
     }
 
@@ -218,6 +219,13 @@ public class BaobabAuthoringContractFactory {
             return true;
         }
         return metadata != null && metadata.path("virtual_document").asBoolean(false);
+    }
+
+    private boolean resolveSingle(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.single()) {
+            return true;
+        }
+        return metadata != null && metadata.path("single").asBoolean(false);
     }
 
     private boolean resolveUserCannotCreate(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {

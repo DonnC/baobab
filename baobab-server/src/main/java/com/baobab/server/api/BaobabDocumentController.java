@@ -87,7 +87,12 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'READ')")
     public ResponseEntity<?> getDocument(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "read", () -> {
-            return findInScope(documentType, name)
+            Optional<BaobabDocument> found = findInScope(documentType, name);
+            if (found.isEmpty() && documentType.equals(name) && writer.isSingle(documentType)) {
+                // Not saved yet: the defaults, which the first save stores.
+                return ResponseEntity.ok(toResponsePayload(documentType, documentService.getSingle(documentType)));
+            }
+            return found
                     .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
                     .orElse(ResponseEntity.notFound().build());
         });
@@ -123,6 +128,7 @@ public class BaobabDocumentController {
             writer.require(documentType, "DELETE");
             BaobabDocument doc = findInScope(documentType, name)
                     .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            writer.requireClientScriptEditable(documentType, doc);
             documentService.delete(doc);
             return ResponseEntity.noContent().build();
         });

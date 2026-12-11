@@ -106,6 +106,8 @@ Or write the metadata yourself. This is a complete first document for an app wit
 
 `module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
 
+Add `"single": true` (the builder's **Single** switch) for a document that holds one record per workspace, such as your app's settings. The record is named after the document type. Until it is first saved, reading it returns the default values, and the first save creates it. It cannot be created twice, renamed or deleted. Desk opens its form directly, without a list. Read it in code with `Baobab.single(LibrarySettings.class)`, or over REST at `GET /api/document/LibrarySettings/LibrarySettings`, and save it with `PUT` to the same path. Turning **Single** on for a document that already has one record keeps that record. While a workspace holds more than one, the change is refused. A child table cannot be single.
+
 `indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the server log names the field, and the index is added once the duplicates are fixed.
 
 <Tabs>

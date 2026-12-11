@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -29,6 +29,8 @@ export class BrowserAuth {
   private readonly identity = signal<AuthenticatedUser | null>(null);
   private restoring: Promise<boolean> | null = null;
   readonly user = this.identity.asReadonly();
+  /** A first-time or reset password: the session may only change it. */
+  readonly passwordChangeRequired = computed(() => this.identity()?.metadata?.['passwordChangeRequired'] === true);
 
   constructor() { inject(DestroyRef).onDestroy(() => this.clear()); }
 
@@ -59,6 +61,13 @@ export class BrowserAuth {
     this.clear();
     this.context.updateContext({ tenantId: tenant });
     this.start(response.user);
+  }
+
+  /** Changes the signed-in user's password. A limited session is replaced by a full one. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const response = await firstValueFrom(this.http.post<LoginSession | null>('/api/auth/password',
+      { current_password: currentPassword, new_password: newPassword }, { context: silentHttpContext() }));
+    if (response?.user) this.start(response.user);
   }
 
   async logout(): Promise<void> {

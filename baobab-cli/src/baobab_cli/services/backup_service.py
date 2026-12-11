@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -31,7 +32,7 @@ def backup_snapshot(
     workspace: Workspace,
     db_config: DatabaseConfig,
     output_file: Path | None = None,
-    include_files: bool = False,
+    include_files: bool = True,
 ) -> BackupResult:
     archive_path = ensure_unique_backup_path(output_file or backup_path(workspace, f"baobab_snapshot_{timestamp()}.zip"))
     archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -299,6 +300,10 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
             if not sql_files:
                 raise ValueError("Backup archive does not contain a PostgreSQL SQL dump.")
             psql = resolve_psql()
+            # The dump replaces the database: drop the current tables in the same transaction, so a
+            # failure leaves the database as it was.
+            wrapper = temp_dir / "restore.psql"
+            wrapper.write_text(postgres_reset_script(sql_files[0]), encoding="utf-8")
             command = [
                 psql,
                 normalized_connection_url(db_config),
@@ -306,14 +311,14 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
                 "--set=ON_ERROR_STOP=1",
                 "--single-transaction",
                 "--file",
-                str(sql_files[0]),
+                str(wrapper),
             ]
             run_psql(command, db_config.password)
             restored_files = [sql_files[0].name]
         elif is_h2_file_url(db_config.url):
             sql_files = sorted(temp_dir.glob("*.sql"))
             if sql_files:
-                restore_h2_database(db_config, sql_files[0])
+                replace_h2_database(workspace, db_config, sql_files[0], temp_dir)
                 restored_files = [sql_files[0].name]
             else:
                 target_files = resolve_h2_target_files(workspace, db_config.url)
@@ -353,6 +358,28 @@ def resolve_h2_target_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
         else:
             base = root_candidate
     return [base.with_suffix(".mv.db"), base.with_suffix(".trace.db")]
+
+
+def postgres_reset_script(dump: Path) -> str:
+    text = dump.read_text(encoding="utf-8", errors="replace")
+    creates_public = re.search(r"^CREATE SCHEMA public;", text, re.MULTILINE) is not None
+    lines = ["DROP SCHEMA IF EXISTS public CASCADE;"]
+    if not creates_public:
+        lines.append("CREATE SCHEMA public;")
+    lines.append(f"\\i '{dump.as_posix()}'")
+    return "\n".join(lines) + "\n"
+
+
+def replace_h2_database(workspace: Workspace, db_config: DatabaseConfig, script_file: Path, work_dir: Path) -> None:
+    """Load the script into a new H2 file, then swap it in, so the old database stays until the load works."""
+    staged_base = work_dir / "restored"
+    options = db_config.url.split(";", 1)[1] if ";" in db_config.url else ""
+    staged_url = f"jdbc:h2:file:{staged_base.as_posix()}" + (f";{options}" if options else "")
+    restore_h2_database(DatabaseConfig(staged_url, db_config.username, db_config.password), script_file)
+    target_db, target_trace = resolve_h2_target_files(workspace, db_config.url)
+    target_db.parent.mkdir(parents=True, exist_ok=True)
+    target_trace.unlink(missing_ok=True)
+    shutil.move(str(staged_base.with_suffix(".mv.db")), str(target_db))
 
 
 def restore_h2_database(db_config: DatabaseConfig, script_file: Path) -> None:

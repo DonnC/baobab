@@ -17,7 +17,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(url, tenant, token_env, path, data=None, content_type="application/json", raw=False):
+def request(url, tenant, token_env, path, data=None, content_type="application/json", raw=False, api="/api/imports"):
     address = urlparse(url)
     if address.scheme != "https" and not (address.scheme == "http" and address.hostname in {"localhost", "127.0.0.1", "::1"}):
         raise fail("Use HTTPS, or loopback HTTP for local testing")
@@ -26,7 +26,7 @@ def request(url, tenant, token_env, path, data=None, content_type="application/j
     token = os.environ.get(token_env)
     if not token:
         raise fail(f"Set {token_env} to an authorized access token")
-    req = Request(url.rstrip("/") + "/api/imports" + path, data=data, headers={
+    req = Request(url.rstrip("/") + api + path, data=data, headers={
         "Authorization": "Bearer " + token, "X-Baobab-Tenant": tenant, "Content-Type": content_type})
     with build_opener(NoRedirect).open(req, timeout=60) as response:
         content = response.read(32 * 1024 * 1024 + 1)

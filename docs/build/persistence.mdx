@@ -17,12 +17,32 @@ When a document is saved from its form, the server decides each field's storage:
 
 | Form field type | Stored in |
 | --- | --- |
-| Data, Url, Select, Int, Float, Date, Datetime, Time, Check, Link | Its own column |
+| Data, Url, Color, Select, Int, Float, Date, Datetime, Time, Check, Link | Its own column |
 | Password | Its own column, encrypted (see [secret fields](/build/security#secret-fields)) |
-| Text, Text Editor, Html, JSONTable | `additional_data` |
+| Text, Text Editor, Code, Html, JSONTable | `additional_data` |
+| MultiSelect | `additional_data`, as a JSON list of values |
 | Attach, Signature | `additional_data` (the file itself is a File record) |
 | ChildTable | Rows of the child document's table |
 | Any field marked virtual | `additional_data` |
+
+### Column types
+
+| Field | Column |
+| --- | --- |
+| Data, Url, Color, Select, Link to a non-Baobab target | `varchar(255)` |
+| Link to a Baobab document | `uuid` |
+| Int | `integer` |
+| Float, Currency | `decimal(18,2)` |
+| Date | `date` |
+| Datetime, Time | `timestamp with time zone` |
+| Check | `boolean` |
+| Password | `text`, encrypted, so there is no length limit |
+
+A save refuses a Data, Select or plain Link value longer than 255 characters and names the field, instead of failing in the database. Use Text for anything longer.
+
+Select and MultiSelect options are one per line, `value` or `value | Label`: the value is stored, and Desk shows the label. A Code field's options name its language (`json`, `html`, `python`, ...); it is stored as text. A Color field stores `#RRGGBB`.
+
+An Html field whose options hold HTML shows that HTML on the form and is never stored; use one for short help in a collapsed section, as the notification and permission forms do. An Html field without options is filled by a script (`frm.set_value`) and stored like Text.
 
 Filter, index and constrain only fields with their own column. In a typed document class, read and write `additional_data` fields through `readDataValue` and `putDataValue`, as generated classes do; a plain Java field would not be saved.
 

@@ -16,7 +16,7 @@ public abstract class _AiSettings extends BaobabDocument {
     private String provider;
     private String model;
     private String baseUrl;
-    /** Sealed Secret value; read it with {@code BaobabSecrets.reveal(settings, "api_key")}, never return it. */
+    /** Sealed Secret value; read the plain value with {@code Baobab.secret(this, "api_key")} and never return, log or store it. */
     @ToString.Exclude
     private String apiKey;
     private String effort;

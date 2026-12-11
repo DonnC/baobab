@@ -76,11 +76,12 @@
             {
               "id": "version-changes",
               "fieldname": "changes",
-              "fieldtype": "Text",
+              "fieldtype": "Code",
               "label": "Changes",
               "mandatory": true,
               "virtual": true,
-              "read_only": true
+              "read_only": true,
+              "options": "json"
             }
           ]
         }

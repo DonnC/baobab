@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_ATTACH;
 import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_SIGNATURE;
+import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_HTML;
 import static com.baobab.server.authoring.VantSchemaFields.indexFields;
 import static com.baobab.server.authoring.VantSchemaFields.isTableField;
 import static com.baobab.server.authoring.VantSchemaFields.text;
@@ -84,10 +85,18 @@ public class BaobabDocumentPayloadNormalizer {
         Map<String, JsonNode> fieldIndex = indexFields(schema);
         for (Map.Entry<String, Object> entry : new ArrayList<>(payload.entrySet())) {
             JsonNode field = fieldIndex.get(entry.getKey());
-            if (field == null || entry.getValue() == null) {
+            if (field == null) {
                 continue;
             }
             String fieldtype = text(field, "fieldtype");
+            if (isStaticHtmlField(fieldtype, field)) {
+                // Help text written in the layout is presentation only; it is never stored with the record.
+                payload.remove(entry.getKey());
+                continue;
+            }
+            if (entry.getValue() == null) {
+                continue;
+            }
             if (isAttachField(fieldtype)) {
                 payload.put(entry.getKey(), normalizeStoredMediaValue(
                         documentType,
@@ -310,6 +319,11 @@ public class BaobabDocumentPayloadNormalizer {
                         baobabConfig.path("storage_provider"),
                         attachConfig.path("storage_provider"),
                         formMetadata.path("file_upload_storage_provider")));
+    }
+
+    private boolean isStaticHtmlField(String fieldtype, JsonNode field) {
+        String content = text(field, "options");
+        return FIELDTYPE_HTML.equalsIgnoreCase(fieldtype) && content != null && !content.isBlank();
     }
 
     private boolean isAttachField(String fieldtype) {

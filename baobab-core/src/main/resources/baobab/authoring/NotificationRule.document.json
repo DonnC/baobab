@@ -1,0 +1,219 @@
+{
+  "name": "NotificationRule",
+  "module": "core",
+  "description": "Notification Rule",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Notification Rule",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabNotificationRule",
+    "autoname": "field:rule_name",
+    "user_cannot_create": false
+  },
+  "sections": [
+    {
+      "id": "notification_rule_trigger",
+      "label": "Trigger",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_rule_trigger_0",
+          "fields": [
+            {
+              "id": "notification-rule-rule-name",
+              "fieldname": "rule_name",
+              "fieldtype": "Data",
+              "label": "Name",
+              "mandatory": true,
+              "placeholder": "Overdue invoices"
+            },
+            {
+              "id": "notification-rule-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Select",
+              "label": "Document Type",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "notification-rule-trigger-type",
+              "fieldname": "trigger_type",
+              "fieldtype": "Select",
+              "label": "Trigger",
+              "options": "New\nSave\nValue change\nDelete\nDays before\nDays after",
+              "default": "New",
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "notification_rule_trigger_1",
+          "fields": [
+            {
+              "id": "notification-rule-field",
+              "fieldname": "field",
+              "fieldtype": "Select",
+              "label": "Field",
+              "depends_on": "doc.trigger_type === 'Value change' || doc.trigger_type === 'Days before' || doc.trigger_type === 'Days after'"
+            },
+            {
+              "id": "notification-rule-changed-to",
+              "fieldname": "changed_to",
+              "fieldtype": "Data",
+              "label": "Changed to",
+              "placeholder": "Approved",
+              "depends_on": "doc.trigger_type === 'Value change'"
+            },
+            {
+              "id": "notification-rule-days",
+              "fieldname": "days",
+              "fieldtype": "Int",
+              "label": "Days",
+              "default": "0",
+              "depends_on": "doc.trigger_type === 'Days before' || doc.trigger_type === 'Days after'"
+            },
+            {
+              "id": "notification-rule-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": "1",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_rule_conditions",
+      "label": "Only when",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_rule_conditions_0",
+          "fields": [
+            {
+              "id": "notification-rule-conditions",
+              "fieldname": "conditions",
+              "fieldtype": "Code",
+              "label": "Conditions",
+              "options": "json",
+              "placeholder": "[\n  [\"status\", \"=\", \"Open\"],\n  [\"priority\", \"in\", [\"High\", \"Urgent\"]]\n]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_rule_recipients",
+      "label": "Send to",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_rule_recipients_0",
+          "fields": [
+            {
+              "id": "notification-rule-recipients",
+              "fieldname": "recipients",
+              "fieldtype": "Text",
+              "label": "Recipients",
+              "placeholder": "owner\nrole:Manager\nfield:assigned_to\nemail:ops@example.com"
+            }
+          ]
+        },
+        {
+          "id": "notification_rule_recipients_1",
+          "fields": [
+            {
+              "id": "notification-rule-channels",
+              "fieldname": "channels",
+              "fieldtype": "MultiSelect",
+              "label": "Channels",
+              "default": [
+                "system"
+              ],
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_rule_message",
+      "label": "Message",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_rule_message_0",
+          "fields": [
+            {
+              "id": "notification-rule-template",
+              "fieldname": "template",
+              "fieldtype": "Link",
+              "label": "Template",
+              "options": "NotificationTemplate"
+            },
+            {
+              "id": "notification-rule-subject",
+              "fieldname": "subject",
+              "fieldtype": "Data",
+              "label": "Subject",
+              "placeholder": "{{ doc.name }} needs attention"
+            },
+            {
+              "id": "notification-rule-body",
+              "fieldname": "body",
+              "fieldtype": "Text Editor",
+              "label": "Body",
+              "placeholder": "{{ recipient.full_name }}, {{ doc.name }} changed."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_rule_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_rule_help_0",
+          "fields": [
+            {
+              "id": "notification-rule-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>How a rule works</h4>\n<p>When a record of the <b>Document Type</b> meets the <b>Trigger</b> and every <b>Condition</b> holds, each <b>Recipient</b> gets the <b>Message</b> on each chosen <b>Channel</b>. A rule that fails is logged under Exceptions and skipped; it never stops the save.</p>\n<h4>Trigger</h4>\n<ul>\n<li><b>New</b>: a record is created.</li>\n<li><b>Save</b>: every save, including the first.</li>\n<li><b>Value change</b>: <b>Field</b> changed in this save. Fill <b>Changed to</b> (for example <code>Approved</code>) to send only for that value.</li>\n<li><b>Delete</b>: a record is deleted.</li>\n<li><b>Days before</b> / <b>Days after</b>: <b>Days</b> before or after the date in <b>Field</b>, such as a due date. Checked every hour; each record is sent once.</li>\n</ul>\n<h4>Conditions</h4>\n<p>Optional filters on the record, as a JSON list. All of them must hold. Leave it empty to send for every record the trigger matches.</p>\n<pre>[\n  [\"status\", \"=\", \"Open\"],\n  [\"amount\", \"&gt;\", 1000],\n  [\"region\", \"in\", [\"North\", \"South\"]],\n  [\"title\", \"like\", \"urgent\"],\n  [\"approver\", \"is\", \"set\"]\n]</pre>\n<p>Operators: <code>=</code> <code>!=</code> <code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code>, <code>in</code> (one of a list), <code>like</code> (contains, ignoring case) and <code>is</code> with <code>set</code> or <code>not set</code>.</p>\n<h4>Recipients and channels</h4>\n<p>One recipient per line. Disabled users are skipped.</p>\n<pre>owner                       the record's owner\nrole:Accounts Manager       everyone holding the role\nfield:assigned_to           the user, email or phone in that field\nuser:ann@example.org        one workspace user\nemail:finance@example.org   an address outside the workspace\nphone:+263771234567         a number outside the workspace</pre>\n<p><b>System</b> is the Desk inbox and needs no setup. Email, SMS and WhatsApp send through the default Notification Channel of that type. A recipient with no address for a channel (no phone for SMS) is skipped for that channel.</p>\n<h4>Message</h4>\n<p>Choose a <b>Template</b> to reuse wording; its subject and body are used and the Subject and Body here are ignored. Otherwise write them here:</p>\n<pre>Subject:  Invoice {{ doc.name }} is overdue\nBody:     Hi {{ recipient.full_name }},\n          invoice {{ doc.name }} for {{ doc.customer }} was due on {{ doc.due_date }}.\n          Open it: {{ link }}</pre>\n<p>Placeholders: <code>{{ doc.<i>field</i> }}</code> reads any field of the record; <code>{{ recipient.full_name }}</code>, <code>.email</code> and <code>.phone</code> describe who receives it; <code>{{ link }}</code> is the record's address in Desk; <code>{{ event }}</code> is what happened. A missing value shows as nothing. For if/else or lists, use a template with FreeMarker.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#rules\" target=\"_blank\" rel=\"noopener\">Notification rules</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

@@ -135,7 +135,7 @@ public class BaobabDocumentCustomizationService {
         return new BaobabExtractedSchemaContract(original.documentType(), original.resourceLabel(), original.module(),
                 original.tableName(), original.tenantScoped(), original.autoname(), original.trackChanges(),
                 original.userCannotCreate(), original.virtualDocument(), original.persistenceAdapter(),
-                original.isChildTable(), combined);
+                original.isChildTable(), original.single(), combined);
     }
 
     /**

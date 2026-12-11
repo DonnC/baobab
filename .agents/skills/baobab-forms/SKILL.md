@@ -45,7 +45,7 @@ Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory
 - `regex`: field validation in the form.
 - `depends_on`: visible when the expression is truthy; `mandatory_depends_on` likewise for required.
 
-Field types: Data, Select, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Which get a column is in `baobab-documents`.
+Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Code, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Select and MultiSelect options are `value` or `value | Label` lines. Code takes a language in `options` (`json`, `html`, `javascript`, `python`, `sql`, ...). Give fields a `placeholder` showing an example value rather than a description; `frm.set_df_property(field, 'placeholder', ...)` changes it at runtime. Which get a column is in `baobab-documents`.
 
 Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
 
@@ -98,7 +98,9 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.set_button_action(id, action)` | Change what it does; return `true` to continue |
 | `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`) |
 
-`frm.call` posts to `/api/method/<method>`. Baobab provides no such route unless your app maps it. Use `baobab.call_method` below.
+`frm.call({ method: '/api/...', type: 'GET', args })` calls any Baobab endpoint by path through Desk's HTTP setup and resolves `{ success, message, error }` without throwing. A bare method name posts to `/api/method/<method>`, which Baobab provides only if your app maps it; for document methods use `baobab.call_method` below.
+
+Form behaviour belongs in a client script, never in Desk Angular code. The framework ships scripts for core documents from `baobab-server/src/main/resources/baobab/client-scripts/` (see the notification setup forms); they change only in contributor mode, through the builder and the document API alike.
 
 ## frm.metadata
 

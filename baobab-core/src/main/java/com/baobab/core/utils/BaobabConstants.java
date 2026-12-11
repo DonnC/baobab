@@ -83,6 +83,14 @@ public final class BaobabConstants {
         public static final String AI_SETTINGS = "AiSettings";
         public static final String AI_CONVERSATION = "AiConversation";
         public static final String AI_MESSAGE = "AiMessage";
+        public static final String NOTIFICATION_CHANNEL = "NotificationChannel";
+        public static final String NOTIFICATION = "Notification";
+        public static final String NOTIFICATION_DELIVERY = "NotificationDelivery";
+        public static final String USER_NOTIFICATION = "UserNotification";
+        public static final String NOTIFICATION_TEMPLATE = "NotificationTemplate";
+        public static final String NOTIFICATION_RULE = "NotificationRule";
+        public static final String EMAIL_LAYOUT = "EmailLayout";
+        public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String SYSTEM_METRIC = "SystemMetric";
@@ -92,7 +100,7 @@ public final class BaobabConstants {
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
                 INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
-                AI_CONVERSATION, AI_MESSAGE);
+                AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION);
 
         private Resources() {
         }

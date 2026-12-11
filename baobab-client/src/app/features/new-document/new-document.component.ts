@@ -106,6 +106,14 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 </span>
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="user_cannot_create">
               </label>
+
+              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+                <span>
+                  <span class="block text-xs font-semibold text-foreground">Single</span>
+                  <span class="mt-0.5 block text-[11px] text-muted-foreground">One record per workspace, such as settings.</span>
+                </span>
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="single">
+              </label>
             </div>
 
             <div class="flex items-center justify-end gap-3 pt-1">
@@ -151,7 +159,8 @@ export class NewDocumentComponent {
     track_changes: [false],
     is_child_table: [false],
     readonly_after_save: [true],
-    user_cannot_create: [false]
+    user_cannot_create: [false],
+    single: [false]
   });
 
   constructor() {
@@ -176,6 +185,7 @@ export class NewDocumentComponent {
     const isChild = Boolean(this.form.value.is_child_table);
     const readonlyAfterSave = Boolean(this.form.value.readonly_after_save);
     const userCannotCreate = Boolean(this.form.value.user_cannot_create);
+    const single = Boolean(this.form.value.single) && !isChild;
     const documentType = this.toDocumentType(resourceLabel);
     const schema = this.buildInitialSchema(
       documentType,
@@ -185,7 +195,8 @@ export class NewDocumentComponent {
       trackChanges,
       isChild,
       readonlyAfterSave,
-      userCannotCreate
+      userCannotCreate,
+      single
     );
     const request: BaobabDocumentAuthoringRequest = {
       vant_schema: schema,
@@ -244,7 +255,8 @@ export class NewDocumentComponent {
     trackChanges: boolean,
     isChild: boolean,
     readonlyAfterSave: boolean,
-    userCannotCreate: boolean
+    userCannotCreate: boolean,
+    single = false
   ): DocumentDefinition {
     const schema = {
       name: documentType,
@@ -262,7 +274,8 @@ export class NewDocumentComponent {
         track_changes: trackChanges,
         is_child_table: isChild,
         readonly_after_save: readonlyAfterSave,
-        user_cannot_create: userCannotCreate
+        user_cannot_create: userCannotCreate,
+        ...(single ? { single: true } : {})
       },
       sections: [
         {

@@ -1,125 +1,169 @@
 {
-  "name" : "WebPage",
-  "module" : "core",
-  "description" : "Web Page",
-  "version" : "1",
-  "is_child_table" : false,
-  "is_stepper" : false,
-  "show_section_navigator" : false,
-  "intro_color" : "blue",
-  "metadata" : {
+  "name": "WebPage",
+  "module": "core",
+  "description": "Web Page",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
     "resource_label": "Web Page",
-    "resource_type" : "document",
-    "tenant_scoped" : true,
-    "track_changes" : true,
-    "user_cannot_create" : false,
-    "table_name" : "tabWebPage",
-    "autoname" : "UUID"
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "user_cannot_create": false,
+    "table_name": "tabWebPage",
+    "autoname": "UUID"
   },
-  "sections" : [ {
-    "id" : "web-page-main",
-    "label" : "Main",
-    "description" : "Route and access definition for a custom Baobab page.",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "web-page-main-left",
-      "fields" : [ {
-        "id" : "web-page-title",
-        "fieldname" : "title",
-        "fieldtype" : "Data",
-        "label" : "Title",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "web-page-module",
-        "fieldname" : "module",
-        "fieldtype" : "Url",
-        "label" : "Module",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Module",
-        "link_config" : {
-          "method" : "GET",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20,
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "data_source" : "/api/core/document/Module/options",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "results_path" : "items"
+  "sections": [
+    {
+      "id": "web-page-main",
+      "label": "Main",
+      "description": "Route and access definition for a custom Baobab page.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "web-page-main-left",
+          "fields": [
+            {
+              "id": "web-page-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "web-page-module",
+              "fieldname": "module",
+              "fieldtype": "Url",
+              "label": "Module",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Module",
+              "link_config": {
+                "method": "GET",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20,
+                "search_param": "q",
+                "limit_param": "limit",
+                "data_source": "/api/core/document/Module/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "results_path": "items"
+              }
+            },
+            {
+              "id": "web-page-route-path",
+              "fieldname": "route_path",
+              "fieldtype": "Data",
+              "label": "Route Path",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "web-page-main-right",
+          "fields": [
+            {
+              "id": "web-page-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": true,
+              "in_list_view": true
+            },
+            {
+              "id": "web-page-is-public",
+              "fieldname": "is_public",
+              "fieldtype": "Check",
+              "label": "Public",
+              "default": false,
+              "in_list_view": true
+            }
+          ]
         }
-      }, {
-        "id" : "web-page-route-path",
-        "fieldname" : "route_path",
-        "fieldtype" : "Data",
-        "label" : "Route Path",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      } ]
-    }, {
-      "id" : "web-page-main-right",
-      "fields" : [ {
-        "id" : "web-page-enabled",
-        "fieldname" : "enabled",
-        "fieldtype" : "Check",
-        "label" : "Enabled",
-        "default" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "web-page-is-public",
-        "fieldname" : "is_public",
-        "fieldtype" : "Check",
-        "label" : "Public",
-        "default" : false,
-        "in_list_view" : true
-      } ]
-    } ]
-  }, {
-    "id" : "web-page-source",
-    "label" : "Source",
-    "columns_count" : 1,
-    "columns" : [ {
-      "id" : "web-page-source-main",
-      "fields" : [ {
-        "id" : "web-page-template",
-        "fieldname" : "template",
-        "fieldtype" : "Text",
-        "label" : "Template",
-        "virtual" : true
-      }, {
-        "id" : "web-page-script",
-        "fieldname" : "script",
-        "fieldtype" : "Text",
-        "label" : "Script",
-        "virtual" : true
-      }, {
-        "id" : "web-page-styles",
-        "fieldname" : "styles",
-        "fieldtype" : "Text",
-        "label" : "Styles",
-        "virtual" : true
-      } ]
-    } ]
-  } ],
-  "actions" : {
-    "save" : {
-      "label" : "Save Draft",
-      "visible" : true,
-      "type" : "secondary"
+      ]
     },
-    "submit" : {
-      "label" : "Save",
-      "visible" : true,
-      "type" : "primary"
+    {
+      "id": "web-page-source",
+      "label": "Source",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "web-page-source-main",
+          "fields": [
+            {
+              "id": "web-page-template",
+              "fieldname": "template",
+              "fieldtype": "Code",
+              "label": "Template",
+              "virtual": true,
+              "options": "html"
+            },
+            {
+              "id": "web-page-script",
+              "fieldname": "script",
+              "fieldtype": "Code",
+              "label": "Script",
+              "virtual": true,
+              "options": "javascript"
+            },
+            {
+              "id": "web-page-styles",
+              "fieldname": "styles",
+              "fieldtype": "Code",
+              "label": "Styles",
+              "virtual": true,
+              "options": "css"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "web_page_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "web_page_help_0",
+          "fields": [
+            {
+              "id": "web-page-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>Where it is served</h4>\n<p>At its <b>Route</b>, for example <code>/task/overview</code>. <b>Public</b> pages need no sign-in; other pages need access to their module. Disabled pages are not served.</p>\n<h4>HTML, CSS and script</h4>\n<p>The script receives <code>baobab</code> (<code>get_doc</code>, <code>list</code>, <code>create_doc</code>, <code>update_doc</code>, <code>call_method</code>, <code>navigate</code>, <code>notify</code>), <code>page</code>, <code>host</code> and <code>metadata</code>. <code>page.query</code> finds elements in this page; <code>page.onCleanup</code> runs when the page closes.</p>\n<pre>const task = await baobab.get_doc('Task', 'TASK-0001');\npage.query('#title').textContent = task.title;</pre>\n<p>Set text with <code>textContent</code>, or escape record values before putting them in HTML. Never put credentials in a page.</p>\n<h4>App pages</h4>\n<p>Pages shipped by an app update with the app until you edit them; edited pages are kept. Deleting a shipped page brings it back on the next update.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/web-pages\" target=\"_blank\" rel=\"noopener\">Web pages</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
     }
   },
-  "track_changes" : true
+  "track_changes": true
 }
