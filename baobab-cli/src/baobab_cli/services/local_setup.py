@@ -22,7 +22,7 @@ class LocalSetupResult:
 
 def run_local_setup(workspace: Workspace, *, skip_tests: bool = False, examples=None, no_examples=False) -> LocalSetupResult:
     check_prerequisites(workspace)
-    client = workspace.root / "baobab-client"
+    client = workspace.root / "desk"
     if not (client / "package-lock.json").exists():
         raise ValueError("package-lock.json is required for reproducible client installation.")
     from baobab_cli.services.examples import select_examples

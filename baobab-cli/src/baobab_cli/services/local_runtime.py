@@ -159,7 +159,7 @@ def wait_until_ready(url: str, log_path: Path, *, timeout: float = 120, interval
 
 
 def start_desk(workspace: Workspace, *, port: int = 4200, proxy_config: Path | None = None) -> dict:
-    client = workspace.root / "baobab-client"
+    client = workspace.root / "desk"
     entry = client / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"
     if not entry.exists():
         raise ValueError("Angular CLI is missing. Run `baobab setup` first.")
@@ -179,8 +179,8 @@ def start_desk(workspace: Workspace, *, port: int = 4200, proxy_config: Path | N
 
 
 def stop_desk(workspace: Workspace, state: dict) -> None:
-    assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                     title="ng serve", cwd=workspace.root / "baobab-client")
+    assert_owned(state, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "desk")
     pid = state["pid"]
     if os.name == "nt":
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
@@ -202,8 +202,8 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
     else:
         assert_port_free(8080)
     if desk:
-        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                     title="ng serve", cwd=workspace.root / "baobab-client")
+        assert_owned(desk, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "desk")
     else:
         assert_port_free(4200)
     if bool(engine) != bool(desk) and not no_setup:
@@ -260,8 +260,8 @@ def stop_local(workspace: Workspace) -> None:
     engine = load_state(workspace, "engine")
     # Validate both identities before stopping either.
     if desk:
-        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                     title="ng serve", cwd=workspace.root / "baobab-client")
+        assert_owned(desk, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "desk")
     if engine:
         assert_owned(engine, str(workspace.server_dir / "target"))
     if desk:
@@ -279,8 +279,8 @@ def local_status(workspace: Workspace) -> dict:
             if name == "engine":
                 assert_owned(state, str(workspace.server_dir / "target"))
             else:
-                assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                             title="ng serve", cwd=workspace.root / "baobab-client")
+                assert_owned(state, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                             title="ng serve", cwd=workspace.root / "desk")
             try:
                 wait_until_ready(url, Path(state["log_path"]), timeout=2, interval=0.1, health=name == "engine")
                 ready = True

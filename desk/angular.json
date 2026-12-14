@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "baobab-client": {
+    "desk": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -68,10 +68,10 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "baobab-client:build:production"
+              "buildTarget": "desk:build:production"
             },
             "development": {
-              "buildTarget": "baobab-client:build:development"
+              "buildTarget": "desk:build:development"
             }
           },
           "defaultConfiguration": "development"

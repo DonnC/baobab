@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Repository layout
+
+- Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.
+
 ### Field types
 
 - **MultiSelect** fields store a list of values (a JSON list in `additional_data`; `List<String>` in generated classes). Lists, JSON lists and comma text are all accepted on save and import, and imports check values against the options.

@@ -39,7 +39,7 @@ The person who sent you wants to watch you work, live and afterwards. Keep every
 - A BRD is the client's confidential material. Keep it, and the names of the client and its people, out of tracked framework files; your app, scratch folder and report stay inside the ignored `.baobab/` and `baobab-apps/` folders.
 - Other apps may already be installed (`baobab app list`), some built from the same BRD. Document names are shared across apps, so check Desk's Documents page first and choose names that do not clash; do not read or copy another app's code.
 - **The clone may be in use.** If Baobab is already running, leave other apps and their data alone, never delete `.baobab/local-db/` or `.baobab/files/`, and leave Baobab running when you finish. Stop it only when a step requires it, and start it again afterwards with `baobab up --no-setup`.
-- Desk runs a local vant-flow build; do not run `npm ci` or `npm install` in `baobab-client`, and avoid `baobab setup`, which does. If a step needs setup, say so in the report instead.
+- Desk runs a local vant-flow build; do not run `npm ci` or `npm install` in `desk`, and avoid `baobab setup`, which does. If a step needs setup, say so in the report instead.
 - Developer sign-in: tenant `default`, `developer@baobab.local` / `developer-secret`. Keep passwords for users you create out of files and shell history where you can.
 - At the end, uninstall your app (`baobab app uninstall NAME --force`, with backup) unless the caller asked you to keep it.
 - Stop after about 80 tool calls or the checklist, whichever comes first.

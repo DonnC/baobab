@@ -19,10 +19,10 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 
 # Maven: the project's own <version>, or the baobab-parent <parent> version.
 POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml"]
-POM_PARENT = ["baobab-core/pom.xml", "baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-apps/baobab-task/pom.xml",
+POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-apps/baobab-task/pom.xml",
               "baobab-apps/baobab-java-rpa-playwright/pom.xml"]
 PYPROJECT = ["baobab-cli/pyproject.toml", "sdk/python/rpa/pyproject.toml"]
-PACKAGE_JSON = ["baobab-client/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json"]
+PACKAGE_JSON = ["desk/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json"]
 PY_INIT = "baobab-cli/src/baobab_cli/__init__.py"
 SELENIUM_PIN = "baobab-apps/python-rpa-selenium/pyproject.toml"
 
@@ -100,7 +100,7 @@ def set_version(version: str) -> None:
         text, _ = edit(file.read_text(encoding="utf-8"), version)
         file.write_text(text, encoding="utf-8")
     # Desk's lockfile repeats its own version; keep it in step without reformatting the file.
-    lock = ROOT / "baobab-client/package-lock.json"
+    lock = ROOT / "desk/package-lock.json"
     if lock.is_file():
         data = lock.read_text(encoding="utf-8")
         name = json.loads(data).get("name")

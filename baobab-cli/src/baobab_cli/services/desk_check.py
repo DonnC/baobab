@@ -14,7 +14,7 @@ HOP_BY_HOP = {"host", "connection", "keep-alive", "transfer-encoding", "content-
 
 
 def desk_assets(root: Path) -> Path:
-    assets = root / "baobab-client" / "dist" / "baobab-client" / "browser"
+    assets = root / "desk" / "dist" / "desk" / "browser"
     if not (assets / "index.html").is_file():
         raise ValueError("Build Desk first (baobab setup), then run the browser check")
     return assets

@@ -54,7 +54,8 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | --- | --- |
 | `baobab-core/` | Document contracts, metadata, services, hooks, persistence, generation, jobs |
 | `baobab-server/` | Spring hosting, request security, REST APIs, bootstrap, portal hosting |
-| `baobab-client/` | Desk (Angular 20) |
+| `desk/` | Desk (Angular 20) |
+| `extensions/` | Optional framework modules kept out of the core runtime's dependencies, such as `baobab-ai` (assistant model providers) |
 | `sdk/typescript/portal/` | `@baobab/portal-sdk`, the browser transport |
 | `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |
@@ -65,7 +66,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `scripts/` | Installer scripts (`install/`), smoke and upgrade checks (`smoke/`) and automation proofs (`automation/`) |
 | `sdk/` | Portal and RPA client libraries |
 
-Business rules never go in `baobab-core`, `baobab-server` or `baobab-client`. If a change is specific to one domain, it goes in an app.
+Business rules never go in `baobab-core`, `baobab-server` or `desk`. If a change is specific to one domain, it goes in an app.
 
 ## Clone or runtime
 

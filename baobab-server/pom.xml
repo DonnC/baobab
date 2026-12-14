@@ -157,7 +157,7 @@
                             <outputDirectory>${project.build.outputDirectory}/baobab/knowledge/vant-flow</outputDirectory>
                             <resources>
                                 <resource>
-                                    <directory>${project.basedir}/../baobab-client/node_modules/vant-flow/skills/vant-flow</directory>
+                                    <directory>${project.basedir}/../desk/node_modules/vant-flow/skills/vant-flow</directory>
                                     <includes><include>**/*.md</include></includes>
                                 </resource>
                             </resources>

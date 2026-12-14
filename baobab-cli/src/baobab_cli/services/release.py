@@ -133,7 +133,7 @@ def package_server(workspace: Workspace, output: Path, *, build: bool = True) ->
     from baobab_cli.services.prerequisites import resolve_node
     desk = workspace.config_dir / 'builds/desk'
     if build:
-        client = workspace.root / 'baobab-client'
+        client = workspace.root / 'desk'
         if not (client / 'node_modules/@angular/cli/bin/ng.js').is_file():
             from baobab_cli.services.node_runtime import run_npm
             if not (client / 'package-lock.json').is_file(): raise ValueError('Desk package-lock.json is required')
