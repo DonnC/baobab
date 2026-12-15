@@ -35,6 +35,15 @@ def resource_name(name: str) -> bool:
         ('.java', '.ts', '.map', '.env', '.key', '.pem'))
 
 
+def release_file(output: Path, name: str) -> Path:
+    """`--output` is a .zip file, or a folder that gets a file called `name`. Refuses to replace a release."""
+    output = output.expanduser().resolve()
+    if output.is_dir() or output.suffix.lower() != '.zip':
+        output = output / f'{name}.zip'
+    if output.exists(): raise ValueError(f'Release already exists; choose a new output: {output}')
+    return output
+
+
 def write_bundle(output: Path, kind: str, files: dict[str, bytes], **metadata) -> Path:
     output = output.expanduser().resolve()
     if output.exists(): raise ValueError(f'Release already exists; choose a new output: {output}')
@@ -72,6 +81,7 @@ def read_bundle(package: Path, kind: str) -> tuple[dict, dict[str, bytes]]:
 def package_compiled_app(workspace: Workspace, name: str, output: Path, *, build: bool = True) -> Path:
     manifest = find_app_manifest(workspace, name)
     module = manifest.manifest_path.parents[3]
+    output = release_file(output, f'{manifest.artifact_id}-{manifest.version}')  # Before the build, which takes minutes.
     if build:
         from baobab_cli.services.portals import build_portal, load_manifest
         from baobab_cli.services.maven import build_modules
@@ -150,7 +160,7 @@ def package_server(workspace: Workspace, output: Path, *, build: bool = True) ->
         if path.is_symlink(): raise ValueError('Desk bundle contains a symbolic link')
         if path.is_file() and path.suffix not in ('.map', '.ts', '.java'):
             files['desk/' + path.relative_to(browser).as_posix()] = path.read_bytes()
-    return write_bundle(output, 'server', files, version=jar.stem)
+    return write_bundle(release_file(output, jar.stem), 'server', files, version=jar.stem)
 
 
 def replace_file(source: Path, target: Path) -> None:

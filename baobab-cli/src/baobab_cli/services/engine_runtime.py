@@ -32,6 +32,7 @@ def write_engine_state(
     command: str,
     jar_path: Path,
     log_path: Path,
+    apps: list[list] | None = None,
 ) -> None:
     payload = {
         "pid": pid,
@@ -39,6 +40,8 @@ def write_engine_state(
         "jar_path": str(jar_path),
         "log_path": str(log_path),
     }
+    if apps is not None:
+        payload["apps"] = apps
     state_file(workspace).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
@@ -52,6 +55,8 @@ def start_engine(workspace: Workspace, *, profile: str | None = None) -> EngineL
     log_path.parent.mkdir(parents=True, exist_ok=True)
     java = resolve_java()
     from baobab_cli.services.app_classpath import server_launch_arguments
+    from baobab_cli.services.installed_apps_state import loaded_apps
+    apps = loaded_apps(workspace)
     command = [
         java,
         *workspace_java_args(workspace.root),
@@ -84,6 +89,7 @@ def start_engine(workspace: Workspace, *, profile: str | None = None) -> EngineL
         command=result.command,
         jar_path=result.jar_path,
         log_path=result.log_path,
+        apps=apps,
     )
     return result
 

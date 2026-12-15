@@ -33,7 +33,7 @@ On servers, the Linux installer installs the CLI wheel and the `baobab` command.
 | `baobab logs [--lines N]` | Show recent backend and Desk logs. |
 | `baobab doctor` | Check Java, Python, Node, the Maven wrapper and workspace layout. |
 
-`up` reuses a healthy running stack. A port already used by another process is an error; the CLI never stops processes it did not start. Local development trusts development identities, so never expose it on a network.
+`up` reuses a healthy running stack, and restarts the backend when the installed apps changed since it started. A port already used by another process is an error; the CLI never stops processes it did not start. Local development trusts development identities, so never expose it on a network.
 
 ### Apps
 
@@ -42,9 +42,9 @@ On servers, the Linux installer installs the CLI wheel and the `baobab` command.
 | `baobab app create [--depends-on APP]` | Scaffold an app in `baobab-apps/` as its own git repository. |
 | `baobab app install <git-url\|folder\|release.zip>` | Clone: clone or copy the app into `baobab-apps/`, register and build it. Runtime: install a compiled release with backup and rehearsal. |
 | `baobab app list` | List apps, versions, state and dependencies. |
-| `baobab app uninstall APP` | Deactivate an app; its files and database rows are kept. |
-| `baobab app enable APP` | Runtime: re-enable a retained app release. |
-| `baobab app delete APP` | Remove the app's files and registration after a backup. Tables are kept. |
+| `baobab app uninstall APP` | Back up, then remove the app's tables, records and files. Its source stays. |
+| `baobab app enable APP` | Turn an app on again. In a clone, the app must be in `baobab-apps/`. |
+| `baobab app delete APP` | Uninstall, then remove the app's folder too. |
 
 Dependencies between apps are declared in `baobab-app.json` and enforced by every command that changes the set of enabled apps. See [Depend on another app](../docs/build/documents.mdx#depend-on-another-app).
 
@@ -52,8 +52,8 @@ Dependencies between apps are declared in `baobab-app.json` and enforced by ever
 
 | Command | What it does |
 | --- | --- |
-| `baobab release server --output FILE` | Clone: compile the server and Desk into a release ZIP. |
-| `baobab release app APP --output FILE` | Clone: test and compile an app and its portals into a release ZIP. |
+| `baobab release server --output PATH` | Clone: compile the server and Desk into a release ZIP. |
+| `baobab release app APP --output PATH` | Clone: test and compile an app and its portals into a release ZIP. `PATH` is a `.zip` file or a folder. |
 | `baobab release cli --output DIR` | Clone: build the CLI wheel for servers. |
 | `baobab release setup FILE --target DIR` | Runtime: create a new runtime from a server release (used by the installer). |
 | `baobab release verify --target DIR` | Runtime: run the Task portal browser workflow against a separate database. |

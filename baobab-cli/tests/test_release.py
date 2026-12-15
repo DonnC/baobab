@@ -37,6 +37,19 @@ class CompiledReleaseTest(unittest.TestCase):
             self.assertTrue((deployed / 'db/changelog/updates/001.xml').is_file())
             self.assertFalse((deployed / 'src').exists())
 
+    def test_output_may_be_a_folder_or_a_zip_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve(); workspace = self.fixture(root)
+            named = 'baobab-task-0.1.0.zip'
+            (root / 'existing.zip').mkdir()
+            for output, expected in ((root / 'dist', root / 'dist' / named),
+                                     (root / 'existing.zip', root / 'existing.zip' / named),
+                                     (root / 'mine.zip', root / 'mine.zip')):
+                self.assertEqual(expected, package_compiled_app(workspace, 'task', output, build=False))
+                self.assertTrue(expected.is_file())
+            with self.assertRaisesRegex(ValueError, 'already exists'):
+                package_compiled_app(workspace, 'task', root / 'dist', build=True)  # Refused before any build.
+
     def test_tampered_package_is_rejected_without_changing_installed_state(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); workspace = self.fixture(root)

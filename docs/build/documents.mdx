@@ -17,10 +17,9 @@ flowchart LR
 
 ## Create an app
 
-From a prepared source workspace, stop the development stack and run:
+From a prepared source workspace, run:
 
 ```bash
-baobab down
 baobab app create
 ```
 
@@ -49,6 +48,8 @@ baobab-expenses/
 ```
 
 `baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+
+Load the new app with `baobab up --no-setup`, whether or not Baobab is running: it builds the app and restarts the backend. `baobab dev` does this by itself.
 
 ## Work with app repositories
 
@@ -140,8 +141,10 @@ Check the app in Desk, then stop the stack before producing a release:
 
 ```bash
 baobab down
-baobab release app expenses --output expenses-release.zip
+baobab release app expenses --output dist    # dist/baobab-expenses-0.1.0.zip
 ```
+
+`--output` takes a folder, or a file name ending in `.zip`.
 
 The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
 

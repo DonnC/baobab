@@ -27,11 +27,13 @@ First interactive clone setup asks once whether to install the Task and Java Pla
 
 ```bash
 baobab app create --depends-on customer          # New app, already its own git repository
-baobab app create --rpa java                     # Or python / external; ordinary automation app template
+baobab app create --rpa java                     # With an automation template
 baobab app install https://github.com/team/baobab-expenses.git
 baobab app install ../baobab-expenses            # Copy a local folder
+baobab up --no-setup                             # Load a new app, also while Baobab runs
 baobab app list
 baobab app uninstall expenses                    # Back up, then remove all its data; the source stays
+baobab app enable expenses                       # Turn on an app already in baobab-apps/
 ```
 
 Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-app-repositories).
@@ -45,6 +47,8 @@ baobab release server --output server-release.zip   # The framework alone, for u
 baobab release app task --output task-release.zip
 baobab release cli --output cli-wheel
 ```
+
+For `release app` and `release server`, `--output` is a `.zip` file or a folder; in a folder the file is named after the app or server and its version.
 
 `release bundle` writes `dist/baobab-install.sh`, the installer with the whole release inside; see [install on Linux](/operate/install). Existing runtimes change only through [guarded updates](/operate/updates).
 

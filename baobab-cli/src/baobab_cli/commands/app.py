@@ -20,6 +20,8 @@ from baobab_cli.commands.release import command_errors
 
 app = typer.Typer(help="Manage Baobab apps in the current workspace.")
 console = Console()
+# `up` builds an app that was never built and restarts the backend when the installed apps changed.
+LOAD_HINT = "Load it with `baobab up --no-setup`, also while Baobab runs; `baobab dev` loads it by itself."
 
 
 @app.command("list")
@@ -98,7 +100,7 @@ def create_app(
         f"Package: {scaffolded.package_name}\n"
         f"Next step: add metadata under "
         f"{scaffolded.module_dir / 'src/main/resources/baobab/metadata'}\n"
-        "Restart Baobab to load it (`baobab up --no-setup`); `baobab dev` picks it up by itself.\n"
+        f"{LOAD_HINT}\n"
         "The app is its own git repository. Push it to your remote; others install it with "
         "`baobab app install <git-url>`."
     )
@@ -151,6 +153,7 @@ def install_app(
     else:
         installed = install_app_from_path(workspace, source)
     _finish_local_install(workspace, installed, build, sample_data)
+    console.print(LOAD_HINT)
 
 
 def _finish_local_install(workspace, installed, build: bool, sample_data: bool | None) -> None:
@@ -172,7 +175,7 @@ def _finish_local_install(workspace, installed, build: bool, sample_data: bool |
             'Load the sample records this app ships, so it opens with data to explore?', default=True)
         set_sample_data(workspace, installed.app_id, wanted)
         if wanted:
-            console.print('Sample records load the next time Baobab starts (`baobab up --no-setup`).')
+            console.print('Its sample records load with it.')
 
 
 @app.command("update")
@@ -305,7 +308,7 @@ def enable_app_command(name: str, target: Path | None = typer.Option(None),
         if any(name in (app.app_id, app.artifact_id) and app.installed and app.enabled for app in load_installed_apps_state(workspace).apps):
             raise ValueError(f"App {name} is already enabled.")
         _finish_local_install(workspace, install_app_from_path(workspace, str(module)), build, None)
-        console.print("Restart Baobab to load it (`baobab up --no-setup`); `baobab dev` restarts by itself.")
+        console.print(LOAD_HINT)
         return
     from baobab_cli.services.managed_apps import enable
     workspace = operator.runtime(target)

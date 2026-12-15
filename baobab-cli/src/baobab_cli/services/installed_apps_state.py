@@ -50,6 +50,12 @@ def load_installed_apps_state(workspace: Workspace) -> InstalledAppsState:
     return InstalledAppsState(version=int(payload.get("version", STATE_VERSION)), apps=apps)
 
 
+def loaded_apps(workspace: Workspace) -> list[list]:
+    """What a backend starting now would load. Kept with a running backend to tell when it needs a restart."""
+    return [[app.app_id, app.artifact_id, app.install_order, app.sample_data]
+            for app in load_installed_apps_state(workspace).apps if app.installed and app.enabled]
+
+
 def save_installed_apps_state(workspace: Workspace, state: InstalledAppsState) -> None:
     payload = {
         "version": state.version,

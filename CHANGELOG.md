@@ -97,6 +97,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Backups include uploaded files by default (`baobab backup create`, and the backup taken before `app uninstall` or `app delete`); `--no-files` leaves them out.
 - `baobab backup restore` in a clone now replaces the database instead of failing on a non-empty one. It refuses while Baobab runs, backs up the current data first (`--no-safety-backup` skips that), and leaves the database unchanged if the load fails. Tested: uninstall Task, restore the backup taken before it, install Task again, and its records and files are back.
 - New apps can define their own `@RestController` classes: the scaffold adds `spring-web` (provided).
+- `baobab up` restarts a running backend when the installed apps changed since it started, and builds an app that was never built, so a new app loads without `baobab down` or a file change. (#69)
+- `baobab release app` and `baobab release server` accept a folder for `--output` and name the file after the app or server and its version. (#72)
 - `baobab dev` picks up apps created, installed or removed while it runs. `baobab app enable` works in a clone. `app create` says how to load the new app.
 - `/actuator/health` no longer reports DOWN because of Spring's default LDAP check on servers without a directory.
 
