@@ -118,10 +118,11 @@ public class BaobabSecurityConfiguration {
     public FastApiAuthFilter fastApiAuthFilter(BaobabSecurityService securityService,
             BaobabSessionStore sessions,
             org.springframework.beans.factory.ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators,
+            com.baobab.server.portal.PortalRegistry portals,
             @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorAuthEnabled) {
         // Resolved per request: installed apps register their authenticators after startup.
         return new FastApiAuthFilter(securityService, developmentActorAuthEnabled, sessions,
-                () -> tokenAuthenticators.orderedStream().toList());
+                () -> tokenAuthenticators.orderedStream().toList(), portals);
     }
 
     @Bean
@@ -141,6 +142,8 @@ public class BaobabSecurityConfiguration {
         private final boolean developmentActorAuthEnabled;
         private final BaobabSessionStore sessions;
         private final java.util.function.Supplier<java.util.List<BaobabTokenAuthenticator>> tokenAuthenticators;
+        /** Desk's and the portals' own files, which need no sign-in: the page that changes the password is one of them. */
+        private final RequestMatcher publicPages;
 
         public FastApiAuthFilter(BaobabSecurityService securityService) {
             this(securityService, false);
@@ -151,16 +154,18 @@ public class BaobabSecurityConfiguration {
         }
 
         public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled, BaobabSessionStore sessions) {
-            this(securityService, developmentActorAuthEnabled, sessions, java.util.List::of);
+            this(securityService, developmentActorAuthEnabled, sessions, java.util.List::of, request -> false);
         }
 
         public FastApiAuthFilter(BaobabSecurityService securityService, boolean developmentActorAuthEnabled,
                 BaobabSessionStore sessions,
-                java.util.function.Supplier<java.util.List<BaobabTokenAuthenticator>> tokenAuthenticators) {
+                java.util.function.Supplier<java.util.List<BaobabTokenAuthenticator>> tokenAuthenticators,
+                RequestMatcher publicPages) {
             this.securityService = securityService;
             this.developmentActorAuthEnabled = developmentActorAuthEnabled;
             this.sessions = sessions;
             this.tokenAuthenticators = tokenAuthenticators;
+            this.publicPages = publicPages;
         }
 
         /** A bearer token Baobab did not issue, checked by the app's authenticators in order. */
@@ -262,7 +267,7 @@ public class BaobabSecurityConfiguration {
                     return;
                 }
                 if (ownSession && passwordChangeRequired(identity) && !PASSWORD_CHANGE_ALLOWED.contains(
-                        request.getRequestURI().substring(request.getContextPath().length()))) {
+                        request.getRequestURI().substring(request.getContextPath().length())) && !publicPages.matches(request)) {
                     writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 403, "Forbidden", "Choose a new password to continue.", "ERR-AUTH-005");
                     return;
                 }

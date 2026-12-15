@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.containsString;
 @ActiveProfiles("test")
 class PortalHostingIntegrationTest {
     @Autowired MockMvc mvc;
+    @Autowired com.baobab.server.auth.BaobabSessionStore sessions;
     @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
 
     @Test void resolvesPublishedPublicPageWithoutPublishingUserSecurityMetadata() throws Exception {
@@ -63,6 +64,17 @@ class PortalHostingIntegrationTest {
         mvc.perform(post("/customer/requests")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/web-pages/public/resolve").param("path", "/task/operations-overview"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void aSessionThatMustChangeItsPasswordLoadsPagesButNoData() throws Exception {
+        String admin = com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL;
+        String token = sessions.issue(new com.baobab.core.security.BaobabAuthenticatedUser(admin, admin, admin, "Admin", "default",
+                java.util.Set.of(), java.util.Map.of("passwordChangeRequired", true))).accessToken();
+        var cookie = new jakarta.servlet.http.Cookie("baobab_session", token);
+
+        mvc.perform(get("/customer/main.js").cookie(cookie)).andExpect(status().isOk());
+        mvc.perform(get("/api/document/User").cookie(cookie)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ERR-AUTH-005"));
     }
 
     @TestConfiguration
