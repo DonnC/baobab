@@ -1,11 +1,7 @@
 name: Container image
-# Publishes ghcr.io/<owner>/baobab: for each release tag, and again each month so the image picks up Java and
-# operating system fixes. It can also be started by hand from the Actions page.
+# Publishes the latest release as ghcr.io/<owner>/baobab. Started by hand only, from the Actions page: after a
+# release, or to pick up newer Java and operating system fixes.
 on:
-  push:
-    tags: ['v*']
-  schedule:
-    - cron: '0 4 1 * *'
   workflow_dispatch:
 concurrency:
   group: container-image

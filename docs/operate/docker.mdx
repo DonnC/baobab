@@ -7,24 +7,25 @@ Docker is an optional way to try or deploy Baobab. It needs only Docker with Com
 
 ## Start
 
-In a clone, choose a database password, then start:
+In a clone:
 
 ```bash
-echo "BAOBAB_DB_PASSWORD=$(openssl rand -hex 24)" > .env
-docker compose up -d --wait
+scripts/docker/up.sh
 ```
 
-The first start builds the image, which takes several minutes. Read the generated sign-in passwords:
+It generates a database password, builds the image, starts Baobab and PostgreSQL, and prints the address and the sign-in passwords. The first build takes several minutes. Sign in to workspace `default` as `admin@baobab.local`.
+
+Choose another port, or build apps into the image:
 
 ```bash
-docker compose exec baobab cat .baobab/initial-passwords.txt
+scripts/docker/up.sh --port 8090 --apps "task"
 ```
 
-Open [127.0.0.1:8080/desk-ui/login](http://127.0.0.1:8080/desk-ui/login) and sign in to workspace `default` as `admin@baobab.local`.
+The script keeps these choices in `.env`, so the next run needs no options. On Windows, run it in WSL or Git Bash.
 
 ## Settings
 
-Compose reads these from `.env`:
+Compose reads these from `.env`. To use Compose without the script, write the file yourself and run `docker compose up -d --wait`.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
@@ -49,14 +50,10 @@ The port is open to this computer only. On a shared server, put a reverse proxy 
 
 ## Apps
 
-Apps are part of the image. Put yours in `baobab-apps/`, name them in `.env` and rebuild:
+Apps are part of the image. Put yours in `baobab-apps/` and name every app the image should have:
 
 ```bash
-BAOBAB_APPS="task my-app"
-```
-
-```bash
-docker compose up -d --build --wait
+scripts/docker/up.sh --apps "task my-app"
 ```
 
 List an app together with the apps it depends on. Leaving an app out of a later image stops it but keeps its tables and records. `baobab app install` and the other server commands do not apply to a container.

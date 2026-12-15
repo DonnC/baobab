@@ -1,4 +1,4 @@
-# Baobab and PostgreSQL. Put BAOBAB_DB_PASSWORD in .env, then: docker compose up -d
+# Baobab and PostgreSQL. scripts/docker/up.sh writes .env and starts them.
 # docs/operate/docker.mdx explains the settings, updates and backups.
 name: baobab
 services:
