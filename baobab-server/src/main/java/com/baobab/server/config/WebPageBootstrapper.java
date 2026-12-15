@@ -99,7 +99,8 @@ public class WebPageBootstrapper implements ApplicationRunner {
             BaobabDocument page = documentService.getDocument(BaobabConstants.Resources.WEB_PAGE, existing.get().getName())
                     .orElse(existing.get());
             Map<String, Object> current = documentService.toDocumentMap(BaobabConstants.Resources.WEB_PAGE, page);
-            Object lastShipped = current.get(SHIPPED_FINGERPRINT);
+            // From the record: the form leaves this field out, so the map above does not have it.
+            Object lastShipped = page.fieldValue(SHIPPED_FINGERPRINT);
             if (shipped.equals(lastShipped)) return;
             boolean untouched = lastShipped == null
                     ? page.getVersion() == null || page.getVersion() == 0L
