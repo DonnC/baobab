@@ -32,11 +32,11 @@ done
 $baobab release setup /out/server.zip --target /opt/baobab --launch-file /out/launch.args "$@"
 cd /opt/baobab
 mv /out/launch.args runtime/
-# .baobab is the data volume. The list of apps belongs to the image, so the entrypoint copies it in at each start.
+# .baobab is the data volume, copied separately so that the server's user owns it. The list of apps belongs to the image, so the entrypoint copies it in at each start.
 mkdir image
 mv .baobab/installed-apps.json .baobab/production-runtime.json image/
 rm -rf .baobab
-mkdir .baobab
+mkdir /out/data
 cp /src/docker/entrypoint.sh /src/docker/healthcheck.sh /src/docker/container.properties image/
 chmod -R a+rX . && chmod a+x image/*.sh
 SH
@@ -47,7 +47,7 @@ LABEL org.opencontainers.image.source="https://github.com/DonnC/baobab" \
       org.opencontainers.image.licenses="MIT"
 WORKDIR /opt/baobab
 COPY --from=build /opt/baobab ./
-COPY --from=build --chown=10001:10001 /opt/baobab/.baobab ./.baobab
+COPY --from=build --chown=10001:10001 /out/data ./.baobab
 USER 10001:10001
 VOLUME /opt/baobab/.baobab
 EXPOSE 8080
