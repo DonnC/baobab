@@ -15,7 +15,7 @@ describe('Polymorphic reference lists', () => {
     const result=await firstValueFrom(TestBed.inject(ListViewFacade).load('AuditEvent',0,20));
     expect(result.columns.some(column=>column.key==='action')).toBeTrue();
     expect(result.rows).toEqual(rows);
-    expect(cache.getSchema).toHaveBeenCalledOnceWith('AuditEvent');
+    expect(cache.getSchema).toHaveBeenCalledOnceWith('AuditEvent', true);
     expect(cache.getDocument).not.toHaveBeenCalled();
   });
 });

@@ -245,9 +245,10 @@ All scopes must hold. They apply to lists and link pickers, so counts stay right
 
 `POST /api/shares/{type}/{name}` with `recipientType` (`User` or `Role`), `recipient`, `access` (`Read` or `Edit`) and optional `expiresAt`. The caller's role needs the document's `share` action and its own access to the record.
 
+- In Desk: the **Share** button on a record, and **Shared with me** in the sidebar. Build a screen of your own only when an app needs a different flow.
 - From Java: `Baobab.sharing().share(record, RecordGrant.user(email).edit().until(end))`, as the signed-in user. When the app decides (an assignment, an approval step), wrap it in `Baobab.asSystem`. End it with `stopSharingWithUser` or `stopSharingWithRole`.
 - Scopes stay boundaries for shares unless the scope overrides `shareable(documentType)` to return true. Do that only for "my own work" scopes, never for branch or school limits.
-- A share never allows create, delete, uploads, document methods or sharing again, and never opens linked records.
+- An Edit share allows changing the record and attaching files to it. A share never allows create, delete, document methods or sharing again, and never opens linked records.
 - In app code that changes a record, check `Baobab.can(record, "WRITE")`, not `Baobab.can("Task", "WRITE")`: the record may be shared to read only. For actions a share must not allow, check `Baobab.can(record, BaobabRecordAccess.DIRECT)` and the role's action.
 - Comments and versions follow their source record. Do not write shares through the document API; `RecordShare` is read-only there.
 

@@ -37,6 +37,6 @@ public interface BaobabRecordSharing {
     /** {@code description} is a user's email; pass {@code id} on as the recipient. */
     record RecipientOption(String recipientType, String id, String label, String description) {}
 
-    record SharedRecord(String documentType, String documentLabel, String name, String access, Instant expiresAt,
+    record SharedRecord(String documentType, String documentLabel, String name, String title, String access, Instant expiresAt,
             String sharedBy, Instant sharedAt) {}
 }

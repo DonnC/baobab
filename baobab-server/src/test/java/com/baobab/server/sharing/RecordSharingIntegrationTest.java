@@ -103,6 +103,7 @@ class RecordSharingIntegrationTest {
         Task shared = task("Shared"), other = task("Other");
         as(get("/api/document/Task"), guest).andExpect(status().isForbidden());
         as(get("/api/core/document/Task/schema"), guest).andExpect(status().isForbidden());
+        as(get("/api/core/document/SubTaskItem/schema"), guest).andExpect(status().isForbidden());
 
         share(shared, "User", guest, "Read", null, ADMIN).andExpect(status().isOk());
 
@@ -113,6 +114,10 @@ class RecordSharingIntegrationTest {
                 .andExpect(jsonPath("$").isEmpty()).andExpect(header().string("X-Total-Count", "0"));
         as(get("/api/core/document/Task/options?limit=100"), guest).andExpect(jsonPath("$.items[*].id", contains(shared.name)));
         as(get("/api/core/document/Task/schema"), guest).andExpect(status().isOk());
+        // The form needs the layout of its tables; their records stay closed.
+        as(get("/api/core/document/SubTaskItem/schema"), guest).andExpect(status().isOk());
+        as(get("/api/document/SubTaskItem"), guest).andExpect(status().isForbidden());
+        as(get("/api/core/document/Project/schema"), guest).andExpect(status().isForbidden());
         as(get("/api/document/Task/" + shared.name), guest).andExpect(status().isOk());
         as(get("/api/document/Task/" + shared.id), guest).andExpect(status().isOk());
         as(get("/api/document/Task/" + other.name), guest).andExpect(status().isNotFound());
@@ -124,7 +129,8 @@ class RecordSharingIntegrationTest {
         as(get("/api/shares/Task/" + shared.name), guest).andExpect(status().isForbidden());
         as(get("/api/shares/Task/" + shared.name + "/access"), guest).andExpect(jsonPath("$.read").value(true))
                 .andExpect(jsonPath("$.write").value(false)).andExpect(jsonPath("$.share").value(false)).andExpect(jsonPath("$.direct").value(false));
-        as(get("/api/shares"), guest).andExpect(jsonPath("$[*].name", contains(shared.name)));
+        as(get("/api/shares"), guest).andExpect(jsonPath("$[*].name", contains(shared.name)))
+                .andExpect(jsonPath("$[0].title").value("Shared " + suffix));
         // Documents it links to stay closed.
         as(get("/api/document/Project"), guest).andExpect(status().isForbidden());
     }
@@ -138,6 +144,13 @@ class RecordSharingIntegrationTest {
         save(shared, "Changed by guest", guest).andExpect(status().isOk()).andExpect(jsonPath("$.subject").value("Changed by guest"));
         save(other, "Changed by guest", guest).andExpect(status().isNotFound());
         as(delete("/api/document/Task/" + shared.name), guest).andExpect(status().isForbidden());
+        // Attaching a file changes the record, so an Edit share allows it there only.
+        String attached = JsonPath.read(upload(guest, "documentId", shared.id).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.fileId");
+        as(get("/api/core/files/" + attached + "/content"), guest).andExpect(status().isOk());
+        upload(guest, "documentId", other.id).andExpect(status().isNotFound());
+        upload(guest, "attachmentDraftId", other.id).andExpect(status().isNotFound());
+        upload(guest, "attachmentDraftId", UUID.randomUUID().toString()).andExpect(status().isForbidden());
         // A stale copy is still refused.
         as(put("/api/document/Task/" + shared.name).contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \"Old\", \"version\": 0}"), guest)
                 .andExpect(status().isConflict());
@@ -145,6 +158,7 @@ class RecordSharingIntegrationTest {
         // Changing the share to Read ends editing, and there is still one share.
         share(shared, "User", guest, "Read", null, ADMIN).andExpect(status().isOk());
         save(shared, "Again", guest).andExpect(status().isForbidden());
+        upload(guest, "documentId", shared.id).andExpect(status().isForbidden());
         as(get("/api/shares/Task/" + shared.name), ADMIN).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].access").value("Read"));
     }
 
@@ -168,6 +182,7 @@ class RecordSharingIntegrationTest {
                 .andExpect(status().isForbidden());
         share(theirs, "User", clerk, "Edit", null, ADMIN).andExpect(status().isOk());
         save(theirs, "Still theirs", clerk).andExpect(status().isOk());
+        upload(clerk, "documentId", theirs.id).andExpect(status().isCreated());
         save(mine, "Moved away", clerk).andExpect(status().isForbidden());
     }
 
@@ -305,6 +320,10 @@ class RecordSharingIntegrationTest {
             return null;
         });
         as(get("/api/document/Task/" + task.name), guest).andExpect(status().isForbidden());
+    }
+
+    private ResultActions upload(String actor, String target, String id) throws Exception {
+        return as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param(target, id), actor);
     }
 
     private int shares(Task task) {

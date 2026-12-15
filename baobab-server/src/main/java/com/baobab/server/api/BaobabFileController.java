@@ -107,26 +107,31 @@ public class BaobabFileController {
     }
 
     /**
-     * Attaching to a saved record changes it, so it must be in the caller's record scope and theirs to edit, or one
-     * they created themselves. A draft belongs to a record still to be saved, so it needs only the type's rights.
+     * Attaching to a saved record changes it, so the caller must be able to edit that record, by role or through an
+     * Edit share, or have created it themselves. A draft belongs to a record still to be saved, so it needs only the type's rights.
      *
      * @return the saved record's id, however the caller named it, or null for a draft
      */
     private String requireAttachable(String type, String documentId, String draftId) {
         boolean write = security.hasDocumentPermission(type, "WRITE");
         boolean create = security.hasDocumentPermission(type, "CREATE");
-        if (!write && !create) {
+        if (!write && !create && !access.canReach(type, BaobabRecordAccess.WRITE)) {
             throw new BaobabPermissionDeniedException("Not permitted to attach files to " + type);
         }
         boolean saved = documentId != null && !documentId.isBlank();
         // A saved record's id sent as a draft id would reach that record too.
         String target = saved ? documentId.trim() : draftId != null && isRecord(type, draftId.trim()) ? draftId.trim() : null;
         if (target == null) {
+            if (!write && !create) {
+                throw new BaobabPermissionDeniedException("Not permitted to attach files to a new " + type);
+            }
             return null;
         }
-        BaobabDocument record = writer.requireDirect(type, target);
+        BaobabDocument record = writer.find(type, target).orElseThrow(() -> new BaobabNotFoundException(type, target));
         String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
-        if (!write && (caller == null || !caller.equalsIgnoreCase(record.getOwner()))) {
+        boolean ownRecord = create && caller != null && caller.equalsIgnoreCase(record.getOwner())
+                && access.within(type, BaobabRecordAccess.DIRECT, record);
+        if (!ownRecord && !access.allows(type, BaobabRecordAccess.WRITE, record)) {
             throw new BaobabPermissionDeniedException("Not permitted to attach files to this " + type);
         }
         return record.getId().toString();

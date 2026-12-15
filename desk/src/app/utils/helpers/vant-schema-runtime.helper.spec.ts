@@ -1,6 +1,28 @@
 import { DocumentDefinition } from 'vant-flow';
 import { applyBaobabRuntimeHints } from './vant-schema-runtime.helper';
 
+describe('Link columns in tables', () => {
+  const table = (tableFields?: unknown[]): DocumentDefinition => ({name:'Task',module:'app',version:'1',sections:[{id:'s',label:'',columns:[{id:'c',fields:[
+    {id:'items',fieldname:'items',label:'Items',fieldtype:'ChildTable',options:'SubTaskItem',table_fields:tableFields} as never]}]}]});
+  const columns = (schema: DocumentDefinition) => schema.sections[0].columns[0].fields[0].table_fields as unknown as Array<Record<string, any>>;
+
+  it('search when the form lists its own columns, keeping their settings', () => {
+    const schema = table([{id:'a',fieldname:'assigned_to',label:'Assigned to',fieldtype:'Link',options:'User',link_config:{filters:{enabled:'true'}}},
+      {id:'t',fieldname:'title',label:'Title',fieldtype:'Data'}]);
+    const [assigned, title] = columns(applyBaobabRuntimeHints(schema));
+    expect(assigned['link_config'].data_source).toBe('baobab://document/User');
+    expect(assigned['link_config'].filters).toEqual({enabled:'true'});
+    expect(title['link_config']).toBeUndefined();
+    expect(columns(schema)[0]['link_config'].data_source).toBeUndefined();
+  });
+
+  it('search when the columns come from the child document', () => {
+    const child = {fields:[{field_id:'a',fieldname:'assigned_to',label:'Assigned to',fieldtype:'Link',options:'User',required:false}]};
+    const [assigned] = columns(applyBaobabRuntimeHints(table(), new Map([['SubTaskItem', child as never]])));
+    expect(assigned['link_config'].data_source).toBe('baobab://document/User');
+  });
+});
+
 describe('Polymorphic inspection links', () => {
   const schema: DocumentDefinition = {name:'AuditEvent',module:'core',version:'1',sections:[{id:'record',label:'Record',columns:[{id:'record-column',fields:[{id:'reference',fieldname:'reference_id',label:'Record',fieldtype:'Link',options:'field:reference_type',read_only:true}]}]}]};
   it('resolves a native Link using the current record without altering the stored schema or ID', () => {

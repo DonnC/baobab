@@ -393,6 +393,8 @@ Every scope's conditions must hold. They are added to list queries and link pick
 
 A record share gives one record to one user or one role, to **Read** or to **Edit**, with an optional end date. It works for an app's own documents; framework documents, table rows, virtual documents and single documents cannot be shared.
 
+In Desk, open the record and choose **Share**: pick a person or role, whether they can view or edit, and optionally the last day. The same panel lists who has it, changes their access and stops sharing. The button appears when your role has the **share** action. **Shared with me** in the sidebar lists what others gave you.
+
 ```http
 POST /api/shares/Task/TSK-2026-00001
 { "recipientType": "User", "recipient": "ana@example.org", "access": "Read", "expiresAt": "2026-12-31T17:00:00Z" }
@@ -409,7 +411,7 @@ POST /api/shares/Task/TSK-2026-00001
 
 Sharing needs the document type's **share** action, granted to a role like any other action. The person sharing must reach the record through their own role and scopes, so nobody passes on a record that was shared with them, and an Edit share needs their own permission to change it.
 
-The recipient finds the record in lists, counts, link pickers, `Baobab.get` and by its address, even without a role for that document type, and can read the files attached to it. They do not get its linked records. A share never allows creating, deleting, attaching files, calling the document's methods or sharing again. Field policies still apply.
+The recipient finds the record in lists, counts, link pickers, `Baobab.get` and by its address, even without a role for that document type, and can read the files attached to it. With an Edit share they can also attach files. They do not get its linked records, so a link to one they cannot open shows its stored value. A share never allows creating, deleting, calling the document's methods or sharing again, and Desk hides those commands. Field policies still apply.
 
 By default a record scope is a boundary that a share does not cross. Where a scope only says which records are someone's own work, let shares add to it:
 

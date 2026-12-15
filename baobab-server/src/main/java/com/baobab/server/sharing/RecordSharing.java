@@ -24,6 +24,7 @@ import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabRecordSharing;
 import com.baobab.core.security.BaobabSecurityService;
@@ -32,6 +33,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import com.baobab.server.api.RecordTitle;
 import com.baobab.server.notification.NotificationChannelService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,12 +71,13 @@ public class RecordSharing implements BaobabRecordSharing {
     private final BaobabSecurityService security;
     private final BResourceRegistry registry;
     private final AuditRecorder audit;
+    private final BaobabFieldPolicies policies;
     private final NotificationChannelService channels;
     private final TransactionTemplate noticeSavepoint;
 
     public RecordSharing(GenericDocumentService documents, RecordShareService shares, AuthorizedDocumentWriter writer, BaobabRecordAccess access,
             BaobabSecurityService security, BResourceRegistry registry, AuditRecorder audit, HookManager hooks,
-            NotificationChannelService channels, PlatformTransactionManager transactions) {
+            NotificationChannelService channels, BaobabFieldPolicies policies, PlatformTransactionManager transactions) {
         this.documents = documents;
         this.shares = shares;
         this.writer = writer;
@@ -83,6 +86,7 @@ public class RecordSharing implements BaobabRecordSharing {
         this.registry = registry;
         this.audit = audit;
         this.channels = channels;
+        this.policies = policies;
         this.noticeSavepoint = new TransactionTemplate(transactions);
         this.noticeSavepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         hooks.registerSystemHook(HookEvent.AFTER_DELETE, this::forget);
@@ -147,6 +151,11 @@ public class RecordSharing implements BaobabRecordSharing {
                 && (found.getRecipientName().equalsIgnoreCase(recipient.trim()) || found.getRecipientId().equalsIgnoreCase(recipient.trim()))).findFirst();
         share.ifPresent(this::end);
         return share.isPresent();
+    }
+
+    private String titleOf(BResourceDefinition definition, BaobabDocument record) {
+        String type = definition.resourceName();
+        return RecordTitle.of(definition, policies.beforeResponse(type, new LinkedHashMap<>(documents.toDocumentMap(type, record))));
     }
 
     private static String typeOf(BaobabDocument record) {
@@ -253,7 +262,8 @@ public class RecordSharing implements BaobabRecordSharing {
             documents.getDocument(share.getRefType(), share.getRefId())
                     .filter(record -> access.allows(share.getRefType(), BaobabRecordAccess.READ, record))
                     .ifPresent(record -> records.merge(share.getRefType() + ":" + share.getRefId(),
-                            new SharedRecord(share.getRefType(), definition.resourceLabel(), record.getName(), share.getAccess(),
+                            new SharedRecord(share.getRefType(), definition.resourceLabel(), record.getName(),
+                                    titleOf(definition, record), share.getAccess(),
                                     share.getExpiresAt(), share.getSharedBy(), share.getCreatedAt()),
                             (first, second) -> RecordShare.EDIT.equals(second.access()) ? second : first));
         }

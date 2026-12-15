@@ -121,7 +121,8 @@ export const canManageDocument = (
   }
 
   const modulePermission = resolveModulePermission(status, module);
-  return modulePermission.design || (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(documentType));
+  return modulePermission.design
+    || (isWorkspaceBuilder(status) && (module !== 'core' || EDITABLE_CORE_DOCUMENTS.has(documentType)));
 };
 
 /** In builder mode, a designer may add an app's fields to any document except records Baobab writes itself. */

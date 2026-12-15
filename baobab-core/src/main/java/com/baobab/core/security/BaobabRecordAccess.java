@@ -2,6 +2,7 @@ package com.baobab.core.security;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.RecordShare;
+import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.FilterCriterion;
@@ -63,6 +64,13 @@ public class BaobabRecordAccess {
     public boolean canReach(String type, String action) {
         return security.hasDocumentPermission(type, action)
                 || sharing(type, action) && !documents.getList(BaobabConstants.Resources.RECORD_SHARE, shares(type, action), 1, 0).isEmpty();
+    }
+
+    /** Whether the user may see this type's form: they can open a record of it, or of a document that has it as a table. */
+    public boolean canOpenForm(String type) {
+        return canReach(type, READ) || registry.listAll().stream()
+                .filter(parent -> parent.fields().stream().anyMatch(field -> field.fieldtype() == BFieldType.TABLE && type.equals(field.options())))
+                .anyMatch(parent -> canReach(parent.resourceName(), READ));
     }
 
     public List<FilterCriterion> conditions(String type, String action) {

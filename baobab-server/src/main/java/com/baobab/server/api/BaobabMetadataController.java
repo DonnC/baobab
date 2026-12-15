@@ -4,7 +4,6 @@ import com.baobab.core.utils.BaobabConstants;
 
 import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.document.BaobabDocument;
-import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppRegistry;
@@ -153,7 +152,7 @@ public class BaobabMetadataController {
                         new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document))))
                 .map(payload -> new BaobabOptionItemResponse(
                         valueAsString(payload, "name"),
-                        resolveDocumentTitle(definition, payload),
+                        RecordTitle.of(definition, payload),
                         resolveDocumentDescription(payload)))
                 .filter(item -> item.id() != null && !item.id().isBlank())
                 .filter(item -> matchesQuery(query, item.id(), item.title(), item.description()))
@@ -305,37 +304,6 @@ public class BaobabMetadataController {
             }
         }
         return false;
-    }
-
-    private String resolveDocumentTitle(BResourceDefinition definition, Map<String, Object> payload) {
-        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
-        if (autoname.startsWith("field:")) {
-            String fieldname = autoname.substring("field:".length()).trim();
-            String value = valueAsString(payload, fieldname);
-            if (value != null && !value.isBlank()) {
-                return value;
-            }
-        }
-
-        for (BFieldDefinition field : definition.fields()) {
-            if (field.label() == null) {
-                continue;
-            }
-            String normalizedFieldtype = field.fieldtype() == null ? "" : field.fieldtype().toValue();
-            if (!normalizedFieldtype.equals("data") && !normalizedFieldtype.equals("text")) {
-                continue;
-            }
-            String label = field.label().trim().toLowerCase(Locale.ROOT);
-            if (!List.of("title", "name", "subject", "label", "description").contains(label)) {
-                continue;
-            }
-            String value = valueAsString(payload, field.fieldname());
-            if (value != null && !value.isBlank()) {
-                return value;
-            }
-        }
-
-        return valueAsString(payload, "name");
     }
 
     private String resolveDocumentDescription(Map<String, Object> payload) {

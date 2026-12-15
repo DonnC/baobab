@@ -47,7 +47,8 @@ export class BaobabLinkDataSourceService {
     request: VfLinkDataSourceRequest,
     documentType: string
   ): Promise<LinkOptionRecord[]> {
-    const schema = await firstValueFrom(this.schemaCache.getSchema(documentType));
+    const schema = await firstValueFrom(this.schemaCache.getSchema(documentType, true)).catch(() => null);
+    if (!schema) return [];
     const query = (request.query ?? '').trim();
     const narrowing = Object.entries(this.normalizeFilters(request.filters))
       .map(([field, value]): [string, string, string] => [field, '=', String(value)]);

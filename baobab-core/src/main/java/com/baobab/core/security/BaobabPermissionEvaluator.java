@@ -57,7 +57,7 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
                     || securityService.hasDocumentPermission(documentType, "CREATE")
                     || securityService.hasDocumentPermission(documentType, "WRITE")
                     || securityService.canDesign(documentType)
-                    || recordAccess.canReach(documentType, BaobabRecordAccess.READ);
+                    || recordAccess.canOpenForm(documentType);
             case ACTION_READ_RECORDS -> recordAccess.canReach(documentType, BaobabRecordAccess.READ);
             case ACTION_WRITE_RECORDS -> recordAccess.canReach(documentType, BaobabRecordAccess.WRITE);
             case "DESIGN" -> securityService.canDesign(documentType);

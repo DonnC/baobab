@@ -41,7 +41,7 @@ export class ListViewFacade {
     search = ''
   ): Observable<ListViewVm> {
     return combineLatest({
-      schema: this.cache.getSchema(documentType),
+      schema: this.cache.getSchema(documentType, true),
       authoring: this.cache.getAuthoring(documentType, true).pipe(catchError(() => of(null)))
     }).pipe(
       switchMap(({ schema, authoring }) => this.http.getListResult(documentType, {
@@ -163,14 +163,13 @@ export class ListViewFacade {
 
     return forkJoin(
       lookups.map(lookup =>
-        combineLatest([
-          this.cache.getSchema(lookup.targetDocumentType),
-          this.cache.getDocument(lookup.targetDocumentType, lookup.name).pipe(catchError(() => of(null)))
-        ]).pipe(
-          map(([targetSchema, targetDocument]) => ({
-            ...lookup,
-            display: this.resolveLinkedDisplayValue(targetSchema, targetDocument, lookup.name)
-          }))
+        // A linked record the user may not open shows as stored; the other links still get their titles.
+        this.cache.getSchema(lookup.targetDocumentType, true).pipe(
+          switchMap(targetSchema => this.cache.getDocument(lookup.targetDocumentType, lookup.name).pipe(
+            map(targetDocument => this.resolveLinkedDisplayValue(targetSchema, targetDocument, lookup.name))
+          )),
+          catchError(() => of(lookup.name)),
+          map(display => ({ ...lookup, display }))
         )
       )
     ).pipe(

@@ -11,6 +11,7 @@ import {
   RECORD_CONFLICT_TITLE,
   isRecordConflict
 } from '../../core/errors/record-conflict';
+import { loadFailureMessage } from '../../core/errors/load-failure';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -46,7 +47,8 @@ function createAttachmentDraftId(): string {
 import {
   BaobabDocumentAuthoringRequest,
   BaobabExtractedSchemaContract,
-  BaobabDocument
+  BaobabDocument,
+  BaobabSecuritySummary
 } from '../../data-access/models/baobab-api.models';
 import {
   APP_ROUTE,
@@ -65,6 +67,7 @@ import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
 import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
+import { RecordShareComponent } from '../sharing/record-share.component';
 import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
@@ -105,6 +108,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     ActivityPanelComponent,
     AssistantRecordPanelComponent,
     UserApiCredentialsComponent,
+    RecordShareComponent,
     Datetime,
     EmptyStateComponent,
     LucideAngularModule
@@ -149,9 +153,17 @@ export class DocumentViewComponent {
   /** Ticks when the record changed on the server (an action ran), so the view loads it again. */
   private readonly reload$ = new BehaviorSubject<void>(undefined);
 
+  /** Why the record could not be opened; null while it loads or once it shows. */
+  protected readonly loadFailure = signal<string | null>(null);
   protected readonly vm = toSignal(
     combineLatest([this.routeState$, this.reload$]).pipe(
-      switchMap(([{ documentType, name, mode }]) => this.facade.load(documentType, name, mode))
+      switchMap(([{ documentType, name, mode }]) => {
+        this.loadFailure.set(null);
+        return this.facade.load(documentType, name, mode).pipe(catchError((error: unknown) => {
+          this.loadFailure.set(loadFailureMessage(error));
+          return of(null);
+        }));
+      })
     ),
     { initialValue: null }
   );
@@ -173,6 +185,9 @@ export class DocumentViewComponent {
     this.shellState.status$.pipe(map(status => !!status?.security?.documents?.['User']?.write)),
     { initialValue: false }
   );
+  private readonly documentPermissions = toSignal(
+    this.shellState.status$.pipe(map(status => status?.security?.documents ?? {})), { initialValue: {} as BaobabSecuritySummary['documents'] });
+  private readonly canCreateType = computed(() => this.documentPermissions()[this.vm()?.documentType ?? '']?.create !== false);
   protected readonly passwordOpen = signal(false);
   protected readonly passwordVisible = signal(false);
   protected readonly passwordValue = signal('');
@@ -318,6 +333,10 @@ export class DocumentViewComponent {
   );
   protected readonly isClientScriptDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly isWebPageDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
+  /** The user can open this record but not change it: their role only reads it, or it was shared to view. */
+  protected readonly viewOnly = computed(() => this.vm()?.access?.write === false);
+  /** Only a share lets the user open this record, so nothing that needs a role is offered. */
+  protected readonly sharedOnly = computed(() => this.vm()?.access?.direct === false);
   protected readonly readonly = computed(() => {
     const current = this.vm();
     if (!current?.builderMode && current?.metadata?.['read_only']) return true;
@@ -328,6 +347,7 @@ export class DocumentViewComponent {
     if (current?.builderMode || !current?.documentName) {
       return false;
     }
+    if (this.viewOnly()) return true;
 
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
@@ -431,7 +451,8 @@ export class DocumentViewComponent {
     if (!current) {
       return false;
     }
-    return !this.readonly() && !Boolean(current.extractedContract.user_cannot_create) && !current.extractedContract.single;
+    return (!this.readonly() || this.viewOnly()) && !this.sharedOnly() && this.canCreateType()
+      && !current.metadata?.['read_only'] && !Boolean(current.extractedContract.user_cannot_create) && !current.extractedContract.single;
   });
 
   constructor() {

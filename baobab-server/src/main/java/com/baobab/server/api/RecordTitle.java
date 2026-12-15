@@ -1,0 +1,50 @@
+package com.baobab.server.api;
+
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BResourceDefinition;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** What people call a record: its naming field, a title-like field, or else its name. */
+public final class RecordTitle {
+    private RecordTitle() {}
+
+    /** Pass values a field policy has already been applied to. */
+    public static String of(BResourceDefinition definition, Map<String, Object> payload) {
+        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
+        if (autoname.startsWith("field:")) {
+            String fieldname = autoname.substring("field:".length()).trim();
+            String value = valueAsString(payload, fieldname);
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.label() == null) {
+                continue;
+            }
+            String normalizedFieldtype = field.fieldtype() == null ? "" : field.fieldtype().toValue();
+            if (!normalizedFieldtype.equals("data") && !normalizedFieldtype.equals("text")) {
+                continue;
+            }
+            String label = field.label().trim().toLowerCase(Locale.ROOT);
+            if (!List.of("title", "name", "subject", "label", "description").contains(label)) {
+                continue;
+            }
+            String value = valueAsString(payload, field.fieldname());
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+
+        return valueAsString(payload, "name");
+    }
+
+    private static String valueAsString(Map<String, Object> payload, String key) {
+        Object value = payload.get(key);
+        return value == null ? null : value.toString();
+    }
+}

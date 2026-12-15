@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, switchMap } from 'rxjs';
+import { catchError, combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
 
+import { loadFailureMessage } from '../../core/errors/load-failure';
+import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { Datetime } from '../../shared/ui/datetime/datetime';
@@ -36,7 +38,7 @@ const EXPORT_LIMIT = 1000;
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime, ListFilterPanelComponent],
+  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime, ListFilterPanelComponent, EmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -76,16 +78,24 @@ export class ListViewComponent {
   private readonly page = computed(() => Math.max(0, Number(this.query().get('page') ?? '1') - 1 || 0));
   private readonly searchInput = signal<string | null>(null);
 
+  /** Why the list could not be opened; null while it loads or once it shows. */
+  protected readonly loadFailure = signal<string | null>(null);
   protected readonly vm = toSignal(
     combineLatest([this.documentType$, toObservable(this.query), toObservable(this.refreshKey)]).pipe(
-      switchMap(([documentType]) => this.facade.load(
-        documentType,
-        this.page(),
-        DEFAULT_LIST_PAGE_SIZE,
-        this.filters(),
-        this.order(),
-        this.search()
-      ))
+      switchMap(([documentType]) => {
+        this.loadFailure.set(null);
+        return this.facade.load(
+          documentType,
+          this.page(),
+          DEFAULT_LIST_PAGE_SIZE,
+          this.filters(),
+          this.order(),
+          this.search()
+        ).pipe(catchError((error: unknown) => {
+          this.loadFailure.set(loadFailureMessage(error));
+          return of(null);
+        }));
+      })
     ),
     { initialValue: null }
   );
@@ -159,6 +169,13 @@ export class ListViewComponent {
     return current
       ? resolveDocumentPermission(this.status(), current.documentType).create && !Boolean(current.schema.user_cannot_create) && !current.schema.read_only
       : false;
+  });
+  /** An import adds records or changes existing ones, so either right is enough to open it. */
+  protected readonly canImportCurrentDocument = computed(() => {
+    const current = this.vm();
+    if (!current || current.schema.module === 'core' || current.schema.virtual_document || current.schema.user_cannot_create) return false;
+    const permission = resolveDocumentPermission(this.status(), current.documentType);
+    return permission.create || permission.write;
   });
   protected readonly isFileView = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'File');
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {

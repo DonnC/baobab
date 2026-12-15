@@ -18,6 +18,7 @@ import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { applyBaobabRuntimeHints, collectChildRuntimeTargets } from '../../utils/helpers/vant-schema-runtime.helper';
 import { NEW_DOCUMENT_KEY } from '../../utils/constants/routes.const';
 import { formatExceptionLogRecordForDisplay } from '../../utils/helpers/exception-log-display.helper';
+import { RecordAccess, RecordSharingService } from '../sharing/record-sharing.service';
 import { BaobabMediaService } from './baobab-media.service';
 
 export interface ActivityItem {
@@ -49,6 +50,8 @@ export interface DocumentViewVm {
   extractedContract: ReturnType<typeof extractBaobabContract>;
   resourceLabel: string;
   record: BaobabDocument | null;
+  /** What the user may do with this record; null when unknown, and the server then decides on saving. */
+  access: RecordAccess | null;
   activity: ActivityItem[];
   metadata: Record<string, unknown>;
   scriptEditor: BaobabDocumentRuntimeDescriptor['script_editor'] | null;
@@ -60,10 +63,11 @@ export class DocumentViewFacade {
   private readonly cache = inject(SchemaCacheService);
   private readonly context = inject(RequestContextService);
   private readonly mediaService = inject(BaobabMediaService);
+  private readonly sharing = inject(RecordSharingService);
   private readonly primedDocuments = new Map<string, BaobabDocument>();
 
   load(documentType: string, name: string | null, mode: string | null): Observable<DocumentViewVm> {
-    return this.cache.getSchema(documentType).pipe(
+    return this.cache.getSchema(documentType, true).pipe(
       switchMap(schema =>
         combineLatest({
           schema: of(schema),
@@ -74,11 +78,15 @@ export class DocumentViewFacade {
           runtime: this.cache.getFormRuntime(documentType).pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY
-              ? this.loadDocumentRecord(documentType, name)
+              ? this.loadDocumentRecord(documentType, name, mode === 'dev' || Boolean(schema.single))
+              : of(null),
+          access:
+            name && name !== NEW_DOCUMENT_KEY && mode !== 'dev'
+              ? this.sharing.access(documentType, name).pipe(catchError(() => of(null)))
               : of(null)
         })
       ),
-      switchMap(({ schema, authoring, runtime, record }) => {
+      switchMap(({ schema, authoring, runtime, record, access }) => {
         // The builder designs the original form; records show it with other apps' customizations composed on top.
         const baseDocument = authoring?.vant_schema
           ?? (runtime ? composeForm(runtime.vant_schema, runtime.customizations ?? []).document : null)
@@ -88,7 +96,7 @@ export class DocumentViewFacade {
           ? of(new Map<string, BaobabResourceDefinition | null>())
           : forkJoin(
               childTargets.map(target =>
-                this.cache.getSchema(target).pipe(
+                this.cache.getSchema(target, true).pipe(
                   map(childSchema => [target, childSchema] as const),
                   catchError(() => of([target, null] as const))
                 )
@@ -100,7 +108,7 @@ export class DocumentViewFacade {
             const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas, record ?? {});
             return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
               map(hydratedRecord => formatExceptionLogRecordForDisplay(documentType, hydratedRecord)),
-              map(hydratedRecord => this.toVm(documentType, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument))
+              map(hydratedRecord => this.toVm(documentType, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument, access))
             );
           })
         );
@@ -143,7 +151,8 @@ export class DocumentViewFacade {
     authoring: BaobabDocumentAuthoringRecord | null,
     runtime: BaobabDocumentRuntimeDescriptor | null,
     record: BaobabDocument | null,
-    schemaDocument: DocumentDefinition
+    schemaDocument: DocumentDefinition,
+    access: RecordAccess | null
   ): DocumentViewVm {
     const detachedClientScript = this.resolveClientScript(
       authoring?.client_script ?? runtime?.client_script ?? null
@@ -175,6 +184,7 @@ export class DocumentViewFacade {
       extractedContract: extractBaobabContract(schemaDocument),
       resourceLabel: schema.resource_label,
       record,
+      access,
       activity: this.buildActivity(record),
       metadata,
       scriptEditor: runtime?.script_editor ?? null
@@ -214,14 +224,16 @@ export class DocumentViewFacade {
     ];
   }
 
-  private loadDocumentRecord(documentType: string, name: string): Observable<BaobabDocument | null> {
+  /** A record that cannot be opened is the caller's to explain, except where the form is useful without one. */
+  private loadDocumentRecord(documentType: string, name: string, optional: boolean): Observable<BaobabDocument | null> {
     const key = this.documentKey(documentType, name);
     const primed = this.primedDocuments.get(key);
     if (primed) {
       this.primedDocuments.delete(key);
       return of(primed);
     }
-    return this.http.getDocument(documentType, name).pipe(catchError(() => of(null)));
+    const record$ = this.http.getDocument(documentType, name, true);
+    return optional ? record$.pipe(catchError(() => of(null))) : record$;
   }
 
   private documentKey(documentType: string, name: string): string {

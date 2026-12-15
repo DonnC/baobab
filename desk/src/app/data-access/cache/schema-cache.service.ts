@@ -21,8 +21,9 @@ export class SchemaCacheService {
   private systemStatusCache?: { o: Observable<BaobabSystemStatus>, t: any };
   private appsCache?: { o: Observable<BaobabAppSummary[]>, t: any };
 
-  getSchema(documentType: string): Observable<BaobabResourceDefinition> {
-    return this.ensureCached(documentType, this.schemaCache, () => this.http.getSchema(documentType), 10 * 60 * 1000);
+  /** Silent for documents a screen only refers to: the user may open a record without reaching all it links to. */
+  getSchema(documentType: string, silent = false): Observable<BaobabResourceDefinition> {
+    return this.ensureCached(documentType, this.schemaCache, () => this.http.getSchema(documentType, silent), 10 * 60 * 1000);
   }
 
   /** Silent for screens that work without it: authoring needs design rights, which most users lack. */
@@ -54,9 +55,10 @@ export class SchemaCacheService {
     return req;
   }
 
+  /** Silent: used for the titles of linked records, which the user may not be allowed to open. */
   getDocument(documentType: string, name: string): Observable<any> {
     const key = `${documentType}:${name}`;
-    return this.ensureCached(key, this.documentCache, () => this.http.getDocument(documentType, name), 60 * 1000);
+    return this.ensureCached(key, this.documentCache, () => this.http.getDocument(documentType, name, true), 60 * 1000);
   }
 
   private ensureCached<T>(

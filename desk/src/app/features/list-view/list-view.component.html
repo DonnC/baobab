@@ -87,7 +87,7 @@
           </div>
           }
         </div>
-        @if (viewModel.schema.module !== 'core' && !viewModel.schema.virtual_document && !viewModel.schema.user_cannot_create) {
+        @if (canImportCurrentDocument()) {
         <a [routerLink]="['/', deskRoute, 'imports', viewModel.documentType]" title="Import records" aria-label="Import records"
           class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <app-icon name="upload" [size]="16"></app-icon>
@@ -269,6 +269,10 @@
     </div>
   </div>
   }
+</section>
+} @else if (loadFailure(); as failure) {
+<section class="flex-1 overflow-y-auto p-8">
+  <app-empty-state title="This list can't be opened" [message]="failure"></app-empty-state>
 </section>
 } @else {
 <section class="flex min-h-0 flex-1 flex-col overflow-hidden">

@@ -93,6 +93,14 @@ const normalizeLookupConfig = (existing?: DocumentField['link_config']) => {
 export const DYNAMIC_LINK_PREFIX = 'field:';
 export const isDynamicLink = (options?: string | null): boolean => Boolean(options?.startsWith(DYNAMIC_LINK_PREFIX));
 
+/** A table's Link column searches like a Link field does: the grid only asks for options when the column names a source. */
+const withLinkSearch = (column: TableColumnDef): TableColumnDef => {
+  const target = column.fieldtype === 'Link' && typeof column.options === 'string' ? column.options.trim() : '';
+  return target && !isDynamicLink(target)
+    ? { ...column, link_config: buildLinkConfig(target, (column as DocumentField).link_config) } as TableColumnDef
+    : column;
+};
+
 const cloneField = (
   field: DocumentField,
   childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>,
@@ -119,18 +127,12 @@ const cloneField = (
     if (childSchema) {
       cloned.table_fields = childSchema.fields
         .filter(childField => !INTERNAL_CHILD_FIELDS.has(childField.fieldname))
-        .map(toTableField)
-        .map(childField => {
-          if (childField.fieldtype === 'Link' && typeof childField.options === 'string' && childField.options.trim()) {
-            return {
-              ...childField,
-              link_config: buildLinkConfig(childField.options.trim(), (childField as DocumentField).link_config)
-            } as TableColumnDef;
-          }
-
-          return childField;
-        });
+        .map(toTableField);
     }
+  }
+
+  if (cloned.table_fields?.length) {
+    cloned.table_fields = cloned.table_fields.map(withLinkSearch);
   }
 
   return cloned;

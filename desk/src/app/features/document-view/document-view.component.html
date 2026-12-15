@@ -78,6 +78,10 @@
       </button>
       }
 
+      @if (viewModel.documentName && viewModel.access?.share) {
+      <app-record-share [documentType]="viewModel.documentType" [name]="viewModel.documentName" [canEdit]="viewModel.access!.write"></app-record-share>
+      }
+
       @if (canSetPassword()) {
       <div class="relative">
         <button type="button" (click)="togglePasswordForm()" title="Set password" aria-label="Set password"
@@ -111,7 +115,7 @@
       </div>
       }
 
-      @if (viewModel.documentName && !viewModel.builderMode && !readonly() && runnableActions().length) {
+      @if (viewModel.documentName && !viewModel.builderMode && !readonly() && !sharedOnly() && runnableActions().length) {
       <div class="relative">
         <button type="button" (click)="actionsMenuOpen.set(!actionsMenuOpen())" [disabled]="!!runningAction()"
           title="Actions" aria-label="Actions" [attr.aria-expanded]="actionsMenuOpen()"
@@ -146,7 +150,7 @@
             New Record
           </button>
           }
-          @if (viewModel.documentName && !readonly() && !isSingle()) {
+          @if (viewModel.documentName && canCreateNewRecord()) {
           <button type="button" (click)="copyCurrentRecord()"
             class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
             <app-icon name="layers" [size]="14"></app-icon>
@@ -172,7 +176,7 @@
             <app-icon name="arrow-right" [size]="14"></app-icon>
             Copy Link
           </button>
-          @if (viewModel.documentName && !readonly() && !isSingle()) {
+          @if (viewModel.documentName && !readonly() && !isSingle() && viewModel.access?.delete !== false) {
           <button type="button" (click)="deleteCurrentRecord()"
             class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-destructive transition-colors hover:bg-destructive-muted">
             <app-icon name="trash" [size]="14"></app-icon>
@@ -472,6 +476,10 @@
       (closed)="assistantOpen.set(false)" (apply)="applyAssistantValues($event)" />
     }
   </div>
+</section>
+} @else if (loadFailure(); as failure) {
+<section class="flex-1 overflow-y-auto p-8">
+  <app-empty-state title="This record can't be opened" [message]="failure"></app-empty-state>
 </section>
 } @else {
 <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
