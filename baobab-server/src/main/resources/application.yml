@@ -17,6 +17,9 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    # Reads the rest of a refused upload, so the sender gets "file too large" and not a dropped connection.
+    max-swallow-size: 25MB
 
 management:
   health:

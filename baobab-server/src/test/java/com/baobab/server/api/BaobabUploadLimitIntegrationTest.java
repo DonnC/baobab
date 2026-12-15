@@ -32,7 +32,7 @@ class BaobabUploadLimitIntegrationTest {
         headers.set("X-Baobab-Actor", "developer@baobab.local");
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-        form.add("file", new ByteArrayResource(new byte[3 * 1024 * 1024]) {
+        form.add("file", new ByteArrayResource(new byte[12 * 1024 * 1024]) {
             @Override public String getFilename() { return "large.bin"; }
         });
 

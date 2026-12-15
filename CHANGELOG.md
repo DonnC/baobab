@@ -10,6 +10,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
 - **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
 - Apps built for an earlier version must be rebuilt against this one.
+- A clone builds cleanly after a framework version change: an app's collected libraries are refreshed on every build. Apps may use either Jackson 2 or 3 in the version the framework ships.
 
 ### Repository layout
 
@@ -36,7 +37,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Link columns in child tables search when the form lists its own columns. Links inside a table's row editor need the next vant-flow release.
 - `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
 - A private file attached to a record that is not saved yet opens for the person who uploaded it, whatever their record scopes and whatever form the draft id has. It follows the record once that is saved.
-- Uploading a file over the size limit answers `413` with the limit instead of a server error.
+- Uploading a file over the size limit answers `413` with the limit instead of a server error or a dropped connection.
 - Fixed on PostgreSQL: marking a field Unique on a table that already has records.
 
 ### Background work
