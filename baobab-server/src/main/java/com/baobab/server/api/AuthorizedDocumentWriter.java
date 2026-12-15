@@ -7,6 +7,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.*;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -62,7 +63,44 @@ public class AuthorizedDocumentWriter {
         if (registry.getRequired(type).readOnly())
             throw new BaobabPermissionDeniedException(type + " is managed by server code and is read-only through this API");
     }
-    public List<FilterCriterion> conditions(String type) { return scopes.conditions(type); }
+    public List<FilterCriterion> conditions(String type) { return conditions(type, List.of()); }
+
+    /**
+     * The conditions that keep a list within the records the user may see. Versions follow the records they describe:
+     * a list {@code requested} for one record needs access to that record; any other shows only the history of types
+     * the user may read without a record scope, because a scope cannot be applied to another table's rows.
+     */
+    public List<FilterCriterion> conditions(String type, List<FilterCriterion> requested) {
+        List<FilterCriterion> own = scopes.conditions(type);
+        if (!BaobabConstants.Resources.VERSION.equals(type) || isSystem()) return own;
+        Object sourceType = equalTo(requested, BaobabConstants.VersionFields.REFERENCE_TYPE);
+        Object sourceId = equalTo(requested, BaobabConstants.VersionFields.REFERENCE_ID);
+        if (sourceType != null && sourceId != null && canSeeSource(sourceType.toString(), sourceId.toString())) return own;
+        var types = registry.listAll();
+        List<String> open = types.stream().map(com.baobab.core.metadata.BResourceDefinition::resourceName)
+                .filter(name -> security.hasDocumentPermission(name, "READ") && scopes.conditions(name).isEmpty()).toList();
+        if (open.size() == types.size()) return own;
+        var conditions = new ArrayList<>(own);
+        conditions.add(new FilterCriterion(BaobabConstants.VersionFields.REFERENCE_TYPE, SqlFilterOperator.IN, open));
+        return conditions;
+    }
+
+    private boolean canSeeSource(String type, String id) {
+        if (!security.hasDocumentPermission(type, "READ")) return false;
+        // The history of a deleted record stays readable where no scope limits its type.
+        return registry.find(type).isEmpty() || scopes.conditions(type).isEmpty()
+                || find(type, id).filter(record -> record.getId() != null && record.getId().toString().equalsIgnoreCase(id)).isPresent();
+    }
+
+    private static Object equalTo(List<FilterCriterion> filters, String field) {
+        return filters.stream().filter(filter -> filter.field().equals(field) && filter.operator() == SqlFilterOperator.EQ)
+                .map(FilterCriterion::value).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private static boolean isSystem() {
+        return TenantContext.current().map(TenantExecution::systemMode).orElse(false);
+    }
+
     public Optional<BaobabDocument> find(String type, String key) {
         var found = documents.getDocument(type, key);
         var filters = new ArrayList<>(scopes.conditions(type));
@@ -71,13 +109,16 @@ public class AuthorizedDocumentWriter {
             filters.add(new FilterCriterion("name", SqlFilterOperator.EQ, found.get().getName()));
             if (documents.getList(type, filters, 1, 0).isEmpty()) return Optional.empty();
         }
+        if (BaobabConstants.Resources.VERSION.equals(type) && !isSystem()
+                && !canSeeSource(String.valueOf(found.get().fieldValue(BaobabConstants.VersionFields.REFERENCE_TYPE)),
+                        String.valueOf(found.get().fieldValue(BaobabConstants.VersionFields.REFERENCE_ID)))) return Optional.empty();
         com.baobab.core.audit.AuditExecutionContext.target(type,found.get());
         return found;
     }
     /** Small, scoped and field-filtered examples for import templates. */
     public List<Map<String, Object>> examples(String type, int limit) {
         require(type, "READ");
-        return documents.getList(type, scopes.conditions(type), Math.min(limit, 3), 0).stream()
+        return documents.getList(type, conditions(type), Math.min(limit, 3), 0).stream()
                 .map(document -> policies.beforeResponse(type,
                         new LinkedHashMap<>(documents.toDocumentMap(type, document))))
                 .toList();

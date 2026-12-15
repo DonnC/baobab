@@ -126,7 +126,7 @@ class BaobabDocumentAuthoringServiceTest {
                         null)))
                 .isInstanceOf(BaobabValidationException.class)
                 .hasMessage("The default \"Pending\" does not suit Issue Date: it is a date field; "
-                        + "write a date like 2026-12-31. Change it or clear it.");
+                        + "write a date like 2026-12-31, or Today. Change it or clear it.");
         assertThat(registry.find("Issue")).isEmpty();
         org.mockito.Mockito.verifyNoInteractions(blueprintWriter);
     }

@@ -218,7 +218,7 @@
       } @else if (isWebPageDesk()) {
       @defer {
       <app-web-page-studio [initialRecord]="$any(viewModel.record)" [documentName]="viewModel.documentName"
-        [readonly]="readonly()">
+        [readonly]="readonly()" (conflict)="offerLatestRecord()">
       </app-web-page-studio>
       } @placeholder {
       <div class="flex h-full items-center justify-center">

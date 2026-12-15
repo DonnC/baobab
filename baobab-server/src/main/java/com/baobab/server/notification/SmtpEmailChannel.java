@@ -96,14 +96,15 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
         sender.setPassword(settings.secret());
         sender.setDefaultEncoding(StandardCharsets.UTF_8.name());
         Properties properties = sender.getJavaMailProperties();
-        properties.put("mail.smtp.auth", String.valueOf(settings.text("username") != null));
-        properties.put("mail.smtp.connectiontimeout", "10000");
-        properties.put("mail.smtp.timeout", "20000");
-        properties.put("mail.smtp.writetimeout", "20000");
+        // Mail reads each setting under the protocol in use, so SSL ignores anything set for plain smtp.
+        String protocol = "ssl".equals(security) ? "smtps" : "smtp";
+        sender.setProtocol(protocol);
+        properties.put("mail." + protocol + ".auth", String.valueOf(settings.text("username") != null));
+        properties.put("mail." + protocol + ".connectiontimeout", "10000");
+        properties.put("mail." + protocol + ".timeout", "20000");
+        properties.put("mail." + protocol + ".writetimeout", "20000");
         switch (security) {
             case "ssl" -> {
-                sender.setProtocol("smtps");
-                properties.put("mail.smtps.auth", String.valueOf(settings.text("username") != null));
                 properties.put("mail.smtps.ssl.checkserveridentity", "true");
             }
             case "none" -> { }

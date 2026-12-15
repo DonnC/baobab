@@ -13,6 +13,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabFileUploadCommand;
 import com.baobab.server.files.BaobabStoredMediaResponse;
@@ -42,16 +43,18 @@ public class BaobabFileController {
     private final BResourceRegistry registry;
     private final BaobabDB database;
     private final DocumentService<BaobabDocument> documents;
+    private final AuthorizedDocumentWriter writer;
 
     public BaobabFileController(BaobabFileService fileService, BaobabSecurityService security,
             BaobabRecordScopes recordScopes, BResourceRegistry registry, BaobabDB database,
-            DocumentService<BaobabDocument> documents) {
+            DocumentService<BaobabDocument> documents, AuthorizedDocumentWriter writer) {
         this.fileService = fileService;
         this.security = security;
         this.recordScopes = recordScopes;
         this.registry = registry;
         this.database = database;
         this.documents = documents;
+        this.writer = writer;
     }
 
     @PostMapping("/api/core/files/upload")
@@ -64,11 +67,9 @@ public class BaobabFileController {
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_IS_PRIVATE, defaultValue = "true") boolean isPrivate,
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_FOLDER_PATH, required = false) String folderPath,
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_STORAGE_PROVIDER, required = false) String storageProvider) {
-        if (!security.hasDocumentPermission(documentType, "CREATE") && !security.hasDocumentPermission(documentType, "WRITE")) {
-            throw new BaobabPermissionDeniedException("Not permitted to attach files to " + documentType);
-        }
+        String recordId = requireAttachable(documentType, documentId, attachmentDraftId);
         BaobabStoredMediaResponse response = fileService.upload(
-                new BaobabFileUploadCommand(documentType, documentId, attachmentDraftId, isPrivate, folderPath, storageProvider),
+                new BaobabFileUploadCommand(documentType, recordId, attachmentDraftId, isPrivate, folderPath, storageProvider),
                 file);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -107,6 +108,37 @@ public class BaobabFileController {
                     fileService.requirePublicFile(fileId);
                     return render(fileId, false);
                 });
+    }
+
+    /**
+     * Attaching to a saved record changes it, so it must be in the caller's record scope and theirs to edit, or one
+     * they created themselves. A draft belongs to a record still to be saved, so it needs only the type's rights.
+     *
+     * @return the saved record's id, however the caller named it, or null for a draft
+     */
+    private String requireAttachable(String type, String documentId, String draftId) {
+        boolean write = security.hasDocumentPermission(type, "WRITE");
+        boolean create = security.hasDocumentPermission(type, "CREATE");
+        if (!write && !create) {
+            throw new BaobabPermissionDeniedException("Not permitted to attach files to " + type);
+        }
+        boolean saved = documentId != null && !documentId.isBlank();
+        // A saved record's id sent as a draft id would reach that record too.
+        String target = saved ? documentId.trim() : draftId != null && isRecord(type, draftId.trim()) ? draftId.trim() : null;
+        if (target == null) {
+            return null;
+        }
+        BaobabDocument record = writer.find(type, target).orElseThrow(() -> new BaobabNotFoundException(type, target));
+        String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
+        if (!write && (caller == null || !caller.equalsIgnoreCase(record.getOwner()))) {
+            throw new BaobabPermissionDeniedException("Not permitted to attach files to this " + type);
+        }
+        return record.getId().toString();
+    }
+
+    private boolean isRecord(String type, String id) {
+        return registry.find(type).isPresent() && BaobabUuidUtils.parseUuid(id)
+                .flatMap(uuid -> database.getDocumentById(registry.getRequired(type), uuid)).isPresent();
     }
 
     /**

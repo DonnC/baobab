@@ -1,5 +1,7 @@
 package com.baobab.core.security;
 
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -21,8 +23,24 @@ public class BaobabFieldPolicies {
     public Map<String, Object> beforeResponse(String documentType, Map<String, Object> document) {
         if (!policies.isEmpty() && document != null && !isSystem()) {
             policies.forEach(policy -> policy.beforeResponse(documentType, document));
+            if (BaobabConstants.Resources.VERSION.equals(documentType)) protectHistory(document);
         }
         return document;
+    }
+
+    /** A Version shows another document's values, so that document's policies decide which changes it may show. */
+    private void protectHistory(Map<String, Object> version) {
+        Object changes = version.get(BaobabConstants.VersionFields.CHANGES);
+        if (changes == null) return;
+        Object source = version.get(BaobabConstants.VersionFields.REFERENCE_TYPE);
+        Map<String, Object> visible = Map.of();
+        try {
+            boolean readable = !(changes instanceof String text) || text.stripLeading().startsWith("{");
+            if (source != null && readable) visible = historicalChanges(source.toString(), changes);
+        } catch (RuntimeException unreadable) {
+            // Changes that cannot be read cannot be checked, so none are shown.
+        }
+        version.put(BaobabConstants.VersionFields.CHANGES, changes instanceof String ? BaobabJsonUtils.toJson(visible) : visible);
     }
 
     public Set<String> protectedFields(String documentType) {
@@ -53,7 +71,7 @@ public class BaobabFieldPolicies {
     /** Static policies can safely remove named historical fields. Unknown/value-dependent policies withhold values. */
     public Map<String,Object> historicalChanges(String documentType, Object changes) {
         if (requiresFullRecord()) return Map.of();
-        Object parsed = changes instanceof String text ? com.baobab.core.utils.BaobabJsonUtils.toMap(text) : changes;
+        Object parsed = changes instanceof String text ? BaobabJsonUtils.toMap(text) : changes;
         if (!(parsed instanceof Map<?,?> values)) return Map.of();
         Map<String,Object> safe = new java.util.LinkedHashMap<>();
         Set<String> hidden = hiddenFields(documentType);

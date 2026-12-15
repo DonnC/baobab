@@ -13,6 +13,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Signing out, or signing in as someone else, forgets the forms, documents, drafts and Link search results the last person loaded in that browser tab.
 - Child tables span the full form width and show 10 rows a page with a `‹ 3 / 50 ›` pager, the row total and a row search; short tables look as before. A field can opt out in the form builder (Paginate Rows). Needs the next vant-flow release.
 
+### Documents
+
+- Saving a record that someone else changed since it was loaded is refused (`409`, `ERR-RES-007`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
+- `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.
+- Uploading a file over the size limit answers `413` with the limit instead of a server error.
+- Fixed on PostgreSQL: marking a field Unique on a table that already has records.
+
 ### Field types
 
 - Date fields can default to `Today`, and Datetime fields to `Now` (or `Today` for midnight). Forms use the person's date and time; records made through REST, code or imports use the server's.
@@ -27,6 +34,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Notifications (experimental)
 
 - The Desk inbox channel type is now `system` (it was `in_app`). Code, REST calls and records that used `in_app` must use `system`.
+- Fixed on PostgreSQL: notifications to roles and to users named in a field, date rules, retries and the combined status of a notification. `BaobabDB.table("User")` gives a table name ready for your own SQL on either database.
+- SMTP over SSL now uses the connection and read timeouts, so a stalled mail server cannot hold up delivery.
 - Every workspace starts with default templates (Background job failed, Import finished, Password changed) and rules (Welcome new users, Branding changed, API access secret set). They load once and are never overwritten.
 - People are told when their password changes (`baobab.user.password_changed`, cannot be muted).
 - Channel providers describe themselves to Desk with `label()`, `typeLabel()` and `settingsExample()`. `/api/notifications/options` returns providers and document types with their labels.

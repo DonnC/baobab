@@ -92,7 +92,7 @@ public class NotificationDispatcher {
         Instant now = Instant.now();
         List<Map<String, Object>> due;
         try {
-            due = jdbc.queryForList("SELECT name, tenant_id FROM tabNotificationDelivery WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
+            due = jdbc.queryForList("SELECT name, tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
                             + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST 200 ROWS ONLY",
                     NotificationStatus.QUEUED, NotificationStatus.RETRYING, java.sql.Timestamp.from(now),
                     NotificationStatus.SENDING, java.sql.Timestamp.from(now));
@@ -216,7 +216,7 @@ public class NotificationDispatcher {
     /** The notification is Sent when every delivery is, Failed when none is, Partly sent otherwise. */
     private void rollUp(Notification notification) {
         List<NotificationDelivery> all = deliveries.getList(BaobabConstants.Resources.NOTIFICATION_DELIVERY,
-                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId().toString())), 1000, 0);
+                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId())), 1000, 0);
         int sent = 0;
         int failed = 0;
         for (NotificationDelivery delivery : all) {

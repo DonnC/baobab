@@ -1,9 +1,9 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../features/notifications/notification-form-options';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { HANDLES_RECORD_CONFLICT, silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
   BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
   BAOBAB_FILE_UPLOAD_FORM_DOCUMENT_ID,
@@ -264,17 +264,25 @@ export class BaobabHttpService {
   updateDocument(
     documentType: string,
     name: string,
-    payload: Record<string, unknown>
+    payload: Record<string, unknown>,
+    context?: HttpContext
   ): Observable<BaobabDocument> {
-    return this.http.put<BaobabDocument>(this.toUrl(buildDocumentItemPath(documentType, name)), payload);
+    return this.http.put<BaobabDocument>(
+      this.toUrl(buildDocumentItemPath(documentType, name)),
+      payload,
+      context ? { context } : undefined
+    );
   }
 
+  /** Creates or updates a record. Callers handle a record conflict themselves; see {@link isRecordConflict}. */
   saveDocument(
     documentType: string,
     name: string | null,
     payload: Record<string, unknown>
   ): Observable<BaobabDocument> {
-    return name ? this.updateDocument(documentType, name, payload) : this.createDocument(documentType, payload);
+    return name
+      ? this.updateDocument(documentType, name, payload, new HttpContext().set(HANDLES_RECORD_CONFLICT, true))
+      : this.createDocument(documentType, payload);
   }
 
   /** Calls a server method marked @BaobabMethod on one record. */

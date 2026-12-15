@@ -446,7 +446,7 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 
 ## Files
 
-A private file can be read by whoever may read the record it is attached to, within their record scope. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+A private file can be read by whoever may read the record it is attached to, within their record scope. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. Public files (`isPrivate=false`) are served to anyone at their shareable link.
 
 ## Field policies
 
@@ -478,7 +478,7 @@ A form script that hides or masks a field only changes the screen: the browser s
 
 Document Activity requires source/Version access. With unknown or value-dependent policies, historical values are withheld. A static type/field-only policy may override `requiresFullRecord()` to return false and enumerate every hidden field in `hiddenFields(type)`; those fields are removed from activity diffs. Keep the default for any policy depending on record values.
 
-A field policy does not yet cover generic change history (`Version` records show changed values, except for Secret fields), list filters on the protected field, or raw SQL. Restrict `Version` with permissions, and keep confidential fields out of filters you expose.
+`Version` records follow the record they describe, wherever they are read. The history of one record needs access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
 
 ## What permissions do not cover
 

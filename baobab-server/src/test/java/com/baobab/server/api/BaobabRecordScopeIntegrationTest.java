@@ -30,8 +30,10 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -90,13 +92,95 @@ class BaobabRecordScopeIntegrationTest {
         createTask("North new " + suffix, clerk).andExpect(status().isCreated());
     }
 
+    @Test
+    void changeHistoryFollowsTheRecordItDescribes() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String clerk = clerkWithTaskRights(suffix);
+        String north = editedTask("North history " + suffix);
+        String south = editedTask("South history " + suffix);
+        String northVersion = versionOf(north);
+        String southVersion = versionOf(south);
+
+        // One record's history needs access to that record.
+        as(get("/api/document/Version").param("filters", historyOf(north)), clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value(northVersion));
+        as(get("/api/document/Version").param("filters", historyOf(south)), clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty()).andExpect(header().string("X-Total-Count", "0"));
+        as(get("/api/document/Version/" + northVersion), clerk).andExpect(status().isOk());
+        as(get("/api/document/Version/" + southVersion), clerk).andExpect(status().isNotFound());
+
+        // Lists across records leave out types the clerk sees only part of, and types they cannot read.
+        as(get("/api/document/Version?limit=1000"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].ref_type", not(hasItem("Task")))).andExpect(jsonPath("$[*].ref_type", not(hasItem("Role"))));
+        as(get("/api/document/Version?limit=1000&fields=name,ref_id"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", not(hasItem(southVersion))));
+        as(get("/api/core/document/Version/options?limit=100"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", not(hasItem(southVersion))));
+
+        as(get("/api/document/Version?limit=1000"), ADMIN).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", hasItem(southVersion)));
+    }
+
+    @Test
+    void filesAttachOnlyToRecordsTheUserMayChange() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String clerk = clerkWithTaskRights(suffix);
+        String north = JsonPath.read(createTask("North files " + suffix, ADMIN).andReturn().getResponse().getContentAsString(), "$.id");
+        String south = JsonPath.read(createTask("South files " + suffix, ADMIN).andReturn().getResponse().getContentAsString(), "$.id");
+
+        upload("Task", "documentId", north, clerk).andExpect(status().isCreated());
+        upload("Task", "documentId", south, clerk).andExpect(status().isNotFound());
+        upload("Task", "attachmentDraftId", south, clerk).andExpect(status().isNotFound());
+        upload("Task", "documentId", UUID.randomUUID().toString(), clerk).andExpect(status().isNotFound());
+        upload("Task", "attachmentDraftId", UUID.randomUUID().toString(), clerk).andExpect(status().isCreated());
+
+        // Someone who may create comments but not edit them attaches to their own only.
+        String own = comment(north, clerk);
+        String other = comment(north, ADMIN);
+        upload("Comment", "documentId", own, clerk).andExpect(status().isCreated());
+        upload("Comment", "documentId", other, clerk).andExpect(status().isForbidden());
+    }
+
+    private String comment(String task, String actor) throws Exception {
+        return JsonPath.read(as(post("/api/document/Comment").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"comment_type\": \"Comment\", \"reference_type\": \"Task\", \"reference_id\": \"" + task + "\", \"comment_by\": \"" + actor + "\", \"content\": \"Noted\"}"), actor)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    private ResultActions upload(String type, String targetField, String target, String actor) throws Exception {
+        return as(multipart("/api/core/files/upload").file("file", "note".getBytes())
+                .param("documentType", type).param(targetField, target), actor);
+    }
+
+    /** The id of a new task that was changed once, so it has a Version. */
+    private String editedTask(String subject) throws Exception {
+        String task = createTask(subject, ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        as(put("/api/document/Task/" + JsonPath.read(task, "$.name")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\": \"" + subject + " edited\"}"), ADMIN).andExpect(status().isOk());
+        return JsonPath.read(task, "$.id");
+    }
+
+    private String versionOf(String task) throws Exception {
+        return JsonPath.read(as(get("/api/document/Version").param("filters", historyOf(task)), ADMIN)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$[0].name");
+    }
+
+    private static String historyOf(String task) {
+        return "[[\"ref_type\",\"=\",\"Task\"],[\"ref_id\",\"=\",\"" + task + "\"]]";
+    }
+
+    private void grant(String roleId, String documentType, String rights) throws Exception {
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"" + roleId
+                + "\", \"document_type\": \"" + documentType + "\", " + rights + "}"), ADMIN).andExpect(status().isCreated());
+    }
+
     private String clerkWithTaskRights(String suffix) throws Exception {
         String roleId = JsonPath.read(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role_name\": \"North Clerk " + suffix + "\"}"), ADMIN)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
-        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"" + roleId
-                + "\", \"document_type\": \"Task\", \"has_read\": true, \"has_write\": true, \"has_create\": true}"), ADMIN)
-                .andExpect(status().isCreated());
+        grant(roleId, "Task", "\"has_read\": true, \"has_write\": true, \"has_create\": true");
+        grant(roleId, "Version", "\"has_read\": true");
+        grant(roleId, "Comment", "\"has_read\": true, \"has_create\": true");
         String clerk = "north-" + suffix + "@example.org";
         as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"email\": \"" + clerk + "\", \"first_name\": \"North\", \"primary_role\": \"" + roleId + "\"}"), ADMIN)

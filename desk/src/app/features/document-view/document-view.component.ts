@@ -6,6 +6,11 @@ import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, m
 import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
 
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import {
+  RECORD_CONFLICT_MESSAGE,
+  RECORD_CONFLICT_TITLE,
+  isRecordConflict
+} from '../../core/errors/record-conflict';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -137,6 +142,9 @@ export class DocumentViewComponent {
       mode: query.get(DEV_MODE_QUERY_PARAM)
     }))
   );
+
+  /** The version the form's data is based on; a save is refused when the stored record has moved past it. */
+  private loadedVersion: unknown = null;
 
   /** Ticks when the record changed on the server (an action ran), so the view loads it again. */
   private readonly reload$ = new BehaviorSubject<void>(undefined);
@@ -445,6 +453,8 @@ export class DocumentViewComponent {
       const requested = this.assistantConversation();
       untracked(() => this.assistantOpen.set(!!name && !!requested));
     });
+    // On its own, so other form state changing cannot bring back the version from before a save.
+    effect(() => { this.loadedVersion = this.vm()?.record?.['version']; });
     effect(() => {
       const current = this.vm();
       if (!current) {
@@ -654,13 +664,13 @@ export class DocumentViewComponent {
 
   protected onFormAction(event: VfRendererButtonEvent): void {
     const current = this.vm();
-    if (!current || this.readonly()) {
+    if (!current || this.readonly() || this.saving()) {
       return;
     }
     const payload = {
       ...event.rawData,
       ...(current.record?.['id']
-        ? {}
+        ? { version: this.loadedVersion }
         : { [BAOBAB_ATTACHMENT_DRAFT_ID_FIELD]: this.attachmentDraftId() })
     };
 
@@ -669,7 +679,7 @@ export class DocumentViewComponent {
       next: saved => {
         this.saving.set(false);
         this.attachmentDraftId.set(null);
-        this.facade.primeDocument(current.documentType, saved);
+        this.loadedVersion = saved['version'];
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         if (current.documentType === BRANDING_DOCUMENT_TYPE) void this.branding.load(true);
         if (current.documentType === AI_SETTINGS_DOCUMENT_TYPE) void this.assistant.loadStatus(true);
@@ -679,6 +689,7 @@ export class DocumentViewComponent {
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
 
         if (typeof saved['name'] === 'string' && current.documentName !== saved['name']) {
+          this.facade.primeDocument(current.documentType, saved);
           const path = ['/', this.deskRoute, this.appRoute, current.documentType, saved['name']];
           const chat = !current.documentName && this.assistantOpen() ? this.assistantChat() : null;
           if (!chat) {
@@ -692,7 +703,17 @@ export class DocumentViewComponent {
           });
         }
       },
-      error: () => this.saving.set(false)
+      error: (error: unknown) => {
+        this.saving.set(false);
+        if (isRecordConflict(error)) this.offerLatestRecord();
+      }
+    });
+  }
+
+  /** Keeps the person's edits on screen until they choose to load what was saved meanwhile. */
+  protected offerLatestRecord(): void {
+    this.overlay.confirm(RECORD_CONFLICT_MESSAGE, RECORD_CONFLICT_TITLE).subscribe(load => {
+      if (load) this.reload$.next();
     });
   }
 

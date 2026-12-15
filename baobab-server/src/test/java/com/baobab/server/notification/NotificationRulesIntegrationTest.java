@@ -8,6 +8,7 @@ import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.server.BaobabServerApplication;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
@@ -59,6 +60,7 @@ class NotificationRulesIntegrationTest {
     @Autowired private NotificationDispatcher dispatcher;
     @Autowired private NotificationRules rules;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private BaobabDB db;
     @Autowired private BaobabCacheManager cache;
     @Autowired private com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
     @Autowired private BaobabExceptionLogger exceptionLogger;
@@ -123,7 +125,7 @@ class NotificationRulesIntegrationTest {
             dispatcher.dispatch(delivery);
             return null;
         });
-        assertThat(jdbc.queryForObject("SELECT status FROM tabNotificationDelivery WHERE name = ?", String.class, delivery))
+        assertThat(jdbc.queryForObject("SELECT status FROM " + db.table("NotificationDelivery") + " WHERE name = ?", String.class, delivery))
                 .isEqualTo(NotificationStatus.QUEUED);
 
         assertThatThrownBy(() -> system(() -> notifications.notification().subject("x").to(Recipient.user(ADMIN))
@@ -161,7 +163,7 @@ class NotificationRulesIntegrationTest {
         assertThat(recorded("Description changed on Urgent " + tag)).isEqualTo(1);
         assertThat(recorded("Description changed on Calm " + tag)).isZero();
         assertThat(recorded("Deleted Calm " + tag)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT action_url FROM tabNotification WHERE subject = ?", String.class, "New task Urgent " + tag))
+        assertThat(jdbc.queryForObject("SELECT action_url FROM " + db.table("Notification") + " WHERE subject = ?", String.class, "New task Urgent " + tag))
                 .isEqualTo("/desk/app/Task/" + urgent);
     }
 
@@ -215,9 +217,9 @@ class NotificationRulesIntegrationTest {
         as(get("/api/document/NotificationRule/{name}", "Welcome new users")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(true));
 
-        int before = jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject LIKE 'Welcome, %'", Integer.class);
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject LIKE 'Welcome, %'", Integer.class);
         create("User", Map.of("email", "welcome-" + suffix() + "@example.org", "first_name", "Wanda", "last_name", "Tester"));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject LIKE 'Welcome, %'", Integer.class))
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject LIKE 'Welcome, %'", Integer.class))
                 .isEqualTo(before + 1);
     }
 
@@ -231,7 +233,7 @@ class NotificationRulesIntegrationTest {
                     "event_type", BaobabConstants.InstalledAppEvents.INSTALLED, "source", "test"));
             return documents.insert(BaobabConstants.Resources.INSTALLED_APP_EVENT, event);
         });
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject = ?", Integer.class,
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject = ?", Integer.class,
                 app + " was installed")).isEqualTo(1);
 
         String title = "Ledger sync broke " + suffix();
@@ -239,9 +241,9 @@ class NotificationRulesIntegrationTest {
             system(() -> exceptionLogger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                     .source("test").level("ERROR").message("connection refused").build()));
         }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject = ?", Integer.class,
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject = ?", Integer.class,
                 "Error: " + title)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT action_url FROM tabNotification WHERE subject = ?", String.class,
+        assertThat(jdbc.queryForObject("SELECT action_url FROM " + db.table("Notification") + " WHERE subject = ?", String.class,
                 "Error: " + title)).startsWith("/desk/app/ExceptionLog/");
     }
 
@@ -269,12 +271,12 @@ class NotificationRulesIntegrationTest {
     }
 
     private int recorded(String subject) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject = ? AND status <> ?", Integer.class,
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject = ? AND status <> ?", Integer.class,
                 subject, NotificationStatus.SUPPRESSED);
     }
 
     private List<String> inboxTitles() {
-        return jdbc.queryForList("SELECT title FROM tabUserNotification WHERE owner = ?", String.class, ADMIN);
+        return jdbc.queryForList("SELECT title FROM " + db.table("UserNotification") + " WHERE owner = ?", String.class, ADMIN);
     }
 
     private void rule(String name, Map<String, Object> values) throws Exception {

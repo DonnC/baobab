@@ -126,7 +126,7 @@ public class NotificationService implements BaobabNotifications {
                         "No notification " + notificationName + "."));
         List<NotificationOutcome.Delivery> items = new ArrayList<>();
         for (NotificationDelivery delivery : deliveries.getList(BaobabConstants.Resources.NOTIFICATION_DELIVERY,
-                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId().toString())), 1000, 0)) {
+                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId())), 1000, 0)) {
             items.add(new NotificationOutcome.Delivery(delivery.getName(), delivery.getChannelType(), delivery.getRecipient(),
                     delivery.getAddress(), delivery.getStatus(), delivery.getLastError()));
         }

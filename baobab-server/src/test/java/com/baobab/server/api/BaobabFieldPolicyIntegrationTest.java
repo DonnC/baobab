@@ -106,6 +106,18 @@ class BaobabFieldPolicyIntegrationTest {
                 .andExpect(jsonPath("$.subject").value("Quarter close review"))
                 .andExpect(jsonPath("$.description").value("Acquisition shortlist"))
                 .andExpect(jsonPath("$.completion_artifact_url").value("https://files.example/close"));
+
+        // Change history shows no values this policy might hide, and cannot be searched for them.
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"role\": \"" + roleId + "\", \"document_type\": \"Version\", \"has_read\": true}"), ADMIN)
+                .andExpect(status().isCreated());
+        as(put("/api/document/Task/" + task).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"description\": \"Acquisition target named\"}"), ADMIN).andExpect(status().isOk());
+        String history = as(get("/api/document/Version?ref_type=Task&limit=1000"), clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").exists()).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(history).doesNotContain("Acquisition");
+        as(get("/api/document/Version").param("filters", "[[\"changes\",\"like\",\"%Acquisition%\"]]"), clerk)
+                .andExpect(status().isBadRequest());
     }
 
     private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {

@@ -5,6 +5,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.document.PendingRelatedDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -138,6 +139,11 @@ public class BaobabDB {
         return new PreparedInsertStatement(sql, Collections.unmodifiableList(new ArrayList<>(parameters)));
     }
 
+    /** A document type's table as this database must write it, for SQL of your own. PostgreSQL needs it quoted. */
+    public String table(String documentType) {
+        return sqlDialect.tableName(metadata().getRequired(documentType).tableName());
+    }
+
     public BaobabDocument save(BResourceDefinition definition, BaobabDocument resource) {
         return save(definition, resource, SaveOptions.defaultSave());
     }
@@ -157,6 +163,11 @@ public class BaobabDB {
             int updated = executeUpdate(definition, resource);
             statementCount += updated > 0 ? 1 : 0;
             if (updated == 0) {
+                // No row updated means a new document, unless the row is there with another version.
+                if (resource.getVersion() != null && rowExists(definition, resource.getId())) {
+                    throw new BaobabConflictException(definition.resourceName()
+                            + " was changed since it was loaded. Reload and try again.");
+                }
                 statementCount += executeInsert(definition, resource);
             }
         }
@@ -728,11 +739,29 @@ public class BaobabDB {
             sql.append(" AND tenant_id = ?");
             parameters.add(TenantContext.requireTenantId());
         }
+        if (resource.getVersion() != null) {
+            sql.append(" AND COALESCE(version, 0) = ?");
+            parameters.add(resource.getVersion());
+        }
         int updated = jdbcTemplate.update(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toArray());
         if (updated > 0 && resource.getVersion() != null) {
             resource.setVersion(resource.getVersion() + 1);
         }
         return updated;
+    }
+
+    private boolean rowExists(BResourceDefinition definition, UUID id) {
+        if (id == null) {
+            return false;
+        }
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ")
+                .append(sqlDialect.tableName(definition.tableName()))
+                .append(" WHERE id = ?");
+        List<Object> parameters = new ArrayList<>(List.of(id));
+        appendTenantPredicate(definition, sql, parameters);
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class,
+                parameters.stream().map(sqlDialect::jdbcValue).toArray());
+        return count != null && count > 0;
     }
 
     @SuppressWarnings("unchecked")

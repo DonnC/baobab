@@ -8,7 +8,8 @@ import {
   HTTP_STATUS_SERVER_ERROR,
   HTTP_STATUS_UNAUTHORIZED
 } from '../../utils/constants/http-status.const';
-import { SILENT_HTTP_ERROR } from './http-context-tokens';
+import { HANDLES_RECORD_CONFLICT, SILENT_HTTP_ERROR } from './http-context-tokens';
+import { isRecordConflict } from '../errors/record-conflict';
 import { BrowserAuth } from '../auth/browser-auth';
 import { Router } from '@angular/router';
 import { apiPath } from './deployment.interceptor';
@@ -55,7 +56,8 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
         auth.clear();
         void router.navigateByUrl('/login');
       }
-      if (!request.context.get(SILENT_HTTP_ERROR)) {
+      const handledByCaller = request.context.get(HANDLES_RECORD_CONFLICT) && isRecordConflict(error);
+      if (!request.context.get(SILENT_HTTP_ERROR) && !handledByCaller) {
         overlay.showError(resolveTitle(request.method), resolveMessage(error));
       }
 

@@ -56,7 +56,7 @@ public class RecordTools {
                 String type = records.requireReadable(requireText(input, "document_type"));
                 List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
                 rejectHiddenFilters(records, type, input);
-                criteria.addAll(writer.conditions(type));
+                criteria.addAll(writer.conditions(type, criteria));
                 ListOrder order = filters.order(type, text(input, "order_by"), text(input, "order"));
                 int limit = Math.max(1, number(input, "limit", 20, MAX_ROWS));
                 List<Map<String, Object>> rows = documents.getList(type, criteria, order, limit, number(input, "offset", 0, 100_000))
@@ -86,7 +86,7 @@ public class RecordTools {
                 String type = records.requireReadable(requireText(input, "document_type"));
                 rejectHiddenFilters(records, type, input);
                 List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
-                criteria.addAll(writer.conditions(type));
+                criteria.addAll(writer.conditions(type, criteria));
                 return Map.of("count", documents.count(type, criteria).orElse(0));
             }
         };

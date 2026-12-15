@@ -1,6 +1,7 @@
 package com.baobab.core.generator;
 
 import com.baobab.core.exception.BaobabPersistenceException;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import lombok.extern.slf4j.Slf4j;
 import liquibase.Liquibase;
 import liquibase.Scope;
@@ -340,12 +341,12 @@ public class BaobabMigrationService {
     public boolean hasDuplicateValues(String tableName, String column, boolean tenantScoped, boolean textColumn) {
         String groupBy = tenantScoped ? "tenant_id, " + column : column;
         String blank = textColumn ? " AND " + column + " <> ''" : "";
-        String sql = "SELECT 1 FROM " + tableName + " WHERE " + column + " IS NOT NULL" + blank
-                + " GROUP BY " + groupBy + " HAVING COUNT(*) > 1";
         try (Connection connection = dataSource.getConnection();
              java.sql.Statement statement = connection.createStatement()) {
+            String table = BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName()).tableName(tableName);
             statement.setMaxRows(1);
-            try (ResultSet resultSet = statement.executeQuery(sql)) {
+            try (ResultSet resultSet = statement.executeQuery("SELECT 1 FROM " + table + " WHERE " + column + " IS NOT NULL"
+                    + blank + " GROUP BY " + groupBy + " HAVING COUNT(*) > 1")) {
                 return resultSet.next();
             }
         } catch (Exception exception) {

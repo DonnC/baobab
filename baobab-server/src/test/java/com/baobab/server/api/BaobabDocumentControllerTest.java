@@ -224,8 +224,8 @@ class BaobabDocumentControllerTest {
 
     @Test
     void shouldApplyDirectQueryFiltersWhenListingCommentAttachmentsThroughGenericDocumentApi() throws Exception {
-        String firstCommentId = "b1572628-84a5-4c7f-8986-06e4b5399126";
-        String secondCommentId = "cb749ab1-bf7d-4887-b8fd-8688faa6ac4c";
+        String firstCommentId = createComment();
+        String secondCommentId = createComment();
 
         mockMvc.perform(multipart("/api/core/files/upload")
                         .file(new MockMultipartFile(
@@ -263,6 +263,18 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$[0].file_name").value("comment-a.txt"))
                 .andExpect(jsonPath("$[0].attached_to_type").value("Comment"))
                 .andExpect(jsonPath("$[0].attached_to_id").value(firstCommentId));
+    }
+
+    private String createComment() throws Exception {
+        return com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/document/Comment")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", ACTOR)
+                        .contentType("application/json")
+                        .content("""
+                                {"comment_type": "Comment", "reference_type": "Task", "reference_id": "TASK-1",
+                                 "comment_by": "developer", "content": "See attachment"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
     @Test

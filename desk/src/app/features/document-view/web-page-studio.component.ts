@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { EditorComponent } from 'ngx-monaco-editor-v2';
 
+import { isRecordConflict } from '../../core/errors/record-conflict';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
@@ -53,6 +54,10 @@ export class WebPageStudioComponent {
   readonly initialRecord = input<BaobabDocument | null>(null);
   readonly documentName = input<string | null>(null);
   readonly readonly = input(false);
+  /** The page was changed by someone else while it was edited here. */
+  readonly conflict = output<void>();
+
+  private loadedVersion: unknown = null;
 
   protected readonly title = signal('');
   protected readonly module = signal('');
@@ -103,6 +108,7 @@ export class WebPageStudioComponent {
   constructor() {
     effect(() => {
       const source = this.initialRecord();
+      this.loadedVersion = source?.['version'];
       this.title.set(String(source?.['title'] ?? ''));
       this.module.set(String(source?.['module'] ?? ''));
       this.routePath.set(String(source?.['route_path'] ?? ''));
@@ -179,7 +185,7 @@ export class WebPageStudioComponent {
   }
 
   protected save(): void {
-    if (this.readonly()) {
+    if (this.readonly() || this.saving()) {
       return;
     }
 
@@ -192,10 +198,12 @@ export class WebPageStudioComponent {
       is_public: this.isPublic(),
       template: this.template(),
       script: this.script(),
-      styles: this.styles()
+      styles: this.styles(),
+      ...(this.documentName() ? { version: this.loadedVersion } : {})
     }).subscribe({
       next: saved => {
         this.saving.set(false);
+        this.loadedVersion = saved['version'];
         this.title.set(String(saved['title'] ?? ''));
         this.module.set(String(saved['module'] ?? ''));
         this.routePath.set(String(saved['route_path'] ?? ''));
@@ -209,8 +217,9 @@ export class WebPageStudioComponent {
           void this.router.navigate(['/', DESK_ROUTE, APP_ROUTE, 'WebPage', saved['name']]);
         }
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
+        if (isRecordConflict(error)) this.conflict.emit();
       }
     });
   }

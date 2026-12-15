@@ -67,7 +67,7 @@ public class BaobabDocumentController {
                 filterCriteria.add(listFilters.equalTo(documentType, key, value));
             });
             ListOrder listOrder = listFilters.order(documentType, orderBy, order);
-            filterCriteria.addAll(writer.conditions(documentType));
+            filterCriteria.addAll(writer.conditions(documentType, filterCriteria));
             List<?> documents = fields == null ? documentService.getList(
                     documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset)
                     : projection.read(documentType, fields, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);

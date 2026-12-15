@@ -55,7 +55,7 @@ curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>
 
 The server sets `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at` and `version`; a request body cannot change them. On `PUT`, the record is the one named in the URL, so `id` and `name` in the body are ignored too.
 
-`version` starts at null and increases on every update. To stop one client silently overwriting another's change, send back the `version` you loaded:
+`version` starts at 0 and increases on every update. To stop one client silently overwriting another's change, send back the `version` you loaded:
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
@@ -63,7 +63,9 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
   $BASE/api/document/Task/TSK-2026-00001
 ```
 
-If someone saved the record since, the response is `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and apply the edit again. A body without `version` saves as before.
+If someone saved the record since, the response is `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and apply the edit again. A body without `version` skips this comparison, so always send it when a person edited the record. Desk forms do, and offer to load the latest version when a save is refused.
+
+The same protection covers Java code. Saving a document that another transaction changed after you loaded it throws `BaobabConflictException` and changes nothing, so load a record in the transaction that saves it. Set its version to `null` only to overwrite whatever is stored.
 
 Deleting a record also deletes its child-table rows.
 

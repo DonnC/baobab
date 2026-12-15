@@ -7,6 +7,7 @@ import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
@@ -80,6 +81,7 @@ class NotificationIntegrationTest {
     @Autowired private NotificationDispatcher dispatcher;
     @Autowired private NotificationChannelService channelRecords;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
     @Autowired private BaobabCacheManager cache;
 
@@ -224,8 +226,8 @@ class NotificationIntegrationTest {
             notifications.notify("job.assigned").to(Recipient.user(ADMIN)).subject(subject).send();
             status.setRollbackOnly();
         }));
-        Integer recorded = jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject = ?", Integer.class, subject);
-        Integer inbox = jdbc.queryForObject("SELECT COUNT(*) FROM tabUserNotification WHERE title = ?", Integer.class, subject);
+        Integer recorded = jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject = ?", Integer.class, subject);
+        Integer inbox = jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("UserNotification") + " WHERE title = ?", Integer.class, subject);
         assertThat(recorded).isZero();
         assertThat(inbox).isZero();
     }
@@ -293,7 +295,7 @@ class NotificationIntegrationTest {
         // Not due yet: nothing happens. Once due, the second and last attempt fails for good.
         system(() -> { dispatcher.dispatch(delivery); return null; });
         assertThat(HOOKS).hasSize(2);
-        jdbc.update("UPDATE tabNotificationDelivery SET next_attempt_at = ? WHERE name = ?",
+        jdbc.update("UPDATE " + db.table("NotificationDelivery") + " SET next_attempt_at = ? WHERE name = ?",
                 java.sql.Timestamp.from(Instant.now().minusSeconds(5)), delivery);
         reset();
         HOOK_STATUS.set(503);
@@ -307,7 +309,7 @@ class NotificationIntegrationTest {
         String status = null;
         for (int i = 0; i < 50 && !NotificationStatus.SENT.equals(status); i++) {
             Thread.sleep(100);
-            status = jdbc.queryForObject("SELECT status FROM tabNotificationDelivery WHERE name = ?", String.class, delivery);
+            status = jdbc.queryForObject("SELECT status FROM " + db.table("NotificationDelivery") + " WHERE name = ?", String.class, delivery);
         }
         assertThat(status).isEqualTo(NotificationStatus.SENT);
         system(() -> {
@@ -340,7 +342,7 @@ class NotificationIntegrationTest {
         NotificationOutcome mail = system(() -> notifications.notify("invoice.due").via("Mail API " + suffix)
                 .to(Recipient.email("pat@example.org")).subject("Invoice due").body("<p>Pay <b>soon</b></p>").sendNow());
         assertThat(mail.status()).isEqualTo(NotificationStatus.SENT);
-        assertThat(jdbc.queryForObject("SELECT provider_message_id FROM tabNotificationDelivery WHERE name = ?", String.class,
+        assertThat(jdbc.queryForObject("SELECT provider_message_id FROM " + db.table("NotificationDelivery") + " WHERE name = ?", String.class,
                 mail.deliveries().get(0).name())).isEqualTo("msg-42");
         assertThat(HOOKS).singleElement().satisfies(hook -> {
             assertThat(hook.get("path")).isEqualTo("/gateway/send");
