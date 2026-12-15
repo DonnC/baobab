@@ -19,7 +19,7 @@ import java.util.TreeMap;
 public final class RuntimeDatabaseProbe {
     private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     private static final Set<String> VOLATILE = Set.of("baobab_auth_sessions", "baobab_auth_rate_limits",
-            "baobab_auth_lock", "databasechangeloglock");
+            "baobab_auth_lock", "databasechangeloglock", "baobab_permission_generation", "baobab_applied_changelog");
     private RuntimeDatabaseProbe() {}
 
     public static void main(String[] args) throws Exception {
