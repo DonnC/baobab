@@ -289,7 +289,7 @@ public class QueueChannel implements BaobabNotificationChannel {
 
 `address()` says what a recipient needs: a user, an email, a phone, or nothing. `label()`, `typeLabel()` and `settingsExample()` are what Desk shows; the example should list every key `send` reads. Throw `BaobabNotificationException` with `REJECTED` for a message that will never succeed and `SEND_FAILED` for one worth retrying. Other exceptions are retried.
 
-An app can also add a provider to an existing type. The [Queue Notifications example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-queue-notifications) adds provider `kafka` to `email` and `sms`: it publishes each delivery to a Kafka topic, keyed by delivery id, for a service you already run to send.
+An app can also add a provider to an existing type, such as one that hands each `email` or `sms` delivery to a message queue for a service you already run. Baobab ships the interface, not a queue client: the app brings its own.
 
 ## Email layout
 
