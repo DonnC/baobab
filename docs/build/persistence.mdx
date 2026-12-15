@@ -104,6 +104,24 @@ Baobab.asSystem(() -> projectService.save(project));
 
 Document services (`Baobab.service(...)`) apply hooks, validation and history but never check permissions. Before you call one with input from a request, check with `Baobab.requirePermission`.
 
+### Your own SQL for the current user
+
+Raw SQL knows nothing about permissions. When a report or portal answers a user, `Baobab.readable` gives your query the same limits as REST and Desk:
+
+```java
+var tasks = Baobab.readable("Task");          // 403 if they read no tasks
+var ids = tasks.ids();                        // SQL and parameters for the ids within their scopes and shares
+
+Long blocked = jdbc.queryForObject("SELECT COUNT(*) FROM " + baobabDB.table("Task") + " t WHERE t.id IN ("
+        + ids.sql() + ") AND t.status = 'Blocked'", Long.class, ids.parameters().toArray());
+```
+
+- `hiddenFields()` names the fields a field policy hides or masks for them. Leave those out of filters, search, sorting and totals, since each would reveal the values.
+- `load(recordIds)` returns the records for a page of ids, with field policies applied. Ids outside their reach are left out.
+- Call `readable` once for each document type a query joins.
+
+`TaskPortalReadModel` in the Task app is a complete example, with totals, search and a joined project name.
+
 ### Choosing between the document API and raw SQL
 
 | | Document API (`Baobab.get`, services) | Raw SQL (`Baobab.sql`) |

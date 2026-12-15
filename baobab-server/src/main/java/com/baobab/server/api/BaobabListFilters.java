@@ -52,9 +52,6 @@ public class BaobabListFilters {
     private static final Set<BFieldType> TEXT_TYPES = Set.of(
             BFieldType.DATA, BFieldType.TEXT, BFieldType.SELECT, BFieldType.TEXTEDITOR);
 
-    /** Values a field policy would hide or mask show up changed when this passes through it. */
-    private static final String PROBE = "\u0000baobab-list-probe";
-
     private final BResourceRegistry registry;
     private final BaobabFieldPolicies fieldPolicies;
     private final ObjectMapper objectMapper;
@@ -224,30 +221,7 @@ public class BaobabListFilters {
 
     private Fields fields(String documentType) {
         BResourceDefinition definition = registry.getRequired(documentType);
-        return new Fields(definition, hiddenFields(definition));
-    }
-
-    /**
-     * Fields a policy hides or masks for the current user. Filtering or sorting by them would reveal their
-     * values a guess at a time, so they are refused.
-     */
-    private Set<String> hiddenFields(BResourceDefinition definition) {
-        Map<String, Object> probe = new java.util.HashMap<>();
-        definition.fields().forEach(field -> probe.put(field.fieldname(), PROBE));
-        SYSTEM_FIELDS.keySet().forEach(fieldname -> probe.put(fieldname, PROBE));
-        Map<String, Object> seen = new java.util.HashMap<>(probe);
-        try {
-            fieldPolicies.beforeResponse(definition.resourceName(), seen);
-        } catch (RuntimeException policyNeedsRealValues) {
-            // A policy that cannot handle the probe still has its declared hidden fields below.
-        }
-        Set<String> hidden = new java.util.HashSet<>(fieldPolicies.hiddenFields(definition.resourceName()));
-        probe.forEach((fieldname, value) -> {
-            if (!seen.containsKey(fieldname) || !PROBE.equals(seen.get(fieldname))) {
-                hidden.add(fieldname);
-            }
-        });
-        return hidden;
+        return new Fields(definition, fieldPolicies.unreadableFields(definition));
     }
 
     private record Fields(BResourceDefinition definition, Set<String> hidden) {

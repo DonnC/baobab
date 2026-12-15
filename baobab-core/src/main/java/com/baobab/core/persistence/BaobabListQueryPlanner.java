@@ -148,6 +148,14 @@ public class BaobabListQueryPlanner {
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
     }
 
+    /** The ids of the matching records, to use inside another query: {@code id IN (...)}. */
+    public ListQueryPlan planIdQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId) {
+        StringBuilder sql = new StringBuilder("SELECT id FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
     private void appendFromWhere(
             StringBuilder sql,
             List<Object> parameters,
@@ -317,6 +325,7 @@ public class BaobabListQueryPlanner {
     }
 
     private static final Map<String, BFieldType> SYSTEM_COLUMNS = Map.of(
+            "id", BFieldType.LINK,
             "name", BFieldType.DATA,
             "owner", BFieldType.DATA,
             "created_by", BFieldType.DATA,

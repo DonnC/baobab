@@ -1,10 +1,12 @@
 package com.baobab.core.security;
 
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +61,34 @@ public class BaobabFieldPolicies {
         Set<String> fields = new HashSet<>();
         policies.forEach(policy -> fields.addAll(policy.hiddenFields(documentType)));
         return fields;
+    }
+
+    /** Values a policy would hide or mask show up changed when this passes through it. */
+    private static final String PROBE = "\u0000baobab-field-probe";
+    private static final List<String> SYSTEM_FIELDS = List.of(
+            "name", "owner", "created_by", "modified_by", "created_at", "modified_at", "docstatus");
+
+    /**
+     * Fields a policy hides or masks for the current user. Filtering, sorting, searching or counting by them would
+     * reveal their values a guess at a time, so lists and an app's own queries leave them out.
+     */
+    public Set<String> unreadableFields(BResourceDefinition definition) {
+        Map<String, Object> probe = new HashMap<>();
+        definition.fields().forEach(field -> probe.put(field.fieldname(), PROBE));
+        SYSTEM_FIELDS.forEach(fieldname -> probe.put(fieldname, PROBE));
+        Map<String, Object> seen = new HashMap<>(probe);
+        try {
+            beforeResponse(definition.resourceName(), seen);
+        } catch (RuntimeException policyNeedsRealValues) {
+            // A policy that cannot handle the probe still has its declared hidden fields below.
+        }
+        Set<String> hidden = new HashSet<>(hiddenFields(definition.resourceName()));
+        probe.forEach((fieldname, value) -> {
+            if (!PROBE.equals(seen.get(fieldname))) {
+                hidden.add(fieldname);
+            }
+        });
+        return hidden;
     }
 
     private static boolean isSystem() {

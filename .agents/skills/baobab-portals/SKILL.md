@@ -125,6 +125,8 @@ public class TaskPortalController {
 }
 ```
 
+A read model with its own SQL limits it with `Baobab.readable(type)`, so scopes, shares and field policies apply (see `baobab-data-access`).
+
 Portal users are ordinary users with roles. Give customers narrow roles and a record scope.
 
 Use realtime with `/baobab-ws?tenant=<id>`. See `baobab-background-work`.

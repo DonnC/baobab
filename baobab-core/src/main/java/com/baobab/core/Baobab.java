@@ -203,6 +203,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return untyped(documentType).getList(documentType, filters, limit, 0);
     }
 
+    /**
+     * What the current user may read of a document type, for SQL of your own: the ids within their permissions, record
+     * scopes and shares, the fields hidden from them, and the records themselves with field policies applied.
+     */
+    public static com.baobab.core.security.BaobabReadableRecords.Readable readable(String documentType) {
+        return getInstance(com.baobab.core.security.BaobabReadableRecords.class).of(documentType);
+    }
+
     private static BaobabRecordAccess requireReach(String documentType) {
         BaobabRecordAccess access = getInstance(BaobabRecordAccess.class);
         if (!access.canReach(documentType, BaobabRecordAccess.READ)) {
