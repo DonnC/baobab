@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 import os
 from contextlib import contextmanager
@@ -54,6 +55,9 @@ def build_modules(
     if runtime_dependencies or any(module.startswith('baobab-apps/') for module in modules):
         command.extend(['dependency:copy-dependencies', '-DincludeScope=runtime',
                         '-DoutputDirectory=${project.build.directory}/runtime-lib'])
+        # Maven only adds to this folder; a library left from before a version change would clash with the new one.
+        for module in modules:
+            shutil.rmtree(workspace.root / module / 'target/runtime-lib', ignore_errors=True)
     java_args = workspace_java_args(workspace.root)
     if java_args:
         # Surefire forks a separate JVM; quote paths containing spaces there.

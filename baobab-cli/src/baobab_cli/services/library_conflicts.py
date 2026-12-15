@@ -17,7 +17,7 @@ def coordinates(filename: str) -> tuple[str, str] | None:
     return (match['name'], match['version']) if match else None
 
 
-def framework_libraries(workspace) -> dict[str, str]:
+def framework_libraries(workspace) -> dict[str, set[str]]:
     """Libraries inside the server JAR, or empty when no server is built or installed yet."""
     jar = workspace.server_dir / 'server.jar'
     if not jar.is_file():
@@ -46,11 +46,11 @@ def installed_libraries(workspace, *, excluding=()) -> dict[str, tuple[str, str]
     return found
 
 
-def check_against_framework(libraries, framework: dict[str, str], app: str) -> None:
+def check_against_framework(libraries, framework: dict[str, set[str]], app: str) -> None:
     problems = []
-    for name, version in versions(libraries).items():
-        if name in framework and framework[name] != version:
-            problems.append(f'{name} {version} (the framework ships {framework[name]})')
+    for name, version in pairs(libraries):
+        if name in framework and version not in framework[name]:
+            problems.append(f'{name} {version} (the framework ships {" and ".join(sorted(framework[name]))})')
     if problems:
         raise ValueError(f'{app} bundles different versions of libraries the framework already provides: '
                          + '; '.join(problems) + '. The framework version is the one that loads, so build '
@@ -59,7 +59,7 @@ def check_against_framework(libraries, framework: dict[str, str], app: str) -> N
 
 def check_against_apps(libraries, installed: dict[str, tuple[str, str]], app: str) -> None:
     problems = []
-    for name, version in versions(libraries).items():
+    for name, version in pairs(libraries):
         if name in installed and installed[name][0] != version:
             other_version, other_app = installed[name]
             problems.append(f'{name} {version} (app {other_app} ships {other_version})')
@@ -69,10 +69,13 @@ def check_against_apps(libraries, installed: dict[str, tuple[str, str]], app: st
                          'or move the library into a shared app both depend on.')
 
 
-def versions(names) -> dict[str, str]:
-    found = {}
-    for name in names:
-        parsed = coordinates(name)
-        if parsed:
-            found[parsed[0]] = parsed[1]
+def versions(names) -> dict[str, set[str]]:
+    """name -> versions. Different libraries can share a file name, such as jackson-core 2 and 3, and load together."""
+    found: dict[str, set[str]] = {}
+    for name, version in pairs(names):
+        found.setdefault(name, set()).add(version)
     return found
+
+
+def pairs(names) -> list[tuple[str, str]]:
+    return [parsed for parsed in map(coordinates, names) if parsed]

@@ -36,7 +36,11 @@ class MavenBootstrapTest(unittest.TestCase):
                     patch('baobab_cli.services.app_dependencies.module_closure', side_effect=lambda w, m: m), \
                     patch('baobab_cli.services.maven.subprocess.run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
                 descriptor.return_value.__enter__.return_value = None
+                stale = workspace.root / 'baobab-apps/baobab-example/target/runtime-lib/spring-core-6.1.21.jar'
+                stale.parent.mkdir(parents=True)
+                stale.touch()
                 build_modules(workspace, ['baobab-apps/baobab-example'])
+                self.assertFalse(stale.exists(), 'a library from before a version change is not kept')
                 self.assertIn('dependency:copy-dependencies', run.call_args.args[0])
                 self.assertIn('-DincludeScope=runtime', run.call_args.args[0])
                 build_modules(workspace, ['baobab-server'])
