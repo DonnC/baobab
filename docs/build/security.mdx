@@ -389,6 +389,50 @@ class BranchScope implements BaobabRecordScope {
 
 Every scope's conditions must hold. They are added to list queries and link pickers, so pages and counts stay correct, and checked before a single record is read, changed or deleted: a record outside the scope answers 404, so its existence is not revealed, and a save that would move a record out of the scope is refused with 403. `Baobab.get` applies them too. Work running as the framework, and document services called from code, are not scoped.
 
+## Share one record
+
+A record share gives one record to one user or one role, to **Read** or to **Edit**, with an optional end date. It works for an app's own documents; framework documents, table rows, virtual documents and single documents cannot be shared.
+
+```http
+POST /api/shares/Task/TSK-2026-00001
+{ "recipientType": "User", "recipient": "ana@example.org", "access": "Read", "expiresAt": "2026-12-31T17:00:00Z" }
+```
+
+| Request | Result |
+| --- | --- |
+| `GET /api/shares/{type}/{name}` | Who the record is shared with |
+| `POST /api/shares/{type}/{name}` | Shares it, or changes that person's or role's existing share |
+| `DELETE /api/shares/{type}/{name}/{share}` | Ends a share at once |
+| `GET /api/shares/{type}/{name}/recipients?q=` | Active users and roles to choose from |
+| `GET /api/shares/{type}/{name}/access` | What the caller may do with the record |
+| `GET /api/shares` | Records shared with the caller |
+
+Sharing needs the document type's **share** action, granted to a role like any other action. The person sharing must reach the record through their own role and scopes, so nobody passes on a record that was shared with them, and an Edit share needs their own permission to change it.
+
+The recipient finds the record in lists, counts, link pickers, `Baobab.get` and by its address, even without a role for that document type, and can read the files attached to it. They do not get its linked records. A share never allows creating, deleting, attaching files, calling the document's methods or sharing again. Field policies still apply.
+
+By default a record scope is a boundary that a share does not cross. Where a scope only says which records are someone's own work, let shares add to it:
+
+```java
+@Override
+public boolean shareable(String documentType) {
+    return true;
+}
+```
+
+App code that acts on a record should then ask about the record, not only its type: `Baobab.can(task, "WRITE")`. `Baobab.can(task, BaobabRecordAccess.DIRECT)` is true only when the user reaches it without a share.
+
+An app can share records itself, for example when it assigns a reviewer:
+
+```java
+Baobab.asSystem(() -> Baobab.sharing().share(application,
+        RecordGrant.user("ana@example.org").edit().until(deadline).because("Reviewer")));
+```
+
+Without `asSystem`, the call follows the same rules as REST for the signed-in user. `RecordGrant.role(...)` shares with a role, and `stopSharingWithUser`, `stopSharingWithRole` and `shares` end and list shares. `recipients` and `sharedWithMe` give an app's own screens the same lists Desk and REST use. Everything commits or rolls back with the surrounding transaction.
+
+The recipient gets the `baobab.record.shared` notification, in Desk and by email when an email channel is set up. Sharing, changing and ending a share are recorded in the audit log. Deleting the record, user or role removes its shares.
+
 ## Secret fields
 
 A Password field in a form is a Secret field: Baobab encrypts its value before it is saved and never returns it. Use it for API keys, tokens and other credentials an app must keep and use later. Values a person types to sign in are not stored this way; sign-in passwords belong to the credential provider.
@@ -446,7 +490,7 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 
 ## Files
 
-A private file can be read by whoever may read the record it is attached to, within their record scope. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. Public files (`isPrivate=false`) are served to anyone at their shareable link.
 
 ## Field policies
 
@@ -478,7 +522,7 @@ A form script that hides or masks a field only changes the screen: the browser s
 
 Document Activity requires source/Version access. With unknown or value-dependent policies, historical values are withheld. A static type/field-only policy may override `requiresFullRecord()` to return false and enumerate every hidden field in `hiddenFields(type)`; those fields are removed from activity diffs. Keep the default for any policy depending on record values.
 
-`Version` records follow the record they describe, wherever they are read. The history of one record needs access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
+`Version` and `Comment` records follow the record they are about, wherever they are read. The history or comments of one record need access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
 
 ## What permissions do not cover
 

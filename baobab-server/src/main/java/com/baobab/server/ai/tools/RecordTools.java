@@ -189,7 +189,7 @@ public class RecordTools {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
                 writer.require(type, "DELETE");
-                documents.delete(writer.find(type, name).orElseThrow(() -> new BaobabNotFoundException(type, name)));
+                documents.delete(writer.requireDirect(type, name));
                 return Map.of("deleted", name);
             }
         };
@@ -219,7 +219,7 @@ public class RecordTools {
                 String method = requireText(input, "method");
                 writer.requireClientMutation(type);
                 requireAssistantMethod(documents, type, method);
-                BaobabDocument document = writer.find(type, name).orElseThrow(() -> new BaobabNotFoundException(type, name));
+                BaobabDocument document = writer.requireDirect(type, name);
                 Baobab.requirePermission(type, documents.requiredMethodPermission(type, method));
                 Object result = documents.callWhitelistedMethod(method, document, map(input, "args"));
                 return Map.of("result", result == null ? "done" : result);

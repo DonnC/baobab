@@ -192,6 +192,20 @@ public class BaobabListQueryPlanner {
             FilterCriterion filter,
             String tenantId
     ) {
+        if (filter.operator() == SqlFilterOperator.ANY_OF) {
+            List<String> groups = new ArrayList<>();
+            for (List<FilterCriterion> group : filter.groups()) {
+                StringBuilder conditions = new StringBuilder("(1 = 1");
+                group.forEach(condition -> appendFilter(conditions, parameters, definition, condition, tenantId));
+                groups.add(conditions.append(")").toString());
+            }
+            sql.append(" AND (").append(String.join(" OR ", groups)).append(")");
+            return;
+        }
+        if (filter.operator() == SqlFilterOperator.IN_RECORDS) {
+            appendRecordSelection(sql, parameters, definition, filter, tenantId);
+            return;
+        }
         if (filter.field().contains(".")) {
             appendRelationFilter(sql, parameters, definition, filter, tenantId);
             return;
@@ -202,6 +216,22 @@ public class BaobabListQueryPlanner {
                 ? sqlDialect.jsonTextExpression(null, field.fieldname())
                 : field.fieldname();
         sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
+    }
+
+    private void appendRecordSelection(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
+            FilterCriterion filter, String tenantId) {
+        RecordSelection selection = (RecordSelection) filter.value();
+        BResourceDefinition source = resourceRegistry != null ? resourceRegistry.getRequired(selection.documentType())
+                : Baobab.meta().getRequired(selection.documentType());
+        BFieldDefinition selected = resolveField(source, selection.field());
+        // Record ids kept in a text column are compared as ids, so the primary key index still serves.
+        boolean id = com.baobab.core.utils.BaobabConstants.FIELD_ID.equals(filter.field());
+        String left = id ? filter.field() : resolveField(definition, filter.field()).fieldname();
+        String right = id && selected.fieldtype() != BFieldType.LINK
+                ? "CAST(" + selected.fieldname() + " AS UUID)" : selected.fieldname();
+        sql.append(" AND ").append(left).append(" IN (SELECT ").append(right).append(" FROM ");
+        appendFromWhere(sql, parameters, source, selection.filters(), tenantId, true);
+        sql.append(")");
     }
 
     private void appendRelationFilter(

@@ -144,6 +144,11 @@ public record BResourceDefinition(
         return coreDocument() && com.baobab.core.utils.BaobabConstants.Resources.SERVER_MANAGED.contains(resourceName);
     }
 
+    /** Whether one record can be shared with a user or role: an app's own saved, tenant-owned records. */
+    public boolean shareable() {
+        return tenantScoped && !coreDocument() && !virtualDocument && !single && persistenceAdapter == null;
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new BaobabConfigurationException(fieldName + " must not be blank");

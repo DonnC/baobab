@@ -2,7 +2,6 @@ package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.utils.BaobabConstants;
-import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
@@ -49,7 +48,7 @@ public class BaobabDocumentController {
     public static final String TOTAL_COUNT_HEADER = "X-Total-Count";
 
     @GetMapping("/{documentType}")
-    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
     public ResponseEntity<List<?>> getList(@PathVariable String documentType,
             @RequestParam(required = false) String filters,
             @RequestParam(required = false) String fields,
@@ -84,7 +83,7 @@ public class BaobabDocumentController {
     }
 
     @GetMapping("/{documentType}/{name}")
-    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
     public ResponseEntity<?> getDocument(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "read", () -> {
             Optional<BaobabDocument> found = findInScope(documentType, name);
@@ -110,7 +109,7 @@ public class BaobabDocumentController {
     }
 
     @PutMapping("/{documentType}/{name}")
-    @PreAuthorize("hasPermission(#documentType, 'WRITE')")
+    @PreAuthorize("hasPermission(#documentType, 'WRITE_RECORDS')")
     public ResponseEntity<?> save(@PathVariable String documentType, @PathVariable String name,
             @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "write", () -> {
@@ -126,8 +125,7 @@ public class BaobabDocumentController {
     public ResponseEntity<Void> delete(@PathVariable String documentType, @PathVariable String name) {
         return withTenant(documentType, "delete", () -> {
             writer.require(documentType, "DELETE");
-            BaobabDocument doc = findInScope(documentType, name)
-                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            BaobabDocument doc = writer.requireDirect(documentType, name);
             writer.requireClientScriptEditable(documentType, doc);
             documentService.delete(doc);
             return ResponseEntity.noContent().build();
@@ -142,8 +140,7 @@ public class BaobabDocumentController {
             @RequestBody(required = false) Map<String, Object> args) {
         return withTenant(documentType, "write", () -> {
             writer.requireClientMutation(documentType);
-            BaobabDocument doc = findInScope(documentType, name)
-                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+            BaobabDocument doc = writer.requireDirect(documentType, name);
             // The method names the action it needs (write by default, or its own, such as approve).
             com.baobab.core.Baobab.requirePermission(documentType, documentService.requiredMethodPermission(documentType, method));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());

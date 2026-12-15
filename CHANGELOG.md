@@ -17,6 +17,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - Saving a record that someone else changed since it was loaded is refused (`409`, `ERR-RES-007`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
 - `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.
+- **Record sharing** (server; Desk screens follow): give one record to a user or role, to read or edit, with an optional end date, through `/api/shares` or `Baobab.sharing()` in app code. Roles need the new `share` action. Record scopes stay boundaries unless they opt in with `shareable(documentType)`. `Baobab.can(record, action)` checks one record.
+- `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
 - Uploading a file over the size limit answers `413` with the limit instead of a server error.
 - Fixed on PostgreSQL: marking a field Unique on a table that already has records.
 

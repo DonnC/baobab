@@ -13,7 +13,7 @@ There are four layers. Pick the right one:
 | --- | --- |
 | Who is this? | Authentication provider, token authenticator, machine client |
 | May they use this document? | Roles and `RolePermission` |
-| Which records? | `BaobabRecordScope` |
+| Which records? | `BaobabRecordScope`; one record for one user or role: a record share |
 | Which fields? | `BaobabFieldPolicy` |
 
 Ownership and approval eligibility are app rules; put them in services or commands.
@@ -240,6 +240,16 @@ class BranchScope implements BaobabRecordScope {
 ```
 
 All scopes must hold. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+
+## Share one record
+
+`POST /api/shares/{type}/{name}` with `recipientType` (`User` or `Role`), `recipient`, `access` (`Read` or `Edit`) and optional `expiresAt`. The caller's role needs the document's `share` action and its own access to the record.
+
+- From Java: `Baobab.sharing().share(record, RecordGrant.user(email).edit().until(end))`, as the signed-in user. When the app decides (an assignment, an approval step), wrap it in `Baobab.asSystem`. End it with `stopSharingWithUser` or `stopSharingWithRole`.
+- Scopes stay boundaries for shares unless the scope overrides `shareable(documentType)` to return true. Do that only for "my own work" scopes, never for branch or school limits.
+- A share never allows create, delete, uploads, document methods or sharing again, and never opens linked records.
+- In app code that changes a record, check `Baobab.can(record, "WRITE")`, not `Baobab.can("Task", "WRITE")`: the record may be shared to read only. For actions a share must not allow, check `Baobab.can(record, BaobabRecordAccess.DIRECT)` and the role's action.
+- Comments and versions follow their source record. Do not write shares through the document API; `RecordShare` is read-only there.
 
 ## Field policies
 

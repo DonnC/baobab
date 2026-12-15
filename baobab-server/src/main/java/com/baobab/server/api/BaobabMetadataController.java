@@ -139,7 +139,7 @@ public class BaobabMetadataController {
             return ResponseEntity.ok(new BaobabOptionsResponse(items));
         }
 
-        if (!securityService.hasDocumentReadAccess(normalizedType)) {
+        if (!writer.canRead(normalizedType)) {
             return ResponseEntity.status(403).build();
         }
 

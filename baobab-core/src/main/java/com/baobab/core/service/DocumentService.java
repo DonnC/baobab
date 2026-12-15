@@ -502,6 +502,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 }
             }
         }
+        if (resourceRegistry.find(documentType).filter(BResourceDefinition::shareable).isPresent()) {
+            actions.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
+        }
         return actions;
     }
 

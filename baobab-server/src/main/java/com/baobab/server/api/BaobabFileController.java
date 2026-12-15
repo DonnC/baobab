@@ -6,12 +6,10 @@ import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
-import com.baobab.core.persistence.FilterCriterion;
-import com.baobab.core.security.BaobabRecordScopes;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.files.BaobabFileService;
@@ -39,21 +37,19 @@ public class BaobabFileController {
 
     private final BaobabFileService fileService;
     private final BaobabSecurityService security;
-    private final BaobabRecordScopes recordScopes;
+    private final BaobabRecordAccess access;
     private final BResourceRegistry registry;
     private final BaobabDB database;
-    private final DocumentService<BaobabDocument> documents;
     private final AuthorizedDocumentWriter writer;
 
     public BaobabFileController(BaobabFileService fileService, BaobabSecurityService security,
-            BaobabRecordScopes recordScopes, BResourceRegistry registry, BaobabDB database,
-            DocumentService<BaobabDocument> documents, AuthorizedDocumentWriter writer) {
+            BaobabRecordAccess access, BResourceRegistry registry, BaobabDB database,
+            AuthorizedDocumentWriter writer) {
         this.fileService = fileService;
         this.security = security;
-        this.recordScopes = recordScopes;
+        this.access = access;
         this.registry = registry;
         this.database = database;
-        this.documents = documents;
         this.writer = writer;
     }
 
@@ -128,7 +124,7 @@ public class BaobabFileController {
         if (target == null) {
             return null;
         }
-        BaobabDocument record = writer.find(type, target).orElseThrow(() -> new BaobabNotFoundException(type, target));
+        BaobabDocument record = writer.requireDirect(type, target);
         String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
         if (!write && (caller == null || !caller.equalsIgnoreCase(record.getOwner()))) {
             throw new BaobabPermissionDeniedException("Not permitted to attach files to this " + type);
@@ -150,28 +146,27 @@ public class BaobabFileController {
         if (TenantContext.current().map(TenantExecution::systemMode).orElse(false)) {
             return;
         }
-        BaobabFileService.FileAccess access = fileService.access(fileId);
-        if (!access.privateFile()) {
+        BaobabFileService.FileAccess file = fileService.access(fileId);
+        if (!file.privateFile()) {
             return; // Public files are served to anyone, here and at their shareable link.
         }
-        if (access.attachedToType() == null) {
+        if (file.attachedToType() == null) {
             String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
-            if (caller == null || !caller.equalsIgnoreCase(access.owner())) {
+            if (caller == null || !caller.equalsIgnoreCase(file.owner())) {
                 throw new BaobabNotFoundException("File", fileId.toString());
             }
             return;
         }
-        String type = access.attachedToType();
-        if (!security.hasDocumentPermission(type, "READ") || registry.find(type).isEmpty()) {
+        String type = file.attachedToType();
+        if (registry.find(type).isEmpty() || !access.canReach(type, BaobabRecordAccess.READ)) {
             throw new BaobabNotFoundException("File", fileId.toString());
         }
-        java.util.List<FilterCriterion> scope = recordScopes.conditions(type);
-        if (scope.isEmpty()) {
-            return;
-        }
-        BaobabDocument record = access.attachedToId() == null ? null
-                : database.getDocumentById(registry.getRequired(type), UUID.fromString(access.attachedToId())).orElse(null);
-        if (record == null || !BaobabRecordScopes.matches(scope, documents.toDocumentMap(type, record))) {
+        BaobabDocument record = file.attachedToId() == null ? null
+                : database.getDocumentById(registry.getRequired(type), UUID.fromString(file.attachedToId())).orElse(null);
+        // A file whose record is gone stays with those who read every record of its type.
+        boolean readable = record != null ? access.within(type, BaobabRecordAccess.READ, record)
+                : security.hasDocumentPermission(type, BaobabRecordAccess.READ) && access.conditions(type, BaobabRecordAccess.READ).isEmpty();
+        if (!readable) {
             throw new BaobabNotFoundException("File", fileId.toString());
         }
     }

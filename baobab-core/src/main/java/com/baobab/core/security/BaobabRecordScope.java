@@ -21,4 +21,13 @@ public interface BaobabRecordScope {
 
     /** Conditions for the current user ({@code Baobab.user()}); empty when they see every record. */
     List<FilterCriterion> conditions(String documentType);
+
+    /**
+     * Whether a record shared with a user may be reached although these conditions exclude it. False by default, so
+     * a scope is a boundary that sharing never crosses (a branch, a school). Return true where the scope only says
+     * which records are someone's own work, and a colleague may be given one more.
+     */
+    default boolean shareable(String documentType) {
+        return false;
+    }
 }

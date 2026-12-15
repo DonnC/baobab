@@ -39,6 +39,7 @@ public final class AppDataPurge {
     private static final Map<String, String> BY_DOCUMENT = Map.ofEntries(
             Map.entry("tabversion", "ref_type"), Map.entry("tabcomment", "reference_type"),
             Map.entry("tabworkflowaction", "reference_type"), Map.entry("tabexceptionlog", "reference_type"),
+            Map.entry("tabrecordshare", "ref_type"),
             Map.entry("tabclientscript", "document_type"), Map.entry("tabrolepermission", "document_type"),
             Map.entry("tabnamingsequence", "resource_name"), Map.entry("baobab_automation_inbox", "reference_type"));
     /** Automation tables keyed by run, cleared for runs about the app's documents. */

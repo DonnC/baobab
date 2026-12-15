@@ -12,7 +12,11 @@ public enum SqlFilterOperator {
     LT("<"),
     LTE("<="),
     /** The value is a collection; an empty one matches nothing. */
-    IN("IN");
+    IN("IN"),
+    /** Any of several groups of conditions holds; see {@link FilterCriterion#anyOf}. Built in code, never from a request. */
+    ANY_OF("OR"),
+    /** The value is among another document's; see {@link RecordSelection}. Built in code, never from a request. */
+    IN_RECORDS("IN");
 
     private final String sqlSymbol;
 
@@ -26,6 +30,9 @@ public enum SqlFilterOperator {
 
     /** {@code expression} compared with {@code value}, binding the value into {@code parameters}. */
     public String predicate(String expression, Object value, java.util.List<Object> parameters) {
+        if (this == ANY_OF || this == IN_RECORDS) {
+            throw new IllegalArgumentException(this + " is planned as part of a document list");
+        }
         if (this == EQ && value == null) {
             // "= NULL" matches nothing in SQL; equal to nothing means the value is not set.
             return expression + " IS NULL";

@@ -8,7 +8,7 @@ import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.server.ai.AiSettingsService;
@@ -30,21 +30,21 @@ public class AiRecords {
     private final BaobabDocumentResponseFormatter formatter;
     private final AiSettingsService settings;
     private final BResourceRegistry registry;
-    private final BaobabSecurityService security;
+    private final BaobabRecordAccess access;
 
     public AiRecords(DocumentService<BaobabDocument> documents, BaobabDocumentResponseFormatter formatter,
-                     AiSettingsService settings, BResourceRegistry registry, BaobabSecurityService security) {
+                     AiSettingsService settings, BResourceRegistry registry, BaobabRecordAccess access) {
         this.documents = documents;
         this.formatter = formatter;
         this.settings = settings;
         this.registry = registry;
-        this.security = security;
+        this.access = access;
     }
 
     /** Throws unless the user may read {@code documentType}; returns its definition's own name. */
     public String requireReadable(String documentType) {
         String type = registry.getRequired(documentType).resourceName();
-        if (!security.hasDocumentReadAccess(type)) throw new BaobabPermissionDeniedException("Not permitted to read " + type);
+        if (!access.canReach(type, BaobabRecordAccess.READ)) throw new BaobabPermissionDeniedException("Not permitted to read " + type);
         return type;
     }
 

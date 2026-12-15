@@ -139,7 +139,7 @@ The body's text editor stores `<#if>` as text, so write tags there with square b
 
 The same values are available (`doc`, `data`, `recipient`, `event`, `link`). Values are HTML-escaped in bodies. The sandbox refuses creating Java objects and Java API access, has no includes, and caps output. A template that does not compile cannot be saved; one that fails when it runs fails only its deliveries. FreeMarker can still loop for a long time, so only give write access to Notification Templates to people you trust with it.
 
-The framework declares `baobab.job.failed` (to whoever started a background job, linking to it), `baobab.import.finished` (to whoever started an import, linking to its progress) and `baobab.user.password_changed` (to the person whose password changed, by them or by an administrator; it cannot be muted).
+The framework declares `baobab.job.failed` (to whoever started a background job, linking to it), `baobab.record.shared` (to the people a record is shared with), `baobab.import.finished` (to whoever started an import, linking to its progress) and `baobab.user.password_changed` (to the person whose password changed, by them or by an administrator; it cannot be muted).
 
 ### What ships with Baobab
 
