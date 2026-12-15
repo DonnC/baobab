@@ -24,12 +24,12 @@
   "dependencies": {
     "@angular/animations": "^20.3.35",
     "@angular/cdk": "^20.2.14",
-    "@angular/common": "^20.3.35",
-    "@angular/compiler": "^20.3.35",
-    "@angular/core": "^20.3.35",
-    "@angular/forms": "^20.3.35",
-    "@angular/platform-browser": "^20.3.35",
-    "@angular/router": "^20.3.35",
+    "@angular/common": "^20.3.36",
+    "@angular/compiler": "^20.3.36",
+    "@angular/core": "^20.3.36",
+    "@angular/forms": "^20.3.36",
+    "@angular/platform-browser": "^20.3.36",
+    "@angular/router": "^20.3.36",
     "@baobab/ui": "file:../sdk/typescript/ui",
     "@stomp/stompjs": "^7.5.0",
     "lucide-angular": "^1.0.0",
@@ -46,7 +46,7 @@
   "devDependencies": {
     "@angular/build": "^20.3.43",
     "@angular/cli": "^20.3.42",
-    "@angular/compiler-cli": "^20.3.35",
+    "@angular/compiler-cli": "^20.3.36",
     "@types/jasmine": "~5.1.0",
     "autoprefixer": "^10.7.1",
     "jasmine-core": "~5.13.0",
@@ -55,7 +55,7 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.3.0",
-    "postcss": "^8.5.15",
+    "postcss": "^8.5.35",
     "tailwindcss": "^3.4.19",
     "typescript": "~5.9.2"
   }
