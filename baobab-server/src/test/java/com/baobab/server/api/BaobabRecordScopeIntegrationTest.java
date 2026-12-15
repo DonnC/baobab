@@ -141,6 +141,17 @@ class BaobabRecordScopeIntegrationTest {
         upload("Comment", "documentId", other, clerk).andExpect(status().isForbidden());
     }
 
+    @Test
+    void aDraftsFileIsReadableByItsUploaderUntilTheRecordIsSaved() throws Exception {
+        String clerk = clerkWithTaskRights(UUID.randomUUID().toString().substring(0, 8));
+        for (String draft : List.of("new-task", UUID.randomUUID().toString())) {
+            String content = "/api/core/files/" + JsonPath.read(upload("Task", "attachmentDraftId", draft, clerk)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId") + "/content";
+            as(get(content), clerk).andExpect(status().isOk());
+            as(get(content), ADMIN).andExpect(status().isNotFound());
+        }
+    }
+
     private String comment(String task, String actor) throws Exception {
         return JsonPath.read(as(post("/api/document/Comment").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"comment_type\": \"Comment\", \"reference_type\": \"Task\", \"reference_id\": \"" + task + "\", \"comment_by\": \"" + actor + "\", \"content\": \"Noted\"}"), actor)

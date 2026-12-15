@@ -166,8 +166,8 @@ public class BaobabFileController {
         if (registry.find(type).isEmpty() || !access.canReach(type, BaobabRecordAccess.READ)) {
             throw new BaobabNotFoundException("File", fileId.toString());
         }
-        BaobabDocument record = file.attachedToId() == null ? null
-                : database.getDocumentById(registry.getRequired(type), UUID.fromString(file.attachedToId())).orElse(null);
+        BaobabDocument record = BaobabUuidUtils.parseUuid(file.attachedToId())
+                .flatMap(id -> database.getDocumentById(registry.getRequired(type), id)).orElse(null);
         // A file whose record is gone stays with those who read every record of its type.
         boolean readable = record != null ? access.within(type, BaobabRecordAccess.READ, record)
                 : security.hasDocumentPermission(type, BaobabRecordAccess.READ) && access.conditions(type, BaobabRecordAccess.READ).isEmpty();

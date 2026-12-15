@@ -27,6 +27,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Desk forms open read-only when you may not change the record, and offer Delete, Copy and New only when you may use them. A record or list you cannot open says so instead of loading forever, with **Retry** when another try may help. Settings pages such as Branding do the same instead of showing an empty form. (#63) Import and Design in lists follow your permissions.
 - Link columns in child tables search when the form lists its own columns. Links inside a table's row editor need the next vant-flow release.
 - `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
+- A private file attached to a record that is not saved yet opens for the person who uploaded it, whatever their record scopes and whatever form the draft id has. It follows the record once that is saved.
 - Uploading a file over the size limit answers `413` with the limit instead of a server error.
 - Fixed on PostgreSQL: marking a field Unique on a table that already has records.
 
