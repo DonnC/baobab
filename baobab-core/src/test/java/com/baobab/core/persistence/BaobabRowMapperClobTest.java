@@ -2,7 +2,7 @@ package com.baobab.core.persistence;
 
 import com.baobab.core.document.AiSettings;
 import com.baobab.core.utils.BaobabJsonUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -14,7 +14,7 @@ class BaobabRowMapperClobTest {
 
     @Test
     void textColumnsReturnedAsClobsMapToStrings() {
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         new BaobabJsonUtils(mapper);
         JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:clob_mapper;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
         jdbc.execute("CREATE TABLE settings (id UUID, tenant_id VARCHAR(100), name VARCHAR(140), owner VARCHAR(140), "

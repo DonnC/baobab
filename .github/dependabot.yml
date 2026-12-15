@@ -11,8 +11,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Spring Boot 3.3 manages most library versions (Jackson, JUnit, springdoc and more); newer minors
-      # can need a newer Boot, so Maven version updates are patch-only until the planned Boot upgrade.
+      # Spring Boot manages most library versions (Jackson, JUnit, springdoc and more); newer minors
+      # can need a newer Boot, so Maven version updates are patch-only.
       - dependency-name: "*"
         update-types: ["version-update:semver-minor"]
     groups:

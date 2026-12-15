@@ -9,7 +9,7 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.server.authoring.BaobabDocumentDefinitionService;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -113,10 +113,10 @@ public class MetadataTools {
         Map<String, Object> layout = new LinkedHashMap<>();
         layout.put("is_stepper", form.path("is_stepper").asBoolean(false));
         layout.put("show_section_navigator", form.path("show_section_navigator").asBoolean(false));
-        if (form.hasNonNull("client_script") && !form.path("client_script").asText().isBlank()) layout.put("has_client_script", true);
+        if (form.hasNonNull("client_script") && !form.path("client_script").asString("").isBlank()) layout.put("has_client_script", true);
         List<Map<String, Object>> sections = new ArrayList<>();
         if (form.path("steps").isArray() && form.path("steps").size() > 0) {
-            for (JsonNode step : form.path("steps")) for (JsonNode section : step.path("sections")) sections.add(section(section, step.path("title").asText(null), visible));
+            for (JsonNode step : form.path("steps")) for (JsonNode section : step.path("sections")) sections.add(section(section, step.path("title").asString(null), visible));
         } else {
             for (JsonNode section : form.path("sections")) sections.add(section(section, null, visible));
         }
@@ -126,22 +126,22 @@ public class MetadataTools {
 
     private static Map<String, Object> section(JsonNode section, String step, Set<String> visible) {
         Map<String, Object> s = new LinkedHashMap<>();
-        s.put("label", section.path("label").asText(""));
+        s.put("label", section.path("label").asString(""));
         if (step != null) s.put("step", step);
-        if (section.hasNonNull("depends_on")) s.put("depends_on", section.path("depends_on").asText());
+        if (section.hasNonNull("depends_on")) s.put("depends_on", section.path("depends_on").asString(""));
         List<Map<String, Object>> fields = new ArrayList<>();
         for (JsonNode column : section.path("columns")) {
             for (JsonNode field : column.path("fields")) {
-                String name = field.path("fieldname").asText("");
-                if (!visible.contains(name) && !name.isEmpty() && !"Button".equals(field.path("fieldtype").asText())) continue;
+                String name = field.path("fieldname").asString("");
+                if (!visible.contains(name) && !name.isEmpty() && !"Button".equals(field.path("fieldtype").asString(""))) continue;
                 Map<String, Object> f = new LinkedHashMap<>();
                 f.put("fieldname", name);
-                f.put("fieldtype", field.path("fieldtype").asText());
-                f.put("label", field.path("label").asText(""));
+                f.put("fieldtype", field.path("fieldtype").asString(""));
+                f.put("label", field.path("label").asString(""));
                 for (String key : LAYOUT_KEYS) {
                     JsonNode value = field.get(key);
-                    if (value == null || value.isNull() || value.isBoolean() && !value.asBoolean() || value.isTextual() && value.asText().isBlank()) continue;
-                    f.put(key, value.isBoolean() ? value.asBoolean() : value.isNumber() ? value.numberValue() : value.asText());
+                    if (value == null || value.isNull() || value.isBoolean() && !value.asBoolean(false) || value.isString() && value.asString("").isBlank()) continue;
+                    f.put(key, value.isBoolean() ? value.asBoolean(false) : value.isNumber() ? value.numberValue() : value.asString(""));
                 }
                 fields.add(f);
             }

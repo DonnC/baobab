@@ -1,9 +1,10 @@
 package com.baobab.server.config;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRequest;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,13 +52,13 @@ public class ClasspathAuthoringLoader {
     private JsonNode readSchema(Resource resource, ObjectMapper objectMapper) {
         try {
             return objectMapper.readTree(resource.getInputStream());
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to load authoring schema from " + resource.getDescription(), exception);
         }
     }
 
     private String requiredName(Resource resource, JsonNode schema) {
-        String documentType = schema.path("name").asText(null);
+        String documentType = schema.path("name").asString(null);
         if (documentType == null || documentType.isBlank()) {
             String source = resource == null ? "workspace-installed app authoring schema" : resource.getDescription();
             throw new IllegalStateException("Authoring schema is missing name: " + source);

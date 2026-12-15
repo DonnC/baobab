@@ -2,7 +2,7 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.metadata.BResourceDefinition;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 

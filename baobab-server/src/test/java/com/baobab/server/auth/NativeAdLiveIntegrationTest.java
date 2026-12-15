@@ -8,7 +8,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.autoconfigure.web.servlet.*;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.test.context.*;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,7 +33,7 @@ class NativeAdLiveIntegrationTest {
     private static SSLContext previousTls;
     @Autowired BaobabAuthenticationGateway gateway;
     @Autowired BaobabIdentityUsers identities;
-    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+    @Autowired tools.jackson.databind.ObjectMapper json;
     @Autowired MockMvc mvc;
 
     private static String required(String key) {
@@ -95,8 +95,8 @@ class NativeAdLiveIntegrationTest {
         var login=mvc.perform(post("/api/auth/login").header("X-Baobab-Tenant","default").contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var body=json.readTree(login.getContentAsString());
-        String token=body.path("accessToken").asText();assertThat(!token.isBlank()).isTrue();
-        assertThat(body.path("user").path("email").asText().equalsIgnoreCase(target.email())).isTrue();
+        String token=body.path("accessToken").asString("");assertThat(!token.isBlank()).isTrue();
+        assertThat(body.path("user").path("email").asString("").equalsIgnoreCase(target.email())).isTrue();
         mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+token).header("X-Baobab-Tenant","default"))
                 .andExpect(status().isOk());
         System.out.println("LIVE AD LOGIN PASS: controller authentication and session=true");

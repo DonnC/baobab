@@ -1,7 +1,7 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +18,7 @@ class LocalBaobabCredentialsTest {
             "jdbc:h2:mem:local_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
     final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     final BaobabSecurityService security = mock(BaobabSecurityService.class);
-    final ObjectMapper mapper = new ObjectMapper();
+    final ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     LocalBaobabCredentials store() { return new LocalBaobabCredentials(jdbc, encoder, security, mapper); }
     Path bootstrap(String password) throws Exception {
         Path file = directory.resolve("bootstrap.json");

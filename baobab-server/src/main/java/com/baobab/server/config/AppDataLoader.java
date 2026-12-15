@@ -8,9 +8,9 @@ import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.BaobabDocumentPayloadNormalizer;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
@@ -23,7 +23,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -188,7 +187,7 @@ public class AppDataLoader implements ApplicationRunner {
         void apply(String fileName, JsonNode file) {
             for (JsonNode record : file.path("records")) {
                 String documentType = required(record, "document", fileName);
-                String key = record.path("key").asText("").trim();
+                String key = record.path("key").asString("").trim();
                 if (key.isEmpty()) {
                     if (kind == Kind.SEED) {
                         throw new IllegalArgumentException(fileName + ": every seed record needs a \"key\", so a later "
@@ -230,15 +229,14 @@ public class AppDataLoader implements ApplicationRunner {
 
         private Object resolveValue(JsonNode node, String fileName) {
             if (node.isObject() && node.has("$ref")) {
-                return reference(node.path("$ref").asText(), node.path("field").asText("id"), fileName);
+                return reference(node.path("$ref").asString(""), node.path("field").asString("id"), fileName);
             }
             if (node.isObject() && node.has("$days")) {
-                return LocalDate.now(clock).plusDays(node.path("$days").asLong()).toString();
+                return LocalDate.now(clock).plusDays(node.path("$days").asLong(0)).toString();
             }
             if (node.isObject()) {
                 Map<String, Object> map = new LinkedHashMap<>();
-                for (Iterator<Map.Entry<String, JsonNode>> fields = node.fields(); fields.hasNext(); ) {
-                    Map.Entry<String, JsonNode> field = fields.next();
+                for (Map.Entry<String, JsonNode> field : node.properties()) {
                     map.put(field.getKey(), resolveValue(field.getValue(), fileName));
                 }
                 return map;
@@ -289,10 +287,10 @@ public class AppDataLoader implements ApplicationRunner {
         try {
             JsonNode node = state instanceof String text ? objectMapper.readTree(text) : objectMapper.valueToTree(state);
             for (JsonNode record : node.path("records")) {
-                loaded.put(record.path("key").asText(), new Loaded(
-                        record.path("document").asText(), record.path("id").asText(), record.path("name").asText()));
+                loaded.put(record.path("key").asString(""), new Loaded(
+                        record.path("document").asString(""), record.path("id").asString(""), record.path("name").asString("")));
             }
-        } catch (JsonProcessingException failure) {
+        } catch (JacksonException failure) {
             throw new IllegalStateException("Cannot read what app data loaded before: " + failure.getMessage(), failure);
         }
         return loaded;
@@ -324,7 +322,7 @@ public class AppDataLoader implements ApplicationRunner {
     }
 
     private static String required(JsonNode node, String field, String fileName) {
-        String value = node.path(field).asText("").trim();
+        String value = node.path(field).asString("").trim();
         if (value.isEmpty()) {
             throw new IllegalArgumentException(fileName + ": an entry has no \"" + field + "\"");
         }

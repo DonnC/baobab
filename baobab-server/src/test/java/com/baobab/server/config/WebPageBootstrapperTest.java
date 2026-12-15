@@ -3,8 +3,8 @@ package com.baobab.server.config;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.service.DocumentService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -19,7 +19,7 @@ import static org.mockito.Mockito.*;
 
 /** Shipped pages update while nobody changed them, like shipped client scripts; edited pages are kept. */
 class WebPageBootstrapperTest {
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
     void anEditedLegacyPageIsKept() throws Exception {

@@ -1,6 +1,6 @@
 package com.baobab.core.tools;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import java.sql.DriverManager;
 import static org.junit.jupiter.api.Assertions.*;
@@ -14,8 +14,8 @@ class RuntimeDatabaseProbeTest {
             connection.createStatement().execute("UPDATE tabNamingSequence SET next_value=2, modified_at=DATEADD('SECOND', 1, modified_at)");
             var after = RuntimeDatabaseProbe.capture(connection, null).path("tables").path("PUBLIC.TABNAMINGSEQUENCE");
             assertEquals(before.path("rows"), after.path("rows"));
-            assertEquals(1, before.path("counters").elements().next().asLong());
-            assertEquals(2, after.path("counters").elements().next().asLong());
+            assertEquals(1, before.path("counters").values().iterator().next().asLong(0));
+            assertEquals(2, after.path("counters").values().iterator().next().asLong(0));
         }
     }
     @Test void excludesH2PostgresCompatibilityCatalog() throws Exception {

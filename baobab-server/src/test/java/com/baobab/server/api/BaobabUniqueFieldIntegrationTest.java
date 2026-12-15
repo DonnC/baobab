@@ -8,10 +8,10 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,8 +45,8 @@ class BaobabUniqueFieldIntegrationTest {
     private static final String ACTOR = "developer@baobab.local";
     private static final String TABLE = "tabBadgeCard";
 
-    @MockBean private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
-    @SpyBean private BaobabGeneratorService generatorService;
+    @MockitoBean private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+    @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
 

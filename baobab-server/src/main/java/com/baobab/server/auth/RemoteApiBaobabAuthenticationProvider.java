@@ -1,7 +1,7 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import java.net.URI;

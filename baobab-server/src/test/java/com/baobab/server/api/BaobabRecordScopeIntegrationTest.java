@@ -9,7 +9,7 @@ import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +19,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 import java.util.List;
 import java.util.UUID;
@@ -204,7 +204,7 @@ class BaobabRecordScopeIntegrationTest {
                 .content("{\"subject\": \"" + subject + "\"}"), actor);
     }
 
-    private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {
+    private ResultActions as(AbstractMockHttpServletRequestBuilder<?> request, String actor) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
     }
 }

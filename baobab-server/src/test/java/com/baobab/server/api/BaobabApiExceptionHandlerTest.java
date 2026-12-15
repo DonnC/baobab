@@ -91,7 +91,7 @@ class BaobabApiExceptionHandlerTest {
         ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("GET", "/h2-console"));
 
         ResponseEntity<BaobabErrorResponse> response = handler.handleNotFound(
-                new NoResourceFoundException(HttpMethod.GET, "/h2-console"),
+                new NoResourceFoundException(HttpMethod.GET, "/h2-console", "h2-console"),
                 request);
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
@@ -159,11 +159,9 @@ class BaobabApiExceptionHandlerTest {
 
     @Test
     void shouldExplainAValueOfTheWrongTypeByField() {
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper()
-                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
-        IllegalArgumentException conversion = org.assertj.core.api.Assertions.catchThrowableOfType(
-                () -> mapper.convertValue(java.util.Map.of("issueDate", "Pending"), DatedRecord.class),
-                IllegalArgumentException.class);
+        tools.jackson.databind.ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        var conversion = new IllegalArgumentException(org.assertj.core.api.Assertions.catchThrowable(
+                () -> mapper.convertValue(java.util.Map.of("issueDate", "Pending"), DatedRecord.class)));
 
         ResponseEntity<BaobabErrorResponse> response = handler.handleBadRequest(conversion,
                 new ServletWebRequest(new MockHttpServletRequest("POST", "/api/document/StockIssue")));

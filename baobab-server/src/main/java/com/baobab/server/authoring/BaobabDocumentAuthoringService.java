@@ -16,7 +16,7 @@ import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

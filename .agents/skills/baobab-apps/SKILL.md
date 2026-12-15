@@ -149,7 +149,7 @@ Normal CLI source-app builds also collect `target/runtime-lib`. CLI clone and pa
 
 **All apps share one classloader, so only one version of each library can load**, and the framework's own version always wins. `baobab release app` and `baobab app install` refuse an app bundling a different version of a framework library. Installing also refuses a clash with an installed app, before the server stops. To resolve a conflict, align the versions, or move the library into a shared app that others depend on.
 
-Check `pom.xml` in the repository root for the framework's managed versions. Avoid libraries that bring their own Spring or Jackson.
+Check `pom.xml` in the repository root for the framework's managed versions. Avoid libraries that bring their own Spring or Jackson. Baobab uses Jackson 3: import `tools.jackson.databind` (annotations stay in `com.fasterxml.jackson.annotation`), and prefer `BaobabJsonUtils` for common JSON work.
 
 ## Build a release
 

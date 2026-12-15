@@ -26,9 +26,9 @@ public class AutomationController extends AutomationEndpoint {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     void bots(AutomationBots value) { bots = value; }
     private List<AutomationDefinition> registeredDefinitions() { return catalog == null ? definitions.orderedStream().toList() : catalog.definitions(); }
-    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+    private final tools.jackson.databind.ObjectMapper mapper;
     public AutomationController(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationDefinition> definitions,
-            ObjectProvider<AutomationWorkerGrant> grants, com.fasterxml.jackson.databind.ObjectMapper mapper) {
+            ObjectProvider<AutomationWorkerGrant> grants, tools.jackson.databind.ObjectMapper mapper) {
         this.engine = engine; this.store = store; this.definitions = definitions; this.grants = grants; this.mapper = mapper;
     }
     /** {@code reference} is the document's name or id; {@code parentRun} links a sub-process or batch item to its run. */
@@ -85,7 +85,7 @@ public class AutomationController extends AutomationEndpoint {
         AutomationDefinition definition;
         try {
             definition = mapper.convertValue(descriptor, AutomationDefinition.class);
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
             throw new AutomationValidationException("INVALID_DESCRIPTOR", "The descriptor is not a valid workflow: check its start, steps, outcomes and ends");
         }
         return catalog.register(new AutomationCatalog.Registration(definition, body.principal(), body.runtime()), engine);

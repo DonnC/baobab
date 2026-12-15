@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -406,7 +406,7 @@ class NotificationIntegrationTest {
         assertThat(HOOKS).singleElement().satisfies(hook -> {
             assertThat(hook.get("path")).isEqualTo("/gateway/send");
             assertThat(hook.get("auth")).isEqualTo("Bearer api-token");
-            Map<?, ?> sent = new com.fasterxml.jackson.databind.ObjectMapper().readValue(hook.get("body"), Map.class);
+            Map<?, ?> sent = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readValue(hook.get("body"), Map.class);
             assertThat(sent.get("from")).isEqualTo(Map.of("email", "noreply@example.org", "name", "Ops"));
             assertThat(sent.get("to")).isEqualTo(List.of(Map.of("email", "pat@example.org")));
             assertThat(sent.get("subject")).isEqualTo("Invoice due");

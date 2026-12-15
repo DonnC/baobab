@@ -1,10 +1,11 @@
 package com.baobab.server.auth;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -175,7 +176,7 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
                 String[] parts = line.strip().split("\\s+");
                 if (parts.length == 3 && !line.startsWith("#")) entries.put(parts[0] + " " + parts[1], parts[2]);
             }
-        } catch (IOException failure) {
+        } catch (IOException | JacksonException failure) {
             log.warn("Cannot read {}: {}", file, failure.getMessage());
         }
         return entries;
@@ -191,7 +192,7 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
             StringBuilder text = new StringBuilder("# First-time passwords. Each line goes once its account chooses a new password.\n# workspace account password\n");
             entries.forEach((key, password) -> text.append(key).append(' ').append(password).append('\n'));
             Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-        } catch (IOException failure) {
+        } catch (IOException | JacksonException failure) {
             log.warn("Cannot update {}: {}", file, failure.getMessage());
         }
     }
@@ -221,13 +222,13 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         var hashes = mapper.readTree(Files.readString(file, StandardCharsets.UTF_8));
         if (!hashes.isObject() || hashes.size() != 2) throw new IllegalArgumentException("Bootstrap requires admin and test BCrypt hashes");
         for (String key : List.of("admin", "test")) {
-            String hash = hashes.path(key).asText("");
+            String hash = hashes.path(key).asString("");
             if (!hash.matches("\\$2[aby]\\$(10|11|12|13|14)\\$[./A-Za-z0-9]{53}"))
                 throw new IllegalArgumentException("Bootstrap requires BCrypt cost 10-14 hashes, not plaintext passwords");
         }
         database.locked(1, () -> {
-            seed(tenant, BaobabSecurityService.ADMIN_EMAIL, hashes.path("admin").asText());
-            seed(tenant, BaobabSecurityService.DEVELOPER_EMAIL, hashes.path("test").asText());
+            seed(tenant, BaobabSecurityService.ADMIN_EMAIL, hashes.path("admin").asString(""));
+            seed(tenant, BaobabSecurityService.DEVELOPER_EMAIL, hashes.path("test").asString(""));
             return null;
         });
         Files.delete(file);

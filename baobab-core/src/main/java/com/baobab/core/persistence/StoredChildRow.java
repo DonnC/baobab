@@ -3,8 +3,8 @@ package com.baobab.core.persistence;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.utils.BaobabTimeUtils;
 import com.baobab.core.utils.BaobabUuidUtils;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -113,7 +113,7 @@ record StoredChildRow(Map<String, Object> row) {
         // Written and read back, so both sides went through the same serialization.
         try {
             return mapper.readTree(mapper.writeValueAsString(present));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+        } catch (tools.jackson.core.JacksonException exception) {
             throw new com.baobab.core.exception.BaobabPersistenceException("Failed to compare additional_data", exception);
         }
     }

@@ -1,0 +1,2 @@
+# `sdk env` selects it; `sdk env install` downloads it.
+java=25.0.5.0+8-tem

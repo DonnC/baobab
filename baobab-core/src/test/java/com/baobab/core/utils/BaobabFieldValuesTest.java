@@ -1,6 +1,6 @@
 package com.baobab.core.utils;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +12,7 @@ class BaobabFieldValuesTest {
 
     @BeforeAll
     static void mapper() {
-        new BaobabJsonUtils(new ObjectMapper());
+        new BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
     }
 
     @Test

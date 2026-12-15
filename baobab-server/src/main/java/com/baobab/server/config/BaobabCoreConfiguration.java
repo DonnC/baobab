@@ -38,7 +38,7 @@ import com.baobab.server.authoring.InMemoryBaobabDocumentAuthoringStore;
 import com.baobab.server.files.BaobabFileStorageProvider;
 import com.baobab.server.files.BaobabFileStorageProviderRegistry;
 import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;

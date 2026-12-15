@@ -12,6 +12,8 @@ spring:
       path: /h2-console
   jackson:
     default-property-inclusion: non_null
+    # Keeps field order, date and number formats as stored JSON and API clients already have them.
+    use-jackson2-defaults: true
 
 server:
   port: 8080

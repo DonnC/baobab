@@ -1,9 +1,10 @@
 package com.baobab.core.utils;
 
 import com.baobab.core.exception.BaobabPersistenceException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -27,9 +28,11 @@ public class BaobabJsonUtils {
         BaobabJsonUtils.mapper = objectMapper;
         this.configuredMapper = objectMapper;
         // Snapshot/import JSON must preserve explicit nulls and decimal precision without mutating HTTP JSON.
-        this.losslessMapper = objectMapper.copy()
-                .setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
-                .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+        this.losslessMapper = objectMapper.rebuild()
+                .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.ALWAYS)
+                        .withContentInclusion(JsonInclude.Include.ALWAYS))
+                .enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .build();
     }
 
     /** Reusable bounded JSON for args, checkpoints and small results. */
@@ -43,11 +46,11 @@ public class BaobabJsonUtils {
             };
             losslessMapper.writeValue(output, value);
             return output.toString(java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException error) { throw new BaobabPersistenceException("JSON serialization error", error); }
+        } catch (JacksonException error) { throw new BaobabPersistenceException("JSON serialization error", error); }
     }
     public String writeSnapshot(Object value) {
         try { return losslessMapper.writeValueAsString(value); }
-        catch (JsonProcessingException error) { throw new BaobabPersistenceException("JSON serialization error", error); }
+        catch (JacksonException error) { throw new BaobabPersistenceException("JSON serialization error", error); }
     }
     public <T> T read(String value, TypeReference<T> type) {
         return readWith(configuredMapper, value, type);
@@ -57,11 +60,11 @@ public class BaobabJsonUtils {
     }
     private <T> T readWith(ObjectMapper reader, String value, TypeReference<T> type) {
         try { return reader.readValue(value, type); }
-        catch (JsonProcessingException error) { throw new BaobabPersistenceException("JSON deserialization error", error); }
+        catch (JacksonException error) { throw new BaobabPersistenceException("JSON deserialization error", error); }
     }
     public <T> T read(String value, Class<T> type) {
         try { return configuredMapper.readValue(value, type); }
-        catch (JsonProcessingException error) { throw new BaobabPersistenceException("JSON deserialization error", error); }
+        catch (JacksonException error) { throw new BaobabPersistenceException("JSON deserialization error", error); }
     }
 
     /** Text of a JSON column as H2 (CLOB or string) or PostgreSQL (PGobject) returns it; null stays null. */
@@ -83,7 +86,7 @@ public class BaobabJsonUtils {
             return null;
         try {
             return mapper.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Failed to serialize object to JSON", e);
             throw new BaobabPersistenceException("JSON serialization error", e);
         }
@@ -95,7 +98,7 @@ public class BaobabJsonUtils {
             return null;
         try {
             return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new BaobabPersistenceException("JSON serialization error", e);
         }
     }

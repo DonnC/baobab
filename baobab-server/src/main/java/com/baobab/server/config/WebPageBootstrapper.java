@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.persistence.FilterCriterion;
@@ -9,8 +10,8 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -111,7 +112,7 @@ public class WebPageBootstrapper implements ApplicationRunner {
             documentService.hydrateDocument(BaobabConstants.Resources.WEB_PAGE, page, payload);
             documentService.save(page);
             log.info("WebPage {} updated to its shipped version in tenant {}", routePath, tenantId);
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | JacksonException exception) {
             throw new IllegalStateException("Failed to seed WebPage for route " + routePath, exception);
         }
     }
@@ -133,7 +134,7 @@ public class WebPageBootstrapper implements ApplicationRunner {
                 JsonNode seed = objectMapper.readTree(resource.getInputStream());
                 seedsByRoute.put(requiredText(seed, "route_path"), seed);
             }
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to load bundled WebPage seeds", exception);
         }
         for (JsonNode seed : appResourceLoader.loadInstalledAppWebPageSeeds()) {
@@ -143,7 +144,7 @@ public class WebPageBootstrapper implements ApplicationRunner {
     }
 
     private String requiredText(JsonNode seed, String fieldname) {
-        String value = seed.path(fieldname).asText(null);
+        String value = seed.path(fieldname).asString(null);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("WebPage seed is missing required field " + fieldname);
         }

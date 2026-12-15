@@ -4,8 +4,8 @@ import static com.baobab.core.utils.BaobabConstants.*;
 import static com.baobab.core.utils.BaobabConstants.JobFields.*;
 
 import com.baobab.core.document.BackgroundJob;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.util.*;
 
 /** Per-invocation context. Metadata commits when the invocation yields; item writes stay app-owned. */

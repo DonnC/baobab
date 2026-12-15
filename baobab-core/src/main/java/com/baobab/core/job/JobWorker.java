@@ -8,7 +8,7 @@ import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.BaobabSecurityContextHolder;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.exception.BaobabJobException;
 import static com.baobab.core.exception.BaobabJobException.Reason.*;

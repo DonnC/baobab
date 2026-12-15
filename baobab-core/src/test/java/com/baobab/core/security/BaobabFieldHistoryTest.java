@@ -24,7 +24,7 @@ class BaobabFieldHistoryTest {
         assertThat(filters.historicalChanges("Project",Map.of("title",Map.of("new","Public")))).containsKey("title");
     }
     @Test void versionRecordsHideWhatTheirSourceTypeHides() {
-        new com.baobab.core.utils.BaobabJsonUtils(new com.fasterxml.jackson.databind.ObjectMapper());
+        new com.baobab.core.utils.BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
         var filters=policies(new BaobabFieldPolicy() {
             @Override public boolean requiresFullRecord() { return false; }
             @Override public Set<String> hiddenFields(String type) { return "Employee".equals(type)?Set.of("salary"):Set.of(); }

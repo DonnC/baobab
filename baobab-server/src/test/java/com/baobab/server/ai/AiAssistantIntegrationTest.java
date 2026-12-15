@@ -7,7 +7,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = {BaobabServerApplication.class, AiAssistantIntegrationTest.Fake.class},
         properties = {"baobab.ai.api-key=test-key"})
 // Printing reads response headers while the answer is still streaming on another thread, which races.
-@AutoConfigureMockMvc(print = org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE)
+@AutoConfigureMockMvc(print = org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint.NONE)
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiAssistantIntegrationTest {
@@ -47,7 +47,7 @@ class AiAssistantIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private FakeProvider fake;
-    @org.springframework.boot.test.mock.mockito.SpyBean private com.baobab.core.audit.AuditRecorder audit;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private com.baobab.core.audit.AuditRecorder audit;
 
     @TestConfiguration
     static class Fake {

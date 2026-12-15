@@ -12,7 +12,7 @@
   <a href="https://github.com/DonnC/baobab/actions/workflows/verify.yml"><img src="https://github.com/DonnC/baobab/actions/workflows/verify.yml/badge.svg?branch=develop" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/status-developer%20preview-orange.svg" alt="Developer preview">
-  <img src="https://img.shields.io/badge/Java-17-red.svg" alt="Java 17">
+  <img src="https://img.shields.io/badge/Java-25-red.svg" alt="Java 25">
   <img src="https://img.shields.io/badge/Angular-20-dd0031.svg" alt="Angular 20">
 </p>
 
@@ -74,7 +74,7 @@ Also included: apps that depend on each other, sample data on install, data impo
 
 ## Quick start
 
-You need Git, Java 17, Python 3.10+ and Node.js 22.12+. No database server or Docker.
+You need Git, Java 25, Python 3.10+ and Node.js 22.12+. No database server or Docker.
 
 ```sh
 git clone https://github.com/DonnC/baobab.git

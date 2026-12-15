@@ -59,7 +59,7 @@ class BaobabExceptionLoggerTest {
     @Test
     void shouldCaptureTenantExecutionWhenQueueingAsyncExceptionLog() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService, objectMapper, eventPublisher);
 
@@ -83,7 +83,7 @@ class BaobabExceptionLoggerTest {
     @Test
     void shouldFallbackToDefaultTenantExecutionWhenQueueingOutsideTenantContext() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService, objectMapper, eventPublisher);
 
@@ -102,7 +102,7 @@ class BaobabExceptionLoggerTest {
     @Test
     void shouldPersistExceptionLogWithFallbackTenantExecutionWhenCalledOutsideTenantContext() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService, objectMapper, eventPublisher);
         when(exceptionLogService.insert(
@@ -127,7 +127,7 @@ class BaobabExceptionLoggerTest {
     void shouldCountARepeatOnTheRecentEntryInsteadOfAddingAnother() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
-                new com.fasterxml.jackson.databind.ObjectMapper(), mock(ApplicationEventPublisher.class));
+                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
         ExceptionLog recent = new ExceptionLog();
         recent.setName("log-1");
         recent.setOccurrences(4);
@@ -151,7 +151,7 @@ class BaobabExceptionLoggerTest {
     void shouldLogEveryOccurrenceWhenTheWindowIsOff() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
-                new com.fasterxml.jackson.databind.ObjectMapper(), mock(ApplicationEventPublisher.class));
+                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
         logger.setRepeatWindowSeconds(0);
         when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -167,7 +167,7 @@ class BaobabExceptionLoggerTest {
     void shouldRecordWhatBrokeWhereAndForWhomWithSecretsMaskedAtEveryDepth() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
-                new com.fasterxml.jackson.databind.ObjectMapper(), mock(ApplicationEventPublisher.class));
+                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
         when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         java.util.Map<String, Object> headers = new java.util.LinkedHashMap<>();

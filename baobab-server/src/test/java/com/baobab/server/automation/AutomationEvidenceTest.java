@@ -4,7 +4,7 @@ import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.server.files.BaobabFileService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +18,7 @@ class AutomationEvidenceTest {
     AutomationEvidenceController controller; AutomationEngine engine; AutomationRun run; AutomationRun.Assignment assignment;
     BaobabExceptionLogger logger; BaobabFileService files;
     @BeforeEach void setup() {
-        var mapper=new ObjectMapper().findAndRegisterModules();
+        var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         var store=new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","")),mapper);
         engine=new AutomationEngine(store,mapper,Clock.systemUTC()); logger=mock(BaobabExceptionLogger.class); files=mock(BaobabFileService.class);
         var beans=new StaticListableBeanFactory(Map.of("grant",new AutomationWorkerGrant("a","worker",Set.of("bot@1"))));

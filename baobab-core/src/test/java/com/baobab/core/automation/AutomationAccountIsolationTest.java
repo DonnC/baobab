@@ -1,7 +1,7 @@
 package com.baobab.core.automation;
 
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -14,7 +14,7 @@ class AutomationAccountIsolationTest {
     @Test void sameWorkflowRunsWithDifferentAccountsKeepPrivateSessionsWhileTheSameAccountIsExclusive() {
         TenantContext.setCurrent(new TenantExecution("tenant-a","operator",Set.of(),false));
         try {
-            var mapper=new ObjectMapper();
+            var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
             var engine=new AutomationEngine(new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource(
                 "jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa","")),mapper),mapper,Clock.systemUTC());
             var options=new AutomationDefinition.Options(Set.of(),Set.of(),0,0,"credentialRef");

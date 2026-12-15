@@ -5,7 +5,7 @@ import static com.baobab.core.utils.BaobabConstants.JobFields.*;
 
 import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.exception.BaobabPersistenceException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

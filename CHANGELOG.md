@@ -4,6 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Platform
+
+- **Breaking: the server needs Java 25.** Install JDK 25 before upgrading; with SDKMAN, `sdk env install` in the clone picks the right one, and the CLI finds an SDKMAN JDK 25 even when the terminal is on an older version. `baobab-core`, the SDKs and apps still compile for Java 17.
+- Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
+- **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
+- Apps built for an earlier version must be rebuilt against this one.
+
 ### Repository layout
 
 - Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.
@@ -24,6 +31,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - The in-memory cache has a limit, 10,000 entries and 64 MB of text for each kind of data, and clears expired entries by itself. Change it with `baobab.cache.max-entries` and `baobab.cache.max-size-mb`. (#61)
 - **Record sharing**: give one record to a user or role, to read or edit, with an optional end date, with the **Share** button on a record in Desk, `/api/shares` or `Baobab.sharing()` in app code. Roles need the new `share` action. Record scopes stay boundaries unless they opt in with `shareable(documentType)`. `Baobab.can(record, action)` checks one record. **Shared with me** in the sidebar lists what others gave you.
 - **Mentions**: type `@` in a comment to name people, or a document type and then a record. People who can open the record are told in Desk and by email when an email channel is set up; Desk says who cannot, and offers to share it with them. `Baobab.mentions()` gives app code comments, the people picker and the same checks for its own texts; REST has `GET /api/mentions/{type}/{name}/people`.
+- A form says `Unsaved` only when a field you can edit differs from the saved record: not because a client script filled an HTML field, and not after you undo an edit.
 - Desk forms open read-only when you may not change the record, and offer Delete, Copy and New only when you may use them. A record or list you cannot open says so instead of loading forever, with **Retry** when another try may help. Settings pages such as Branding do the same instead of showing an empty form. (#63) Import and Design in lists follow your permissions.
 - Link columns in child tables search when the form lists its own columns. Links inside a table's row editor need the next vant-flow release.
 - `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
@@ -77,7 +85,6 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **HTTP gateways:** the `http` provider sends email, SMS and WhatsApp through a provider's HTTP API described in settings (URL, body with placeholders, bearer/basic/header auth, message id path). The docs include Mailtrap, form-posted SMS and WhatsApp presets. `baobab.notifications.webhook.*` settings are now `baobab.notifications.http.*`.
 - **Preferences:** people mute an event or a whole channel from **Notification settings** in the bell; muted deliveries are Skipped. Events marked `asMandatory()`, and notifications sent with `mandatory()`, always arrive.
 - `baobab notify test` and `baobab notify send` in the CLI; inbox and preference functions in the portal SDK.
-- Example app `baobab-queue-notifications` adds a `kafka` provider for email and SMS through the channel interface.
 
 ### Forms and scripts
 

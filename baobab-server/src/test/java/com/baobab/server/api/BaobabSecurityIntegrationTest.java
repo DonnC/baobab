@@ -4,7 +4,7 @@ import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -81,7 +81,7 @@ class BaobabSecurityIntegrationTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.display_name").value("Edited example account"));
         } finally {
             mockMvc.perform(put(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
-                    .contentType(MediaType.APPLICATION_JSON).content(new com.fasterxml.jackson.databind.ObjectMapper()
+                    .contentType(MediaType.APPLICATION_JSON).content(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
                             .writeValueAsString(java.util.Map.of("display_name", original))))
                     .andExpect(status().isOk());
         }

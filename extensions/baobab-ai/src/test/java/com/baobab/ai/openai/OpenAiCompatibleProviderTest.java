@@ -7,7 +7,7 @@ import com.baobab.core.ai.BaobabAiResponse;
 import com.baobab.core.ai.BaobabAiToolSpec;
 import com.baobab.core.exception.BaobabAiException;
 import com.baobab.core.utils.BaobabJsonUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -30,7 +30,7 @@ class OpenAiCompatibleProviderTest {
 
     @BeforeAll
     static void json() {
-        new BaobabJsonUtils(new ObjectMapper());
+        new BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
     }
 
     @AfterEach

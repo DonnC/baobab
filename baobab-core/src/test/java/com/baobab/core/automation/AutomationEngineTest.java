@@ -2,7 +2,7 @@ package com.baobab.core.automation;
 
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ class AutomationEngineTest {
     JdbcTemplate jdbc;
     AutomationEngine engine;
     Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
-    ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
     @BeforeEach void setup() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of(), false));

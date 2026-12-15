@@ -1,11 +1,12 @@
 package com.baobab.server.authoring;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.generator.BaobabSourceWrites;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -51,7 +52,7 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(authoringPath.toFile(), record.vantSchema());
             sourceWrites.record(metadataPath);
             sourceWrites.record(authoringPath);
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new BaobabConfigurationException(
                     "Failed to persist document blueprint for " + definition.resourceName(),
                     exception);
@@ -72,7 +73,7 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         try {
             Files.deleteIfExists(path);
             sourceWrites.record(path);
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new BaobabConfigurationException(
                     "Failed to delete persisted document blueprint " + path.getFileName(),
                     exception);

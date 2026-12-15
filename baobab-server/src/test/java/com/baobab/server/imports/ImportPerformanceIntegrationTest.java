@@ -2,11 +2,11 @@ package com.baobab.server.imports;
 
 import com.baobab.core.job.JobWorker;
 import com.baobab.server.BaobabServerApplication;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
@@ -33,7 +33,7 @@ class ImportPerformanceIntegrationTest {
     }
     @Test void fiveSubmittersImportFiveHundredRowsEachWithBoundedWorkers() throws Exception {
         String suffix=UUID.randomUUID().toString().substring(0,8);
-        String role=request("developer@baobab.local",post("/api/document/Role"),Map.of("role_name","Import test "+suffix)).path("id").asText();
+        String role=request("developer@baobab.local",post("/api/document/Role"),Map.of("role_name","Import test "+suffix)).path("id").asString("");
         request("developer@baobab.local",post("/api/document/RolePermission"),Map.of("role",role,"document_type","Task","has_read",true,"has_create",true,"has_write",true));
         var actors=new ArrayList<String>();var runs=new LinkedHashMap<String,String>();
         for(int user=0;user<5;user++) {
@@ -42,7 +42,7 @@ class ImportPerformanceIntegrationTest {
             var csv=new StringBuilder("subject,description\n");for(int row=0;row<500;row++)csv.append("perf-").append(suffix).append('-').append(user).append('-').append(row).append(',').append("x".repeat(100)).append('\n');
             var file=new MockMultipartFile("file","tasks.csv","text/csv",csv.toString().getBytes(StandardCharsets.UTF_8));
             var response=mvc.perform(multipart("/api/imports").file(file).param("document","Task").header("X-Baobab-Actor",actor).header("X-Baobab-Tenant","default")).andExpect(status().isAccepted()).andReturn().getResponse();
-            runs.put(actor,mapper.readTree(response.getContentAsString()).path("id").asText());
+            runs.put(actor,mapper.readTree(response.getContentAsString()).path("id").asString(""));
         }
         worker.executeQueuedJobs();await(runs,"Draft",null);
         for(var entry:runs.entrySet()) {
@@ -70,7 +70,7 @@ class ImportPerformanceIntegrationTest {
             for(var entry:runs.entrySet()) {
                 long start=System.nanoTime();JsonNode run=request(entry.getKey(),get("/api/imports/"+entry.getValue()),null);
                 if(measure!=null)measure.latency.add((System.nanoTime()-start)/1_000_000.0);
-                assertThat(run.path("state").asText()).isNotEqualTo("Failed");done &= run.path("state").asText().equals(expected);
+                assertThat(run.path("state").asString("")).isNotEqualTo("Failed");done &= run.path("state").asString("").equals(expected);
             }
             if(measure!=null){measure.maxWorkers=Math.max(measure.maxWorkers,worker.activeWorkers());measure.peakHeap=Math.max(measure.peakHeap,ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());}
             if(done)return;Thread.sleep(25);

@@ -2,10 +2,10 @@ package com.baobab.server.imports;
 
 import com.baobab.core.importing.ImportStore;
 import com.baobab.server.BaobabServerApplication;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
@@ -56,70 +56,70 @@ class ImportIntegrationTest {
         String id=upload("Task","Insert","subject\nInvisible row\n");worker.poll();check(id);worker.poll();start(id);
         restrictTask=true;
         try {
-            worker.poll();assertThat(run(id).path("state").asText()).isEqualTo("Failed");
+            worker.poll();assertThat(run(id).path("state").asString("")).isEqualTo("Failed");
             assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM "+dialect.sqlDialect().tableName("tabTask")+" WHERE subject='Invisible row' AND tenant_id=?",Integer.class,TENANT)).isZero();
         } finally {restrictTask=false;}
         String project="Hidden-"+UUID.randomUUID();create("Project","{\"project_name\":\""+project+"\",\"start_date\":\"2026-12-06\"}");
         String linked=upload("Task","Insert","subject,project\nLinked,"+project+"\n");worker.poll();
         restrictProject=true;
-        try {check(linked);worker.poll();assertThat(run(linked).path("state").asText()).isEqualTo("Draft");assertThat(rows(linked).get(0).path("error_message").asText()).contains("Invalid value");}
+        try {check(linked);worker.poll();assertThat(run(linked).path("state").asString("")).isEqualTo("Draft");assertThat(rows(linked).get(0).path("error_message").asString("")).contains("Invalid value");}
         finally {restrictProject=false;}
     }
     @Test void newFieldProtectionStopsPreviouslyCheckedWrites() throws Exception {
         String id=upload("Task","Insert","subject,description\nProtected import,confidential\n");worker.poll();check(id);worker.poll();start(id);
         protectDescription=true;
-        try {worker.poll();assertThat(run(id).path("state").asText()).isEqualTo("Failed");assertThat(rows(id).get(0).path("state").asText()).isEqualTo("Planned");}
+        try {worker.poll();assertThat(run(id).path("state").asString("")).isEqualTo("Failed");assertThat(rows(id).get(0).path("state").asString("")).isEqualTo("Planned");}
         finally {protectDescription=false;}
     }
     @Test void csvProjectAndExcelTaskRunInBackgroundWithLinks() throws Exception {
         String project="Import-"+UUID.randomUUID();
         String projectRun=upload("Project","Insert","project_name,start_date,status\n"+project+",2026-12-06,Planning\n");
-        assertThat(run(projectRun).path("state").asText()).isEqualTo("Uploaded");
+        assertThat(run(projectRun).path("state").asString("")).isEqualTo("Uploaded");
         worker.poll();check(projectRun);worker.poll();
-        assertThat(run(projectRun).path("state").asText()).isEqualTo("Ready");
+        assertThat(run(projectRun).path("state").asString("")).isEqualTo("Ready");
         assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM "+dialect.sqlDialect().tableName("tabProject")+" WHERE name=? AND tenant_id=?",Integer.class,project,TENANT)).isZero();
         start(projectRun);worker.poll();
-        assertThat(run(projectRun).path("state").asText()).isEqualTo("Completed");
+        assertThat(run(projectRun).path("state").asString("")).isEqualTo("Completed");
         JsonNode saved=getRecord("Project",project);
-        assertThat(saved.path("created_by").asText()).isEqualTo(ACTOR);
+        assertThat(saved.path("created_by").asString("")).isEqualTo(ACTOR);
         byte[] xlsx=workbook(List.of(List.of("subject","project","due_date"),List.of("Imported task",project,"2026-12-20")));
         String taskRun=upload("Task","Insert","tasks.xlsx",xlsx);
         worker.poll();check(taskRun);worker.poll();start(taskRun);
         start(taskRun);worker.poll();
         JsonNode row=rows(taskRun).get(0);
-        assertThat(row.path("state").asText()).isEqualTo("Success");
-        assertThat(row.path("result_name").asText()).startsWith("TSK-");
-        JsonNode task=getRecord("Task",row.path("result_name").asText());
-        assertThat(task.path("project").asText()).isEqualTo(saved.path("id").asText());
-        assertThat(task.path("status").asText()).isEqualTo("Open");
+        assertThat(row.path("state").asString("")).isEqualTo("Success");
+        assertThat(row.path("result_name").asString("")).startsWith("TSK-");
+        JsonNode task=getRecord("Task",row.path("result_name").asString(""));
+        assertThat(task.path("project").asString("")).isEqualTo(saved.path("id").asString(""));
+        assertThat(task.path("status").asString("")).isEqualTo("Open");
     }
     @Test void taskUpdatesPreserveChildrenAndBlankValuesUnlessExplicitlyCleared() throws Exception {
         JsonNode task=create("Task","{\"subject\":\"Preserve children\",\"description\":\"keep me\",\"sub_task_items\":[{\"title\":\"Keep this child\",\"status\":\"Todo\"}]}");
-        String name=task.path("name").asText();JsonNode children=task.get("sub_task_items");
+        String name=task.path("name").asString("");JsonNode children=task.get("sub_task_items");
         String id=upload("Task","Update","name,subject,description\n"+name+",Changed subject,\n");
         worker.poll();check(id);worker.poll();start(id);worker.poll();
         JsonNode updated=getRecord("Task",name);
-        assertThat(updated.path("subject").asText()).isEqualTo("Changed subject");
-        assertThat(updated.path("description").asText()).isEqualTo("keep me");
+        assertThat(updated.path("subject").asString("")).isEqualTo("Changed subject");
+        assertThat(updated.path("description").asString("")).isEqualTo("keep me");
         assertThat(updated.path("sub_task_items").get(0).path("id")).isEqualTo(children.get(0).path("id"));
-        assertThat(updated.path("sub_task_items").get(0).path("title").asText()).isEqualTo("Keep this child");
+        assertThat(updated.path("sub_task_items").get(0).path("title").asString("")).isEqualTo("Keep this child");
         String clear=upload("Task","Update","name,description\n"+name+",\n");
         worker.poll();check(clear,Set.of("description"));worker.poll();start(clear);worker.poll();
-        assertThat(getRecord("Task",name).path("description").asText("")).isEmpty();
+        assertThat(getRecord("Task",name).path("description").asString("")).isEmpty();
     }
     @Test void missingRequiredInputAndInvalidDatesCannotStart() throws Exception {
         String id=upload("Project","Insert","project_name,start_date\nMissing date,not-a-date\n");
         worker.poll();check(id);worker.poll();
-        assertThat(run(id).path("state").asText()).isEqualTo("Draft");
-        assertThat(rows(id).get(0).path("error_message").asText()).contains("Start Date");
+        assertThat(run(id).path("state").asString("")).isEqualTo("Draft");
+        assertThat(rows(id).get(0).path("error_message").asString("")).contains("Start Date");
         mvc.perform(auth(post("/api/imports/{id}/start",id))).andExpect(status().isBadRequest());
     }
     @Test void childMappingsAndDuplicateTargetsAreRejected() throws Exception {
-        var task=create("Task","{\"subject\":\"Duplicate target\"}");String name=task.path("name").asText();
-        String id=upload("Task","Update","name,subject\n"+name+",First\n"+task.path("id").asText()+",Second\n");
+        var task=create("Task","{\"subject\":\"Duplicate target\"}");String name=task.path("name").asString("");
+        String id=upload("Task","Update","name,subject\n"+name+",First\n"+task.path("id").asString("")+",Second\n");
         worker.poll();check(id);worker.poll();
-        assertThat(run(id).path("state").asText()).isEqualTo("Draft");
-        assertThat(rows(id).get(1).path("error_message").asText()).contains("Repeated");
+        assertThat(run(id).path("state").asString("")).isEqualTo("Draft");
+        assertThat(rows(id).get(1).path("error_message").asString("")).contains("Repeated");
         String children=upload("Task","Insert","subject,sub_task_items\nMain,[]\n");worker.poll();
         mvc.perform(auth(post("/api/imports/{id}/check",children)).contentType("application/json").content("{\"mapping\":{\"subject\":\"subject\",\"sub_task_items\":\"sub_task_items\"}}")).andExpect(status().isBadRequest());
         String template=mvc.perform(auth(get("/api/imports/template").param("document","Task"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -127,25 +127,25 @@ class ImportIntegrationTest {
     }
     @Test void staleUpdateConflictsAndOtherRowsContinue() throws Exception {
         var first=create("Task","{\"subject\":\"First\"}");var second=create("Task","{\"subject\":\"Second\"}");
-        String id=upload("Task","Update","name,subject\n"+first.path("name").asText()+",Imported first\n"+second.path("name").asText()+",Imported second\n");
+        String id=upload("Task","Update","name,subject\n"+first.path("name").asString("")+",Imported first\n"+second.path("name").asString("")+",Imported second\n");
         worker.poll();check(id);worker.poll();
-        mvc.perform(auth(put("/api/document/Task/{name}",first.path("name").asText())).contentType("application/json").content("{\"subject\":\"Edited after preview\"}")).andExpect(status().isOk());
+        mvc.perform(auth(put("/api/document/Task/{name}",first.path("name").asString(""))).contentType("application/json").content("{\"subject\":\"Edited after preview\"}")).andExpect(status().isOk());
         start(id);worker.poll();
-        assertThat(run(id).path("state").asText()).isEqualTo("CompletedWithErrors");
-        assertThat(getRecord("Task",first.path("name").asText()).path("subject").asText()).isEqualTo("Edited after preview");
-        assertThat(getRecord("Task",second.path("name").asText()).path("subject").asText()).isEqualTo("Imported second");
+        assertThat(run(id).path("state").asString("")).isEqualTo("CompletedWithErrors");
+        assertThat(getRecord("Task",first.path("name").asString("")).path("subject").asString("")).isEqualTo("Edited after preview");
+        assertThat(getRecord("Task",second.path("name").asString("")).path("subject").asString("")).isEqualTo("Imported second");
     }
     @Test void cancellationResumeAndConcurrentWorkersNeverReplaySuccess() throws Exception {
         String id=upload("Task","Insert","subject\nOne\nTwo\nThree\n");worker.poll();check(id);worker.poll();start(id);
         assertThat(imports.advance(id)).isTrue();
         mvc.perform(auth(post("/api/imports/{id}/cancel",id))).andExpect(status().isOk());
-        worker.poll();assertThat(rows(id).findValuesAsText("state")).containsExactly("Success","Planned","Planned");
+        worker.poll();assertThat(rows(id).findValuesAsString("state")).containsExactly("Success","Planned","Planned");
         mvc.perform(auth(post("/api/imports/{id}/resume",id))).andExpect(status().isAccepted());
         ExecutorService pool=Executors.newFixedThreadPool(2);
         try {var a=pool.submit(()->{for(int i=0;i<5;i++)imports.advance(id);});var b=pool.submit(()->{for(int i=0;i<5;i++)imports.advance(id);});a.get(30,TimeUnit.SECONDS);b.get(30,TimeUnit.SECONDS);}finally{pool.shutdownNow();}
-        assertThat(rows(id).findValuesAsText("state")).containsExactly("Success","Success","Success");
-        var names=rows(id).findValuesAsText("result_name");assertThat(new HashSet<>(names)).hasSize(3);
-        assertThat(run(id).path("state").asText()).isEqualTo("Completed");
+        assertThat(rows(id).findValuesAsString("state")).containsExactly("Success","Success","Success");
+        var names=rows(id).findValuesAsString("result_name");assertThat(new HashSet<>(names)).hasSize(3);
+        assertThat(run(id).path("state").asString("")).isEqualTo("Completed");
     }
     @Test void importsAndArtifactsArePrivateToSubmitterAndTenant() throws Exception {
         String id=upload("Task","Insert","subject\nPrivate import\n");
@@ -171,26 +171,26 @@ class ImportIntegrationTest {
         }
         String id=upload("Task","Insert","subject\nFirst\nSecond\nThird\nFourth\n");worker.poll();
         JsonNode preview=mapper.readTree(mvc.perform(auth(get("/api/imports/{id}/rows",id).param("limit","3"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(preview).hasSize(3);assertThat(preview.get(0).path("cells").get(0).asText()).isEqualTo("First");
-        assertThat(run(id).path("job_name").asText()).startsWith("JOB-");
+        assertThat(preview).hasSize(3);assertThat(preview.get(0).path("cells").get(0).asString("")).isEqualTo("First");
+        assertThat(run(id).path("job_name").asString("")).startsWith("JOB-");
     }
     @Test void failedFilesHaveDownloadableFileLevelErrors() throws Exception {
         String id=upload("Task","Insert","subject,subject\nOne,Two\n");worker.poll();
-        assertThat(run(id).path("state").asText()).isEqualTo("Failed");
+        assertThat(run(id).path("state").asString("")).isEqualTo("Failed");
         String report=mvc.perform(auth(get("/api/imports/{id}/errors",id))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(report).contains("Column headers");
     }
     @Test void overLimitFileRollsBackStagedBatches() throws Exception {
         var csv=new StringBuilder("subject\n");for(int i=0;i<5001;i++)csv.append("Large input ").append(i).append('\n');
         String id=upload("Task","Insert",csv.toString());worker.poll();
-        assertThat(run(id).path("state").asText()).isEqualTo("Failed");
+        assertThat(run(id).path("state").asString("")).isEqualTo("Failed");
         assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=?",Integer.class,id)).isZero();
     }
     private String upload(String type,String mode,String csv) throws Exception {return upload(type,mode,"rows.csv",csv.getBytes(StandardCharsets.UTF_8));}
     private String upload(String type,String mode,String name,byte[] bytes) throws Exception {
         var file=new MockMultipartFile("file",name,"application/octet-stream",bytes);
         String body=mvc.perform(multipart("/api/imports").file(file).param("document",type).param("mode",mode).header("X-Baobab-Tenant",TENANT).header("X-Baobab-Actor",ACTOR)).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
-        return mapper.readTree(body).path("id").asText();
+        return mapper.readTree(body).path("id").asString("");
     }
     private void check(String id) throws Exception {check(id,Set.of());}
     private void check(String id,Set<String> clear) throws Exception {

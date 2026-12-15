@@ -2,10 +2,10 @@ package com.baobab.core.automation;
 
 import com.baobab.core.security.TenantContext;
 import com.baobab.rpa.ResourceKeys;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -56,7 +56,7 @@ public final class AutomationEngine {
 
     public AutomationEngine(JdbcAutomationStore store, ObjectMapper mapper, Clock clock) {
         this.store = store;
-        this.mapper = mapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        this.mapper = mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
         this.clock = clock;
     }
 
@@ -277,7 +277,7 @@ public final class AutomationEngine {
         try {
             if (mapper.writeValueAsBytes(data).length > MAX_DATA_BYTES)
                 throw new AutomationValidationException("DATA_TOO_LARGE", "Run data exceeds 64 KiB");
-        } catch (JsonProcessingException failure) {
+        } catch (JacksonException failure) {
             throw new AutomationValidationException("INVALID_DATA", "Data must be JSON serializable");
         }
         return mutate(id, run -> {

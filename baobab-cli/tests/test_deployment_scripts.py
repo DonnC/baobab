@@ -128,7 +128,7 @@ class DeploymentScriptsTest(unittest.TestCase):
         self.executable('java', 'exit 1\n')
         result = self.run_installer('--check')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('[MISSING] Java 17+', result.stdout)
+        self.assertIn('[MISSING] Java 25+', result.stdout)
         self.assertFalse(self.prefix.exists())
         self.assertFalse(list(self.root.glob('baobab-install-failed.*')))
 

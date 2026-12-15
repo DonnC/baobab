@@ -5,7 +5,7 @@ import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -13,7 +13,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 import java.util.UUID;
 
@@ -109,7 +109,7 @@ class BrandingIntegrationTest {
         return JsonPath.read(body, "$.fileId");
     }
 
-    private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {
+    private ResultActions as(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", WORKSPACE).header("X-Baobab-Actor", ADMIN));
     }
 }

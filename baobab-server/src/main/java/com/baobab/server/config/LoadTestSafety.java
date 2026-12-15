@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import tools.jackson.core.JacksonException;
 import org.springframework.core.env.Environment;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -30,14 +31,14 @@ public final class LoadTestSafety {
     private static boolean ownedPostgres(Environment environment, BaobabDataSourceProperties properties, Path root, String id) {
         if (!"postgres".equals(environment.getProperty("baobab.testing.database"))) return false;
         try {
-            var marker = new com.fasterxml.jackson.databind.ObjectMapper().readTree(root.resolve("postgres.json").toFile());
-            int port = marker.path("host_port").asInt();
+            var marker = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(root.resolve("postgres.json").toFile());
+            int port = marker.path("host_port").asInt(0);
             String database = "baobab_load_" + id.replace("-", "");
-            return id.equals(marker.path("run_id").asText()) && marker.path("container_id").asText().matches("[0-9a-f]{64}")
-                    && port > 0 && port <= 65535 && database.equals(marker.path("database").asText())
+            return id.equals(marker.path("run_id").asString("")) && marker.path("container_id").asString("").matches("[0-9a-f]{64}")
+                    && port > 0 && port <= 65535 && database.equals(marker.path("database").asString(""))
                     && properties.getUrl().equals("jdbc:postgresql://127.0.0.1:" + port + "/" + database)
                     && "baobab_test".equals(properties.getUsername()) && properties.getPassword() != null && !properties.getPassword().isBlank()
                     && "org.postgresql.Driver".equals(properties.getDriverClassName());
-        } catch (java.io.IOException exception) { return false; }
+        } catch (JacksonException exception) { return false; }
     }
 }

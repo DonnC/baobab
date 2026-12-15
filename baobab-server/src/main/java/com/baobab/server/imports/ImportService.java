@@ -9,7 +9,7 @@ import com.baobab.core.security.*;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.*;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -366,13 +366,13 @@ public class ImportService {
         authoring.find(type).ifPresent(a->unsupported(a.vantSchema(),hidden));
         return registry.getRequired(type).fields().stream().filter(f->f.fieldtype()!=BFieldType.TABLE && f.storage()!=FieldStorage.SYSTEM && !SYSTEM.contains(f.fieldname()) && !hidden.contains(f.fieldname())).toList();
     }
-    private void unsupported(com.fasterxml.jackson.databind.JsonNode node,Set<String> hidden) {
+    private void unsupported(tools.jackson.databind.JsonNode node,Set<String> hidden) {
         if(node==null) return;
         if(node.isObject()) {
-            String kind=node.path("fieldtype").asText("").toLowerCase(Locale.ROOT);
-            if(kind.startsWith("attach") || Set.of("signature","password","html","button","table").contains(kind) || node.path("read_only").asBoolean(false) || node.path("readOnly").asBoolean(false)) hidden.add(node.path("fieldname").asText());
+            String kind=node.path("fieldtype").asString("").toLowerCase(Locale.ROOT);
+            if(kind.startsWith("attach") || Set.of("signature","password","html","button","table").contains(kind) || node.path("read_only").asBoolean(false) || node.path("readOnly").asBoolean(false)) hidden.add(node.path("fieldname").asString(""));
         }
-        if(node.isContainerNode()) node.forEach(child->unsupported(child,hidden));
+        if(node.isContainer()) node.forEach(child->unsupported(child,hidden));
     }
     private void authorize(String type,String mode) {
         if(!Set.of("Insert","Update").contains(mode)) throw bad("Choose Insert or Update");

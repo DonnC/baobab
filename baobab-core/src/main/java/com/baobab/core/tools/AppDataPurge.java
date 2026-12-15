@@ -1,10 +1,11 @@
 package com.baobab.core.tools;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.utils.BaobabConstants;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -33,7 +34,7 @@ import java.util.Set;
  * <pre>BAOBAB_PURGE_URL, BAOBAB_PURGE_USER, BAOBAB_PURGE_PASSWORD  java ... AppDataPurge plan.json report.json</pre>
  */
 public final class AppDataPurge {
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
     /** Shared framework tables and the column that names the document a row belongs to. */
     private static final Map<String, String> BY_DOCUMENT = Map.ofEntries(
@@ -64,15 +65,15 @@ public final class AppDataPurge {
 
         static Plan read(JsonNode node) {
             var changelogs = new ArrayList<Changelog>();
-            node.path("changelogs").forEach(c -> changelogs.add(new Changelog(c.path("file").asText(), strings(c.path("ids")))));
-            String files = node.path("filesRoot").asText("");
-            return new Plan(node.path("appId").asText(), node.path("packageName").asText(""), strings(node.path("documents")),
+            node.path("changelogs").forEach(c -> changelogs.add(new Changelog(c.path("file").asString(""), strings(c.path("ids")))));
+            String files = node.path("filesRoot").asString("");
+            return new Plan(node.path("appId").asString(""), node.path("packageName").asString(""), strings(node.path("documents")),
                     strings(node.path("tables")), changelogs, files.isBlank() ? null : Path.of(files), strings(node.path("otherAppIds")));
         }
 
         private static List<String> strings(JsonNode array) {
             var values = new ArrayList<String>();
-            array.forEach(value -> values.add(value.asText()));
+            array.forEach(value -> values.add(value.asString("")));
             return values;
         }
     }
@@ -176,10 +177,10 @@ public final class AppDataPurge {
         if (json == null || json.isBlank()) return null;
         try {
             JsonNode node = JSON.readTree(json);
-            if (node.isTextual()) node = JSON.readTree(node.asText()); // Some drivers return JSON as a quoted string.
+            if (node.isString()) node = JSON.readTree(node.asString("")); // Some drivers return JSON as a quoted string.
             JsonNode path = node.path("storage_path");
-            return path.isTextual() ? path.asText() : null;
-        } catch (IOException unreadable) {
+            return path.isString() ? path.asString("") : null;
+        } catch (JacksonException unreadable) {
             return null;
         }
     }
@@ -235,7 +236,7 @@ public final class AppDataPurge {
                 JsonNode json;
                 try {
                     json = JSON.readTree(rows.getString(2));
-                } catch (IOException unreadable) {
+                } catch (JacksonException unreadable) {
                     continue;
                 }
                 if (!(json instanceof ObjectNode object)) continue;
@@ -353,7 +354,7 @@ public final class AppDataPurge {
     }
 
     private static void count(ObjectNode rows, String table, int removed) {
-        if (removed > 0) rows.put(table, rows.path(table).asInt() + removed);
+        if (removed > 0) rows.put(table, rows.path(table).asInt(0) + removed);
     }
 
     private static String marks(int count) { return String.join(",", java.util.Collections.nCopies(count, "?")); }

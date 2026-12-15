@@ -33,7 +33,7 @@ def doctor() -> None:
     table.add_row("CLI venv", venv_status, venv_details)
     table.add_row(
         "Java",
-        "ok" if java_version and java_version >= 17 else "warn" if java_path else "missing",
+        "ok" if java_version and java_version >= MINIMUM_JAVA_MAJOR else "warn" if java_path else "missing",
         f"{java_path or 'not found'} | version={java_version or 'unknown'}",
     )
     table.add_row("Maven wrapper", "ok" if workspace.maven_wrapper.exists() else "missing", str(workspace.maven_wrapper))
