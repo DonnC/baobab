@@ -22,9 +22,19 @@ server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
 server.forward-headers-strategy=framework
-spring.servlet.multipart.max-file-size=20MB
-spring.servlet.multipart.max-request-size=22MB
 ```
+
+### Upload size
+
+A file may be up to 20 MB, and the whole upload request up to 22 MB. To change that, set all three values, the last one above the largest request you expect, and raise Nginx's `client_max_body_size` to match:
+
+```properties
+spring.servlet.multipart.max-file-size=50MB
+spring.servlet.multipart.max-request-size=52MB
+server.tomcat.max-swallow-size=55MB
+```
+
+A larger file is refused with `413` and a message that names the limit.
 
 Spring environment variables are also supported. Keep datasource settings consistent with the managed configuration used by backup and upgrade commands. Database/schema changes follow the [update procedure](/operate/updates).
 

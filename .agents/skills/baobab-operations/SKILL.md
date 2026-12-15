@@ -94,9 +94,9 @@ server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
 server.forward-headers-strategy=framework
-spring.servlet.multipart.max-file-size=20MB
-spring.servlet.multipart.max-request-size=22MB
 ```
+
+Uploads are limited to 20 MB a file and 22 MB a request; `docs/operate/configuration.mdx` shows how to change it.
 
 Keep datasource settings consistent with the managed configuration, because backup and upgrade read them. After a change: `baobab restart`, `baobab status`, `baobab logs --lines 100`.
 

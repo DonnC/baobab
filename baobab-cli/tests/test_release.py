@@ -1,10 +1,11 @@
+import io
 import json
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from tests.test_app_install import build_workspace, create_app_module
-from baobab_cli.services.release import package_compiled_app, install_compiled_app, runtime_workspace, write_bundle, setup_runtime, validate_runtime
+from baobab_cli.services.release import package_compiled_app, install_compiled_app, runtime_workspace, write_bundle, setup_runtime, validate_runtime, include_apps, write_launch_file
 
 
 class CompiledReleaseTest(unittest.TestCase):
@@ -95,6 +96,33 @@ class CompiledReleaseTest(unittest.TestCase):
             (runtime.server_dir / 'server.jar').write_bytes(b'compiled server')
             source = runtime.apps_dir / 'source'; (source / 'src').mkdir(parents=True)
             with self.assertRaisesRegex(ValueError, 'source'): validate_runtime(runtime)
+
+    def test_a_new_runtime_can_include_apps_and_a_launch_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            server = write_bundle(root / 'server.zip', 'server', {'server.jar': self.server_jar()})
+            runtime = setup_runtime(server, root / 'my runtime')
+            app = {'app_id': 'sales', 'artifact_id': 'my-sales', 'version': '1.0.0', 'dependencies': ['customer']}
+            manifest = json.dumps(app).encode()
+            package = write_bundle(root / 'sales.zip', 'app', {
+                'app.jar': self.jar({'baobab-app.json': manifest}), 'baobab-app.json': manifest,
+                'lib/pricing-1.2.jar': b'library'}, app_id='sales', artifact_id='my-sales', version='1.0.0')
+            with self.assertRaisesRegex(ValueError, 'sales requires customer'): include_apps(runtime, [package])
+            write_launch_file(runtime, root / 'launch.args')
+            lines = (root / 'launch.args').read_text(encoding='utf-8').splitlines()
+            self.assertTrue(all(line.startswith('"') and line.endswith('"') for line in lines))
+            self.assertIn('pricing-1.2.jar', next(line for line in lines if 'loader.path' in line))
+            self.assertIn('"--baobab.runtime.mode=live"', lines)
+
+    @staticmethod
+    def jar(files):
+        content = io.BytesIO()
+        with zipfile.ZipFile(content, 'w') as archive:
+            for name, data in files.items(): archive.writestr(name, data)
+        return content.getvalue()
+
+    def server_jar(self):
+        return self.jar({'BOOT-INF/lib/spring-core-7.1.0.jar': b''})
 
     def test_traversal_cannot_escape_production_target(self):
         with tempfile.TemporaryDirectory() as temporary:

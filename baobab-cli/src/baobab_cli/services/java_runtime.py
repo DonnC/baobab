@@ -64,7 +64,7 @@ def resolve_java() -> str:
 
     raise ValueError(
         f"No Java {MINIMUM_JAVA_MAJOR}+ runtime was found. "
-        "Install JDK 25 (with SDKMAN: `sdk env install` in the clone), or set JAVA_HOME to one."
+        "Install JDK 25, or set JAVA_HOME to one."
     )
 
 

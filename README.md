@@ -93,6 +93,16 @@ baobab up --no-setup     # start again without rebuilding
 
 Next: the [quickstart](https://docs.page/DonnC/baobab/start/quickstart) tour.
 
+### Or with Docker
+
+To try or deploy Baobab with PostgreSQL and nothing but Docker installed, run this in the clone:
+
+```sh
+scripts/docker/up.sh
+```
+
+It prints the address and the sign-in passwords. [Run with Docker](docs/operate/docker.mdx) covers apps, settings, updates and backups.
+
 ## How it works
 
 An app is its own git repository inside `baobab-apps/`. It owns its documents, services and portals; Baobab runs it alongside other apps.

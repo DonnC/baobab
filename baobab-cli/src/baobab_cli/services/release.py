@@ -18,6 +18,10 @@ from baobab_cli.services.workspace import Workspace
 
 FORMAT = 'baobab-compiled-v1'
 MARKER = 'production-runtime.json'
+# On the command line, so no configuration file or environment variable can turn them off.
+LIVE_ARGUMENTS = ('--baobab.runtime.mode=live', '--baobab.runtime.allow-core-document-authoring=false',
+                  '--baobab.security.development-actor-auth-enabled=false', '--baobab.security.seed-demo-users=false',
+                  '--spring.h2.console.enabled=false')
 
 
 def sha(data: bytes) -> str:
@@ -267,6 +271,22 @@ def setup_runtime(package: Path, root: Path) -> Workspace:
     return workspace
 
 
+def include_apps(workspace: Workspace, packages: list[Path]) -> None:
+    """Put apps in a runtime that has never started, so there is no data to protect."""
+    from baobab_cli.services import app_dependencies
+    for package in packages: install_compiled_app(workspace, package)
+    app_dependencies.check(app_dependencies.enabled_manifests(workspace))
+
+
+def write_launch_file(workspace: Workspace, path: Path) -> None:
+    """The Java arguments that start this runtime with its apps' libraries, for `java @file`."""
+    from baobab_cli.services.app_classpath import server_launch_arguments
+    arguments = [f'-Dbaobab.bootstrap.workspaceRoot={workspace.root}',
+                 *server_launch_arguments(workspace, workspace.server_dir / 'server.jar'), *LIVE_ARGUMENTS]
+    quoted = ['"' + argument.replace('\\', '\\\\').replace('"', '\\"') + '"' for argument in arguments]
+    path.write_text('\n'.join(quoted) + '\n', encoding='utf-8')
+
+
 def validate_runtime(workspace: Workspace) -> None:
     """Refuse source installs and modified compiled artifacts before starting Java."""
     server_manifest = workspace.server_dir / 'release.json'
@@ -317,10 +337,7 @@ def start_runtime(workspace: Workspace, port: int = 8081, timeout: int = 180) ->
     from baobab_cli.services.app_classpath import server_launch_arguments
     command = [resolve_java(), *workspace_java_args(workspace.root), f'-Dbaobab.bootstrap.workspaceRoot={workspace.root}',
                *server_launch_arguments(workspace, jar), f'--spring.config.additional-location={config.as_uri()}',
-               '--server.address=127.0.0.1', f'--server.port={port}', f'--server.servlet.context-path={prefix}', '--baobab.runtime.mode=live',
-               '--baobab.runtime.allow-core-document-authoring=false',
-               '--baobab.security.development-actor-auth-enabled=false', '--baobab.security.seed-demo-users=false',
-               '--spring.h2.console.enabled=false']
+               '--server.address=127.0.0.1', f'--server.port={port}', f'--server.servlet.context-path={prefix}', *LIVE_ARGUMENTS]
     # From this point even a failed boot may have touched a default/implicit database.
     from baobab_cli.services.upgrade_safety import save_json
     save_json(workspace.state_dir / 'runtime-initialized.json', {'started': True})

@@ -93,14 +93,20 @@ def build_server(output: Path = typer.Option(..., help='A .zip file, or a folder
 
 @app.command('setup')
 @command_errors
-def setup(package: Path, target: Path = typer.Option(...)):
-    """Runtime: create a new packaged runtime from a server release ZIP (used by the Linux installer)."""
+def setup(package: Path, target: Path = typer.Option(...),
+          app_packages: list[Path] = typer.Option([], '--app', help='App release ZIP to include. Repeat for more. New runtimes only.'),
+          launch_file: Path = typer.Option(None, help='Write the Java arguments that start this runtime (used by the container image).')):
+    """Runtime: create a new packaged runtime from a server release ZIP (used by the Linux installer and the container image)."""
     release.read_bundle(package, 'server')
     if (target.expanduser().resolve() / 'runtime/server.jar').exists():
         from baobab_cli.services.upgrade_safety import require_mutation_allowed
         require_mutation_allowed(release.runtime_workspace(target))
+        if app_packages: raise ValueError('--app is for a new runtime. Use baobab app install on an existing one.')
     workspace = release.runtime_workspace(target, create=True)
-    with workspace_operation(workspace): release.setup_runtime(package, target)
+    with workspace_operation(workspace):
+        release.setup_runtime(package, target)
+        release.include_apps(workspace, app_packages)
+        if launch_file: release.write_launch_file(workspace, launch_file)
     console.print(f'Compiled runtime installed: {workspace.root}. Configure .baobab/production.properties before start.')
 
 

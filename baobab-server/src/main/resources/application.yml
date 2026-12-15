@@ -10,6 +10,11 @@ spring:
     console:
       enabled: false
       path: /h2-console
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      # The whole request: the file and the fields sent with it.
+      max-request-size: 22MB
   jackson:
     default-property-inclusion: non_null
     # Keeps field order, date and number formats as stored JSON and API clients already have them.

@@ -58,6 +58,7 @@
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
       {"title": "Install on Linux", "href": "/operate/install"},
+      {"title": "Run with Docker", "href": "/operate/docker"},
       {"title": "Manage apps", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
       {"title": "Branding", "href": "/operate/branding"},
