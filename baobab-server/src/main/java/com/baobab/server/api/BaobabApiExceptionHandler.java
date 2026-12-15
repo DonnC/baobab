@@ -13,9 +13,11 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.context.request.WebRequest;
 
 import java.time.Instant;
@@ -107,6 +109,12 @@ public class BaobabApiExceptionHandler {
     public ResponseEntity<BaobabErrorResponse> handleUnreadableBody(WebRequest request) {
         // Parser diagnostics can echo credential-bearing input. Never persist or return them.
         return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", "Request body must contain valid JSON.",
+                request, "ERR-HTTP-400");
+    }
+
+    @ExceptionHandler({ MissingServletRequestParameterException.class, MissingServletRequestPartException.class })
+    public ResponseEntity<BaobabErrorResponse> handleMissingParameter(Exception exception, WebRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, HttpStatus.BAD_REQUEST.getReasonPhrase(), exception.getMessage(),
                 request, "ERR-HTTP-400");
     }
 
