@@ -58,7 +58,7 @@ jobs:
           mkdir -p ~/.m2/wrapper/dists/$name
           ln -sfn "$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")" ~/.m2/wrapper/dists/$name/$hash
           ./mvnw -v
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The documented minimum.
           node-version: '22'
