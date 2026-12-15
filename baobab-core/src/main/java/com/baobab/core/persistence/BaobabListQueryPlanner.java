@@ -223,7 +223,8 @@ public class BaobabListQueryPlanner {
         String expression = field.storage() == FieldStorage.JSONB
                 ? sqlDialect.jsonTextExpression(null, field.fieldname())
                 : field.fieldname();
-        sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
+        sql.append(" AND ").append(filter.operator().predicate(expression,
+                FilterValues.toBind(field, filter, resourceRegistry), parameters));
     }
 
     private void appendRecordSelection(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
@@ -317,7 +318,8 @@ public class BaobabListQueryPlanner {
         String expression = relatedField.storage() == FieldStorage.JSONB
                 ? sqlDialect.jsonTextExpression(alias, relatedField.fieldname())
                 : alias + "." + relatedField.fieldname();
-        sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
+        sql.append(" AND ").append(filter.operator().predicate(expression,
+                FilterValues.toBind(relatedField, filter, resourceRegistry), parameters));
     }
 
     private BFieldDefinition resolveField(BResourceDefinition definition, String fieldname) {

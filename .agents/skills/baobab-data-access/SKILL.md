@@ -205,7 +205,7 @@ Tenant-scoped work needs a trusted `TenantContext`. Requests set it; jobs and as
 TenantContext.runAs(TenantContext.system(tenantId), () -> { /* ... */ });
 ```
 
-The document cache is per server. A direct write can leave it stale. Across several servers, assume it can lag.
+The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size-mb`.
 
 ## Performance
 

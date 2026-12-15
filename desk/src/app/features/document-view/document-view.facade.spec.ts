@@ -34,9 +34,9 @@ describe('Opening a record', () => {
     expect(vm.record?.['name']).toBe('TSK-1');
   });
 
-  it('fails when the record is closed to the user, but not for a single not saved yet', async () => {
+  it('fails when the record is closed to the user, a single one included', async () => {
     await expectAsync(firstValueFrom(setup({ record: closed() }).load('Task', 'TSK-1', null))).toBeRejected();
     TestBed.resetTestingModule();
-    expect((await firstValueFrom(setup({ record: closed(), single: true }).load('Task', 'Task', null))).record).toBeNull();
+    await expectAsync(firstValueFrom(setup({ record: closed(), single: true }).load('Task', 'Task', null))).toBeRejected();
   });
 });

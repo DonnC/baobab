@@ -11,8 +11,6 @@ import org.springframework.stereotype.Component;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -63,16 +61,13 @@ public class WebhookNotificationChannel implements BaobabNotificationChannel {
         payload.put("data", message.data());
         payload.put("sent_at", Instant.now().toString());
         String body = BaobabJsonUtils.toJson(payload);
-        HttpRequest.Builder request = HttpRequest.newBuilder(url)
-                .timeout(http.timeout())
-                .header("Content-Type", "application/json")
-                .header("User-Agent", "Baobab-Notifications")
-                .header("X-Baobab-Delivery", message.deliveryId())
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
-        if (message.event() != null) request.header("X-Baobab-Event", message.event());
-        if (settings.secret() != null && !settings.secret().isBlank()) request.header("X-Baobab-Signature", "sha256=" + sign(settings.secret(), body));
-        HttpResponse<String> response = http.send(request.build());
-        return DeliveryResult.sent(response.headers().firstValue("X-Request-Id").orElse(null));
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        headers.put("User-Agent", "Baobab-Notifications");
+        headers.put("X-Baobab-Delivery", message.deliveryId());
+        if (message.event() != null) headers.put("X-Baobab-Event", message.event());
+        if (settings.secret() != null && !settings.secret().isBlank()) headers.put("X-Baobab-Signature", "sha256=" + sign(settings.secret(), body));
+        return DeliveryResult.sent(http.send("POST", url, headers, body).header("X-Request-Id"));
     }
 
     static String sign(String secret, String body) throws Exception {

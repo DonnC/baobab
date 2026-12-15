@@ -24,7 +24,7 @@ class BaobabH2ConsoleIntegrationTest {
 
     @Test
     void shouldExposeH2ConsoleForLocalDevelopment() {
-        ResponseEntity<String> response = restTemplate.getForEntity("http://localhost:" + port + "/h2-console", String.class);
+        ResponseEntity<String> response = restTemplate.getForEntity("http://localhost:" + port + "/h2-console/", String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst("X-Frame-Options")).isEqualTo("SAMEORIGIN");

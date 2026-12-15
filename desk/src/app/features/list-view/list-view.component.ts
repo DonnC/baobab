@@ -3,7 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
 
-import { loadFailureMessage } from '../../core/errors/load-failure';
+import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -79,7 +79,7 @@ export class ListViewComponent {
   private readonly searchInput = signal<string | null>(null);
 
   /** Why the list could not be opened; null while it loads or once it shows. */
-  protected readonly loadFailure = signal<string | null>(null);
+  protected readonly loadFailure = signal<LoadFailure | null>(null);
   protected readonly vm = toSignal(
     combineLatest([this.documentType$, toObservable(this.query), toObservable(this.refreshKey)]).pipe(
       switchMap(([documentType]) => {
@@ -92,7 +92,7 @@ export class ListViewComponent {
           this.order(),
           this.search()
         ).pipe(catchError((error: unknown) => {
-          this.loadFailure.set(loadFailureMessage(error));
+          this.loadFailure.set(loadFailure(error));
           return of(null);
         }));
       })

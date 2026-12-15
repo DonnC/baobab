@@ -9,8 +9,6 @@ import com.baobab.core.utils.BaobabJsonUtils;
 
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -19,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -74,16 +73,14 @@ public abstract class HttpGatewayChannel implements BaobabNotificationChannel {
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_SETTINGS, "body must be a JSON object.");
         String payload = form ? formEncode(fields) : BaobabJsonUtils.toJson(fields);
 
-        HttpRequest.Builder request = HttpRequest.newBuilder(url).timeout(http.timeout())
-                .header("Content-Type", form ? "application/x-www-form-urlencoded" : "application/json")
-                .header("Accept", "application/json")
-                .header("User-Agent", "Baobab-Notifications")
-                .method(method, HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
-        authorize(request, settings);
-        if (settings.values().get("headers") instanceof Map<?, ?> headers)
-            headers.forEach((name, value) -> { if (name != null && value != null) request.header(name.toString(), value.toString()); });
-        HttpResponse<String> response = http.send(request.build());
-        return DeliveryResult.sent(messageId(response.body(), settings.text("message_id")));
+        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.put("Content-Type", form ? "application/x-www-form-urlencoded" : "application/json");
+        headers.put("Accept", "application/json");
+        headers.put("User-Agent", "Baobab-Notifications");
+        authorize(headers, settings);
+        if (settings.values().get("headers") instanceof Map<?, ?> extra)
+            extra.forEach((name, value) -> { if (name != null && value != null) headers.put(name.toString(), value.toString()); });
+        return DeliveryResult.sent(messageId(http.send(method, url, headers, payload).body(), settings.text("message_id")));
     }
 
     /** The body when the channel gives none. */
@@ -109,17 +106,17 @@ public abstract class HttpGatewayChannel implements BaobabNotificationChannel {
         return values;
     }
 
-    private static void authorize(HttpRequest.Builder request, ChannelSettings settings) {
+    private static void authorize(Map<String, String> headers, ChannelSettings settings) {
         String secret = settings.secret();
         String auth = settings.text("auth", secret == null || secret.isBlank() ? "none" : "bearer").toLowerCase();
         if (auth.equals("none")) return;
         if (secret == null || secret.isBlank())
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_SETTINGS, "auth " + auth + " needs the Secret.");
         switch (auth) {
-            case "bearer" -> request.header("Authorization", "Bearer " + secret);
-            case "basic" -> request.header("Authorization", "Basic " + Base64.getEncoder()
+            case "bearer" -> headers.put("Authorization", "Bearer " + secret);
+            case "basic" -> headers.put("Authorization", "Basic " + Base64.getEncoder()
                     .encodeToString((settings.required("username") + ":" + secret).getBytes(StandardCharsets.UTF_8)));
-            case "header" -> request.header(settings.required("auth_header"), secret);
+            case "header" -> headers.put(settings.required("auth_header"), secret);
             default -> throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_SETTINGS,
                     "auth must be bearer, basic, header or none.");
         }

@@ -11,7 +11,7 @@ import {
   RECORD_CONFLICT_TITLE,
   isRecordConflict
 } from '../../core/errors/record-conflict';
-import { loadFailureMessage } from '../../core/errors/load-failure';
+import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -151,16 +151,16 @@ export class DocumentViewComponent {
   private loadedVersion: unknown = null;
 
   /** Ticks when the record changed on the server (an action ran), so the view loads it again. */
-  private readonly reload$ = new BehaviorSubject<void>(undefined);
+  protected readonly reload$ = new BehaviorSubject<void>(undefined);
 
   /** Why the record could not be opened; null while it loads or once it shows. */
-  protected readonly loadFailure = signal<string | null>(null);
+  protected readonly loadFailure = signal<LoadFailure | null>(null);
   protected readonly vm = toSignal(
     combineLatest([this.routeState$, this.reload$]).pipe(
       switchMap(([{ documentType, name, mode }]) => {
         this.loadFailure.set(null);
         return this.facade.load(documentType, name, mode).pipe(catchError((error: unknown) => {
-          this.loadFailure.set(loadFailureMessage(error));
+          this.loadFailure.set(loadFailure(error));
           return of(null);
         }));
       })

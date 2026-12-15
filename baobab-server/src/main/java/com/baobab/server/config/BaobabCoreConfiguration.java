@@ -40,6 +40,7 @@ import com.baobab.server.files.BaobabFileStorageProviderRegistry;
 import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -102,8 +103,10 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public BaobabCacheManager baobabCacheManager() {
-        return new InMemoryBaobabCacheManager();
+    public BaobabCacheManager baobabCacheManager(
+            @Value("${baobab.cache.max-entries:" + InMemoryBaobabCacheManager.DEFAULT_MAX_ENTRIES + "}") int maxEntries,
+            @Value("${baobab.cache.max-size-mb:" + InMemoryBaobabCacheManager.DEFAULT_MAX_SIZE_MB + "}") int maxSizeMb) {
+        return new InMemoryBaobabCacheManager(maxEntries, maxSizeMb * 1024L * 1024L);
     }
 
     @Bean

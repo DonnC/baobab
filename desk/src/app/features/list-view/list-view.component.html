@@ -272,7 +272,8 @@
 </section>
 } @else if (loadFailure(); as failure) {
 <section class="flex-1 overflow-y-auto p-8">
-  <app-empty-state title="This list can't be opened" [message]="failure"></app-empty-state>
+  <app-empty-state title="This list can't be opened" [message]="failure.message"
+    [action]="failure.retry ? 'Retry' : ''" (acted)="refresh()"></app-empty-state>
 </section>
 } @else {
 <section class="flex min-h-0 flex-1 flex-col overflow-hidden">

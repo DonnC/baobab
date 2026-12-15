@@ -78,7 +78,7 @@ export class DocumentViewFacade {
           runtime: this.cache.getFormRuntime(documentType).pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY
-              ? this.loadDocumentRecord(documentType, name, mode === 'dev' || Boolean(schema.single))
+              ? this.loadDocumentRecord(documentType, name, mode === 'dev')
               : of(null),
           access:
             name && name !== NEW_DOCUMENT_KEY && mode !== 'dev'
@@ -224,7 +224,7 @@ export class DocumentViewFacade {
     ];
   }
 
-  /** A record that cannot be opened is the caller's to explain, except where the form is useful without one. */
+  /** A record that cannot be opened is the caller's to explain, except in the builder, which works without one. */
   private loadDocumentRecord(documentType: string, name: string, optional: boolean): Observable<BaobabDocument | null> {
     const key = this.documentKey(documentType, name);
     const primed = this.primedDocuments.get(key);

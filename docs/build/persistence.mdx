@@ -50,6 +50,8 @@ The database save path handles its metadata-aware write strategy and configured 
 
 ## Reads and hydration
 
+Filters in code (`Baobab.list`, `FilterCriterion`) accept a value as the field's type or as text: a linked record's id can be a UUID or a string, a date `2026-12-31`. A value the field cannot hold throws `BaobabValidationException`.
+
 List query planning receives metadata, filters, pagination and tenant context. Rows are mapped back into document values by combining system/physical fields with the JSON payload. Typed reads can request related data through `Fetch` options rather than assuming every relation is always hydrated.
 
 Choose the smallest useful read:
@@ -139,6 +141,8 @@ Lazy or explicitly fetched relations can produce additional queries. Avoid trave
 Tenant-scoped operations require trusted `TenantContext`. The request boundary validates tenant access; a tenant header alone does not grant it. Internal callers must establish context through the supported execution contracts, not actor fields supplied in a payload.
 
 Service caches and direct database writes are different layers. A direct SQL update can leave a service cache stale and omit tracking records. If you bypass the lifecycle, explicitly own coherence, audit and required notifications.
+
+Single records are cached in each server's memory for up to five minutes. A save or delete through Baobab clears the record on the server that made it, once the change commits. Other servers are not told, so with several servers a read outside a transaction can be up to five minutes old. Inside a write transaction the cache is skipped, and saving a record you loaded compares its `version` with the database, so an old copy cannot overwrite a newer one. The size is limited; see [cache settings](/operate/configuration#cache).
 
 Do not expose an unrestricted SQL endpoint to achieve throughput. Narrow, authorized projection or command endpoints are safer contracts for integrations.
 

@@ -1208,7 +1208,8 @@ public class BaobabDB {
             String expression = isJsonbBackedField(field)
                     ? sqlDialect.jsonTextExpression(null, field.fieldname())
                     : field.fieldname();
-            where.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
+            where.append(" AND ").append(filter.operator().predicate(expression,
+                    FilterValues.toBind(field, filter, resourceRegistry), parameters));
         }
         return new QueryParts(where.toString(), Collections.unmodifiableList(new ArrayList<>(parameters)));
     }

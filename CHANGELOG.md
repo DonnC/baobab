@@ -20,8 +20,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Saving a record writes only the child rows that were added, changed, moved or removed. The others keep their `modified_at` and `version`, and change history lists a table only when one of its rows changed, with the rows before and after. Large tables save faster. (#53)
 - `Baobab.readable(type)` gives an app's own SQL the current user's limits: the record ids within their permissions, scopes and shares, the fields hidden from them, and records with field policies applied. The Task portal uses it for its totals and lists.
 - App code can filter records by `id`.
+- Filters in app code take values the way REST does, on every database: a linked record's id as text or UUID, a date or number as text. A value the field cannot hold is refused by name.
+- The in-memory cache has a limit, 10,000 entries and 64 MB of text for each kind of data, and clears expired entries by itself. Change it with `baobab.cache.max-entries` and `baobab.cache.max-size-mb`. (#61)
 - **Record sharing**: give one record to a user or role, to read or edit, with an optional end date, with the **Share** button on a record in Desk, `/api/shares` or `Baobab.sharing()` in app code. Roles need the new `share` action. Record scopes stay boundaries unless they opt in with `shareable(documentType)`. `Baobab.can(record, action)` checks one record. **Shared with me** in the sidebar lists what others gave you.
-- Desk forms open read-only when you may not change the record, and offer Delete, Copy and New only when you may use them. A record or list you cannot open says so instead of loading forever. Import and Design in lists follow your permissions.
+- Desk forms open read-only when you may not change the record, and offer Delete, Copy and New only when you may use them. A record or list you cannot open says so instead of loading forever, with **Retry** when another try may help. Settings pages such as Branding do the same instead of showing an empty form. (#63) Import and Design in lists follow your permissions.
 - Link columns in child tables search when the form lists its own columns. Links inside a table's row editor need the next vant-flow release.
 - `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
 - Uploading a file over the size limit answers `413` with the limit instead of a server error.
@@ -48,6 +50,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - The Desk inbox channel type is now `system` (it was `in_app`). Code, REST calls and records that used `in_app` must use `system`.
 - Fixed on PostgreSQL: notifications to roles and to users named in a field, date rules, retries and the combined status of a notification. `BaobabDB.table("User")` gives a table name ready for your own SQL on either database.
+- Webhooks and HTTP gateways connect to the exact address that was checked, read at most 1 MB of an answer and give up after twice `baobab.notifications.http.timeout-seconds`. A channel can no longer set connection headers such as `Host`.
 - SMTP over SSL now uses the connection and read timeouts, so a stalled mail server cannot hold up delivery.
 - Every workspace starts with default templates (Background job failed, Import finished, Password changed) and rules (Welcome new users, Branding changed, API access secret set). They load once and are never overwritten.
 - People are told when their password changes (`baobab.user.password_changed`, cannot be muted).
