@@ -13,6 +13,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Installing an app on a PostgreSQL server no longer stops at the data check because the app's permissions moved an internal counter.
 - A clone builds cleanly after a framework version change: an app's collected libraries are refreshed on every build. Apps may use either Jackson 2 or 3 in the version the framework ships.
 
+- **Docker**: `docker compose up` starts Baobab with PostgreSQL, with the apps you choose built into the image. [Run with Docker](docs/operate/docker.mdx) covers settings, updates and backups. It is optional, beside the Linux installer.
+
 ### Repository layout
 
 - Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.

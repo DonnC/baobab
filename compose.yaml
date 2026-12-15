@@ -1,0 +1,44 @@
+# Baobab and PostgreSQL. Put BAOBAB_DB_PASSWORD in .env, then: docker compose up -d
+# docs/operate/docker.mdx explains the settings, updates and backups.
+name: baobab
+services:
+  baobab:
+    image: ${BAOBAB_IMAGE:-baobab:local}
+    build:
+      context: .
+      args:
+        APPS: ${BAOBAB_APPS:-}
+    environment:
+      BAOBAB_DB_URL: jdbc:postgresql://db:5432/baobab
+      BAOBAB_DB_USER: baobab
+      BAOBAB_DB_PASSWORD: ${BAOBAB_DB_PASSWORD:?Put BAOBAB_DB_PASSWORD in .env}
+    ports:
+      # This computer only. A reverse proxy with HTTPS belongs in front of a shared server.
+      - "127.0.0.1:${BAOBAB_PORT:-8080}:8080"
+    volumes:
+      - data:/opt/baobab/.baobab
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+    restart: unless-stopped
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: baobab
+      POSTGRES_USER: baobab
+      POSTGRES_PASSWORD: ${BAOBAB_DB_PASSWORD:?Put BAOBAB_DB_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the database answers on its socket before its first setup is finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "baobab"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  data:
+  db:

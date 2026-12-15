@@ -1,0 +1,104 @@
+---
+title: Run with Docker
+description: Start Baobab and PostgreSQL with Docker Compose, choose the apps in the image, and update and back it up.
+---
+
+Docker is an optional way to try or deploy Baobab. It needs only Docker with Compose: no Java, Node.js or Python. To install on a Linux server as a service instead, see [Install on Linux](/operate/install).
+
+## Start
+
+In a clone, choose a database password, then start:
+
+```bash
+echo "BAOBAB_DB_PASSWORD=$(openssl rand -hex 24)" > .env
+docker compose up -d --wait
+```
+
+The first start builds the image, which takes several minutes. Read the generated sign-in passwords:
+
+```bash
+docker compose exec baobab cat .baobab/initial-passwords.txt
+```
+
+Open [127.0.0.1:8080/desk-ui/login](http://127.0.0.1:8080/desk-ui/login) and sign in to workspace `default` as `admin@baobab.local`.
+
+## Settings
+
+Compose reads these from `.env`:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `BAOBAB_DB_PASSWORD` | none, required | The database password. PostgreSQL takes it on the first start only. |
+| `BAOBAB_APPS` | none | Apps to build into the image, by name, separated by spaces |
+| `BAOBAB_PORT` | `8080` | The port on this computer |
+| `BAOBAB_IMAGE` | `baobab:local` | The image to run, for example one you pushed to your registry |
+
+Any other [setting](/operate/configuration) is an environment variable of the `baobab` service: write it in capitals, with dots as underscores and without dashes. `baobab.notifications.site-url` becomes `BAOBAB_NOTIFICATIONS_SITEURL`. Keep them in a `compose.override.yaml`:
+
+```yaml
+services:
+  baobab:
+    environment:
+      BAOBAB_NOTIFICATIONS_SITEURL: https://desk.example.org
+      SERVER_FORWARDHEADERSSTRATEGY: framework
+```
+
+To use your own PostgreSQL server without Compose, run the image with `BAOBAB_DB_URL` (`jdbc:postgresql://host:5432/name`), `BAOBAB_DB_USER`, and `BAOBAB_DB_PASSWORD` or `BAOBAB_DB_PASSWORD_FILE`, and a volume at `/opt/baobab/.baobab`.
+
+The port is open to this computer only. On a shared server, put a reverse proxy with HTTPS in front of it, as in the [Nginx example](/operate/configuration#nginx), and set `SERVER_FORWARDHEADERSSTRATEGY` as above.
+
+## Apps
+
+Apps are part of the image. Put yours in `baobab-apps/`, name them in `.env` and rebuild:
+
+```bash
+BAOBAB_APPS="task my-app"
+```
+
+```bash
+docker compose up -d --build --wait
+```
+
+List an app together with the apps it depends on. Leaving an app out of a later image stops it but keeps its tables and records. `baobab app install` and the other server commands do not apply to a container.
+
+## Update
+
+Back up first. Then get the new version and rebuild, with newer base images too:
+
+```bash
+git pull
+docker compose build --pull
+docker compose up -d --wait
+```
+
+The database is brought up to date at start. There is no automatic way back: to return to the earlier version, restore the backup.
+
+## Back up and restore
+
+Back up both parts together: the database, and the data volume with uploaded files and the site key. Without the key, stored secrets cannot be read.
+
+```bash
+docker compose stop baobab
+docker compose exec -T db pg_dump -U baobab -Fc baobab > baobab.dump
+docker compose cp baobab:/opt/baobab/.baobab ./baobab-data
+docker compose start baobab
+```
+
+To restore, replacing what is there:
+
+```bash
+docker compose stop baobab
+docker compose exec -T db pg_restore -U baobab -d baobab --clean --if-exists < baobab.dump
+docker compose run --rm --no-deps --user root -v ./baobab-data:/restore:ro --entrypoint sh baobab \
+  -c 'cp -R /restore/. .baobab/ && chown -R 10001:10001 .baobab'
+docker compose start baobab
+```
+
+`docker compose down` keeps the data. `docker compose down --volumes` deletes it.
+
+## Problems
+
+```bash
+docker compose ps
+docker compose logs baobab --tail 100
+```

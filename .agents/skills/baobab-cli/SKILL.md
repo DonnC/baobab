@@ -86,7 +86,7 @@ Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
 | `baobab release server --output PATH` | Clone | Framework ZIP; same `PATH`. `--build/--no-build` |
 | `baobab release cli --output DIR` | Clone | CLI wheel |
 | `baobab release import INSTALLER` | Server, sudo | Keep a newer release; update every site's CLI |
-| `baobab release setup PACKAGE --target PATH` | Server | Create a runtime; the installer uses this |
+| `baobab release setup PACKAGE --target PATH [--app ZIP]` | Server | Create a runtime, optionally with apps; the installer and the Docker image use this |
 | `baobab release verify --target PATH [--context-path PATH]` | Both | Test deployed artifacts on a separate database |
 
 ## Guarded upgrades
