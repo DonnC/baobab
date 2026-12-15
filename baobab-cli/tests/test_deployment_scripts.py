@@ -158,7 +158,7 @@ class DeploymentScriptsTest(unittest.TestCase):
 
     def test_failed_new_runtime_archived_and_paths_freed(self):
         # Stub only generated venv/CLI operations: no network, systemd or actual DB.
-        self.executable('java', 'echo \'openjdk version "17.0.20"\' >&2\n')
+        self.executable('java', 'echo \'openjdk version "25.0.5"\' >&2\n')
         self.executable('htpasswd', 'cat >/dev/null; echo ":fixture-hash"\n')
         cli_script = '#!/usr/bin/env bash\nif [[ "$1" == --version ]]; then exit 0; fi\nif [[ "$2" == setup ]]; then mkdir -p "$5/.baobab"; echo retained > "$5/.baobab/evidence"; exit 42; fi\nexit 0\n'
         generator = self.root / 'generate.py'
