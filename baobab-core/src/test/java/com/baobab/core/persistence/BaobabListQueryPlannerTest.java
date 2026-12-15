@@ -122,7 +122,7 @@ class BaobabListQueryPlannerTest {
         resource.setDynamicValue("description", "Review customer onboarding flow");
         resource.setDynamicValue("assigned_to", "operator@example.com");
 
-        BaobabDB baobabDB = new BaobabDB(new com.fasterxml.jackson.databind.ObjectMapper(), planner);
+        BaobabDB baobabDB = new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), planner);
         PreparedInsertStatement statement = baobabDB.prepareInsert(definition, resource);
 
         assertThat(statement.sql())

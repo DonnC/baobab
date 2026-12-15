@@ -5,10 +5,10 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

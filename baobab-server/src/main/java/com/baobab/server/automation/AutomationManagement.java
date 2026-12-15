@@ -2,7 +2,7 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.rpa.AutomationManager;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.util.Map;
@@ -26,7 +26,7 @@ public class AutomationManagement implements AutomationManager {
     public java.util.List<Map<String,Object>> bots(String search, String document) {
         AutomationAuthorization.reader();
         return bots.search(search, document).stream().map(bot -> {
-            Map<String,Object> row = mapper.convertValue(bot, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            Map<String,Object> row = mapper.convertValue(bot, new tools.jackson.core.type.TypeReference<>() {});
             row.remove("definition");
             return row;
         }).toList();
@@ -50,5 +50,5 @@ public class AutomationManagement implements AutomationManager {
             throw new AutomationValidationException("AUTOMATION_STATE_CONFLICT",conflict.getMessage());
         }
     }
-    private Map<String,Object> snapshot(AutomationRun run) { return mapper.convertValue(run,new com.fasterxml.jackson.core.type.TypeReference<>() {}); }
+    private Map<String,Object> snapshot(AutomationRun run) { return mapper.convertValue(run,new tools.jackson.core.type.TypeReference<>() {}); }
 }

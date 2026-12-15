@@ -1,12 +1,13 @@
 package com.baobab.server.config;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.service.DocumentService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -69,13 +70,13 @@ public class AppRoleBootstrapper implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         for (WorkspaceAppResourceLoader.AppRoleFile file : roleFiles()) {
-            String roleName = file.role().path("role_name").asText("").trim();
+            String roleName = file.role().path("role_name").asString("").trim();
             if (roleName.isEmpty()) {
                 log.warn("Skipped role file {} of app {}: it has no role_name", file.fileName(), file.appId());
                 continue;
             }
             List<BaobabSecurityBootstrapper.RoleGrant> grants = grants(file, roleName);
-            String description = file.role().path("description").asText("");
+            String description = file.role().path("description").asString("");
             for (String tenantId : securityBootstrapper.seededTenants()) {
                 int added = securityBootstrapper.ensureRole(tenantId, roleName, description, grants);
                 if (added > 0) {
@@ -94,7 +95,7 @@ public class AppRoleBootstrapper implements ApplicationRunner {
                 byName.put(fileName, new WorkspaceAppResourceLoader.AppRoleFile(
                         "classpath", fileName, objectMapper.readTree(resource.getInputStream())));
             }
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read app role files", exception);
         }
         for (WorkspaceAppResourceLoader.AppRoleFile file : appResourceLoader.loadInstalledAppRoles()) {
@@ -106,8 +107,8 @@ public class AppRoleBootstrapper implements ApplicationRunner {
     List<BaobabSecurityBootstrapper.RoleGrant> grants(WorkspaceAppResourceLoader.AppRoleFile file, String roleName) {
         List<BaobabSecurityBootstrapper.RoleGrant> grants = new ArrayList<>();
         for (JsonNode permission : file.role().path("permissions")) {
-            String documentType = permission.path("document").asText("").trim();
-            String module = permission.path("module").asText("").trim();
+            String documentType = permission.path("document").asString("").trim();
+            String module = permission.path("module").asString("").trim();
             if (documentType.isEmpty()) {
                 if (module.isEmpty()) {
                     log.warn("Skipped a grant of role '{}' ({}): name a document or a module", roleName, file.fileName());
@@ -155,9 +156,9 @@ public class AppRoleBootstrapper implements ApplicationRunner {
     private static List<String> jsonList(JsonNode node) {
         List<String> values = new ArrayList<>();
         if (node.isArray()) {
-            node.forEach(value -> values.add(value.asText()));
+            node.forEach(value -> values.add(value.asString("")));
         } else if (!node.isNull() && !node.isMissingNode()) {
-            values.add(node.asText());
+            values.add(node.asString(""));
         }
         return values;
     }

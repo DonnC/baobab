@@ -2,9 +2,10 @@ package com.baobab.server.api;
 
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -88,11 +89,11 @@ final class BaobabUserMessages {
         return new Translation(HttpStatus.BAD_REQUEST, message, VALIDATION_CODE);
     }
 
-    private static String fieldSuffix(JsonMappingException exception) {
+    private static String fieldSuffix(DatabindException exception) {
         String field = null;
-        for (JsonMappingException.Reference reference : exception.getPath()) {
-            if (reference.getFieldName() != null) {
-                field = reference.getFieldName();
+        for (JacksonException.Reference reference : exception.getPath()) {
+            if (reference.getPropertyName() != null) {
+                field = reference.getPropertyName();
             }
         }
         return field == null ? "" : " for " + label(field);

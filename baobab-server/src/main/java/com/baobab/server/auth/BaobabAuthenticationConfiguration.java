@@ -14,7 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.authentication.BadCredentialsException;
 import java.time.Clock;
 import java.time.Duration;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.core.env.Environment;
 
 @Configuration
@@ -68,8 +68,7 @@ public class BaobabAuthenticationConfiguration {
                         current.displayName(), tenant, java.util.Set.copyOf(snapshot.roles()), java.util.Map.of("source", "local-example"));
                 return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
             }
-            DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-            provider.setUserDetailsService(service); provider.setPasswordEncoder(encoder);
+            DaoAuthenticationProvider provider = new DaoAuthenticationProvider(service); provider.setPasswordEncoder(encoder);
             return new ProviderManager(provider).authenticate(authentication);
         }, environment.getProperty("baobab.security.authentication.spring-tenant", "default"));
         if (localCredentials.getIfAvailable() != null && managers.getIfAvailable() == null && users.getIfAvailable() == null && identityUsers.getIfAvailable() != null && transactions.getIfAvailable() != null)

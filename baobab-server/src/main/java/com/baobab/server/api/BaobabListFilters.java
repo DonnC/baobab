@@ -11,9 +11,9 @@ import com.baobab.core.persistence.FilterValues;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabFieldPolicies;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -64,7 +64,7 @@ public class BaobabListFilters {
         JsonNode root;
         try {
             root = objectMapper.readTree(filtersJson);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new BaobabValidationException("The filters are not valid JSON.");
         }
         if (!root.isArray()) {
@@ -73,10 +73,10 @@ public class BaobabListFilters {
         Fields fields = fields(documentType);
         List<FilterCriterion> criteria = new ArrayList<>();
         for (JsonNode triple : root) {
-            if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isTextual() || !triple.get(1).isTextual()) {
+            if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isString() || !triple.get(1).isString()) {
                 throw new BaobabValidationException("Each filter must be [field, operator, value].");
             }
-            criteria.add(criterion(fields, triple.get(0).asText(), triple.get(1).asText(), triple.get(2)));
+            criteria.add(criterion(fields, triple.get(0).asString(""), triple.get(1).asString(""), triple.get(2)));
         }
         return criteria;
     }
@@ -118,7 +118,7 @@ public class BaobabListFilters {
         String name = field.fieldname();
         switch (operator.trim().toLowerCase(Locale.ROOT)) {
             case "is" -> {
-                String state = value.isTextual() ? value.asText().trim().toLowerCase(Locale.ROOT) : "";
+                String state = value.isString() ? value.asString("").trim().toLowerCase(Locale.ROOT) : "";
                 return switch (state) {
                     case "set" -> new FilterCriterion(name, SqlFilterOperator.NE, null);
                     case "not set" -> new FilterCriterion(name, SqlFilterOperator.EQ, null);
@@ -167,7 +167,7 @@ public class BaobabListFilters {
         if (value == null || !value.isValueNode() || value.isNull()) {
             throw new BaobabValidationException("Give a single value to filter " + field.label() + " by.");
         }
-        return value.asText();
+        return value.asString("");
     }
 
     private Fields fields(String documentType) {

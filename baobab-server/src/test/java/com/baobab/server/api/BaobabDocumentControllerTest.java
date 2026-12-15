@@ -6,10 +6,10 @@ import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -36,10 +36,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BaobabDocumentControllerTest {
 
     // Filesystem generation is covered separately with disposable workspaces.
-    @MockBean
+    @MockitoBean
     private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
 
-    @SpyBean
+    @MockitoSpyBean
     private BaobabGeneratorService generatorService;
 
     private static final String TENANT = "tenant-alpha";

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from shutil import which
 
 
-MINIMUM_JAVA_MAJOR = 17
+# The server is compiled for Java 25. Apps and the SDKs still compile for 17.
+MINIMUM_JAVA_MAJOR = 25
 
 
 def resolve_java() -> str:
@@ -24,7 +26,6 @@ def resolve_java() -> str:
     if os.name == "nt":
         candidates.extend(
             [
-                Path(r"C:\Program Files\Java\jdk-17.0.3.1\bin\java.exe"),
                 Path(r"C:\Program Files\Common Files\Oracle\Java\javapath\java.exe"),
             ]
         )
@@ -41,6 +42,9 @@ def resolve_java() -> str:
         discovered = which("java")
         if discovered:
             candidates.append(Path(discovered))
+        # SDKMAN keeps every installed version, so a shell still on an older one can build and run Baobab.
+        sdkman = Path(os.getenv("SDKMAN_DIR") or Path.home() / ".sdkman") / "candidates/java"
+        candidates.extend(sorted(sdkman.glob("[0-9]*/bin/java"), key=sdkman_version))
 
     seen: set[Path] = set()
     for candidate in candidates:
@@ -60,8 +64,13 @@ def resolve_java() -> str:
 
     raise ValueError(
         f"No Java {MINIMUM_JAVA_MAJOR}+ runtime was found. "
-        "Set JAVA_HOME to a compatible JDK before running Baobab CLI build or backup flows."
+        "Install JDK 25 (with SDKMAN: `sdk env install` in the clone), or set JAVA_HOME to one."
     )
+
+
+def sdkman_version(java: Path) -> list[int]:
+    """Sorts SDKMAN's version folders, such as 25.0.5.0+8-tem, oldest first: the nearest supported version wins."""
+    return [int(part) for part in re.findall(r"\d+", java.parts[-3])]
 
 
 def java_major_version(java_executable: str) -> int | None:

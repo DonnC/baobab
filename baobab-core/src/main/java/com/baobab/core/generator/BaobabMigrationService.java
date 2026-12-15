@@ -7,6 +7,7 @@ import liquibase.Liquibase;
 import liquibase.Scope;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
+import liquibase.changelog.FastCheckService;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -27,6 +28,7 @@ import java.security.MessageDigest;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.HexFormat;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -46,6 +48,13 @@ public class BaobabMigrationService {
     /** Changelogs applied successfully, by key and content hash, shared by every server on the database. */
     static final String LEDGER = "baobab_applied_changelog";
     private static final Pattern ALWAYS_RERUN = Pattern.compile("runAlways\\s*=\\s*\"true\"|<include", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Liquibase keeps its lock services in shared static state and clears all of them after every run, so a run
+     * that overlaps another can leave its database locked. One runs at a time in this process; Liquibase's own
+     * database lock still keeps separate servers apart.
+     */
+    private static final ReentrantLock LIQUIBASE = new ReentrantLock();
 
     private final DataSource dataSource;
     private final boolean skipUnchanged;
@@ -135,6 +144,7 @@ public class BaobabMigrationService {
     }
 
     private void runLiquibase(String changelog, ResourceAccessor resources) throws Exception {
+        LIQUIBASE.lock();
         try (Connection connection = dataSource.getConnection()) {
             Database database = DatabaseFactory.getInstance()
                     .findCorrectDatabaseImplementation(new JdbcConnection(connection));
@@ -142,9 +152,14 @@ public class BaobabMigrationService {
             LoggerUIService uiService = new LoggerUIService();
             uiService.setStandardLogLevel(Level.FINE);
             uiService.setErrorLogLevel(Level.WARNING);
+            // Liquibase remembers by file name that a changelog had nothing left to do; generated files keep
+            // their name when their content changes.
+            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
             Scope.child(
                     Map.of(Scope.Attr.ui.name(), uiService),
                     () -> liquibase.update(new Contexts(), new LabelExpression()));
+        } finally {
+            LIQUIBASE.unlock();
         }
     }
 

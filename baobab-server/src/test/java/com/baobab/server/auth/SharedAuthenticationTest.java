@@ -1,7 +1,7 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabAuthenticatedUser;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -15,7 +15,7 @@ class SharedAuthenticationTest {
     final Clock clock = mock(Clock.class);
     final JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
             "jdbc:h2:mem:auth_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
-    final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    final ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     final BaobabAuthenticatedUser user = new BaobabAuthenticatedUser("id", "alice", "alice@example.org", "Alice",
             "tenant-a", Set.of("Developer"), Collections.singletonMap("optional", null));
 

@@ -4,7 +4,7 @@ import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.example.playwrightdemo.automation.BotConfiguration;
 import com.example.playwrightdemo.steps.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WorkflowTest {
     @Test void manifestIsAcceptedByTheHost() throws Exception {
         try (var stream = getClass().getResourceAsStream("/baobab-app.json")) {
-            var manifest = new ObjectMapper().readValue(stream, com.baobab.core.module.BaobabAppManifest.class);
+            var manifest = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readValue(stream, com.baobab.core.module.BaobabAppManifest.class);
             assertEquals("java-rpa-playwright", manifest.appId());
             assertFalse(manifest.installed());
             assertFalse(manifest.enabled());
@@ -54,7 +54,7 @@ class WorkflowTest {
 
     @Test void scheduleSkipsOverlapAndRetainsCursorAcrossRestart() {
         var config = new BotConfiguration();
-        var mapper = new ObjectMapper();
+        var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
         var store = new JdbcAutomationStore(jdbc, mapper);
         var at = Instant.parse("2026-01-01T00:00:00Z");
@@ -73,7 +73,7 @@ class WorkflowTest {
     @EnabledIfSystemProperty(named = "baobab.liveBrowserTest", matches = "true")
     void liveNativeEngineReusesSessionAndReleasesBeforeWait() {
         var config = new BotConfiguration();
-        var mapper = new ObjectMapper();
+        var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         var data = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
         var store = new JdbcAutomationStore(new JdbcTemplate(data), mapper);
         var engine = new AutomationEngine(store, mapper, Clock.systemUTC());

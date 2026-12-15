@@ -217,7 +217,7 @@ def check_library_versions(workspace, supplied):
     for artifact, libraries in apps:
         library_conflicts.check_against_framework(libraries, framework, artifact)
         library_conflicts.check_against_apps(libraries, installed, artifact)
-        for name, version in library_conflicts.versions(libraries).items():
+        for name, version in library_conflicts.pairs(libraries):
             installed.setdefault(name, (version, artifact))
 
 

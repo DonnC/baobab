@@ -5,11 +5,11 @@ import com.baobab.core.document.User;
 import com.baobab.core.security.*;
 import com.baobab.core.service.UserService;
 import com.baobab.core.exception.BaobabValidationException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +38,7 @@ class UserLifecycleIntegrationTest {
     }
     @Test void enrollmentPersistsOptionalProfileAndExtensionDataWithoutPrivilegeInjection() throws Exception {
         String email=email(); String result=register(email);
-        assertThat(mapper.readTree(result).get("id").asText()).isNotBlank();
+        assertThat(mapper.readTree(result).get("id").asString("")).isNotBlank();
         TenantContext.runAs(TenantContext.system("default"),()->{
             var user=users.getDocument("User",email).orElseThrow();
             assertThat(user.getPhone()).isNull();
@@ -69,19 +69,19 @@ class UserLifecycleIntegrationTest {
         String response=mvc.perform(post("/api/users/"+email+"/api-credentials").header("Authorization",ADMIN).header("X-Baobab-Tenant","default"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString();
         var pair=mapper.readTree(response);
-        assertThat(pair.get("clientId").asText()).matches("bbk_[A-Za-z0-9_-]{16}");
-        assertThat(pair.get("clientSecret").asText()).matches("bbs_[A-Za-z0-9_-]{27}");
+        assertThat(pair.get("clientId").asString("")).matches("bbk_[A-Za-z0-9_-]{16}");
+        assertThat(pair.get("clientSecret").asString("")).matches("bbs_[A-Za-z0-9_-]{27}");
         String history=mvc.perform(get("/api/audit/document/User/"+email+"/versions").header("Authorization",ADMIN))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(history).contains("client_auth_enabled").doesNotContain(pair.get("clientSecret").asText(),"$2a$","$2b$");
-        String client="Basic "+Base64.getEncoder().encodeToString((pair.get("clientId").asText()+":"+pair.get("clientSecret").asText()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(history).contains("client_auth_enabled").doesNotContain(pair.get("clientSecret").asString(""),"$2a$","$2b$");
+        String client="Basic "+Base64.getEncoder().encodeToString((pair.get("clientId").asString("")+":"+pair.get("clientSecret").asString("")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         mvc.perform(get("/api/document/Project").header("Authorization",client)).andExpect(status().isForbidden());
         mvc.perform(get("/api/document/User/"+email).header("Authorization",ADMIN)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.client_secret").doesNotExist()).andExpect(jsonPath("$.client_secret_hash").doesNotExist());
         var rotated=mapper.readTree(mvc.perform(post("/api/users/"+email+"/api-credentials").header("Authorization",ADMIN))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(rotated.get("clientId").asText()).isEqualTo(pair.get("clientId").asText());
-        assertThat(rotated.get("clientSecret").asText()).isNotEqualTo(pair.get("clientSecret").asText());
+        assertThat(rotated.get("clientId").asString("")).isEqualTo(pair.get("clientId").asString(""));
+        assertThat(rotated.get("clientSecret").asString("")).isNotEqualTo(pair.get("clientSecret").asString(""));
         mvc.perform(get("/api/document/Project").header("Authorization",client)).andExpect(status().isUnauthorized());
     }
     @Test void emailRemainsThePrimaryNameAndRenamingKeepsTheSameIdentityAndPassword() throws Exception {
@@ -90,7 +90,7 @@ class UserLifecycleIntegrationTest {
         var changed=mvc.perform(put("/api/document/User/"+previous).header("Authorization",ADMIN).contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of("email",next))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value(next)).andReturn().getResponse().getContentAsString();
-        assertThat(mapper.readTree(changed).get("id").asText()).isEqualTo(mapper.readTree(original).get("id").asText());
+        assertThat(mapper.readTree(changed).get("id").asString("")).isEqualTo(mapper.readTree(original).get("id").asString(""));
         assertThat(jdbc.queryForObject("SELECT name FROM tabUser WHERE email=?",String.class,next)).isEqualTo(next);
         mvc.perform(get("/api/document/User/"+previous).header("Authorization",ADMIN)).andExpect(status().isNotFound());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("username",next,"password","A-strong-test-passphrase!")))).andExpect(status().isOk());

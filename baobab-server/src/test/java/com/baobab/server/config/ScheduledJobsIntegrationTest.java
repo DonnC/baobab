@@ -41,7 +41,7 @@ class ScheduledJobsIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @org.springframework.boot.test.mock.mockito.SpyBean
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     private com.baobab.core.job.JobManager jobManager;
 
     @Autowired

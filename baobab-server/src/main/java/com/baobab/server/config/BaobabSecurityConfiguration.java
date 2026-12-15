@@ -12,7 +12,7 @@ import com.baobab.server.auth.BaobabSessionStore;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,7 +33,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -129,7 +130,7 @@ public class BaobabSecurityConfiguration {
     }
 
     public static class FastApiAuthFilter extends OncePerRequestFilter {
-        private static final AntPathRequestMatcher H2_CONSOLE_MATCHER = new AntPathRequestMatcher("/h2-console/**");
+        private static final RequestMatcher H2_CONSOLE_MATCHER = PathPatternRequestMatcher.pathPattern("/h2-console/**");
         /** All a session may call while its password must be changed. */
         private static final Set<String> PASSWORD_CHANGE_ALLOWED = Set.of("/api/auth/password", "/api/auth/me", "/api/auth/logout", "/api/branding");
 
@@ -211,7 +212,7 @@ public class BaobabSecurityConfiguration {
             if (sessionToken != null && sessions != null && clientIdHeader == null && clientSecretHeader == null) {
                 try { identity = sessions.resolve(sessionToken, effectiveTenant).orElse(null); }
                 catch (RuntimeException exception) {
-                    writeError(new ObjectMapper(), request, response, 503, "Service Unavailable", "Authentication is temporarily unavailable", "ERR-AUTH-003");
+                    writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 503, "Service Unavailable", "Authentication is temporarily unavailable", "ERR-AUTH-003");
                     return;
                 }
             }
@@ -221,19 +222,19 @@ public class BaobabSecurityConfiguration {
                 catch (RuntimeException rejected) { identity = null; }
             }
             if (bearer && identity == null) {
-                writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
                 return;
             }
             // An expired cookie is ignored, so public pages still load; protected ones answer 401.
             if (!bearer && identity != null
                     && !BaobabSessionCookie.allowsCookieAuthentication(request, BaobabConstants.HEADER_TENANT)) {
-                writeError(new ObjectMapper(), request, response, 403, "Forbidden", "Cross-site request refused", "ERR-AUTH-004");
+                writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 403, "Forbidden", "Cross-site request refused", "ERR-AUTH-004");
                 return;
             }
             MachineClientCredentials machineClient = resolveMachineClientCredentials(authHeader, clientIdHeader, clientSecretHeader);
             boolean credentialsSupplied = authHeader != null || clientIdHeader != null || clientSecretHeader != null;
             if (credentialsSupplied && machineClient == null && identity == null) {
-                writeError(new ObjectMapper(), request, response, 401, "Unauthorized",
+                writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 401, "Unauthorized",
                         "Credentials are incomplete, malformed or unsupported.", "ERR-AUTH-001");
                 return;
             }
@@ -257,12 +258,12 @@ public class BaobabSecurityConfiguration {
                 if (!BaobabSecurityService.isActiveUser(snapshot) || (ownSession && !securityService.isInteractiveLoginEnabled(identity))) {
                     // Disabling a user ends their sessions at once, not when the token expires.
                     sessions.revoke(sessionToken);
-                    writeError(new ObjectMapper(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                    writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
                     return;
                 }
                 if (ownSession && passwordChangeRequired(identity) && !PASSWORD_CHANGE_ALLOWED.contains(
                         request.getRequestURI().substring(request.getContextPath().length()))) {
-                    writeError(new ObjectMapper(), request, response, 403, "Forbidden", "Choose a new password to continue.", "ERR-AUTH-005");
+                    writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 403, "Forbidden", "Choose a new password to continue.", "ERR-AUTH-005");
                     return;
                 }
                 effectiveActor = identity.username();
@@ -274,7 +275,7 @@ public class BaobabSecurityConfiguration {
                         .orElse(null);
                 if (snapshot == null) {
                     writeError(
-                            new ObjectMapper(),
+                            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(),
                             request,
                             response,
                             401,

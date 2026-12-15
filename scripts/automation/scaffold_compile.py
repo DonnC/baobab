@@ -17,7 +17,7 @@ properties = {item.attrib['name']: item.attrib.get('value', '') for item in ET.p
 classpath = properties['java.class.path']
 jdks = list((root / '.tools/jdk').glob('*/bin/javac.exe' if os.name == 'nt' else '*/bin/javac'))
 javac = str(jdks[0]) if jdks else shutil.which('javac')
-assert javac, 'JDK 17 is required'
+assert javac, 'JDK 25 is required: the server classes need it'
 
 with tempfile.TemporaryDirectory(prefix='baobab-rpa-scaffold-') as temp:
     folder = Path(temp).resolve()

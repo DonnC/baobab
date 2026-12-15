@@ -6,7 +6,7 @@ import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabStoredMediaResponse;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

@@ -33,10 +33,10 @@ baobab release bundle
 
 This writes `dist/baobab-install.sh`, the installer with the whole release inside. The name never changes; versions are inside. Copy that one file to the server.
 
-Server requirements: Java 17+, Python 3.10+ with venv, systemd, sudo, registry access for CLI dependencies, and an empty PostgreSQL database per site with matching `psql`, `pg_dump`, `pg_restore`, or H2 for evaluation. The installer checks but never installs OS packages.
+Server requirements: Java 25+, Python 3.10+ with venv, systemd, sudo, registry access for CLI dependencies, and an empty PostgreSQL database per site with matching `psql`, `pg_dump`, `pg_restore`, or H2 for evaluation. The installer checks but never installs OS packages.
 
 ```bash
-sudo apt-get install openjdk-17-jre-headless python3 python3-venv apache2-utils sudo curl
+sudo apt-get install openjdk-25-jre-headless python3 python3-venv apache2-utils sudo curl
 sudo bash baobab-install.sh --check     # Changes nothing
 sudo bash baobab-install.sh
 sudo bash baobab-install.sh --replace   # Removes any old installation and its data first

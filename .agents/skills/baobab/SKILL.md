@@ -5,7 +5,7 @@ description: Start here for any work on the Baobab framework or an app built on 
 
 # Baobab
 
-Baobab is a framework for business applications on Spring Boot 3.3 / Java 17 with Angular. It does the shared work once: sign-in, permissions, data models, migrations, screens, files, realtime, jobs and server operations. Developers build **apps** that hold only their own documents, rules and screens.
+Baobab is a framework for business applications on Spring Boot 4.2 / Java 25 with Angular. It does the shared work once: sign-in, permissions, data models, migrations, screens, files, realtime, jobs and server operations. Developers build **apps** that hold only their own documents, rules and screens.
 
 Baobab is plumbing. It gives interfaces and enforcement points; it holds no domain policy. Approval rules, ownership, currency, warehousing and the like belong in apps, and an app can become another app's dependency.
 
@@ -128,7 +128,7 @@ State these honestly rather than promising them:
 - No built-in one-time codes, SSO or forgotten-password flow, only extension points. Desk has no password-change screens yet; use the password endpoints.
 - Field policies do not cover `Version` history, list filters on the protected field, or raw SQL.
 - Realtime uses an in-process broker, so it does not span servers.
-- Built on Spring Boot 3.3.13, whose open-source support has ended; a migration is planned.
+- Built on Spring Boot 4.2, Spring Framework 7.1 and Jackson 3 (`tools.jackson`). The server runs on Java 25; apps compile for 17 or newer.
 - No demonstrated capacity figure. Size with workload-specific tests.
 - Baobab is a developer preview, under active development.
 

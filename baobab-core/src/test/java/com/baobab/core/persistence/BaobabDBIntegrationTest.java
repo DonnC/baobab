@@ -7,7 +7,7 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.*;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ class BaobabDBIntegrationTest {
 
     private static final String JDBC_URL = "jdbc:h2:mem:baobab_core_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     private final BResourceRegistry resourceRegistry = new InMemoryBResourceRegistry();
 
     private JdbcTemplate jdbcTemplate;

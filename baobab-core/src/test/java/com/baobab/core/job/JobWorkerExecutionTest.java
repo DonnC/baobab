@@ -2,7 +2,7 @@ package com.baobab.core.job;
 
 import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 
@@ -43,7 +43,7 @@ class JobWorkerExecutionTest {
         job.setJobClass("reportJobs");
         job.setMethodName(method);
         job.setArgumentsJson(method.equals("rebuild") ? "{\"month\":\"2026-10\"}" : null);
-        new JobWorker(context, new com.baobab.core.utils.BaobabJsonUtils(new ObjectMapper()), mock(BackgroundJobQueue.class), 1).processJob(job, false);
+        new JobWorker(context, new com.baobab.core.utils.BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()), mock(BackgroundJobQueue.class), 1).processJob(job, false);
         return job;
     }
 
@@ -59,7 +59,7 @@ class JobWorkerExecutionTest {
         job.setMethodName("rebuild");
         var queue = mock(BackgroundJobQueue.class);
         when(queue.next()).thenReturn(null);
-        assertThat(new JobWorker(context, new com.baobab.core.utils.BaobabJsonUtils(new ObjectMapper()), queue, 1).runNext()).isFalse();
+        assertThat(new JobWorker(context, new com.baobab.core.utils.BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()), queue, 1).runNext()).isFalse();
         assertThat(bean.runs).isZero();
     }
 

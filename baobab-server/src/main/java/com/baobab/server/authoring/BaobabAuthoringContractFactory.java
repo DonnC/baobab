@@ -2,8 +2,8 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -67,7 +67,7 @@ public class BaobabAuthoringContractFactory {
         }
         JsonNode copy = schema.deepCopy();
         if (copy.isObject()) {
-            ((com.fasterxml.jackson.databind.node.ObjectNode) copy).remove("client_script");
+            ((tools.jackson.databind.node.ObjectNode) copy).remove("client_script");
         }
         return copy;
     }
@@ -80,7 +80,7 @@ public class BaobabAuthoringContractFactory {
         if (script == null || script.isNull()) {
             return null;
         }
-        String value = script.asText();
+        String value = script.asString("");
         return value == null || value.isBlank() ? null : value;
     }
 

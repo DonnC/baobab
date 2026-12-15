@@ -3,7 +3,7 @@ package com.baobab.server.automation;
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.baobab.server.BaobabServerApplication;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
@@ -79,17 +79,17 @@ class AutomationHttpIntegrationTest {
     String login(String username) throws Exception {
         var response = request("POST", "/api/auth/login", null, Map.of("username", username, "password", "synthetic-password"));
         assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(200);
-        return mapper.readTree(response.body()).get("accessToken").asText();
+        return mapper.readTree(response.body()).get("accessToken").asString("");
     }
     @Test void actualSpringSecurityDispatchPythonSdkAndDeskTransport() throws Exception {
         assertThat(request("GET", "/api/automation/runs", null, null).statusCode()).isEqualTo(401);
         String operator = login("operator"), worker = login("worker"), viewer = login("viewer");
         var submission = request("POST", "/api/automation/runs", operator, Map.of("workflow", "real-http", "version", "1", "instanceKey", "real-api", "input", Map.of("customer", "synthetic")));
         assertThat(submission.statusCode()).withFailMessage(submission.body()).isEqualTo(200);
-        String id = mapper.readTree(submission.body()).get("id").asText();
+        String id = mapper.readTree(submission.body()).get("id").asString("");
         for (int i = 0; i < 200; i++) {
             var state = mapper.readTree(request("GET", "/api/automation/runs/" + id, operator, null).body());
-            if (state.get("node").asText().equals("external") && state.get("state").asText().equals("READY")) break;
+            if (state.get("node").asString("").equals("external") && state.get("state").asString("").equals("READY")) break;
             Thread.sleep(25);
         }
         assertThat(request("GET", "/api/automation/runs/" + id, worker, null).statusCode()).isEqualTo(403);
@@ -104,9 +104,9 @@ class AutomationHttpIntegrationTest {
         process.environment().put("AUTOMATION_TEST_TOKEN", worker); process.environment().put("AUTOMATION_TEST_TENANT", "tenant-a");
         run(process, 60);
         var completed = mapper.readTree(request("GET", "/api/automation/runs/" + id, operator, null).body());
-        assertThat(completed.get("state").asText()).isEqualTo("COMPLETED");
+        assertThat(completed.get("state").asString("")).isEqualTo("COMPLETED");
         assertThat(completed.get("attempts").size()).isEqualTo(2);
-        assertThat(completed.get("checkpoint").get("native").asText()).isEqualTo("committed");
+        assertThat(completed.get("checkpoint").get("native").asString("")).isEqualTo("committed");
 
         // The same run through the ordinary document API: read, filter, never written.
         operator = login("admin");

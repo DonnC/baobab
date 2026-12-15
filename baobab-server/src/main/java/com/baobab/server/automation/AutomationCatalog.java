@@ -1,13 +1,14 @@
 package com.baobab.server.automation;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.automation.*;
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.BaobabCacheRegion;
 import com.baobab.core.cache.CacheScope;
 import com.baobab.core.cache.InMemoryBaobabCacheManager;
 import com.baobab.core.security.TenantContext;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,7 +38,7 @@ public class AutomationCatalog {
             ObjectProvider<AutomationWorkerGrant> grants, ObjectProvider<BaobabCacheManager> caches) {
         // The store owns the automation tables; requiring it makes sure they exist first.
         java.util.Objects.requireNonNull(store);
-        this.jdbc=jdbc; this.mapper=mapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        this.jdbc=jdbc; this.mapper=mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
         this.nativeDefinitions=definitions; this.nativeGrants=grants;
         this.cache=caches.getIfAvailable(InMemoryBaobabCacheManager::new).region("automation-catalog", CacheScope.TENANT);
     }
@@ -86,10 +87,10 @@ public class AutomationCatalog {
     }
     private AutomationDefinition decode(String value) {
         try { return mapper.readValue(value,AutomationDefinition.class); }
-        catch (java.io.IOException failure) { throw new IllegalStateException("Invalid stored automation definition",failure); }
+        catch (JacksonException failure) { throw new IllegalStateException("Invalid stored automation definition",failure); }
     }
     private String encode(AutomationDefinition value) {
         try { return mapper.writeValueAsString(value); }
-        catch (java.io.IOException failure) { throw new AutomationValidationException("INVALID_DEFINITION","Definition must be JSON serializable"); }
+        catch (JacksonException failure) { throw new AutomationValidationException("INVALID_DEFINITION","Definition must be JSON serializable"); }
     }
 }

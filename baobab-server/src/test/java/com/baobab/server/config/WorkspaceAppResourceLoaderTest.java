@@ -1,7 +1,7 @@
 package com.baobab.server.config;
 
 import com.baobab.core.module.BaobabAppManifest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,7 +18,7 @@ class WorkspaceAppResourceLoaderTest {
 
     @Test
     void shouldLoadInstalledAppResourcesFromDeployedLayout() throws Exception {
-        ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         Path workspaceRoot = tempDir.resolve("runtime-workspace");
         Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-task");
         Files.createDirectories(appRoot.resolve("baobab/metadata"));
@@ -83,7 +83,7 @@ class WorkspaceAppResourceLoaderTest {
         Files.createDirectories(workspaceRoot.resolve(".baobab"));
 
         WorkspaceAppResourceLoader loader = new WorkspaceAppResourceLoader(
-                workspaceLocator(workspaceRoot), new ObjectMapper().findAndRegisterModules());
+                workspaceLocator(workspaceRoot), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
 
         assertThat(loader.configuredAppModules()).isEmpty();
         assertThat(loader.loadInstalledAppMetadata()).isEmpty();

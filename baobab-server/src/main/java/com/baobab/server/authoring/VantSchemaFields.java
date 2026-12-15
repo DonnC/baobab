@@ -1,6 +1,6 @@
 package com.baobab.server.authoring;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -65,7 +65,7 @@ public final class VantSchemaFields {
         if (value == null || value.isNull()) {
             return fallback;
         }
-        String text = value.asText();
+        String text = value.asString("");
         return text == null || text.isBlank() ? fallback : text;
     }
 

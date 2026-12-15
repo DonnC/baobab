@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class H2JsonFunctionsTest {
     @org.junit.jupiter.api.BeforeAll
-    static void mapper() { new com.baobab.core.utils.BaobabJsonUtils(new com.fasterxml.jackson.databind.ObjectMapper()); }
+    static void mapper() { new com.baobab.core.utils.BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()); }
 
     @Test
     void readsOneFieldLikePostgresqlTextOperator() {

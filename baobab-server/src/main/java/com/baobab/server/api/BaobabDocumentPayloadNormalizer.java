@@ -7,7 +7,7 @@ import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabInlineFileUploadCommand;
 import com.baobab.server.files.BaobabStoredMediaResponse;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -340,9 +340,9 @@ public class BaobabDocumentPayloadNormalizer {
                 continue;
             }
             if (candidate.isBoolean() || candidate.isNumber()) {
-                return candidate.asText();
+                return candidate.asString("");
             }
-            String text = candidate.asText();
+            String text = candidate.asString("");
             if (text != null && !text.isBlank()) {
                 return text;
             }

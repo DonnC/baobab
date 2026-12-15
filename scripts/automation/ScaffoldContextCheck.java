@@ -1,6 +1,6 @@
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +18,7 @@ public class ScaffoldContextCheck {
             if (definitions.size() != 2 || context.getBeansOfType(AutomationStep.class).size() != 2
                 || !context.getBeansOfType(AutomationWorkerGrant.class).isEmpty())
                 throw new AssertionError("Generated apps did not register independently");
-            var mapper = new ObjectMapper().findAndRegisterModules();
+            var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
             var store = new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:scaffold;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "")), mapper);
             var engine = new AutomationEngine(store, mapper, Clock.systemUTC());
             var executor = new NativeAutomationExecutor(engine, List.copyOf(context.getBeansOfType(AutomationStep.class).values()), List.of());

@@ -11,10 +11,10 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -46,8 +46,8 @@ class BaobabSingleDocumentIntegrationTest {
     private static final String TENANT = "tenant-alpha";
     private static final String TABLE = "tabShopSettings";
 
-    @MockBean private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
-    @SpyBean private BaobabGeneratorService generatorService;
+    @MockitoBean private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+    @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BaobabDB database;

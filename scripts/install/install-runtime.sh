@@ -152,18 +152,18 @@ done
 if command -v python3 >/dev/null && python3 -c 'import sys,ensurepip,venv; assert sys.version_info >= (3,10)' >/dev/null 2>&1; then
   printf '[OK] Python 3.10+ with venv/ensurepip\n'
 else printf '[MISSING] Python 3.10+ and python3-venv\n'; missing=true; fi
-if command -v java >/dev/null && python3 -c 'import subprocess,re; p=subprocess.run(["java","-version"],capture_output=True,text=True); m=re.search(r"(?:openjdk|java) version \"(\d+)",p.stderr+p.stdout); assert p.returncode == 0 and m and int(m.group(1)) >= 17' >/dev/null 2>&1; then
-  printf '[OK] Java 17+\n'
-else printf '[MISSING] Java 17+ — install a JRE/JDK before retrying.\n'; missing=true; fi
+if command -v java >/dev/null && python3 -c 'import subprocess,re; p=subprocess.run(["java","-version"],capture_output=True,text=True); m=re.search(r"(?:openjdk|java) version \"(\d+)",p.stderr+p.stdout); assert p.returncode == 0 and m and int(m.group(1)) >= 25' >/dev/null 2>&1; then
+  printf '[OK] Java 25+\n'
+else printf '[MISSING] Java 25+ — install a JRE/JDK before retrying.\n'; missing=true; fi
 if ! $user_mode; then
   for command in sudo visudo systemctl useradd userdel groupdel getent journalctl $($replace && echo pkill pgrep); do check_command "$command" 'Install sudo/systemd prerequisites.'; done
 fi
 if $missing; then
-  printf 'Ubuntu/Debian example (run yourself after reviewing):\nsudo apt-get install python3 python3-venv openjdk-17-jre-headless apache2-utils sudo\n'
+  printf 'Ubuntu/Debian example (run yourself after reviewing):\nsudo apt-get install python3 python3-venv openjdk-25-jre-headless apache2-utils sudo\n'
   fail 'Install missing prerequisites first, then rerun. No OS packages were installed.'
 fi
 python3 -c 'import sys; assert sys.version_info >= (3,10), "Python 3.10+ required"'
-python3 -c 'import subprocess,re; output=subprocess.run(["java","-version"],capture_output=True,text=True,check=True).stderr; version=re.search(r"version \"(\d+)", output); assert version and int(version.group(1)) >= 17, "Java 17+ required"; print(output.splitlines()[0])'
+python3 -c 'import subprocess,re; output=subprocess.run(["java","-version"],capture_output=True,text=True,check=True).stderr; version=re.search(r"version \"(\d+)", output); assert version and int(version.group(1)) >= 25, "Java 25+ required"; print(output.splitlines()[0])'
 if ! $user_mode; then
   systemctl show-environment >/dev/null || fail 'A running systemd host is required; use --user for a CLI-managed runtime.'
   if ! $replace; then

@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
       - name: Download Maven dependencies through Google's Maven Central mirror
         # Maven Central answers GitHub runners with HTTP 429 when a cache is cold.

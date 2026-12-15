@@ -11,7 +11,9 @@ import shutil
 import subprocess
 from urllib.parse import urlparse, parse_qs
 
-VOLATILE_TABLES = {'baobab_auth_sessions', 'baobab_auth_rate_limits', 'baobab_auth_lock', 'databasechangeloglock'}
+# The framework's own bookkeeping, which a start changes: never a site's records. RuntimeDatabaseProbe has the same list.
+VOLATILE_TABLES = {'baobab_auth_sessions', 'baobab_auth_rate_limits', 'baobab_auth_lock', 'databasechangeloglock',
+                   'baobab_permission_generation', 'baobab_applied_changelog'}
 
 
 def quote(name: str) -> str:

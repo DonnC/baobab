@@ -506,7 +506,8 @@ export class DocumentViewComponent {
         }
       }
       const fingerprint = buildDocumentRecordFingerprint(
-        normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+        normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null),
+        current.extractedContract.fields
       );
       this.savedFormFingerprint.set(fingerprint);
       this.currentFormFingerprint.set(fingerprint);
@@ -707,7 +708,7 @@ export class DocumentViewComponent {
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         if (current.documentType === BRANDING_DOCUMENT_TYPE) void this.branding.load(true);
         if (current.documentType === AI_SETTINGS_DOCUMENT_TYPE) void this.assistant.loadStatus(true);
-        const fingerprint = buildDocumentRecordFingerprint(saved);
+        const fingerprint = buildDocumentRecordFingerprint(saved, current.extractedContract.fields);
         this.savedFormFingerprint.set(fingerprint);
         this.currentFormFingerprint.set(fingerprint);
         this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
@@ -744,7 +745,7 @@ export class DocumentViewComponent {
   protected onFormChange(event: VfRendererChangeEvent): void {
     this.formValues = (event.data ?? {}) as Record<string, unknown>;
     this.currentFormFingerprint.set(
-      buildDocumentRecordFingerprint(event.data as Record<string, unknown>)
+      buildDocumentRecordFingerprint(event.data as Record<string, unknown>, this.vm()?.extractedContract.fields ?? [])
     );
   }
 

@@ -10,7 +10,7 @@ units, isolation and how to choose a path. The test-load scenarios below remain 
 
 Run reports, with per-run provenance, stay in `.baobab/test-runs/`. They describe one machine and workload and are not capacity certification.
 
-From the repository root, with Python 3.11+ and Java 17:
+From the repository root, with Python 3.11+ and Java 25:
 
 ```bash
 baobab test run

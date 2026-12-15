@@ -28,7 +28,7 @@ def check_prerequisites(workspace: Workspace) -> None:
     java = Path(resolve_java()).resolve()
     compiler = java.with_name("javac.exe" if os.name == "nt" else "javac")
     if not compiler.exists():
-        raise ValueError(f"A Java runtime is present but a JDK compiler is missing beside {java}. Set JAVA_HOME to JDK 17+.")
+        raise ValueError(f"A Java runtime is present but a JDK compiler is missing beside {java}. Set JAVA_HOME to JDK 25+.")
     completed = subprocess.run([resolve_node(), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     try:
         major, minor, patch = map(int, completed.stdout.strip().lstrip("v").split(".")[:3])

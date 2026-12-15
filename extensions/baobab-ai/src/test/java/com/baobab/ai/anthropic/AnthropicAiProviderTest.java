@@ -8,7 +8,7 @@ import com.baobab.core.ai.BaobabAiRequest;
 import com.baobab.core.ai.BaobabAiResponse;
 import com.baobab.core.ai.BaobabAiToolSpec;
 import com.baobab.core.utils.BaobabJsonUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ class AnthropicAiProviderTest {
 
     @BeforeAll
     static void json() {
-        new BaobabJsonUtils(new ObjectMapper());
+        new BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
     }
 
     @Test

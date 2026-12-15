@@ -31,8 +31,8 @@ import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baobab.core.utils.BaobabUuidUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -680,7 +680,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     region.put(documentCacheKey(documentType, id), snapshot, Duration.ofMinutes(5));
                 }
             });
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             log.debug("Failed to cache document snapshot for {}: {}", document.getName(), exception.getMessage());
         }
     }
@@ -713,7 +713,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return (T) document;
         } catch (ReflectiveOperationException exception) {
             throw new BaobabPersistenceException("Failed to instantiate cached document for " + type.getSimpleName(), exception);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new BaobabPersistenceException("Failed to deserialize cached document for " + type.getSimpleName(), exception);
         }
     }
@@ -1028,7 +1028,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return null;
         }
         if (objectMapper != null) {
-            return objectMapper.convertValue(value, targetType);
+            try {
+                return objectMapper.convertValue(value, targetType);
+            } catch (JacksonException exception) {
+                throw new IllegalArgumentException(exception.getMessage(), exception); // A bad value, not a server fault.
+            }
         }
         return value;
     }

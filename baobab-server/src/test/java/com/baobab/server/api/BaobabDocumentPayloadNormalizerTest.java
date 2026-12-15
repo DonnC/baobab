@@ -3,8 +3,8 @@ package com.baobab.server.api;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -19,7 +19,7 @@ class BaobabDocumentPayloadNormalizerTest {
 
     @Test
     void helpWrittenInTheLayoutIsNeverStoredWithTheRecord() throws Exception {
-        JsonNode schema = new ObjectMapper().readTree("""
+        JsonNode schema = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree("""
                 {"sections": [{"columns": [{"fields": [
                   {"fieldname": "rule_name", "fieldtype": "Data"},
                   {"fieldname": "help", "fieldtype": "Html", "options": "<p>Short help</p>"},

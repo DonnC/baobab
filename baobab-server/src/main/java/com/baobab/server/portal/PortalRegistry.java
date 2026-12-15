@@ -1,10 +1,11 @@
 package com.baobab.server.portal;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import org.springframework.beans.factory.annotation.Autowired;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -47,7 +48,7 @@ public class PortalRegistry implements RequestMatcher {
                         }
                     }
                     discovered.add(new Portal("framework-desk", DESK_PREFIX, realRoot, null));
-                } catch (IOException exception) {
+                } catch (IOException | JacksonException exception) {
                     throw new BaobabConfigurationException("Cannot load compiled Desk", exception);
                 }
             }
@@ -59,12 +60,12 @@ public class PortalRegistry implements RequestMatcher {
             if (!Files.isRegularFile(manifest)) continue;
             try {
                 var definition = mapper.readTree(manifest.toFile());
-                if (definition.path("version").asInt() != 1 || !definition.path("portals").isArray()) {
+                if (definition.path("version").asInt(0) != 1 || !definition.path("portals").isArray()) {
                     throw new BaobabConfigurationException("Unsupported portal manifest: " + manifest);
                 }
                 for (var item : definition.path("portals")) {
-                    String id = item.path("id").asText();
-                    String prefix = item.path("prefix").asText();
+                    String id = item.path("id").asString("");
+                    String prefix = item.path("prefix").asString("");
                     if (!id.matches("[a-z][a-z0-9-]*") || !validPrefix(prefix)) {
                         throw new BaobabConfigurationException("Invalid portal id or prefix in " + manifest);
                     }
@@ -87,7 +88,7 @@ public class PortalRegistry implements RequestMatcher {
                     }
                     discovered.add(new Portal(id, prefix, realRoot, module.manifest() == null ? null : module.manifest().appId()));
                 }
-            } catch (IOException exception) {
+            } catch (IOException | JacksonException exception) {
                 throw new BaobabConfigurationException("Cannot load portal manifest: " + manifest, exception);
             }
         }

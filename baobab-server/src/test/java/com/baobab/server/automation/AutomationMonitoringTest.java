@@ -2,7 +2,7 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,7 +15,7 @@ class AutomationMonitoringTest {
     JdbcTemplate jdbc; JdbcAutomationStore store; AutomationEngine engine; AutomationMonitoring monitor; AutomationDefinition workflow;
     @BeforeEach void setup() {
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
-        var mapper=new ObjectMapper().findAndRegisterModules(); store=new JdbcAutomationStore(jdbc,mapper); engine=new AutomationEngine(store,mapper,Clock.systemUTC());
+        var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(); store=new JdbcAutomationStore(jdbc,mapper); engine=new AutomationEngine(store,mapper,Clock.systemUTC());
         workflow=new AutomationDefinition("bot","1","one",Map.of("one",new AutomationDefinition.Node("py@1",Map.of("DONE","done"))),Set.of("done"));
         var beans=new StaticListableBeanFactory(Map.of("workflow",workflow,"grant",new AutomationWorkerGrant("a","bot-worker",Set.of("py@1"),"python")));
         monitor=new AutomationMonitoring(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(AutomationStep.class));

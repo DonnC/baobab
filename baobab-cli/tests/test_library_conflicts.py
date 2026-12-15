@@ -19,6 +19,13 @@ class LibraryConflictTest(unittest.TestCase):
         lib.mkdir(parents=True)
         (lib / 'commons-text-1.12.0.jar').write_bytes(b'')
 
+    def test_libraries_sharing_a_file_name_in_two_versions_are_both_the_frameworks(self):
+        framework = library_conflicts.versions(['jackson-core-2.23.1.jar', 'jackson-core-3.3.1.jar'])
+        library_conflicts.check_against_framework(['lib/jackson-core-2.23.1.jar', 'lib/jackson-core-3.3.1.jar'],
+                                                  framework, 'crm')
+        with self.assertRaisesRegex(ValueError, r'jackson-core 2.20.0 \(the framework ships 2.23.1 and 3.3.1\)'):
+            library_conflicts.check_against_framework(['lib/jackson-core-2.20.0.jar'], framework, 'crm')
+
     def test_reads_names_and_versions_from_maven_file_names(self):
         self.assertEqual(('commons-text', '1.12.0'), library_conflicts.coordinates('lib/commons-text-1.12.0.jar'))
         self.assertEqual(('netty-transport-native-epoll', '4.1.115.Final-linux-x86_64'),

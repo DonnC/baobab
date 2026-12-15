@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication(scanBasePackages = "com.baobab", exclude =
-        org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration.class)
+        org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration.class)
 public class BaobabServerApplication {
 
     public static void main(String[] args) {

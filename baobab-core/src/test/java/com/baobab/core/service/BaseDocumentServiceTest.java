@@ -16,7 +16,7 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -50,7 +50,7 @@ class GenericDocumentServiceTest {
                 BResourceRegistry registry = new InMemoryBResourceRegistry();
                 registry.register(salesInvoiceDefinition());
                 // BaobabDB in offline (no-JDBC) mode for plan-only tests
-                BaobabDB offlineDb = new BaobabDB(new ObjectMapper().findAndRegisterModules(),
+                BaobabDB offlineDb = new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(),
                                 new BaobabListQueryPlanner());
 
                 GenericDocument doc = new GenericDocument();
@@ -105,9 +105,9 @@ class GenericDocumentServiceTest {
                 BResourceRegistry registry = new InMemoryBResourceRegistry();
                 registry.register(projectDefinition());
                 GenericDocumentService service = new GenericDocumentService(
-                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner()),
                                 registry);
-                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+                service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
                 LinkedProjectDocument document = new LinkedProjectDocument();
                 service.hydrateDocument("Project", document, Map.of("task", ""));
@@ -120,9 +120,9 @@ class GenericDocumentServiceTest {
                 BResourceRegistry registry = new InMemoryBResourceRegistry();
                 registry.register(projectDefinition());
                 GenericDocumentService service = new GenericDocumentService(
-                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner()),
                                 registry);
-                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+                service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
                 UUID taskId = UUID.fromString("11111111-1111-1111-1111-111111111111");
                 LinkedProjectDocument document = new LinkedProjectDocument();
@@ -136,9 +136,9 @@ class GenericDocumentServiceTest {
                 BResourceRegistry registry = new InMemoryBResourceRegistry();
                 registry.register(projectDefinition());
                 GenericDocumentService service = new GenericDocumentService(
-                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner()),
                                 registry);
-                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+                service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
                 GenericDocument document = new GenericDocument();
                 document.setResourceType("Project");
@@ -171,9 +171,9 @@ class GenericDocumentServiceTest {
                 registry.register(definition);
 
                 GenericDocumentService service = new GenericDocumentService(
-                                new BaobabDB(new ObjectMapper().findAndRegisterModules(), new BaobabListQueryPlanner()),
+                                new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner()),
                                 registry);
-                service.objectMapper = new ObjectMapper().findAndRegisterModules();
+                service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
                 GenericDocument document = new GenericDocument();
                 document.setResourceType("InstalledApp");

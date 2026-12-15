@@ -1,8 +1,9 @@
 package com.baobab.server.config;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,7 +35,7 @@ public class ClasspathMetadataLoader {
     private BResourceDefinition readDefinition(Resource resource, ObjectMapper objectMapper) {
         try {
             return objectMapper.readValue(resource.getInputStream(), BResourceDefinition.class);
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to load metadata from " + resource.getDescription(), exception);
         }
     }

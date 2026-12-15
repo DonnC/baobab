@@ -3,7 +3,7 @@ package com.baobab.server.automation;
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,7 +13,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutomationCatalogTest {
-    private final ObjectMapper mapper=new ObjectMapper();
+    private final ObjectMapper mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     private final DefaultListableBeanFactory beans=new DefaultListableBeanFactory();
     private JdbcTemplate jdbc;
     private AutomationEngine engine;
@@ -68,7 +68,7 @@ class AutomationCatalogTest {
         var updated=manager.updateData(id,((Number)paused.get("revision")).longValue(),Map.of("review",true));
         assertEquals(Map.of("review",true),manager.status(id).data());
         identity("tenant-a","viewer",Set.of("Automation Viewer"));
-        var controller=new AutomationController(engine,store,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class), new com.fasterxml.jackson.databind.ObjectMapper());
+        var controller=new AutomationController(engine,store,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
         assertTrue(controller.read(id).data.isEmpty());
         identity("tenant-a","admin",Set.of("Developer"));
         assertThrows(AutomationValidationException.class,()->manager.updateData(id,((Number)paused.get("revision")).longValue(),Map.of()));

@@ -1,7 +1,7 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabAuthenticationRequest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationServiceException;
@@ -12,12 +12,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RemoteApiAuthenticationTest {
     @Test void sendsCredentialsAndAcceptsUniformIdentityFromApi() throws Exception {
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/login", exchange -> {
             var body = mapper.readTree(exchange.getRequestBody());
-            boolean oversized = "oversized".equals(body.get("password").asText());
-            int status = oversized || " password ".equals(body.get("password").asText()) ? 200 : 401;
+            boolean oversized = "oversized".equals(body.get("password").asString(""));
+            int status = oversized || " password ".equals(body.get("password").asString("")) ? 200 : 401;
             byte[] response = (status == 200
                     ? "{\"id\":\"remote-123\",\"username\":\"alice\",\"tenantId\":\"tenant-alpha\",\"roles\":[\"Developer\"],\"metadata\":{\"department\":\"Operations\"}}"
                     : "{\"error\":\"secret must never be forwarded\"}").getBytes(StandardCharsets.UTF_8);
@@ -38,7 +38,7 @@ class RemoteApiAuthenticationTest {
         } finally { server.stop(0); }
     }
     @Test void insecureRemoteUrlsAreRejected() {
-        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://example.org/login", new ObjectMapper(), true));
-        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://127.0.0.1/login", new ObjectMapper(), false));
+        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://example.org/login", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), true));
+        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://127.0.0.1/login", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), false));
     }
 }

@@ -1,5 +1,6 @@
 package com.baobab.server.authoring;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
@@ -10,10 +11,10 @@ import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -104,7 +105,7 @@ public class BaobabDocumentCustomizationService {
         for (AppCustomization customization : forDocument(documentType)) {
             for (ObjectNode entry : customization.fields()) {
                 JsonNode field = entry.path(FIELD);
-                String fieldname = field.path("fieldname").asText();
+                String fieldname = field.path("fieldname").asString("");
                 if (!taken.add(fieldname)) {
                     log.warn("Skipping custom field {}.{} from app {}: the name is already used",
                             documentType, fieldname, customization.appId());
@@ -150,7 +151,7 @@ public class BaobabDocumentCustomizationService {
         if (fields.isEmpty()) {
             return originalSchema;
         }
-        ObjectNode copy = originalSchema.deepCopy();
+        ObjectNode copy = (ObjectNode) originalSchema.deepCopy();
         ArrayNode sections;
         if (copy.path("is_stepper").asBoolean(false) && copy.path("steps").isArray() && !copy.path("steps").isEmpty()) {
             JsonNode lastStep = copy.path("steps").get(copy.path("steps").size() - 1);
@@ -177,7 +178,7 @@ public class BaobabDocumentCustomizationService {
                 .orElseThrow(() -> new BaobabPermissionDeniedException("App " + appId
                         + " is not installed from source in this workspace, so its customizations cannot be changed here."))
                 .resolve(documentType);
-        String owner = customization.path("owner").asText(appId);
+        String owner = customization.path("owner").asString(appId);
         if (!appId.equals(owner)) {
             throw new BaobabValidationException("The customization belongs to " + owner + ", not " + appId + ".");
         }
@@ -185,17 +186,17 @@ public class BaobabDocumentCustomizationService {
         Set<String> taken = new HashSet<>(originalFieldnames);
         forDocument(documentType).stream()
                 .filter(other -> !other.appId().equals(appId))
-                .forEach(other -> other.fields().forEach(entry -> taken.add(entry.path(FIELD).path("fieldname").asText())));
+                .forEach(other -> other.fields().forEach(entry -> taken.add(entry.path(FIELD).path("fieldname").asString(""))));
 
         Map<String, ObjectNode> files = new LinkedHashMap<>();
         for (JsonNode entry : customization.path("sections")) {
             ObjectNode section = validSection(appId, entry.path(SECTION));
-            files.put(section.path("id").asText() + BaobabConstants.Customization.SECTION_SUFFIX,
+            files.put(section.path("id").asString("") + BaobabConstants.Customization.SECTION_SUFFIX,
                     fileOf(documentType, SECTION, section, entry.path(PLACEMENT)));
         }
         for (JsonNode entry : customization.path("fields")) {
             ObjectNode field = validField(appId, entry.path(FIELD));
-            String fieldname = field.path("fieldname").asText();
+            String fieldname = field.path("fieldname").asString("");
             if (!taken.add(fieldname)) {
                 throw new BaobabValidationException("Field " + fieldname + " already exists on " + documentType + ".");
             }
@@ -283,12 +284,12 @@ public class BaobabDocumentCustomizationService {
         }
         ObjectNode field = withoutDefaults(((ObjectNode) node).deepCopy());
         field.remove("custom");
-        String fieldname = field.path("fieldname").asText("");
+        String fieldname = field.path("fieldname").asString("");
         String prefix = BaobabConstants.Customization.fieldPrefix(appId);
         if (!NAME.matcher(fieldname).matches() || !fieldname.startsWith(prefix) || fieldname.length() == prefix.length()) {
             throw new BaobabValidationException("Custom field names start with " + prefix + " and use lowercase letters, digits and _: " + fieldname);
         }
-        if (field.path("fieldtype").asText("").isBlank()) {
+        if (field.path("fieldtype").asString("").isBlank()) {
             throw new BaobabValidationException("Custom field " + fieldname + " has no fieldtype.");
         }
         field.put("id", fieldname);
@@ -301,8 +302,8 @@ public class BaobabDocumentCustomizationService {
      */
     private static ObjectNode withoutDefaults(ObjectNode element) {
         element.properties().removeIf(entry -> entry.getValue().isNull()
-                || (entry.getValue().isBoolean() && !entry.getValue().asBoolean())
-                || (entry.getValue().isTextual() && entry.getValue().asText().isEmpty()));
+                || (entry.getValue().isBoolean() && !entry.getValue().asBoolean(false))
+                || (entry.getValue().isString() && entry.getValue().asString("").isEmpty()));
         return element;
     }
 
@@ -312,7 +313,7 @@ public class BaobabDocumentCustomizationService {
         }
         ObjectNode section = withoutDefaults(((ObjectNode) node).deepCopy());
         section.remove("custom");
-        String id = section.path("id").asText("");
+        String id = section.path("id").asString("");
         String prefix = BaobabConstants.Customization.fieldPrefix(appId) + "section_";
         if (!NAME.matcher(id).matches() || !id.startsWith(prefix) || id.length() == prefix.length()) {
             throw new BaobabValidationException("Custom section ids start with " + prefix + ": " + id);
@@ -320,7 +321,7 @@ public class BaobabDocumentCustomizationService {
         ArrayNode columns = objectMapper.createArrayNode();
         int index = 1;
         for (JsonNode column : section.path("columns")) {
-            String columnId = column.path("id").asText("");
+            String columnId = column.path("id").asString("");
             columns.addObject().put("id", columnId.startsWith(id) ? columnId : id + "_column_" + index).putArray("fields");
             index++;
         }
@@ -334,9 +335,9 @@ public class BaobabDocumentCustomizationService {
     private ObjectNode placementOf(JsonNode placement) {
         ObjectNode clean = objectMapper.createObjectNode();
         if (placement != null && placement.isObject()) {
-            placement.fields().forEachRemaining(entry -> {
-                if (PLACEMENT_KEYS.contains(entry.getKey()) && entry.getValue().isTextual() && !entry.getValue().asText().isBlank()) {
-                    clean.put(entry.getKey(), entry.getValue().asText());
+            placement.properties().forEach(entry -> {
+                if (PLACEMENT_KEYS.contains(entry.getKey()) && entry.getValue().isString() && !entry.getValue().asString("").isBlank()) {
+                    clean.put(entry.getKey(), entry.getValue().asString(""));
                 }
             });
         }
@@ -397,7 +398,7 @@ public class BaobabDocumentCustomizationService {
                 objectMapper.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), file.getValue());
                 sourceWrites.record(path);
             }
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new BaobabConfigurationException("Failed to write customizations to " + directory, exception);
         }
     }

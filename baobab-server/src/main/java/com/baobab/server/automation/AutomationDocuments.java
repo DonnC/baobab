@@ -1,5 +1,6 @@
 package com.baobab.server.automation;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.automation.AutomationRun;
 import com.baobab.core.automation.JdbcAutomationStore;
 import com.baobab.core.document.BaobabDocument;
@@ -11,8 +12,8 @@ import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -20,7 +21,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,7 +81,7 @@ public class AutomationDocuments {
     private abstract static class ReadOnlyAdapter implements DocumentPersistenceAdapter {
         private final ObjectMapper json;
 
-        ReadOnlyAdapter(ObjectMapper mapper) { this.json = mapper.copy().enable(SerializationFeature.INDENT_OUTPUT); }
+        ReadOnlyAdapter(ObjectMapper mapper) { this.json = mapper.rebuild().enable(SerializationFeature.INDENT_OUTPUT).build(); }
 
         @Override
         public <T extends BaobabDocument> T save(BResourceDefinition definition, Class<T> documentClass, T document) {
@@ -112,7 +112,7 @@ public class AutomationDocuments {
         String text(Object value) {
             try {
                 return value == null ? null : json.writeValueAsString(value);
-            } catch (IOException failure) {
+            } catch (JacksonException failure) {
                 throw new IllegalStateException("Cannot show automation value", failure);
             }
         }

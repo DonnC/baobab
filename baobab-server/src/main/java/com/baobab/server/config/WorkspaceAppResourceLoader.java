@@ -1,10 +1,11 @@
 package com.baobab.server.config;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.exception.BaobabConfigurationException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -80,7 +81,7 @@ public class WorkspaceAppResourceLoader {
         return installedAppModules().stream()
                 .flatMap(module -> resourceFiles(authoringDirectory(module.moduleDir()), ".document.json").stream())
                 .map(this::readJson)
-                .sorted(Comparator.comparing(schema -> schema.path("name").asText("")))
+                .sorted(Comparator.comparing(schema -> schema.path("name").asString("")))
                 .toList();
     }
 
@@ -88,7 +89,7 @@ public class WorkspaceAppResourceLoader {
         return installedAppModules().stream()
                 .flatMap(module -> resourceFiles(webPageDirectory(module.moduleDir()), ".webpage.json").stream())
                 .map(this::readJson)
-                .sorted(Comparator.comparing(schema -> schema.path("route_path").asText("")))
+                .sorted(Comparator.comparing(schema -> schema.path("route_path").asString("")))
                 .toList();
     }
 
@@ -132,7 +133,7 @@ public class WorkspaceAppResourceLoader {
                     files.put(resource.getFilename(), objectMapper.readTree(input));
                 }
             }
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read the framework's seed records", exception);
         }
         return files;
@@ -176,7 +177,7 @@ public class WorkspaceAppResourceLoader {
                         }
                     }
                 }
-            } catch (IOException exception) {
+            } catch (IOException | JacksonException exception) {
                 throw new IllegalStateException("Failed to read app data from " + jar, exception);
             }
         }
@@ -241,7 +242,7 @@ public class WorkspaceAppResourceLoader {
         }
         try (Stream<Path> stream = Files.list(directory)) {
             return stream.filter(Files::isDirectory).sorted().toList();
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read app customizations from " + directory, exception);
         }
     }
@@ -266,7 +267,7 @@ public class WorkspaceAppResourceLoader {
     private String readText(Path path) {
         try {
             return Files.readString(path);
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read " + path, exception);
         }
     }
@@ -297,7 +298,7 @@ public class WorkspaceAppResourceLoader {
                     .filter(Files::isDirectory)
                     .sorted()
                     .toList();
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to list installed app directories", exception);
         }
     }
@@ -310,7 +311,7 @@ public class WorkspaceAppResourceLoader {
         }
         try {
             return objectMapper.readValue(statePath.toFile(), InstalledAppsState.class);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to read installed apps state from " + statePath, exception);
         }
     }
@@ -334,7 +335,7 @@ public class WorkspaceAppResourceLoader {
                     .filter(path -> path.getFileName().toString().endsWith(suffix))
                     .sorted()
                     .toList();
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read installed app resources from " + directory, exception);
         }
     }
@@ -342,7 +343,7 @@ public class WorkspaceAppResourceLoader {
     private BaobabAppManifest readAppManifest(Path manifestPath) {
         try {
             return objectMapper.readValue(manifestPath.toFile(), BaobabAppManifest.class);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load app manifest from " + manifestPath, exception);
         }
     }
@@ -350,7 +351,7 @@ public class WorkspaceAppResourceLoader {
     private BResourceDefinition readDefinition(Path resourcePath) {
         try {
             return objectMapper.readValue(resourcePath.toFile(), BResourceDefinition.class);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load metadata from " + resourcePath, exception);
         }
     }
@@ -358,7 +359,7 @@ public class WorkspaceAppResourceLoader {
     private JsonNode readJson(Path resourcePath) {
         try {
             return objectMapper.readTree(resourcePath.toFile());
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load authoring schema from " + resourcePath, exception);
         }
     }
