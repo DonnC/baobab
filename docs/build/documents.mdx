@@ -110,6 +110,8 @@ Add `"single": true` (the builder's **Single** switch) for a document that holds
 
 `indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the server log names the field, and the index is added once the duplicates are fixed.
 
+A field's default fills new records. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's.
+
 <Tabs>
   <TabItem label="1. Create the document" value="create">
     <Image zoom src="/assets/screens/desk-new-document.png" alt="The Create New Baobab Document form" caption="Label, module, naming rule and behaviour options." />

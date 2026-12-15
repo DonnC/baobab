@@ -8,8 +8,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.
 
+### Desk
+
+- Signing out, or signing in as someone else, forgets the forms, documents, drafts and Link search results the last person loaded in that browser tab.
+- Child tables span the full form width and show 10 rows a page with a `‹ 3 / 50 ›` pager, the row total and a row search; short tables look as before. A field can opt out in the form builder (Paginate Rows). Needs the next vant-flow release.
+
 ### Field types
 
+- Date fields can default to `Today`, and Datetime fields to `Now` (or `Today` for midnight). Forms use the person's date and time; records made through REST, code or imports use the server's.
 - **MultiSelect** fields store a list of values (a JSON list in `additional_data`; `List<String>` in generated classes). Lists, JSON lists and comma text are all accepted on save and import, and imports check values against the options.
 - **Code** fields edit JSON, HTML, JavaScript, CSS, SQL, Python and more with highlighting and formatting; they are stored as text. Core documents use them where values are code or data: Notification Channel settings, rule conditions, Web Page template/script/styles, Client Script, and the read-only JSON and stack traces of Background Jobs, Exception Logs, Audit Events, Versions and Notifications.
 - Select and MultiSelect options can carry labels: `value | Label` stores the value and shows the label. Imports and list filters read both forms.

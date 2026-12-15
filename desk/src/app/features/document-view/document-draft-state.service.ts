@@ -17,4 +17,8 @@ export class DocumentDraftStateService {
   clearDraft(documentType: string): void {
     this.drafts.delete(documentType);
   }
+
+  clearAll(): void {
+    this.drafts.clear();
+  }
 }

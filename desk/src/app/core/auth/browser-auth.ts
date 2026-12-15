@@ -6,6 +6,9 @@ import { RequestContextService } from './request-context.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { silentHttpContext } from '../interceptors/http-context-tokens';
 import { BrandingService } from '../branding/branding.service';
+import { clearVfLinkCaches } from 'vant-flow';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { DocumentDraftStateService } from '../../features/document-view/document-draft-state.service';
 
 export interface AuthenticatedUser {
   id: string; username: string; email?: string; displayName?: string; tenantId: string;
@@ -26,6 +29,8 @@ export class BrowserAuth {
   private readonly router = inject(Router);
   private readonly realtime = inject(RealtimeService);
   private readonly branding = inject(BrandingService);
+  private readonly schemas = inject(SchemaCacheService);
+  private readonly drafts = inject(DocumentDraftStateService);
   private readonly identity = signal<AuthenticatedUser | null>(null);
   private restoring: Promise<boolean> | null = null;
   readonly user = this.identity.asReadonly();
@@ -79,8 +84,12 @@ export class BrowserAuth {
     }
   }
 
+  /** Ends the browser session and forgets what it loaded: cached forms, documents, drafts and Link search results. */
   clear(): void {
     this.identity.set(null);
+    clearVfLinkCaches();
+    this.schemas.clearAll();
+    this.drafts.clearAll();
     this.context.endBrowserSession();
     this.realtime.disconnect();
     void this.branding.load();

@@ -90,4 +90,16 @@ export class SchemaCacheService {
     if (this.systemStatusCache) clearTimeout(this.systemStatusCache.t);
     this.systemStatusCache = undefined;
   }
+
+  /** Forgets everything loaded for the signed-in person, so the next person to sign in on this page loads afresh. */
+  clearAll(): void {
+    for (const cache of [this.schemaCache, this.authoringCache, this.runtimeCache, this.documentCache]) {
+      cache.forEach(entry => clearTimeout(entry.t));
+      cache.clear();
+    }
+    if (this.systemStatusCache) clearTimeout(this.systemStatusCache.t);
+    if (this.appsCache) clearTimeout(this.appsCache.t);
+    this.systemStatusCache = undefined;
+    this.appsCache = undefined;
+  }
 }

@@ -9,6 +9,8 @@ import { authInterceptor } from '../interceptors/auth.interceptor';
 import { tenantInterceptor } from '../interceptors/tenant.interceptor';
 import { deploymentInterceptor } from '../interceptors/deployment.interceptor';
 import { STORAGE_CONTEXT_KEY } from '../../utils/constants/local-storage.const';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { DocumentDraftStateService } from '../../features/document-view/document-draft-state.service';
 
 describe('Browser authentication', () => {
   let auth: BrowserAuth;
@@ -74,6 +76,15 @@ describe('Browser authentication', () => {
     http.expectOne('/api/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });
     expect(await missing).toBeFalse();
     expect(auth.hasSession()).toBeFalse();
+  });
+  it('forgets what the last person loaded when the session ends', () => {
+    const schemas = TestBed.inject(SchemaCacheService);
+    const drafts = TestBed.inject(DocumentDraftStateService);
+    spyOn(schemas, 'clearAll').and.callThrough();
+    drafts.setCopyDraft('Invoice', { customer: 'C-1' });
+    auth.clear();
+    expect(schemas.clearAll).toHaveBeenCalled();
+    expect(drafts.consumeDraft('Invoice')).toBeNull();
   });
   it('does not grant a session or change tenant on failed login', async () => {
     const pending = auth.login('alice', 'wrong', 'tenant-a');

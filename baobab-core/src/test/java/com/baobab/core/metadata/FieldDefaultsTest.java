@@ -26,6 +26,20 @@ class FieldDefaultsTest {
     }
 
     @Test
+    void todayAndNowMeanTheMomentARecordIsMade() {
+        assertThat(FieldDefaults.problem(field(BFieldType.DATE, "Today", null))).isNull();
+        assertThat(FieldDefaults.problem(field(BFieldType.DATETIME, "now", null))).isNull();
+        assertThat(FieldDefaults.problem(field(BFieldType.DATE, "Now", null))).contains("or Today");
+
+        String today = java.time.LocalDate.now().toString();
+        assertThat(FieldDefaults.resolve(field(BFieldType.DATE, " today ", null))).isEqualTo(today);
+        assertThat(FieldDefaults.resolve(field(BFieldType.DATETIME, "Today", null)).toString()).endsWith("T00:00");
+        assertThat(FieldDefaults.resolve(field(BFieldType.DATETIME, "Now", null)).toString()).contains("T");
+        assertThat(FieldDefaults.resolve(field(BFieldType.DATA, "Today", null))).isEqualTo("Today");
+        assertThat(FieldDefaults.resolve(field(BFieldType.INT, 3, null))).isEqualTo(3);
+    }
+
+    @Test
     void defaultsThatDoNotSuitTheirFieldAreNamed() {
         assertThat(FieldDefaults.problem(field(BFieldType.DATE, "Pending", null))).contains("date field");
         assertThat(FieldDefaults.problem(field(BFieldType.DATETIME, "soon", null))).contains("date and time");
