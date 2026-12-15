@@ -88,6 +88,7 @@ Built in:
 | Property | Default | Effect |
 | --- | --- | --- |
 | `baobab.jobs.poll-interval` | `1000` | Milliseconds between polls |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Workers per queue. A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
 | `baobab.scheduling.enabled` | `true` | `false` stops the worker and scheduler on this server |

@@ -150,7 +150,9 @@ The runner commits a claim token, then holds a database row lock as an execution
 
 Recovery defaults to 30 seconds (`baobab.jobs.recovery-delay-seconds`, minimum 5). Only `resumable = true` methods may continue after interruption. Ordinary interrupted jobs become Failed and need reconciliation before an operator queues them again. A failed method is not automatically retried. Idempotent work or transactional per-item checkpoints remain the app's responsibility; external effects are not exactly-once.
 
-Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Size the worker count together with the database pool and reserve connections for foreground requests. `baobab.scheduling.enabled=false` and upgrade maintenance prevent new dispatch. The poll interval defaults to 1 second; a completed chunk immediately offers the next fair queue turn without waiting for that poll.
+Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Each running job therefore counts as two connections. At startup Baobab fits the workers into the pool (`baobab.datasource.maximum-pool-size`, default 10), keeping a fifth of it and at least two connections for requests. The default four workers fit the default pool. If you configure more than fit, the largest queue gives way first, every queue keeps one worker, and a warning names both settings. Raise the pool by two for each extra worker. A job that opens a separate transaction inside another one needs a third connection while it does.
+
+`baobab.scheduling.enabled=false` and upgrade maintenance prevent new dispatch. The poll interval defaults to 1 second; a completed chunk immediately offers the next fair queue turn without waiting for that poll.
 
 ## Scheduled jobs
 
@@ -165,7 +167,7 @@ public void syncCustomers() {
 
 The schedule is a Spring cron expression with seconds (`second minute hour day month weekday`) or a macro: `@hourly`, `@daily`, `@weekly`, `@monthly`. It uses the server's time zone.
 
-At startup every scheduled method becomes a **Scheduled Job** record in Desk, named `<bean>.<method>`. Each shows its schedule, next and last run, and the status of its last run. When a run is due, the scheduler queues it as a background job, so each run also appears under **Background Job** with its outcome and, on failure, its stack trace.
+At startup every scheduled method becomes a **Scheduled Job** record in Desk, named `<bean>.<method>`. Each shows its schedule, next and last run, and the status of its last run. When a run is due, the scheduler queues it as a background job, so each run also appears under **Background Job** with its outcome and, on failure, its stack trace. Moving the schedule on and creating the job happen together. A run that cannot be queued shows `Could not be queued`, stays due and is tried again on the next check, without holding up other schedules.
 
 Administrators manage them in Desk:
 
@@ -207,7 +209,7 @@ manual Desk refresh and can be disabled with the existing property above.
 | Property | Default | Effect |
 | --- | --- | --- |
 | `baobab.jobs.poll-interval` | `1000` | Milliseconds between queue polls; free slots also dispatch after a chunk finishes |
-| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total, fitted to the connection pool |
 | `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
 | `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |
 | `baobab.jobs.initial-delay` | `5000` | Milliseconds before the first poll |

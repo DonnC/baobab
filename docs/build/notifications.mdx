@@ -326,7 +326,7 @@ Without it, emails have no button, and a logo uploaded to Baobab shows as the pr
 
 ## Delivery and retries
 
-Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart, so a delivery may occasionally be sent twice.
+Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
 
 A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished.
 

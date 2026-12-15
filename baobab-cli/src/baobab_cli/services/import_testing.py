@@ -23,7 +23,7 @@ def run_import_test(workspace, database="h2", performance=False):
             config = postgres.start()
             env["BAOBAB_IMPORT_TEST_URL"] = config["baobab.datasource.url"]
             env["BAOBAB_TEST_DB_PASSWORD"] = postgres.password
-        tests = "ImportIntegrationTest,ImportFileReaderTest,BackgroundJobQueueIntegrationTest" if not postgres else "ImportPostgresIntegrationTest,ImportFileReaderTest,BackgroundJobQueuePostgresIntegrationTest,BaobabUniqueFieldPostgresIntegrationTest,NotificationPostgresIntegrationTest,NotificationRulesPostgresIntegrationTest,RecordSharingPostgresIntegrationTest,ChildRowSavePostgresIntegrationTest,TaskPortalAccessPostgresIntegrationTest"
+        tests = "ImportIntegrationTest,ImportFileReaderTest,BackgroundJobQueueIntegrationTest" if not postgres else "ImportPostgresIntegrationTest,ImportFileReaderTest,BackgroundJobQueuePostgresIntegrationTest,BaobabUniqueFieldPostgresIntegrationTest,NotificationPostgresIntegrationTest,NotificationRulesPostgresIntegrationTest,RecordSharingPostgresIntegrationTest,ChildRowSavePostgresIntegrationTest,TaskPortalAccessPostgresIntegrationTest,ScheduledJobsPostgresIntegrationTest,JobConnectionLimitPostgresIntegrationTest"
         tests += ",CoreRecordAccessIntegrationTest,BaobabListQueryPlannerTest,AuditIntegrationTest"
         if performance:
             tests = "ImportPerformanceIntegrationTest"

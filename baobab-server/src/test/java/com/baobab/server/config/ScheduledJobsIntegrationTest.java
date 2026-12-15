@@ -41,7 +41,7 @@ class ScheduledJobsIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @Autowired
+    @org.springframework.boot.test.mock.mockito.SpyBean
     private com.baobab.core.job.JobManager jobManager;
 
     @Autowired
@@ -52,6 +52,9 @@ class ScheduledJobsIntegrationTest {
 
     @Autowired
     private com.baobab.core.service.ClientScriptService clientScriptService;
+
+    @Autowired
+    private com.baobab.core.persistence.BaobabDB db;
 
     @AfterEach
     void tearDown() {
@@ -108,8 +111,8 @@ class ScheduledJobsIntegrationTest {
 
     @Test
     void shouldQueueADueRunOnceAndReportItsOutcome() {
-        jdbcTemplate.update("DELETE FROM tabBackgroundJob");
-        jdbcTemplate.update("UPDATE tabScheduledJob SET next_run_at = ?, last_job = NULL, last_status = NULL WHERE name = ?",
+        jdbcTemplate.update("DELETE FROM " + db.table("BackgroundJob"));
+        jdbcTemplate.update("UPDATE " + db.table("ScheduledJob") + " SET next_run_at = ?, last_job = NULL, last_status = NULL WHERE name = ?",
                 Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), RETENTION);
 
         Instant now = Instant.now();
@@ -120,26 +123,59 @@ class ScheduledJobsIntegrationTest {
         assertThat(queued.getLastStatus()).isEqualTo(BaobabConstants.JOB_STATUS_QUEUED);
         assertThat(queued.getNextRunAt()).isAfter(now);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM tabBackgroundJob WHERE job_class = ? AND method_name = ?",
+                "SELECT COUNT(*) FROM " + db.table("BackgroundJob") + " WHERE job_class = ? AND method_name = ?",
                 Integer.class, "exceptionLogRetention", "purgeExpiredLogs"))
                 .isEqualTo(1);
 
-        jdbcTemplate.update("UPDATE tabBackgroundJob SET status = 'Completed' WHERE name = ?", queued.getLastJob());
+        jdbcTemplate.update("UPDATE " + db.table("BackgroundJob") + " SET status = 'Completed' WHERE name = ?", queued.getLastJob());
         TenantContext.runAs(TenantContext.system(null), () -> runner.runDue(Instant.now()));
         assertThat(job(RETENTION).getLastStatus()).isEqualTo(BaobabConstants.JOB_STATUS_COMPLETED);
+    }
+
+    @Test
+    void aRunThatCannotBeQueuedStaysDueAndDoesNotHoldUpOthers() {
+        String cleanup = "backgroundJobCleanup.purgeFinishedJobs";
+        jdbcTemplate.update("DELETE FROM " + db.table("BackgroundJob"));
+        jdbcTemplate.update("UPDATE " + db.table("ScheduledJob") + " SET next_run_at = ?, last_job = NULL, last_status = NULL WHERE name IN (?, ?)",
+                Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), RETENTION, cleanup);
+        java.util.concurrent.atomic.AtomicBoolean broken = new java.util.concurrent.atomic.AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(call -> {
+            Object name = call.callRealMethod();
+            // The job row was written before the failure, as when the database drops out at the end.
+            if (broken.get() && "exceptionLogRetention".equals(call.getArgument(0))) throw new IllegalStateException("database went away");
+            return name;
+        }).when(jobManager).enqueue(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyMap());
+
+        Instant now = Instant.now();
+        TenantContext.runAs(TenantContext.system(null), () -> runner.runDue(now));
+        assertThat(job(RETENTION).getNextRunAt()).isBefore(now);
+        assertThat(job(RETENTION).getLastJob()).isNull();
+        assertThat(job(RETENTION).getLastStatus()).isEqualTo("Could not be queued");
+        assertThat(queuedRuns("exceptionLogRetention")).isZero();
+        assertThat(queuedRuns("backgroundJobCleanup")).isEqualTo(1);
+
+        broken.set(false);
+        TenantContext.runAs(TenantContext.system(null), () -> runner.runDue(Instant.now()));
+        assertThat(queuedRuns("exceptionLogRetention")).isEqualTo(1);
+        assertThat(job(RETENTION).getLastStatus()).isEqualTo(BaobabConstants.JOB_STATUS_QUEUED);
+        assertThat(job(RETENTION).getLastJob()).isNotNull();
+    }
+
+    private int queuedRuns(String bean) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + db.table("BackgroundJob") + " WHERE job_class = ?", Integer.class, bean);
     }
 
     @Test
     void shouldPublishThisServersMetricsAsDocuments() {
         systemMetricService.publish();
 
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabSystemMetric WHERE metric = ?",
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + db.table("SystemMetric") + " WHERE metric = ?",
                 Integer.class, BaobabConstants.Metrics.DOCUMENT_SAVE)).isPositive();
     }
 
     @Test
     void shouldKeepQueuedJobArguments() {
-        jdbcTemplate.update("DELETE FROM tabBackgroundJob");
+        jdbcTemplate.update("DELETE FROM " + db.table("BackgroundJob"));
         String name = TenantContext.callAs(TenantContext.system(null),
                 () -> jobManager.enqueue("exceptionLogRetention", "purgeExpiredLogs", java.util.Map.of("month", "2026-10")));
 
@@ -158,7 +194,7 @@ class ScheduledJobsIntegrationTest {
                         .throwable(new IllegalStateException("boom"))
                         .build()));
         String stored = jdbcTemplate.queryForObject(
-                "SELECT CAST(additional_data AS VARCHAR) FROM tabExceptionLog WHERE name = ?", String.class, entry.getName());
+                "SELECT CAST(additional_data AS VARCHAR) FROM " + db.table("ExceptionLog") + " WHERE name = ?", String.class, entry.getName());
         assertThat(stored).contains("java.lang.IllegalStateException");
 
         var script = new com.baobab.core.document.ClientScript();

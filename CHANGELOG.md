@@ -27,6 +27,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Uploading a file over the size limit answers `413` with the limit instead of a server error.
 - Fixed on PostgreSQL: marking a field Unique on a table that already has records.
 
+### Background work
+
+- Background jobs no longer use up the connection pool. Each running job counts as two connections; startup fits the workers into `baobab.datasource.maximum-pool-size`, keeps some for requests and warns when it lowers the configured number. The defaults are unchanged. (#58)
+- A scheduled run is no longer lost when it cannot be queued: it stays due, shows `Could not be queued` and is tried again, and other schedules carry on. (#59)
+- A slow notification is no longer picked up by a second worker while it is being sent, and only the server holding a delivery saves its result. (#60)
+
 ### Field types
 
 - Date fields can default to `Today`, and Datetime fields to `Now` (or `Today` for midnight). Forms use the person's date and time; records made through REST, code or imports use the server's.

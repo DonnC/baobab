@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -25,7 +27,8 @@ import java.util.Set;
 /**
  * Queues each enabled ScheduledJob as a BackgroundJob when it is due, so every run appears in Desk
  * with its outcome. A due run is claimed with a conditional update of its next run time, so
- * instances sharing a database queue it once.
+ * instances sharing a database queue it once. The claim and the job are committed together: a run that cannot be
+ * queued stays due.
  */
 @Component
 @Slf4j
@@ -34,18 +37,23 @@ public class ScheduledJobRunner {
     private static final Set<String> UNFINISHED = Set.of(
             BaobabConstants.JOB_STATUS_QUEUED, BaobabConstants.JOB_STATUS_RUNNING);
 
+    private static final String NOT_QUEUED = "Could not be queued";
+
     private final BaobabDB baobabDB;
     private final BResourceRegistry resourceRegistry;
     private final JobManager jobManager;
+    private final TransactionTemplate transactions;
     @Value("${baobab.bootstrap.workspaceRoot:}")
     private String workspaceRoot = "";
     @Value("${baobab.scheduling.enabled:true}")
     private boolean schedulingEnabled = true;
 
-    public ScheduledJobRunner(BaobabDB baobabDB, BResourceRegistry resourceRegistry, JobManager jobManager) {
+    public ScheduledJobRunner(BaobabDB baobabDB, BResourceRegistry resourceRegistry, JobManager jobManager,
+            PlatformTransactionManager transactionManager) {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
         this.jobManager = jobManager;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     @Scheduled(
@@ -70,30 +78,55 @@ public class ScheduledJobRunner {
                 List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 1000, 0, RawSqlMode.PRIVILEGED);
         for (Map<String, Object> row : rows) {
             String name = (String) row.get(BaobabConstants.FIELD_NAME);
-            refreshLastStatus(definition, name, row);
-            Object storedNext = row.get("next_run_at");
-            Instant next = BaobabTimeUtils.toInstant(storedNext);
-            Instant scheduledNext = ScheduledJobService.nextRun((String) row.get("schedule"), now);
-            if (next == null || next.isAfter(scheduledNext)) {
-                // Missing, or the schedule was shortened: move the next run to where the schedule puts it.
-                baobabDB.updateIf(definition, name, expected(storedNext), Map.of("next_run_at", scheduledNext));
-                continue;
-            }
-            if (next.isAfter(now)) {
-                continue;
-            }
-            boolean claimed = baobabDB.updateIf(definition, name, expected(storedNext), Map.of(
-                    "next_run_at", scheduledNext,
-                    "last_run_at", now,
-                    "last_status", BaobabConstants.JOB_STATUS_QUEUED));
-            if (claimed) {
-                String jobName = jobManager.enqueue(
-                        (String) row.get("bean_name"), (String) row.get("method_name"), Map.of("scheduled_job", name));
-                baobabDB.updateIf(definition, name, Map.of(), Map.of("last_job", jobName));
-                queued++;
+            try {
+                refreshLastStatus(definition, name, row);
+                if (Boolean.TRUE.equals(transactions.execute(status -> queueIfDue(definition, name, row, now)))) {
+                    queued++;
+                }
+            } catch (RuntimeException failure) {
+                // Rolled back, so the run is still due and the next tick tries again; the other schedules go on.
+                log.warn("Scheduled job {} could not be queued and stays due: {}", name, failure.getMessage(), failure);
+                showNotQueued(definition, name, row);
             }
         }
         return queued;
+    }
+
+    /** Moves the schedule on, creates the job and links it. The caller's transaction keeps all three or none. */
+    private boolean queueIfDue(BResourceDefinition definition, String name, Map<String, Object> row, Instant now) {
+        Object storedNext = row.get("next_run_at");
+        Instant next = BaobabTimeUtils.toInstant(storedNext);
+        Instant scheduledNext = ScheduledJobService.nextRun((String) row.get("schedule"), now);
+        if (next == null || next.isAfter(scheduledNext)) {
+            // Missing, or the schedule was shortened: move the next run to where the schedule puts it.
+            baobabDB.updateIf(definition, name, expected(storedNext), Map.of("next_run_at", scheduledNext));
+            return false;
+        }
+        if (next.isAfter(now)) {
+            return false;
+        }
+        boolean claimed = baobabDB.updateIf(definition, name, expected(storedNext), Map.of(
+                "next_run_at", scheduledNext,
+                "last_run_at", now,
+                "last_status", BaobabConstants.JOB_STATUS_QUEUED));
+        if (claimed) {
+            String jobName = jobManager.enqueue(
+                    (String) row.get("bean_name"), (String) row.get("method_name"), Map.of("scheduled_job", name));
+            baobabDB.updateIf(definition, name, Map.of(), Map.of("last_job", jobName));
+        }
+        return claimed;
+    }
+
+    private void showNotQueued(BResourceDefinition definition, String name, Map<String, Object> row) {
+        if (NOT_QUEUED.equals(row.get("last_status"))) {
+            return;
+        }
+        try {
+            // Only while the run is still due, so another server that queued it meanwhile keeps its status.
+            baobabDB.updateIf(definition, name, expected(row.get("next_run_at")), Map.of("last_status", NOT_QUEUED));
+        } catch (RuntimeException unavailable) {
+            log.debug("Could not record the status of scheduled job {}", name, unavailable);
+        }
     }
 
     private void refreshLastStatus(BResourceDefinition definition, String name, Map<String, Object> row) {
