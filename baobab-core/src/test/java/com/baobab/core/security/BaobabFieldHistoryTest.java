@@ -23,6 +23,20 @@ class BaobabFieldHistoryTest {
         assertThat(filters.requiresFullRecord()).isFalse();
         assertThat(filters.historicalChanges("Project",Map.of("title",Map.of("new","Public")))).containsKey("title");
     }
+    @Test void versionRecordsHideWhatTheirSourceTypeHides() {
+        new com.baobab.core.utils.BaobabJsonUtils(new com.fasterxml.jackson.databind.ObjectMapper());
+        var filters=policies(new BaobabFieldPolicy() {
+            @Override public boolean requiresFullRecord() { return false; }
+            @Override public Set<String> hiddenFields(String type) { return "Employee".equals(type)?Set.of("salary"):Set.of(); }
+        });
+        String changes="{\"salary\":{\"old\":100,\"new\":200},\"title\":{\"old\":\"A\",\"new\":\"B\"}}";
+        var version=new HashMap<String,Object>(Map.of("ref_type","Employee","changes",changes));
+        assertThat((String)filters.beforeResponse("Version",version).get("changes")).contains("title").doesNotContain("salary","200");
+        // Without a source type, or with changes that cannot be read, nothing can be checked.
+        assertThat(filters.beforeResponse("Version",new HashMap<>(Map.of("changes",changes))).get("changes")).isEqualTo("{}");
+        assertThat(filters.beforeResponse("Version",new HashMap<>(Map.of("ref_type","Employee","changes","salary=200"))).get("changes")).isEqualTo("{}");
+        assertThat(policies().beforeResponse("Version",new HashMap<>(Map.of("changes",changes))).get("changes")).isEqualTo(changes);
+    }
     @Test void unknownOrValueDependentPoliciesStillWithholdEveryHistoricalValue() {
         var filters=policies(new BaobabFieldPolicy() {});
         assertThat(filters.requiresFullRecord()).isTrue();

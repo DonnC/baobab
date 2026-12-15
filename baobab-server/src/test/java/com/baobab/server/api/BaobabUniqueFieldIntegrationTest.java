@@ -1,6 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import com.jayway.jsonpath.JsonPath;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -90,7 +92,7 @@ class BaobabUniqueFieldIntegrationTest {
         assertThat(indexes()).doesNotContain("fuq_badgecard_badge_code");
         create("tenant-alpha", "{\"badge_code\": \"B-7\"}").andExpect(status().isBadRequest());
 
-        jdbc.update("DELETE FROM " + TABLE);
+        clear();
         design(true);
         assertThat(indexes()).contains("fuq_badgecard_badge_code");
 
@@ -99,7 +101,9 @@ class BaobabUniqueFieldIntegrationTest {
     }
 
     private void clear() {
-        jdbc.update("DELETE FROM " + TABLE);
+        BaobabSqlDialect dialect = jdbc.execute((ConnectionCallback<BaobabSqlDialect>) connection ->
+                BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName()));
+        jdbc.update("DELETE FROM " + dialect.tableName(TABLE));
     }
 
     private ResultActions create(String tenant, String body) throws Exception {

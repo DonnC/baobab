@@ -16,19 +16,19 @@ class ProcessOwnershipTest(unittest.TestCase):
         with mock.patch.object(local_runtime.Path, "read_bytes", side_effect=OSError), \
                 mock.patch.object(local_runtime.subprocess, "run", return_value=listing), \
                 mock.patch.object(local_runtime, "process_cwd", return_value=cwd):
-            local_runtime.assert_owned({"pid": 4321}, "/clone/baobab-client/node_modules/@angular/cli/bin/ng.js",
-                                       title="ng serve", cwd=Path("/clone/baobab-client"))
+            local_runtime.assert_owned({"pid": 4321}, "/clone/desk/node_modules/@angular/cli/bin/ng.js",
+                                       title="ng serve", cwd=Path("/clone/desk"))
 
     def test_a_renamed_desk_in_this_clone_is_recognised(self):
-        self.check("ng serve --host 127.0.0.1 --port 4200 (baobab-client)", Path("/clone/baobab-client"))
+        self.check("ng serve --host 127.0.0.1 --port 4200 (desk)", Path("/clone/desk"))
 
     def test_a_renamed_desk_from_another_clone_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no longer matches"):
-            self.check("ng serve --host 127.0.0.1 --port 4200 (baobab-client)", Path("/other-clone/baobab-client"))
+            self.check("ng serve --host 127.0.0.1 --port 4200 (desk)", Path("/other-clone/desk"))
 
     def test_an_unrelated_process_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no longer matches"):
-            self.check("/usr/bin/python3 something-else.py", Path("/clone/baobab-client"))
+            self.check("/usr/bin/python3 something-else.py", Path("/clone/desk"))
 
 
 if __name__ == "__main__":

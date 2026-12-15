@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tests.test_local_setup import build_workspace
+from baobab_cli.services.installed_apps_state import loaded_apps, upsert_installed_app
 from baobab_cli.services.local_runtime import start_local, wait_until_ready
 
 
@@ -28,6 +29,54 @@ class LocalRuntimeTest(unittest.TestCase):
                 start.assert_not_called()
                 launch.assert_not_called()
                 self.assertEqual(ready.call_count, 2)
+
+    def up_with_running_engine(self, workspace, recorded, build_error=None):
+        """Runs `up` against a backend that started with `recorded` apps; returns the ordered calls."""
+        calls = []
+        engine = {"pid": 123, "command": "java --spring.profiles.active=local", "log_path": "engine.log", **recorded}
+        module = "baobab_cli.services.local_runtime."
+
+        def build(_, modules, **options):
+            calls.append(("build", modules))
+            if build_error:
+                raise build_error
+
+        def start(*_, **__):
+            calls.append(("start",))
+            return Mock(pid=9, log_path=Path("engine.log"))
+
+        with (
+            patch(module + "load_state", side_effect=[engine, {"pid": 456, "log_path": "desk.log"}]),
+            patch(module + "assert_owned"), patch(module + "assert_port_free"), patch(module + "wait_until_ready"),
+            patch(module + "run_local_setup"), patch(module + "start_desk"),
+            patch(module + "build_modules", side_effect=build),
+            patch(module + "stop_engine", side_effect=lambda *_, **__: calls.append(("stop",))),
+            patch(module + "start_engine", side_effect=start),
+        ):
+            try:
+                start_local(workspace, no_setup=True)
+            except ValueError as error:
+                calls.append(("error", str(error)))
+        return calls
+
+    def test_up_builds_and_loads_a_new_app_while_running(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = build_workspace(Path(directory))
+            before = loaded_apps(workspace)
+            app = workspace.apps_dir / "baobab-expenses"
+            app.mkdir(parents=True)
+            (app / "pom.xml").write_text("<project/>")
+            upsert_installed_app(workspace, "expenses", "baobab-expenses")
+            build = ("build", ["baobab-apps/baobab-expenses"])
+            self.assertEqual([build, ("stop",), ("start",)], self.up_with_running_engine(workspace, {"apps": before}))
+            # A failed build leaves the running backend alone.
+            self.assertEqual([build, ("error", "compile error")],
+                             self.up_with_running_engine(workspace, {"apps": before}, ValueError("compile error")))
+            (app / "target/classes").mkdir(parents=True)
+            self.assertEqual([("stop",), ("start",)], self.up_with_running_engine(workspace, {"apps": before}))
+            self.assertEqual([], self.up_with_running_engine(workspace, {"apps": loaded_apps(workspace)}))
+            # Started by an older CLI: nothing to compare with, so it is reused as before.
+            self.assertEqual([], self.up_with_running_engine(workspace, {}))
 
     def test_exited_process_fails_readiness_immediately(self):
         with patch("baobab_cli.services.local_runtime.is_process_running", return_value=False):

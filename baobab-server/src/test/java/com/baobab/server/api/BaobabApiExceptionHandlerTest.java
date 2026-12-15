@@ -10,6 +10,7 @@ import org.mockito.Mockito;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.verify;
 class BaobabApiExceptionHandlerTest {
     @Test void shouldRenderTypedAutomationFailuresOutsideAutomationControllers() {
         var logger=Mockito.mock(BaobabExceptionLogger.class);
-        var advice=new BaobabApiExceptionHandler(logger);
+        var advice=new BaobabApiExceptionHandler(logger, DataSize.ofMegabytes(1));
         var request=new ServletWebRequest(new MockHttpServletRequest("POST","/api/method/other-app"));
         var response=advice.handleAutomationException(new com.baobab.core.automation.AutomationValidationException("INVALID_CREDENTIAL_REFERENCE","Use an approved reference"),request);
         assertThat(response.getStatusCode().value()).isEqualTo(400);
@@ -36,7 +37,7 @@ class BaobabApiExceptionHandlerTest {
     @BeforeEach
     void setUp() {
         exceptionLogger = Mockito.mock(BaobabExceptionLogger.class);
-        handler = new BaobabApiExceptionHandler(exceptionLogger);
+        handler = new BaobabApiExceptionHandler(exceptionLogger, DataSize.ofMegabytes(1));
     }
 
     @Test

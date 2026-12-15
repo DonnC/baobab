@@ -24,7 +24,7 @@ class LocalSetupServiceTest(unittest.TestCase):
                 patch("baobab_cli.services.local_setup.build_modules") as build_modules_mock,
                 patch("baobab_cli.services.local_setup.run_npm") as run_npm_mock,
             ):
-                (workspace.root / "baobab-client" / "package-lock.json").write_text("{}", encoding="utf-8")
+                (workspace.root / "desk" / "package-lock.json").write_text("{}", encoding="utf-8")
                 result = run_local_setup(workspace)
 
             state = load_installed_apps_state(workspace)
@@ -33,8 +33,8 @@ class LocalSetupServiceTest(unittest.TestCase):
             self.assertEqual((), result.installed_apps)
             self.assertEqual(
                 [
-                    (("ci",), workspace.root / "baobab-client"),
-                    (("run", "build", "--", "--configuration", "development"), workspace.root / "baobab-client"),
+                    (("ci",), workspace.root / "desk"),
+                    (("run", "build", "--", "--configuration", "development"), workspace.root / "desk"),
                 ],
                 [(tuple(call.args[0]), call.kwargs["cwd"]) for call in run_npm_mock.call_args_list],
             )
@@ -52,7 +52,7 @@ def build_workspace(root: Path) -> Workspace:
     apps_dir = root / "baobab-apps"
     core_dir = root / "baobab-core"
     server_dir = root / "baobab-server"
-    client_dir = root / "baobab-client"
+    client_dir = root / "desk"
     config_dir = root / ".baobab"
     state_dir = config_dir / "state"
     backups_dir = config_dir / "backups"

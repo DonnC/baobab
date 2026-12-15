@@ -16,9 +16,15 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
     /** Reading a document's form metadata (schema, form runtime), as opposed to its records. */
     public static final String ACTION_SCHEMA = "SCHEMA";
 
-    private final BaobabSecurityService securityService;
+    /** Opening or changing records: by role, or because at least one is shared with the user. Each record is checked when found. */
+    public static final String ACTION_READ_RECORDS = "READ_RECORDS";
+    public static final String ACTION_WRITE_RECORDS = "WRITE_RECORDS";
 
-    public BaobabPermissionEvaluator(BaobabSecurityService securityService) {
+    private final BaobabSecurityService securityService;
+    private final BaobabRecordAccess recordAccess;
+
+    public BaobabPermissionEvaluator(BaobabSecurityService securityService, BaobabRecordAccess recordAccess) {
+        this.recordAccess = recordAccess;
         this.securityService = securityService;
     }
 
@@ -50,7 +56,10 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
             case ACTION_SCHEMA -> securityService.hasDocumentPermission(documentType, "READ")
                     || securityService.hasDocumentPermission(documentType, "CREATE")
                     || securityService.hasDocumentPermission(documentType, "WRITE")
-                    || securityService.canDesign(documentType);
+                    || securityService.canDesign(documentType)
+                    || recordAccess.canOpenForm(documentType);
+            case ACTION_READ_RECORDS -> recordAccess.canReach(documentType, BaobabRecordAccess.READ);
+            case ACTION_WRITE_RECORDS -> recordAccess.canReach(documentType, BaobabRecordAccess.WRITE);
             case "DESIGN" -> securityService.canDesign(documentType);
             default -> securityService.hasDocumentPermission(documentType, action);
         };

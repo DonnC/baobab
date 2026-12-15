@@ -7,6 +7,7 @@ import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
@@ -73,6 +74,7 @@ class NotificationIntegrationTest {
     private static final List<MimeMessage> MAIL = new CopyOnWriteArrayList<>();
     private static final List<Map<String, String>> HOOKS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger HOOK_STATUS = new AtomicInteger(200);
+    private static final java.util.concurrent.atomic.AtomicReference<Runnable> SLOW = new java.util.concurrent.atomic.AtomicReference<>(() -> { });
     private static HttpServer hookServer;
 
     @Autowired private MockMvc mvc;
@@ -80,6 +82,7 @@ class NotificationIntegrationTest {
     @Autowired private NotificationDispatcher dispatcher;
     @Autowired private NotificationChannelService channelRecords;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
     @Autowired private BaobabCacheManager cache;
 
@@ -107,6 +110,13 @@ class NotificationIntegrationTest {
             exchange.sendResponseHeaders(HOOK_STATUS.get(), -1);
             exchange.close();
         });
+        hookServer.createContext("/slow", exchange -> {
+            HOOKS.add(Map.of("path", "/slow"));
+            SLOW.get().run();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        hookServer.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
         hookServer.createContext("/gateway", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             HOOKS.add(Map.of("body", body, "path", exchange.getRequestURI().toString(),
@@ -224,8 +234,8 @@ class NotificationIntegrationTest {
             notifications.notify("job.assigned").to(Recipient.user(ADMIN)).subject(subject).send();
             status.setRollbackOnly();
         }));
-        Integer recorded = jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject = ?", Integer.class, subject);
-        Integer inbox = jdbc.queryForObject("SELECT COUNT(*) FROM tabUserNotification WHERE title = ?", Integer.class, subject);
+        Integer recorded = jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("Notification") + " WHERE subject = ?", Integer.class, subject);
+        Integer inbox = jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("UserNotification") + " WHERE title = ?", Integer.class, subject);
         assertThat(recorded).isZero();
         assertThat(inbox).isZero();
     }
@@ -293,7 +303,7 @@ class NotificationIntegrationTest {
         // Not due yet: nothing happens. Once due, the second and last attempt fails for good.
         system(() -> { dispatcher.dispatch(delivery); return null; });
         assertThat(HOOKS).hasSize(2);
-        jdbc.update("UPDATE tabNotificationDelivery SET next_attempt_at = ? WHERE name = ?",
+        jdbc.update("UPDATE " + db.table("NotificationDelivery") + " SET next_attempt_at = ? WHERE name = ?",
                 java.sql.Timestamp.from(Instant.now().minusSeconds(5)), delivery);
         reset();
         HOOK_STATUS.set(503);
@@ -307,7 +317,7 @@ class NotificationIntegrationTest {
         String status = null;
         for (int i = 0; i < 50 && !NotificationStatus.SENT.equals(status); i++) {
             Thread.sleep(100);
-            status = jdbc.queryForObject("SELECT status FROM tabNotificationDelivery WHERE name = ?", String.class, delivery);
+            status = jdbc.queryForObject("SELECT status FROM " + db.table("NotificationDelivery") + " WHERE name = ?", String.class, delivery);
         }
         assertThat(status).isEqualTo(NotificationStatus.SENT);
         system(() -> {
@@ -315,6 +325,57 @@ class NotificationIntegrationTest {
             return null;
         });
         assertThat(system(() -> notifications.outcome(failing.notification())).status()).isEqualTo(NotificationStatus.SENT);
+    }
+
+    @Test
+    void aResultIsOnlySavedByWhoeverStillHoldsTheDelivery() throws Exception {
+        String channel = slowChannel();
+        // Another server takes the delivery over while this one is still sending.
+        SLOW.set(() -> jdbc.update("UPDATE " + db.table("NotificationDelivery") + " SET attempts = attempts + 1, lease_until = ? WHERE channel = ?",
+                java.sql.Timestamp.from(Instant.now().plusSeconds(600)), channel));
+        NotificationOutcome outcome = system(() -> notifications.notify("slow.send").via(channel).subject("Slow").sendNow());
+        Map<String, Object> row = jdbc.queryForMap("SELECT status, attempts, sent_at FROM " + db.table("NotificationDelivery") + " WHERE name = ?",
+                outcome.deliveries().get(0).name());
+        assertThat(row.get("status")).isEqualTo(NotificationStatus.SENDING);
+        assertThat(row.get("attempts")).isEqualTo(2);
+        assertThat(row.get("sent_at")).isNull();
+    }
+
+    @Test
+    void aSlowSendKeepsItsLeaseSoNoOneSendsItAgain() throws Exception {
+        String channel = slowChannel();
+        java.time.Duration usual = dispatcher.leaseLength;
+        dispatcher.leaseLength = java.time.Duration.ofMillis(600);
+        AtomicInteger rivals = new AtomicInteger();
+        SLOW.set(() -> {
+            // Three lease lengths: another server's sweeper keeps finding the delivery.
+            for (int i = 0; i < 9; i++) {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException stopped) {
+                    return;
+                }
+                if (jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("NotificationDelivery") + " WHERE channel = ? AND lease_until < ?", Integer.class,
+                        channel, java.sql.Timestamp.from(Instant.now())) > 0) rivals.incrementAndGet();
+            }
+        });
+        try {
+            NotificationOutcome outcome = system(() -> notifications.notify("slow.send").via(channel).subject("Slow").sendNow());
+            assertThat(outcome.status()).isEqualTo(NotificationStatus.SENT);
+            assertThat(rivals).hasValue(0);
+            assertThat(HOOKS).hasSize(1);
+            assertThat(jdbc.queryForMap("SELECT lease_until FROM " + db.table("NotificationDelivery") + " WHERE name = ?",
+                    outcome.deliveries().get(0).name()).values()).containsOnlyNulls();
+        } finally {
+            dispatcher.leaseLength = usual;
+        }
+    }
+
+    private String slowChannel() {
+        String name = "Slow-" + suffix();
+        String url = "http://127.0.0.1:" + hookServer.getAddress().getPort() + "/slow";
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(name, "webhook", "http", "{\"url\": \"" + url + "\"}", "s")));
+        return name;
     }
 
     @Test
@@ -340,7 +401,7 @@ class NotificationIntegrationTest {
         NotificationOutcome mail = system(() -> notifications.notify("invoice.due").via("Mail API " + suffix)
                 .to(Recipient.email("pat@example.org")).subject("Invoice due").body("<p>Pay <b>soon</b></p>").sendNow());
         assertThat(mail.status()).isEqualTo(NotificationStatus.SENT);
-        assertThat(jdbc.queryForObject("SELECT provider_message_id FROM tabNotificationDelivery WHERE name = ?", String.class,
+        assertThat(jdbc.queryForObject("SELECT provider_message_id FROM " + db.table("NotificationDelivery") + " WHERE name = ?", String.class,
                 mail.deliveries().get(0).name())).isEqualTo("msg-42");
         assertThat(HOOKS).singleElement().satisfies(hook -> {
             assertThat(hook.get("path")).isEqualTo("/gateway/send");

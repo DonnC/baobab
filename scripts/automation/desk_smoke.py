@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[2]
-assets = root / 'baobab-client/dist/baobab-client/browser'
+assets = root / 'desk/dist/desk/browser'
 assert (assets / 'index.html').is_file(), 'Build Desk before this opt-in browser check'
 
 

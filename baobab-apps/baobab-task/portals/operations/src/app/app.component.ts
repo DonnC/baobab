@@ -30,10 +30,10 @@ const PROJECTS_SHOWN = 6;
 
 interface Overview {
   total: number;
-  active: number;
-  done: number;
-  blocked: number;
-  overdue: number;
+  active: number | null;
+  done: number | null;
+  blocked: number | null;
+  overdue: number | null;
   projects: number;
   generatedAt: string;
 }
@@ -94,7 +94,7 @@ export class AppComponent implements OnDestroy {
   writeMs = signal(0);
   completion = computed(() =>
     this.summary()?.total
-      ? Math.round((100 * this.summary()!.done) / this.summary()!.total)
+      ? Math.round((100 * (this.summary()!.done ?? 0)) / this.summary()!.total)
       : 0,
   );
   attention = computed(() =>

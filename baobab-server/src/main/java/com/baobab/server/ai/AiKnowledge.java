@@ -101,7 +101,7 @@ public class AiKnowledge {
             log.info("Assistant knowledge: {} files, {} sections.", docs.size(), sections.size());
         }
         PRIMER.stream().filter(path -> !docs.containsKey(path)).forEach(path -> log.warn(
-                "Assistant knowledge is missing {}. Install Desk dependencies (npm ci in baobab-client) before building the server.",
+                "Assistant knowledge is missing {}. Install Desk dependencies (npm ci in desk) before building the server.",
                 path));
     }
 

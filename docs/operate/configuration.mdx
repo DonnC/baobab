@@ -144,6 +144,17 @@ baobab.exceptions.retention-days=14
 
 Change when it runs on its Scheduled Job record in Desk.
 
+## Cache
+
+Each server keeps recently read records, form definitions and similar data in memory. The limits apply to each kind of data; the least recently used entries make room for new ones.
+
+```properties
+baobab.cache.max-entries=10000
+baobab.cache.max-size-mb=64
+```
+
+The size counts stored text, such as records. Lower both on a server with little memory.
+
 ## Metrics
 
 Baobab times document operations, database calls and hooks, and counts hook failures. They are published through Spring Boot Actuator:

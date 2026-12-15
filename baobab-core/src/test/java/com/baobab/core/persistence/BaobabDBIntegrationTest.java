@@ -2,6 +2,7 @@ package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.*;
 import com.baobab.core.security.TenantContext;
@@ -481,6 +482,60 @@ class BaobabDBIntegrationTest {
                 .isEqualTo(invoice.getId());
         assertThat(jdbcTemplate.queryForObject("SELECT reference_type FROM tabWorkflowAction", String.class))
                 .isEqualTo("SalesInvoice");
+    }
+
+    @Test
+    void shouldRefuseToSaveACopyThatSomeoneElseChangedSince() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+        BaobabDocument first = loadInvoice("SINV-2026-00001");
+        BaobabDocument second = loadInvoice("SINV-2026-00001");
+
+        first.getData().put("status", "Submitted");
+        baobabDB.save(salesInvoiceDefinition, first);
+        second.getData().put("customer", "Globex");
+
+        assertThatThrownBy(() -> baobabDB.save(salesInvoiceDefinition, second))
+                .isInstanceOf(BaobabConflictException.class)
+                .hasMessageContaining("changed since it was loaded");
+        assertThat(loadInvoice("SINV-2026-00001").getData())
+                .containsEntry("status", "Submitted")
+                .containsEntry("customer", "Acme Corp");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabSalesInvoice", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldSaveTheSameCopyMoreThanOnce() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+        BaobabDocument invoice = loadInvoice("SINV-2026-00001");
+
+        invoice.getData().put("status", "Submitted");
+        baobabDB.save(salesInvoiceDefinition, invoice);
+        invoice.getData().put("status", "Paid");
+        baobabDB.save(salesInvoiceDefinition, invoice);
+
+        BaobabDocument stored = loadInvoice("SINV-2026-00001");
+        assertThat(stored.getData()).containsEntry("status", "Paid");
+        assertThat(stored.getVersion()).isEqualTo(2L).isEqualTo(invoice.getVersion());
+    }
+
+    @Test
+    void shouldSaveWithoutAVersionCheckWhenTheCopyHasNone() {
+        seedSalesInvoice("tenant-alpha", "SINV-2026-00001", "Acme Corp", "Draft");
+        TenantContext.setCurrent(new TenantExecution("tenant-alpha", "alice", Set.of(), false));
+        BaobabDocument invoice = loadInvoice("SINV-2026-00001");
+        baobabDB.save(salesInvoiceDefinition, loadInvoice("SINV-2026-00001"));
+
+        invoice.setVersion(null);
+        invoice.getData().put("status", "Submitted");
+        baobabDB.save(salesInvoiceDefinition, invoice);
+
+        assertThat(loadInvoice("SINV-2026-00001").getData()).containsEntry("status", "Submitted");
+    }
+
+    private BaobabDocument loadInvoice(String name) {
+        return baobabDB.getDocument(salesInvoiceDefinition, name).orElseThrow();
     }
 
     private void seedSalesInvoice(String tenantId, String name, String customer, String status) {

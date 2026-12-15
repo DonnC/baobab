@@ -5,6 +5,7 @@ import com.baobab.core.automation.AutomationDefinition;
 import com.baobab.core.automation.RunOrigin;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.TenantContext;
 
 /**
@@ -29,6 +30,8 @@ final class AutomationStartAuthorization {
         if (referenceType != null && !referenceType.isBlank()) {
             Baobab.requirePermission(referenceType, "WRITE");
             var document = Baobab.get(referenceType, reference)
+                    // A record only shared with them does not let someone start work on it.
+                    .filter(found -> Baobab.can(found, BaobabRecordAccess.DIRECT))
                     .orElseThrow(() -> new BaobabNotFoundException(referenceType, reference));
             origin = RunOrigin.reference(referenceType, String.valueOf(document.getId()));
         } else {

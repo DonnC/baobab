@@ -30,6 +30,14 @@ public class NotificationEvents {
                 .body("<p>The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator.</p>")
                 .text("The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator.")
                 .asMandatory());
+        register(NotificationEvent.of(SystemEvents.RECORD_SHARED, "Record shared with you").channels("system", "email")
+                .describe("Sent to the people a record is shared with. Not sent when a share is changed or removed.")
+                .subject("{{ data.shared_by }} shared {{ data.record }} with you")
+                .body("<p>{{ data.shared_by }} shared the {{ data.document_type }} {{ data.record }} with you. You can {{ data.can }} it.</p>"));
+        register(NotificationEvent.of(SystemEvents.MENTIONED, "Someone mentioned you").channels("system", "email")
+                .describe("Sent to the people a comment mentions, when they can open the record.")
+                .subject("{{ data.mentioned_by }} mentioned you on {{ data.record }}")
+                .body("<p>{{ data.text }}</p>"));
         declared.orderedStream().forEach(this::register);
     }
 

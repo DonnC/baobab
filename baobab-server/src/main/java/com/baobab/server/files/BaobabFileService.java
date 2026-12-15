@@ -155,6 +155,10 @@ public class BaobabFileService {
         GenericDocument document = descriptor.document();
         Object type = document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_TYPE);
         Object id = document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_ID);
+        Object draft = document.getData().get(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID);
+        if (draft != null && !draft.toString().isBlank() && draft.equals(id)) {
+            return new FileAccess(null, null, document.getOwner(), descriptor.privateFile());
+        }
         return new FileAccess(type == null || type.toString().isBlank() ? null : type.toString(),
                 id == null || id.toString().isBlank() ? null : id.toString(), document.getOwner(),
                 descriptor.privateFile());

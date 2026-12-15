@@ -13,7 +13,7 @@ There are four layers. Pick the right one:
 | --- | --- |
 | Who is this? | Authentication provider, token authenticator, machine client |
 | May they use this document? | Roles and `RolePermission` |
-| Which records? | `BaobabRecordScope` |
+| Which records? | `BaobabRecordScope`; one record for one user or role: a record share |
 | Which fields? | `BaobabFieldPolicy` |
 
 Ownership and approval eligibility are app rules; put them in services or commands.
@@ -240,6 +240,23 @@ class BranchScope implements BaobabRecordScope {
 ```
 
 All scopes must hold. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+
+## Share one record
+
+`POST /api/shares/{type}/{name}` with `recipientType` (`User` or `Role`), `recipient`, `access` (`Read` or `Edit`) and optional `expiresAt`. The caller's role needs the document's `share` action and its own access to the record.
+
+- In Desk: the **Share** button on a record, and **Shared with me** in the sidebar. Build a screen of your own only when an app needs a different flow.
+- From Java: `Baobab.sharing().share(record, RecordGrant.user(email).edit().until(end))`, as the signed-in user. When the app decides (an assignment, an approval step), wrap it in `Baobab.asSystem`. End it with `stopSharingWithUser` or `stopSharingWithRole`.
+- Scopes stay boundaries for shares unless the scope overrides `shareable(documentType)` to return true. Do that only for "my own work" scopes, never for branch or school limits.
+- An Edit share allows changing the record and attaching files to it. A share never allows create, delete, document methods or sharing again, and never opens linked records.
+- In app code that changes a record, check `Baobab.can(record, "WRITE")`, not `Baobab.can("Task", "WRITE")`: the record may be shared to read only. For actions a share must not allow, check `Baobab.can(record, BaobabRecordAccess.DIRECT)` and the role's action.
+- Comments and versions follow their source record. Do not write shares through the document API; `RecordShare` is read-only there.
+
+### Mentions
+
+- Comments mention people and records as `@[User:<id>|Label]` and `@[Task:<id>|TSK-1]` in `content`. Build them with `Mention.user(id, label)` and `Mention.of(record)`; show them outside Desk with `Mention.plain(text)`.
+- Comment from code with `Baobab.mentions().comment(record, text)`, not `addComment`, when people should be told. For an app's own text field use `check(before, after)` before saving and `tell(record, before, after)` after.
+- Only people who can open the record are told, and an author can mention only records they can open. Never work around this; share the record first.
 
 ## Field policies
 

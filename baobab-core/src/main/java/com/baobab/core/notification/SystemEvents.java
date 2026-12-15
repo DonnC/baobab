@@ -9,6 +9,12 @@ public final class SystemEvents {
     /** A person's password was changed, by them or by an administrator; sent to that person and cannot be muted. */
     public static final String PASSWORD_CHANGED = "baobab.user.password_changed";
 
+    /** A record was shared with someone, or with a role they hold; sent to the people it was shared with. */
+    public static final String RECORD_SHARED = "baobab.record.shared";
+
+    /** Someone was mentioned, in a comment or an app's own text; sent to them when they can open the record. */
+    public static final String MENTIONED = "baobab.mention";
+
     private SystemEvents() {
     }
 }

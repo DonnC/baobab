@@ -16,7 +16,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | Command | Purpose |
 | --- | --- |
 | `baobab up` | Prepare and start the backend and Desk on loopback |
-| `baobab up --no-setup` | Start the existing build |
+| `baobab up --no-setup` | Start the existing build. While running: restarts the backend only if the installed apps changed; builds apps never built |
 | `baobab up --skip-tests` | Skip backend tests |
 | `baobab up --timeout SECONDS` | Readiness timeout per service |
 | `baobab down` | Stop; data is kept |
@@ -82,8 +82,8 @@ Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
 | Command | Where | Purpose |
 | --- | --- | --- |
 | `baobab release bundle` | Clone | `dist/baobab-install.sh`. `--output`, `--build/--no-build`, `--contract` |
-| `baobab release app NAME --output FILE` | Clone | App ZIP. `--build/--no-build` |
-| `baobab release server --output FILE` | Clone | Framework ZIP. `--build/--no-build` |
+| `baobab release app NAME --output PATH` | Clone | App ZIP; `PATH` is a `.zip` file or a folder. `--build/--no-build` |
+| `baobab release server --output PATH` | Clone | Framework ZIP; same `PATH`. `--build/--no-build` |
 | `baobab release cli --output DIR` | Clone | CLI wheel |
 | `baobab release import INSTALLER` | Server, sudo | Keep a newer release; update every site's CLI |
 | `baobab release setup PACKAGE --target PATH` | Server | Create a runtime; the installer uses this |

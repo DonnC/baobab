@@ -79,9 +79,10 @@ public class AuditReadController {
         if(offset<0 || offset>1000000) throw new BaobabValidationException("Invalid activity offset");
         var target=target(type,name);
         writer.require(BaobabConstants.Resources.VERSION,"READ");
-        var filters=new ArrayList<>(writer.conditions(BaobabConstants.Resources.VERSION));
+        var filters=new ArrayList<FilterCriterion>();
         filters.add(new FilterCriterion(BaobabConstants.VersionFields.REFERENCE_TYPE,SqlFilterOperator.EQ,type));
         filters.add(new FilterCriterion(BaobabConstants.VersionFields.REFERENCE_ID,SqlFilterOperator.EQ,target.getId().toString()));
+        filters.addAll(writer.conditions(BaobabConstants.Resources.VERSION,filters));
         return documents.getList(BaobabConstants.Resources.VERSION,filters,ListOrder.descending(BaobabConstants.FIELD_CREATED_AT),21,offset).stream().map(version->{
             var safe=formatter.format(BaobabConstants.Resources.VERSION,documents.toDocumentMap(BaobabConstants.Resources.VERSION,version));
             safe.put(BaobabConstants.VersionFields.CHANGES,policies.historicalChanges(type,safe.get(BaobabConstants.VersionFields.CHANGES)));

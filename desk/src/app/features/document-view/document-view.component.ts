@@ -1,0 +1,936 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
+import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
+
+import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import {
+  RECORD_CONFLICT_MESSAGE,
+  RECORD_CONFLICT_TITLE,
+  isRecordConflict
+} from '../../core/errors/record-conflict';
+import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
+import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
+import {
+  LucideAngularModule,
+  LUCIDE_ICONS,
+  LucideIconProvider,
+  Save,
+  MoreVertical,
+  Code,
+  FolderOpen,
+  PanelRightClose,
+  PanelRightOpen
+} from 'lucide-angular';
+
+const icons = { Save, MoreVertical, Code, FolderOpen, PanelRightClose, PanelRightOpen };
+
+function createAttachmentDraftId(): string {
+  const runtimeCrypto = globalThis.crypto as Crypto | undefined;
+  if (typeof runtimeCrypto?.randomUUID === 'function') {
+    return runtimeCrypto.randomUUID();
+  }
+
+  const timestamp = Date.now().toString(16);
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, token => {
+    const random = Math.floor(Math.random() * 16);
+    const value = token === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  }).replace(/^.{8}/, timestamp.padStart(8, '0').slice(-8));
+}
+
+import {
+  BaobabDocumentAuthoringRequest,
+  BaobabExtractedSchemaContract,
+  BaobabDocument,
+  BaobabSecuritySummary
+} from '../../data-access/models/baobab-api.models';
+import {
+  APP_ROUTE,
+  CORE_DOCUMENTS_ROUTE,
+  DEFAULT_DOCUMENT_VIEW_DATA_KEY,
+  DESK_ROUTE,
+  DEV_MODE_QUERY_PARAM,
+  DEV_MODE_VALUE,
+  NEW_DOCUMENT_KEY
+} from '../../utils/constants/routes.const';
+import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
+import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/document-runtime-metadata.helper';
+import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
+import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
+import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
+import { promptNotify } from '../notifications/notification-form-options';
+import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
+import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
+import { RecordShareComponent } from '../sharing/record-share.component';
+import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
+import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
+import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
+import { BaobabMediaService } from './baobab-media.service';
+import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
+import { ClientScriptStudioComponent } from './client-script-studio.component';
+import { DocumentDraftStateService } from './document-draft-state.service';
+import { DocumentViewFacade } from './document-view.facade';
+import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
+import { ShellStateService } from '../shell/shell-state.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
+import { WebPageStudioComponent } from './web-page-studio.component';
+import {
+  buildCodeDiff,
+  CodeDiffLine,
+  formatVersionChangeValue,
+  normalizeVersionChangesPayload
+} from '../../utils/helpers/version-changes.helper';
+import { Datetime } from '../../shared/ui/datetime/datetime';
+import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
+import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
+import { BaobabSecretsService } from './baobab-secrets.service';
+import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/branding.service';
+
+@Component({
+  selector: 'app-document-view',
+  host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
+  imports: [
+    FormsModule,
+    RouterLink,
+    IconComponent,
+    StatusBadgeComponent,
+    VantWrapperComponent,
+    ClientScriptStudioComponent,
+    WebPageStudioComponent,
+    ActivityPanelComponent,
+    AssistantRecordPanelComponent,
+    UserApiCredentialsComponent,
+    RecordShareComponent,
+    Datetime,
+    EmptyStateComponent,
+    LucideAngularModule
+  ],
+  providers: [{
+    provide: LUCIDE_ICONS,
+    multi: true,
+    useValue: new LucideIconProvider(icons)
+  }],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './document-view.component.html'
+})
+export class DocumentViewComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly facade = inject(DocumentViewFacade);
+  private readonly http = inject(BaobabHttpService);
+  private readonly overlay = inject(OverlayManagerService);
+  private readonly secretsService = inject(BaobabSecretsService);
+  private readonly branding = inject(BrandingService);
+  private readonly scriptBridge = inject(BaobabScriptBridgeService);
+  private readonly shellState = inject(ShellStateService);
+  private readonly schemaCache = inject(SchemaCacheService);
+  private readonly mediaService = inject(BaobabMediaService);
+  private readonly linkDataSourceService = inject(BaobabLinkDataSourceService);
+  private readonly documentDraftState = inject(DocumentDraftStateService);
+
+  private readonly routeState$ = combineLatest([
+    this.route.paramMap,
+    this.route.queryParamMap
+  ]).pipe(
+    map(([params, query]) => ({
+      documentType: params.get('documentType') ?? 'Task',
+      name: params.get('name'),
+      mode: query.get(DEV_MODE_QUERY_PARAM)
+    }))
+  );
+
+  /** The version the form's data is based on; a save is refused when the stored record has moved past it. */
+  private loadedVersion: unknown = null;
+
+  /** Ticks when the record changed on the server (an action ran), so the view loads it again. */
+  protected readonly reload$ = new BehaviorSubject<void>(undefined);
+
+  /** Why the record could not be opened; null while it loads or once it shows. */
+  protected readonly loadFailure = signal<LoadFailure | null>(null);
+  protected readonly vm = toSignal(
+    combineLatest([this.routeState$, this.reload$]).pipe(
+      switchMap(([{ documentType, name, mode }]) => {
+        this.loadFailure.set(null);
+        return this.facade.load(documentType, name, mode).pipe(catchError((error: unknown) => {
+          this.loadFailure.set(loadFailure(error));
+          return of(null);
+        }));
+      })
+    ),
+    { initialValue: null }
+  );
+
+  /** The document's actions this user may run, offered without any client script. */
+  protected readonly runnableActions = toSignal(
+    this.routeState$.pipe(
+      switchMap(({ documentType, name, mode }) => mode === 'dev' || !name || name === 'new'
+        ? of([] as BaobabDocumentAction[])
+        : this.http.getDocumentActions(documentType, true).pipe(catchError(() => of([] as BaobabDocumentAction[])))),
+      map(actions => actions.filter(action => action.allowed))
+    ),
+    { initialValue: [] as BaobabDocumentAction[] }
+  );
+  protected readonly actionsMenuOpen = signal(false);
+
+  /** Who may set a user's password: anyone who may edit users. */
+  private readonly canEditUsers = toSignal(
+    this.shellState.status$.pipe(map(status => !!status?.security?.documents?.['User']?.write)),
+    { initialValue: false }
+  );
+  private readonly documentPermissions = toSignal(
+    this.shellState.status$.pipe(map(status => status?.security?.documents ?? {})), { initialValue: {} as BaobabSecuritySummary['documents'] });
+  private readonly canCreateType = computed(() => this.documentPermissions()[this.vm()?.documentType ?? '']?.create !== false);
+  protected readonly passwordOpen = signal(false);
+  protected readonly passwordVisible = signal(false);
+  protected readonly passwordValue = signal('');
+  protected readonly passwordConfirm = signal('');
+  protected readonly passwordMismatch = computed(() => !!this.passwordConfirm() && this.passwordValue() !== this.passwordConfirm());
+  protected readonly passwordSaving = signal(false);
+
+  protected canManageUserCredentials(): boolean {
+    const current = this.vm();
+    return current?.documentType === 'User' && !!current.documentName && !current.builderMode
+      && !!current.record?.['email'] && this.canEditUsers() && !this.readonly();
+  }
+
+  protected canSetPassword(): boolean { return this.canManageUserCredentials(); }
+  protected userCredentialsChanged(): void { this.reload$.next(); }
+  private readonly userApiControls = viewChild(UserApiCredentialsComponent);
+  private readonly nativeForm = signal<VfFormContext | null>(null, {equal: () => false});
+  protected formReady(frm: VfFormContext): void { this.nativeForm.set(frm); }
+  private readonly assistant = inject(AssistantService);
+  /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
+  protected readonly assistantOpen = signal(false);
+  /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */
+  protected readonly assistantConversation = toSignal(this.route.queryParamMap.pipe(map(params => params.get('assistant'))),
+    { initialValue: null });
+  protected readonly showAssistantButton = computed(() => {
+    const current = this.vm();
+    return !!current && !current.builderMode && this.assistant.available(this.assistant.status());
+  });
+  /** The chat open beside the form; a new record's chat moves onto the record when it is saved. */
+  protected readonly assistantChat = signal<string | null>(null);
+  /** The form's latest values, which a chat about a new record sees. */
+  private formValues: Record<string, unknown> = {};
+  protected readonly assistantDraft = (): Record<string, unknown> => this.formValues;
+
+  /** Puts the assistant's suggested values into the form; the user reviews them and saves as usual. */
+  protected applyAssistantValues(values: Record<string, unknown>): void {
+    const frm = this.nativeForm();
+    if (!frm || this.readonly()) return;
+    frm.set_value(values);
+  }
+
+  private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
+    if (!this.canManageUserCredentials()) return;
+    if (this.hasUnsavedChanges()) {
+      this.overlay.showInfo('Save profile first', 'Save your pending profile changes before managing API credentials.');
+      return;
+    }
+    await this.userApiControls()?.[action]();
+  }
+
+  protected togglePasswordForm(): void {
+    const open = !this.passwordOpen();
+    this.passwordValue.set(''); this.passwordConfirm.set(''); this.passwordVisible.set(false);
+    this.passwordOpen.set(open);
+  }
+
+  protected savePassword(): void {
+    const email = String(this.vm()?.record?.['email'] ?? '');
+    const password = this.passwordValue();
+    if (!email || !password || this.passwordSaving()) return;
+    if (password !== this.passwordConfirm()) { this.overlay.showError('Password not set', 'Passwords do not match.'); return; }
+    this.passwordSaving.set(true);
+    this.http.setUserPassword(email, password).subscribe({
+      next: () => {
+        this.passwordSaving.set(false);
+        this.passwordValue.set('');
+        this.passwordConfirm.set('');
+        this.passwordOpen.set(false);
+        this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
+      },
+      error: () => this.passwordSaving.set(false)
+    });
+  }
+  protected readonly runningAction = signal<string | null>(null);
+  protected readonly clientScriptTarget = toSignal(
+    this.route.queryParamMap.pipe(map(query => query.get('target'))),
+    { initialValue: null }
+  );
+  protected readonly documentChoices = toSignal(
+    combineLatest([this.shellState.status$, this.routeState$]).pipe(
+      switchMap(([status, routeState]) => {
+        const needsDocumentChoices = routeState.mode === DEV_MODE_VALUE || routeState.documentType === CLIENT_SCRIPT_DOCUMENT_TYPE;
+        if (!needsDocumentChoices || status.loaded_document_types.length === 0) {
+          return of([]);
+        }
+
+        return forkJoin(
+          status.loaded_document_types.map(documentType =>
+            combineLatest({
+              schema: this.schemaCache.getSchema(documentType).pipe(catchError(() => of(null))),
+              authoring: this.schemaCache.getAuthoring(documentType).pipe(catchError(() => of(null)))
+            })
+          )
+        ).pipe(
+          map(records =>
+            records
+              .filter(
+                (record): record is { schema: NonNullable<(typeof records)[number]['schema']>; authoring: (typeof records)[number]['authoring'] } =>
+                  record.schema !== null
+              )
+              .map(
+                ({ schema, authoring }) =>
+                  ({
+                    documentType: schema.resource_name,
+                    label: schema.resource_label,
+                    module: schema.module,
+                    description: schema.resource_label,
+                    icon: 'folder',
+                    accent: 'slate',
+                    isSystem: false,
+                    isChild: authoring?.extracted_schema?.is_child_table ?? false
+                  }) satisfies WorkspaceDocumentSummary
+              )
+          )
+        );
+      })
+    ),
+    { initialValue: [] }
+  );
+
+  protected readonly contractOpen = signal(false);
+  protected readonly documentSettingsOpen = signal(false);
+  /** `?panel=comments` opens the record with its comments showing, as a mention's notification does. */
+  protected readonly requestedPanel = toSignal(
+    this.route.queryParamMap.pipe(map(query => query.get('panel') === 'comments' ? 'comments' as const : null)), { initialValue: null });
+  protected readonly activityCollapsed = linkedSignal(() => this.requestedPanel() === null);
+  protected readonly versionFormFallback = signal(false);
+  protected readonly optionsMenuOpen = signal(false);
+  protected readonly draftSchema = signal<DocumentDefinition | null>(null);
+  protected readonly attachmentDraftId = signal<string | null>(null);
+  private readonly attachmentContextKey = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  private readonly newRecordContextKey = signal<string | null>(null);
+  private readonly initialDraftRecord = signal<Record<string, unknown> | null>(null);
+
+  protected readonly deskRoute = DESK_ROUTE;
+  protected readonly appRoute = this.route.snapshot.data[DEFAULT_DOCUMENT_VIEW_DATA_KEY] ? CORE_DOCUMENTS_ROUTE : APP_ROUTE;
+  protected readonly workspaceRoute = APP_ROUTE;
+  protected readonly defaultDocumentView = Boolean(this.route.snapshot.data[DEFAULT_DOCUMENT_VIEW_DATA_KEY]);
+  protected readonly newDocumentKey = NEW_DOCUMENT_KEY;
+  protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
+  protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
+  protected readonly formInitialData = computed(() => this.initialDraftRecord() ?? this.vm()?.record ?? null);
+  protected readonly normalizedFormInitialData = computed(() =>
+    normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+  );
+  protected readonly isClientScriptDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
+  protected readonly isWebPageDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
+  /** The user can open this record but not change it: their role only reads it, or it was shared to view. */
+  protected readonly viewOnly = computed(() => this.vm()?.access?.write === false);
+  /** Only a share lets the user open this record, so nothing that needs a role is offered. */
+  protected readonly sharedOnly = computed(() => this.vm()?.access?.direct === false);
+  protected readonly readonly = computed(() => {
+    const current = this.vm();
+    if (!current?.builderMode && current?.metadata?.['read_only']) return true;
+    if (!current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
+      return true;
+    }
+
+    if (current?.builderMode || !current?.documentName) {
+      return false;
+    }
+    if (this.viewOnly()) return true;
+
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
+  });
+  protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
+    const schema = this.activeSchema();
+    return schema ? extractBaobabContract(schema) : null;
+  });
+  protected readonly builderMetadata = computed(() =>
+    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices())
+  );
+  protected readonly mediaHandler = computed(() => {
+    const current = this.vm();
+    if (!current || current.builderMode || this.readonly()) {
+      return null;
+    }
+    return this.mediaService.createMediaHandler({
+      documentType: current.documentType,
+      documentId: current.record?.['id'] ? String(current.record['id']) : null,
+      attachmentDraftId: current.record?.['id'] ? null : this.attachmentDraftId()
+    });
+  });
+  protected readonly mediaResolver = computed(() => this.mediaService.createMediaResolver());
+  protected readonly secretHandler = computed(() => {
+    const current = this.vm();
+    return !current || current.builderMode || this.readonly() ? null : this.secretsService.createSecretHandler(current.documentType);
+  });
+  protected readonly authoringAutoname = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
+  });
+  protected readonly authoringTrackChanges = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    return Boolean(schema?.['track_changes']);
+  });
+  protected readonly authoringReadonlyAfterSave = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
+  });
+  protected readonly authoringUserCannotCreate = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
+  });
+  protected readonly authoringSingle = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['single'] ?? metadata?.['single']);
+  });
+  /** A single document has one record, opened directly: no list, new record, copy or delete. */
+  protected readonly isSingle = computed(() => Boolean(this.vm()?.extractedContract.single));
+  protected readonly authoringIsChildTable = computed(() => {
+    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
+    return Boolean(schema?.['is_child_table'] ?? metadata?.['is_child_table']);
+  });
+  protected readonly linkDataSource = this.linkDataSourceService.dataSource;
+  protected readonly linkRequestObserver = () => void 0;
+  protected readonly isVersionDocument = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'Version' && !this.vm()?.builderMode);
+  protected readonly showActivityPanel = computed(() => {
+    const current = this.vm();
+    return Boolean(current && !current.builderMode && current.documentName && current.documentType !== 'Version');
+  });
+  protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.versionChangesPayload()));
+  private readonly savedFormFingerprint = signal('');
+  private readonly currentFormFingerprint = signal('');
+  protected readonly isNewRecord = computed(() => !this.vm()?.documentName);
+  protected readonly hasUnsavedChanges = computed(() => {
+    const current = this.vm();
+    if (!current || current.builderMode) {
+      return false;
+    }
+
+    if (!current.documentName) {
+      return true;
+    }
+
+    return this.currentFormFingerprint() !== this.savedFormFingerprint();
+  });
+  protected readonly recordStateLabel = computed(() => {
+    if (this.isNewRecord()) {
+      return 'New';
+    }
+
+    return this.hasUnsavedChanges() ? 'Unsaved' : null;
+  });
+  protected readonly webPageOpenPath = computed(() => {
+    if (!this.isWebPageDesk()) {
+      return null;
+    }
+    const routePath = this.vm()?.record?.['route_path'];
+    if (typeof routePath !== 'string' || !routePath.trim()) {
+      return null;
+    }
+    return routePath.startsWith('/') ? routePath : `/${routePath}`;
+  });
+  protected readonly canCreateNewRecord = computed(() => {
+    const current = this.vm();
+    if (!current) {
+      return false;
+    }
+    return (!this.readonly() || this.viewOnly()) && !this.sharedOnly() && this.canCreateType()
+      && !current.metadata?.['read_only'] && !Boolean(current.extractedContract.user_cannot_create) && !current.extractedContract.single;
+  });
+
+  constructor() {
+    effect(() => {
+      const frm = this.nativeForm();
+      const current = this.vm();
+      const allowed = this.canManageUserCredentials();
+      const enabled = !!current?.record?.['client_auth_enabled'];
+      const email = String(current?.record?.['email'] ?? '');
+      if (!frm || current?.documentType !== 'User') return;
+      untracked(() => registerUserApiFormButtons(frm, allowed && frm.get_value('email') === email, enabled,
+        () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
+    });
+    void firstValueFrom(this.http.getNotificationOptions())
+      .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))
+      .catch(() => undefined);
+    effect(() => {
+      const name = this.vm()?.documentName;
+      const requested = this.assistantConversation();
+      untracked(() => this.assistantOpen.set(!!name && !!requested));
+    });
+    // On its own, so other form state changing cannot bring back the version from before a save.
+    effect(() => { this.loadedVersion = this.vm()?.record?.['version']; });
+    effect(() => {
+      const current = this.vm();
+      if (!current) {
+        return;
+      }
+
+      this.draftSchema.set(current.schemaDocument);
+      const contextKey = `${current.documentType}:${current.documentName ?? 'new'}`;
+      if (this.attachmentContextKey() !== contextKey) {
+        this.attachmentContextKey.set(contextKey);
+        this.attachmentDraftId.set(null);
+      }
+      if (current.record?.['id']) {
+        this.attachmentDraftId.set(null);
+      } else if (!this.attachmentDraftId()) {
+        this.attachmentDraftId.set(createAttachmentDraftId());
+      }
+      const draftContextKey = `${current.documentType}:${current.documentName ?? NEW_DOCUMENT_KEY}`;
+      if (this.newRecordContextKey() !== draftContextKey) {
+        this.newRecordContextKey.set(draftContextKey);
+        if (!current.documentName) {
+          this.initialDraftRecord.set(this.documentDraftState.consumeDraft(current.documentType));
+        } else {
+          this.initialDraftRecord.set(null);
+        }
+      }
+      const fingerprint = buildDocumentRecordFingerprint(
+        normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+      );
+      this.savedFormFingerprint.set(fingerprint);
+      this.currentFormFingerprint.set(fingerprint);
+      this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata());
+    });
+  }
+
+  protected toggleActivityCollapsed(): void {
+    this.activityCollapsed.update(current => !current);
+  }
+
+  protected toggleDocumentSettings(): void {
+    this.documentSettingsOpen.update(current => !current);
+  }
+
+  /** {@code activateFromDesk} reads as "Activate from desk". */
+  protected actionLabel(action: BaobabDocumentAction): string {
+    const words = action.method.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim().toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  protected runAction(action: BaobabDocumentAction): void {
+    const current = this.vm();
+    if (!current?.documentName || this.runningAction()) return;
+    this.actionsMenuOpen.set(false);
+    this.runningAction.set(action.method);
+    this.http.callMethod(current.documentType, current.documentName, action.method, {}).subscribe({
+      next: result => {
+        this.runningAction.set(null);
+        const message = typeof (result as Record<string, unknown> | null)?.['message'] === 'string'
+          ? String((result as Record<string, unknown>)['message'])
+          : 'Done.';
+        this.overlay.showSuccess(this.actionLabel(action), message);
+        this.reload$.next();
+      },
+      // The error interceptor has already shown why.
+      error: () => this.runningAction.set(null)
+    });
+  }
+
+  protected toggleOptionsMenu(): void {
+    this.optionsMenuOpen.update(current => !current);
+  }
+
+  /** Whether this user may send notifications, and beyond the inbox; loaded once per view. */
+  protected readonly notifyAccess = signal<{ send: boolean; external: boolean }>({ send: false, external: false });
+
+  protected async notifyAboutRecord(): Promise<void> {
+    this.optionsMenuOpen.set(false);
+    const frm = this.nativeForm();
+    const current = this.vm();
+    if (!frm || !current?.documentName) return;
+    const title = String(current.record?.['subject'] ?? current.record?.['title'] ?? current.documentName);
+    const request = await promptNotify(frm, current.documentType, current.documentName, title, this.notifyAccess().external);
+    if (!request) return;
+    try {
+      await firstValueFrom(this.http.sendNotification(request));
+      this.overlay.showSuccess('Notification sent', `Sent to ${request.recipients.length === 1 ? '1 recipient' : request.recipients.length + ' recipients'}.`);
+    } catch {
+      // The HTTP interceptor already shows why it was refused.
+    }
+  }
+
+  protected copyRecordLink(): void {
+    this.optionsMenuOpen.set(false);
+    void navigator.clipboard?.writeText(globalThis.location.href);
+    this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
+  }
+
+  protected openWebPage(): void {
+    const path = this.webPageOpenPath();
+    if (!path) {
+      return;
+    }
+    void this.router.navigateByUrl(path);
+  }
+
+  protected createNewRecord(): void {
+    const current = this.vm();
+    if (!current) {
+      return;
+    }
+    this.optionsMenuOpen.set(false);
+    this.documentDraftState.clearDraft(current.documentType);
+    this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
+  }
+
+  protected copyCurrentRecord(): void {
+    const current = this.vm();
+    if (!current?.record) {
+      return;
+    }
+
+    const copyPayload = this.sanitizedCopyPayload(current.record);
+    this.optionsMenuOpen.set(false);
+    this.documentDraftState.setCopyDraft(current.documentType, copyPayload);
+    this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
+  }
+
+  protected deleteCurrentRecord(): void {
+    const current = this.vm();
+    const documentName = current?.documentName;
+    if (!current || !documentName || this.readonly()) {
+      return;
+    }
+
+    this.optionsMenuOpen.set(false);
+    this.overlay.confirm(`Delete ${current.resourceLabel} "${documentName}"?`).subscribe(confirmed => {
+      if (!confirmed) {
+        return;
+      }
+
+      this.http.deleteDocument(current.documentType, documentName).subscribe({
+        next: () => {
+          this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
+          this.overlay.showSuccess('Record Deleted', `${current.resourceLabel} was deleted.`);
+          this.router.navigate(this.listRouteLink());
+        }
+      });
+    });
+  }
+
+  protected onSchemaChange(document: DocumentDefinition): void {
+    this.draftSchema.set(document);
+  }
+
+  protected updateAutoname(value: string): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { autoname: value || null }));
+  }
+
+  protected updateTrackChanges(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_changes: value }));
+  }
+
+  protected updateReadonlyAfterSave(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { readonly_after_save: value }));
+  }
+
+  protected updateUserCannotCreate(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { user_cannot_create: value }));
+  }
+
+  protected updateSingle(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { single: value }));
+  }
+
+  protected updateIsChildTable(value: boolean): void {
+    const schema = this.activeSchema();
+    if (!schema) {
+      return;
+    }
+
+    if (!value && this.authoringIsChildTable()) {
+      return;
+    }
+
+    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { is_child_table: value }));
+  }
+
+  protected onFormAction(event: VfRendererButtonEvent): void {
+    const current = this.vm();
+    if (!current || this.readonly() || this.saving()) {
+      return;
+    }
+    const payload = {
+      ...event.rawData,
+      ...(current.record?.['id']
+        ? { version: this.loadedVersion }
+        : { [BAOBAB_ATTACHMENT_DRAFT_ID_FIELD]: this.attachmentDraftId() })
+    };
+
+    this.saving.set(true);
+    this.facade.saveDocument(current.documentType, current.documentName, payload).subscribe({
+      next: saved => {
+        this.saving.set(false);
+        this.attachmentDraftId.set(null);
+        this.loadedVersion = saved['version'];
+        this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
+        if (current.documentType === BRANDING_DOCUMENT_TYPE) void this.branding.load(true);
+        if (current.documentType === AI_SETTINGS_DOCUMENT_TYPE) void this.assistant.loadStatus(true);
+        const fingerprint = buildDocumentRecordFingerprint(saved);
+        this.savedFormFingerprint.set(fingerprint);
+        this.currentFormFingerprint.set(fingerprint);
+        this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
+
+        if (typeof saved['name'] === 'string' && current.documentName !== saved['name']) {
+          this.facade.primeDocument(current.documentType, saved);
+          const path = ['/', this.deskRoute, this.appRoute, current.documentType, saved['name']];
+          const chat = !current.documentName && this.assistantOpen() ? this.assistantChat() : null;
+          if (!chat) {
+            this.router.navigate(path);
+            return;
+          }
+          // The chat about the new record continues beside the saved record.
+          this.assistant.attach(chat, saved['name']).subscribe({
+            next: () => this.router.navigate(path, { queryParams: { assistant: chat } }),
+            error: () => this.router.navigate(path)
+          });
+        }
+      },
+      error: (error: unknown) => {
+        this.saving.set(false);
+        if (isRecordConflict(error)) this.offerLatestRecord();
+      }
+    });
+  }
+
+  /** Keeps the person's edits on screen until they choose to load what was saved meanwhile. */
+  protected offerLatestRecord(): void {
+    this.overlay.confirm(RECORD_CONFLICT_MESSAGE, RECORD_CONFLICT_TITLE).subscribe(load => {
+      if (load) this.reload$.next();
+    });
+  }
+
+  protected onFormChange(event: VfRendererChangeEvent): void {
+    this.formValues = (event.data ?? {}) as Record<string, unknown>;
+    this.currentFormFingerprint.set(
+      buildDocumentRecordFingerprint(event.data as Record<string, unknown>)
+    );
+  }
+
+  protected saveAuthoring(): void {
+    const current = this.vm();
+    const schema = this.activeSchema();
+    const contract = this.activeContract();
+    if (!current || !schema || !contract) {
+      return;
+    }
+
+    const request: BaobabDocumentAuthoringRequest = {
+      vant_schema: schema,
+      extracted_schema: contract,
+      client_script: null
+    };
+
+    this.saving.set(true);
+    this.facade.saveAuthoring(current.documentType, request).subscribe({
+      next: () => {
+        this.facade.invalidate(current.documentType);
+        this.saving.set(false);
+        this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
+        this.overlay.showSuccess('Authoring Saved', 'The runtime schema was refreshed.');
+      },
+      error: () => this.saving.set(false)
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.scriptBridge.unmount();
+  }
+
+  /** A real state only: the record's own status, or submitted or cancelled. New records already say "New". */
+  protected documentStatusLabel(): string | null {
+    const current = this.vm();
+    if (!current) {
+      return null;
+    }
+    if (current.builderMode) {
+      return 'Dev Mode';
+    }
+    if (this.isNewRecord()) {
+      return null;
+    }
+    const docstatus = Number(current.record?.['docstatus'] ?? 0);
+    if (docstatus === DOCSTATUS_SUBMITTED) {
+      return 'Submitted';
+    }
+    if (docstatus === DOCSTATUS_CANCELLED) {
+      return 'Cancelled';
+    }
+    const status = current.record?.['status'];
+    return typeof status === 'string' && status.trim() ? status : null;
+  }
+
+  /** Link fields and the document each points to, so activity can show a linked record's name, not its id. */
+  protected readonly linkTargets = computed(() => Object.fromEntries(
+    (this.vm()?.extractedContract.fields ?? [])
+      .filter(field => field.fieldtype.toLowerCase() === 'link' && field.options?.trim())
+      .map(field => [field.fieldname, String(field.options).trim()] as const)));
+  protected readonly fieldLabels = computed(() => Object.fromEntries(
+    (this.vm()?.extractedContract.fields ?? []).map(field => [field.fieldname, field.label] as const)
+  ));
+
+  protected moduleLabel(): string {
+    return this.shellState.moduleLabel(this.vm()?.extractedContract.module) || 'Workspace';
+  }
+
+  protected moduleRouteLink(): string[] {
+    return ['/', this.deskRoute, 'module', this.vm()?.extractedContract.module ?? 'core'];
+  }
+
+  private refreshWorkspaceForSecuritySensitiveChange(documentType: string): void {
+    if (['RolePermission', 'Role', 'User', 'WebPage', 'InstalledApp'].includes(documentType)) {
+      this.shellState.refreshWorkspace();
+    }
+  }
+
+  protected listRouteLink(): string[] {
+    // A single document has no list; its form opens from the module.
+    if (this.isSingle()) {
+      return this.moduleRouteLink();
+    }
+    return ['/', this.deskRoute, this.appRoute, this.vm()?.documentType ?? 'Task'];
+  }
+
+  protected toggleVersionFallback(): void {
+    this.versionFormFallback.update(current => !current);
+  }
+
+  protected versionMetaValue(key: string): string {
+    const record = this.vm()?.record;
+    return record?.[key] === null || record?.[key] === undefined ? 'Not set' : String(record[key]);
+  }
+
+  protected versionAuthor(): string {
+    const record = this.vm()?.record;
+    const author = record?.['changed_by'] ?? record?.['modified_by'] ?? record?.['created_by'];
+    return author === null || author === undefined || author === '' ? 'Unknown' : String(author);
+  }
+
+  protected versionTimestamp(): string {
+    const record = this.vm()?.record;
+    const value = record?.['created_at'] ?? record?.['createdAt'] ?? record?.['created_on'] ?? record?.['creation'] ?? record?.['modified_at'] ?? record?.['updated_at'];
+    return String(value ?? '');
+  }
+
+  protected versionDocumentLink(): string[] | null {
+    const documentType = this.versionMetaValueRaw('ref_type');
+    const name = this.versionMetaValueRaw('ref_id');
+    if (!documentType || !name) {
+      return null;
+    }
+    return ['/', this.deskRoute, this.appRoute, documentType, name];
+  }
+
+  protected currentDocumentId(): string | null {
+    const value = this.vm()?.record?.['id'];
+    return value === null || value === undefined || value === '' ? null : String(value);
+  }
+
+  private sanitizedCopyPayload(record: BaobabDocument): Record<string, unknown> {
+    const excludedKeys = new Set([
+      'id',
+      'name',
+      'docstatus',
+      'created_at',
+      'created_by',
+      'modified_at',
+      'modified_by',
+      'creation',
+      'owner'
+    ]);
+
+    return Object.fromEntries(
+      Object.entries(record).filter(([key, value]) => {
+        if (excludedKeys.has(key)) {
+          return false;
+        }
+        if (value === undefined) {
+          return false;
+        }
+        return true;
+      })
+    );
+  }
+
+  private versionChangesPayload(): unknown {
+    const record = this.vm()?.record;
+    return record?.['changes'] ?? record?.['Changes'] ?? record?.['CHANGES'];
+  }
+
+  protected splitDiff(value: unknown): string[] {
+    const text = this.formatDiffValue(value);
+    return text.split(/\r?\n/);
+  }
+
+  protected isClientScriptCodeChange(change: { field: string }): boolean {
+    return this.versionMetaValueRaw('ref_type') === CLIENT_SCRIPT_DOCUMENT_TYPE
+      && change.field === CLIENT_SCRIPT_SCRIPT_FIELD;
+  }
+
+  protected codeDiffLines(change: { oldValue: unknown; newValue: unknown }): CodeDiffLine[] {
+    return buildCodeDiff(change.oldValue, change.newValue);
+  }
+
+  protected codeDiffPrefix(line: CodeDiffLine): string {
+    return line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ';
+  }
+
+  private normalizeVersionChanges(value: unknown): Array<{ field: string; oldValue: unknown; newValue: unknown }> {
+    return normalizeVersionChangesPayload(value).map(change => ({
+      field: change.field,
+      oldValue: change.oldValue,
+      newValue: change.newValue
+    }));
+  }
+
+  private versionMetaValueRaw(key: string): string | null {
+    const record = this.vm()?.record;
+    const value = record?.[key];
+    return value === null || value === undefined || value === '' ? null : String(value);
+  }
+
+  private formatDiffValue(value: unknown): string {
+    return formatVersionChangeValue(value);
+  }
+}

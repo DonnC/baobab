@@ -5,6 +5,7 @@ import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.BaobabRecipientResolver;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.ResolvedRecipient;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
@@ -24,13 +25,15 @@ import java.util.Optional;
 public class NotificationRecipients {
     private final GenericDocumentService documents;
     private final JdbcTemplate jdbc;
+    private final BaobabDB db;
     private final Map<String, BaobabRecipientResolver> resolvers = new LinkedHashMap<>();
     private final BaobabNotificationProperties properties;
 
-    public NotificationRecipients(GenericDocumentService documents, JdbcTemplate jdbc, List<BaobabRecipientResolver> resolvers,
+    public NotificationRecipients(GenericDocumentService documents, JdbcTemplate jdbc, BaobabDB db, List<BaobabRecipientResolver> resolvers,
                                   BaobabNotificationProperties properties) {
         this.documents = documents;
         this.jdbc = jdbc;
+        this.db = db;
         this.properties = properties;
         resolvers.forEach(resolver -> this.resolvers.put(resolver.kind().trim().toLowerCase(), resolver));
     }
@@ -82,7 +85,7 @@ public class NotificationRecipients {
         } catch (IllegalArgumentException notAnId) {
             return Optional.empty();
         }
-        List<String> emails = jdbc.queryForList("SELECT email FROM tabUser WHERE tenant_id = ? AND id = ?",
+        List<String> emails = jdbc.queryForList("SELECT email FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ? AND id = ?",
                 String.class, TenantContext.requireTenantId(), id);
         return emails.isEmpty() ? Optional.empty() : user(emails.get(0));
     }
@@ -93,8 +96,8 @@ public class NotificationRecipients {
         if (role.isEmpty())
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "No role named \"" + roleName + "\".");
         Object roleId = role.get().getId();
-        List<String> emails = jdbc.queryForList("SELECT email FROM tabUser WHERE tenant_id = ? AND (primary_role = ? OR id IN"
-                        + " (SELECT parent_id FROM tabUserRoleAssignment WHERE role = ? AND parenttype = 'User'))",
+        List<String> emails = jdbc.queryForList("SELECT email FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ? AND (primary_role = ? OR id IN"
+                        + " (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT) + " WHERE role = ? AND parenttype = 'User'))",
                 String.class, TenantContext.requireTenantId(), roleId, roleId);
         List<ResolvedRecipient> people = new ArrayList<>();
         for (String email : emails) {

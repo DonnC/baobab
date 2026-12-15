@@ -54,7 +54,8 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | --- | --- |
 | `baobab-core/` | Document contracts, metadata, services, hooks, persistence, generation, jobs |
 | `baobab-server/` | Spring hosting, request security, REST APIs, bootstrap, portal hosting |
-| `baobab-client/` | Desk (Angular 20) |
+| `desk/` | Desk (Angular 20) |
+| `extensions/` | Optional framework modules kept out of the core runtime's dependencies, such as `baobab-ai` (assistant model providers) |
 | `sdk/typescript/portal/` | `@baobab/portal-sdk`, the browser transport |
 | `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |
@@ -65,7 +66,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `scripts/` | Installer scripts (`install/`), smoke and upgrade checks (`smoke/`) and automation proofs (`automation/`) |
 | `sdk/` | Portal and RPA client libraries |
 
-Business rules never go in `baobab-core`, `baobab-server` or `baobab-client`. If a change is specific to one domain, it goes in an app.
+Business rules never go in `baobab-core`, `baobab-server` or `desk`. If a change is specific to one domain, it goes in an app.
 
 ## Clone or runtime
 
@@ -123,7 +124,7 @@ State these honestly rather than promising them:
 - List API filters and sort cover a document's own fields only, one sort field at a time; no paths into child tables or linked documents.
 - Async hooks are not durable and there is no built-in outbox.
 - Saving a document definition updates files, schema and registry in separate steps, not one transaction.
-- The document cache is local to each server and unbounded.
+- The document cache is local to each server; another server can show a record up to five minutes old.
 - No built-in one-time codes, SSO or forgotten-password flow, only extension points. Desk has no password-change screens yet; use the password endpoints.
 - Field policies do not cover `Version` history, list filters on the protected field, or raw SQL.
 - Realtime uses an in-process broker, so it does not span servers.

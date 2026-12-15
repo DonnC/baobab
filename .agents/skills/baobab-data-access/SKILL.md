@@ -186,7 +186,8 @@ List<Map<String, Object>> rows = Baobab.sql(
 - It is read-only: one `SELECT` or `WITH`. `INSERT`, `UPDATE`, `DELETE`, DDL and `FOR UPDATE` are refused, and each query runs in a transaction rolled back afterwards.
 - `Baobab.sqlAcrossTenants` is the explicit cross-tenant read. Require a reason and a permission check.
 - `baobabDB.sql(definition, query, params, RawSqlMode.TENANT_SCOPED)` is the longer form; `PRIVILEGED` is for framework-internal reads.
-- Raw SQL skips the document cache, record scopes and field policies. Check `Baobab.requirePermission` first, and never expose an unrestricted SQL endpoint.
+- Raw SQL skips the document cache, record scopes, shares and field policies. Never expose an unrestricted SQL endpoint.
+- For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |
 | --- | --- | --- |
@@ -204,7 +205,7 @@ Tenant-scoped work needs a trusted `TenantContext`. Requests set it; jobs and as
 TenantContext.runAs(TenantContext.system(tenantId), () -> { /* ... */ });
 ```
 
-The document cache is per server. A direct write can leave it stale. Across several servers, assume it can lag.
+The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size-mb`.
 
 ## Performance
 

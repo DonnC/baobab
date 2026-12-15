@@ -74,7 +74,8 @@ def import_bundle(installer: Path):
 
 @app.command('app')
 @command_errors
-def build_app(name: str, output: Path = typer.Option(...), build: bool = typer.Option(True, '--build/--no-build')):
+def build_app(name: str, output: Path = typer.Option(..., help='A .zip file, or a folder to put the named release in.'),
+              build: bool = typer.Option(True, '--build/--no-build')):
     """Clone: test and compile an app and its portals into a release ZIP."""
     workspace = resolve_workspace()
     with workspace_operation(workspace):
@@ -83,7 +84,8 @@ def build_app(name: str, output: Path = typer.Option(...), build: bool = typer.O
 
 @app.command('server')
 @command_errors
-def build_server(output: Path = typer.Option(...), build: bool = typer.Option(True, '--build/--no-build')):
+def build_server(output: Path = typer.Option(..., help='A .zip file, or a folder to put the named release in.'),
+                 build: bool = typer.Option(True, '--build/--no-build')):
     """Clone: compile the framework server and Desk into a release ZIP."""
     workspace = resolve_workspace()
     with workspace_operation(workspace): console.print(release.package_server(workspace, output, build=build))

@@ -7,21 +7,15 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.FilterValues;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabFieldPolicies;
-import com.baobab.core.utils.BaobabUuidUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,9 +45,6 @@ public class BaobabListFilters {
 
     private static final Set<BFieldType> TEXT_TYPES = Set.of(
             BFieldType.DATA, BFieldType.TEXT, BFieldType.SELECT, BFieldType.TEXTEDITOR);
-
-    /** Values a field policy would hide or mask show up changed when this passes through it. */
-    private static final String PROBE = "\u0000baobab-list-probe";
 
     private final BResourceRegistry registry;
     private final BaobabFieldPolicies fieldPolicies;
@@ -93,7 +84,7 @@ public class BaobabListFilters {
     /** {@code field = value}, as sent in a plain query parameter. */
     public FilterCriterion equalTo(String documentType, String fieldname, String value) {
         BFieldDefinition field = fields(documentType).require(fieldname);
-        return new FilterCriterion(field.fieldname(), SqlFilterOperator.EQ, convert(field, value));
+        return new FilterCriterion(field.fieldname(), SqlFilterOperator.EQ, FilterValues.fromText(field, value, registry));
     }
 
     /** The order for {@code orderBy} and {@code direction} ({@code asc} or {@code desc}), or null for newest first. */
@@ -145,7 +136,7 @@ public class BaobabListFilters {
                     throw new BaobabValidationException("Use a list of values with in.");
                 }
                 List<Object> values = new ArrayList<>();
-                value.forEach(item -> values.add(convert(field, scalar(field, item))));
+                value.forEach(item -> values.add(FilterValues.fromText(field, scalar(field, item), registry)));
                 return new FilterCriterion(name, SqlFilterOperator.IN, values);
             }
             default -> {
@@ -154,7 +145,7 @@ public class BaobabListFilters {
                     throw new BaobabValidationException("Use is \"not set\" to find records where "
                             + field.label() + " is empty.");
                 }
-                return new FilterCriterion(name, comparison, convert(field, scalar(field, value)));
+                return new FilterCriterion(name, comparison, FilterValues.fromText(field, scalar(field, value), registry));
             }
         }
     }
@@ -179,75 +170,9 @@ public class BaobabListFilters {
         return value.asText();
     }
 
-    /** {@code text} as the field's own type; fields kept in JSON compare as text. */
-    static Object convert(BFieldDefinition field, String text) {
-        if (field.storage() == FieldStorage.JSONB) {
-            return text;
-        }
-        String value = text.trim();
-        try {
-            return switch (field.fieldtype()) {
-                case INT -> Long.parseLong(value);
-                case FLOAT, CURRENCY -> new BigDecimal(value);
-                case DATE -> LocalDate.parse(value);
-                case DATETIME -> dateTime(value);
-                case BOOLEAN, CHECK -> bool(value);
-                case LINK -> BaobabUuidUtils.toUuid(value);
-                default -> text;
-            };
-        } catch (NumberFormatException | DateTimeParseException exception) {
-            throw new BaobabValidationException("\"" + text + "\" is not a valid value for " + field.label() + ".");
-        } catch (IllegalArgumentException exception) {
-            throw new BaobabValidationException("\"" + text + "\" is not a valid value for " + field.label() + ".");
-        }
-    }
-
-    private static OffsetDateTime dateTime(String value) {
-        try {
-            return OffsetDateTime.parse(value);
-        } catch (DateTimeParseException notOffset) {
-            ZoneId zone = ZoneId.systemDefault();
-            if (value.length() == 10) {
-                return LocalDate.parse(value).atStartOfDay(zone).toOffsetDateTime();
-            }
-            return LocalDateTime.parse(value).atZone(zone).toOffsetDateTime();
-        }
-    }
-
-    private static Boolean bool(String value) {
-        return switch (value.toLowerCase(Locale.ROOT)) {
-            case "1", "true", "yes" -> Boolean.TRUE;
-            case "0", "false", "no" -> Boolean.FALSE;
-            default -> throw new IllegalArgumentException(value);
-        };
-    }
-
     private Fields fields(String documentType) {
         BResourceDefinition definition = registry.getRequired(documentType);
-        return new Fields(definition, hiddenFields(definition));
-    }
-
-    /**
-     * Fields a policy hides or masks for the current user. Filtering or sorting by them would reveal their
-     * values a guess at a time, so they are refused.
-     */
-    private Set<String> hiddenFields(BResourceDefinition definition) {
-        Map<String, Object> probe = new java.util.HashMap<>();
-        definition.fields().forEach(field -> probe.put(field.fieldname(), PROBE));
-        SYSTEM_FIELDS.keySet().forEach(fieldname -> probe.put(fieldname, PROBE));
-        Map<String, Object> seen = new java.util.HashMap<>(probe);
-        try {
-            fieldPolicies.beforeResponse(definition.resourceName(), seen);
-        } catch (RuntimeException policyNeedsRealValues) {
-            // A policy that cannot handle the probe still has its declared hidden fields below.
-        }
-        Set<String> hidden = new java.util.HashSet<>(fieldPolicies.hiddenFields(definition.resourceName()));
-        probe.forEach((fieldname, value) -> {
-            if (!seen.containsKey(fieldname) || !PROBE.equals(seen.get(fieldname))) {
-                hidden.add(fieldname);
-            }
-        });
-        return hidden;
+        return new Fields(definition, fieldPolicies.unreadableFields(definition));
     }
 
     private record Fields(BResourceDefinition definition, Set<String> hidden) {

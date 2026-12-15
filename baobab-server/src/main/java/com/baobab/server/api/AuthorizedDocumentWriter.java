@@ -4,9 +4,9 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.*;
 import com.baobab.core.persistence.FilterCriterion;
-import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.*;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,7 +19,7 @@ public class AuthorizedDocumentWriter {
     private static final Set<String> OWNED = Set.of("tenant_id", "owner", "created_by", "created_at", "modified_by", "modified_at", "version");
     private final DocumentService<BaobabDocument> documents;
     private final BaobabSecurityService security;
-    private final BaobabRecordScopes scopes;
+    private final BaobabRecordAccess access;
     private final BaobabFieldPolicies policies;
     private final BaobabDocumentPayloadNormalizer normalizer;
     private final TransactionTemplate transactions;
@@ -28,11 +28,11 @@ public class AuthorizedDocumentWriter {
     private final com.baobab.server.runtime.BaobabRuntimeModeGuard runtimeModeGuard;
 
     public AuthorizedDocumentWriter(DocumentService<BaobabDocument> documents, BaobabSecurityService security,
-            BaobabRecordScopes scopes, BaobabFieldPolicies policies, BaobabDocumentPayloadNormalizer normalizer,
+            BaobabRecordAccess access, BaobabFieldPolicies policies, BaobabDocumentPayloadNormalizer normalizer,
             PlatformTransactionManager manager, com.baobab.core.metadata.BResourceRegistry registry,
             com.baobab.server.secrets.SecretFields secretFields,
             com.baobab.server.runtime.BaobabRuntimeModeGuard runtimeModeGuard) {
-        this.documents = documents; this.security = security; this.scopes = scopes;
+        this.documents = documents; this.security = security; this.access = access;
         this.policies = policies; this.normalizer = normalizer; this.transactions = new TransactionTemplate(manager);
         this.registry = registry; this.secretFields = secretFields; this.runtimeModeGuard = runtimeModeGuard;
     }
@@ -56,28 +56,51 @@ public class AuthorizedDocumentWriter {
     }
     public void require(String type, String action) {
         if (!"READ".equals(action)) requireClientMutation(type);
-        if (!security.hasDocumentPermission(type, action)) throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(Locale.ROOT) + " " + type);
+        // Reading and changing are also possible for someone a record is shared with; each record is checked when it is found.
+        boolean allowed = BaobabRecordAccess.READ.equals(action) || BaobabRecordAccess.WRITE.equals(action)
+                ? access.canReach(type, action) : security.hasDocumentPermission(type, action);
+        if (!allowed) throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(Locale.ROOT) + " " + type);
     }
+    /** Whether the user may read any record of this type, by role or because one is shared with them. */
+    public boolean canRead(String type) { return access.canReach(type, BaobabRecordAccess.READ); }
+
     public void requireClientMutation(String type) {
         if (registry.getRequired(type).readOnly())
             throw new BaobabPermissionDeniedException(type + " is managed by server code and is read-only through this API");
     }
-    public List<FilterCriterion> conditions(String type) { return scopes.conditions(type); }
+    public List<FilterCriterion> conditions(String type) { return conditions(type, List.of()); }
+
+    /** The conditions that keep a list within the records the user may see; see {@link BaobabRecordAccess}. */
+    public List<FilterCriterion> conditions(String type, List<FilterCriterion> requested) {
+        return access.conditions(type, BaobabRecordAccess.READ, requested);
+    }
+
+    /** A record the user may see. One out of reach is treated as missing, so its existence is not revealed. */
     public Optional<BaobabDocument> find(String type, String key) {
-        var found = documents.getDocument(type, key);
-        var filters = new ArrayList<>(scopes.conditions(type));
-        if (found.isEmpty()) return found;
-        if (!filters.isEmpty()) {
-            filters.add(new FilterCriterion("name", SqlFilterOperator.EQ, found.get().getName()));
-            if (documents.getList(type, filters, 1, 0).isEmpty()) return Optional.empty();
-        }
-        com.baobab.core.audit.AuditExecutionContext.target(type,found.get());
+        return find(type, key, BaobabRecordAccess.READ);
+    }
+
+    private Optional<BaobabDocument> find(String type, String key, String action) {
+        var found = documents.getDocument(type, key).filter(record -> access.within(type, action, record));
+        found.ifPresent(record -> com.baobab.core.audit.AuditExecutionContext.target(type, record));
         return found;
+    }
+
+    /** A record the user's role and scopes reach, for actions a share never allows, such as deleting it or calling its methods. */
+    public BaobabDocument requireDirect(String type, String key) {
+        return require(type, key, BaobabRecordAccess.DIRECT, "This " + type + " is shared with you, so you can open it but not do this.");
+    }
+
+    private BaobabDocument require(String type, String key, String action, String refusal) {
+        var found = find(type, key, action);
+        if (found.isPresent()) return found.get();
+        if (access.canReach(type, BaobabRecordAccess.READ) && find(type, key).isPresent()) throw new BaobabPermissionDeniedException(refusal);
+        throw new BaobabNotFoundException(type, key);
     }
     /** Small, scoped and field-filtered examples for import templates. */
     public List<Map<String, Object>> examples(String type, int limit) {
         require(type, "READ");
-        return documents.getList(type, scopes.conditions(type), Math.min(limit, 3), 0).stream()
+        return documents.getList(type, conditions(type), Math.min(limit, 3), 0).stream()
                 .map(document -> policies.beforeResponse(type,
                         new LinkedHashMap<>(documents.toDocumentMap(type, document))))
                 .toList();
@@ -100,7 +123,7 @@ public class AuthorizedDocumentWriter {
             if (create) {
                 var fresh = new GenericDocument(); fresh.setResourceType(type); doc = fresh;
             } else {
-                doc = find(type, key).orElseThrow(() -> new BaobabNotFoundException(type, key));
+                doc = require(type, key, BaobabRecordAccess.WRITE, "You can open this " + type + " but not change it.");
                 Object expected = input.get("version");
                 if (expected != null && !expected.toString().isBlank()) {
                     long sent;
@@ -122,8 +145,7 @@ public class AuthorizedDocumentWriter {
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
             documents.hydrateDocument(type, doc, normalized);
             BaobabDocument saved = create ? documents.insert(type, doc) : documents.save(doc);
-            var conditions = scopes.conditions(type);
-            if (!conditions.isEmpty() && !BaobabRecordScopes.matches(conditions, documents.toDocumentMap(type, saved)))
+            if (!access.within(type, create ? BaobabRecordAccess.DIRECT : BaobabRecordAccess.WRITE, saved))
                 throw new BaobabPermissionDeniedException("This " + type + " would be outside the records you may work with.");
             return saved;
         });

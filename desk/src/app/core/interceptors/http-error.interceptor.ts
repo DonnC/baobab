@@ -1,0 +1,67 @@
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { catchError, throwError } from 'rxjs';
+
+import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_SERVER_ERROR,
+  HTTP_STATUS_UNAUTHORIZED
+} from '../../utils/constants/http-status.const';
+import { HANDLES_RECORD_CONFLICT, SILENT_HTTP_ERROR } from './http-context-tokens';
+import { isRecordConflict } from '../errors/record-conflict';
+import { BrowserAuth } from '../auth/browser-auth';
+import { Router } from '@angular/router';
+import { apiPath } from './deployment.interceptor';
+
+const resolveMessage = (error: HttpErrorResponse): string => {
+  if (typeof error.error?.message === 'string') {
+    return error.error.message;
+  }
+
+  switch (error.status) {
+    case HTTP_STATUS_UNAUTHORIZED:
+      return 'Your session is not authorized for this request.';
+    case HTTP_STATUS_FORBIDDEN:
+      return 'You do not have permission to perform this action.';
+    case HTTP_STATUS_SERVER_ERROR:
+      return 'The server failed while processing your request.';
+    default:
+      return error.message || 'The request failed.';
+  }
+};
+
+/** Says what did not happen, so people know whether their change was kept. */
+const resolveTitle = (method: string): string => {
+  switch (method.toUpperCase()) {
+    case 'GET':
+      return 'Could not load';
+    case 'DELETE':
+      return 'Not deleted';
+    default:
+      return 'Not saved';
+  }
+};
+
+export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
+  const overlay = inject(OverlayManagerService);
+  const auth = inject(BrowserAuth);
+  const router = inject(Router);
+
+  return next(request).pipe(
+    catchError((error: HttpErrorResponse) => {
+      const url = new URL(request.url, location.origin);
+      if (error.status === 401 && url.origin === location.origin && apiPath(url.pathname).startsWith('/api/')
+          && apiPath(url.pathname) !== '/api/auth/login' && auth.hasSession()) {
+        auth.clear();
+        void router.navigateByUrl('/login');
+      }
+      const handledByCaller = request.context.get(HANDLES_RECORD_CONFLICT) && isRecordConflict(error);
+      if (!request.context.get(SILENT_HTTP_ERROR) && !handledByCaller) {
+        overlay.showError(resolveTitle(request.method), resolveMessage(error));
+      }
+
+      return throwError(() => error);
+    })
+  );
+};

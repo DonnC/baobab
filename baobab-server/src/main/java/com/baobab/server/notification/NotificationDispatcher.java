@@ -18,6 +18,7 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskRejectedException;
@@ -25,17 +26,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 /**
  * Sends deliveries on the notification workers. A delivery is claimed with a conditional update (status and attempt
- * count), so two servers never send it twice at once; a claim is a two-minute lease, and a server that stops
- * mid-send leaves it for the sweeper. Failures are retried after 1, 5, 30, 120 and 360 minutes, then marked Failed.
+ * count), so two servers never send it twice at once; a claim is a two-minute lease, renewed
+ * while the send runs, and a server that stops mid-send leaves it for the sweeper. Only the holder saves the result. Failures are retried after 1, 5, 30, 120 and 360 minutes, then marked Failed.
  */
 @Slf4j
 @Component
@@ -55,12 +59,21 @@ public class NotificationDispatcher {
     private final ThreadPoolTaskExecutor executor;
     private final BaobabNotificationProperties properties;
     private final EmailLayoutService emailLayout;
+    private final TransactionTemplate transactions;
+    private final ScheduledExecutorService renewals = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "BaobabNotifyLease");
+        thread.setDaemon(true);
+        return thread;
+    });
+    /** Shortened by tests. */
+    Duration leaseLength = LEASE;
 
     public NotificationDispatcher(NotificationDeliveryService deliveries, NotificationDocumentService notifications,
                                   NotificationChannelService channelRecords, NotificationChannels channels,
                                   NotificationRecipients recipients, BaobabDB db, BResourceRegistry registry, JdbcTemplate jdbc,
                                   @Qualifier("baobabNotificationExecutor") ThreadPoolTaskExecutor executor,
-                                  BaobabNotificationProperties properties, EmailLayoutService emailLayout) {
+                                  BaobabNotificationProperties properties, EmailLayoutService emailLayout,
+                                  PlatformTransactionManager transactionManager) {
         this.deliveries = deliveries;
         this.notifications = notifications;
         this.channelRecords = channelRecords;
@@ -72,6 +85,7 @@ public class NotificationDispatcher {
         this.executor = executor;
         this.properties = properties;
         this.emailLayout = emailLayout;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     /** Hands deliveries to the workers; any the queue cannot take wait in the database for the sweeper. */
@@ -92,7 +106,7 @@ public class NotificationDispatcher {
         Instant now = Instant.now();
         List<Map<String, Object>> due;
         try {
-            due = jdbc.queryForList("SELECT name, tenant_id FROM tabNotificationDelivery WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
+            due = jdbc.queryForList("SELECT name, tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
                             + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST 200 ROWS ONLY",
                     NotificationStatus.QUEUED, NotificationStatus.RETRYING, java.sql.Timestamp.from(now),
                     NotificationStatus.SENDING, java.sql.Timestamp.from(now));
@@ -122,16 +136,17 @@ public class NotificationDispatcher {
         boolean abandoned = NotificationStatus.SENDING.equals(delivery.getStatus())
                 && (delivery.getLeaseUntil() == null || delivery.getLeaseUntil().isBefore(now));
         if (!(waiting && (delivery.getNextAttemptAt() == null || !delivery.getNextAttemptAt().isAfter(now))) && !abandoned) return;
-        int attempt = (delivery.getAttempts() == null ? 0 : delivery.getAttempts()) + 1;
-        Map<String, Object> expected = new HashMap<>();
-        expected.put("status", delivery.getStatus());
-        expected.put("attempts", delivery.getAttempts() == null ? 0 : delivery.getAttempts());
-        Map<String, Object> claim = new HashMap<>();
-        claim.put("status", NotificationStatus.SENDING);
-        claim.put("attempts", attempt);
-        claim.put("lease_until", now.plus(LEASE));
-        if (!db.updateIf(definition(), name, expected, claim)) return;
+        DeliveryLease lease = DeliveryLease.claim(db, definition(), name, delivery.getStatus(),
+                delivery.getAttempts() == null ? 0 : delivery.getAttempts(), leaseLength, renewals);
+        if (lease == null) return;
+        try (lease) {
+            send(delivery, lease);
+        }
+    }
 
+    private void send(NotificationDelivery delivery, DeliveryLease lease) {
+        String name = delivery.getName();
+        int attempt = lease.attempt();
         Notification notification = notifications.findById(delivery.getNotification()).orElse(null);
         String error = null;
         boolean retry = false;
@@ -162,24 +177,38 @@ public class NotificationDispatcher {
             retry = true;
         }
 
-        NotificationDelivery current = deliveries.getDocument(BaobabConstants.Resources.NOTIFICATION_DELIVERY, name).orElse(delivery);
-        current.setLeaseUntil(null);
-        if (error == null) {
-            current.setStatus(NotificationStatus.SENT);
-            current.setSentAt(Instant.now());
-            current.setProviderMessageId(result == null ? null : truncate(result.providerMessageId(), 240));
-            current.setLastError(null);
-        } else if (retry && attempt < properties.getMaxAttempts()) {
-            current.setStatus(NotificationStatus.RETRYING);
-            current.setNextAttemptAt(Instant.now().plus(BACKOFF[Math.min(attempt - 1, BACKOFF.length - 1)]));
-            current.setLastError(truncate(error, 2000));
-        } else {
-            current.setStatus(NotificationStatus.FAILED);
-            current.setLastError(truncate(error, 2000));
+        String status = error == null ? NotificationStatus.SENT
+                : retry && attempt < properties.getMaxAttempts() ? NotificationStatus.RETRYING : NotificationStatus.FAILED;
+        if (!save(delivery, lease, status, result, error)) {
+            log.warn("Notification delivery {} was taken over while attempt {} was sending ({}); that attempt's result is not saved and the message may arrive twice",
+                    name, attempt, error == null ? "sent" : error);
+            return;
         }
-        deliveries.save(current);
         if (error != null) log.info("Notification delivery {} ({}) failed, attempt {}: {}", name, delivery.getChannelType(), attempt, error);
         if (notification != null) rollUp(notification);
+    }
+
+    /** Saves how an attempt ended, unless someone else holds the delivery by now. */
+    private boolean save(NotificationDelivery delivery, DeliveryLease lease, String status, DeliveryResult result, String error) {
+        return Boolean.TRUE.equals(transactions.execute(transaction -> {
+            // First, because it also locks the row until the rest is saved.
+            if (!lease.release(status)) return false;
+            NotificationDelivery current = deliveries.getDocument(BaobabConstants.Resources.NOTIFICATION_DELIVERY, delivery.getName()).orElse(delivery);
+            if (NotificationStatus.SENT.equals(status)) {
+                current.setSentAt(Instant.now());
+                current.setProviderMessageId(result == null ? null : truncate(result.providerMessageId(), 240));
+            } else if (NotificationStatus.RETRYING.equals(status)) {
+                current.setNextAttemptAt(Instant.now().plus(BACKOFF[Math.min(lease.attempt() - 1, BACKOFF.length - 1)]));
+            }
+            current.setLastError(truncate(error, 2000));
+            deliveries.save(current);
+            return true;
+        }));
+    }
+
+    @PreDestroy
+    void stopRenewals() {
+        renewals.shutdownNow();
     }
 
     /** Queues a Failed delivery again, now. */
@@ -216,7 +245,7 @@ public class NotificationDispatcher {
     /** The notification is Sent when every delivery is, Failed when none is, Partly sent otherwise. */
     private void rollUp(Notification notification) {
         List<NotificationDelivery> all = deliveries.getList(BaobabConstants.Resources.NOTIFICATION_DELIVERY,
-                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId().toString())), 1000, 0);
+                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId())), 1000, 0);
         int sent = 0;
         int failed = 0;
         for (NotificationDelivery delivery : all) {

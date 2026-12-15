@@ -17,10 +17,9 @@ flowchart LR
 
 ## Create an app
 
-From a prepared source workspace, stop the development stack and run:
+From a prepared source workspace, run:
 
 ```bash
-baobab down
 baobab app create
 ```
 
@@ -49,6 +48,8 @@ baobab-expenses/
 ```
 
 `baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+
+Load the new app with `baobab up --no-setup`, whether or not Baobab is running: it builds the app and restarts the backend. `baobab dev` does this by itself.
 
 ## Work with app repositories
 
@@ -110,6 +111,8 @@ Add `"single": true` (the builder's **Single** switch) for a document that holds
 
 `indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the server log names the field, and the index is added once the duplicates are fixed.
 
+A field's default fills new records. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's.
+
 <Tabs>
   <TabItem label="1. Create the document" value="create">
     <Image zoom src="/assets/screens/desk-new-document.png" alt="The Create New Baobab Document form" caption="Label, module, naming rule and behaviour options." />
@@ -138,8 +141,10 @@ Check the app in Desk, then stop the stack before producing a release:
 
 ```bash
 baobab down
-baobab release app expenses --output expenses-release.zip
+baobab release app expenses --output dist    # dist/baobab-expenses-0.1.0.zip
 ```
+
+`--output` takes a folder, or a file name ending in `.zip`.
 
 The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
 

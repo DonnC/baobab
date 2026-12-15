@@ -86,7 +86,7 @@ For the optional browser-inside-worker and Desk checks:
 ```bash
 export BAOBAB_TEST_PYTHON=$PWD/.baobab/automation-test-env/bin/python
 export BAOBAB_AUTOMATION_BROWSER_SMOKE=1
-export BAOBAB_AUTOMATION_DESK_SMOKE=1     # build Desk first: npm --prefix baobab-client run build
+export BAOBAB_AUTOMATION_DESK_SMOKE=1     # build Desk first: npm --prefix desk run build
 ./mvnw -pl baobab-server -am test -Dtest='Automation*Test,NativeAutomationExecutorTest' -Dsurefire.failIfNoSpecifiedTests=false
 ```
 

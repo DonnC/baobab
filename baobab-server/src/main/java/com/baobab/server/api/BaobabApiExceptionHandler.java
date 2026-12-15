@@ -6,13 +6,16 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.service.BaobabExceptionLogger;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.context.request.WebRequest;
 
 import java.time.Instant;
@@ -26,9 +29,13 @@ import java.util.stream.Collectors;
 public class BaobabApiExceptionHandler {
 
     private final BaobabExceptionLogger exceptionLogger;
+    private final DataSize maxFileSize;
 
-    public BaobabApiExceptionHandler(BaobabExceptionLogger exceptionLogger) {
+    public BaobabApiExceptionHandler(
+            BaobabExceptionLogger exceptionLogger,
+            @Value("${spring.servlet.multipart.max-file-size:1MB}") DataSize maxFileSize) {
         this.exceptionLogger = exceptionLogger;
+        this.maxFileSize = maxFileSize;
     }
 
     @ExceptionHandler(BaobabException.class)
@@ -101,6 +108,18 @@ public class BaobabApiExceptionHandler {
         // Parser diagnostics can echo credential-bearing input. Never persist or return them.
         return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", "Request body must contain valid JSON.",
                 request, "ERR-HTTP-400");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<BaobabErrorResponse> handleUploadTooLarge(WebRequest request) {
+        return buildResponse(HttpStatus.PAYLOAD_TOO_LARGE, HttpStatus.PAYLOAD_TOO_LARGE.getReasonPhrase(),
+                "The upload is too large. A file can be at most " + readable(maxFileSize) + ".",
+                request, "ERR-HTTP-413");
+    }
+
+    private static String readable(DataSize size) {
+        if (size.toMegabytes() > 0) return size.toMegabytes() + " MB";
+        return size.toKilobytes() > 0 ? size.toKilobytes() + " KB" : size.toBytes() + " bytes";
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

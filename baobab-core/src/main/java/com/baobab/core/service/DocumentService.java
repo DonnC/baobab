@@ -502,6 +502,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 }
             }
         }
+        if (resourceRegistry.find(documentType).filter(BResourceDefinition::shareable).isPresent()) {
+            actions.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
+        }
         return actions;
     }
 
@@ -960,7 +963,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
             Object currentValue = doc.fieldValue(field.fieldname());
             if (currentValue == null || (currentValue instanceof String value && value.isBlank())) {
-                setDocumentFieldValue(doc, field, field.defaultValue());
+                setDocumentFieldValue(doc, field, com.baobab.core.metadata.FieldDefaults.resolve(field));
             }
         }
     }

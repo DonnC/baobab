@@ -148,6 +148,14 @@ public class BaobabListQueryPlanner {
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
     }
 
+    /** The ids of the matching records, to use inside another query: {@code id IN (...)}. */
+    public ListQueryPlan planIdQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId) {
+        StringBuilder sql = new StringBuilder("SELECT id FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
     private void appendFromWhere(
             StringBuilder sql,
             List<Object> parameters,
@@ -192,6 +200,20 @@ public class BaobabListQueryPlanner {
             FilterCriterion filter,
             String tenantId
     ) {
+        if (filter.operator() == SqlFilterOperator.ANY_OF) {
+            List<String> groups = new ArrayList<>();
+            for (List<FilterCriterion> group : filter.groups()) {
+                StringBuilder conditions = new StringBuilder("(1 = 1");
+                group.forEach(condition -> appendFilter(conditions, parameters, definition, condition, tenantId));
+                groups.add(conditions.append(")").toString());
+            }
+            sql.append(" AND (").append(String.join(" OR ", groups)).append(")");
+            return;
+        }
+        if (filter.operator() == SqlFilterOperator.IN_RECORDS) {
+            appendRecordSelection(sql, parameters, definition, filter, tenantId);
+            return;
+        }
         if (filter.field().contains(".")) {
             appendRelationFilter(sql, parameters, definition, filter, tenantId);
             return;
@@ -201,7 +223,24 @@ public class BaobabListQueryPlanner {
         String expression = field.storage() == FieldStorage.JSONB
                 ? sqlDialect.jsonTextExpression(null, field.fieldname())
                 : field.fieldname();
-        sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
+        sql.append(" AND ").append(filter.operator().predicate(expression,
+                FilterValues.toBind(field, filter, resourceRegistry), parameters));
+    }
+
+    private void appendRecordSelection(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
+            FilterCriterion filter, String tenantId) {
+        RecordSelection selection = (RecordSelection) filter.value();
+        BResourceDefinition source = resourceRegistry != null ? resourceRegistry.getRequired(selection.documentType())
+                : Baobab.meta().getRequired(selection.documentType());
+        BFieldDefinition selected = resolveField(source, selection.field());
+        // Record ids kept in a text column are compared as ids, so the primary key index still serves.
+        boolean id = com.baobab.core.utils.BaobabConstants.FIELD_ID.equals(filter.field());
+        String left = id ? filter.field() : resolveField(definition, filter.field()).fieldname();
+        String right = id && selected.fieldtype() != BFieldType.LINK
+                ? "CAST(" + selected.fieldname() + " AS UUID)" : selected.fieldname();
+        sql.append(" AND ").append(left).append(" IN (SELECT ").append(right).append(" FROM ");
+        appendFromWhere(sql, parameters, source, selection.filters(), tenantId, true);
+        sql.append(")");
     }
 
     private void appendRelationFilter(
@@ -279,7 +318,8 @@ public class BaobabListQueryPlanner {
         String expression = relatedField.storage() == FieldStorage.JSONB
                 ? sqlDialect.jsonTextExpression(alias, relatedField.fieldname())
                 : alias + "." + relatedField.fieldname();
-        sql.append(" AND ").append(filter.operator().predicate(expression, filter.value(), parameters));
+        sql.append(" AND ").append(filter.operator().predicate(expression,
+                FilterValues.toBind(relatedField, filter, resourceRegistry), parameters));
     }
 
     private BFieldDefinition resolveField(BResourceDefinition definition, String fieldname) {
@@ -287,6 +327,7 @@ public class BaobabListQueryPlanner {
     }
 
     private static final Map<String, BFieldType> SYSTEM_COLUMNS = Map.of(
+            "id", BFieldType.LINK,
             "name", BFieldType.DATA,
             "owner", BFieldType.DATA,
             "created_by", BFieldType.DATA,

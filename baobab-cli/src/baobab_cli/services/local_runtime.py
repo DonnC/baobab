@@ -13,7 +13,9 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from baobab_cli.services.engine_runtime import is_process_running, start_engine, stop_engine, wait_for_exit
+from baobab_cli.services.installed_apps_state import load_installed_apps_state, loaded_apps
 from baobab_cli.services.local_setup import run_local_setup
+from baobab_cli.services.maven import build_modules
 from baobab_cli.services.prerequisites import resolve_node
 from baobab_cli.services.workspace import Workspace
 
@@ -159,7 +161,7 @@ def wait_until_ready(url: str, log_path: Path, *, timeout: float = 120, interval
 
 
 def start_desk(workspace: Workspace, *, port: int = 4200, proxy_config: Path | None = None) -> dict:
-    client = workspace.root / "baobab-client"
+    client = workspace.root / "desk"
     entry = client / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"
     if not entry.exists():
         raise ValueError("Angular CLI is missing. Run `baobab setup` first.")
@@ -179,8 +181,8 @@ def start_desk(workspace: Workspace, *, port: int = 4200, proxy_config: Path | N
 
 
 def stop_desk(workspace: Workspace, state: dict) -> None:
-    assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                     title="ng serve", cwd=workspace.root / "baobab-client")
+    assert_owned(state, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "desk")
     pid = state["pid"]
     if os.name == "nt":
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
@@ -190,6 +192,17 @@ def stop_desk(workspace: Workspace, state: dict) -> None:
     if is_process_running(pid):
         raise ValueError(f"Desk PID {pid} did not stop; state retained.")
     (workspace.state_dir / "desk.json").unlink(missing_ok=True)
+
+
+def build_new_apps(workspace: Workspace) -> None:
+    """Compile apps that were never built, such as one just made by `app create`; the server loads only compiled classes."""
+    modules = [f"baobab-apps/{app.artifact_id}" for app in load_installed_apps_state(workspace).apps
+               if app.installed and app.enabled
+               and (workspace.apps_dir / app.artifact_id / "pom.xml").is_file()
+               and not (workspace.apps_dir / app.artifact_id / "target/classes").is_dir()]
+    if modules:
+        print(f"Building {', '.join(modules)} (tests skipped)...", flush=True)
+        build_modules(workspace, modules, skip_tests=True)
 
 
 def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: bool = False, timeout: float = 300) -> None:
@@ -202,8 +215,8 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
     else:
         assert_port_free(8080)
     if desk:
-        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                     title="ng serve", cwd=workspace.root / "baobab-client")
+        assert_owned(desk, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "desk")
     else:
         assert_port_free(4200)
     if bool(engine) != bool(desk) and not no_setup:
@@ -212,6 +225,15 @@ def start_local(workspace: Workspace, *, no_setup: bool = False, skip_tests: boo
         run_local_setup(workspace, skip_tests=skip_tests)
         assert_port_free(8080)
         assert_port_free(4200)
+    if not engine:
+        build_new_apps(workspace)
+    elif "apps" in engine and engine["apps"] != loaded_apps(workspace):
+        # Build first: when that fails, the backend that is running stays up.
+        build_new_apps(workspace)
+        print("Installed apps changed; restarting the local backend...", flush=True)
+        stop_engine(workspace, engine["pid"])
+        assert_port_free(8080)
+        engine = None
     new_engine = None
     new_desk = None
     try:
@@ -260,8 +282,8 @@ def stop_local(workspace: Workspace) -> None:
     engine = load_state(workspace, "engine")
     # Validate both identities before stopping either.
     if desk:
-        assert_owned(desk, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                     title="ng serve", cwd=workspace.root / "baobab-client")
+        assert_owned(desk, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                     title="ng serve", cwd=workspace.root / "desk")
     if engine:
         assert_owned(engine, str(workspace.server_dir / "target"))
     if desk:
@@ -279,8 +301,8 @@ def local_status(workspace: Workspace) -> dict:
             if name == "engine":
                 assert_owned(state, str(workspace.server_dir / "target"))
             else:
-                assert_owned(state, str(workspace.root / "baobab-client" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
-                             title="ng serve", cwd=workspace.root / "baobab-client")
+                assert_owned(state, str(workspace.root / "desk" / "node_modules" / "@angular" / "cli" / "bin" / "ng.js"),
+                             title="ng serve", cwd=workspace.root / "desk")
             try:
                 wait_until_ready(url, Path(state["log_path"]), timeout=2, interval=0.1, health=name == "engine")
                 ready = True

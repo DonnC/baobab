@@ -42,18 +42,28 @@ public class JobWorker {
     private final java.util.Map<String, Semaphore> slots = new java.util.LinkedHashMap<>();
     private final ScheduledExecutorService timeouts = Executors.newSingleThreadScheduledExecutor(task -> { Thread thread = new Thread(task, "baobab-job-timeouts"); thread.setDaemon(true); return thread; });
     private final int workerLimit;
+    /** Jobs running at once over all queues. */
+    private final Semaphore running;
+    private final AtomicInteger firstQueue = new AtomicInteger();
     private volatile boolean ready;
     @Value("${baobab.bootstrap.workspaceRoot:}") private String workspaceRoot = "";
     @Value("${baobab.scheduling.enabled:true}") private boolean schedulingEnabled = true;
 
     public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, int workers) {
-        this(context, json, queue, new JobQueues("normal:" + workers));
+        this(context, json, queue, new JobQueues("normal:" + workers), null);
     }
     @org.springframework.beans.factory.annotation.Autowired
-    public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, JobQueues queues) {
+    public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, JobQueues queues,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) javax.sql.DataSource dataSource) {
         this.context = context; this.json = json; this.queue = queue;
-        queues.workers().forEach((name, count) -> slots.put(name, new Semaphore(count)));
-        this.workerLimit = queues.workers().values().stream().mapToInt(Integer::intValue).sum();
+        Integer poolSize = JobCapacity.poolSize(dataSource);
+        JobCapacity capacity = JobCapacity.fit(queues.workers(), poolSize);
+        capacity.workers().forEach((name, count) -> slots.put(name, new Semaphore(count)));
+        this.workerLimit = capacity.limit();
+        this.running = new Semaphore(workerLimit);
+        int configured = queues.workers().values().stream().mapToInt(Integer::intValue).sum();
+        if (workerLimit < configured) LOG.warn("Running at most {} background jobs at once ({}) instead of the configured {}: each needs {} of the {} pooled database connections. "
+                + "Raise baobab.datasource.maximum-pool-size or lower baobab.jobs.queues.", workerLimit, capacity.workers(), configured, JobCapacity.CONNECTIONS_PER_JOB, poolSize);
         AtomicInteger sequence = new AtomicInteger();
         this.executor = Executors.newFixedThreadPool(Math.max(1, workerLimit), task -> {
             Thread thread = new Thread(task, "baobab-job-" + sequence.incrementAndGet()); thread.setDaemon(true); return thread;
@@ -64,22 +74,27 @@ public class JobWorker {
     @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:1000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
     public void executeQueuedJobs() {
         if (!ready || !schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
-        slots.forEach((name, capacity) -> dispatch(name, capacity));
+        // Start with another queue each time, so none is last whenever the queues share fewer slots than they have.
+        var names = new java.util.ArrayList<>(slots.keySet());
+        java.util.Collections.rotate(names, firstQueue.updateAndGet(index -> (index + 1) % names.size()));
+        names.forEach(name -> dispatch(name, slots.get(name)));
     }
     private void dispatch(String name, Semaphore capacity) {
         while (capacity.tryAcquire()) {
+            if (!running.tryAcquire()) { capacity.release(); return; }
             try {
                 BackgroundJobQueue.Claim claim = queue.next(name);
-                if (claim == null) { capacity.release(); return; }
+                if (claim == null) { release(capacity); return; }
                 executor.execute(() -> {
                     try { execute(claim); }
-                    finally { capacity.release(); if (!executor.isShutdown()) executeQueuedJobs(); }
+                    finally { release(capacity); if (!executor.isShutdown()) executeQueuedJobs(); }
                 });
             } catch (RuntimeException failure) {
-                capacity.release(); LOG.error("Background job dispatch failed", failure); return;
+                release(capacity); LOG.error("Background job dispatch failed", failure); return;
             }
         }
     }
+    private void release(Semaphore capacity) { running.release(); capacity.release(); }
     /** Execute one real queue claim synchronously, for isolated acceptance checks. */
     public boolean runNext() {
         for (String name : slots.keySet()) { var claim = queue.next(name); if (claim != null) { execute(claim); return true; } }
@@ -174,7 +189,7 @@ public class JobWorker {
                     .send();
         } catch (RuntimeException notifying) { LOG.warn("Could not notify {} that job {} failed: {}", owner, job.getName(), notifying.getMessage()); }
     }
-    public int activeWorkers() { return workerLimit - slots.values().stream().mapToInt(Semaphore::availablePermits).sum(); }
+    public int activeWorkers() { return workerLimit - running.availablePermits(); }
     @PreDestroy public void close() {
         ready = false;
         timeouts.shutdownNow();

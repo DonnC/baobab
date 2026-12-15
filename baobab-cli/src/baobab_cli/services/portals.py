@@ -123,7 +123,7 @@ def stage_portal(workspace: Workspace, app: str, name: str, build: Path) -> Path
 
 def angular_command(workspace: Workspace, source: Path) -> list[str]:
     executable = 'ng.cmd' if os.name == 'nt' else 'ng'
-    for root in (source, workspace.root / 'baobab-client'):
+    for root in (source, workspace.root / 'desk'):
         candidate = root / 'node_modules/.bin' / executable
         if candidate.is_file():
             return [str(candidate)]
@@ -149,7 +149,7 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
         scaffold = [global_cli]
     else:
         npx = shutil.which('npx.cmd' if os.name == 'nt' else 'npx')
-        cli_package = workspace.root / 'baobab-client/node_modules/@angular/cli/package.json'
+        cli_package = workspace.root / 'desk/node_modules/@angular/cli/package.json'
         if not npx or not cli_package.is_file():
             raise ValueError('Install an Angular CLI explicitly before creating a portal.')
         version = json.loads(cli_package.read_text(encoding='utf-8'))['version']

@@ -33,7 +33,7 @@ The portal is a quick look, not a second Desk: it shows a few records and links 
 
 | Operation | Path | Behaviour |
 | --- | --- | --- |
-| Totals and search | `/api/task/portal/*` | A read-only query owned by the Task app. It checks read permission on Task and Project and stays inside the signed-in tenant. |
+| Totals and search | `/api/task/portal/*` | A read-only query owned by the Task app. It needs read permission on Task and Project, and counts and lists only the records the user may read, without the fields hidden from them. |
 | Create and update | `/api/document/Task` | The framework's document API: permissions, validation, hooks and history, exactly as in Desk. |
 | Sign-in | `/api/auth/*` | The shared `@baobab/portal-sdk`. The token stays in memory, so a reload asks you to sign in again. |
 | Permission hints | `/api/system/status` | Hides create and edit actions from read-only accounts. The server still enforces every rule. |

@@ -13,7 +13,7 @@ import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.BaobabRecordScope;
-import com.baobab.core.security.BaobabRecordScopes;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -141,17 +141,16 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
 
     /**
      * Reads a document as the current user: empty when it does not exist or is outside their
-     * record scope ({@link BaobabRecordScope}), and
+     * record scope ({@link BaobabRecordScope}) and not shared with them, and
      * {@link BaobabPermissionDeniedException} when the user may not read it. Wrap trusted
      * work in {@link #asSystem(Supplier)}; services from {@link #service(Class)} never check.
      */
     public static Optional<BaobabDocument> get(String documentType, String name) {
-        requirePermission(documentType, "READ");
-        List<FilterCriterion> scope = getInstance(BaobabRecordScopes.class).conditions(documentType);
+        BaobabRecordAccess access = requireReach(documentType);
         return DocumentServiceProvider.registry()
                 .getServiceByName(documentType)
-                .filter(svc -> scope.isEmpty() || !svc.getList(documentType, withName(scope, name), 1, 0).isEmpty())
-                .flatMap(svc -> svc.getDocument(documentType, name));
+                .flatMap(svc -> svc.getDocument(documentType, name).map(BaobabDocument.class::cast))
+                .filter(record -> access.within(documentType, BaobabRecordAccess.READ, record));
     }
 
     /**
@@ -197,10 +196,27 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code equals}. Use it when an app works with another app's documents without depending on its classes.
      */
     public static List<BaobabDocument> list(String documentType, Map<String, Object> equals, int limit) {
-        requirePermission(documentType, "READ");
-        List<FilterCriterion> filters = new java.util.ArrayList<>(getInstance(BaobabRecordScopes.class).conditions(documentType));
+        BaobabRecordAccess access = requireReach(documentType);
+        List<FilterCriterion> filters = new java.util.ArrayList<>();
         equals.forEach((field, value) -> filters.add(new FilterCriterion(field, SqlFilterOperator.EQ, value)));
+        filters.addAll(access.conditions(documentType, BaobabRecordAccess.READ, filters));
         return untyped(documentType).getList(documentType, filters, limit, 0);
+    }
+
+    /**
+     * What the current user may read of a document type, for SQL of your own: the ids within their permissions, record
+     * scopes and shares, the fields hidden from them, and the records themselves with field policies applied.
+     */
+    public static com.baobab.core.security.BaobabReadableRecords.Readable readable(String documentType) {
+        return getInstance(com.baobab.core.security.BaobabReadableRecords.class).of(documentType);
+    }
+
+    private static BaobabRecordAccess requireReach(String documentType) {
+        BaobabRecordAccess access = getInstance(BaobabRecordAccess.class);
+        if (!access.canReach(documentType, BaobabRecordAccess.READ)) {
+            requirePermission(documentType, BaobabRecordAccess.READ);
+        }
+        return access;
     }
 
     /**
@@ -228,15 +244,28 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
                 .orElseThrow(() -> new IllegalArgumentException("No document type " + documentType));
     }
 
-    private static List<FilterCriterion> withName(List<FilterCriterion> scope, String name) {
-        List<FilterCriterion> lookup = new java.util.ArrayList<>(scope);
-        lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, SqlFilterOperator.EQ, name));
-        return lookup;
-    }
-
     /** Whether the current user may perform {@code action} (READ, CREATE, WRITE, DELETE, DESIGN) on the document. */
     public static boolean can(String documentType, String action) {
         return getInstance(BaobabSecurityService.class).hasDocumentPermission(documentType, action);
+    }
+
+    /**
+     * Whether the current user may perform {@code action} on this record: their role, the record scopes and, for READ
+     * and WRITE, a share. {@link BaobabRecordAccess#DIRECT} asks whether they reach it without a share.
+     */
+    public static boolean can(BaobabDocument record, String action) {
+        return getInstance(BaobabRecordAccess.class).allows(
+                record.getResourceType() != null ? record.getResourceType() : record.getClass().getSimpleName(), action, record);
+    }
+
+    /** Shares one record with a user or role: {@code Baobab.sharing().share(task, RecordGrant.user(email).edit())}. */
+    public static com.baobab.core.security.BaobabRecordSharing sharing() {
+        return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
+    }
+
+    /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
+    public static com.baobab.core.mention.BaobabMentions mentions() {
+        return getInstance(com.baobab.core.mention.BaobabMentions.class);
     }
 
     /** Throws {@link BaobabPermissionDeniedException} (403) unless the current user may perform {@code action}. */

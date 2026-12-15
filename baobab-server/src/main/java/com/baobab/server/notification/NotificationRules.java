@@ -10,6 +10,7 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.notification.NotificationRequest;
 import com.baobab.core.notification.NotificationPriority;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
@@ -49,6 +50,7 @@ public class NotificationRules {
     private final GenericDocumentService documents;
     private final BResourceRegistry registry;
     private final JdbcTemplate jdbc;
+    private final BaobabDB db;
     /** Each change rule sends inside a savepoint, so a broken rule rolls back only its own notification. */
     private final org.springframework.transaction.support.TransactionTemplate ruleSavepoint;
     private final Map<String, Cached> byTenant = new ConcurrentHashMap<>();
@@ -57,13 +59,14 @@ public class NotificationRules {
     }
 
     public NotificationRules(NotificationRuleService rules, NotificationService notifications, GenericDocumentService documents,
-                             BResourceRegistry registry, JdbcTemplate jdbc, HookManager hooks,
+                             BResourceRegistry registry, JdbcTemplate jdbc, BaobabDB db, HookManager hooks,
                              org.springframework.transaction.PlatformTransactionManager transactions) {
         this.rules = rules;
         this.notifications = notifications;
         this.documents = documents;
         this.registry = registry;
         this.jdbc = jdbc;
+        this.db = db;
         this.ruleSavepoint = new org.springframework.transaction.support.TransactionTemplate(transactions);
         this.ruleSavepoint.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NESTED);
         hooks.registerSystemHook(HookEvent.AFTER_SAVE, this::onSave);
@@ -183,7 +186,7 @@ public class NotificationRules {
     public void runDateRules() {
         List<Map<String, Object>> due;
         try {
-            due = jdbc.queryForList("SELECT DISTINCT tenant_id FROM tabNotificationRule WHERE enabled = ? AND trigger_type IN (?, ?)",
+            due = jdbc.queryForList("SELECT DISTINCT tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_RULE) + " WHERE enabled = ? AND trigger_type IN (?, ?)",
                     true, NotificationRuleService.DAYS_BEFORE, NotificationRuleService.DAYS_AFTER);
         } catch (org.springframework.dao.DataAccessException notReady) {
             return;

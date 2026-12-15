@@ -44,8 +44,8 @@ These are known limits of the current release, in rough priority order. Contribu
 | Document API | List filters cover a document's own fields; they cannot reach into child tables or linked documents, and sort by one field at a time. |
 | Reliable side effects | Async hooks run after commit but are not durable; there is no outbox yet. |
 | Authoring | Saving a document definition updates files, schema and the registry in separate steps, not one transaction. |
-| Caching | The document cache is local to each node and unbounded. |
+| Caching | The document cache is local to each server. With several servers, one can show a record up to five minutes after another changed it. |
 | Identity | Baobab provides the extension points for second factors and tokens from an identity server, but no built-in one-time codes, SSO or self-service "forgot password" flow. Desk does not yet have screens for changing or setting passwords; use the [password endpoints](/build/security#passwords). |
-| Field policies | Change history (`Version` records) and list filters on a protected field are not covered. |
+| Field policies | Raw SQL is not covered. Unless every policy depends only on field names, change history (`Version` records) hides all values. |
 | Change history | A `Version` record stores its `changes` as text rather than JSON, so a value containing `,` or `=` cannot be read back reliably. |
 | Platform | Built on Spring Boot 3.3 (3.3.13), whose open-source support has ended. Migration to a supported Spring Boot line is planned. |

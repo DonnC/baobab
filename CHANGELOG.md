@@ -4,8 +4,42 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Repository layout
+
+- Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.
+
+### Desk
+
+- Signing out, or signing in as someone else, forgets the forms, documents, drafts and Link search results the last person loaded in that browser tab.
+- Child tables span the full form width and show 10 rows a page with a `‹ 3 / 50 ›` pager, the row total and a row search; short tables look as before. A field can opt out in the form builder (Paginate Rows).
+
+### Documents
+
+- Saving a record that someone else changed since it was loaded is refused (`409`, `ERR-RES-007`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
+- `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.
+- Saving a record writes only the child rows that were added, changed, moved or removed. The others keep their `modified_at` and `version`, and change history lists a table only when one of its rows changed, with the rows before and after. Large tables save faster. (#53)
+- `Baobab.readable(type)` gives an app's own SQL the current user's limits: the record ids within their permissions, scopes and shares, the fields hidden from them, and records with field policies applied. The Task portal uses it for its totals and lists.
+- App code can filter records by `id`.
+- Filters in app code take values the way REST does, on every database: a linked record's id as text or UUID, a date or number as text. A value the field cannot hold is refused by name.
+- The in-memory cache has a limit, 10,000 entries and 64 MB of text for each kind of data, and clears expired entries by itself. Change it with `baobab.cache.max-entries` and `baobab.cache.max-size-mb`. (#61)
+- **Record sharing**: give one record to a user or role, to read or edit, with an optional end date, with the **Share** button on a record in Desk, `/api/shares` or `Baobab.sharing()` in app code. Roles need the new `share` action. Record scopes stay boundaries unless they opt in with `shareable(documentType)`. `Baobab.can(record, action)` checks one record. **Shared with me** in the sidebar lists what others gave you.
+- **Mentions**: type `@` in a comment to name people, or a document type and then a record. People who can open the record are told in Desk and by email when an email channel is set up; Desk says who cannot, and offers to share it with them. `Baobab.mentions()` gives app code comments, the people picker and the same checks for its own texts; REST has `GET /api/mentions/{type}/{name}/people`.
+- Desk forms open read-only when you may not change the record, and offer Delete, Copy and New only when you may use them. A record or list you cannot open says so instead of loading forever, with **Retry** when another try may help. Settings pages such as Branding do the same instead of showing an empty form. (#63) Import and Design in lists follow your permissions.
+- Link columns in child tables search when the form lists its own columns. Links inside a table's row editor need the next vant-flow release.
+- `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
+- A private file attached to a record that is not saved yet opens for the person who uploaded it, whatever their record scopes and whatever form the draft id has. It follows the record once that is saved.
+- Uploading a file over the size limit answers `413` with the limit instead of a server error.
+- Fixed on PostgreSQL: marking a field Unique on a table that already has records.
+
+### Background work
+
+- Background jobs no longer use up the connection pool. Each running job counts as two connections; startup fits the workers into `baobab.datasource.maximum-pool-size`, keeps some for requests and warns when it lowers the configured number. The defaults are unchanged. (#58)
+- A scheduled run is no longer lost when it cannot be queued: it stays due, shows `Could not be queued` and is tried again, and other schedules carry on. (#59)
+- A slow notification is no longer picked up by a second worker while it is being sent, and only the server holding a delivery saves its result. (#60)
+
 ### Field types
 
+- Date fields can default to `Today`, and Datetime fields to `Now` (or `Today` for midnight). Forms use the person's date and time; records made through REST, code or imports use the server's.
 - **MultiSelect** fields store a list of values (a JSON list in `additional_data`; `List<String>` in generated classes). Lists, JSON lists and comma text are all accepted on save and import, and imports check values against the options.
 - **Code** fields edit JSON, HTML, JavaScript, CSS, SQL, Python and more with highlighting and formatting; they are stored as text. Core documents use them where values are code or data: Notification Channel settings, rule conditions, Web Page template/script/styles, Client Script, and the read-only JSON and stack traces of Background Jobs, Exception Logs, Audit Events, Versions and Notifications.
 - Select and MultiSelect options can carry labels: `value | Label` stores the value and shows the label. Imports and list filters read both forms.
@@ -17,6 +51,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Notifications (experimental)
 
 - The Desk inbox channel type is now `system` (it was `in_app`). Code, REST calls and records that used `in_app` must use `system`.
+- Fixed on PostgreSQL: notifications to roles and to users named in a field, date rules, retries and the combined status of a notification. `BaobabDB.table("User")` gives a table name ready for your own SQL on either database.
+- Webhooks and HTTP gateways connect to the exact address that was checked, read at most 1 MB of an answer and give up after twice `baobab.notifications.http.timeout-seconds`. A channel can no longer set connection headers such as `Host`.
+- SMTP over SSL now uses the connection and read timeouts, so a stalled mail server cannot hold up delivery.
 - Every workspace starts with default templates (Background job failed, Import finished, Password changed) and rules (Welcome new users, Branding changed, API access secret set). They load once and are never overwritten.
 - People are told when their password changes (`baobab.user.password_changed`, cannot be muted).
 - Channel providers describe themselves to Desk with `label()`, `typeLabel()` and `settingsExample()`. `/api/notifications/options` returns providers and document types with their labels.
@@ -60,6 +97,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Backups include uploaded files by default (`baobab backup create`, and the backup taken before `app uninstall` or `app delete`); `--no-files` leaves them out.
 - `baobab backup restore` in a clone now replaces the database instead of failing on a non-empty one. It refuses while Baobab runs, backs up the current data first (`--no-safety-backup` skips that), and leaves the database unchanged if the load fails. Tested: uninstall Task, restore the backup taken before it, install Task again, and its records and files are back.
 - New apps can define their own `@RestController` classes: the scaffold adds `spring-web` (provided).
+- `baobab up` restarts a running backend when the installed apps changed since it started, and builds an app that was never built, so a new app loads without `baobab down` or a file change. (#69)
+- `baobab release app` and `baobab release server` accept a folder for `--output` and name the file after the app or server and its version. (#72)
 - `baobab dev` picks up apps created, installed or removed while it runs. `baobab app enable` works in a clone. `app create` says how to load the new app.
 - `/actuator/health` no longer reports DOWN because of Spring's default LDAP check on servers without a directory.
 

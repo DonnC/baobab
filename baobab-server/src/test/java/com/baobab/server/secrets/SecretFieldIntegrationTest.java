@@ -155,6 +155,20 @@ class SecretFieldIntegrationTest {
     }
 
     @Test
+    void historyOfATableMasksItsSecrets() throws Exception {
+        String created = as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Rows\",\"rows\":[{\"row_label\":\"before\",\"token\":\"row-first\"}]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(created, "$.id"), rowId = JsonPath.read(created, "$.rows[0].id");
+        as(put("/api/document/" + TYPE + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"rows\":[{\"id\":\"" + rowId + "\",\"row_label\":\"after\",\"token\":{\"isSet\":true}}]}")).andExpect(status().isOk());
+
+        String history = as(get("/api/document/Version").param("filters", "[[\"ref_id\",\"=\",\"" + id + "\"]]"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(history).contains("before", "after", "row_label").doesNotContain("bsec:", "row-first");
+    }
+
+    @Test
     void backfillEncryptsPlainValuesAndWipesRetiredColumns() throws Exception {
         String id = JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"Legacy\"}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");

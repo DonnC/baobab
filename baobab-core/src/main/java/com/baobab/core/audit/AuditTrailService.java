@@ -7,6 +7,7 @@ import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -122,9 +124,12 @@ public class AuditTrailService {
         for (BFieldDefinition field : definition.fields()) {
             Object oldValue = readFieldValue(oldDocument, field);
             Object newValue = readFieldValue(newDocument, field);
-            if (!Objects.equals(oldValue, newValue)) {
-                boolean secret = field.fieldtype() == com.baobab.core.metadata.BFieldType.SECRET
-                        || BaobabConstants.SECRET_FIELDS.contains(field.fieldname());
+            if (!Objects.equals(oldValue, newValue) && !sameRows(definition, field, oldValue, newValue)) {
+                boolean secret = isSecret(field);
+                if (field.fieldtype() == BFieldType.TABLE) {
+                    oldValue = rows(field, oldValue);
+                    newValue = rows(field, newValue);
+                }
                 Map<String, Object> values = new LinkedHashMap<>();
                 values.put(BaobabConstants.VersionFields.DIFF_OLD, secret && oldValue != null ? BaobabConstants.MASKED_VALUE : oldValue);
                 values.put(BaobabConstants.VersionFields.DIFF_NEW, secret && newValue != null ? BaobabConstants.MASKED_VALUE : newValue);
@@ -135,8 +140,49 @@ public class AuditTrailService {
         return changes;
     }
 
+    private static boolean isSecret(BFieldDefinition field) {
+        return field.fieldtype() == BFieldType.SECRET || BaobabConstants.SECRET_FIELDS.contains(field.fieldname());
+    }
+
+    /** A table's rows by field name, with their secrets masked. */
+    private Object rows(BFieldDefinition table, Object value) {
+        BResourceDefinition child = table.options() == null ? null : resourceRegistry.find(table.options()).orElse(null);
+        if (child == null || !(value instanceof List<?> documents)) {
+            return value;
+        }
+        return documents.stream().map(entry -> {
+            if (!(entry instanceof BaobabDocument document)) {
+                return entry;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put(BaobabConstants.FIELD_ID, document.getId());
+            for (BFieldDefinition field : child.fields()) {
+                Object cell = readFieldValue(document, field);
+                row.put(field.fieldname(), cell != null && isSecret(field) ? BaobabConstants.MASKED_VALUE : cell);
+            }
+            return row;
+        }).toList();
+    }
+
+    /** A save moves a row's version on only when it writes the row, so rows at the same version have not changed. */
+    private static boolean sameRows(BResourceDefinition definition, BFieldDefinition field, Object before, Object after) {
+        if (field.fieldtype() != BFieldType.TABLE || definition.persistenceAdapter() != null
+                || !(before instanceof List<?> old) || !(after instanceof List<?> saved) || old.size() != saved.size()) {
+            return false;
+        }
+        for (int index = 0; index < old.size(); index++) {
+            if (!(old.get(index) instanceof BaobabDocument was) || !(saved.get(index) instanceof BaobabDocument is)
+                    || was.getId() == null || !was.getId().equals(is.getId()) || was.getModifiedAt() == null
+                    || !was.getModifiedAt().equals(is.getModifiedAt()) || !Objects.equals(was.getVersion(), is.getVersion())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private Object readFieldValue(BaobabDocument document, BFieldDefinition field) {
-        if (field.storage() == FieldStorage.JSONB) {
+        // A typed document keeps its rows in a property, which is also what a save reads.
+        if (field.storage() == FieldStorage.JSONB && field.fieldtype() != BFieldType.TABLE) {
             return document.getData().get(field.fieldname());
         }
 

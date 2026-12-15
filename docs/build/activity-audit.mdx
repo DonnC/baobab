@@ -79,6 +79,36 @@ permission contract; grant it narrowly. Reading audit metadata never grants targ
 
 ![Document field changes retain Version ownership](/assets/screens/desk-document-activity.png)
 
+## Comments and mentions
+
+Type `@` in a comment to mention someone. The list shows people first, then document types: pick one, and what you type next searches its records. A person mentioned gets the `baobab.mention` notification, in Desk and by email when an email channel is set up, which opens the record with its comments showing.
+
+A mention never opens a record or tells anyone about one:
+
+- Only people who can already open the record are told. Desk marks the others, and offers **Share** to those who may [share it](/build/security#share-one-record).
+- You can mention only active users, and only records you can open yourself.
+- A mentioned record shows as a link with the name it had when the comment was written. Someone without access sees that name but cannot open it.
+- Editing a comment tells only the people it newly mentions. You are not told about your own mentions.
+
+A mention is stored in the text as `@[User:<id>|Ana Moyo]` or `@[Task:<id>|TSK-2026-00001]`, so REST clients write it the same way in a `Comment`'s `content`. The server replaces a person's label with their current name. `GET /api/mentions/{type}/{name}/people?q=` finds people for a picker of your own, each with `canOpen`; it needs access to the record and Create on `Comment`.
+
+App code uses `Baobab.mentions()`:
+
+```java
+Baobab.mentions().comment(application, "Ready for " + Mention.user(reviewerId, "Ana Moyo"));
+```
+
+It acts as the current user. Wrap it in `Baobab.asSystem` for a comment the app itself makes. An app's own text field can have mentions too:
+
+```java
+String note = Baobab.mentions().check(before, after);   // refuses what the user may not mention
+review.setNote(note);
+service.save(review);
+Baobab.mentions().tell(application, before, note);       // tells those newly mentioned, after commit
+```
+
+Use `Mention.plain(text)` where people read the text outside Desk, such as a report. `document.addComment(...)` stores a comment with the document without checking its mentions or telling anyone.
+
 ## Record custom events
 
 Inject `com.baobab.core.audit.AuditRecorder` into trusted app code:
