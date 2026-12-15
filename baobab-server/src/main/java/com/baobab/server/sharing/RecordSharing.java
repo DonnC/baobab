@@ -18,7 +18,6 @@ import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.core.notification.NotificationBuilder;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.persistence.FilterCriterion;
@@ -34,14 +33,9 @@ import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.api.RecordTitle;
-import com.baobab.server.notification.NotificationChannelService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.baobab.server.notification.Notices;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -59,7 +53,6 @@ import java.util.UUID;
  */
 @Service
 public class RecordSharing implements BaobabRecordSharing {
-    private static final Logger log = LoggerFactory.getLogger(RecordSharing.class);
     private static final String SHARES = BaobabConstants.Resources.RECORD_SHARE;
     private static final int MAX_SHARES = 200;
     private static final int MAX_REASON = 250;
@@ -72,12 +65,12 @@ public class RecordSharing implements BaobabRecordSharing {
     private final BResourceRegistry registry;
     private final AuditRecorder audit;
     private final BaobabFieldPolicies policies;
-    private final NotificationChannelService channels;
-    private final TransactionTemplate noticeSavepoint;
+    private final People people;
+    private final Notices notices;
 
     public RecordSharing(GenericDocumentService documents, RecordShareService shares, AuthorizedDocumentWriter writer, BaobabRecordAccess access,
             BaobabSecurityService security, BResourceRegistry registry, AuditRecorder audit, HookManager hooks,
-            NotificationChannelService channels, BaobabFieldPolicies policies, PlatformTransactionManager transactions) {
+            BaobabFieldPolicies policies, People people, Notices notices) {
         this.documents = documents;
         this.shares = shares;
         this.writer = writer;
@@ -85,10 +78,9 @@ public class RecordSharing implements BaobabRecordSharing {
         this.security = security;
         this.registry = registry;
         this.audit = audit;
-        this.channels = channels;
         this.policies = policies;
-        this.noticeSavepoint = new TransactionTemplate(transactions);
-        this.noticeSavepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+        this.people = people;
+        this.notices = notices;
         hooks.registerSystemHook(HookEvent.AFTER_DELETE, this::forget);
     }
 
@@ -231,20 +223,8 @@ public class RecordSharing implements BaobabRecordSharing {
         shareable(type, key);
         int size = Math.max(1, Math.min(limit, 50));
         String text = query == null ? "" : query.trim();
-        String me = TenantContext.requireCurrent().userId();
-        Map<String, RecipientOption> found = new LinkedHashMap<>();
-        for (String field : List.of("email", "display_name", "first_name", "last_name")) {
-            for (BaobabDocument user : matching(BaobabConstants.Resources.USER, field, text, size)) {
-                String email = nameOf(RecordShare.USER, user);
-                if (active(user) && !email.equalsIgnoreCase(me)) {
-                    String label = text(user, "display_name");
-                    found.putIfAbsent(user.getId().toString(), new RecipientOption(RecordShare.USER, user.getId().toString(),
-                            label.isEmpty() ? email : label, email));
-                }
-            }
-            if (text.isEmpty()) break;
-        }
-        List<RecipientOption> options = new ArrayList<>(found.values().stream().limit(size).toList());
+        List<RecipientOption> options = new ArrayList<>(people.search(text, size).stream()
+                .map(user -> new RecipientOption(RecordShare.USER, user.getId().toString(), People.label(user), People.email(user))).toList());
         for (BaobabDocument role : matching(BaobabConstants.Resources.ROLE, "role_name", text, size)) {
             options.add(new RecipientOption(RecordShare.ROLE, role.getId().toString(), nameOf(RecordShare.ROLE, role), RecordShare.ROLE));
         }
@@ -315,9 +295,7 @@ public class RecordSharing implements BaobabRecordSharing {
         Optional<BaobabDocument> found = RecordShare.ROLE.equals(kind)
                 ? documents.getDocument(BaobabConstants.Resources.ROLE, key)
                         .or(() -> documents.getList(BaobabConstants.Resources.ROLE, List.of(equal("role_name", key)), 1, 0).stream().findFirst())
-                : documents.getDocument(BaobabConstants.Resources.USER, key)
-                        .or(() -> documents.getList(BaobabConstants.Resources.USER, List.of(equal("email", key.toLowerCase())), 1, 0).stream().findFirst())
-                        .filter(RecordSharing::active);
+                : people.active(key);
         return found.orElseThrow(() -> new BaobabValidationException("No active " + kind.toLowerCase() + " \"" + key + "\"."));
     }
 
@@ -348,22 +326,13 @@ public class RecordSharing implements BaobabRecordSharing {
 
     /** Tells the recipients once this commits; the record is shared even if the notification cannot be recorded. */
     private void tell(RecordShare share) {
-        try {
-            noticeSavepoint.executeWithoutResult(status -> {
-                NotificationBuilder notice = Baobab.notify(SystemEvents.RECORD_SHARED).document(share.getRefType(), share.getRefName())
-                        .to(RecordShare.ROLE.equals(share.getRecipientType()) ? Recipient.role(share.getRecipientName())
-                                : Recipient.user(share.getRecipientName()))
-                        .data("shared_by", share.getSharedBy()).data("record", share.getRefName())
-                        .data("document_type", registry.getRequired(share.getRefType()).resourceLabel())
-                        .data("can", RecordShare.EDIT.equals(share.getAccess()) ? "open and change" : "open")
-                        .data("reason", share.getReason() == null ? "" : share.getReason());
-                // Without an email channel the inbox is enough; a failed email for every share would only be noise.
-                if (channels.forType("email").isEmpty()) notice.channels("system");
-                notice.send();
-            });
-        } catch (RuntimeException failure) {
-            log.warn("Share notice not recorded for {} {}: {}", share.getRefType(), share.getRefName(), failure.getMessage());
-        }
+        notices.send(Baobab.notify(SystemEvents.RECORD_SHARED).document(share.getRefType(), share.getRefName())
+                .to(RecordShare.ROLE.equals(share.getRecipientType()) ? Recipient.role(share.getRecipientName())
+                        : Recipient.user(share.getRecipientName()))
+                .data("shared_by", share.getSharedBy()).data("record", share.getRefName())
+                .data("document_type", registry.getRequired(share.getRefType()).resourceLabel())
+                .data("can", RecordShare.EDIT.equals(share.getAccess()) ? "open and change" : "open")
+                .data("reason", share.getReason() == null ? "" : share.getReason()));
     }
 
     private static ShareView view(RecordShare share) {
@@ -374,10 +343,6 @@ public class RecordSharing implements BaobabRecordSharing {
     private static String nameOf(String kind, BaobabDocument recipient) {
         String name = text(recipient, RecordShare.ROLE.equals(kind) ? "role_name" : "email");
         return name.isEmpty() ? recipient.getName() : name;
-    }
-
-    private static boolean active(BaobabDocument user) {
-        return !Boolean.FALSE.equals(user.fieldValue("enabled")) && !"Disabled".equals(user.fieldValue("status"));
     }
 
     private static String text(BaobabDocument document, String field) {

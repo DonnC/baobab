@@ -29,6 +29,18 @@ export class BaobabLinkDataSourceService {
 
   readonly dataSource: VfLinkDataSource = request => this.load(request);
 
+  /** Records whose name or title contains `query`, with the title people know them by when it is not the name. */
+  async findRecords(documentType: string, query: string, limit: number): Promise<Array<{ id: string; name: string; title: string }>> {
+    const schema = await firstValueFrom(this.schemaCache.getSchema(documentType, true)).catch(() => null);
+    if (!schema) return [];
+    const rows = query.trim() ? await this.search(documentType, schema, query.trim(), []) : await this.page(documentType, []);
+    const titles = schema.fields.filter(field => fieldKind(field.fieldtype) === 'text' && this.titleFields(schema).includes(field.fieldname))
+      .map(field => field.fieldname);
+    return this.zone.run(() => rows.filter(row => row['id']).slice(0, limit).map(row => ({
+      id: String(row['id']), name: String(row['name'] ?? row['id']), title: this.pickFirstValue(row, titles) ?? ''
+    })));
+  }
+
   private async load(request: VfLinkDataSourceRequest): Promise<LinkOptionRecord[]> {
     const endpoint = this.resolveEndpointDataSource(request);
     if (endpoint) {

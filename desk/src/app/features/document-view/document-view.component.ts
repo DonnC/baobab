@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -310,7 +310,10 @@ export class DocumentViewComponent {
 
   protected readonly contractOpen = signal(false);
   protected readonly documentSettingsOpen = signal(false);
-  protected readonly activityCollapsed = signal(true);
+  /** `?panel=comments` opens the record with its comments showing, as a mention's notification does. */
+  protected readonly requestedPanel = toSignal(
+    this.route.queryParamMap.pipe(map(query => query.get('panel') === 'comments' ? 'comments' as const : null)), { initialValue: null });
+  protected readonly activityCollapsed = linkedSignal(() => this.requestedPanel() === null);
   protected readonly versionFormFallback = signal(false);
   protected readonly optionsMenuOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);

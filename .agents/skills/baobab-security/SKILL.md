@@ -252,6 +252,12 @@ All scopes must hold. They apply to lists and link pickers, so counts stay right
 - In app code that changes a record, check `Baobab.can(record, "WRITE")`, not `Baobab.can("Task", "WRITE")`: the record may be shared to read only. For actions a share must not allow, check `Baobab.can(record, BaobabRecordAccess.DIRECT)` and the role's action.
 - Comments and versions follow their source record. Do not write shares through the document API; `RecordShare` is read-only there.
 
+### Mentions
+
+- Comments mention people and records as `@[User:<id>|Label]` and `@[Task:<id>|TSK-1]` in `content`. Build them with `Mention.user(id, label)` and `Mention.of(record)`; show them outside Desk with `Mention.plain(text)`.
+- Comment from code with `Baobab.mentions().comment(record, text)`, not `addComment`, when people should be told. For an app's own text field use `check(before, after)` before saving and `tell(record, before, after)` after.
+- Only people who can open the record are told, and an author can mention only records they can open. Never work around this; share the record first.
+
 ## Field policies
 
 Hide or mask on the server:

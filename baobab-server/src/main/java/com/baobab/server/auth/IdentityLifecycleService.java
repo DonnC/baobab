@@ -109,13 +109,6 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     }
     private <T>T asSubmitter(JobContext context,Supplier<T> action) {
         if (Boolean.TRUE.equals(context.arguments().get(SYSTEM))) return TenantContext.callAs(TenantContext.system(context.tenant()), action);
-        String actor=Objects.toString(context.arguments().get(ACTOR),"");
-        var previous=BaobabSecurityContextHolder.current().orElse(null);
-        try {
-            var snapshot=security.resolveFreshSnapshot(context.tenant(),actor);
-            if(!BaobabSecurityService.isActiveUser(snapshot)) throw new BaobabPermissionDeniedException("Submitting user is no longer active");
-            BaobabSecurityContextHolder.set(snapshot);
-            return TenantContext.callAs(new TenantExecution(context.tenant(),snapshot.currentUser().actor(),Set.copyOf(snapshot.roles()),false),action);
-        } finally { if(previous==null) BaobabSecurityContextHolder.clear(); else BaobabSecurityContextHolder.set(previous); }
+        return security.callAsUser(context.tenant(),Objects.toString(context.arguments().get(ACTOR),""),action);
     }
 }

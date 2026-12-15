@@ -10,7 +10,6 @@ import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.*;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -416,13 +415,7 @@ public class ImportService {
     }
 
     private <T>T asSubmitter(Map<String,Object> run,Supplier<T> work) {
-        var previous=BaobabSecurityContextHolder.current().orElse(null);
-        try {
-            var snapshot=security.resolveFreshSnapshot(str(run,"tenant_id"),str(run,"actor"));
-            if(!BaobabSecurityService.isActiveUser(snapshot)) throw new BaobabPermissionDeniedException("Submitting user is no longer active");
-            BaobabSecurityContextHolder.set(snapshot);
-            return TenantContext.callAs(new TenantExecution(snapshot.tenantId(),snapshot.currentUser().actor(),Set.copyOf(snapshot.roles()),false),work);
-        } finally { if(previous==null) BaobabSecurityContextHolder.clear(); else BaobabSecurityContextHolder.set(previous); }
+        return security.callAsUser(str(run,"tenant_id"),str(run,"actor"),work);
     }
     private String hash(String type) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((json(registry.getRequired(type))+authoring.find(type).map(a->a.vantSchema().toString()).orElse("")).getBytes(StandardCharsets.UTF_8))); }

@@ -1,5 +1,6 @@
 package com.baobab.core.security;
 
+import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -115,13 +116,39 @@ public class BaobabSecurityService {
         });
     }
 
-    /** Whether a snapshot belongs to a user who may still act: present, enabled and Active. */
+    /**
+     * Runs {@code work} with the permissions a user has now, then restores the caller. Refuses someone who is not an
+     * active user. For work done on their behalf, such as a job they submitted, and for asking what they may do.
+     */
+    public <T> T callAsUser(String tenantId, String actor, java.util.function.Supplier<T> work) {
+        BaobabSecuritySnapshot snapshot = resolveFreshSnapshot(tenantId, actor);
+        if (!isActiveUser(snapshot)) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException(actor + " is no longer an active user");
+        }
+        BaobabSecuritySnapshot previous = BaobabSecurityContextHolder.current().orElse(null);
+        BaobabLocal.Context previousUser = BaobabLocal.get();
+        try {
+            BaobabSecurityContextHolder.set(snapshot);
+            BaobabLocal.setContext(BaobabLocal.Context.builder().tenantId(tenantId).userEmail(snapshot.currentUser().actor())
+                    .userName(snapshot.currentUser().actor()).roles(new ArrayList<>(snapshot.roles())).build());
+            return TenantContext.callAs(new TenantExecution(tenantId, snapshot.currentUser().actor(), Set.copyOf(snapshot.roles()), false), work);
+        } finally {
+            BaobabLocal.setContext(previousUser);
+            if (previous == null) {
+                BaobabSecurityContextHolder.clear();
+            } else {
+                BaobabSecurityContextHolder.set(previous);
+            }
+        }
+    }
+
     /** Interactive sessions can be disabled without removing the same User's API credentials. */
     public boolean isInteractiveLoginEnabled(BaobabAuthenticatedUser identity) {
         return TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->
                 resolveUser(identity.username()).map(user -> !Boolean.FALSE.equals(user.getData().get(BaobabUserFields.LOGIN_ENABLED))).orElse(true));
     }
 
+    /** Whether a snapshot belongs to a user who may still act: present, enabled and Active. */
     public static boolean isActiveUser(BaobabSecuritySnapshot snapshot) {
         BaobabCurrentUser user = snapshot == null ? null : snapshot.currentUser();
         return user != null && user.enabled() && "Active".equals(user.status());

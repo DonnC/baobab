@@ -4,7 +4,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RealtimeService, VERSION_RECORDED_CATEGORY } from '../../../core/realtime/realtime.service';
 import { APP_ROUTE, DESK_ROUTE } from '../../../utils/constants/routes.const';
 import { encodeFilters } from '../../../utils/helpers/list-filter.helper';
-import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 
 import { RequestContextService } from '../../../core/auth/request-context.service';
@@ -25,6 +24,8 @@ import { ActivityItem } from '../document-view.facade';
 import { AutomationService } from '../../automation/automation.service';
 import { AuditService } from '../../audit/audit.service';
 import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
+import { MentionInputComponent } from '../../mentions/mention-input.component';
+import { MentionTextComponent } from '../../mentions/mention-text.component';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
 
 export type ActivityTab = 'trail' | 'comments' | 'automation';
@@ -56,7 +57,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, IconComponent, Datetime, DocumentAutomationComponent],
+  imports: [RouterLink, IconComponent, Datetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
@@ -179,7 +180,7 @@ interface VersionRecord {
                       <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
                       <span class="text-[10px] text-muted-foreground"><app-datetime [value]="comment.createdAt" /></span>
                     </div>
-                    <p class="text-xs leading-relaxed text-foreground">{{ comment.content }}</p>
+                    <app-mention-text class="block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground" [text]="comment.content" />
                     @if (comment.attachments.length > 0) {
                     <div class="mt-2 flex flex-wrap gap-2">
                       @for (attachment of comment.attachments; track attachment.id) {
@@ -199,9 +200,9 @@ interface VersionRecord {
             </div>
 
             @if (documentName()) {
-              <div class="overflow-hidden rounded-md border border-border">
-                <textarea [(ngModel)]="newComment" rows="3" placeholder="Add a comment..."
-                  class="w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground"></textarea>
+              <div class="rounded-md border border-border">
+                <app-mention-input #composer [documentType]="documentType()!" [name]="documentName()!" [canShare]="canShare()"
+                  [(text)]="newComment" placeholder="Add a comment, @ to mention" />
                 @if (pendingFiles().length > 0) {
                 <div class="border-t border-border px-3 py-2">
                   <p class="mb-1.5 text-[11px] text-muted-foreground">These files are sent with your comment when you post it.</p>
@@ -222,7 +223,7 @@ interface VersionRecord {
                     <span>Attach</span>
                     <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
                   </label>
-                  <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment()"
+                  <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment(composer.stored())"
                     class="rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
                     {{ submitting() ? 'Posting...' : 'Post comment' }}
                   </button>
@@ -272,6 +273,10 @@ export class ActivityPanelComponent {
   /** Names of linked records, by "Document:id", fetched once each. */
   private readonly linkNames = signal<Record<string, string>>({});
   private readonly requestedLinks = new Set<string>();
+  /** The user may share this record, so also with someone they mention. */
+  readonly canShare = input(false);
+  /** The tab to start on, as links from a notification ask for. */
+  readonly openTab = input<ActivityTab | null>(null);
   readonly toggleCollapsed = output<void>();
 
   protected readonly initials = initials;
@@ -313,6 +318,10 @@ export class ActivityPanelComponent {
         error: () => {if (`${this.documentType()}:${this.documentId() ?? this.documentName()}` === key)
           this.changesError.set('Live field change unavailable. Refresh to retry.');}
       });
+    });
+    effect(() => {
+      const tab = this.openTab();
+      if (tab && this.documentName()) this.activeTab.set(tab);
     });
     effect(() => {
       const documentType = this.documentType();
@@ -378,8 +387,8 @@ export class ActivityPanelComponent {
     this.loadComments(String(documentType), String(target), this.documentName());
   }
 
-  submitComment(): void {
-    const content = this.newComment().trim();
+  submitComment(text: string): void {
+    const content = text.trim();
     const documentType = this.documentType();
     const target = this.documentId() ?? this.documentName();
     if (!content || !documentType || !target) {
@@ -408,7 +417,7 @@ export class ActivityPanelComponent {
           this.comments.update(current => [
             {
               id: commentId,
-              content,
+              content: String(saved['content'] ?? content),
               createdBy: this.context.actor(),
               createdAt: String(saved['created_at'] ?? new Date().toISOString()),
               attachments: pendingAttachments

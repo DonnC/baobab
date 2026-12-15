@@ -263,6 +263,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
     }
 
+    /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
+    public static com.baobab.core.mention.BaobabMentions mentions() {
+        return getInstance(com.baobab.core.mention.BaobabMentions.class);
+    }
+
     /** Throws {@link BaobabPermissionDeniedException} (403) unless the current user may perform {@code action}. */
     public static void requirePermission(String documentType, String action) {
         if (!can(documentType, action)) {
