@@ -71,7 +71,20 @@ export const normalizeDocumentRecordForForm = (
   return normalizeValue(record) as Record<string, unknown>;
 };
 
+/**
+ * Identifies what a person can edit: the form's own fields, since a changed form reports only those and not the
+ * record's id, version or dates. HTML fields show what client scripts fill in, so they are left out, and an empty
+ * value is the same as none.
+ */
 export const buildDocumentRecordFingerprint = (
-  record: Record<string, unknown> | null | undefined
-): string => JSON.stringify(normalizeForFingerprint(normalizeDocumentRecordForForm(record) ?? {}));
+  record: Record<string, unknown> | null | undefined,
+  fields: readonly { fieldname: string; fieldtype: string }[]
+): string => {
+  const values = normalizeDocumentRecordForForm(record) ?? {};
+  const edited = fields
+    .filter(field => field.fieldtype.toLowerCase() !== 'html')
+    .map(field => [field.fieldname, values[field.fieldname]] as const)
+    .filter(([, value]) => value !== undefined && value !== null && value !== '');
+  return JSON.stringify(normalizeForFingerprint(Object.fromEntries(edited)));
+};
 
