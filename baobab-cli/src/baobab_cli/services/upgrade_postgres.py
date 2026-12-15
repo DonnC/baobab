@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from urllib.parse import urlparse, parse_qs
+from baobab_cli.services import upgrade_refreshed
 
 # The framework's own bookkeeping, which a start changes: never a site's records. RuntimeDatabaseProbe has the same list.
 VOLATILE_TABLES = {'baobab_auth_sessions', 'baobab_auth_rate_limits', 'baobab_auth_lock', 'databasechangeloglock',
@@ -154,11 +155,16 @@ class Postgres:
             if naming:
                 if 'next_value' not in columns: raise ValueError('Naming counter column missing.')
                 columns = [column for column in columns if column not in ('next_value', 'modified_at')]
-            values = ','.join(quote(column) for column in columns)
+            values = ','.join(upgrade_refreshed.compared_values(table['schema'], table['name'], columns, quote))
             # Multiset hashes preserve duplicate rows; only old columns are projected after additive changes.
             table['rows'] = self.query(f"SELECT coalesce(jsonb_object_agg(h,n),'{{}}') FROM "
                 f"(SELECT encode(sha256(convert_to(jsonb_build_array({values})::text,'UTF8')),'hex') h,count(*) n "
                 f"FROM {qualified} GROUP BY 1) hashes")
+            growing = upgrade_refreshed.grows(table['schema'], table['name'])
+            if growing:
+                table['growing'] = self.query(f"SELECT coalesce(jsonb_object_agg("
+                    f"encode(sha256(convert_to(jsonb_build_array({values})::text,'UTF8')),'hex'), "
+                    f"coalesce({upgrade_refreshed.DATA}->>'{growing}', '')),'{{}}') FROM {qualified}")
             if naming:
                 table['counters'] = self.query(f"SELECT coalesce(jsonb_object_agg("
                     f"encode(sha256(convert_to(jsonb_build_array({values})::text,'UTF8')),'hex'), next_value),'{{}}') FROM {qualified}")

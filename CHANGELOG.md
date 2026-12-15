@@ -10,6 +10,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
 - **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
 - Apps built for an earlier version must be rebuilt against this one.
+- Updating an app or the framework on a PostgreSQL server accepts what a release normally changes: the installed version, migration records, scheduled jobs, new role actions, and form scripts and pages nobody edited. It refused even a new version number. Lost records, edited scripts and permissions are still protected. (#55)
+- A page an app ships is updated by later versions of the app again, as long as nobody edited it. After the second start it was taken for an edited page and kept as it was.
 - Installing an app on a PostgreSQL server no longer stops at the data check because the app's permissions moved an internal counter.
 - A clone builds cleanly after a framework version change: an app's collected libraries are refreshed on every build. Apps may use either Jackson 2 or 3 in the version the framework ships.
 

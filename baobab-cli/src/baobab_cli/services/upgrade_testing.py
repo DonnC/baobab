@@ -78,7 +78,8 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
         scratch_name = 'baobab_rehearsal_' + run_id.replace('-', '')
         recovery_name = 'baobab_recovery_' + run_id.replace('-', '')
         app_scratch_name = 'baobab_rehearsal_app_' + run_id.replace('-', '')
-        for name in (scratch_name, recovery_name, app_scratch_name):
+        newer_scratch_name = 'baobab_rehearsal_newer_' + run_id.replace('-', '')
+        for name in (scratch_name, recovery_name, app_scratch_name, newer_scratch_name):
             sql(source, 'CREATE DATABASE "' + name + '"')
             databases.add(name)
         base_url = source.url.rsplit('/', 1)[0]
@@ -164,7 +165,7 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
                   lambda: assert_recovered_business(original, recovery))
             if app_package:
                 check_app_update(root, runtime, app_package, source, base_url + '/' + app_scratch_name,
-                                 owned.password, original, check)
+                                 base_url + '/' + newer_scratch_name, owned.password, original, check, sql)
         report['status'] = 'passed'
     except BaseException as error:
         report['status'] = 'failed'
@@ -193,7 +194,7 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
 APP_UPDATE_COLUMN = 'baobab_upgrade_check'
 
 
-def check_app_update(root, runtime, app_package, source, scratch_url, password, original, check):
+def check_app_update(root, runtime, app_package, source, scratch_url, newer_scratch_url, password, original, check, sql):
     """Run `baobab app update` itself: an edited migration is refused, an additive one applies."""
     def table_of(files):
         metadata = sorted(name for name in files if name.startswith('baobab/metadata/') and name.endswith('.bresource.json'))
@@ -242,6 +243,53 @@ def check_app_update(root, runtime, app_package, source, scratch_url, password, 
         1, source.query(f"SELECT count(*) FROM information_schema.columns WHERE table_name = '{table}' "
                           f"AND column_name = '{APP_UPDATE_COLUMN}'")))
     check('App update kept every existing row', lambda: upgrade.assert_preserved(original, source.capture(original)))
+
+    release_files = dict(additive)
+    for path in [path for path in additive if path.startswith(('baobab/client-scripts/', 'baobab/web-pages/'))]:
+        release_files[path] = next_version(path, additive[path])
+    newer = dict(manifest, version='999.0.0')
+    release_files['baobab-app.json'] = json.dumps(dict(json.loads(files['baobab-app.json']), version=newer['version'])).encode()
+    for path, data in release_files.items():
+        if additive.get(path) != data: release_files['app.jar'] = with_jar_member(release_files['app.jar'], path, data)
+    newer_package = derived_release(root / 'app-newer-release.zip', newer, release_files)
+
+    def apply_release():
+        managed_apps.update_app(runtime, newer_package, writers_paused=True, side_effects_isolated=True,
+                                rehearsal_url=newer_scratch_url, rehearsal_user='baobab_test', rehearsal_password=password)
+        operator.lifecycle(runtime, 'stop')
+    check('App update with a new version, form script and page rehearses, applies and restarts', apply_release)
+    check('The database lists the new version', lambda: assert_equal(1, source.query(
+        "SELECT count(*) FROM \"tabInstalledApp\" WHERE app_version = '999.0.0'")))
+    for kind, table, field in (('client-scripts', 'tabClientScript', 'script'), ('web-pages', 'tabWebPage', 'template')):
+        shipped = sum(path.startswith(f'baobab/{kind}/') for path in additive)
+        check(f'The database holds the new {kind}', lambda: assert_equal(shipped, source.query(
+            f"SELECT count(DISTINCT additional_data->>'{field}') FROM \"{table}\" WHERE additional_data->>'{field}' LIKE '%newer%'")))
+    released = source.capture()
+    check('The new version kept every existing row', lambda: upgrade.assert_preserved(original, source.capture(original)))
+    # Each is undone by the next: only one thing is damaged at a time.
+    for label, damage, repair in (
+            ('A lost migration record', "UPDATE databasechangelog SET id = id || '-x' WHERE orderexecuted = 1",
+             "UPDATE databasechangelog SET id = left(id, -2) WHERE orderexecuted = 1"),
+            ('An app switched off', 'UPDATE "tabInstalledApp" SET enabled = NOT enabled', 'UPDATE "tabInstalledApp" SET enabled = NOT enabled'),
+            ('A form script that is not the shipped one',
+             'UPDATE "tabClientScript" SET additional_data = jsonb_set(additional_data, \'{script}\', to_jsonb(additional_data->>\'script\' || \'//\'))',
+             'UPDATE "tabClientScript" SET additional_data = jsonb_set(additional_data, \'{script}\', to_jsonb(left(additional_data->>\'script\', -2)))'),
+            ('A permission taken away',
+             'UPDATE "tabRolePermission" SET additional_data = jsonb_set(additional_data, \'{actions}\', \'"kept,lost"\')', None)):
+        before = released
+        sql(source, damage)
+        if repair is None:
+            before = source.capture()
+            sql(source, 'UPDATE "tabRolePermission" SET additional_data = jsonb_set(additional_data, \'{actions}\', \'"kept"\')')
+        check(label + ' is rejected', lambda: upgrade.assert_preserved(before, source.capture(before)), True)
+        if repair: sql(source, repair)
+
+
+def next_version(path, data):
+    """The same script or page with a visible change, as a new release would ship it."""
+    if path.endswith('.js'): return data + b'\n// newer\n'
+    page = json.loads(data)
+    return json.dumps(dict(page, template=str(page.get('template', '')) + '<!-- newer -->')).encode()
 
 
 def derived_release(output, manifest, files):

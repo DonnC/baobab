@@ -17,6 +17,7 @@ from urllib.request import urlopen
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from uuid import uuid4
+from baobab_cli.services import upgrade_refreshed
 
 FORMAT = 'baobab-upgrade-v1'
 _authorized = ContextVar('baobab_upgrade_authorized_roots', default=())
@@ -95,6 +96,9 @@ def assert_preserved(before, after):
             raise ValueError(f'Data preservation failed: constraint removed/changed: {key}')
         if any(new['rows'].get(row, 0) < count for row, count in old['rows'].items()):
             raise ValueError(f'Data preservation failed: existing row values or duplicate counts changed: {key}')
+        for row, entries in old.get('growing', {}).items():
+            if not upgrade_refreshed.entries(entries) <= upgrade_refreshed.entries(new.get('growing', {}).get(row)):
+                raise ValueError(f'Data preservation failed: a permission was taken away: {key}')
         for scope, value in old.get('counters', {}).items():
             current = new.get('counters', {}).get(scope)
             if type(value) is not int or type(current) is not int or current < value:
