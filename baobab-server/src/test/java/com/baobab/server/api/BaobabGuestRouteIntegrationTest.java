@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** An app opens a narrow public route with its own filter chain; everything else stays protected. */
 @SpringBootTest(classes = {BaobabServerApplication.class, BaobabGuestRouteIntegrationTest.GuestRoute.class},
-        properties = "baobab.security.development-actor-auth-enabled=false")
+        properties = {"baobab.security.development-actor-auth-enabled=false", "spring.ai.mcp.server.enabled=true"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
@@ -73,5 +73,7 @@ class BaobabGuestRouteIntegrationTest {
     void openingOneRouteLeavesEveryOtherRouteProtected() throws Exception {
         mockMvc.perform(get("/api/document/User")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/guestbook")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/mcp").contentType("application/json").content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+                .andExpect(status().is4xxClientError());
     }
 }

@@ -6,6 +6,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.stereotype.Component;
 
 import java.time.*;
@@ -50,6 +51,20 @@ public class AiUsage {
         if (tokens <= 0) return;
         userCounter(workspace, user).addAndGet(tokens);
         workspaceCounter(workspace).addAndGet(tokens);
+    }
+
+    /** Counts an answer that belongs to no conversation, and stores it so the count survives a restart. */
+    public void record(String workspace, String user, Usage used) {
+        if (used == null || used.getTotalTokens() == 0) return;
+        AiMessage message = new AiMessage();
+        message.setRole("assistant");
+        message.setStatus("done");
+        message.setInputTokens(used.getPromptTokens());
+        message.setOutputTokens(used.getCompletionTokens());
+        message.setOwner(user);
+        AiTranscript.write(message, AiTranscript.empty());
+        add(workspace, user, used.getTotalTokens());
+        messages.insert(BaobabConstants.Resources.AI_MESSAGE, message);
     }
 
     public long userToday(String workspace, String user) { return userCounter(workspace, user).get(); }

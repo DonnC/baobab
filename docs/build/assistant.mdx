@@ -54,6 +54,7 @@ Operators can keep the key out of the database or turn the assistant off for the
 | `baobab.ai.api-key` | `BAOBAB_AI_API_KEY` | Replaces every workspace's stored key |
 | `baobab.ai.provider`, `baobab.ai.model`, `baobab.ai.base-url` | `BAOBAB_AI_PROVIDER`, … | Replace the workspace values |
 | `baobab.ai.max-output-tokens` | | Upper bound for one reply (default 16000) |
+| `baobab.ai.mcp.allow-changes` | | Lets [other AI clients](#other-ai-clients) change data and run SQL (default `false`) |
 | `baobab.ai.concurrent-requests` | | Answers that may run at once across the site (default 16) |
 
 ## What it may do
@@ -166,7 +167,22 @@ description: How the stock app counts, adjusts and closes stock takes.
 
 ## Add tools from an app
 
-A Spring bean implementing `BaobabAiTool` (in `com.baobab.core.ai`) is offered to the model automatically. Return an approval for anything that reads or changes data; the assistant then asks the user before `execute` runs.
+Mark a Spring bean with `@BaobabAiTools`, and the assistant can use its Spring AI `@Tool` methods:
+
+```java
+@BaobabAiTools
+class LeaveTools {
+    @Tool(description = "Days of leave an employee has left this year.")
+    int leaveBalance(String employee) { ... }
+
+    @Tool(description = "Book leave for an employee.", requiresConfirmation = true)
+    String bookLeave(String employee, LocalDate from, LocalDate to) { ... }
+}
+```
+
+Set `requiresConfirmation = true` on anything that changes data or shows something the user should decide about. The card then shows the method's name in plain words and its input, and the method runs once the user allows it. Methods run as the signed-in user. Use the document APIs in them, so permissions and field rules apply.
+
+Implement `BaobabAiTool` instead to word the question yourself, or to offer a tool only to some users or on some documents:
 
 ```java
 @Component
@@ -188,11 +204,55 @@ class LeaveBalanceTool implements BaobabAiTool {
 
 Return `BaobabAiApproval.none("Looked up leave balances")` for a tool that needs no approval; Desk shows that text in the chat instead of the tool's name. Keep results small and free of secrets. Throw a Baobab exception to report a failure the model can read and recover from.
 
+Spring AI's `ToolCallbackProvider` beans work too, such as the one its MCP client makes for the tools of another MCP server. Those always ask first.
+
+When one reply asks for several things, nothing in it runs until the user has answered every question.
+
+## Use the model in your own code
+
+`Baobab.ai()` gives an app the workspace's model as Spring AI's `ChatClient`, with the provider, model and key from AI Settings:
+
+```java
+record Triage(String team, int urgency) {}
+
+Triage triage = Baobab.ai().client().prompt()
+        .user("Which team should handle this, and how urgent is it from 1 to 5?\n" + ticket.getDescription())
+        .call().entity(Triage.class);
+```
+
+`Baobab.ai().available()` says whether the workspace has the assistant turned on and set up. The tokens count towards the user's and the workspace's limits, and a call past a limit is refused. Tools you give this client yourself run without asking anyone. Ask for the client where you use it; it belongs to the current user and workspace.
+
+## Other AI clients
+
+A client that speaks the Model Context Protocol (MCP), such as a coding agent, can use the same tools:
+
+```yaml
+spring:
+  ai:
+    mcp:
+      server:
+        enabled: true
+```
+
+Its address is `https://baobab.example.com/mcp` (streamable HTTP). Each request carries [API credentials](/build/integrations) or an access token with the `api` scope from [Sign in with Baobab](/build/single-sign-on), and runs with that caller's permissions, the same guardrails and the same audit events. The caller needs **Create** on **AI Conversation**.
+
+Baobab cannot ask the user there, so tools that change data or run SQL are refused. `baobab.ai.mcp.allow-changes: true` opens them, for clients you trust to ask.
+
 ## Add a provider
 
-Providers implement `BaobabAiProvider` and are Spring beans. Their `id` becomes a **Provider** option in AI Settings. Baobab ships two, both in the `extensions/baobab-ai` module:
+A provider is a Spring bean implementing `BaobabAiProvider` that turns the settings into a Spring AI `ChatModel`, so any model Spring AI supports can be added in a few lines. Its `id` becomes a **Provider** option in AI Settings. Baobab ships two, both in the `extensions/baobab-ai` module:
 
-- `anthropic`, on the official Anthropic Java SDK. It streams replies, caches the instructions and tools, and sends thinking blocks back during tool use.
-- `openai-compatible`, on the JDK HTTP client. It works with any Chat Completions server.
+- `anthropic` caches the instructions, tools and conversation, and sends thinking back during tool use.
+- `openai-compatible` uses OpenAI's Responses API for OpenAI itself, and Chat Completions for any other server.
 
-A provider receives the settings and key with every request and must not log message content or the key.
+```java
+@Component
+class MistralProvider implements BaobabAiProvider {
+    public String id() { return "mistral"; }
+    public String label() { return "Mistral"; }
+    public List<BaobabAiModel> models(BaobabAiConnection connection) { ... }
+    public ChatModel chatModel(BaobabAiConnection connection, BaobabAiModelOptions options) { ... }
+}
+```
+
+The model is kept while the settings stay the same. Never log the key or message content. `explain` turns a failed call into a message for the user.

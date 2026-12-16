@@ -173,9 +173,11 @@ Do not move every service into Baobab, or let services edit its database directl
 The Desk assistant runs as the signed-in user. Full guide: `docs/build/assistant.mdx`.
 
 - **Knowledge:** markdown with `title`/`description` front matter under `src/main/resources/baobab/knowledge/<app-id>/` is found automatically. Write it for a reader who asks "how do I…": one topic per heading, because search returns sections.
-- **Tools:** a Spring bean implementing `com.baobab.core.ai.BaobabAiTool`. Return `BaobabAiApproval.read(...)` or `write(...)` from `approval` for anything that touches records, so the user is asked first. Use the document APIs, not raw SQL, so permissions and field rules apply. Keep results small; never return secrets.
+- **Tools:** a `@BaobabAiTools` bean with Spring AI `@Tool` methods; `requiresConfirmation = true` asks the user first. Implement `com.baobab.core.ai.BaobabAiTool` to word the question or limit who gets the tool: return `BaobabAiApproval.read(...)` or `write(...)` from `approval` for anything that touches records, so the user is asked first. Use the document APIs, not raw SQL, so permissions and field rules apply. Keep results small; never return secrets.
 - **Agents:** a Spring bean implementing `BaobabAiAgent` (id, label, guidance, `offers(tool)`, `available(context)`), or a `BaobabAiAgentCatalog` for agents stored as records. Build on the existing engine; never give an agent its own approvals or guardrails.
-- **Providers:** a Spring bean implementing `BaobabAiProvider`. Its `id` appears in AI Settings. Take the key from the request each time; never log it or message content.
+- **The model in your own code:** `Baobab.ai().client()` is Spring AI's `ChatClient` on the workspace's model, within its limits. Check `Baobab.ai().available()` first. Tools given to it run without asking.
+- **Providers:** a Spring bean implementing `BaobabAiProvider` that returns a Spring AI `ChatModel`. Its `id` appears in AI Settings. Never log the key or message content.
+- **Other AI clients:** `spring.ai.mcp.server.enabled=true` offers the tools at `/mcp` to signed-in callers; changes and SQL need `baobab.ai.mcp.allow-changes`.
 - **Methods:** the assistant runs only `@BaobabMethod(assistant = true)` methods. Mark only methods that change that record and nothing outside Baobab.
 - **Outside systems:** code that calls payments, banking, vendors, email or SMS calls `BaobabAiExecution.refuse("…")` first, so a chat can never trigger it.
 - The assistant never changes core documents or system fields; do not add tools that bypass this.

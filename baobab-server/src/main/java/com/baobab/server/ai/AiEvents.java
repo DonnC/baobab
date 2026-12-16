@@ -19,8 +19,8 @@ public interface AiEvents {
     /** Replace the answer text streamed so far with {@code text}, because the guard withheld it. */
     void redact(String text);
 
-    /** Suggested values for the open record, with each field's label; {@code id} marks it applied later. */
-    void proposal(String id, Map<String, Object> values, Map<String, String> labels, String reason);
+    /** Suggested values for the open record: id, which marks it applied later, values, each field's label, and the reason. */
+    void proposal(Map<String, Object> proposal);
 
     /** The answer finished, or stopped to wait for approvals ({@code waiting}). */
     void done(Map<String, Object> usage, boolean waiting);
