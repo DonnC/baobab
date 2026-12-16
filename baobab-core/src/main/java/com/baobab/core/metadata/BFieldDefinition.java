@@ -16,7 +16,9 @@ public record BFieldDefinition(
         @JsonProperty("in_list_view") boolean inListView,
         @JsonProperty("options") String options,
         // No two records of a tenant may hold the same non-empty value; see DocumentService and schema sync.
-        @JsonProperty("unique") boolean unique) {
+        @JsonProperty("unique") boolean unique,
+        // "link_field.fieldname": filled from the linked record; see FetchFrom.
+        @JsonProperty("fetch_from") String fetchFrom) {
     public BFieldDefinition {
         fieldId = requireText(fieldId, "field_id");
         fieldname = requireText(fieldname, "fieldname");
@@ -35,7 +37,7 @@ public record BFieldDefinition(
             Object defaultValue,
             boolean indexed,
             boolean inListView) {
-        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, null, false);
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, null, false, null);
     }
 
     public BFieldDefinition(
@@ -49,7 +51,22 @@ public record BFieldDefinition(
             boolean indexed,
             boolean inListView,
             String options) {
-        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, false);
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, false, null);
+    }
+
+    public BFieldDefinition(
+            String fieldId,
+            String fieldname,
+            String label,
+            BFieldType fieldtype,
+            FieldStorage storage,
+            boolean required,
+            Object defaultValue,
+            boolean indexed,
+            boolean inListView,
+            String options,
+            boolean unique) {
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, unique, null);
     }
 
     private static String requireText(String value, String fieldName) {

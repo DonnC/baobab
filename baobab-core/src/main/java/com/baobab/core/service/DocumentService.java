@@ -59,6 +59,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     protected final BResourceRegistry resourceRegistry;
     private final DocumentPersistenceAdapter defaultPersistenceAdapter;
     private final DocumentValues values = new DocumentValues(this);
+    private final FetchedValues fetchedValues = new FetchedValues(this, values);
 
     @Getter
     protected final Class<T> docClass;
@@ -86,6 +87,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     @Autowired(required = false)
     protected com.baobab.core.security.BaobabSecrets secrets;
+
+    /** Looked up when a field fills from a link: it reads documents itself. */
+    @Autowired(required = false)
+    org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readableRecords;
 
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
@@ -138,6 +143,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
         hydrateDocument(documentType, doc, doc.getData());
         prepareForSave(definition, doc);
         T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc, hadDocumentIdentityBeforeSave);
+        fetchedValues.fill(definition, doc, () -> oldDoc != null || !hadDocumentIdentityBeforeSave ? oldDoc
+                : getDocument(documentType, doc.getName()).orElse(null));
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
         boolean storedBefore = hadDocumentIdentityBeforeSave && (oldDoc != null
                 || (!shouldLoadOldDocument(definition, documentType, doc) && overridesLifecycle()

@@ -19,6 +19,8 @@ interface LinkOptionRecord {
   description: string;
   _baobab_name: string;
   _baobab_document_type: string;
+  /** The whole record, for fields that fill from this link. */
+  record?: BaobabDocument;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -188,7 +190,8 @@ export class BaobabLinkDataSourceService {
       title,
       description,
       _baobab_name: name,
-      _baobab_document_type: documentType
+      _baobab_document_type: documentType,
+      record: row
     };
   }
 

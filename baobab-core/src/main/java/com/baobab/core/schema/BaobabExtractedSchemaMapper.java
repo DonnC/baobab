@@ -53,7 +53,8 @@ public class BaobabExtractedSchemaMapper {
                 field.indexed(),
                 field.inListView(),
                 field.options(),
-                field.unique());
+                field.unique(),
+                field.fetchFrom());
     }
 
     /** Check fields keep their default as "0" or "1"; the runtime field is a boolean. */

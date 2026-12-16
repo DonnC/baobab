@@ -125,6 +125,9 @@ public class BaobabVantSchemaSynthesizer {
                 && field.fieldtype() != BFieldType.TABLE) {
             target.put("virtual", true);
         }
+        if (hasText(field.fetchFrom())) {
+            target.put("fetch_from", field.fetchFrom());
+        }
         if (field.indexed()) {
             target.put("indexed", true);
         }

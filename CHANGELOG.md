@@ -48,6 +48,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Desk
 
+- A scheduled job says in words when it runs, such as `Every day at 02:45 (server time)`.
+- The search of a child table is above the table and always open.
 - On an installed server, signing in with a first-time or reset password opens the page to choose a new one. It said "Sign-in is unavailable" instead.
 - A Link column in a child table row finds records to pick, like Link fields elsewhere. (#51)
 - Signing out, or signing in as someone else, forgets the forms, documents, drafts and Link search results the last person loaded in that browser tab.
@@ -55,6 +57,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Documents
 
+- **Fill a field from a link**: `fetch_from`, or **Fill From** in the form builder, copies a value from the linked record, in the form and on save, in child tables too. Only what the user may read is copied. [Fill a field from a link](docs/build/relations.mdx#fill-a-field-from-a-link)
 - Saving a record that someone else changed since it was loaded is refused (`409`, `ERR-RES-007`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
 - `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.
 - Saving a record writes only the child rows that were added, changed, moved or removed. The others keep their `modified_at` and `version`, and change history lists a table only when one of its rows changed, with the rows before and after. Large tables save faster. (#53)

@@ -6,7 +6,11 @@ export interface BaobabDocumentChoice {
   module: string;
   isSystem: boolean;
   isChild: boolean;
+  /** Offered when a field fills from a link to this document. */
+  fields?: { value: string; label: string }[];
 }
+
+export type LinkedFields = Readonly<Record<string, { value: string; label: string }[]>>;
 
 const toChoice = (document: WorkspaceDocumentSummary): BaobabDocumentChoice => ({
   value: document.documentType,
@@ -30,7 +34,8 @@ export const buildBaobabDocumentChoices = (
 
 export const mergeRuntimeMetadataWithDocumentChoices = (
   metadata: Record<string, unknown> | null | undefined,
-  documents: WorkspaceDocumentSummary[] | null | undefined
+  documents: WorkspaceDocumentSummary[] | null | undefined,
+  linkedFields: LinkedFields = {}
 ): Record<string, unknown> => {
   const base = metadata ?? {};
   const existingBaobab =
@@ -38,7 +43,7 @@ export const mergeRuntimeMetadataWithDocumentChoices = (
       ? (base['baobab'] as Record<string, unknown>)
       : {};
 
-  const choices = buildBaobabDocumentChoices(documents);
+  const choices = buildBaobabDocumentChoices(documents).map(choice => ({ ...choice, fields: linkedFields[choice.value] }));
   // The builder reads `documents`; client scripts written earlier read `baobab.documents`.
   return {
     ...base,

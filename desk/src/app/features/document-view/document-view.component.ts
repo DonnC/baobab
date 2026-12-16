@@ -57,6 +57,7 @@ import { RecordShareComponent } from '../sharing/record-share.component';
 import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
+import { LinkedFieldsService } from './linked-fields.service';
 import { BaobabMediaService } from './baobab-media.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { ClientScriptStudioComponent } from './client-script-studio.component';
@@ -98,6 +99,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     Datetime,
     EmptyStateComponent
   ],
+  providers: [LinkedFieldsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-view.component.html'
 })
@@ -114,6 +116,7 @@ export class DocumentViewComponent {
   private readonly schemaCache = inject(SchemaCacheService);
   private readonly mediaService = inject(BaobabMediaService);
   private readonly linkDataSourceService = inject(BaobabLinkDataSourceService);
+  private readonly linkedFields = inject(LinkedFieldsService);
   private readonly documentDraftState = inject(DocumentDraftStateService);
 
   private readonly routeState$ = combineLatest([
@@ -341,8 +344,13 @@ export class DocumentViewComponent {
     return schema ? extractBaobabContract(schema) : null;
   });
   protected readonly builderMetadata = computed(() =>
-    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices())
+    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices(), this.linkedFields.fields())
   );
+  private readonly loadLinkedFields = effect(() => {
+    if (this.vm()?.builderMode) {
+      this.linkedFields.load((this.activeContract()?.fields ?? []).filter(field => field.fieldtype === 'Link').map(field => field.options ?? ''));
+    }
+  });
   protected readonly mediaHandler = computed(() => {
     const current = this.vm();
     if (!current || current.builderMode || this.readonly()) {

@@ -85,6 +85,7 @@ public class BaobabDocumentAuthoringService {
         requireNoCustomPrefix(definition);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
         com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
+        com.baobab.core.metadata.FetchFrom.requireValid(definition, resourceRegistry);
         boolean single = definition.single() && !definition.virtualDocument() && definition.persistenceAdapter() == null;
         if (definition.single() && record.extractedSchema().isChildTable()) {
             throw new BaobabValidationException("A child table cannot be a single document.");
@@ -118,6 +119,7 @@ public class BaobabDocumentAuthoringService {
         BResourceDefinition effective = effectiveDefinition(record);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(effective);
         com.baobab.core.metadata.FieldDefaults.requireValidDefaults(effective);
+        com.baobab.core.metadata.FetchFrom.requireValid(effective, resourceRegistry);
         resourceRegistry.register(effective);
         syncRuntimeSchema(effective);
         securityBootstrapper.ensureDeveloperPermissions(effective);

@@ -72,6 +72,7 @@ export interface BaobabFieldDefinition {
   indexed?: boolean;
   in_list_view?: boolean;
   options?: string | null;
+  fetch_from?: string | null;
 }
 
 export interface BaobabResourceDefinition {
@@ -103,6 +104,7 @@ export interface BaobabExtractedFieldContract {
   unique: boolean;
   virtual: boolean;
   options?: string | null;
+  fetch_from?: string | null;
 }
 
 export interface BaobabExtractedSchemaContract {

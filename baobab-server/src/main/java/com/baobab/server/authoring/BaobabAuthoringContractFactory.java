@@ -122,7 +122,8 @@ public class BaobabAuthoringContractFactory {
                 field.inListView(),
                 field.unique(),
                 virtual,
-                hasText(field.options()) ? field.options() : text(rawField, "options", null));
+                hasText(field.options()) ? field.options() : text(rawField, "options", null),
+                hasText(field.fetchFrom()) ? field.fetchFrom() : text(rawField, "fetch_from", null));
     }
 
     private List<BaobabExtractedFieldContract> extractFields(JsonNode vantSchema) {
@@ -153,7 +154,8 @@ public class BaobabAuthoringContractFactory {
                 field.path("in_list_view").asBoolean(false),
                 resolveUnique(field),
                 resolveVirtual(field),
-                text(field, "options", null));
+                text(field, "options", null),
+                text(field, "fetch_from", null));
     }
 
     private JsonNode metadataNode(JsonNode vantSchema) {

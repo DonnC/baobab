@@ -5,7 +5,8 @@ import { BaobabFieldDefinition, BaobabResourceDefinition } from '../../data-acce
 const DEFAULT_LINK_MAPPING = {
   id: 'id',
   title: 'title',
-  description: 'description'
+  description: 'description',
+  record: 'record'
 };
 
 const INTERNAL_CHILD_FIELDS = new Set(['parent', 'parenttype', 'parentfield', 'idx']);
@@ -51,7 +52,8 @@ const toTableField = (field: BaobabFieldDefinition): TableColumnDef => ({
   default: field.default_value,
   indexed: field.indexed,
   in_list_view: field.in_list_view,
-  options: field.options ?? undefined
+  options: field.options ?? undefined,
+  fetch_from: field.fetch_from ?? undefined
 }) as TableColumnDef;
 
 const buildLinkConfig = (targetDocument: string, existing?: DocumentField['link_config']) => ({

@@ -1,4 +1,5 @@
 import { DocumentDefinition } from 'vant-flow';
+import { extractBaobabContract } from './schema-flattener';
 import { applyBaobabRuntimeHints } from './vant-schema-runtime.helper';
 
 describe('Link columns in tables', () => {
@@ -20,6 +21,21 @@ describe('Link columns in tables', () => {
     const child = {fields:[{field_id:'a',fieldname:'assigned_to',label:'Assigned to',fieldtype:'Link',options:'User',required:false}]};
     const [assigned] = columns(applyBaobabRuntimeHints(table(), new Map([['SubTaskItem', child as never]])));
     expect(assigned['link_config'].data_source).toBe('baobab://document/User');
+  });
+});
+
+describe('Fields that fill from a link', () => {
+  const schema = {name:'Timesheet',module:'app',version:'1',sections:[{id:'s',label:'',columns:[{id:'c',fields:[
+    {id:'t',fieldname:'task',label:'Task',fieldtype:'Link',options:'Task'},
+    {id:'p',fieldname:'project',label:'Project',fieldtype:'Link',options:'Project',fetch_from:'task.project'}]}]}]} as DocumentDefinition;
+
+  it('get the whole linked record with the picked option', () => {
+    const [task] = applyBaobabRuntimeHints(schema).sections[0].columns[0].fields;
+    expect(task.link_config?.mapping).toEqual(jasmine.objectContaining({record:'record'}));
+  });
+
+  it('keep their source in the contract the server checks', () => {
+    expect(extractBaobabContract(schema).fields.find(field => field.fieldname === 'project')?.fetch_from).toBe('task.project');
   });
 });
 

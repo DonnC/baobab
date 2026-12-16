@@ -26,6 +26,14 @@ In this sample:
 
 The portal's sign-in page can send people to Baobab's own page instead of asking for a password. Add a **Connected App** named `Task operations`, type **Browser or mobile**, with the portal's address (`http://127.0.0.1:8080/task-portal/` locally) and every option under **May See**. [`TaskSignInController`](src/main/java/com/baobab/task/portal/TaskSignInController.java) gives the portal the client ID, and the portal SDK does the rest. See [Sign in with Baobab](../../docs/build/single-sign-on.mdx).
 
+## A look to try
+
+[`rebrand/`](src/main/resources/baobab/rebrand/README.md) holds a made-up company's logo, colours and sign-in styles, with a script that puts them on a local server and takes them off again.
+
+## Fill from a link
+
+Picking a task on a `Timesheet` fills its project: the `project` field has `"fetch_from": "task.project"`. See [Fill a field from a link](../../docs/build/relations.mdx#fill-a-field-from-a-link).
+
 ## Client script
 
 Client scripts run in Desk forms. The app ships one for `Project` in [`client-scripts/Project.js`](src/main/resources/baobab/client-scripts/Project.js): it fills the form's **Tasks at a glance** HTML field with the project's tasks, read live from the list API. It shows how far the project has come, a count per status that opens the matching tasks, and the tasks that are blocked or overdue:
