@@ -12,6 +12,12 @@ from baobab_cli.services.portals import angular_command, portal_source
 from baobab_cli.services.workspace import Workspace
 
 
+def uses_karma(source: Path) -> bool:
+    projects = json.loads((source / 'angular.json').read_text(encoding='utf-8')).get('projects', {})
+    return any(project.get('architect', {}).get('test', {}).get('builder', '').endswith(':karma')
+               for project in projects.values())
+
+
 def test_portal(workspace: Workspace, owner: str, name: str) -> None:
     source, _ = portal_source(workspace, owner, name)
     if not (source / 'node_modules/@angular/cli/bin/ng.js').is_file():
@@ -24,7 +30,9 @@ def test_portal(workspace: Workspace, owner: str, name: str) -> None:
             if browser.is_file():
                 environment['CHROME_BIN'] = str(browser)
                 break
-    subprocess.run(angular_command(workspace, source) + ['test', '--watch=false', '--browsers=ChromeHeadless', '--progress=false'],
+    # Angular 22 scaffolds Vitest, which runs without a browser; Karma portals need a headless one.
+    browser = ['--browsers=ChromeHeadless'] if uses_karma(source) else []
+    subprocess.run(angular_command(workspace, source) + ['test', '--watch=false', '--progress=false', *browser],
                    cwd=source, env=environment, check=True)
 
 

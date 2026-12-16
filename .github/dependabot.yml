@@ -31,14 +31,14 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Desk and the portal stay on Angular 20 until vant-flow supports a newer one (zone.js 0.16 and CLI 22 need it).
+      # Desk moves to a new Angular version together with vant-flow.
       - dependency-name: "zone.js"
         update-types: ["version-update:semver-minor"]
       - dependency-name: "@angular/*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@angular-devkit/*"
         update-types: ["version-update:semver-major"]
-      # monaco-editor is pre-1.0, so a minor version can break ngx-monaco-editor-v2.
+      # monaco-editor is pre-1.0, so a minor version can break ngx-monaco-editor-v2 and vant-flow.
       - dependency-name: "monaco-editor"
         update-types: ["version-update:semver-minor"]
     groups:

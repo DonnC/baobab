@@ -16,20 +16,6 @@ import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.se
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
-import {
-  LucideAngularModule,
-  LUCIDE_ICONS,
-  LucideIconProvider,
-  Save,
-  MoreVertical,
-  Code,
-  FolderOpen,
-  PanelRightClose,
-  PanelRightOpen
-} from 'lucide-angular';
-
-const icons = { Save, MoreVertical, Code, FolderOpen, PanelRightClose, PanelRightOpen };
-
 function createAttachmentDraftId(): string {
   const runtimeCrypto = globalThis.crypto as Crypto | undefined;
   if (typeof runtimeCrypto?.randomUUID === 'function') {
@@ -110,14 +96,8 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     UserApiCredentialsComponent,
     RecordShareComponent,
     Datetime,
-    EmptyStateComponent,
-    LucideAngularModule
+    EmptyStateComponent
   ],
-  providers: [{
-    provide: LUCIDE_ICONS,
-    multi: true,
-    useValue: new LucideIconProvider(icons)
-  }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-view.component.html'
 })

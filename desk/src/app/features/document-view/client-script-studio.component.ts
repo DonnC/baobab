@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { FormsModule } from '@angular/forms';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import type { editor } from 'monaco-editor';
 import { EditorComponent } from 'ngx-monaco-editor-v2';
 import {
   matchVfScriptEditorCompletion,
@@ -153,7 +154,7 @@ export class ClientScriptStudioComponent {
   private editorInstance: {
     focus: () => void;
     layout?: () => void;
-    updateOptions?: (options: Record<string, unknown>) => void;
+    updateOptions?: (options: editor.IEditorOptions) => void;
     addCommand?: (keybinding: number, handler: () => void, context?: string) => void;
     trigger?: (source: string, handlerId: string, payload: unknown) => void;
     getSelection: () => unknown;
@@ -191,7 +192,7 @@ export class ClientScriptStudioComponent {
       this.version() !== this.savedVersion() ||
       this.script() !== this.savedScript()
   );
-  protected readonly monacoOptions = {
+  protected readonly monacoOptions: editor.IStandaloneEditorConstructionOptions = {
     language: 'javascript',
     theme: 'vs-dark',
     minimap: { enabled: false },
