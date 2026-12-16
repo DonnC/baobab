@@ -1,21 +1,21 @@
 package com.baobab.core.audit;
 
+import com.baobab.core.context.BaobabExecution;
+
 import java.util.Optional;
 import java.util.UUID;
 
-/** Correlation lives independently of diagnostic logging; scopes restore thread-pool state. */
+/** Correlation for one request or job, independent of diagnostic logging and bound for as long as the work runs. */
 public final class AuditExecutionContext {
     private AuditExecutionContext() {}
-    private static final ThreadLocal<State> CURRENT = new ThreadLocal<>();
-    public static Optional<State> current() { return Optional.ofNullable(CURRENT.get()); }
+    public static Optional<State> current() { return Optional.ofNullable(BaobabExecution.current().audit()); }
     public static State requireCurrent() {
         return current().orElseThrow(()->new com.baobab.core.exception.BaobabConfigurationException("No audit execution context is active"));
     }
-    public static Scope open(String externalId, String method, String path, String ip, String userAgent) {
-        State previous = CURRENT.get();
-        CURRENT.set(new State(UUID.randomUUID().toString(), bounded(externalId,140), method,
-                bounded(path,1024), bounded(ip,140), bounded(userAgent,512)));
-        return () -> { if (previous == null) CURRENT.remove(); else CURRENT.set(previous); };
+    /** A new context; run the work with {@code BaobabExecution.current().withAudit(state)}. */
+    public static State create(String externalId, String method, String path, String ip, String userAgent) {
+        return new State(UUID.randomUUID().toString(), bounded(externalId,140), method,
+                bounded(path,1024), bounded(ip,140), bounded(userAgent,512));
     }
     /** Detached copy for bounded async work; never retain a servlet request or mutable thread context. */
     public static State snapshot() {
@@ -26,11 +26,6 @@ public final class AuditExecutionContext {
         copy.operationId=state.operationId; copy.initiator=state.initiator;
         copy.referenceType=state.referenceType; copy.referenceId=state.referenceId; copy.referenceName=state.referenceName;
         return copy;
-    }
-    public static Scope restore(State snapshot) {
-        State previous = CURRENT.get();
-        CURRENT.set(snapshot);
-        return () -> {if(previous == null) CURRENT.remove(); else CURRENT.set(previous);};
     }
     public static void identity(String tenant, String actor, AuditActorKind kind) {
         current().ifPresent(state -> {state.tenant = tenant; state.actor = actor; state.actorKind = kind;});
@@ -48,7 +43,6 @@ public final class AuditExecutionContext {
         if (value == null) return null;
         return value.substring(0,Math.min(value.length(),limit)).replaceAll("[\\p{Cntrl}]", "");
     }
-    public interface Scope extends AutoCloseable { @Override void close(); }
     public static final class State {
         public final String requestId, externalId, method, path, ip, userAgent;
         public String tenant, actor, action, operationId, initiator, referenceType, referenceId, referenceName;

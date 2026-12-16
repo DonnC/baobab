@@ -1,6 +1,10 @@
 spring:
   application:
     name: baobab-server
+  threads:
+    virtual:
+      # A request waiting for the database, a directory or a model API does not hold an operating system thread.
+      enabled: true
   main:
     banner-mode: "off"
   liquibase:

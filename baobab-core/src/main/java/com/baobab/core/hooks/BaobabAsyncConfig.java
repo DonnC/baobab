@@ -25,6 +25,7 @@ public class BaobabAsyncConfig {
         executor.setCorePoolSize(corePoolSize);
         executor.setMaxPoolSize(maxPoolSize);
         executor.setQueueCapacity(queueCapacity);
+        executor.setVirtualThreads(true);
         executor.setThreadNamePrefix("BaobabHooks-");
         executor.setTaskDecorator(mdcTaskDecorator());
         // Work is handed over after commit; refusing it would fail a request whose data is already saved.
@@ -55,6 +56,7 @@ public class BaobabAsyncConfig {
         executor.setCorePoolSize(workers);
         executor.setMaxPoolSize(workers);
         executor.setQueueCapacity(capacity);
+        executor.setVirtualThreads(true);
         executor.setThreadNamePrefix(prefix);
         executor.setTaskDecorator(mdcTaskDecorator());
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());

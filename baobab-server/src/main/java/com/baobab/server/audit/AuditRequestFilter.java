@@ -1,5 +1,6 @@
 package com.baobab.server.audit;
 
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.audit.*;
 import com.baobab.core.security.*;
 import com.baobab.core.utils.BaobabConstants;
@@ -33,30 +34,45 @@ public class AuditRequestFilter extends OncePerRequestFilter {
         return !path.startsWith("/api/") || policies.stream().anyMatch(policy->!policy.captureRequest(request.getMethod(),path));
     }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
-        try(var ignored=AuditExecutionContext.open(request.getHeader(BaobabConstants.HEADER_REQUEST_ID),request.getMethod(),null,
-                request.getRemoteAddr(),request.getHeader("User-Agent"))) {
-            var context=AuditExecutionContext.requireCurrent();
-            response.setHeader(BaobabConstants.HEADER_AUDIT_ID,context.requestId);
-            response.setHeader(BaobabConstants.HEADER_REQUEST_ID,context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId);
-            boolean failed=true;
-            try { chain.doFilter(request,response); failed=false; }
-            finally {
-                int status=failed?500:response.getStatus();
-                var outcome=context.outcome!=null?context.outcome:status==401||status==403||status==429?AuditOutcome.DENIED:status>=400?AuditOutcome.FAILED:AuditOutcome.COMPLETED;
-                String pattern=String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
-                // A route pattern avoids persisting arbitrary values embedded in app URL segments.
-                if("null".equals(pattern)) pattern="/api/**";
-                String finalPattern=pattern;
-                boolean successfulRead = status < 400 && java.util.Set.of("GET","HEAD","OPTIONS").contains(request.getMethod());
-                // Routine reads (including ledger browsing and progress polls) do not produce envelopes.
-                // Explicit semantic reads, authentication and failures remain visible.
-                if (!successfulRead || captureReads || context.action != null) {
-                    writer.submit(AuditExecutionContext.snapshot(),AuditEventRequest.builder()
-                            .action(context.action==null?AuditFields.HTTP_REQUEST:context.action)
-                            .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
-                            .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
-                            .reasonCode(status>=400?"HTTP_"+status:null).source("http").build());
-                }
+        var context=AuditExecutionContext.create(request.getHeader(BaobabConstants.HEADER_REQUEST_ID),request.getMethod(),null,
+                request.getRemoteAddr(),request.getHeader("User-Agent"));
+        within(BaobabExecution.current().withAudit(context),request,response,(req,res)->recorded(context,request,response,chain));
+    }
+
+    /** Runs the rest of the request in {@code execution}. */
+    public static void within(BaobabExecution execution,HttpServletRequest request,HttpServletResponse response,FilterChain chain)
+            throws ServletException,IOException {
+        try {
+            execution.<Void,Exception>call(()->{chain.doFilter(request,response);return null;});
+        } catch(ServletException|IOException|RuntimeException failure) {
+            throw failure;
+        } catch(Exception failure) {
+            throw new ServletException(failure);
+        }
+    }
+
+    private void recorded(AuditExecutionContext.State context,HttpServletRequest request,HttpServletResponse response,FilterChain chain)
+            throws ServletException,IOException {
+        response.setHeader(BaobabConstants.HEADER_AUDIT_ID,context.requestId);
+        response.setHeader(BaobabConstants.HEADER_REQUEST_ID,context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId);
+        boolean failed=true;
+        try { chain.doFilter(request,response); failed=false; }
+        finally {
+            int status=failed?500:response.getStatus();
+            var outcome=context.outcome!=null?context.outcome:status==401||status==403||status==429?AuditOutcome.DENIED:status>=400?AuditOutcome.FAILED:AuditOutcome.COMPLETED;
+            String pattern=String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+            // A route pattern avoids persisting arbitrary values embedded in app URL segments.
+            if("null".equals(pattern)) pattern="/api/**";
+            String finalPattern=pattern;
+            boolean successfulRead = status < 400 && java.util.Set.of("GET","HEAD","OPTIONS").contains(request.getMethod());
+            // Routine reads (including ledger browsing and progress polls) do not produce envelopes.
+            // Explicit semantic reads, authentication and failures remain visible.
+            if (!successfulRead || captureReads || context.action != null) {
+                writer.submit(AuditExecutionContext.snapshot(),AuditEventRequest.builder()
+                        .action(context.action==null?AuditFields.HTTP_REQUEST:context.action)
+                        .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
+                        .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
+                        .reasonCode(status>=400?"HTTP_"+status:null).source("http").build());
             }
         }
     }

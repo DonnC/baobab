@@ -1,5 +1,6 @@
 package com.baobab.server.audit;
 
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.audit.*;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.*;
@@ -21,9 +22,11 @@ public class AuditRequestWriter {
     public AuditRequestWriter(AuditRecorder recorder,BaobabMetrics metrics) {this.recorder=recorder;this.metrics=metrics;}
 
     public void submit(AuditExecutionContext.State snapshot,AuditEventRequest event) {
-        try(var ignored=AuditExecutionContext.restore(snapshot)) {
-            TenantContext.runAs(new TenantExecution(snapshot.tenant==null?AuditRequestFilter.INSTALLATION_SCOPE:snapshot.tenant,
-                    snapshot.actor==null?"anonymous":snapshot.actor,Set.of(),false),()->recorder.record(event));
+        try {
+            BaobabExecution.current().withAudit(snapshot)
+                    .withTenant(new TenantExecution(snapshot.tenant==null?AuditRequestFilter.INSTALLATION_SCOPE:snapshot.tenant,
+                            snapshot.actor==null?"anonymous":snapshot.actor,Set.of(),false))
+                    .run(()->recorder.record(event));
         } catch(RuntimeException failure) {failed(snapshot.requestId,"preparation",failure);}
     }
 

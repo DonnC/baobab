@@ -125,21 +125,12 @@ public class BaobabSecurityService {
         if (!isActiveUser(snapshot)) {
             throw new com.baobab.core.exception.BaobabPermissionDeniedException(actor + " is no longer an active user");
         }
-        BaobabSecuritySnapshot previous = BaobabSecurityContextHolder.current().orElse(null);
-        BaobabLocal.Context previousUser = BaobabLocal.get();
-        try {
-            BaobabSecurityContextHolder.set(snapshot);
-            BaobabLocal.setContext(BaobabLocal.Context.builder().tenantId(tenantId).userEmail(snapshot.currentUser().actor())
-                    .userName(snapshot.currentUser().actor()).roles(new ArrayList<>(snapshot.roles())).build());
-            return TenantContext.callAs(new TenantExecution(tenantId, snapshot.currentUser().actor(), Set.copyOf(snapshot.roles()), false), work);
-        } finally {
-            BaobabLocal.setContext(previousUser);
-            if (previous == null) {
-                BaobabSecurityContextHolder.clear();
-            } else {
-                BaobabSecurityContextHolder.set(previous);
-            }
-        }
+        return com.baobab.core.context.BaobabExecution.current()
+                .withTenant(new TenantExecution(tenantId, snapshot.currentUser().actor(), Set.copyOf(snapshot.roles()), false))
+                .withUser(BaobabLocal.Context.builder().tenantId(tenantId).userEmail(snapshot.currentUser().actor())
+                        .userName(snapshot.currentUser().actor()).roles(new ArrayList<>(snapshot.roles())).build())
+                .withPermissions(snapshot)
+                .call(work::get);
     }
 
     /** Interactive sessions can be disabled without removing the same User's API credentials. */

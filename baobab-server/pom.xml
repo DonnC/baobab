@@ -13,10 +13,6 @@
     <artifactId>baobab-server</artifactId>
     <name>baobab-server</name>
 
-    <properties>
-        <java.version>25</java.version>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>org.springframework.ldap</groupId>

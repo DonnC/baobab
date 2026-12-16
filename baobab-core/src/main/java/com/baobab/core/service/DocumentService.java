@@ -146,19 +146,16 @@ public abstract class DocumentService<T extends BaobabDocument> {
         boolean storedBefore = hadDocumentIdentityBeforeSave && (oldDoc != null
                 || (!shouldLoadOldDocument(definition, documentType, doc) && overridesLifecycle()
                         && storedAlready(definition, documentType, doc)));
-        if (!storedBefore) {
-            CREATING.get().put(doc, Boolean.TRUE);
-        }
-        try {
+        if (storedBefore) {
             return runSave(definition, documentType, doc, lifecycleContext, startedAt);
-        } finally {
-            CREATING.get().remove(doc);
         }
+        java.util.Map<BaobabDocument, Boolean> creating = new java.util.IdentityHashMap<>(CREATING.orElse(java.util.Map.of()));
+        creating.put(doc, Boolean.TRUE);
+        return ScopedValue.where(CREATING, creating).call(() -> runSave(definition, documentType, doc, lifecycleContext, startedAt));
     }
 
-    /** Documents being inserted on this thread, by identity, so nested saves keep their own answer. */
-    private static final ThreadLocal<java.util.Map<BaobabDocument, Boolean>> CREATING =
-            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+    /** Documents being inserted by the running save, by identity, so nested saves keep their own answer. */
+    private static final ScopedValue<java.util.Map<BaobabDocument, Boolean>> CREATING = ScopedValue.newInstance();
 
     /**
      * Whether {@code doc} is being inserted by the save now running, for use in {@code beforeValidate},
@@ -166,7 +163,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * then, so they cannot tell.
      */
     protected boolean isNew(T doc) {
-        return CREATING.get().containsKey(doc);
+        return CREATING.isBound() && CREATING.get().containsKey(doc);
     }
 
     private static final java.util.Map<Class<?>, Boolean> OVERRIDES_LIFECYCLE = new java.util.concurrent.ConcurrentHashMap<>();

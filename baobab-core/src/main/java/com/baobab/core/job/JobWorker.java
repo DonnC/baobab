@@ -5,7 +5,7 @@ import static com.baobab.core.utils.BaobabConstants.JobFields.*;
 
 import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.utils.BaobabConstants;
-import com.baobab.core.security.BaobabSecurityContextHolder;
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
 import tools.jackson.core.type.TypeReference;
@@ -107,11 +107,10 @@ public class JobWorker {
         this.audit=recorder;this.auditPolicies=policies.orderedStream().toList();
     }
     private void execute(BackgroundJobQueue.Claim claim) {
-        var previous = BaobabSecurityContextHolder.current().orElse(null);
-        BaobabSecurityContextHolder.clear();
-        try { queue.execute(claim, job -> {
-            try(var scope=com.baobab.core.audit.AuditExecutionContext.open(null,null,null,null,null)) {
-                var auditContext=com.baobab.core.audit.AuditExecutionContext.requireCurrent();
+        // A job resolves its owner's permissions itself; it never inherits those of whoever dispatched it.
+        try { BaobabExecution.current().withPermissions(null).run(() -> queue.execute(claim, job -> {
+            var auditContext=com.baobab.core.audit.AuditExecutionContext.create(null,null,null,null,null);
+            BaobabExecution.current().withAudit(auditContext).run(() -> {
                 auditContext.operationId=job.getName();auditContext.initiator=job.getOwner();
                 if(audit!=null && auditPolicies.stream().allMatch(policy->policy.captureDocument(Resources.BACKGROUND_JOB))
                         && !Boolean.TRUE.equals(job.getData().putIfAbsent(AUDIT_STARTED,true))) {
@@ -121,10 +120,9 @@ public class JobWorker {
                         .operationId(job.getName()).initiator(job.getOwner()).source("job").build());
                 }
                 processJob(job, claim.recovered());
-            }
-        }); }
+            });
+        })); }
         catch (RuntimeException failure) { LOG.error("Background job execution interrupted: {}", claim.name(), failure); }
-        finally { if (previous != null) BaobabSecurityContextHolder.set(previous); else BaobabSecurityContextHolder.clear(); }
     }
     void processJob(BackgroundJob job, boolean recovered) {
         long started = System.nanoTime();

@@ -26,6 +26,7 @@ public class NotificationConfiguration {
         executor.setCorePoolSize(properties.getWorkers());
         executor.setMaxPoolSize(properties.getWorkers());
         executor.setQueueCapacity(properties.getQueueCapacity());
+        executor.setVirtualThreads(true);
         executor.setThreadNamePrefix("BaobabNotify-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(true);

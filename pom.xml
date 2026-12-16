@@ -27,13 +27,16 @@
     </modules>
 
     <properties>
-        <!-- Core, the AI module and apps compile for Java 17; the server overrides this and runs on 25. -->
-        <java.version>17</java.version>
+        <!-- Everything compiles for Java 25 except the standalone RPA SDK, which sets its own release. -->
+        <java.version>25</java.version>
         <!-- Newer than Spring Boot 4.2 manages (3.1 and 2.21). Jackson 2 is here only for libraries that still use it. -->
         <jackson-bom.version>3.3.1</jackson-bom.version>
         <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
         <baobab.test.jvm.args></baobab.test.jvm.args>
         <maven.compiler.release>${java.version}</maven.compiler.release>
+        <!-- Fixes newer than Spring Boot 4.2.0 manages. -->
+        <postgresql.version>42.7.15</postgresql.version>
+        <liquibase.version>5.0.5</liquibase.version>
         <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
     </properties>
