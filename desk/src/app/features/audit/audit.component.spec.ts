@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { fakeTime } from '../../../testing/time';
+import { fakeTime, loaded } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -14,6 +14,7 @@ describe('Audit workspace', () => {
         { provide: OverlayManagerService, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },
         { provide: ActivatedRoute, useValue: { paramMap: params, queryParamMap: new BehaviorSubject(convertToParamMap(query)) } }] });
     const fixture = TestBed.createComponent(AuditComponent), http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
     http.expectOne('/api/audit/access').flush({ read: true, installation: false });
     return { fixture, http, params };
   }
@@ -25,9 +26,7 @@ describe('Audit workspace', () => {
     expect(request.request.params.get('fields')).not.toContain('details');
     expect(JSON.parse(request.request.params.get('filters')!)).toEqual([['actor', '=', 'reviewer'], ['outcome', '=', 'DENIED'], ['category', '=', 'SECURITY']]);
     request.flush([{ name: 'event-a', action: 'auth.login', outcome: 'DENIED', actor: 'reviewer' }], { headers: { 'X-Total-Count': '40' } });
-    await Promise.resolve();
-    await Promise.resolve();
-    fixture.detectChanges();
+    await loaded(fixture);
     expect(fixture.nativeElement.textContent).toContain('26–26 of 40');
     expect(fixture.nativeElement.querySelector('select[aria-label="Activity search field"]').value).toBe('actor');
     expect(fixture.nativeElement.querySelector('select[aria-label="Activity outcome"]').value).toBe('DENIED');
@@ -50,9 +49,7 @@ describe('Audit workspace', () => {
   it('uses the separately checked installation endpoint', async () => {
     const { fixture, http } = setup('', { scope: 'installation' });
     http.expectOne(request => request.url === '/api/audit/installation').flush([]);
-    await Promise.resolve();
-    await Promise.resolve();
-    fixture.detectChanges();
+    await loaded(fixture);
     http.expectNone(request => request.url === '/api/document/AuditEvent');
     expect(fixture.nativeElement.querySelector('a[aria-label="Default document view"]')).toBeNull();
     http.verify();
@@ -61,11 +58,11 @@ describe('Audit workspace', () => {
   it('clears previous evidence if access is revoked', async () => {
     const { fixture, http } = setup('event-a');
     http.expectOne('/api/document/AuditEvent/event-a').flush({ name: 'event-a', action: 'custom.review' });
-    await Promise.resolve();
-    const refresh = fixture.componentInstance.refresh();
-    http.expectOne('/api/document/AuditEvent/event-a').flush({}, { status: 403, statusText: 'Forbidden' });
-    await refresh;
+    await loaded(fixture);
+    fixture.componentInstance.refresh();
     fixture.detectChanges();
+    http.expectOne('/api/document/AuditEvent/event-a').flush({}, { status: 403, statusText: 'Forbidden' });
+    await loaded(fixture);
     expect(fixture.componentInstance.record()).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('do not have access');
     http.verify();

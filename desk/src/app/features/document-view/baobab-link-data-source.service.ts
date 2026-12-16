@@ -1,4 +1,4 @@
-import { Injectable, NgZone, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { VfLinkDataSource, VfLinkDataSourceRequest } from 'vant-flow';
 
@@ -27,7 +27,6 @@ interface LinkOptionRecord {
 export class BaobabLinkDataSourceService {
   private readonly http = inject(BaobabHttpService);
   private readonly schemaCache = inject(SchemaCacheService);
-  private readonly zone = inject(NgZone);
 
   readonly dataSource: VfLinkDataSource = request => this.load(request);
 
@@ -38,9 +37,9 @@ export class BaobabLinkDataSourceService {
     const rows = query.trim() ? await this.search(documentType, schema, query.trim(), []) : await this.page(documentType, []);
     const titles = schema.fields.filter(field => fieldKind(field.fieldtype) === 'text' && this.titleFields(schema).includes(field.fieldname))
       .map(field => field.fieldname);
-    return this.zone.run(() => rows.filter(row => row['id']).slice(0, limit).map(row => ({
+    return rows.filter(row => row['id']).slice(0, limit).map(row => ({
       id: String(row['id']), name: String(row['name'] ?? row['id']), title: this.pickFirstValue(row, titles) ?? ''
-    })));
+    }));
   }
 
   private async load(request: VfLinkDataSourceRequest): Promise<LinkOptionRecord[]> {
@@ -69,12 +68,10 @@ export class BaobabLinkDataSourceService {
     const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
     const titleFields = this.titleFields(schema);
 
-    return this.zone.run(() =>
-      rows
-        .map(row => this.toOption(row, titleFields, documentType))
-        .filter(option => option.id.length > 0)
-        .slice(0, OPTION_LIMIT)
-    );
+    return rows
+      .map(row => this.toOption(row, titleFields, documentType))
+      .filter(option => option.id.length > 0)
+      .slice(0, OPTION_LIMIT);
   }
 
   /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */

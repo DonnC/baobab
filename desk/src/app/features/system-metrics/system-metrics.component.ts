@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { combineLatest, firstValueFrom } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { Datetime } from '../../shared/ui/datetime/datetime';
@@ -21,68 +21,44 @@ export class SystemMetricsComponent {
   private readonly api = inject(BaobabHttpService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly destroy = inject(DestroyRef);
+  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly asked = toSignal(this.route.queryParamMap, { requireSync: true });
   readonly sorts = METRIC_SORTS;
-  readonly name = signal('');
-  readonly query = signal('');
-  readonly instance = signal('');
-  readonly tags = signal('');
-  readonly sort = signal<string>('modified_at');
-  readonly page = signal(0);
+  readonly name = computed(() => this.params().get('name') ?? '');
+  readonly query = computed(() => (this.asked().get('q') ?? '').slice(0, 200));
+  readonly instance = computed(() => (this.asked().get('instance') ?? '').slice(0, 140));
+  readonly tags = computed(() => (this.asked().get('tags') ?? '').slice(0, 200));
+  readonly sort = computed<string>(() => this.sorts.find(sort => sort.value === this.asked().get('sort'))?.value ?? 'modified_at');
+  readonly page = computed(() => Math.max(0, Math.min(100000, Math.floor(Number(this.asked().get('page')) || 1) - 1)));
   readonly pageSize = 25;
-  readonly rows = signal<BaobabDocument[]>([]);
-  readonly record = signal<BaobabDocument | null>(null);
-  readonly total = signal<number | null>(null);
-  readonly busy = signal(false);
-  readonly error = signal('');
-  readonly updated = signal<Date | null>(null);
   readonly listLink = ['/', DESK_ROUTE, APP_ROUTE, SYSTEM_METRIC];
   readonly defaultLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, SYSTEM_METRIC];
   readonly defaultFormLink = computed(() => [...this.defaultLink, this.name()]);
-  private version = 0;
+  private readonly data = recordPageResource(this.name, {
+    record: name => this.api.documentRequest(SYSTEM_METRIC, name),
+    list: () => this.api.listRequest(SYSTEM_METRIC, {
+      limit: this.pageSize, offset: this.page() * this.pageSize, orderBy: this.sort(), order: 'desc', filters: this.filters()
+    })
+  }, {
+    keep: true,
+    failure: ({ status }) => status === 403 ? 'You do not have access to Metrics.'
+      : status === 404 ? 'This metric is no longer available.' : 'Could not load metrics. Try refreshing.'
+  });
+  readonly rows = this.data.rows;
+  readonly record = this.data.record;
+  readonly total = this.data.total;
+  readonly busy = this.data.busy;
+  readonly error = this.data.error;
+  readonly updated = this.data.updated;
 
-  constructor() {
-    combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroy)).subscribe(([params, query]) => {
-      this.name.set(params.get('name') ?? '');
-      this.record.set(null);
-      this.query.set((query.get('q') ?? '').slice(0, 200));
-      this.instance.set((query.get('instance') ?? '').slice(0, 140));
-      this.tags.set((query.get('tags') ?? '').slice(0, 200));
-      this.sort.set(this.sorts.some(sort => sort.value === query.get('sort')) ? query.get('sort')! : 'modified_at');
-      this.page.set(Math.max(0, Math.min(100000, Math.floor(Number(query.get('page')) || 1) - 1)));
-      void this.refresh();
-    });
-    this.destroy.onDestroy(() => ++this.version);
-  }
+  refresh() { this.data.reload(); }
 
-  async refresh() {
-    const version = ++this.version;
-    this.busy.set(true);
-    try {
-      if (this.name()) {
-        const record = await firstValueFrom(this.api.getDocument(SYSTEM_METRIC, this.name(), true));
-        if (version !== this.version) return;
-        this.record.set(record);
-      } else {
-        const filters: Array<[string, string, string]> = [];
-        if (this.query().trim()) filters.push(['metric', 'like', `%${this.query().trim()}%`]);
-        if (this.instance().trim()) filters.push(['instance', '=', this.instance().trim()]);
-        if (this.tags().trim()) filters.push(['tags', 'like', `%${this.tags().trim()}%`]);
-        const result = await firstValueFrom(this.api.getListResult(SYSTEM_METRIC, {
-          limit: this.pageSize, offset: this.page() * this.pageSize, orderBy: this.sort(), order: 'desc', filters
-        }));
-        if (version !== this.version) return;
-        this.rows.set(result.rows);
-        this.total.set(result.total);
-      }
-      this.error.set('');
-      this.updated.set(new Date());
-    } catch (error: unknown) {
-      if (version !== this.version) return;
-      const status = (error as {status?: number})?.status;
-      this.error.set(status === 403 ? 'You do not have access to Metrics.' : status === 404 ? 'This metric is no longer available.' : 'Could not load metrics. Try refreshing.');
-      this.rows.set([]); this.record.set(null); this.total.set(null); this.updated.set(null);
-    } finally { if (version === this.version) this.busy.set(false); }
+  private filters(): Array<[string, string, string]> {
+    const filters: Array<[string, string, string]> = [];
+    if (this.query().trim()) filters.push(['metric', 'like', `%${this.query().trim()}%`]);
+    if (this.instance().trim()) filters.push(['instance', '=', this.instance().trim()]);
+    if (this.tags().trim()) filters.push(['tags', 'like', `%${this.tags().trim()}%`]);
+    return filters;
   }
 
   apply(query: string, instance: string, tags: string, sort: string) {

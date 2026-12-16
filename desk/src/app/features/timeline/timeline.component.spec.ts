@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Tick, fakeTime } from '../../../testing/time';
+import { Tick, fakeTime, loaded as loadedPage } from '../../../testing/time';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -82,12 +83,29 @@ describe('Timeline', () => {
     const { fixture, http } = open({});
     http.expectNone(() => true);
     fixture.componentInstance.person.set('amy@example.com');
-    void fixture.componentInstance.load();
+    fixture.componentInstance.load();
+    fixture.detectChanges();
     http.expectOne(item => item.url === '/api/activity/timeline').flush({}, { status: 403, statusText: 'Forbidden' });
     await tick();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('do not have access');
   }));
+
+  it('asks again when Show is pressed for the same question', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'timeline', component: TimelineComponent }]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: BaobabLinkDataSourceService, useValue: { findRecords: async () => [] } }]
+    });
+    const router = await RouterTestingHarness.create('/timeline?person=amy@example.com&hours=24');
+    const http = TestBed.inject(HttpTestingController);
+    const answer = () => http.expectOne(item => item.url === '/api/activity/timeline').flush({ from: '', to: '', more: false, steps: [], sessions: [] });
+    answer();
+    await loadedPage(router.fixture);
+    router.routeNativeElement!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await new Promise(resolve => setTimeout(resolve));
+    router.detectChanges();
+    answer();
+  });
 
   it('gives each record a lane and shortens long breaks', () => {
     const rows = lanes(STEPS);

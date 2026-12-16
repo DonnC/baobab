@@ -8,7 +8,7 @@
     </div>
     <div class="flex items-center gap-2">
       <a [routerLink]="name() ? defaultFormLink() : defaultListLink" title="Default document view" aria-label="Default document view" class="rounded-lg border border-border bg-card p-2.5 text-muted-foreground hover:text-foreground"><app-icon name="file-text" [size]="16" /></a>
-      <button type="button" aria-label="Refresh jobs" title="Refresh jobs" (click)="refresh(true)" [disabled]="busy()" class="rounded-lg border border-border bg-card p-2.5 disabled:opacity-50"><app-icon name="refresh-cw" [size]="16" [class.animate-spin]="busy()" /></button>
+      <button type="button" aria-label="Refresh jobs" title="Refresh jobs" (click)="refresh()" [disabled]="busy()" class="rounded-lg border border-border bg-card p-2.5 disabled:opacity-50"><app-icon name="refresh-cw" [size]="16" [class.animate-spin]="busy()" /></button>
     </div>
   </header>
   @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{{ error() }}</p> }

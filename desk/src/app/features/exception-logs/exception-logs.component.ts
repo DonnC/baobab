@@ -1,10 +1,10 @@
 import { findReference, issueReference } from '../../utils/helpers/reference.helper';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { combineLatest, firstValueFrom } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
@@ -24,71 +24,46 @@ export class ExceptionLogsComponent {
   private readonly api = inject(BaobabHttpService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly destroy = inject(DestroyRef);
+  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly asked = toSignal(this.route.queryParamMap, { requireSync: true });
   readonly levels = EXCEPTION_LEVELS;
   readonly searchFields = EXCEPTION_SEARCH_FIELDS;
-  readonly rows = signal<BaobabDocument[]>([]);
-  readonly record = signal<BaobabDocument | null>(null);
-  readonly name = signal('');
-  readonly level = signal('');
-  readonly source = signal('');
-  readonly query = signal('');
-  readonly field = signal('title');
-  readonly since = signal('');
-  readonly repeated = signal(false);
-  readonly page = signal(0);
-  readonly total = signal<number | null>(null);
-  readonly busy = signal(false);
-  readonly error = signal('');
-  readonly updated = signal<Date | null>(null);
+  readonly name = computed(() => this.params().get('name') ?? '');
+  readonly level = computed(() => this.levels.find(level => level === this.asked().get('level')) ?? '');
+  readonly source = computed(() => (this.asked().get('source') ?? '').slice(0,140));
+  readonly query = computed(() => (this.asked().get('q') ?? '').slice(0,200));
+  readonly field = computed(() => this.searchFields.find(field => field.value === this.asked().get('field'))?.value ?? 'title');
+  readonly since = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(this.asked().get('since') ?? '') ? this.asked().get('since')! : '');
+  readonly repeated = computed(() => this.asked().get('repeated') === '1');
+  readonly page = computed(() => Math.max(0,Math.min(100000,Math.floor(Number(this.asked().get('page')) || 1)-1)));
   readonly pageSize = 25;
   readonly listLink = ['/',DESK_ROUTE,APP_ROUTE,EXCEPTION_LOG];
   readonly defaultLink = ['/',DESK_ROUTE,CORE_DOCUMENTS_ROUTE,EXCEPTION_LOG];
   readonly defaultFormLink = computed(() => [...this.defaultLink,this.name()]);
   recordLink(record: BaobabDocument) {return [...this.listLink,this.text(record,'name')];}
   readonly sources = ['api','job','hook','application'];
-  private version = 0;
-
-  constructor() {
-    combineLatest([this.route.paramMap,this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroy)).subscribe(([params,query]) => {
-      if (this.name() !== (params.get('name') ?? '')) this.record.set(null);
-      this.name.set(params.get('name') ?? '');
-      this.level.set(this.levels.some(level => level === query.get('level')) ? query.get('level')! : '');
-      this.source.set((query.get('source') ?? '').slice(0,140));
-      this.query.set((query.get('q') ?? '').slice(0,200));
-      this.field.set(this.searchFields.some(field => field.value === query.get('field')) ? query.get('field')! : 'title');
-      this.since.set(/^\d{4}-\d{2}-\d{2}$/.test(query.get('since') ?? '') ? query.get('since')! : '');
-      this.repeated.set(query.get('repeated') === '1');
-      this.page.set(Math.max(0,Math.min(100000,Math.floor(Number(query.get('page')) || 1)-1)));
-      void this.refresh();
-    });
-    this.destroy.onDestroy(() => ++this.version);
-  }
-  async refresh() {
-    const version = ++this.version; this.busy.set(true);
-    try {
-      if (this.name()) {
-        const record = await firstValueFrom(this.api.getDocument(EXCEPTION_LOG,this.name(),true));
-        if (version !== this.version) return;
-        this.record.set(record);
-      } else {
-        const filters: Array<[string,string,string]> = [];
-        if (this.level()) filters.push(['level','=',this.level()]);
-        if (this.source().trim()) filters.push(['source','=',this.source().trim()]);
-        if (this.query().trim()) filters.push([this.field(),'like',`%${this.query().trim()}%`]);
-        if (this.since()) filters.push(['last_seen','>=',new Date(this.since()+'T00:00:00').toISOString()]);
-        if (this.repeated()) filters.push(['occurrences','>','1']);
-        const result = await firstValueFrom(this.api.getListResult(EXCEPTION_LOG,{limit:this.pageSize,offset:this.page()*this.pageSize,orderBy:'last_seen',order:'desc',filters,fields:EXCEPTION_SUMMARY_FIELDS}));
-        if (version !== this.version) return;
-        this.rows.set(result.rows); this.total.set(result.total);
-      }
-      this.error.set(''); this.updated.set(new Date());
-    } catch (error: unknown) {
-      if (version !== this.version) return;
-      const status = (error as {status?:number})?.status;
-      this.error.set(status === 403 ? 'You do not have access to Exception Logs.' : status === 404 ? 'This exception is no longer available.' : 'Could not load exceptions. Try refreshing.');
-      this.record.set(null); this.rows.set([]); this.total.set(null); this.updated.set(null);
-    } finally {if (version === this.version) this.busy.set(false);}
+  private readonly data = recordPageResource(this.name, {
+    record: name => this.api.documentRequest(EXCEPTION_LOG,name),
+    list: () => this.api.listRequest(EXCEPTION_LOG,{limit:this.pageSize,offset:this.page()*this.pageSize,orderBy:'last_seen',order:'desc',filters:this.filters(),fields:EXCEPTION_SUMMARY_FIELDS})
+  }, {
+    keep: true,
+    failure: ({status}) => status === 403 ? 'You do not have access to Exception Logs.' : status === 404 ? 'This exception is no longer available.' : 'Could not load exceptions. Try refreshing.'
+  });
+  readonly rows = this.data.rows;
+  readonly record = this.data.record;
+  readonly total = this.data.total;
+  readonly busy = this.data.busy;
+  readonly error = this.data.error;
+  readonly updated = this.data.updated;
+  refresh() {this.data.reload();}
+  private filters(): Array<[string,string,string]> {
+    const filters: Array<[string,string,string]> = [];
+    if (this.level()) filters.push(['level','=',this.level()]);
+    if (this.source().trim()) filters.push(['source','=',this.source().trim()]);
+    if (this.query().trim()) filters.push([this.field(),'like',`%${this.query().trim()}%`]);
+    if (this.since()) filters.push(['last_seen','>=',new Date(this.since()+'T00:00:00').toISOString()]);
+    if (this.repeated()) filters.push(['occurrences','>','1']);
+    return filters;
   }
   readonly traceLink = ['/',DESK_ROUTE,TRACE_ROUTE];
   readonly issue = (record: BaobabDocument) => issueReference(record['fingerprint']);

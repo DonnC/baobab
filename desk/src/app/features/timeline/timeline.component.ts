@@ -6,6 +6,7 @@ import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { pageResource } from '../../data-access/api/page-resource';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { APP_ROUTE, DESK_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
@@ -46,9 +47,18 @@ export class TimelineComponent {
   readonly hours = signal(24);
   readonly from = signal('');
   readonly to = signal('');
-  readonly timeline = signal<Timeline | null>(null);
-  readonly busy = signal(false);
-  readonly error = signal('');
+  /** What was asked for last. The fields above may have moved on since. */
+  private readonly question = signal<Record<string, string> | null>(null);
+  private readonly answer = pageResource<Timeline>(() => {
+    const params = this.question();
+    return params ? { url: API, params, context: silentHttpContext() } : undefined;
+  }, {
+    failure: ({ status, error }) => status === 403 ? 'You do not have access to timelines.'
+      : status === 400 && error?.detail ? error.detail : 'Could not load the timeline. Try again.'
+  });
+  readonly timeline = this.answer.value;
+  readonly busy = this.answer.busy;
+  readonly error = this.answer.error;
 
   readonly filter = signal<StepFilter>('all');
   readonly session = signal('');
@@ -68,15 +78,11 @@ export class TimelineComponent {
   readonly shown = shown;
   readonly traceLink = ['/', DESK_ROUTE, TRACE_ROUTE];
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private version = 0;
   private lookup = 0;
 
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => this.open(params));
-    inject(DestroyRef).onDestroy(() => {
-      ++this.version;
-      this.pause();
-    });
+    inject(DestroyRef).onDestroy(() => this.pause());
   }
 
   private open(params: ParamMap): void {
@@ -91,7 +97,7 @@ export class TimelineComponent {
     this.at.set(params.get('at') ?? '');
     this.session.set('');
     this.filter.set('all');
-    void this.load();
+    this.load();
   }
 
   show(person: string): void {
@@ -99,9 +105,9 @@ export class TimelineComponent {
       person: person.trim() || null, type: this.record()?.type, id: this.record()?.id, name: this.record()?.name,
       ...(this.hours() ? { hours: this.hours() } : { from: this.from(), to: this.to() })
     };
-    void this.router.navigate([], { relativeTo: this.route, queryParams }).then(moved => {
-      if (moved === null) void this.load(); // The same question again.
-    });
+    const address = this.router.createUrlTree([], { relativeTo: this.route, queryParams });
+    if (this.router.serializeUrl(address) === this.router.url) this.load(); // The same question again.
+    else void this.router.navigateByUrl(address);
   }
 
   forget(): void {
@@ -131,24 +137,9 @@ export class TimelineComponent {
     if (lookup === this.lookup) this.people.set(found);
   }
 
-  async load(): Promise<void> {
-    const version = ++this.version;
+  load(): void {
     this.pause();
-    this.error.set('');
-    this.timeline.set(null);
-    if (!this.person() && !this.record()) return;
-    this.busy.set(true);
-    try {
-      const timeline = await firstValueFrom(this.http.get<Timeline>(API, { params: this.query(), context: silentHttpContext() }));
-      if (version === this.version) this.timeline.set(timeline);
-    } catch (failure: unknown) {
-      if (version !== this.version) return;
-      const { status, error } = failure as { status?: number; error?: { detail?: string } };
-      this.error.set(status === 403 ? 'You do not have access to timelines.' : status === 400 && error?.detail ? error.detail
-        : 'Could not load the timeline. Try again.');
-    } finally {
-      if (version === this.version) this.busy.set(false);
-    }
+    this.question.set(this.person() || this.record() ? this.query() : null);
   }
 
   async download(): Promise<void> {

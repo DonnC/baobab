@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, NgZone, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe, JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -19,7 +19,6 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 })
 export class AutomationComponent {
   protected readonly api = inject(AutomationService);
-  private readonly zone = inject(NgZone);
   private readonly route = inject(ActivatedRoute, { optional: true });
   protected readonly overview = signal<AutomationOverview | null>(null);
   protected readonly tab = signal<'runs' | 'bots' | 'workers'>('runs');
@@ -60,10 +59,10 @@ export class AutomationComponent {
   constructor() { effect(onCleanup => {
     if (this.api.access().read) {
       untracked(() => void this.refresh());
-      const timer = this.zone.runOutsideAngular(() => window.setInterval(() => {
+      const timer = window.setInterval(() => {
         if (document.visibilityState === 'visible' && !this.busy() && !this.creating() && !this.confirmation())
-          this.zone.run(() => void this.refresh());
-      }, 10_000));
+          void this.refresh();
+      }, 10_000);
       onCleanup(() => window.clearInterval(timer));
     }
     else { this.generation++; this.runs.set([]); this.selected.set(null); this.detailsOpen.set(false); this.overview.set(null); this.definitions.set([]); this.offset.set(0); }

@@ -16,8 +16,8 @@ export class AuditService {
   replay() {
     return this.replayAccess ??= this.access().pipe(map(access => !!access.replay), catchError(() => of(false)), shareReplay(1));
   }
-  installation(offset:number,filters: Array<[string,string,string]> = []) {return this.http.get<BaobabDocument[]>('/api/audit/installation',{...this.options,params:{offset,filters:JSON.stringify(filters)}});}
-  installationEntry(name:string) {return this.http.get<BaobabDocument>('/api/audit/installation/'+encodeURIComponent(name),this.options);}
+  installationRequest(offset:number,filters: Array<[string,string,string]> = []) {return {...this.options,url:'/api/audit/installation',params:{offset,filters:JSON.stringify(filters)}};}
+  installationEntryRequest(name:string) {return {...this.options,url:'/api/audit/installation/'+encodeURIComponent(name)};}
   forDocument(type:string,name:string,offset=0) {return this.http.get<BaobabDocument[]>(`/api/audit/document/${encodeURIComponent(type)}/${encodeURIComponent(name)}`,{...this.options,params:{offset}});}
   versions(type:string,name:string,offset=0) {return this.http.get<BaobabDocument[]>(`/api/audit/document/${encodeURIComponent(type)}/${encodeURIComponent(name)}/versions`,{...this.options,params:{offset}});}
   version(type:string,name:string,version:string) {return this.http.get<BaobabDocument>(`/api/audit/document/${encodeURIComponent(type)}/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}`,this.options);}

@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { combineLatest, firstValueFrom } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { pageResource, recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -12,6 +12,9 @@ import { CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.c
 import { diagnosticText } from '../../utils/helpers/diagnostic-text.helper';
 import { durationDisplay } from '../../utils/helpers/duration-display.helper';
 import { Datetime } from '../../shared/ui/datetime/datetime';
+
+/** How long the counts above the list stay good while someone filters and pages it. */
+const COUNTS_MS = 30_000;
 
 @Component({
   selector: 'app-background-jobs',
@@ -24,22 +27,14 @@ export class BackgroundJobsComponent {
   private readonly api = inject(BaobabHttpService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly destroy = inject(DestroyRef);
+  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly asked = toSignal(this.route.queryParamMap, { requireSync: true });
   readonly states = JOB_STATES;
-  readonly rows = signal<BaobabDocument[]>([]);
-  readonly job = signal<BaobabDocument | null>(null);
-  readonly counts = signal<Record<string, number | null>>({});
-  readonly total = signal<number | null>(null);
-  readonly name = signal('');
-  readonly status = signal('');
-  readonly query = signal('');
-  readonly searchField = signal('job_class');
-  readonly page = signal(0);
-  readonly busy = signal(false);
-  readonly error = signal('');
-  readonly updated = signal<Date | null>(null);
-  private version = 0;
-  private countsAt = 0;
+  readonly name = computed(() => this.params().get('name') ?? '');
+  readonly status = computed(() => this.states.find(state => state === this.asked().get('status')) ?? '');
+  readonly query = computed(() => (this.asked().get('q') ?? '').slice(0, 200));
+  readonly searchField = computed(() => ['name', 'label'].find(field => field === this.asked().get('field')) ?? 'job_class');
+  readonly page = computed(() => Math.max(0, Math.min(100000, Math.floor(Number(this.asked().get('page')) || 1) - 1)));
   readonly pageSize = 25;
   readonly defaultListLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, 'BackgroundJob'];
   readonly defaultFormLink = computed(() => [...this.defaultListLink, this.name()]);
@@ -47,55 +42,50 @@ export class BackgroundJobsComponent {
   readonly resultKind = JOB_RESULT_KIND;
   readonly routeQuery = computed(() => ({ status: this.status() || null, q: this.query() || null, field: this.searchField(), page: this.page() + 1 }));
 
+  private readonly data = recordPageResource(this.name, {
+    record: name => this.api.documentRequest('BackgroundJob', name),
+    list: () => this.api.listRequest('BackgroundJob', {
+      limit: this.pageSize, offset: this.page() * this.pageSize, orderBy: 'created_at', order: 'desc', filters: this.filters()
+    })
+  }, {
+    keep: true,
+    failure: ({ status }) => status === 403 ? 'You do not have access to Background Jobs.'
+      : status === 404 ? 'This job is no longer available.' : 'Could not load background jobs. Try refreshing.'
+  });
+  readonly rows = this.data.rows;
+  readonly job = this.data.record;
+  readonly total = this.data.total;
+  readonly busy = this.data.busy;
+  readonly error = this.data.error;
+  readonly updated = this.data.updated;
+
+  private readonly counted = this.states.map(state => ({ state, jobs: pageResource<BaobabDocument[]>(
+    () => this.name() ? undefined : this.api.listRequest('BackgroundJob', { limit: 1, offset: 0, filters: [['status', '=', state]] }),
+    { keep: true, failure: () => '' }) }));
+  readonly counts = computed((): Record<string, number | null> => Object.fromEntries(this.counted.map(({ state, jobs }) => [state, jobs.total()])));
+
   constructor() {
-    combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroy)).subscribe(([params, query]) => {
-      const previous = this.name();
-      this.name.set(params.get('name') ?? '');
-      if (previous !== this.name()) this.job.set(null);
-      this.status.set(this.states.some(state => state === query.get('status')) ? query.get('status')! : '');
-      this.query.set((query.get('q') ?? '').slice(0, 200));
-      this.searchField.set(['name','label'].includes(query.get('field') ?? '') ? query.get('field')! : 'job_class');
-      this.page.set(Math.max(0, Math.min(100000, Math.floor(Number(query.get('page')) || 1) - 1)));
-      void this.refresh();
+    effect(() => {
+      this.asked();
+      untracked(() => {
+        const oldest = Math.min(...this.counted.map(({ jobs }) => jobs.updated()?.getTime() ?? Infinity));
+        if (Date.now() - oldest > COUNTS_MS) this.recount();
+      });
     });
-    this.destroy.onDestroy(() => ++this.version);
   }
 
-  async refresh(forceCounts = false) {
-    const version = ++this.version;
-    this.busy.set(true);
-    try {
-      if (this.name()) {
-        const job = await firstValueFrom(this.api.getDocument('BackgroundJob', this.name(), true));
-        if (version !== this.version) return;
-        this.job.set(job);
-      } else {
-        const filters: Array<[string, string, string]> = [];
-        if (this.status()) filters.push(['status', '=', this.status()]);
-        if (this.query().trim()) filters.push([this.searchField(), 'like', `%${this.query().trim()}%`]);
-        const result = await firstValueFrom(this.api.getListResult('BackgroundJob', {
-          limit: this.pageSize, offset: this.page() * this.pageSize, orderBy: 'created_at', order: 'desc', filters
-        }));
-        if (version !== this.version) return;
-        this.rows.set(result.rows); this.total.set(result.total);
-        if (forceCounts || Date.now() - this.countsAt > 30000) {
-          const counts = await Promise.all(this.states.map(async status => {
-            const result = await firstValueFrom(this.api.getListResult('BackgroundJob', {
-              limit: 1, offset: 0, filters: [['status', '=', status]]
-            }));
-            return [status, result.total] as const;
-          }));
-          if (version !== this.version) return;
-          this.counts.set(Object.fromEntries(counts)); this.countsAt = Date.now();
-        }
-      }
-      this.error.set(''); this.updated.set(new Date());
-    } catch (error: unknown) {
-      if (version !== this.version) return;
-      const status = (error as { status?: number })?.status;
-      this.error.set(status === 403 ? 'You do not have access to Background Jobs.' : status === 404 ? 'This job is no longer available.' : 'Could not load background jobs. Try refreshing.');
-      this.job.set(null); this.rows.set([]); this.counts.set({}); this.total.set(null); this.updated.set(null);
-    } finally { if (version === this.version) this.busy.set(false); }
+  refresh() {
+    this.data.reload();
+    this.recount();
+  }
+
+  private recount() { this.counted.forEach(({ jobs }) => jobs.reload()); }
+
+  private filters(): Array<[string, string, string]> {
+    const filters: Array<[string, string, string]> = [];
+    if (this.status()) filters.push(['status', '=', this.status()]);
+    if (this.query().trim()) filters.push([this.searchField(), 'like', `%${this.query().trim()}%`]);
+    return filters;
   }
 
   filter(status: string) { void this.router.navigate([], { relativeTo: this.route, queryParams: { status: status || null, page: null }, queryParamsHandling: 'merge' }); }

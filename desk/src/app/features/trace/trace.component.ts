@@ -1,10 +1,9 @@
-import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { pageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
@@ -29,45 +28,20 @@ interface Trace {
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-auto' }
 })
 export class TraceComponent {
-  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  readonly query = signal('');
-  readonly trace = signal<Trace | null>(null);
-  readonly busy = signal(false);
-  readonly error = signal('');
-  private version = 0;
-
-  constructor() {
-    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
-      this.query.set(params.get('ref') ?? '');
-      void this.load();
-    });
-    inject(DestroyRef).onDestroy(() => ++this.version);
-  }
+  private readonly asked = toSignal(this.route.queryParamMap, { requireSync: true });
+  readonly query = computed(() => this.asked().get('ref') ?? '');
+  private readonly found = pageResource<Trace>(
+    () => this.query() ? { url: '/api/trace', params: { reference: this.query() }, context: silentHttpContext() } : undefined,
+    { failure: ({ status }) => status === 403 ? 'You do not have access to exceptions or activity.' : 'Could not search. Try again.' });
+  readonly trace = this.found.value;
+  readonly busy = this.found.busy;
+  readonly error = this.found.error;
 
   search(text: string): void {
-    if (text.trim() === this.query()) void this.load();
+    if (text.trim() === this.query()) this.found.reload();
     else void this.router.navigate([], { relativeTo: this.route, queryParams: { ref: text.trim() || null } });
-  }
-
-  async load(): Promise<void> {
-    const version = ++this.version;
-    this.error.set('');
-    this.trace.set(null);
-    if (!this.query()) return;
-    this.busy.set(true);
-    try {
-      const trace = await firstValueFrom(this.http.get<Trace>('/api/trace',
-        { params: { reference: this.query() }, context: silentHttpContext() }));
-      if (version === this.version) this.trace.set(trace);
-    } catch (failure: unknown) {
-      if (version !== this.version) return;
-      this.error.set((failure as { status?: number })?.status === 403
-        ? 'You do not have access to exceptions or activity.' : 'Could not search. Try again.');
-    } finally {
-      if (version === this.version) this.busy.set(false);
-    }
   }
 
   text(record: BaobabDocument, key: string): string {

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { loaded } from '../../../testing/time';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -25,8 +26,7 @@ describe('Trace', () => {
       exceptions: [{ name: 'ex-1', root_cause: 'The press jammed', issue: 'ISS-9F3A21C7', occurrences: 2 }],
       activity: [{ name: 'ev-1', action: 'http.request', outcome: 'FAILED', request_path: '/api/x', installation: true }]
     });
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loaded(fixture);
     const page: HTMLElement = fixture.nativeElement;
     expect(page.textContent).toContain('The press jammed');
     expect(page.textContent).toContain('ISS-9F3A21C7');
@@ -36,8 +36,7 @@ describe('Trace', () => {
   it('explains an error code, also to someone who may not read the logs', async () => {
     const { fixture, request } = open('BB-32');
     request.flush({ reference: 'BB-32', code: { code: 'BB-32', meaning: 'Someone else changed it.', advice: 'Reload.' }, exceptions: [], activity: [] });
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loaded(fixture);
     expect(fixture.nativeElement.textContent).toContain('Someone else changed it.');
     expect(fixture.nativeElement.textContent).not.toContain('Nothing recorded');
   });
@@ -45,8 +44,7 @@ describe('Trace', () => {
   it('says when the reader has no access', async () => {
     const { fixture, request } = open('7K4M2Q');
     request.flush({}, { status: 403, statusText: 'Forbidden' });
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loaded(fixture);
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('do not have access');
   });
 });
