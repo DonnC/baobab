@@ -215,6 +215,7 @@ class SsoIntegrationTest {
 
         String list = visit("/sso/apps").andExpect(content().string(containsString(user.getAppName()))).andReturn().getResponse().getContentAsString();
         assertThat(list).contains(reader.getAppName());
+        assertThat(list).contains("Everything you can see and change");
         submit("/sso/apps/remove", Map.of("app", user.getClientId())).andExpect(status().is3xxRedirection());
         api(access).andExpect(status().isUnauthorized());
         refresh(user, secret, refresh).andExpect(status().isBadRequest());

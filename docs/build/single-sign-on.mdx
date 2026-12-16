@@ -172,6 +172,24 @@ Recognise people by `sub`: an email address can change or pass to someone else.
 
 The page uses the workspace's [branding](/operate/branding). Under **Branding → Sign-in Page** an administrator sets the heading, message, background, terms and privacy links, and styles.
 
+<Image zoom src="/assets/screens/sso-branded-sign-in.png" alt="A sign-in page with a company's logo, colour and background" caption="The same page with a logo, brand colour, background, heading and the styles below." />
+
+<Image zoom src="/assets/screens/sso-branded-consent.png" alt="The page that asks to allow an application, in the same look" caption="Every page follows: sign in, allow, your apps and new password." />
+
+Without any branding the pages show Baobab's own mark and green. Phones and dark mode need nothing extra; add a dark logo if yours is hard to read on black. An application shows its logo, or its first letter when it has none.
+
+**Styles** is plain CSS that comes after Baobab's own. This moves the form to the right on wide screens, as in the picture:
+
+```css
+@media (min-width: 900px) {
+  body { place-items: stretch end; padding: 0; }
+  main { max-width: 480px; border: 0; border-radius: 0; padding: 48px;
+         display: flex; flex-direction: column; justify-content: center; }
+}
+```
+
+`main` is the card, `.brand` the logos, `.head` the heading, and `--card`, `--text`, `--muted`, `--line` and `--page` the colours. The pages run no scripts, and load nothing but images.
+
 An app can replace the pages with a `BaobabSignInPages` bean, and add claims with a `BaobabSignInClaims` bean:
 
 ```java

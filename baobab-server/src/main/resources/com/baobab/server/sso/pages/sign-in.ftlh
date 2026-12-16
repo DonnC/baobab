@@ -1,8 +1,8 @@
 <#import "layout.ftlh" as layout>
 <@layout.page title="Sign in">
-<h1>${branding.signInHeading!'Sign in'}</h1>
+<div class="head"><h1>${branding.signInHeading!'Sign in'}</h1>
 <#if branding.signInMessage?has_content><p class="muted">${branding.signInMessage}</p></#if>
-<#if app??><p class="muted">to continue to <strong>${app.name}</strong></p></#if>
+<#if app??><p class="muted">to continue to <strong>${app.name}</strong></p></#if></div>
 <@layout.problem/>
 <form method="post" action="${base}/sso/login">
 <@layout.token/>

@@ -19,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Which applications people signed in to, and ending that. */
 @RequiredArgsConstructor
@@ -41,6 +43,17 @@ public class AppSignIns {
                 .stream().filter(clientId -> tenant.equals(ConnectedAppService.workspaceOf(clientId)))
                 .map(apps::byClientId).flatMap(Optional::stream)
                 .sorted(java.util.Comparator.comparing(ConnectedApp::getAppName, String.CASE_INSENSITIVE_ORDER)).toList();
+    }
+
+    /** What an app may use of someone's account now, by what they allowed and the tokens it holds. */
+    Set<String> granted(ConnectedApp app, String username) {
+        return jdbc.queryForList("""
+                        SELECT authorities FROM oauth2_authorization_consent WHERE registered_client_id = ? AND principal_name = ?
+                        UNION SELECT access_token_scopes FROM oauth2_authorization
+                        WHERE registered_client_id = ? AND principal_name = ? AND access_token_scopes IS NOT NULL""", String.class,
+                        app.getClientId(), username, app.getClientId(), username)
+                .stream().flatMap(scopes -> Arrays.stream(scopes.split(",")))
+                .map(scope -> scope.strip().replaceFirst("^SCOPE_", "")).collect(Collectors.toSet());
     }
 
     @Transactional

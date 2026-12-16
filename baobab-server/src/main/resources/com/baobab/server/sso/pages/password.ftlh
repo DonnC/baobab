@@ -1,6 +1,6 @@
 <#import "layout.ftlh" as layout>
 <@layout.page title="New password">
-<h1>Choose a new password</h1>
+<div class="head"><h1>Choose a new password</h1><p class="muted">${username}</p></div>
 <@layout.problem/>
 <form method="post" action="${base}/sso/password">
 <@layout.token/>

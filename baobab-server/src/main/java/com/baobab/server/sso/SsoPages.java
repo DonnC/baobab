@@ -22,7 +22,6 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
-import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
@@ -39,6 +38,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +55,10 @@ class SsoPages {
             ConnectedAppService.PROFILE, "Your name",
             ConnectedAppService.EMAIL, "Your email address",
             ConnectedAppService.ROLES, "Your roles",
-            ConnectedAppService.API, "Everything you can see and change in Baobab");
+            ConnectedAppService.API, "Everything you can see and change");
+
+    private static final List<String> SCOPE_ORDER = List.of(ConnectedAppService.PROFILE, ConnectedAppService.EMAIL,
+            ConnectedAppService.ROLES, ConnectedAppService.API);
 
     private final BaobabSignIn signIn;
     private final PasswordChanges passwords;
@@ -158,9 +161,7 @@ class SsoPages {
             pages.message(request, response, user.tenantId(), null, 400, "Cannot continue", "The application is not known here.");
             return;
         }
-        List<Map<String, String>> scopes = Arrays.stream(scope.split(" "))
-                .filter(name -> !name.equals(OidcScopes.OPENID) && SCOPE_LABELS.containsKey(name) && app.allowedScopes().contains(name))
-                .map(name -> Map.of("name", name, "label", SCOPE_LABELS.get(name))).toList();
+        List<Map<String, String>> scopes = labelled(Arrays.stream(scope.split(" ")).filter(app.allowedScopes()::contains).toList());
         pages.write(request, response, user.tenantId(), app, 200, "consent",
                 Map.of("username", user.username(), "scopes", scopes, "state", state));
     }
@@ -178,8 +179,11 @@ class SsoPages {
     @GetMapping("/apps")
     void appsPage(Authentication current, HttpServletRequest request, HttpServletResponse response) throws IOException {
         BaobabAuthenticatedUser user = people.read(current);
-        List<Map<String, String>> known = signIns.of(user.tenantId(), user.username()).stream()
-                .map(app -> Map.of("name", app.getAppName(), "client_id", app.getClientId())).toList();
+        List<Map<String, Object>> known = signIns.of(user.tenantId(), user.username()).stream().map(app -> {
+            Map<String, Object> shown = pages.shown(request, user.tenantId(), app);
+            shown.put("scopes", labelled(signIns.granted(app, user.username())));
+            return shown;
+        }).toList();
         pages.write(request, response, user.tenantId(), null, 200, "apps", Map.of("username", user.username(), "apps", known));
     }
 
@@ -200,7 +204,8 @@ class SsoPages {
 
     @GetMapping("/signed-out")
     void signedOutPage(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        pages.message(request, response, BaobabConstants.DEFAULT_TENANT, null, 200, "Signed out", "You can close this page.");
+        pages.write(request, response, BaobabConstants.DEFAULT_TENANT, null, 200, "message",
+                Map.of("title", "Signed out", "text", "You can close this page.", "signInAgain", true));
     }
 
     private void passwordForm(BaobabAuthenticatedUser user, String error, HttpServletRequest request, HttpServletResponse response)
@@ -212,6 +217,12 @@ class SsoPages {
         }
         pages.write(request, response, user.tenantId(), null, error == null ? 200 : 400, "password",
                 error == null ? Map.of("username", user.username()) : Map.of("username", user.username(), "error", error));
+    }
+
+    /** What people read for each scope, always in the same order. */
+    private static List<Map<String, String>> labelled(Collection<String> scopes) {
+        return SCOPE_ORDER.stream().filter(scopes::contains)
+                .map(name -> Map.of("name", name, "label", SCOPE_LABELS.get(name))).toList();
     }
 
     /** The application someone was on the way to, if any. */
