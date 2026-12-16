@@ -4,7 +4,7 @@ from baobab_cli.services.installed_apps_state import load_installed_apps_state
 from baobab_cli.services import library_conflicts
 
 
-# Java 25 packs object headers into 8 bytes, which lowers heap use at no cost in speed.
+# Java 25 packs object headers into 8 bytes, so objects on the heap take less room.
 JVM_FLAGS = ['-XX:+UseCompactObjectHeaders']
 
 

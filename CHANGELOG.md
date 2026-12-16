@@ -18,7 +18,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry. [Tracing](docs/operate/configuration.mdx#tracing)
 - `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
-- Packaged servers use compact object headers, which lowers memory use.
+- Packaged servers use compact object headers, which makes objects on the Java heap smaller.
 - **Breaking for source builds: Node.js 22.22.3+, 24.15+ or 26+.** Desk and the Task portal are on Angular 22, and Desk uses vant-flow 5. Packaged installations do not need Node. Run `baobab setup` (or `npm ci` in `desk`) once in an existing clone.
 - `baobab portal create` scaffolds an Angular 22 portal, and `baobab portal test` runs its Vitest tests as well as the Karma tests of existing portals.
 - Updating an app or the framework on a PostgreSQL server accepts what a release normally changes: the installed version, migration records, scheduled jobs, new role actions, and form scripts and pages nobody edited. It refused even a new version number. Lost records, edited scripts and permissions are still protected. (#55)
