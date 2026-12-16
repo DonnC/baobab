@@ -101,7 +101,7 @@ await api.logout();
 | `getDocument<T>(document, name)` | Read |
 | `saveDocument<T>(document, name, data)` | Update |
 
-Errors throw `BaobabApiError` with `status` and `details`.
+Errors throw `BaobabApiError` with `status` and `details`; show `details.detail`, act on `details.code`.
 
 Important behaviour:
 

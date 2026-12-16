@@ -140,7 +140,7 @@ export class CustomizeFormComponent {
           this.draft.set(null);
           this.cache.invalidate(view.document_type);
         },
-        error: failure => this.error.set(failure?.error?.message ?? failure?.error?.detail ?? 'The customization was not saved.')
+        error: failure => this.error.set(failure?.error?.detail ?? 'The customization was not saved.')
       });
   }
 

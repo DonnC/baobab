@@ -404,9 +404,9 @@ export class AppComponent implements OnDestroy {
       return;
     }
     if (error instanceof BaobabApiError) {
-      const details = error.details as { message?: string };
+      const details = error.details as { detail?: string };
       this.error.set(
-        details?.message ||
+        details?.detail ||
           (error.status === 403
             ? 'Your account does not have permission for this action.'
             : error.message),

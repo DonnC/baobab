@@ -43,7 +43,7 @@ test('rejects tenant-mismatched auth and clears expired/rejected sessions', asyn
   global.fetch = async () => new Response(JSON.stringify({ accessToken: 'wrong', expiresAt: new Date(Date.now() + 60000).toISOString(), user: { tenantId: 'other' } }));
   await assert.rejects(api.login('customer', 'password'));
   assert.equal(api.user, null);
-  global.fetch = async () => new Response(JSON.stringify({ message: 'unauthorized' }), { status: 401 });
+  global.fetch = async () => new Response(JSON.stringify({ detail: 'unauthorized' }), { status: 401 });
   await assert.rejects(api.request('/api/document/User'), error => error instanceof BaobabApiError && error.status === 401);
   assert.equal(api.user, null);
 });

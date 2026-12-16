@@ -131,5 +131,5 @@ export class UsersComponent {
     if (this.saving()) return; this.saving.set(true); this.error.set('');
     try { await work(); } catch (error: unknown) { this.error.set(this.message(error)); } finally { this.saving.set(false); }
   }
-  private message(error: unknown): string { const e = error as {status?:number; error?:{message?:string}}; return e.status === 403 ? 'You do not have permission for this user action.' : e.error?.message || 'Could not complete the user action. Try again.'; }
+  private message(error: unknown): string { const e = error as {status?:number; error?:{detail?:string}}; return e.status === 403 ? 'You do not have permission for this user action.' : e.error?.detail || 'Could not complete the user action. Try again.'; }
 }

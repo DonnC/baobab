@@ -92,7 +92,7 @@ export class DocumentAutomationComponent {
     this.api.action(run.id, `control/${control}`).pipe(finalize(() => this.busy.set(false))).subscribe({
       next: updated => this.runs.update(current => current.map(item =>
         item.id === run.id ? { ...item, state: updated.state, node: updated.node, reason: updated.reason } : item)),
-      error: failure => this.error.set(failure?.error?.message ?? 'The run could not be changed.')
+      error: failure => this.error.set(failure?.error?.detail ?? 'The run could not be changed.')
     });
   }
 
@@ -103,7 +103,7 @@ export class DocumentAutomationComponent {
     this.error.set(null);
     this.api.startFor(bot.name, type, name).pipe(finalize(() => this.busy.set(false))).subscribe({
       next: () => this.load(type, name),
-      error: failure => this.error.set(failure?.error?.message ?? 'The bot could not be started.')
+      error: failure => this.error.set(failure?.error?.detail ?? 'The bot could not be started.')
     });
   }
 

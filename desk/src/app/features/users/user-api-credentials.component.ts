@@ -67,5 +67,5 @@ export class UserApiCredentialsComponent {
     } catch (error: unknown) { if (!this.destroy.destroyed) this.error.set(this.message(error)); }
     finally { if (!this.destroy.destroyed) this.busy.set(false); }
   }
-  private message(error: unknown) { const e = error as {error?:{message?:string}}; return e.error?.message || 'Could not update API credentials. Try again.'; }
+  private message(error: unknown) { const e = error as {error?:{detail?:string}}; return e.error?.detail || 'Could not update API credentials. Try again.'; }
 }

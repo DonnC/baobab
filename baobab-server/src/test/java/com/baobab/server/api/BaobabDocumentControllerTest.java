@@ -526,7 +526,7 @@ class BaobabDocumentControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Sub task due date cannot be after the parent task due date."))
+                .andExpect(jsonPath("$.detail").value("Sub task due date cannot be after the parent task due date."))
                 .andExpect(jsonPath("$.code").value("ERR-VAL-001"));
     }
 

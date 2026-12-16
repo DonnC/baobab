@@ -72,7 +72,7 @@ return request -> {
 };
 ```
 
-Login answers 401 with `{"message", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
+Login answers 401 with `{"detail", "code", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
 
 ## External tokens
 

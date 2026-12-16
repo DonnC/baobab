@@ -246,15 +246,6 @@ export interface BaobabWebPageRuntime {
   metadata?: Record<string, unknown> | null;
 }
 
-export interface BaobabErrorResponse {
-  timestamp: string;
-  status: number;
-  error: string;
-  message: string;
-  path: string;
-  code: string;
-}
-
 export type BaobabDocument = Record<string, unknown>;
 
 export interface BaobabDisplayAwareDocument extends BaobabDocument {

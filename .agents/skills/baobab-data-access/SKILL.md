@@ -79,7 +79,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
 
 ### Errors
 
-The body has a status, message and code. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
+The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code` and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
 
 ### Form metadata
 
@@ -212,7 +212,9 @@ BaobabExecution context = BaobabExecution.capture();
 executor.execute(() -> context.run(this::work));
 ```
 
-The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size-mb`.
+The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size`, and `baobab.cache.ttl` sets the lag.
+
+Apps cache their own results with Spring: `@Cacheable("rates")` keeps entries apart by workspace. Add `cacheManager = "cacheManager"` to share them. `Baobab.cache().workspace(name)` and `.shared(name)` return Spring `Cache` objects.
 
 ## Performance
 

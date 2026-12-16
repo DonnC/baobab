@@ -398,7 +398,7 @@ def assert_http_gated(host):
     try:
         with urlopen(host + '/api/document/User', timeout=10): pass
     except HTTPError as error:
-        if error.code == 503 and json.load(error).get('error') == 'upgrade_maintenance': return
+        if error.code == 503 and json.load(error).get('code') == 'upgrade_maintenance': return
     raise ValueError('Candidate framework does not enforce upgrade maintenance. Refusing traffic/data safety approval.')
 
 

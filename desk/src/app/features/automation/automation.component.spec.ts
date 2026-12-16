@@ -64,7 +64,7 @@ describe('Automation management', () => {
   });
   it('surfaces failed reads without leaving a loading state', async () => {
     const { fixture, api } = setup(); await fixture.whenStable();
-    api.list.and.returnValue(throwError(() => ({ error: { message: 'Read denied' } })));
+    api.list.and.returnValue(throwError(() => ({ error: { detail: 'Read denied' } })));
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[aria-label="Refresh automation"]').click();
     await fixture.whenStable(); fixture.detectChanges();

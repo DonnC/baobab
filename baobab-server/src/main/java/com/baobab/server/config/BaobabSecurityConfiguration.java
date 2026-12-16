@@ -3,6 +3,7 @@ package com.baobab.server.config;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.context.BaobabLocal;
+import com.baobab.server.api.BaobabProblem;
 import com.baobab.server.audit.AuditRequestFilter;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabTokenAuthenticator;
@@ -17,6 +18,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,10 +41,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -90,24 +90,14 @@ public class BaobabSecurityConfiguration {
 
     @Bean
     public AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper objectMapper) {
-        return (request, response, authException) -> writeError(
-                objectMapper,
-                request,
-                response,
-                401,
-                "Unauthorized",
+        return (request, response, authException) -> BaobabProblem.write(objectMapper, request, response, HttpStatus.valueOf(401),
                 "Authentication is required for this request.",
                 "ERR-AUTH-001");
     }
 
     @Bean
     public AccessDeniedHandler accessDeniedHandler(ObjectMapper objectMapper) {
-        return (request, response, accessDeniedException) -> writeError(
-                objectMapper,
-                request,
-                response,
-                403,
-                "Forbidden",
+        return (request, response, accessDeniedException) -> BaobabProblem.write(objectMapper, request, response, HttpStatus.valueOf(403),
                 accessDeniedException.getMessage() != null && !accessDeniedException.getMessage().isBlank()
                         ? accessDeniedException.getMessage()
                         : new BaobabPermissionDeniedException("You are not allowed to perform this action.").getMessage(),
@@ -131,6 +121,7 @@ public class BaobabSecurityConfiguration {
     }
 
     public static class FastApiAuthFilter extends OncePerRequestFilter {
+        private static final ObjectMapper PROBLEMS = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         private static final RequestMatcher H2_CONSOLE_MATCHER = PathPatternRequestMatcher.pathPattern("/h2-console/**");
         /** All a session may call while its password must be changed. */
         private static final Set<String> PASSWORD_CHANGE_ALLOWED = Set.of("/api/auth/password", "/api/auth/me", "/api/auth/logout", "/api/branding");
@@ -215,7 +206,7 @@ public class BaobabSecurityConfiguration {
             if (sessionToken != null && sessions != null && clientIdHeader == null && clientSecretHeader == null) {
                 try { identity = sessions.resolve(sessionToken, effectiveTenant).orElse(null); }
                 catch (RuntimeException exception) {
-                    writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 503, "Service Unavailable", "Authentication is temporarily unavailable", "ERR-AUTH-003");
+                    BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(503), "Authentication is temporarily unavailable", "ERR-AUTH-003");
                     return;
                 }
             }
@@ -225,19 +216,19 @@ public class BaobabSecurityConfiguration {
                 catch (RuntimeException rejected) { identity = null; }
             }
             if (bearer && identity == null) {
-                writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(401), "Invalid or expired session", "ERR-AUTH-001");
                 return;
             }
             // An expired cookie is ignored, so public pages still load; protected ones answer 401.
             if (!bearer && identity != null
                     && !BaobabSessionCookie.allowsCookieAuthentication(request, BaobabConstants.HEADER_TENANT)) {
-                writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 403, "Forbidden", "Cross-site request refused", "ERR-AUTH-004");
+                BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(403), "Cross-site request refused", "ERR-AUTH-004");
                 return;
             }
             MachineClientCredentials machineClient = resolveMachineClientCredentials(authHeader, clientIdHeader, clientSecretHeader);
             boolean credentialsSupplied = authHeader != null || clientIdHeader != null || clientSecretHeader != null;
             if (credentialsSupplied && machineClient == null && identity == null) {
-                writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 401, "Unauthorized",
+                BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(401),
                         "Credentials are incomplete, malformed or unsupported.", "ERR-AUTH-001");
                 return;
             }
@@ -253,12 +244,12 @@ public class BaobabSecurityConfiguration {
                 if (!BaobabSecurityService.isActiveUser(snapshot) || (ownSession && !securityService.isInteractiveLoginEnabled(identity))) {
                     // Disabling a user ends their sessions at once, not when the token expires.
                     sessions.revoke(sessionToken);
-                    writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 401, "Unauthorized", "Invalid or expired session", "ERR-AUTH-001");
+                    BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(401), "Invalid or expired session", "ERR-AUTH-001");
                     return;
                 }
                 if (ownSession && passwordChangeRequired(identity) && !PASSWORD_CHANGE_ALLOWED.contains(
                         request.getRequestURI().substring(request.getContextPath().length())) && !publicPages.matches(request)) {
-                    writeError(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), request, response, 403, "Forbidden", "Choose a new password to continue.", "ERR-AUTH-005");
+                    BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(403), "Choose a new password to continue.", "ERR-AUTH-005");
                     return;
                 }
                 effectiveActor = identity.username();
@@ -269,12 +260,7 @@ public class BaobabSecurityConfiguration {
                                 machineClient.clientSecret())
                         .orElse(null);
                 if (snapshot == null) {
-                    writeError(
-                            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(),
-                            request,
-                            response,
-                            401,
-                            "Unauthorized",
+                    BaobabProblem.write(PROBLEMS, request, response, HttpStatus.valueOf(401),
                             "Machine-client credentials are invalid.",
                             "ERR-AUTH-001");
                     return;
@@ -353,24 +339,5 @@ public class BaobabSecurityConfiguration {
 
         private record MachineClientCredentials(String clientId, String clientSecret) {
         }
-    }
-
-    private static void writeError(
-            ObjectMapper objectMapper,
-            HttpServletRequest request,
-            HttpServletResponse response,
-            int status,
-            String error,
-            String message,
-            String code) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json");
-        objectMapper.writeValue(response.getWriter(), Map.of(
-                "timestamp", Instant.now().toString(),
-                "status", status,
-                "error", error,
-                "message", message,
-                "path", request.getRequestURI(),
-                "code", code));
     }
 }

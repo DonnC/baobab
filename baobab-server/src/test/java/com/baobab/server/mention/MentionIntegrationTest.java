@@ -133,7 +133,7 @@ class MentionIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String missing = comment(task, "" + new Mention("Task", UUID.randomUUID().toString(), "X"), author).andExpect(status().isBadRequest())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<String>read(hidden, "$.message")).isEqualTo(JsonPath.<String>read(missing, "$.message"));
+        assertThat(JsonPath.<String>read(hidden, "$.detail")).isEqualTo(JsonPath.<String>read(missing, "$.detail"));
         comment(task, "" + new Mention("Nothing", UUID.randomUUID().toString(), "X"), author).andExpect(status().isBadRequest());
         comment(task, "" + Mention.user(UUID.randomUUID().toString(), "Ghost"), author).andExpect(status().isBadRequest());
     }

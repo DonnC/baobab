@@ -174,7 +174,7 @@ export class AutomationComponent {
   }
   protected color(state: string) { return runStateClass(state); }
   private fail(failure: unknown) {
-    const message = failure as { error?: { message?: string }; message?: string };
-    this.error.set(message.error?.message ?? message.message ?? 'Automation request failed.');
+    const message = failure as { error?: { detail?: string }; message?: string };
+    this.error.set(message.error?.detail ?? message.message ?? 'Automation request failed.');
   }
 }

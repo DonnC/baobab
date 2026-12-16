@@ -113,6 +113,23 @@ The controller delegates through `GenericDocumentService`; typed service registr
 
 The service save has a Spring transaction boundary. Attachment rebinding and response formatting are additional controller work; do not describe the entire HTTP path as one indivisible transaction merely because `save` is transactional.
 
+## Errors
+
+Every error has the same body, Spring's `ProblemDetail` (RFC 9457, `application/problem+json`):
+
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Task TASK-1 changed since it was loaded.",
+  "instance": "/api/document/Task/TASK-1",
+  "code": "ERR-RES-007",
+  "timestamp": "2026-12-16T08:00:00Z"
+}
+```
+
+Show `detail` to people and act on `code`. An app's endpoints answer the same way when they throw a Baobab exception, or Spring's `ErrorResponseException`.
+
 ## Lists: filters, sort and total
 
 `limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself.

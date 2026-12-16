@@ -44,7 +44,7 @@ export class SignupComponent {
       await firstValueFrom(this.http.post('/api/auth/register', {tenantId: tenant, email: this.email().trim(),
         password: this.password(), firstName: this.fullName().trim()}, {headers: new HttpHeaders({'X-Baobab-Tenant':tenant})}));
       this.created.set(true);
-    } catch (error: unknown) { const e = error as {error?: {message?: string}}; this.error.set(e.error?.message || 'Could not create the account. Contact your workspace administrator.'); }
+    } catch (error: unknown) { const e = error as {error?: {detail?: string}}; this.error.set(e.error?.detail || 'Could not create the account. Contact your workspace administrator.'); }
     finally { this.password.set(''); this.confirmPassword.set(''); this.busy.set(false); }
   }
 

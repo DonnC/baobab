@@ -15,8 +15,8 @@ import { Router } from '@angular/router';
 import { apiPath } from './deployment.interceptor';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
-  if (typeof error.error?.message === 'string') {
-    return error.error.message;
+  if (typeof error.error?.detail === 'string') {
+    return error.error.detail;
   }
 
   switch (error.status) {

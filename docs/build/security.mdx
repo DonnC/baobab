@@ -247,7 +247,7 @@ return request -> {
 ```
 
 ```json
-{"message": "Sign-in needs another step", "challenge": "otp", "details": {"sent_to": "+263 77 *** **12"}}
+{"status": 401, "detail": "Sign-in needs another step", "code": "ERR-AUTH-001", "challenge": "otp", "details": {"sent_to": "+263 77 *** **12"}}
 ```
 
 The second request is `{"username": "...", "password": "...", "factors": {"otp": "246810"}}`. Every attempt counts towards the sign-in limit. Never put secrets in `details`; the client receives them.

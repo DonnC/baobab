@@ -88,7 +88,7 @@ describe('Browser authentication', () => {
   });
   it('does not grant a session or change tenant on failed login', async () => {
     const pending = auth.login('alice', 'wrong', 'tenant-a');
-    http.expectOne('/api/auth/login').flush({ message: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne('/api/auth/login').flush({ detail: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
     await expectAsync(pending).toBeRejected();
     expect(auth.hasSession()).toBeFalse();
     expect(TestBed.inject(RequestContextService).tenantId()).toBe('default');

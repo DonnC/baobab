@@ -67,7 +67,7 @@ export class BaobabApi {
     if (!response.ok) {
       if (response.status === 401) this.clearSession();
       let details;
-      try { details = await response.json(); } catch { details = { message: response.statusText }; }
+      try { details = await response.json(); } catch { details = { detail: response.statusText }; }
       throw new BaobabApiError(response.status, details);
     }
     if (response.status === 204) return undefined;

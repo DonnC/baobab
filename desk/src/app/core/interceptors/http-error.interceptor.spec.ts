@@ -28,7 +28,7 @@ describe('saving a record someone else changed', () => {
     service.saveDocument('Task', 'TSK-1', { title: 'Mine', version: 3 }).subscribe({ error: error => (failure = error) });
     const request = http.expectOne(req => req.method === 'PUT');
     expect(request.request.body.version).toBe(3);
-    request.flush({ message: 'Refused', code }, { status, statusText: 'Refused' });
+    request.flush({ detail: 'Refused', code }, { status, statusText: 'Refused' });
     return failure;
   };
 
@@ -45,7 +45,7 @@ describe('saving a record someone else changed', () => {
   it('reports a conflict when the caller does not handle it', () => {
     service.updateDocument('Task', 'TSK-1', { version: 3 }).subscribe({ error: () => undefined });
     http.expectOne(req => req.method === 'PUT')
-      .flush({ message: 'Changed', code: 'ERR-RES-007' }, { status: 409, statusText: 'Conflict' });
+      .flush({ detail: 'Changed', code: 'ERR-RES-007' }, { status: 409, statusText: 'Conflict' });
     expect(overlay.toasts()[0]?.message).toBe('Changed');
   });
 });

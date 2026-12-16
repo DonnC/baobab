@@ -64,7 +64,7 @@ export class ChangePasswordComponent {
     if (error.status === 403) return 'The current password is not correct.';
     if (error.status === 429) return 'Too many attempts. Wait before trying again.';
     if (error.status === 501) return 'Passwords are managed by your sign-in provider.';
-    const message = error.error?.message;
+    const message = error.error?.detail;
     return error.status === 400 && typeof message === 'string' ? message : 'The password could not be changed.';
   }
 }

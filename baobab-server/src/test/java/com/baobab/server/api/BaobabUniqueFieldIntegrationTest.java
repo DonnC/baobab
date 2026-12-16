@@ -65,7 +65,7 @@ class BaobabUniqueFieldIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         create("tenant-alpha", "{\"badge_code\": \"A-1\", \"holder\": \"Tendai\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("Badge Code must be unique")));
+                .andExpect(jsonPath("$.detail", containsString("Badge Code must be unique")));
 
         // Another tenant has its own values, and blank is no value at all.
         create("default", "{\"badge_code\": \"A-1\"}").andExpect(status().isCreated());

@@ -20,9 +20,9 @@ export class GlobalErrorHandler implements ErrorHandler {
       return error.message;
     }
 
-    const candidate = error as { message?: unknown; error?: { message?: unknown } };
-    if (typeof candidate?.error?.message === 'string' && candidate.error.message.trim().length > 0) {
-      return candidate.error.message;
+    const candidate = error as { message?: unknown; error?: { detail?: unknown } };
+    if (typeof candidate?.error?.detail === 'string' && candidate.error.detail.trim().length > 0) {
+      return candidate.error.detail;
     }
     if (typeof candidate?.message === 'string' && candidate.message.trim().length > 0) {
       return candidate.message;

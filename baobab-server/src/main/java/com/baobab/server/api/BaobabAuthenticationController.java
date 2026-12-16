@@ -43,13 +43,13 @@ public class BaobabAuthenticationController {
                     && !provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.PASSWORDLESS_LOGIN))
                 || (request.password() != null && request.password().length() > 1024)
                 || tenant.isBlank() || tenant.length() > 100) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username/email, password and tenant are required"));
+            return BaobabProblem.response(HttpStatus.BAD_REQUEST, "Username/email, password and tenant are required", "ERR-VAL-001");
         }
         try {
             var decision = limits.account(tenant, request.username());
             if (!decision.allowed()) return ResponseEntity.status(429).header("Cache-Control", "no-store")
                     .header("Retry-After", Long.toString(decision.retryAfterSeconds()))
-                    .body(Map.of("message", "Too many sign-in attempts. Try again later."));
+                    .body(BaobabProblem.of(HttpStatus.TOO_MANY_REQUESTS, "Too many sign-in attempts. Try again later.", "ERR-HTTP-429"));
             BaobabAuthenticatedUser user = provider.authenticate(new BaobabAuthenticationRequest(tenant,
                     request.username().trim(), request.password(), request.factors()));
             if (user == null || !tenant.equals(user.tenantId()) || !security.isInteractiveLoginEnabled(user)) return denied();
@@ -60,17 +60,20 @@ public class BaobabAuthenticationController {
                     .body(session);
         } catch (BaobabSignInChallenge challenge) {
             AuditExecutionContext.current().ifPresent(context->context.outcome=AuditOutcome.CHALLENGED);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("Cache-Control", "no-store").body(Map.of(
-                    "message", "Sign-in needs another step", "challenge", challenge.challenge(), "details", challenge.details()));
+            var problem = BaobabProblem.of(HttpStatus.UNAUTHORIZED, "Sign-in needs another step", "ERR-AUTH-001");
+            problem.setProperty("challenge", challenge.challenge());
+            problem.setProperty("details", challenge.details());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("Cache-Control", "no-store").body(problem);
         } catch (com.baobab.core.exception.BaobabAuthenticationException exception) {
             if (exception.getReason() == com.baobab.core.exception.BaobabAuthenticationException.Reason.INVALID_CREDENTIALS) return denied();
-            return ResponseEntity.status(exception.getStatusCode()).header("Cache-Control", "no-store").body(Map.of("message", "Authentication could not be completed", "code", exception.getErrorCode()));
+            return ResponseEntity.status(exception.getStatusCode()).header("Cache-Control", "no-store").body(BaobabProblem.of(HttpStatus.valueOf(exception.getStatusCode()),
+                    "Authentication could not be completed", exception.getErrorCode()));
         } catch (AuthenticationServiceException exception) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", "Authentication is temporarily unavailable"));
+            return BaobabProblem.response(HttpStatus.SERVICE_UNAVAILABLE, "Authentication is temporarily unavailable", "ERR-AUTH-003");
         } catch (AuthenticationException exception) { return denied(); }
         catch (RuntimeException exception) {
             // Do not log upstream errors: their messages can contain credentials or response bodies.
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", "Authentication is temporarily unavailable"));
+            return BaobabProblem.response(HttpStatus.SERVICE_UNAVAILABLE, "Authentication is temporarily unavailable", "ERR-AUTH-003");
         }
     }
     /** The signed-in user changes their own password; attempts count towards the sign-in limit. */
@@ -84,7 +87,7 @@ public class BaobabAuthenticationController {
         if (!providerPassword && (manager == null || !java.util.Set.of("custom","spring").contains(provider.current().source()))) return managedElsewhere();
         var decision = limits.account(user.tenantId(), user.username());
         if (!decision.allowed()) return ResponseEntity.status(429).header("Retry-After", Long.toString(decision.retryAfterSeconds()))
-                .body(Map.of("message", "Too many attempts. Try again later."));
+                .body(BaobabProblem.of(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again later.", "ERR-HTTP-429"));
         if (providerPassword) provider.current().changePassword(user.tenantId(), user.username(), request.currentPassword(), request.newPassword());
         else manager.changePassword(user.tenantId(), user.username(), request.currentPassword(), request.newPassword());
         tellPasswordChanged(user.email(), "by you");
@@ -108,7 +111,7 @@ public class BaobabAuthenticationController {
     public ResponseEntity<?> setPassword(@PathVariable String username, @RequestBody PasswordSet request) {
         AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_RESET,AuditCategory.SECURITY);
         if (!security.hasDocumentPermission(BaobabConstants.Resources.USER, "WRITE"))
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "You may not set passwords for users"));
+            return BaobabProblem.response(HttpStatus.FORBIDDEN, "You may not set passwords for users", "ERR-AUTH-002");
         BaobabCredentialManager manager = credentials.getIfAvailable();
         boolean providerPassword = provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.SET_PASSWORD);
         if (!providerPassword && (manager == null || !java.util.Set.of("custom","spring").contains(provider.current().source()))) return managedElsewhere();
@@ -136,8 +139,8 @@ public class BaobabAuthenticationController {
     }
 
     private static ResponseEntity<?> managedElsewhere() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED)
-                .body(Map.of("message", "Passwords are managed by the identity provider this deployment signs in with"));
+        return BaobabProblem.response(HttpStatus.NOT_IMPLEMENTED,
+                "Passwords are managed by the identity provider this deployment signs in with", "ERR-HTTP-501");
     }
 
     @GetMapping("/me")
@@ -155,12 +158,12 @@ public class BaobabAuthenticationController {
         if (token == null) return denied();
         try { sessions.revoke(token); }
         catch (RuntimeException exception) {
-            return ResponseEntity.status(503).body(Map.of("message", "Authentication is temporarily unavailable"));
+            return BaobabProblem.response(HttpStatus.SERVICE_UNAVAILABLE, "Authentication is temporarily unavailable", "ERR-AUTH-003");
         }
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, BaobabSessionCookie.clear(servletRequest)).build();
     }
     private ResponseEntity<?> denied() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Invalid credentials or identity"));
+        return BaobabProblem.response(HttpStatus.UNAUTHORIZED, "Invalid credentials or identity", "ERR-AUTH-001");
     }
     public record LoginRequest(@JsonAlias("email") String username, String password, Map<String, String> factors) {
         @Override public String toString() { return "LoginRequest[credentials=[REDACTED]]"; }

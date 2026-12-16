@@ -112,10 +112,10 @@ class BaobabListFiltersIntegrationTest {
     void refusesFiltersThatDoNotFitTheDocument() throws Exception {
         list("?filters=" + filters("[\"due_date\",\">\",\"next week\"]"), ADMIN)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("not a valid value for")));
+                .andExpect(jsonPath("$.detail", containsString("not a valid value for")));
         list("?filters=" + filters("[\"salary\",\"=\",\"1\"]"), ADMIN)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("has no field salary")));
+                .andExpect(jsonPath("$.detail", containsString("has no field salary")));
         list("?filters=" + filters("[\"subject\",\"~\",\"x\"]"), ADMIN).andExpect(status().isBadRequest());
         list("?filters=" + filters("[\"due_date\",\"like\",\"2026%\"]"), ADMIN).andExpect(status().isBadRequest());
         list("?filters=not-json", ADMIN).andExpect(status().isBadRequest());

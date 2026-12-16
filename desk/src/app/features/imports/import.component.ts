@@ -153,7 +153,7 @@ export class ImportComponent {
   }
   private async act(work:()=>Promise<void>) {
     this.busy.set(true);this.error.set('');
-    try {await work();} catch(e:any) {this.showError(e?.error?.message ?? e?.message ?? 'Could not complete this operation.');}
+    try {await work();} catch(e:any) {this.showError(e?.error?.detail ?? e?.message ?? 'Could not complete this operation.');}
     finally {this.busy.set(false);}
   }
 }

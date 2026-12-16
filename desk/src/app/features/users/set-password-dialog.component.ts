@@ -71,7 +71,7 @@ export class SetPasswordDialogComponent {
       this.dismiss();
     } catch (error) {
       const e = error as HttpErrorResponse;
-      this.error.set(e.status === 403 ? 'You may not set passwords for users.' : e.error?.message || 'The password could not be set.');
+      this.error.set(e.status === 403 ? 'You may not set passwords for users.' : e.error?.detail || 'The password could not be set.');
     } finally {
       this.password.set(''); this.confirm.set('');
       this.busy.set(false);

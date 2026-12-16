@@ -18,6 +18,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry, by adding Spring Boot's starter to an app. Baobab ships OkHttp 5 for it. [Tracing](docs/operate/configuration.mdx#tracing)
 - `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
+- **Breaking for API clients: errors are Spring's `ProblemDetail`** (`application/problem+json`). The text is in `detail` instead of `message`, and `title` and `instance` replace `error` and `path`. `code`, `status` and `timestamp` stay. Every endpoint answers this way, sign-in included. [Errors](docs/build/document-api.mdx#errors)
+- **Caches are Spring's, held by Caffeine.** Apps can use `@Cacheable` and the related annotations; entries are kept apart by workspace. **Breaking for apps:** `Baobab.cache()` gives Spring `Cache` objects with `workspace(name)` and `shared(name)` instead of `region(...)`. [Cache](docs/operate/configuration.mdx#cache)
+- The SDK for external bots uses Jackson 2.23.
 - Packaged servers use compact object headers, which makes objects on the Java heap smaller.
 - **Breaking for source builds: Node.js 22.22.3+, 24.15+ or 26+.** Desk and the Task portal are on Angular 22, and Desk uses vant-flow 5. Packaged installations do not need Node. Run `baobab setup` (or `npm ci` in `desk`) once in an existing clone.
 - `baobab portal create` scaffolds an Angular 22 portal, and `baobab portal test` runs its Vitest tests as well as the Karma tests of existing portals.
@@ -49,7 +52,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `Baobab.readable(type)` gives an app's own SQL the current user's limits: the record ids within their permissions, scopes and shares, the fields hidden from them, and records with field policies applied. The Task portal uses it for its totals and lists.
 - App code can filter records by `id`.
 - Filters in app code take values the way REST does, on every database: a linked record's id as text or UUID, a date or number as text. A value the field cannot hold is refused by name.
-- The in-memory cache has a limit, 10,000 entries and 64 MB of text for each kind of data, and clears expired entries by itself. Change it with `baobab.cache.max-entries` and `baobab.cache.max-size-mb`. (#61)
+- The in-memory cache has a limit, 10,000 entries and 64 MB of text for each kind of data, and clears expired entries by itself. Change it with `baobab.cache.max-entries`, `baobab.cache.max-size` and `baobab.cache.ttl`. (#61)
 - **Record sharing**: give one record to a user or role, to read or edit, with an optional end date, with the **Share** button on a record in Desk, `/api/shares` or `Baobab.sharing()` in app code. Roles need the new `share` action. Record scopes stay boundaries unless they opt in with `shareable(documentType)`. `Baobab.can(record, action)` checks one record. **Shared with me** in the sidebar lists what others gave you.
 - **Mentions**: type `@` in a comment to name people, or a document type and then a record. People who can open the record are told in Desk and by email when an email channel is set up; Desk says who cannot, and offers to share it with them. `Baobab.mentions()` gives app code comments, the people picker and the same checks for its own texts; REST has `GET /api/mentions/{type}/{name}/people`.
 - A form says `Unsaved` only when a field you can edit differs from the saved record: not because a client script filled an HTML field, and not after you undo an edit.

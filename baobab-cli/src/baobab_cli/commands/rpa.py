@@ -36,7 +36,7 @@ def server_message(error: HTTPError) -> str:
         body = json.loads(error.read(65536) or b"{}")
     except (ValueError, OSError):
         body = {}
-    message = body.get("message") if isinstance(body, dict) else None
+    message = body.get("detail") if isinstance(body, dict) else None
     code = body.get("code") if isinstance(body, dict) else None
     detail = f"{code}: {message}" if code and message else message or error.reason
     return f"Baobab refused the request ({error.code}): {detail}"
