@@ -191,7 +191,7 @@ public class BaobabCoreConfiguration {
     @ConditionalOnProperty(prefix = "baobab.datasource", name = "url")
     @ConditionalOnMissingBean(DataSource.class)
     @org.springframework.context.annotation.Primary
-    public DataSource baobabDataSource(@Qualifier("baobabConnectionPool") HikariDataSource pool) {
+    public DataSource baobabDataSource(@Qualifier("baobabConnectionPool") DataSource pool) {
         // A transaction takes a connection at its first statement, not while it waits for something else.
         return new LazyConnectionDataSourceProxy(pool);
     }
