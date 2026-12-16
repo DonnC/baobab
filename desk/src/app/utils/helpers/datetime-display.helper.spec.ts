@@ -3,11 +3,14 @@ import { datetimeDisplay, readonlyDatetimeLocal } from './datetime-display.helpe
 describe('Uniform datetime display', () => {
   const now = Date.parse('2026-10-03T15:42:19Z');
   it('uses readable elapsed labels across seconds, minutes, hours, days, weeks, months and years', () => {
-    const cases: Array<[number, string]> = [[0, 'Now'], [9, 'Now'], [10, '10s ago'], [59, '59s ago'],
+    const cases: Array<[
+      number,
+      string
+    ]> = [[0, 'Now'], [9, 'Now'], [10, '10s ago'], [59, '59s ago'],
       [60, '1 minute ago'], [120, '2 minutes ago'], [3600, '1 hour ago'], [172800, '2 days ago'],
       [1209600, '2 weeks ago'], [2629800, '1 month ago'], [31557600, '1 year ago']];
     for (const [seconds, label] of cases) {
-      expect(datetimeDisplay(now - seconds * 1000, now, 'UTC').label).withContext(String(seconds)).toBe(label);
+      expect(datetimeDisplay(now - seconds * 1000, now, 'UTC').label, String(seconds)).toBe(label);
     }
   });
   it('handles future timestamps without calling them past events', () => {
@@ -31,12 +34,13 @@ describe('Uniform datetime display', () => {
 
 describe('Read-only native date controls', () => {
   it('shows zoned instants in local time without mutating raw values', () => {
-    const raw='2026-12-07T08:42:19.355277Z';
-    const date=new Date(raw), pad=(value:number)=>String(value).padStart(2,'0');
-    expect(readonlyDatetimeLocal(raw)).toBe(`${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`);
+    const raw = '2026-12-07T08:42:19.355277Z';
+    const date = new Date(raw), pad = (value: number) => String(value).padStart(2, '0');
+    expect(readonlyDatetimeLocal(raw)).toBe(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`);
     expect(raw).toBe('2026-12-07T08:42:19.355277Z');
   });
   it('preserves local dates, empty and invalid inputs', () => {
-    for (const raw of ['2026-12-07T08:00','2026-12-07','invalid',null]) expect(readonlyDatetimeLocal(raw)).toBe(raw);
+    for (const raw of ['2026-12-07T08:00', '2026-12-07', 'invalid', null])
+      expect(readonlyDatetimeLocal(raw)).toBe(raw);
   });
 });

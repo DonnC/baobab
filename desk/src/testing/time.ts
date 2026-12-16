@@ -5,15 +5,14 @@ export type Tick = (ms?: number) => Promise<void>;
 /** Runs a test on a clock it moves itself: `await tick(ms)` runs the timers due by then and the promises they settle. */
 export function fakeTime(test: (tick: Tick) => Promise<void>): () => Promise<void> {
   return async () => {
-    jasmine.clock().install().mockDate();
+    vi.useFakeTimers();
     try {
       await test(async (ms = 0) => {
-        await settle();
-        jasmine.clock().tick(ms);
+        await vi.advanceTimersByTimeAsync(ms);
         await settle();
       });
     } finally {
-      jasmine.clock().uninstall();
+      vi.useRealTimers();
     }
   };
 }

@@ -29,8 +29,8 @@ describe('BrandingService', () => {
 
   it('derives darker and lighter shades from the brand colour', () => {
     const scale = brandScale([30, 64, 175]);
-    expect(scale['100'].every((value, index) => value > [30, 64, 175][index])).toBeTrue();
-    expect(scale['900'].every((value, index) => value < [30, 64, 175][index])).toBeTrue();
+    expect(scale['100'].every((value, index) => value > [30, 64, 175][index])).toBe(true);
+    expect(scale['900'].every((value, index) => value < [30, 64, 175][index])).toBe(true);
   });
 
   it('picks the readable text colour', () => {
@@ -56,7 +56,7 @@ describe('BrandingService', () => {
     expect(document.title).toBe('Acme Works');
     expect(service.deskName()).toBe('Acme Works');
     expect(service.logoOnDark()).toBe('/files/public/default/1/logo.png');
-    expect(service.poweredBy()).toBeTrue();
+    expect(service.poweredBy()).toBe(true);
   });
 
   it('keeps the built-in look when nothing is configured or the server is unreachable', async () => {
@@ -66,7 +66,7 @@ describe('BrandingService', () => {
 
     expect(service.deskName()).toBe('Baobab Desk');
     expect(service.logo()).toBe('logo.png');
-    expect(service.poweredBy()).toBeFalse();
+    expect(service.poweredBy()).toBe(false);
     expect(document.documentElement.style.getPropertyValue('--bb-brand')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--vf-primary-700')).toBe('');
   });

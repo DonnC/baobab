@@ -3,6 +3,9 @@ import { provideRouter } from '@angular/router';
 import { AppComponent, TaskRow } from './app.component';
 
 describe('Task Operations portal', () => {
+  // The simulated page has no dialogs.
+  beforeAll(() => { HTMLDialogElement.prototype.close ??= () => undefined; });
+
   it('names task selectors explicitly for assistive technologies and browser automation', () => {
     const f = TestBed.createComponent(AppComponent),
       a = f.componentInstance;
@@ -46,7 +49,7 @@ describe('Task Operations portal', () => {
     });
     a.query = 'old private search';
     a.project = 'old-project';
-    spyOn(a.api, 'logout').and.resolveTo();
+    vi.spyOn(a.api, 'logout').mockResolvedValue();
     await a.logout();
     expect(a.user()).toBeNull();
     expect(a.summary()).toBeNull();
@@ -74,14 +77,16 @@ describe('Task Operations portal', () => {
     expect(f.nativeElement.textContent).not.toContain('Sign in with Baobab');
     a.clientId.set('default.app');
     f.detectChanges();
-    const redirect = spyOn(a.api, 'signInWithBaobab').and.resolveTo();
+    const redirect = vi.spyOn(a.api, 'signInWithBaobab').mockResolvedValue();
     f.nativeElement.querySelector('button.secondary').click();
     expect(redirect).toHaveBeenCalledWith({ clientId: 'default.app' });
   });
   it('keeps offering Baobab sign-in after one fails', async () => {
     const a = TestBed.createComponent(AppComponent).componentInstance;
-    spyOn(a.api, 'finishSignIn').and.rejectWith(new Error('Tick it under May See'));
-    spyOn(a.api, 'request').and.resolveTo({ client_id: 'default.app' });
+    vi.spyOn(a.api, 'finishSignIn').mockRejectedValue(
+      new Error('Tick it under May See'),
+    );
+    vi.spyOn(a.api, 'request').mockResolvedValue({ client_id: 'default.app' });
     await a.ngOnInit();
     expect(a.error()).toContain('May See');
     expect(a.clientId()).toBe('default.app');
@@ -101,12 +106,12 @@ describe('Task Operations portal', () => {
   });
   it('does not mark a completed task as late', () => {
     const a = TestBed.createComponent(AppComponent).componentInstance;
-    expect(
-      a.late({ status: 'Done', dueDate: '2000-01-01' } as TaskRow),
-    ).toBeFalse();
-    expect(
-      a.late({ status: 'Open', dueDate: '2000-01-01' } as TaskRow),
-    ).toBeTrue();
+    expect(a.late({ status: 'Done', dueDate: '2000-01-01' } as TaskRow)).toBe(
+      false,
+    );
+    expect(a.late({ status: 'Open', dueDate: '2000-01-01' } as TaskRow)).toBe(
+      true,
+    );
   });
   it('escapes task titles through Angular interpolation', () => {
     const f = TestBed.createComponent(AppComponent),
@@ -154,11 +159,11 @@ describe('Task Operations portal', () => {
     a.editStatus = 'Done';
     a.editPriority = 'High';
     a.editDescription = 'Approved';
-    const save = spyOn(a.api, 'saveDocument').and.resolveTo({
+    const save = vi.spyOn(a.api, 'saveDocument').mockResolvedValue({
       name: 'TSK-1',
       status: 'Done',
     });
-    spyOn(a, 'refresh').and.resolveTo();
+    vi.spyOn(a, 'refresh').mockResolvedValue();
     await a.saveTask();
     expect(save).toHaveBeenCalledWith('Task', 'TSK-1', {
       status: 'Done',
@@ -174,7 +179,7 @@ describe('Task Operations portal', () => {
       status: 'Open',
       priority: 'Medium',
     });
-    const save = spyOn(a.api, 'saveDocument');
+    const save = vi.spyOn(a.api, 'saveDocument').mockResolvedValue(undefined);
     await a.saveTask();
     expect(save).not.toHaveBeenCalled();
   });

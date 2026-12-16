@@ -4,8 +4,8 @@ import { DatetimeClock } from './datetime-clock.service';
 describe('Datetime clock', () => {
   it('shares one timer and releases it when the last display unsubscribes', () => {
     TestBed.configureTestingModule({});
-    const intervals = spyOn(window, 'setInterval').and.callThrough();
-    const clears = spyOn(window, 'clearInterval').and.callThrough();
+    const intervals = vi.spyOn(window, 'setInterval');
+    const clears = vi.spyOn(window, 'clearInterval');
     const clock = TestBed.inject(DatetimeClock);
     const first = clock.ticks.subscribe();
     const second = clock.ticks.subscribe();

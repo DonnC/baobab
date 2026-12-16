@@ -1,3 +1,4 @@
+import type { MockedObject } from "vitest";
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -21,21 +22,26 @@ const view = (apps: BaobabCustomizationView['apps']): BaobabCustomizationView =>
   vant_schema: {
     name: 'User',
     sections: [{ id: 'account', label: 'Account', columns: [{ id: 'account_main', fields: [
-      { id: 'email', fieldname: 'email', fieldtype: 'Data', label: 'Email' }
-    ] }] }]
+              { id: 'email', fieldname: 'email', fieldtype: 'Data', label: 'Email' }
+            ] }] }]
   },
   customizations: [hr],
   apps
 });
 
 describe('CustomizeFormComponent', () => {
-  let http: jasmine.SpyObj<BaobabHttpService>;
-  let cache: jasmine.SpyObj<SchemaCacheService>;
+  let http: MockedObject<BaobabHttpService>;
+  let cache: MockedObject<SchemaCacheService>;
 
   const create = (loaded: BaobabCustomizationView) => {
-    http = jasmine.createSpyObj<BaobabHttpService>('BaobabHttpService', ['getCustomizations', 'saveCustomization']);
-    cache = jasmine.createSpyObj<SchemaCacheService>('SchemaCacheService', ['invalidate']);
-    http.getCustomizations.and.returnValue(of(loaded));
+    http = {
+      getCustomizations: vi.fn().mockName("BaobabHttpService.getCustomizations"),
+      saveCustomization: vi.fn().mockName("BaobabHttpService.saveCustomization")
+    } as unknown as MockedObject<BaobabHttpService>;
+    cache = {
+      invalidate: vi.fn().mockName("SchemaCacheService.invalidate")
+    } as unknown as MockedObject<SchemaCacheService>;
+    http.getCustomizations.mockReturnValue(of(loaded));
     TestBed.configureTestingModule({
       imports: [CustomizeFormComponent],
       providers: [
@@ -64,14 +70,16 @@ describe('CustomizeFormComponent', () => {
   it('saves the draft, keeps the saved names and refreshes the cached form', () => {
     const fixture = create(view([{ app_id: 'hr', label: 'HR', editable: true, field_prefix: 'custom_hr_' }]));
     const component = fixture.componentInstance as unknown as {
-      draft: { set(value: VfFormCustomization): void };
+      draft: {
+        set(value: VfFormCustomization): void;
+      };
       save(): void;
       saved(): VfFormCustomization | null;
     };
     const draft: VfFormCustomization = { ...hr, fields: [...hr.fields, {
-      field: { id: 'custom_hr_grade', fieldname: 'custom_hr_grade', fieldtype: 'Data', label: 'Grade' }, placement: { after: 'custom_hr_branch' }
-    }] };
-    http.saveCustomization.and.returnValue(of(draft));
+          field: { id: 'custom_hr_grade', fieldname: 'custom_hr_grade', fieldtype: 'Data', label: 'Grade' }, placement: { after: 'custom_hr_branch' }
+        }] };
+    http.saveCustomization.mockReturnValue(of(draft));
 
     component.draft.set(draft);
     component.save();

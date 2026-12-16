@@ -11,15 +11,19 @@ import { DocumentViewFacade } from './document-view.facade';
 
 describe('Opening a record', () => {
   const closed = () => throwError(() => new HttpErrorResponse({ status: 403 }));
-  const setup = (over: { access?: unknown; record?: unknown; single?: boolean }) => {
+  const setup = (over: {
+    access?: unknown;
+    record?: unknown;
+    single?: boolean;
+  }) => {
     const schema = { resource_name: 'Task', resource_label: 'Task', module: 'task', single: over.single, fields: [] };
     TestBed.configureTestingModule({ providers: [
-      { provide: BaobabHttpService, useValue: { getDocument: () => over.record ?? of({ id: '1', name: 'TSK-1' }) } },
-      { provide: SchemaCacheService, useValue: { getSchema: () => of(schema), getFormRuntime: () => closed(), getAuthoring: () => closed() } },
-      { provide: RequestContextService, useValue: { actor: () => 'me', tenantId: () => 'default' } },
-      { provide: BaobabMediaService, useValue: { hydrateInitialRecord: (_: unknown, record: unknown) => of(record) } },
-      { provide: RecordSharingService, useValue: { access: () => over.access ?? closed() } }
-    ] });
+        { provide: BaobabHttpService, useValue: { getDocument: () => over.record ?? of({ id: '1', name: 'TSK-1' }) } },
+        { provide: SchemaCacheService, useValue: { getSchema: () => of(schema), getFormRuntime: () => closed(), getAuthoring: () => closed() } },
+        { provide: RequestContextService, useValue: { actor: () => 'me', tenantId: () => 'default' } },
+        { provide: BaobabMediaService, useValue: { hydrateInitialRecord: (_: unknown, record: unknown) => of(record) } },
+        { provide: RecordSharingService, useValue: { access: () => over.access ?? closed() } }
+      ] });
     return TestBed.inject(DocumentViewFacade);
   };
 
@@ -35,8 +39,8 @@ describe('Opening a record', () => {
   });
 
   it('fails when the record is closed to the user, a single one included', async () => {
-    await expectAsync(firstValueFrom(setup({ record: closed() }).load('Task', 'TSK-1', null))).toBeRejected();
+    await expect(firstValueFrom(setup({ record: closed() }).load('Task', 'TSK-1', null))).rejects.toThrow();
     TestBed.resetTestingModule();
-    await expectAsync(firstValueFrom(setup({ record: closed(), single: true }).load('Task', 'Task', null))).toBeRejected();
+    await expect(firstValueFrom(setup({ record: closed(), single: true }).load('Task', 'Task', null))).rejects.toThrow();
   });
 });

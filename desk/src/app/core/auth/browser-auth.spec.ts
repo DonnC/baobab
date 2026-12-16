@@ -17,17 +17,19 @@ describe('Browser authentication', () => {
   let http: HttpTestingController;
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideTestBranding(), 
-      provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, deploymentInterceptor])), provideHttpClientTesting(),
-      { provide: Router, useValue: { navigateByUrl: jasmine.createSpy().and.resolveTo(true) } }
-    ] });
+    TestBed.configureTestingModule({ providers: [provideTestBranding(),
+        provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, deploymentInterceptor])), provideHttpClientTesting(),
+        { provide: Router, useValue: { navigateByUrl: vi.fn().mockResolvedValue(true) } }
+      ] });
     auth = TestBed.inject(BrowserAuth);
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { http.verify(); localStorage.clear(); document.querySelector('meta[name="baobab-base-path"]')?.remove(); });
   it('prefixes local API calls without losing authentication or prefixing twice', () => {
     const meta = document.createElement('meta');
-    meta.name = 'baobab-base-path'; meta.content = '/baobab'; document.head.appendChild(meta);
+    meta.name = 'baobab-base-path';
+    meta.content = '/baobab';
+    document.head.appendChild(meta);
     TestBed.inject(RequestContextService).updateContext({ accessToken: 'private-token', tenantId: 'tenant-a' });
     for (const path of ['/api/document/Task', '/baobab/api/document/Task']) {
       TestBed.inject(HttpClient).get(path).subscribe();
@@ -42,45 +44,45 @@ describe('Browser authentication', () => {
     http.expectOne('/api/auth/login').flush({ expiresAt: new Date(Date.now() + 60000).toISOString(),
       user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: { passwordChangeRequired: true } } });
     await pending;
-    expect(auth.passwordChangeRequired()).toBeTrue();
+    expect(auth.passwordChangeRequired()).toBe(true);
     const change = auth.changePassword('given-password', 'my-own-password-1');
     const request = http.expectOne('/api/auth/password');
     expect(request.request.body).toEqual({ current_password: 'given-password', new_password: 'my-own-password-1' });
     request.flush({ expiresAt: new Date(Date.now() + 60000).toISOString(),
       user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: {} } });
     await change;
-    expect(auth.passwordChangeRequired()).toBeFalse();
-    expect(auth.hasSession()).toBeTrue();
+    expect(auth.passwordChangeRequired()).toBe(false);
+    expect(auth.hasSession()).toBe(true);
   });
   it('authenticates against the selected tenant and never holds the session token', async () => {
     const pending = auth.login('alice', ' password ', 'tenant-a');
     const request = http.expectOne('/api/auth/login');
     expect(request.request.body.password).toBe(' password ');
     expect(request.request.headers.get('X-Baobab-Tenant')).toBe('tenant-a');
-    expect(request.request.headers.has('X-Baobab-Actor')).toBeFalse();
+    expect(request.request.headers.has('X-Baobab-Actor')).toBe(false);
     request.flush({ accessToken: 'opaque-token', expiresAt: new Date(Date.now() + 60000).toISOString(),
       user: { id: 'id', username: 'alice', tenantId: 'tenant-a', roles: [], metadata: { department: 'Ops' } } });
     await pending;
-    expect(auth.hasSession()).toBeTrue();
+    expect(auth.hasSession()).toBe(true);
     expect(TestBed.inject(RequestContextService).accessToken()).toBeNull();
-    expect(TestBed.inject(RequestContextService).browserSession()).toBeTrue();
+    expect(TestBed.inject(RequestContextService).browserSession()).toBe(true);
     expect(localStorage.getItem(STORAGE_CONTEXT_KEY)).not.toContain('opaque-token');
   });
   it('restores a cookie session after a reload, or reports none', async () => {
     const restored = auth.restore();
     http.expectOne('/api/auth/me').flush({ id: 'id', username: 'alice', tenantId: 'default', roles: [], metadata: {} });
-    expect(await restored).toBeTrue();
+    expect(await restored).toBe(true);
     expect(auth.user()?.username).toBe('alice');
     auth.clear();
     const missing = auth.restore();
     http.expectOne('/api/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });
-    expect(await missing).toBeFalse();
-    expect(auth.hasSession()).toBeFalse();
+    expect(await missing).toBe(false);
+    expect(auth.hasSession()).toBe(false);
   });
   it('forgets what the last person loaded when the session ends', () => {
     const schemas = TestBed.inject(SchemaCacheService);
     const drafts = TestBed.inject(DocumentDraftStateService);
-    spyOn(schemas, 'clearAll').and.callThrough();
+    vi.spyOn(schemas, 'clearAll');
     drafts.setCopyDraft('Invoice', { customer: 'C-1' });
     auth.clear();
     expect(schemas.clearAll).toHaveBeenCalled();
@@ -89,8 +91,8 @@ describe('Browser authentication', () => {
   it('does not grant a session or change tenant on failed login', async () => {
     const pending = auth.login('alice', 'wrong', 'tenant-a');
     http.expectOne('/api/auth/login').flush({ detail: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
-    await expectAsync(pending).toBeRejected();
-    expect(auth.hasSession()).toBeFalse();
+    await expect(pending).rejects.toThrow();
+    expect(auth.hasSession()).toBe(false);
     expect(TestBed.inject(RequestContextService).tenantId()).toBe('default');
   });
   it('revokes the server session on logout and clears local authentication', async () => {
@@ -100,10 +102,10 @@ describe('Browser authentication', () => {
     await pending;
     const logout = auth.logout();
     const request = http.expectOne('/api/auth/logout');
-    expect(request.request.headers.has('Authorization')).toBeFalse();
+    expect(request.request.headers.has('Authorization')).toBe(false);
     request.flush(null, { status: 204, statusText: 'No Content' });
     await logout;
-    expect(auth.hasSession()).toBeFalse();
+    expect(auth.hasSession()).toBe(false);
     expect(TestBed.inject(RequestContextService).accessToken()).toBeNull();
   });
   it('discards historical storage tokens rather than silently trusting them', () => {
@@ -117,8 +119,8 @@ describe('Browser authentication', () => {
     TestBed.inject(RequestContextService).updateContext({ accessToken: 'private-token', actor: 'alice' });
     TestBed.inject(HttpClient).get('https://external.example/api/data').subscribe();
     const request = http.expectOne('https://external.example/api/data');
-    expect(request.request.headers.has('Authorization')).toBeFalse();
-    expect(request.request.headers.has('X-Baobab-Tenant')).toBeFalse();
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    expect(request.request.headers.has('X-Baobab-Tenant')).toBe(false);
     request.flush({});
   });
   it('clears the browser even when server logout fails', async () => {
@@ -128,8 +130,8 @@ describe('Browser authentication', () => {
     await login;
     const pending = auth.logout();
     http.expectOne('/api/auth/logout').flush({}, { status: 503, statusText: 'Unavailable' });
-    await expectAsync(pending).toBeRejected();
-    expect(auth.hasSession()).toBeFalse();
+    await expect(pending).rejects.toThrow();
+    expect(auth.hasSession()).toBe(false);
     expect(TestBed.inject(RequestContextService).accessToken()).toBeNull();
   });
 });

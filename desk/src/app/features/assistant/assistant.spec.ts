@@ -9,7 +9,9 @@ describe('assistant server-sent events', () => {
     const text = 'event:conversation\ndata:{"id":"c1","title":"Hi"}\n\nevent:text\ndata:{"text":"Hel"}\n\nevent:text\ndata:{"te';
     const first = parseServerSentEvents(text, 0);
     expect(first.events.map(event => event.event)).toEqual(['conversation', 'text']);
-    expect((first.events[1] as Extract<AssistantEvent, { event: 'text' }>).data.text).toBe('Hel');
+    expect((first.events[1] as Extract<AssistantEvent, {
+      event: 'text';
+    }>).data.text).toBe('Hel');
 
     const rest = parseServerSentEvents(text + 'xt":"lo"}\n\n', first.consumed);
     expect(rest.events).toEqual([{ event: 'text', data: { text: 'lo' } }]);
@@ -48,15 +50,15 @@ describe('assistant markdown', () => {
 describe('AssistantChatComponent', () => {
   let stream: Subject<AssistantEvent>;
   const service = {
-    ask: jasmine.createSpy('ask').and.callFake(() => stream),
-    decide: jasmine.createSpy('decide').and.callFake(() => stream),
-    conversation: jasmine.createSpy('conversation')
+    ask: vi.fn().mockName('ask').mockImplementation(() => stream),
+    decide: vi.fn().mockName('decide').mockImplementation(() => stream),
+    conversation: vi.fn().mockName('conversation')
   };
 
   beforeEach(() => {
     stream = new Subject<AssistantEvent>();
-    service.ask.calls.reset();
-    service.decide.calls.reset();
+    service.ask.mockClear();
+    service.decide.mockClear();
     TestBed.configureTestingModule({
       imports: [AssistantChatComponent],
       providers: [{ provide: AssistantService, useValue: service }]

@@ -1,3 +1,4 @@
+import type { MockedObject } from "vitest";
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { VfLinkDataSourceRequest } from 'vant-flow';
@@ -24,12 +25,17 @@ const customer: BaobabResourceDefinition = {
 };
 
 describe('BaobabLinkDataSourceService', () => {
-  let http: jasmine.SpyObj<BaobabHttpService>;
+  let http: MockedObject<BaobabHttpService>;
 
   beforeEach(() => {
-    http = jasmine.createSpyObj<BaobabHttpService>('BaobabHttpService', ['getListResult', 'getDocument']);
-    const cache = jasmine.createSpyObj<SchemaCacheService>('SchemaCacheService', ['getSchema']);
-    cache.getSchema.and.returnValue(of(customer));
+    http = {
+      getListResult: vi.fn().mockName("BaobabHttpService.getListResult"),
+      getDocument: vi.fn().mockName("BaobabHttpService.getDocument")
+    } as unknown as MockedObject<BaobabHttpService>;
+    const cache = {
+      getSchema: vi.fn().mockName("SchemaCacheService.getSchema")
+    };
+    cache.getSchema.mockReturnValue(of(customer));
     TestBed.configureTestingModule({
       providers: [{ provide: BaobabHttpService, useValue: http }, { provide: SchemaCacheService, useValue: cache }]
     });
@@ -39,15 +45,18 @@ describe('BaobabLinkDataSourceService', () => {
 
   it('searches the name and every shown text title on the server, once per record', async () => {
     const tafara = { id: 'c-1', name: 'CUST-0001', customer_name: 'Tafara Stores' };
-    http.getDocument.and.returnValue(throwError(() => new Error('not found')));
-    http.getListResult.and.callFake((_type, list) => {
+    http.getDocument.mockReturnValue(throwError(() => new Error('not found')));
+    http.getListResult.mockImplementation((_type, list) => {
       const field = list.filters?.[0]?.[0];
       return of<BaobabListResult>({ rows: field === 'customer_name' || field === 'code' ? [tafara] : [], total: null });
     });
 
-    const options = await TestBed.inject(BaobabLinkDataSourceService).dataSource(request('tafara')) as Array<{ id: string; title: string }>;
+    const options = await TestBed.inject(BaobabLinkDataSourceService).dataSource(request('tafara')) as Array<{
+      id: string;
+      title: string;
+    }>;
 
-    const searched = http.getListResult.calls.allArgs().map(([, list]) => list.filters?.[0]);
+    const searched = vi.mocked(http.getListResult).mock.calls.map(([, list]) => list.filters?.[0]);
     expect(searched).toEqual([['name', 'like', '%tafara%'], ['code', 'like', '%tafara%'], ['customer_name', 'like', '%tafara%']]);
     expect(options.map(option => option.id)).toEqual(['c-1']);
   });

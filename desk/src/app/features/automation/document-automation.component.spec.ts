@@ -12,10 +12,10 @@ describe('Bot runs beside a document', () => {
   function setup(operate: boolean, runs = [run]) {
     const api = {
       access: signal({ enabled: true, read: true, operate }),
-      forDocument: jasmine.createSpy().and.returnValue(of(runs)),
-      bots: jasmine.createSpy().and.returnValue(of([{ name: 'invoice-bot', version: '2', title: 'Post invoice', documents: ['Invoice'], runtime: 'in_app', app: 'finance', steps: 2, triggers: 0 }])),
-      startFor: jasmine.createSpy().and.returnValue(of({ id: 'run-2' })),
-      action: jasmine.createSpy().and.returnValue(of({ ...run, state: 'PAUSED' }))
+      forDocument: vi.fn().mockReturnValue(of(runs)),
+      bots: vi.fn().mockReturnValue(of([{ name: 'invoice-bot', version: '2', title: 'Post invoice', documents: ['Invoice'], runtime: 'in_app', app: 'finance', steps: 2, triggers: 0 }])),
+      startFor: vi.fn().mockReturnValue(of({ id: 'run-2' })),
+      action: vi.fn().mockReturnValue(of({ ...run, state: 'PAUSED' }))
     };
     TestBed.configureTestingModule({ imports: [DocumentAutomationComponent],
       providers: [provideRouter([]), { provide: AutomationService, useValue: api }] });
