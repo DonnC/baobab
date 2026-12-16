@@ -9,10 +9,19 @@ from pathlib import Path
 
 from tests.test_app_install import build_workspace, create_app_module
 from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals, configure_angular_portal, serve_portal
+from baobab_cli.services.portal_testing import uses_karma
 from baobab_cli.services.installed_apps_state import upsert_installed_app
 
 
 class PortalTest(unittest.TestCase):
+    def test_only_karma_portals_are_asked_for_a_browser(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary)
+            for builder, karma in [('@angular/build:karma', True), ('@angular-devkit/build-angular:karma', True), ('@angular/build:unit-test', False)]:
+                (source / 'angular.json').write_text(json.dumps({'projects': {'customer': {'architect': {'test': {'builder': builder}}}}}))
+                with self.subTest(builder=builder):
+                    self.assertEqual(karma, uses_karma(source))
+
     def test_dev_requires_running_backend_before_starting_a_frontend_process(self):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = build_workspace(Path(temporary))

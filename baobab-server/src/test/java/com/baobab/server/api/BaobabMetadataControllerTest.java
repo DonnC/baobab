@@ -65,7 +65,7 @@ class BaobabMetadataControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.document_type").value("Task"))
                 .andExpect(jsonPath("$.vant_schema.name").value("Task"))
-                .andExpect(jsonPath("$.vant_schema.module").value("task"))
+                .andExpect(jsonPath("$.vant_schema.module").value("testapp"))
                 .andExpect(jsonPath("$.vant_schema.sections[0].columns_count").value(2))
                 .andExpect(jsonPath("$.vant_schema.actions.save.label").value("Save Draft"))
                 .andExpect(jsonPath("$.vant_schema.actions.submit.label").value("Save"))
@@ -85,7 +85,7 @@ class BaobabMetadataControllerTest {
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[*].appId", containsInAnyOrder("task")));
+                .andExpect(jsonPath("$[*].appId", containsInAnyOrder("testapp")));
     }
 
     @Test
@@ -93,10 +93,10 @@ class BaobabMetadataControllerTest {
         mockMvc.perform(get("/api/core/document/Module/options")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR)
-                        .param("q", "task"))
+                        .param("q", "testapp"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].id").value("task"))
-                .andExpect(jsonPath("$.items[0].title").value("Task"));
+                .andExpect(jsonPath("$.items[0].id").value("testapp"))
+                .andExpect(jsonPath("$.items[0].title").value("Test App"));
 
         mockMvc.perform(get("/api/core/document/Document/options")
                         .header("X-Baobab-Tenant", TENANT)
@@ -304,7 +304,7 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.script_editor.provider").value("vant-monaco"))
                 .andExpect(jsonPath("$.script_editor.runtime_api").value("frm"))
                 .andExpect(jsonPath("$.runtime_metadata.currentUser.email").value(ACTOR))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.task.access").value(true))
+                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.access").value(true))
                 .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.read").value(true));
 
         mockMvc.perform(put("/api/core/document/Task/client-script")

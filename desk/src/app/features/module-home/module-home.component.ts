@@ -36,7 +36,7 @@ export class ModuleHomeComponent {
       this.route.paramMap,
       toObservable(this.refreshTick)
     ]).pipe(
-      map(([params]) => params.get('appId') ?? 'task'),
+      map(([params]) => params.get('appId') ?? ''),
       switchMap(appId => this.facade.load(appId))
     ),
     { initialValue: null }
@@ -63,7 +63,7 @@ export class ModuleHomeComponent {
   /** The module's web pages and portals; empty when it has none or the list cannot be read. */
   protected readonly pages = toSignal(
     this.route.paramMap.pipe(
-      map(params => params.get('appId') ?? 'task'),
+      map(params => params.get('appId') ?? ''),
       switchMap(appId => this.http.getAppPages(appId).pipe(catchError(() => of({ web_pages: [], portals: [] }))))
     ),
     { initialValue: { web_pages: [], portals: [] } }

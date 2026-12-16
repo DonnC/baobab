@@ -1,4 +1,4 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import {
   ApplicationConfig,
   ErrorHandler,
@@ -7,7 +7,6 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection
 } from '@angular/core';
-import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 
 import { GlobalErrorHandler } from './core/errors/global-error-handler';
@@ -22,8 +21,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideAnimations(),
-    provideHttpClient(withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
+    provideHttpClient(withXhr(), withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
     // Never blocks start-up: built-in branding stays until the site's arrives.

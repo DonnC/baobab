@@ -1,0 +1,14 @@
+{
+  "app_id": "testapp",
+  "app_name": "baobab-testapp",
+  "app_label": "Test App",
+  "package_name": "com.baobab.testapp",
+  "artifact_id": "baobab-testapp",
+  "version": "0.1.0",
+  "manifest_version": "1",
+  "dependencies": ["baobab-core"],
+  "installed": false,
+  "enabled": false,
+  "author": "Baobab contributors",
+  "description": "The documents the framework's own tests and load tests use. Not an example app."
+}

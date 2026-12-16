@@ -55,7 +55,6 @@ class BaobabDocumentControllerTest {
     void setUp() throws Exception {
         doNothing().when(generatorService).generate(any(), anyString(), anyString());
         jdbcTemplate.execute("DELETE FROM tabFile");
-        jdbcTemplate.execute("DELETE FROM tabTimesheet");
         jdbcTemplate.execute("DELETE FROM tabSubTaskItem");
         jdbcTemplate.execute("DELETE FROM tabProject");
         jdbcTemplate.execute("DELETE FROM tabTask");
@@ -330,7 +329,7 @@ class BaobabDocumentControllerTest {
                                 {
                                   "vant_schema": {
                                     "name": "FieldVisit",
-                                    "module": "task",
+                                    "module": "testapp",
                                     "description": "Field Visit",
                                     "sections": [
                                       {
@@ -375,7 +374,7 @@ class BaobabDocumentControllerTest {
                                   "extracted_schema": {
                                     "document_type": "FieldVisit",
                                     "resource_label": "Field Visit",
-                                    "module": "task",
+                                    "module": "testapp",
                                     "table_name": "tabFieldVisit",
                                     "tenant_scoped": true,
                                     "track_changes": true,

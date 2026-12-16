@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import type { editor } from 'monaco-editor';
 import { EditorComponent } from 'ngx-monaco-editor-v2';
 
 import { isRecordConflict } from '../../core/errors/record-conflict';
@@ -89,7 +90,7 @@ export class WebPageStudioComponent {
     );
   });
 
-  protected readonly monacoOptions = computed(() => ({
+  protected readonly monacoOptions = computed<editor.IStandaloneEditorConstructionOptions>(() => ({
     language: this.activeTab() === 'template' ? 'html' : this.activeTab() === 'styles' ? 'css' : 'javascript',
     theme: 'vs-dark',
     minimap: { enabled: false },

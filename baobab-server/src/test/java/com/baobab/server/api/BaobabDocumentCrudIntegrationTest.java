@@ -112,8 +112,7 @@ class BaobabDocumentCrudIntegrationTest {
     void shouldRegisterInstalledAppHooksIntoRuntime() {
         assertThat(applicationContext.containsBean("taskDocumentListener")).isTrue();
         assertThat(applicationContext.containsBean("projectDocumentListener")).isTrue();
-        assertThat(applicationContext.containsBean("taskHooks")).isTrue();
-        // Only the installed reference app is required; no removed Loan Manager fixture.
+        assertThat(applicationContext.containsBean("testAppHooks")).isTrue();
         assertThat(hookManager.hasSyncHooks("Task", HookEvent.BEFORE_VALIDATE, HookEvent.BEFORE_SAVE)).isTrue();
         assertThat(hookManager.hasSyncHooks("Project", HookEvent.BEFORE_SAVE)).isTrue();
         assertThat(hookManager.hasHooks("Project", HookEvent.AFTER_SAVE)).isTrue();

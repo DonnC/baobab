@@ -112,14 +112,18 @@ def setup(package: Path, target: Path = typer.Option(...),
 
 @app.command('verify')
 @command_errors
-def verify(target: Path = typer.Option(...), context_path: str = typer.Option('', help='Verify a URL mount such as /baobab.')):
+def verify(target: Path = typer.Option(...),
+           portal: str = typer.Option(..., help='Portal whose e2e script to run, as APP/PORTAL, such as task/operations.'),
+           context_path: str = typer.Option('', help='Verify a URL mount such as /baobab.')):
     """Test deployed JARs/portals with a separate database, never production records."""
     from baobab_cli.services.portal_e2e import run_portal_e2e
+    owner, _, name = portal.partition('/')
+    if not owner or not name: raise ValueError('Name the portal as APP/PORTAL.')
     runtime = release.runtime_workspace(target)
     release.validate_runtime(runtime)
     workspace = resolve_workspace()
     with workspace_operation(runtime):
-        console.print(run_portal_e2e(workspace, 'task', 'operations', runtime=runtime, context_path=context_path))
+        console.print(run_portal_e2e(workspace, owner, name, runtime=runtime, context_path=context_path))
 
 
 @upgrade_app.command('identity')

@@ -23,7 +23,7 @@ def run_import_test(workspace, database="h2", performance=False):
             config = postgres.start()
             env["BAOBAB_IMPORT_TEST_URL"] = config["baobab.datasource.url"]
             env["BAOBAB_TEST_DB_PASSWORD"] = postgres.password
-        tests = "ImportIntegrationTest,ImportFileReaderTest,BackgroundJobQueueIntegrationTest" if not postgres else "ImportPostgresIntegrationTest,ImportFileReaderTest,BackgroundJobQueuePostgresIntegrationTest,BaobabUniqueFieldPostgresIntegrationTest,NotificationPostgresIntegrationTest,NotificationRulesPostgresIntegrationTest,RecordSharingPostgresIntegrationTest,ChildRowSavePostgresIntegrationTest,CodeFiltersPostgresIntegrationTest,MentionPostgresIntegrationTest,TaskPortalAccessPostgresIntegrationTest,ScheduledJobsPostgresIntegrationTest,JobConnectionLimitPostgresIntegrationTest"
+        tests = "ImportIntegrationTest,ImportFileReaderTest,BackgroundJobQueueIntegrationTest" if not postgres else "ImportPostgresIntegrationTest,ImportFileReaderTest,BackgroundJobQueuePostgresIntegrationTest,BaobabUniqueFieldPostgresIntegrationTest,NotificationPostgresIntegrationTest,NotificationRulesPostgresIntegrationTest,RecordSharingPostgresIntegrationTest,ChildRowSavePostgresIntegrationTest,CodeFiltersPostgresIntegrationTest,MentionPostgresIntegrationTest,ReadableRecordsPostgresIntegrationTest,ScheduledJobsPostgresIntegrationTest,JobConnectionLimitPostgresIntegrationTest"
         tests += ",CoreRecordAccessIntegrationTest,BaobabListQueryPlannerTest,AuditIntegrationTest"
         if performance:
             tests = "ImportPerformanceIntegrationTest"
@@ -44,14 +44,12 @@ def run_import_test(workspace, database="h2", performance=False):
 
 
 def start_import_review(workspace):
-    """Leave a Project/Task-only scratch server and Desk running; normal down owns their PIDs."""
-    from dataclasses import replace
-    from baobab_cli.services.load_testing import isolated_settings, launch_isolated_server, await_isolated_server, stop_owned_process
+    """Leave a scratch server with only the test app and Desk running; normal down owns their PIDs."""
+    from baobab_cli.services.load_testing import install_test_app, isolated_settings, launch_isolated_server, await_isolated_server, stop_owned_process
     from baobab_cli.services.local_runtime import load_state, assert_port_free, start_desk, stop_desk, wait_until_ready
     from baobab_cli.services.engine_runtime import write_engine_state, clear_engine_state
     from baobab_cli.services.java_runtime import workspace_java_args
     from baobab_cli.services.maven import server_jar_path
-    from baobab_cli.services.installed_apps_state import InstalledAppsState, InstalledAppEntry, save_installed_apps_state
     if load_state(workspace, "engine") or load_state(workspace, "desk"):
         raise ValueError("Run baobab down before starting an isolated import review")
     assert_port_free(8080)
@@ -59,16 +57,14 @@ def start_import_review(workspace):
     run_id = str(uuid.uuid4())
     root, settings = isolated_settings(workspace, run_id, 8080)
     root.mkdir(parents=True, exist_ok=False)
-    review = replace(workspace, root=root, config_dir=root / ".baobab")
-    save_installed_apps_state(review, InstalledAppsState(1, [InstalledAppEntry("task", "baobab-task", True, True, 10)]))
-    settings["baobab.bootstrap.apps-directory"] = str(workspace.apps_dir)
+    test_workspace = install_test_app(workspace, root)
     # Demo credentials are explicitly enabled only in this owned loopback test profile.
     settings["baobab.security.authentication.local.enabled"] = "true"
     settings["baobab.jobs.queues"] = "short:1,normal:2,long:1,reports:1"
     process = None
     desk = None
     try:
-        process = launch_isolated_server(workspace, root, settings, workspace_java_args(workspace.root), bootstrap_root=root)
+        process = launch_isolated_server(workspace, root, settings, workspace_java_args(workspace.root), bootstrap_root=test_workspace)
         await_isolated_server(process, "http://127.0.0.1:8080", run_id, root, 120)
         write_engine_state(workspace, pid=process.pid, command="import-review " + str(server_jar_path(workspace.server_dir)),
                            jar_path=server_jar_path(workspace.server_dir), log_path=root / "server.log")

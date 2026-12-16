@@ -102,9 +102,9 @@ The CLI takes an authorized token from `BAOBAB_TOKEN` and uses HTTPS, or loopbac
 
 ## Developer verification
 
-Run `baobab test import --database postgres` for the Project/Task acceptance checks on an owned disposable PostgreSQL container. The default `baobab test import` uses isolated H2. `--performance` measures five submitters importing 500 Tasks each and records processing time, status latency, active workers and sampled heap; it runs outside CI. Both exercise the background worker, permissions, conflicts, child preservation and transaction checkpoints.
+Run `baobab test import --database postgres` for the acceptance checks on an owned disposable PostgreSQL container. The default `baobab test import` uses isolated H2. `--performance` measures five submitters importing 500 Tasks each and records processing time, status latency, active workers and sampled heap; it runs outside CI. Both exercise the background worker, permissions, conflicts, child preservation and transaction checkpoints.
 
-For a human check, run `baobab test import --review` after building with `baobab setup`. It starts a Project/Task-only scratch workspace at `http://127.0.0.1:4200/desk/imports/Project`, with workspace `default` and the local demo sign-in. It leaves the owner's normal apps and database unchanged. Stop it with `baobab down`; review data is disposable and lost when its in-memory database stops. `baobab test import --desk` checks that running review in a browser and saves screenshots with its evidence.
+For a human check, run `baobab test import --review` after building with `baobab setup`. It starts a scratch workspace with only the framework's own test documents, Project and Task, at `http://127.0.0.1:4200/desk/imports/Project`, with workspace `default` and the local demo sign-in. It leaves the owner's normal apps and database unchanged. Stop it with `baobab down`; review data is disposable and lost when its in-memory database stops. `baobab test import --desk` checks that running review in a browser and saves screenshots with its evidence.
 
 Imports enqueue ordinary framework **Background Job** records for reading, checking and executing. The import page links to the current job when the user may read Background Jobs. There is no separate import scheduler.
 

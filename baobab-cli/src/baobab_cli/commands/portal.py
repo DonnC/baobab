@@ -7,7 +7,7 @@ from rich.console import Console
 from baobab_cli.errors import fail
 from baobab_cli.services.portals import register_portal, build_portal, stage_portal, serve_portal, create_portal
 from baobab_cli.services.workspace import resolve_workspace
-from baobab_cli.services.portal_example import seed_task_portal, test_portal
+from baobab_cli.services.portal_testing import test_portal
 from baobab_cli.services.portals import install_portal
 
 app = typer.Typer(help='Develop and ship independent Angular or other SPA portals with Baobab apps.')
@@ -42,7 +42,7 @@ def configure(owner: str, name: str) -> None:
 
 @app.command('e2e')
 def e2e(owner: str, name: str, timeout: int = typer.Option(180, min=1)) -> None:
-    """Run the Task portal's real browser workflow against a new owned H2 database; retain screenshots."""
+    """Run the portal's own `e2e` script against a new owned H2 database; retain its results."""
     from baobab_cli.services.portal_e2e import run_portal_e2e
     from baobab_cli.services.operation_lock import workspace_operation
     workspace = resolve_workspace()
@@ -85,18 +85,6 @@ def test(owner: str, name: str) -> None:
     except (ValueError, subprocess.CalledProcessError) as error:
         raise fail(str(error)) from error
     console.print('Portal browser unit tests passed. Run test run separately for isolated backend/CLI regressions.')
-
-
-@app.command('seed-demo')
-def seed_demo(owner: str, name: str, backend: str = 'http://127.0.0.1:8080', tenant: str = 'default',
-              username: str = 'developer@baobab.local',
-              password: str = typer.Option(..., envvar='BAOBAB_PORTAL_PASSWORD', prompt=True, hide_input=True)) -> None:
-    """Opt-in Task example data on a loopback development server. Never overwrites existing records."""
-    try:
-        result = seed_task_portal(owner, name, backend, tenant, username, password)
-    except (ValueError, OSError) as error:
-        raise fail(str(error)) from error
-    console.print(f"Demo ready: created {result['projects_created']} projects and {result['tasks_created']} tasks; existing records preserved.")
 
 
 @app.command('create')

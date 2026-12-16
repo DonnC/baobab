@@ -10,6 +10,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
 - **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
 - Apps built for an earlier version must be rebuilt against this one.
+- **Breaking for source builds: Node.js 22.22.3+, 24.15+ or 26+.** Desk and the Task portal are on Angular 22, and Desk uses vant-flow 5. Packaged installations do not need Node. Run `baobab setup` (or `npm ci` in `desk`) once in an existing clone.
+- `baobab portal create` scaffolds an Angular 22 portal, and `baobab portal test` runs its Vitest tests as well as the Karma tests of existing portals.
 - Updating an app or the framework on a PostgreSQL server accepts what a release normally changes: the installed version, migration records, scheduled jobs, new role actions, and form scripts and pages nobody edited. It refused even a new version number. Lost records, edited scripts and permissions are still protected. (#55)
 - A page an app ships is updated by later versions of the app again, as long as nobody edited it. After the second start it was taken for an edited page and kept as it was.
 - Installing an app on a PostgreSQL server no longer stops at the data check because the app's permissions moved an internal counter.
@@ -19,11 +21,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Repository layout
 
+- **Example apps are ordinary apps.** No app is part of the framework build any more: the parent `pom.xml`, the server, its tests and the load tests name none. Install the Task example like your own apps, with `baobab app install baobab-apps/baobab-task`. `baobab setup` no longer takes `--example` or `--no-examples`, or asks about examples.
+- `baobab portal e2e` works for any portal with an `e2e` script in its `package.json`, and `baobab release verify` takes the portal to check with `--portal APP/PORTAL`. `baobab portal seed-demo` is gone; a portal's script creates the records it needs.
 - Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.
 
 ### Desk
 
 - On an installed server, signing in with a first-time or reset password opens the page to choose a new one. It said "Sign-in is unavailable" instead.
+- A Link column in a child table row finds records to pick, like Link fields elsewhere. (#51)
 - Signing out, or signing in as someone else, forgets the forms, documents, drafts and Link search results the last person loaded in that browser tab.
 - Child tables span the full form width and show 10 rows a page with a `‹ 3 / 50 ›` pager, the row total and a row search; short tables look as before. A field can opt out in the form builder (Paginate Rows).
 
@@ -307,7 +312,7 @@ The first public version, `0.1.0`. Baobab is under active development; read [cap
 
 ### Command line and operations
 
-- `python baobab.py` works with Python builds from uv and pyenv, and a failed first run no longer leaves a broken environment behind. Clones work on Node 24, 26 and newer even-numbered releases as well as 22.12+. `./mvnw` and the installer scripts are executable on macOS and Linux.
+- `python baobab.py` works with Python builds from uv and pyenv, and a failed first run no longer leaves a broken environment behind. Clones work on Node 22, 24, 26 and newer even-numbered releases. `./mvnw` and the installer scripts are executable on macOS and Linux.
 
 - Several separate sites on one server. `sudo baobab site add NAME --port PORT` adds a site with its own OS account, service, runtime, CLI, database and port, refusing a name, port or database another site uses, and `baobab site list` shows every site and whether it is answering.
 - Starting a server with many apps stays fast. Baobab records each schema and app changelog it applied and skips unchanged ones, so an unchanged boot no longer pays for every document: schema sync for 300 documents went from 77 s to under 0.1 s in a measured run. `baobab.schema.skip-unchanged=false` runs everything on each start.

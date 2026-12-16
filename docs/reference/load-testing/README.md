@@ -22,7 +22,7 @@ baobab test load --no-build --database postgres --scenario mixed --users 2 --spa
 baobab test report
 ```
 
-The first load command installs the pinned Locust extra in the CLI environment, builds installed enabled apps and the server, runs backend regressions, starts the isolated server, verifies readiness and its run ID, executes Locust, checks failures and stops the server. No Angular server, Docker or PostgreSQL is required. The reference Task app must be installed for the Project workloads; `baobab setup local` prepares it on a fresh checkout.
+The first load command installs the pinned Locust extra in the CLI environment, builds the server, runs backend regressions, starts the isolated server, verifies readiness and its run ID, executes Locust, checks failures and stops the server. No Angular server, Docker or PostgreSQL is required. The workloads use the small test app in `baobab-server/src/test/resources/test-workspace`, copied into the run folder, so no app has to be installed and yours are not touched.
 
 Duration excludes setup/startup and must exceed `users / spawn-rate`. `--timeout` controls readiness. Stop the normal stack before rebuilding or use `--no-build`: test and normal servers can coexist because their ports/databases are different.
 

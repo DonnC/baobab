@@ -12,10 +12,10 @@ class BaobabAppManifestTest {
     void shouldPreserveDependenciesAndIdentity() {
         BaobabAppManifest manifest = new BaobabAppManifest(
                 "task",
-                "baobab-task",
+                "baobab-testapp",
                 "Task",
-                "com.baobab.task",
-                "baobab-task",
+                "com.baobab.testapp",
+                "baobab-testapp",
                 "0.1.0",
                 "1",
                 List.of("baobab-core"),

@@ -56,7 +56,7 @@ Dependencies between apps are declared in `baobab-app.json` and enforced by ever
 | `baobab release app APP --output PATH` | Clone: test and compile an app and its portals into a release ZIP. `PATH` is a `.zip` file or a folder. |
 | `baobab release cli --output DIR` | Clone: build the CLI wheel for servers. |
 | `baobab release setup FILE --target DIR` | Runtime: create a new runtime from a server release (used by the installer). |
-| `baobab release verify --target DIR` | Runtime: run the Task portal browser workflow against a separate database. |
+| `baobab release verify --target DIR --portal APP/PORTAL` | Runtime: run an installed portal's browser workflow against a separate database. |
 | `baobab release upgrade …` | Runtime: guarded PostgreSQL upgrades (`identity`, `prepare`, `rehearse`, `apply`, `accept`, `restore`). |
 
 Existing runtimes change only through `release upgrade`. See [Updates and recovery](../docs/operate/updates.mdx).

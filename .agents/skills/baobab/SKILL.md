@@ -54,7 +54,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | --- | --- |
 | `baobab-core/` | Document contracts, metadata, services, hooks, persistence, generation, jobs |
 | `baobab-server/` | Spring hosting, request security, REST APIs, bootstrap, portal hosting |
-| `desk/` | Desk (Angular 20) |
+| `desk/` | Desk (Angular 22) |
 | `extensions/` | Optional framework modules kept out of the core runtime's dependencies, such as `baobab-ai` (assistant model providers) |
 | `sdk/typescript/portal/` | `@baobab/portal-sdk`, the browser transport |
 | `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |

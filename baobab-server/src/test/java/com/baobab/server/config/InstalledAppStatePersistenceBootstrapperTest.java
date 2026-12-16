@@ -17,10 +17,10 @@ class InstalledAppStatePersistenceBootstrapperTest {
     @Test void unchangedAppIsNotSavedOrAuditedAgain() {
         var loader = mock(WorkspaceAppResourceLoader.class);
         DocumentService<BaobabDocument> documents = mock(DocumentService.class);
-        var manifest = new BaobabAppManifest("task", "task", "Task", "com.example.task", "baobab-task",
+        var manifest = new BaobabAppManifest("task", "task", "Task", "com.example.testapp", "baobab-testapp",
                 "1.0", "1", List.of(), true, true, "Example", "Tasks");
         var app = new WorkspaceAppResourceLoader.ConfiguredAppModule(
-                new InstalledAppsState.InstalledAppEntry("task", "baobab-task", true, true, 1),
+                new InstalledAppsState.InstalledAppEntry("task", "baobab-testapp", true, true, 1),
                 manifest, Path.of("task"), List.of());
         var bootstrap = new InstalledAppStatePersistenceBootstrapper(loader, documents);
         Map<String, Object> payload = ReflectionTestUtils.invokeMethod(bootstrap, "toInstalledAppPayload", app);

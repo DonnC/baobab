@@ -13,15 +13,15 @@ from baobab_cli.services.workspace import Workspace
 def resolve_node() -> str:
     node = which("node")
     if not node:
-        raise ValueError("Node.js was not found. Install Node 20.19+, 22.12+, or a supported newer LTS.")
+        raise ValueError("Node.js was not found. Install Node 22.22.3+, 24.15+ or 26+.")
     return node
 
 
 def node_supported(major: int, minor: int, patch: int) -> bool:
-    """Node 20.19+, 22.12+, or any newer even-numbered (LTS line) release, which the Desk is tested on."""
-    return ((major == 20 and (minor, patch) >= (19, 0)) or
-            (major == 22 and (minor, patch) >= (12, 0)) or
-            (major >= 24 and major % 2 == 0))
+    """The releases Angular 22 supports: Node 22.22.3+, 24.15+, and 26 or a newer even-numbered (LTS line) release."""
+    return ((major == 22 and (minor, patch) >= (22, 3)) or
+            (major == 24 and (minor, patch) >= (15, 0)) or
+            (major >= 26 and major % 2 == 0))
 
 
 def check_prerequisites(workspace: Workspace) -> None:
@@ -35,7 +35,7 @@ def check_prerequisites(workspace: Workspace) -> None:
     except ValueError as error:
         raise ValueError("Cannot determine the Node.js version.") from error
     if completed.returncode or not node_supported(major, minor, patch):
-        raise ValueError(f"Desk needs Node 20.19+, 22.12+ or a newer even-numbered release; found {completed.stdout.strip()}.")
+        raise ValueError(f"Desk needs Node 22.22.3+, 24.15+ or 26+ (even-numbered releases); found {completed.stdout.strip()}.")
     resolve_npm()
     if not workspace.maven_wrapper.exists():
         raise ValueError(f"Maven wrapper is missing: {workspace.maven_wrapper}")

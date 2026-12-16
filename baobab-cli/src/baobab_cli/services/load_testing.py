@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import signal
 import platform
+import shutil
 import socket
 import subprocess
 import sys
@@ -19,7 +20,6 @@ from uuid import uuid4
 
 from baobab_cli.services.java_runtime import resolve_java, workspace_java_args
 from baobab_cli.services.maven import build_modules, server_jar_path
-from baobab_cli.services.installed_apps_state import load_installed_apps_state
 from baobab_cli.services.workspace import Workspace
 from baobab_cli.services.benchmark_reports import write_benchmark_report, write_comparison_report
 from baobab_cli.services.postgres_testing import OwnedPostgres
@@ -75,6 +75,13 @@ def isolated_settings(workspace: Workspace, run_id: str, port: int) -> tuple[Pat
         "baobab.security.seed-demo-users": "true", "spring.h2.console.enabled": "false",
         "baobab.request-logging.enabled": "false",
     }
+
+
+def install_test_app(workspace: Workspace, root: Path) -> Path:
+    """A run-owned workspace holding only the framework's test app, whatever apps this clone has installed."""
+    target = root / "workspace"
+    shutil.copytree(workspace.server_dir / "src/test/resources/test-workspace", target)
+    return target
 
 
 def ensure_locust(workspace: Workspace) -> None:
@@ -178,10 +185,8 @@ def run_load_test(workspace: Workspace, *, users: int, spawn_rate: float, durati
         from baobab_cli.services.local_runtime import load_state
         if load_state(workspace, "engine") or load_state(workspace, "desk"):
             raise ValueError("Stop the local stack before rebuilding, or use --no-build")
-        modules = [f"baobab-apps/{entry.artifact_id}" for entry in load_installed_apps_state(workspace).apps
-                   if entry.installed and entry.enabled]
         print("Building and verifying the backend...", flush=True)
-        build_modules(workspace, [*modules, "baobab-server"])
+        build_modules(workspace, ["baobab-server"])
     jar = server_jar_path(workspace.server_dir)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -189,6 +194,7 @@ def run_load_test(workspace: Workspace, *, users: int, spawn_rate: float, durati
     run_id = str(uuid4())
     root, settings = isolated_settings(workspace, run_id, port)
     root.mkdir(parents=True, exist_ok=False)
+    test_workspace = install_test_app(workspace, root)
     host = f"http://127.0.0.1:{port}"
     manifest = {"run_id": run_id, "database": "disposable H2 memory" if database == "h2" else "disposable PostgreSQL container (not started)",
                 "requested_database": database, "host": host,
@@ -215,7 +221,7 @@ def run_load_test(workspace: Workspace, *, users: int, spawn_rate: float, durati
         manifest["workload_sha256"] = hashlib.sha256(Path(__file__).with_name("call_locustfile.py").read_bytes()).hexdigest()
     (root / "run.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     command = [resolve_java(), *manifest["java_options"],
-               f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}", "-jar", str(jar),
+               f"-Dbaobab.bootstrap.workspaceRoot={test_workspace}", "-jar", str(jar),
                *[f"--{key}={value}" for key, value in settings.items()]]
     environment = dict(os.environ)
     # Test launch must not inherit an additional Spring configuration source.
@@ -240,7 +246,7 @@ def run_load_test(workspace: Workspace, *, users: int, spawn_rate: float, durati
             environment["BAOBAB_TEST_DB_PASSWORD"] = postgres.password
             manifest.update(database="disposable PostgreSQL container", postgres=postgres.details)
             command = [resolve_java(), *manifest["java_options"],
-                       f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}", "-jar", str(jar),
+                       f"-Dbaobab.bootstrap.workspaceRoot={test_workspace}", "-jar", str(jar),
                        *[f"--{key}={value}" for key, value in settings.items()]]
         with (root / "server.log").open("wb") as output:
             process = subprocess.Popen(command, cwd=workspace.root, env=environment,

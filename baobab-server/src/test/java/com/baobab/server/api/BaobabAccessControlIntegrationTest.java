@@ -88,7 +88,7 @@ class BaobabAccessControlIntegrationTest {
                 .content(rule(roleId, "\"document_type\": \"Task\", \"has_write\": true")), ADMIN)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.has_read").value(true))
-                .andExpect(jsonPath("$.module").value("task"));
+                .andExpect(jsonPath("$.module").value("testapp"));
         asActor(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
                 .content(rule(roleId, "\"document_type\": \"Task\", \"has_delete\": true")), ADMIN)
                 .andExpect(status().isBadRequest());

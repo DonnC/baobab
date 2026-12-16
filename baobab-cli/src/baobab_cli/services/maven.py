@@ -14,17 +14,13 @@ from baobab_cli.services.workspace import Workspace
 
 @contextmanager
 def reactor_descriptor(workspace: Workspace, modules: list[str]):
-    """Build explicitly selected apps without committing their paths into core's POM."""
+    """Build the selected apps. No app is listed in the framework's POM, shipped examples included."""
     pom = workspace.root / 'pom.xml'
     tree = ET.parse(pom)
     root = tree.getroot()
     namespace = root.tag.split('}', 1)[0] + '}' if '}' in root.tag else ''
     entries = root.find(namespace + 'modules')
     existing = {entry.text for entry in entries} if entries is not None else set()
-    for profile in root.findall(namespace + 'profiles/' + namespace + 'profile'):
-        activation = profile.find(namespace + 'activation/' + namespace + 'file/' + namespace + 'exists')
-        if activation is not None and (workspace.root / (activation.text or '')).is_file():
-            existing.update(entry.text for entry in profile.findall(namespace + 'modules/' + namespace + 'module'))
     additional = [module for module in modules if module.startswith('baobab-apps/') and module not in existing]
     if not additional:
         yield None

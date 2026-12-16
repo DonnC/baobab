@@ -39,6 +39,7 @@ class LoadTestingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             workspace = SimpleNamespace(config_dir=root / ".baobab", root=root, server_dir=root / "server")
+            (root / "server/src/test/resources/test-workspace").mkdir(parents=True)
             process = MagicMock(pid=1234)
             process.poll.return_value = 2
             with patch("baobab_cli.services.load_testing.ensure_locust"), \

@@ -112,7 +112,7 @@ def run(portals: bool = typer.Option(True, '--portals/--no-portals', help='Also 
     from baobab_cli.services.maven import build_modules
     from baobab_cli.services.installed_apps_state import load_installed_apps_state
     from baobab_cli.services.portals import build_installed_portals, test_portal_sdk
-    from baobab_cli.services.portal_example import test_portal
+    from baobab_cli.services.portal_testing import test_portal
     workspace = resolve_workspace()
     try:
         with workspace_operation(workspace):
@@ -148,10 +148,10 @@ def cli_tests() -> None:
 
 @app.command("import")
 def data_import(database: str = typer.Option("h2", help="h2 or postgres; PostgreSQL uses an owned disposable container."),
-                review: bool = typer.Option(False, help="Start a Project/Task-only scratch Desk for human review; stop with baobab down."),
+                review: bool = typer.Option(False, help="Start a scratch Desk with only the test app for human review; stop with baobab down."),
                 desk: bool = typer.Option(False, help="Check the running isolated review in a browser and capture screenshots."),
                 performance: bool = typer.Option(False, help="Measure five concurrent submitters with 500 rows each, outside CI.")) -> None:
-    """Verify background Project/Task imports, isolation, conflicts, controls and row checkpoints."""
+    """Verify background imports, isolation, conflicts, controls and row checkpoints."""
     from baobab_cli.services.import_testing import run_import_test, start_import_review
     try:
         workspace = resolve_workspace()

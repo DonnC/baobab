@@ -136,14 +136,14 @@ class BaobabUniqueFieldIntegrationTest {
         as("tenant-alpha", put("/api/core/document/BadgeCard/authoring").contentType(MediaType.APPLICATION_JSON).content("""
                 {
                   "vant_schema": {
-                    "name": "BadgeCard", "module": "task", "description": "Badge Card",
+                    "name": "BadgeCard", "module": "testapp", "description": "Badge Card",
                     "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "main_column", "fields": [
                       { "id": "badge_code", "fieldname": "badge_code", "label": "Badge Code", "fieldtype": "Data", "unique": %1$s },
                       { "id": "holder", "fieldname": "holder", "label": "Holder", "fieldtype": "Data", "indexed": true }
                     ] }] }]
                   },
                   "extracted_schema": {
-                    "document_type": "BadgeCard", "resource_label": "Badge Card", "module": "task",
+                    "document_type": "BadgeCard", "resource_label": "Badge Card", "module": "testapp",
                     "table_name": "%2$s", "tenant_scoped": true, "track_changes": false, "is_child_table": false,
                     "fields": [
                       { "field_id": "badge_code", "fieldname": "badge_code", "label": "Badge Code", "fieldtype": "Data",

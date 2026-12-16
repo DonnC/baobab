@@ -40,7 +40,6 @@ class BaobabFileControllerTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate.execute("DELETE FROM tabFile");
-        jdbcTemplate.execute("DELETE FROM tabTimesheet");
         jdbcTemplate.execute("DELETE FROM tabSubTaskItem");
         jdbcTemplate.execute("DELETE FROM tabProject");
         jdbcTemplate.execute("DELETE FROM tabTask");

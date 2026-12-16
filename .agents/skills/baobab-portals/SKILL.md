@@ -31,7 +31,7 @@ This scaffolds Angular, Tailwind and a linked `@baobab/portal-sdk` under `portal
 
 Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap, and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui`, `v3`.
 
-Other commands: `portal install`, `portal install --update-lock`, `portal build`, `portal test`, `portal format`, `portal configure`, `portal e2e`, `portal seed-demo`, `portal sdk-test`.
+Other commands: `portal install`, `portal install --update-lock`, `portal build`, `portal test`, `portal format`, `portal configure`, `portal e2e` (the portal's own `e2e` npm script), `portal sdk-test`.
 
 ## Existing frontends
 
