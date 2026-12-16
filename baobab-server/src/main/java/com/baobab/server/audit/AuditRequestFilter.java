@@ -52,6 +52,12 @@ public class AuditRequestFilter extends OncePerRequestFilter {
         }
     }
 
+    private static java.util.Map<String,Object> details(AuditExecutionContext.State context) {
+        var details=new java.util.LinkedHashMap<String,Object>(context.details);
+        if(context.issue!=null) details.put(BaobabTraces.ISSUE_DETAIL,context.issue);
+        return details.isEmpty()?null:details;
+    }
+
     private void recorded(AuditExecutionContext.State context,HttpServletRequest request,HttpServletResponse response,FilterChain chain)
             throws ServletException,IOException {
         response.setHeader(BaobabConstants.HEADER_AUDIT_ID,context.requestId);
@@ -74,7 +80,7 @@ public class AuditRequestFilter extends OncePerRequestFilter {
                         .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
                         .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
                         .reasonCode(status<400?null:context.errorCode!=null?context.errorCode:BaobabErrors.ofStatus(status).code())
-                        .details(context.issue==null?null:java.util.Map.of(BaobabTraces.ISSUE_DETAIL,context.issue)).source("http").build());
+                        .details(details(context)).source("http").build());
             }
         }
     }

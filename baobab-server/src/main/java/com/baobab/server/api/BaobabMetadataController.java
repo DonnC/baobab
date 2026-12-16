@@ -165,7 +165,9 @@ public class BaobabMetadataController {
             @RequestBody BaobabDocumentAuthoringRequest request) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
+        var before = resourceRegistry.find(documentType).orElse(null);
         BaobabDocumentAuthoringRecord record = authoringService.save(documentType, request);
+        resourceRegistry.find(documentType).ifPresent(after -> com.baobab.server.audit.DesignChanges.saved(before, after));
         if (record.clientScript() != null) {
             clientScriptService.save(documentType, record.clientScript());
         }

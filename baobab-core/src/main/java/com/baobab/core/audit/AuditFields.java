@@ -12,6 +12,8 @@ public final class AuditFields {
             CLIENT_IP = "client_ip", USER_AGENT = "user_agent", REASON_CODE = "reason_code",
             SCHEMA_VERSION = "schema_version", LABEL = "label", SESSION = "session_ref", DETAILS = "details";
     public static final String DOCUMENT_CREATED = "document.created", DOCUMENT_UPDATED = "document.updated", DOCUMENT_DELETED = "document.deleted";
+    /** Someone changed what a document is made of: its fields, naming or settings. */
+    public static final String DOCUMENT_DESIGNED = "document.designed";
     public static final String FILE_DOWNLOAD = "file.download", FILE_CONTENT = "file.content", FILE_METADATA = "file.metadata";
     public static final String JOB_QUEUED = "job.queued", JOB_STARTED = "job.started", JOB_COMPLETED = "job.completed", JOB_FAILED = "job.failed";
     public static final String HTTP_REQUEST = "http.request", AUTH_LOGIN = "auth.login", AUTH_LOGOUT = "auth.logout",

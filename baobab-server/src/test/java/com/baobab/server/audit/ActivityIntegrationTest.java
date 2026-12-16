@@ -161,6 +161,10 @@ class ActivityIntegrationTest {
                   "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "c", "fields": [
                     { "id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data" } ] }] }] } }
                 """)).andExpect(status().isOk());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(as(ADMIN, get("/api/activity/timeline")).param("person", ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .contains("document.designed").containsPattern("\"track_views\"\\s*:\\s*true").contains("fields_added")));
         String note = create("ViewedNote", "{\"title\": \"Seen\"}");
         mvc.perform(as(ADMIN, get("/api/document/ViewedNote/" + note))).andExpect(status().isOk());
         BaobabDocument stored = asAdmin(() -> documents.getDocument("ViewedNote", note).orElseThrow());

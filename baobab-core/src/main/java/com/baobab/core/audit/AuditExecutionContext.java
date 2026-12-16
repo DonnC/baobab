@@ -26,6 +26,7 @@ public final class AuditExecutionContext {
         copy.action=state.action; copy.category=state.category; copy.outcome=state.outcome;
         copy.errorCode=state.errorCode; copy.issue=state.issue; copy.session=state.session;
         copy.operationId=state.operationId; copy.initiator=state.initiator;
+        copy.details=state.details;
         copy.referenceType=state.referenceType; copy.referenceId=state.referenceId; copy.referenceName=state.referenceName;
         return copy;
     }
@@ -41,6 +42,10 @@ public final class AuditExecutionContext {
     public static void action(String action, AuditCategory category) {
         current().ifPresent(state -> {state.action=action;state.category=category;});
     }
+    /** Facts kept with the event of this request. Never put secrets or whole records in it. */
+    public static void details(java.util.Map<String,Object> details) {
+        current().ifPresent(state -> state.details=details==null?java.util.Map.of():java.util.Map.copyOf(details));
+    }
     public static String bounded(String value, int limit) {
         if (value == null) return null;
         return value.substring(0,Math.min(value.length(),limit)).replaceAll("[\\p{Cntrl}]", "");
@@ -52,6 +57,7 @@ public final class AuditExecutionContext {
         /** Which sign-in the work belongs to; not the session id, which would let a reader use it. */
         public String session;
         public String tenant, actor, action, operationId, initiator, referenceType, referenceId, referenceName;
+        public java.util.Map<String,Object> details = java.util.Map.of();
         public AuditActorKind actorKind;
         public AuditCategory category;
         public AuditOutcome outcome;

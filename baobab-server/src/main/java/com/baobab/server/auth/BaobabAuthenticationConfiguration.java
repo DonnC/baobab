@@ -45,15 +45,8 @@ public class BaobabAuthenticationConfiguration {
                 var local = localCredentials.getIfAvailable();
                 if (local != null) {
                     String tenant = String.valueOf(((java.util.Map<?, ?>) authentication.getDetails()).get("tenantId"));
-                    try {
-                        var identity = local.authenticate(tenant, authentication.getName(), String.valueOf(authentication.getCredentials()));
-                        return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
-                    } catch (org.springframework.security.core.AuthenticationException failure) {
-                        // A clone's demo developer has no local password; every other account must match one.
-                        if (!demo || !com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL.equals(authentication.getName())) {
-                            throw failure;
-                        }
-                    }
+                    var identity = local.authenticate(tenant, authentication.getName(), String.valueOf(authentication.getCredentials()));
+                    return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
                 }
                 var security = securityServices.getIfAvailable();
                 if (!demo || security == null || !com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL.equals(authentication.getName()))
@@ -85,15 +78,16 @@ public class BaobabAuthenticationConfiguration {
     @org.springframework.core.annotation.Order(230)
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="baobab.security.authentication.local.enabled", havingValue="true")
     public org.springframework.boot.ApplicationRunner localCredentialBootstrap(LocalBaobabCredentials credentials, Environment environment,
-            com.baobab.server.config.BaobabWorkspaceLocator workspace) {
+            com.baobab.server.config.BaobabWorkspaceLocator workspace, com.baobab.server.config.BaobabSecurityBootstrapper security) {
         return args -> {
+            boolean demo = environment.getProperty("baobab.security.seed-demo-users", Boolean.class, false);
+            // A password of its own, so new API credentials never change how the demo developer signs in.
+            if (demo) security.seededTenants().forEach(credentials::provisionDemoDeveloper);
             String file = environment.getProperty("baobab.security.authentication.local.bootstrap-file");
             credentials.bootstrap("default", file == null || file.isBlank() ? null : java.nio.file.Path.of(file));
             // Accounts the installer did not give a password get a random one, changed at first sign-in.
             if (environment.getProperty("baobab.security.authentication.local.initial-passwords", Boolean.class, true)) {
                 String configured = environment.getProperty("baobab.security.authentication.local.initial-passwords-file");
-                // A local demo developer already signs in with its documented example secret.
-                boolean demo = environment.getProperty("baobab.security.seed-demo-users", Boolean.class, false);
                 var accounts = demo ? java.util.List.of(com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL)
                         : java.util.List.of(com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL, com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL);
                 credentials.provisionInitialPasswords("default", configured != null && !configured.isBlank() ? java.nio.file.Path.of(configured)

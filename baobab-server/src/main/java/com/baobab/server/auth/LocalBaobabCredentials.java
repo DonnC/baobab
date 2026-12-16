@@ -128,6 +128,14 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         });
     }
 
+    /** Gives a local clone's demo developer its documented password, unless the account already has one. */
+    void provisionDemoDeveloper(String tenant) {
+        database.locked(1, () -> {
+            seed(tenant, BaobabSecurityService.DEVELOPER_EMAIL, encoder.encode("developer-secret"));
+            return null;
+        });
+    }
+
     /**
      * Gives each of the default accounts that has no password a random one, once. Signing in with it forces a change.
      * The passwords are logged once and written to {@code file} (owner-only); a changed password leaves the file.

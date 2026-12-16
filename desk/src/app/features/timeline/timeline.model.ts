@@ -60,6 +60,7 @@ const WORDS: Record<string, string> = {
   'document.updated': 'Changed',
   'document.deleted': 'Deleted',
   'document.viewed': 'Opened',
+  'document.designed': 'Changed the design',
   'record.shared': 'Shared',
   'record.share.revoked': 'Stopped sharing',
   'file.download': 'Downloaded',
@@ -76,7 +77,7 @@ const TRIED: Record<string, string> = { GET: 'open', POST: 'add or run', PUT: 'c
 const LONGEST_GAP_MS = 5 * 60_000;
 
 export function isChange(step: TimelineStep): boolean {
-  return step.changes.length > 0 || ['document.created', 'document.updated', 'document.deleted'].includes(step.action);
+  return step.changes.length > 0 || ['document.created', 'document.updated', 'document.deleted', 'document.designed'].includes(step.action);
 }
 
 export function matches(step: TimelineStep, filter: StepFilter): boolean {
