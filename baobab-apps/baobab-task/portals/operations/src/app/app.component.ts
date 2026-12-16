@@ -148,6 +148,11 @@ export class AppComponent implements OnInit, OnDestroy {
     try {
       const user = await this.api.finishSignIn();
       if (user) return await this.enter(async () => user);
+    } catch (error) {
+      this.fail(error);
+    }
+    // Asked for after a failed sign-in too, so the person can try again.
+    try {
       const options = await this.api.request<{ client_id?: string }>(
         '/api/task/portal/sign-in',
       );

@@ -78,6 +78,14 @@ describe('Task Operations portal', () => {
     f.nativeElement.querySelector('button.secondary').click();
     expect(redirect).toHaveBeenCalledWith({ clientId: 'default.app' });
   });
+  it('keeps offering Baobab sign-in after one fails', async () => {
+    const a = TestBed.createComponent(AppComponent).componentInstance;
+    spyOn(a.api, 'finishSignIn').and.rejectWith(new Error('Tick it under May See'));
+    spyOn(a.api, 'request').and.resolveTo({ client_id: 'default.app' });
+    await a.ngOnInit();
+    expect(a.error()).toContain('May See');
+    expect(a.clientId()).toBe('default.app');
+  });
   it('uses server totals rather than one queue page', () => {
     const a = TestBed.createComponent(AppComponent).componentInstance;
     a.summary.set({

@@ -34,7 +34,7 @@ class ConnectedAppSetup {
         String scope = String.join(" ", scopes);
         String back = app.returnAddresses().getFirst();
         List<Example> examples = app.publicClient()
-                ? List.of(portal(issuer, app.getClientId(), scope), values(issuer, app, scope, back))
+                ? List.of(portal(issuer, app.getClientId()), values(issuer, app, scope, back))
                 : List.of(springBoot(issuer, app.getClientId(), scope), node(issuer, app.getClientId(), scope, back), values(issuer, app, scope, back));
         return new AppSetup(issuer, issuer + "/.well-known/openid-configuration", app.getClientId(), scope,
                 List.copyOf(app.returnAddresses()), problems(app, issuer), examples);
@@ -57,6 +57,9 @@ class ConnectedAppSetup {
             problems.add("The server does not know its public address. Set baobab.security.sso.issuer.");
         }
         if (!here && address != null && !"https".equals(address.getScheme())) problems.add("People need HTTPS to sign in safely.");
+        if (app.publicClient() && !app.allowedScopes().contains(ConnectedAppService.API)) {
+            problems.add("The portal SDK also needs " + ConnectedAppService.SEES.get(ConnectedAppService.API) + ", under May See.");
+        }
         if (app.publicClient() && app.allowedScopes().contains(ConnectedAppService.API)) {
             app.returnAddresses().stream().map(ConnectedAppSetup::origin).distinct()
                     .filter(origin -> origin.startsWith("http") && !issuer.equals(origin) && !issuer.startsWith(origin + "/") && !allowedOrigins.contains(origin))
@@ -129,7 +132,7 @@ class ConnectedAppSetup {
                 ? ", undefined, { execute: [oidc.allowInsecureRequests] }" : "", scope));
     }
 
-    private static Example portal(String issuer, String clientId, String scope) {
+    private static Example portal(String issuer, String clientId) {
         return new Example("Portal or single-page app", "typescript", """
                 import { BaobabApi } from '@baobab/portal-sdk';
 
@@ -139,8 +142,8 @@ class ConnectedAppSetup {
                 const user = await api.finishSignIn();
 
                 // From the button.
-                await api.signInWithBaobab({ clientId: '%s', scope: '%s' });
-                """.formatted(ConnectedAppService.workspaceOf(clientId), issuer, clientId, scope));
+                await api.signInWithBaobab({ clientId: '%s' });
+                """.formatted(ConnectedAppService.workspaceOf(clientId), issuer, clientId));
     }
 
     private static Example values(String issuer, ConnectedApp app, String scope, String back) {

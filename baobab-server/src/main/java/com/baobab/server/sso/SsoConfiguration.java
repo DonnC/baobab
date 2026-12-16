@@ -27,6 +27,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
@@ -169,7 +170,7 @@ public class SsoConfiguration {
                 authorization.authorizationServerSettings(server.build())
                         .authorizationEndpoint(endpoint -> endpoint.consentPage("/sso/consent")
                                 .authorizationResponseHandler((request, response, granted) -> signedIn(request, response, granted, apps, signIns))
-                                .errorResponseHandler((request, response, refused) -> refused(request, response, refused, pages)))
+                                .errorResponseHandler((request, response, refused) -> refused(request, response, refused, pages, apps)))
                         .oidc(oidc -> oidc
                                 .userInfoEndpoint(info -> info.userInfoMapper(context -> claims.userInfo(context.getAuthorization())))
                                 .logoutEndpoint(logout -> logout.logoutResponseHandler(Enabled::signedOut)));
@@ -219,7 +220,7 @@ public class SsoConfiguration {
         }
 
         private static void refused(HttpServletRequest request, HttpServletResponse response, AuthenticationException refused,
-                SsoPageWriter pages) throws IOException {
+                SsoPageWriter pages, ConnectedAppService apps) throws IOException {
             var failure = (OAuth2AuthorizationCodeRequestAuthenticationException) refused;
             var asked = failure.getAuthorizationCodeRequestAuthentication();
             if (asked == null || !StringUtils.hasText(asked.getRedirectUri())) {
@@ -233,8 +234,10 @@ public class SsoConfiguration {
             }
             UriComponentsBuilder back = UriComponentsBuilder.fromUriString(asked.getRedirectUri())
                     .queryParam(OAuth2ParameterNames.ERROR, failure.getError().getErrorCode());
-            if (StringUtils.hasText(failure.getError().getDescription())) {
-                back.queryParam(OAuth2ParameterNames.ERROR_DESCRIPTION, encoded(failure.getError().getDescription()));
+            String reason = OAuth2ErrorCodes.INVALID_SCOPE.equals(failure.getError().getErrorCode())
+                    ? apps.missingScopes(asked.getClientId(), request.getParameter(OAuth2ParameterNames.SCOPE)) : failure.getError().getDescription();
+            if (StringUtils.hasText(reason)) {
+                back.queryParam(OAuth2ParameterNames.ERROR_DESCRIPTION, encoded(reason));
             }
             redirect(request, response, back, asked.getState());
         }

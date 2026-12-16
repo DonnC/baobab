@@ -313,6 +313,17 @@ class SsoIntegrationTest {
     }
 
     @Test
+    void askingForMoreThanTheAppMaySeeSaysWhatToTick() throws Exception {
+        ConnectedApp portal = app(Map.of("app_type", ConnectedApp.BROWSER));
+        String back = location(visit(authorize(portal, "openid profile api")));
+        assertThat(back).startsWith(RETURN + "?error=invalid_scope");
+        assertThat(java.net.URLDecoder.decode(back, java.nio.charset.StandardCharsets.UTF_8))
+                .contains("under May See in Connected Apps: Everything the person can, through the API.").doesNotContain("Name;");
+        assertThat(system(() -> Baobab.connectedApps().setup(portal.getName())).problems())
+                .anyMatch(problem -> problem.contains("Everything the person can, through the API"));
+    }
+
+    @Test
     void theSetupSaysWhatToEnterAndWhatIsMissing() throws Exception {
         ConnectedApp server = app(Map.of());
         var before = system(() -> Baobab.connectedApps().setup(server.getName()));

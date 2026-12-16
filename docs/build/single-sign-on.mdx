@@ -115,7 +115,7 @@ app.get('/callback', async (req, res) => {
 
 ## A portal or single-page app
 
-The portal SDK does the exchange. Add the portal as **Browser or mobile**, then:
+The portal SDK does the exchange. Add the portal as **Browser or mobile** and tick **Everything the person can, through the API** under May See, which the SDK needs. Then:
 
 ```ts
 const api = new BaobabApi('default', 'https://baobab.example.com');
@@ -126,7 +126,7 @@ await api.signInWithBaobab({ clientId });       // from the button
 
 Nothing that signs a person in is kept in the browser's storage, so reloading the page asks Baobab again, which answers at once while the person is signed in there.
 
-To call the API, the application needs **Everything the person can, through the API** under May See. Requests then run with the person's own permissions. If the portal is on another site, list its address:
+Its requests to the API run with the person's own permissions. If the portal is on another site, list its address:
 
 ```yaml
 baobab:

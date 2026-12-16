@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -30,7 +31,10 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
 
     /** What an app may ask for; {@link #API} lets it use Baobab's API as the person. */
     public static final String PROFILE = "profile", EMAIL = "email", ROLES = "roles", API = "api";
-    private static final Set<String> SCOPES = Set.of(PROFILE, EMAIL, ROLES, API);
+    /** The same words as the form's May See. */
+    static final Map<String, String> SEES = Map.of(PROFILE, "Name", EMAIL, "Email address", ROLES, "Roles",
+            API, "Everything the person can, through the API");
+    private static final Set<String> SCOPES = SEES.keySet();
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
 
     private final BrandingService branding;
@@ -107,6 +111,15 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
     public static String workspaceOf(String clientId) {
         int end = clientId == null ? -1 : clientId.lastIndexOf('.');
         return end <= 0 ? null : clientId.substring(0, end);
+    }
+
+    /** Why an app was refused for what it asked to see, for whoever can change it. */
+    String missingScopes(String clientId, String asked) {
+        List<String> allowed = byClientId(clientId).map(ConnectedApp::allowedScopes).orElse(List.of());
+        String missing = java.util.Arrays.stream(asked == null ? new String[0] : asked.trim().split("\\s+"))
+                .filter(scope -> !scope.equals("openid") && !allowed.contains(scope))
+                .map(scope -> SEES.getOrDefault(scope, scope)).distinct().collect(java.util.stream.Collectors.joining("; "));
+        return "This application needs more under May See in Connected Apps: " + missing + ". An administrator can tick it.";
     }
 
     @Override
