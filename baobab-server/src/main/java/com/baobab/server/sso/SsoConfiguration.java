@@ -86,7 +86,7 @@ public class SsoConfiguration {
     record SsoTables(JdbcTemplate jdbc) { }
 
     @Configuration
-    @ConditionalOnProperty("baobab.security.sso.enabled")
+    @ConditionalOnProperty(name = "baobab.security.sso.enabled", matchIfMissing = true)
     static class Enabled {
 
         /** Applications, not people, call these, some of them from a page of their own. */

@@ -113,7 +113,7 @@ Spring Session keeps sessions in the database. Idle timeout `spring.session.time
 
 ## Other applications signing people in through Baobab
 
-Off until `baobab.security.sso.enabled=true`. Baobab is then an OpenID Connect provider: an administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. Secrets and withdrawal in code: `Baobab.connectedApps()`. See `docs/build/single-sign-on.mdx`.
+Baobab is an OpenID Connect provider (`baobab.security.sso.enabled=false` turns it off; set `baobab.security.sso.issuer` in production). An administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. **Connect** on its form, `GET /api/connected-apps/{name}/setup` and `Baobab.connectedApps().setup(name)` give the values, ready examples and what is missing. `Baobab.connectedApps()` also makes secrets and withdraws access. See `docs/build/single-sign-on.mdx`.
 
 ## Passwords
 

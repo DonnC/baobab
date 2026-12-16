@@ -5,7 +5,23 @@ description: Let people sign in to your other systems and portals with their Bao
 
 Another system can show a **Sign in with Baobab** button, like the ones for Google or Facebook. It sends people to Baobab's sign-in page. They sign in, allow the application once, and return to it signed in. Someone who already has a Baobab session goes straight through.
 
-It uses OpenID Connect, so any library or product that supports it works. It is off until you turn it on.
+It uses OpenID Connect, so any library or product that supports it works.
+
+| What you are building | How people sign in |
+| --- | --- |
+| A separate application with its own server, in any language | A Connected App of type **Server**. [Spring Boot](#a-spring-boot-application), [Node.js](#a-node-js-application), [anything else](#any-other-application) |
+| A single-page or mobile app without a server, on any site | A Connected App of type **Browser or mobile**, with the [portal SDK](#a-portal-or-single-page-app) |
+| A portal inside a Baobab app | The same, or the [portal's own sign-in form](/build/portals), which needs no Connected App |
+| Java code, client scripts and pages in a Baobab app | Nothing to add: they already run as the signed-in user |
+| A program with no person in front of it | [API credentials](/build/integrations), not this |
+
+## Start in five minutes
+
+1. In Desk open **Connected Apps** and add your application: a name, its type, and where people return after signing in. `http://localhost:3000/callback` is fine while you develop.
+2. Save. For a server application press **New secret** and copy it.
+3. Press **Connect**. It shows the address and client ID to enter, and code with your values already in it. Paste it and run your application.
+
+An orange line on the form says what is still missing, such as a secret, the server's public address or a site that may not call the API yet.
 
 ```mermaid
 sequenceDiagram
@@ -20,27 +36,7 @@ sequenceDiagram
     B->>A: Who the person is
 ```
 
-## Turn it on
-
-```yaml
-baobab:
-  security:
-    sso:
-      enabled: true
-      issuer: https://baobab.example.com   # this server's public address, with its base path if it has one
-```
-
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `issuer` | from each request | Set it in production. Applications compare it with the address they were given. |
-| `access-token-lifetime` | `1h` | How long one access token works |
-| `refresh-token-lifetime` | `12h` | How long a server application may wait before asking for a new one |
-
-Use HTTPS. Behind a proxy, `sso`, `oauth2`, `connect`, `userinfo` and `.well-known` must reach Baobab like `/api` does.
-
-## Add the application
-
-In Desk open **Connected Apps**, add one, and save:
+## The application's settings
 
 | Field | Meaning |
 | --- | --- |
@@ -87,6 +83,36 @@ SecurityFilterChain security(HttpSecurity http, ClientRegistrationRepository cli
 
 Its return address is `https://your-app.example.com/login/oauth2/code/baobab`. Baobab requires PKCE (`S256`) from every application; turn it on in products that ask.
 
+## A Node.js application
+
+With Express and [`openid-client`](https://github.com/panva/openid-client):
+
+```js
+const back = 'https://your-app.example.com/callback';   // its Return Address
+const baobab = await oidc.discovery(new URL('https://baobab.example.com'), 'default.bbk_…', process.env.BAOBAB_CLIENT_SECRET);
+
+app.get('/login', async (req, res) => {
+  const verifier = oidc.randomPKCECodeVerifier();
+  const state = oidc.randomState();
+  req.session.signIn = { verifier, state };
+  res.redirect(oidc.buildAuthorizationUrl(baobab, {
+    redirect_uri: back, scope: 'openid profile email', state,
+    code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256'
+  }).href);
+});
+
+app.get('/callback', async (req, res) => {
+  const { verifier, state } = req.session.signIn ?? {};
+  const tokens = await oidc.authorizationCodeGrant(baobab, new URL(req.url, back), { pkceCodeVerifier: verifier, expectedState: state });
+  req.session.regenerate(() => {
+    req.session.user = tokens.claims();   // sub, name, email
+    res.redirect('/');
+  });
+});
+```
+
+**Connect** shows the whole file. An application that also works with Baobab's data asks for the `api` scope and sends `tokens.access_token` as `Authorization: Bearer` to [the API](/build/document-api), as that person.
+
 ## A portal or single-page app
 
 The portal SDK does the exchange. Add the portal as **Browser or mobile**, then:
@@ -108,7 +134,25 @@ baobab:
     allowed-origins: https://portal.example.com
 ```
 
-The [Task example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task) shows it: with this turned on, add a Browser or mobile app named `Task operations` with the portal's address, such as `http://127.0.0.1:8080/task-portal/`, and its sign-in page offers **Sign in with Baobab**.
+The [Task example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task) shows it: add a Browser or mobile app named `Task operations` with the portal's address, such as `http://127.0.0.1:8080/task-portal/`, and its sign-in page offers **Sign in with Baobab**.
+
+## Before production
+
+```yaml
+baobab:
+  security:
+    sso:
+      issuer: https://baobab.example.com   # this server's public address, with its base path if it has one
+```
+
+| Setting under `baobab.security.sso` | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `false` turns all of this off. Until an administrator adds a Connected App, no application can send people here. |
+| `issuer` | from each request | Set it in production. Applications compare it with the address they were given. |
+| `access-token-lifetime` | `1h` | How long one access token works |
+| `refresh-token-lifetime` | `12h` | How long a server application may wait before asking for a new one |
+
+Use HTTPS. Behind a proxy, `sso`, `oauth2`, `connect`, `userinfo` and `.well-known` must reach Baobab like `/api` does.
 
 ## Any other application
 
@@ -137,9 +181,33 @@ BaobabSignInClaims branch() {
 }
 ```
 
+## From code and over REST
+
+A Connected App is a document, so an app or a script can add one like any other:
+
+```java
+var app = Baobab.create("ConnectedApp", Map.of(
+        "app_name", "Supplier portal", "app_type", "Server",
+        "redirect_uris", "https://suppliers.example.com/callback",
+        "scopes", List.of("profile", "email")));
+
+String secret = Baobab.connectedApps().newSecret(app.getName());   // shown once
+var setup = Baobab.connectedApps().setup(app.getName());           // address, client ID, examples, what is missing
+```
+
+| Request | Does |
+| --- | --- |
+| `POST /api/document/ConnectedApp` | Adds an application; `GET`, `PUT` and `DELETE` [as for any document](/build/document-api) |
+| `POST /api/connected-apps/{name}/secret` | A new secret, returned once |
+| `GET /api/connected-apps/{name}/setup` | What **Connect** shows |
+| `GET /api/connected-apps/mine` | The applications the signed-in user uses |
+| `DELETE /api/connected-apps/mine/{client_id}` | Takes back what that user allowed one |
+
+The first three need permission on **Connected App**. Applications themselves use the standard addresses, which `/.well-known/openid-configuration` lists: `/oauth2/authorize`, `/oauth2/token`, `/oauth2/revoke`, `/oauth2/jwks`, `/userinfo` and `/connect/logout`.
+
 ## Taking access back
 
-- A person opens `/sso/apps` to see the applications they use and remove one. Its tokens stop working and it asks again next time.
+- A person opens **Apps you signed in to** in Desk's account menu, or `/sso/apps`, to see the applications they use and remove one. Its tokens stop working and it asks again next time.
 - Disabling a user or an application, or taking away the required role, stops new tokens at once and access through the API with the next request.
 - A new password signs the person out of every application's tokens.
 - `Baobab.connectedApps().withdraw(app, username)` does the same from code, and `newSecret(app)` replaces a secret.

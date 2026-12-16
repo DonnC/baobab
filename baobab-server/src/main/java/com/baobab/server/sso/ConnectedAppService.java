@@ -36,14 +36,16 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
     private final BrandingService branding;
     private final PasswordEncoder passwords;
     private final SsoProperties settings;
+    private final ConnectedAppSetup setup;
     private final ObjectProvider<AppSignIns> signIns;
 
     public ConnectedAppService(BaobabDB db, BResourceRegistry registry, BrandingService branding, PasswordEncoder passwords,
-            SsoProperties settings, ObjectProvider<AppSignIns> signIns) {
+            SsoProperties settings, ConnectedAppSetup setup, ObjectProvider<AppSignIns> signIns) {
         super(db, registry, ConnectedApp.class);
         this.branding = branding;
         this.passwords = passwords;
         this.settings = settings;
+        this.setup = setup;
         this.signIns = signIns;
     }
 
@@ -123,6 +125,11 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         app.setClientSecretHash(passwords.encode(secret));
         save(app);
         return secret;
+    }
+
+    @Override
+    public AppSetup setup(String name) {
+        return setup.of(required(name));
     }
 
     @Override

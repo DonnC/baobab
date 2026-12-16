@@ -1,5 +1,8 @@
 package com.baobab.server.sso;
 
+import com.baobab.core.document.ConnectedApp;
+import com.baobab.core.security.BaobabConnectedApps;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.audit.AuditFields;
@@ -8,13 +11,16 @@ import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /** What a Connected App's form needs besides saving it. */
@@ -27,12 +33,14 @@ class ConnectedAppController {
 
     private final ConnectedAppService apps;
     private final AuthorizedDocumentWriter writer;
-    private final SsoProperties settings;
+    private final ObjectProvider<AppSignIns> signIns;
 
-    @GetMapping("/options")
-    Map<String, Object> options() {
+    /** The values to enter in the application, examples with them filled in, and what is still missing. */
+    @GetMapping("/{name}/setup")
+    BaobabConnectedApps.AppSetup setup(@PathVariable String name) {
         writer.require(TYPE, "READ");
-        return Map.of("enabled", settings.enabled(), "issuer", settings.issuer());
+        writer.find(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
+        return apps.setup(name);
     }
 
     @PostMapping("/{name}/secret")
@@ -43,4 +51,25 @@ class ConnectedAppController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Map.of("client_id", String.valueOf(clientId), "client_secret", apps.newSecret(name)));
     }
+
+    /** The apps the signed-in user allowed or is signed in to. */
+    @GetMapping("/mine")
+    List<Map<String, String>> mine() {
+        AppSignIns known = signIns.getIfAvailable();
+        return known == null ? List.of() : known.of(TenantContext.requireTenantId(), user()).stream()
+                .map(app -> Map.of("client_id", app.getClientId(), "name", app.getAppName())).toList();
+    }
+
+    /** Takes back what the signed-in user allowed an app, which signs them out of it. */
+    @DeleteMapping("/mine/{clientId}")
+    ResponseEntity<Void> withdraw(@PathVariable String clientId) {
+        AppSignIns known = signIns.getIfAvailable();
+        ConnectedApp app = known == null ? null : known.of(TenantContext.requireTenantId(), user()).stream()
+                .filter(used -> used.getClientId().equals(clientId)).findFirst().orElse(null);
+        if (app == null) throw new BaobabNotFoundException(TYPE, clientId);
+        known.withdraw(app, user());
+        return ResponseEntity.noContent().build();
+    }
+
+    private static String user() { return TenantContext.requireCurrent().userId(); }
 }

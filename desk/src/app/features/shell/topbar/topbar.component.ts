@@ -56,6 +56,7 @@ export class TopbarComponent {
 
   protected readonly trayOpen = signal(false);
   protected readonly accountOpen = signal(false);
+  protected readonly usesApps = signal(false);
   protected readonly searchOpen = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly activeTab = signal<NotificationTab>('all');
@@ -113,6 +114,7 @@ export class TopbarComponent {
   protected toggleAccount(): void {
     this.trayOpen.set(false);
     this.accountOpen.update(current => !current);
+    if (this.accountOpen()) void this.auth.usesApps().then(uses => this.usesApps.set(uses));
   }
 
   protected openSearch(): void {

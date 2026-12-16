@@ -57,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Another application signs people in through Baobab, as a browser and the application would do it. */
 @SpringBootTest(classes = BaobabServerApplication.class, properties = {
-        "baobab.security.development-actor-auth-enabled=false", "baobab.security.sso.enabled=true",
+        "baobab.security.development-actor-auth-enabled=false",
         "baobab.security.login-rate-limit.account-attempts=1000", "baobab.security.login-rate-limit.address-attempts=1000"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -310,6 +310,40 @@ class SsoIntegrationTest {
         login(ADMIN, "right");
         visit("/api/document/ConnectedApp/" + app.getName()).andExpect(status().isOk())
                 .andExpect(content().string(containsString(app.getClientId()))).andExpect(content().string(not(containsString("bcrypt"))));
+    }
+
+    @Test
+    void theSetupSaysWhatToEnterAndWhatIsMissing() throws Exception {
+        ConnectedApp server = app(Map.of());
+        var before = system(() -> Baobab.connectedApps().setup(server.getName()));
+        assertThat(before.problems()).anyMatch(problem -> problem.contains("no secret yet"));
+        String secret = secret(server);
+
+        login(ADMIN, "right");
+        visit("/api/connected-apps/" + server.getName() + "/setup").andExpect(status().isOk())
+                .andExpect(jsonPath("$.issuer").value("http://localhost"))
+                .andExpect(jsonPath("$.discovery").value("http://localhost/.well-known/openid-configuration"))
+                .andExpect(jsonPath("$.client_id").value(server.getClientId()))
+                .andExpect(jsonPath("$.scopes").value("openid profile email"))
+                .andExpect(jsonPath("$.problems").isEmpty())
+                .andExpect(jsonPath("$.examples[*].label").value(org.hamcrest.Matchers.contains("Spring Boot", "Node.js", "Any other application")))
+                .andExpect(jsonPath("$.examples[0].code").value(containsString("client-id: " + server.getClientId())))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString(secret))));
+
+        ConnectedApp browserApp = app(Map.of("app_type", ConnectedApp.BROWSER, "scopes", java.util.List.of("profile", "api")));
+        visit("/api/connected-apps/" + browserApp.getName() + "/setup")
+                .andExpect(jsonPath("$.problems[0]").value(containsString("https://portal.example.com may not call the API yet")))
+                .andExpect(jsonPath("$.examples[0].code").value(containsString("signInWithBaobab")));
+
+        // The person's own list, and taking access back, without the page.
+        String consent = location(visit(authorize(server, "openid profile")));
+        allow(server, visit(consent).andReturn().getResponse().getContentAsString());
+        visit("/api/connected-apps/mine").andExpect(jsonPath("$[?(@.client_id=='" + server.getClientId() + "')].name").value(server.getAppName()));
+        system(() -> { Baobab.connectedApps().withdraw(server.getName(), ADMIN); return null; });
+        visit("/api/connected-apps/mine").andExpect(jsonPath("$[?(@.client_id=='" + server.getClientId() + "')]").isEmpty());
+
+        browser.clear();
+        mvc.perform(get("/api/connected-apps/" + server.getName() + "/setup")).andExpect(status().isUnauthorized());
     }
 
     @Test

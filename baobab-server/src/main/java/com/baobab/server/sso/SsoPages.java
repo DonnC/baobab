@@ -46,7 +46,7 @@ import java.util.Map;
 /** Signing in, allowing an application and taking that back, on Baobab's own pages. */
 @Controller
 @RequestMapping("/sso")
-@ConditionalOnProperty("baobab.security.sso.enabled")
+@ConditionalOnProperty(name = "baobab.security.sso.enabled", matchIfMissing = true)
 @RequiredArgsConstructor
 class SsoPages {
 

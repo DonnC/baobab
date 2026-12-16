@@ -75,6 +75,13 @@ export class BrowserAuth {
     if (response?.user) this.start(response.user);
   }
 
+  /** Whether the user signed in to other applications with this account; a page outside Desk lists them. */
+  async usesApps(): Promise<boolean> {
+    const apps = await firstValueFrom(this.http.get<unknown[]>('/api/connected-apps/mine', { context: silentHttpContext() }))
+      .catch(() => []);
+    return apps.length > 0;
+  }
+
   async logout(): Promise<void> {
     try {
       if (this.hasSession()) await firstValueFrom(this.http.post('/api/auth/logout', {}, { context: silentHttpContext() }));

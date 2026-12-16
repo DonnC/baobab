@@ -107,7 +107,7 @@ Useful settings:
 | `baobab.schema.skip-unchanged` | `false` runs every changelog on each start, for diagnosis |
 | `spring.session.timeout` | Idle session length (15m) |
 | `baobab.security.sessions.max-lifetime` | Longest session (12h) |
-| `baobab.security.sso.enabled=true` | Other applications can sign people in through Baobab |
+| `baobab.security.sso.issuer` | The server's public address, for applications that sign people in through Baobab |
 | `baobab.realtime.allowed-origins` | Extra WebSocket origins |
 | `baobab.scheduling.enabled=false` | Stops jobs on this server |
 | `baobab.files.root-path` | Upload location |
