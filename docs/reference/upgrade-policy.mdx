@@ -18,6 +18,16 @@ Before and after each step, the CLI hashes every row of every permanent user tab
 
 New columns are ignored when old rows are compared, so additive changes pass. Session, rate-limit and lock tables are excluded because their rows are transient.
 
+A release also rewrites some rows that Baobab keeps for it. These rows must all survive, but the values below may change:
+
+| Rows | May change | Must stay |
+| --- | --- | --- |
+| Installed apps | Version, names, description, order | The app, and whether it is enabled |
+| Migration ledger | When and how a changeset last ran, and its checksum | Every changeset that ran |
+| Scheduled jobs | What the app's code declares, and the schedule while it is the app's default | A schedule set in Desk |
+| Form scripts and pages an app ships | Their content, while nobody has edited them | Any edited script or page |
+| Role permissions | New actions the app grants | Every permission already given |
+
 While an upgrade is in progress, a maintenance marker gates HTTP (only readiness answers) and the framework job worker. Normal `start` and `restart` are refused until `accept`.
 
 ## Allowed migrations

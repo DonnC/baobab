@@ -5,15 +5,17 @@ description: Start Baobab and PostgreSQL with Docker Compose, choose the apps in
 
 Docker is an optional way to try or deploy Baobab. It needs only Docker with Compose: no Java, Node.js or Python. To install on a Linux server as a service instead, see [Install on Linux](/operate/install).
 
-## Start
+## Build and start
 
-In a clone:
+There is no ready-made image to download yet. One script in the clone builds it on your computer and starts it:
 
 ```bash
+git clone https://github.com/DonnC/baobab.git
+cd baobab
 scripts/docker/up.sh
 ```
 
-It generates a database password, builds the image, starts Baobab and PostgreSQL, and prints the address and the sign-in passwords. The first build takes several minutes. Sign in to workspace `default` as `admin@baobab.local`.
+It generates a database password, builds the image as `baobab:local`, starts Baobab and PostgreSQL, and prints the address and the sign-in passwords. The first build takes several minutes. Sign in to workspace `default` as `admin@baobab.local`.
 
 Choose another port, or build apps into the image:
 
@@ -21,7 +23,7 @@ Choose another port, or build apps into the image:
 scripts/docker/up.sh --port 8090 --apps "task"
 ```
 
-The script keeps these choices in `.env`, so the next run needs no options. On Windows, run it in WSL or Git Bash.
+The script keeps these choices in `.env`, so the next run needs no options. Run it again after changing an app or pulling a newer version. On Windows, run it in WSL or Git Bash.
 
 ## Settings
 
