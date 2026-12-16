@@ -89,6 +89,7 @@ public final class BaobabConstants {
         public static final String USER_NOTIFICATION = "UserNotification";
         public static final String NOTIFICATION_TEMPLATE = "NotificationTemplate";
         public static final String NOTIFICATION_RULE = "NotificationRule";
+        public static final String CONNECTED_APP = "ConnectedApp";
         public static final String EMAIL_LAYOUT = "EmailLayout";
         public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";

@@ -20,6 +20,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
 - **Breaking for API clients: errors are Spring's `ProblemDetail`** (`application/problem+json`). The text is in `detail` instead of `message`, and `title` and `instance` replace `error` and `path`. `code`, `status` and `timestamp` stay. Every endpoint answers this way, sign-in included. [Errors](docs/build/document-api.mdx#errors)
 - **Caches are Spring's, held by Caffeine.** Apps can use `@Cacheable` and the related annotations; entries are kept apart by workspace. **Breaking for apps:** `Baobab.cache()` gives Spring `Cache` objects with `workspace(name)` and `shared(name)` instead of `region(...)`. [Cache](docs/operate/configuration.mdx#cache)
+- **Sign-in sessions are Spring Session's**, kept in the database: a restart signs nobody out and several servers share them without any setting. `baobab.security.sessions.storage`, `ttl-seconds`, `max-lifetime-seconds` and `capacity` are gone; set `spring.session.timeout` and `baobab.security.sessions.max-lifetime`. Everyone signs in once more after the upgrade. [Sessions](docs/build/security.mdx#sessions-and-sign-in-limits)
+- **Breaking for clients that use the session cookie:** a request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header. Clients that send a token are not affected.
+- **Sign in with Baobab**: other systems and portals can send people to Baobab to sign in, with OpenID Connect, on a page you brand. Add them under **Connected Apps**. Off until `baobab.security.sso.enabled`. [Sign in with Baobab](docs/build/single-sign-on.mdx)
+- A new password ends the user's other sessions.
+- `baobab.security.allowed-origins` lets pages on other sites call the API with a token.
 - The SDK for external bots uses Jackson 2.23.
 - Packaged servers use compact object headers, which makes objects on the Java heap smaller.
 - **Breaking for source builds: Node.js 22.22.3+, 24.15+ or 26+.** Desk and the Task portal are on Angular 22, and Desk uses vant-flow 5. Packaged installations do not need Node. Run `baobab setup` (or `npm ci` in `desk`) once in an existing clone.

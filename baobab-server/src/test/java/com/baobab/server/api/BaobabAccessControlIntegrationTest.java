@@ -8,7 +8,7 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
-import com.baobab.server.auth.BaobabSessionCookie;
+import com.baobab.server.auth.BaobabSessionIdResolver;
 import tools.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -132,37 +132,27 @@ class BaobabAccessControlIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(Map.of("username", email, "password", PASSWORD))))
                 .andExpect(status().isOk()).andReturn();
-        String setCookie = login.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).contains(BaobabSessionCookie.NAME + "=", "HttpOnly", "SameSite=Strict");
-        Cookie session = new Cookie(BaobabSessionCookie.NAME, JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken"));
+        String setCookie = String.join("\n", login.getResponse().getHeaders(HttpHeaders.SET_COOKIE));
+        assertThat(setCookie).contains(BaobabSessionIdResolver.COOKIE + "=", "HttpOnly", "SameSite=Lax");
+        Cookie session = login.getResponse().getCookie(BaobabSessionIdResolver.COOKIE);
+        Cookie csrf = login.getResponse().getCookie("XSRF-TOKEN");
 
-        mvc.perform(get("/api/auth/me").cookie(session).header("X-Baobab-Tenant", TENANT))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(email));
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.username").value(email));
         String task = "{\"subject\": \"From the browser\"}";
-        mvc.perform(post("/api/document/Task").cookie(session).contentType(MediaType.APPLICATION_JSON).content(task))
-                .andExpect(status().isForbidden());
-        mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
-                        .header("Origin", "https://elsewhere.example").header("Host", "localhost")
+        // Another site can make the browser send both cookies, but cannot read one to repeat it in a header.
+        mvc.perform(post("/api/document/Task").cookie(session, csrf).contentType(MediaType.APPLICATION_JSON).content(task))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR-AUTH-004"));
+        mvc.perform(post("/api/document/Task").cookie(session, csrf).header("X-XSRF-TOKEN", "guessed")
                         .contentType(MediaType.APPLICATION_JSON).content(task))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
-                        .header("Sec-Fetch-Site", "cross-site").contentType(MediaType.APPLICATION_JSON).content(task))
-                .andExpect(status().isForbidden());
-        mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
-                        .contentType(MediaType.APPLICATION_JSON).content(task))
-                .andExpect(status().isCreated());
-        // Behind a proxy that rewrites Host, as the Desk dev server does.
-        mvc.perform(post("/api/document/Task").cookie(session).header("X-Baobab-Tenant", TENANT)
-                        .header("Origin", "http://127.0.0.1:4200").header("Host", "127.0.0.1:8080")
-                        .header("Sec-Fetch-Site", "same-site")
+        mvc.perform(post("/api/document/Task").cookie(session, csrf).header("X-XSRF-TOKEN", csrf.getValue())
                         .contentType(MediaType.APPLICATION_JSON).content(task))
                 .andExpect(status().isCreated());
 
-        MvcResult logout = mvc.perform(post("/api/auth/logout").cookie(session).header("X-Baobab-Tenant", TENANT))
+        MvcResult logout = mvc.perform(post("/api/auth/logout").cookie(session, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isNoContent()).andReturn();
-        assertThat(logout.getResponse().getHeader(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
-        mvc.perform(get("/api/auth/me").cookie(session).header("X-Baobab-Tenant", TENANT))
-                .andExpect(status().isUnauthorized());
+        assertThat(String.join("\n", logout.getResponse().getHeaders(HttpHeaders.SET_COOKIE))).contains(BaobabSessionIdResolver.COOKIE + "=;", "Max-Age=0");
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
     }
 
     @Test

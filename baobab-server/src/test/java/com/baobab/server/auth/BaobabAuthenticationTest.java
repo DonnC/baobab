@@ -6,10 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,19 +32,6 @@ class BaobabAuthenticationTest {
         assertFalse(identity.metadata().containsKey("later"));
         assertThrows(UnsupportedOperationException.class, () -> identity.metadata().put("extra", "value"));
     }
-    @Test void sessionsAreTenantBoundAndRevocable() {
-        var store = new BaobabSessionStore(Clock.systemUTC(), Duration.ofMinutes(5), 10);
-        var session = store.issue(user);
-        assertEquals(user, store.resolve(session.accessToken(), "tenant-alpha").orElseThrow());
-        assertTrue(store.resolve(session.accessToken(), "default").isEmpty());
-        store.revoke(session.accessToken());
-        assertTrue(store.resolve(session.accessToken(), "tenant-alpha").isEmpty());
-    }
-    @Test void sessionCapacityFailsClosed() {
-        var store = new BaobabSessionStore(Clock.systemUTC(), Duration.ofMinutes(5), 1);
-        store.issue(user);
-        assertThrows(IllegalStateException.class, () -> store.issue(user));
-    }
     @Test void springAdapterPreservesPasswordAndMapsAuthorities() {
         var adapter = new SpringBaobabAuthenticationProvider(authentication -> {
             assertEquals(" password ", authentication.getCredentials());
@@ -70,15 +53,5 @@ class BaobabAuthenticationTest {
                 new UsernamePasswordAuthenticationToken("alice", null, List.of(new SimpleGrantedAuthority("ROLE_Developer"))));
         assertThrows(BadCredentialsException.class, () -> adapter.authenticate(
                 new BaobabAuthenticationRequest("other-tenant", "alice", "password")));
-    }
-    @Test void expiredSessionsAreRejectedAndCapacityIsRecovered() {
-        Clock clock = org.mockito.Mockito.mock(Clock.class);
-        Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        org.mockito.Mockito.when(clock.instant()).thenReturn(now);
-        var store = new BaobabSessionStore(clock, Duration.ofSeconds(5), 1);
-        var session = store.issue(user);
-        org.mockito.Mockito.when(clock.instant()).thenReturn(now.plusSeconds(5));
-        assertTrue(store.resolve(session.accessToken(), "tenant-alpha").isEmpty());
-        assertNotNull(store.issue(user));
     }
 }

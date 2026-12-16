@@ -19,6 +19,10 @@ export class BaobabApi {
   constructor(tenant: string, baseUrl?: string);
   get user(): BaobabUser | null;
   login(username: string, password: string): Promise<BaobabUser>;
+  /** Leaves for Baobab's sign-in page; `finishSignIn` completes it when the browser comes back. */
+  signInWithBaobab(options: { clientId: string; scope?: string; redirectUri?: string }): Promise<void>;
+  /** The user when the portal was opened by a finished sign-in, otherwise null. */
+  finishSignIn(): Promise<BaobabUser | null>;
   logout(): Promise<void>;
   clearSession(): void;
   request<T>(path: string, options?: RequestInit): Promise<T>;

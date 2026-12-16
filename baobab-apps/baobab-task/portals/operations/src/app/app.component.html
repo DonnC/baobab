@@ -59,6 +59,11 @@
         <button class="primary full" type="submit" [disabled]="loading()">
           {{ loading() ? "Signing in…" : "Enter workspace" }} <span>→</span>
         </button>
+        @if (clientId()) {
+          <button class="secondary full mt-3" type="button" [disabled]="loading()" (click)="signInWithBaobab()">
+            Sign in with Baobab
+          </button>
+        }
         <p class="login-note">
           An Angular + Tailwind portal hosted by Baobab.<br />No browser-stored
           token. No separate user database.

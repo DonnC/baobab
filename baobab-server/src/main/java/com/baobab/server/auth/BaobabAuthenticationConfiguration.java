@@ -2,7 +2,6 @@ package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabAuthenticationProvider;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,7 +12,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.authentication.BadCredentialsException;
 import java.time.Clock;
-import java.time.Duration;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.core.env.Environment;
 
@@ -103,28 +101,15 @@ public class BaobabAuthenticationConfiguration {
             }
         };
     }
-    @Bean @ConditionalOnMissingBean(BaobabSessionStore.class)
-    public BaobabSessionStore baobabSessionStore(Clock clock,
-            @Value("${baobab.security.sessions.ttl-seconds:900}") long ttl,
-            @Value("${baobab.security.sessions.max-lifetime-seconds:43200}") long maxLifetime,
-            @Value("${baobab.security.sessions.capacity:10000}") int capacity,
-            Environment environment, ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> templates, ObjectMapper mapper) {
-        if (jdbcStorage(environment.getProperty("baobab.security.sessions.storage", "memory"))) {
-            return new JdbcBaobabSessionStore(templates.getObject(), mapper, clock, Duration.ofSeconds(ttl),
-                    Duration.ofSeconds(maxLifetime), capacity);
-        }
-        return new BaobabSessionStore(clock, Duration.ofSeconds(ttl), Duration.ofSeconds(maxLifetime), capacity);
-    }
     @Bean @ConditionalOnMissingBean(LoginRateLimiter.class)
     public LoginRateLimiter loginRateLimiter(Clock clock, Environment environment,
             ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> templates) {
-        String storage = environment.getProperty("baobab.security.login-rate-limit.storage",
-                environment.getProperty("baobab.security.sessions.storage", "memory"));
+        String storage = environment.getProperty("baobab.security.login-rate-limit.storage", "jdbc");
         return new LoginRateLimiter(clock,
                 environment.getProperty("baobab.security.login-rate-limit.account-attempts", Integer.class, 10),
                 environment.getProperty("baobab.security.login-rate-limit.address-attempts", Integer.class, 60),
                 environment.getProperty("baobab.security.login-rate-limit.window-seconds", Long.class, 60L),
-                jdbcStorage(storage) ? new SharedAuthenticationDatabase(templates.getObject()) : null);
+                jdbcStorage(storage) && templates.getIfAvailable() != null ? new SharedAuthenticationDatabase(templates.getObject()) : null);
     }
     private boolean jdbcStorage(String storage) {
         if (!java.util.Set.of("memory", "jdbc").contains(storage)) throw new IllegalArgumentException("Authentication storage must be memory or jdbc");

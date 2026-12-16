@@ -103,3 +103,38 @@ test('inbox and notification preferences use the notification endpoints', async 
     ['/api/notifications/preferences', 'PUT', '{"muted":[{"event":"","channel_type":"email"}]}'],
   ]);
 });
+
+test('signs in on Baobab with PKCE and keeps no credential in the browser', async () => {
+  const store = new Map();
+  let left;
+  global.sessionStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
+  global.history = { state: null, replaceState: (_state, _title, url) => { global.location.search = ''; assert.equal(url, '/portal/'); } };
+  global.location = { origin: 'https://portal.example', pathname: '/portal/', search: '', hash: '', assign: url => { left = new URL(url); } };
+  try {
+    const api = new BaobabApi('default', 'https://baobab.example');
+    assert.equal(await api.finishSignIn(), null);
+    await api.signInWithBaobab({ clientId: 'default.portal' });
+    assert.equal(left.origin + left.pathname, 'https://baobab.example/oauth2/authorize');
+    assert.equal(left.searchParams.get('redirect_uri'), 'https://portal.example/portal/');
+    const challenge = left.searchParams.get('code_challenge');
+
+    global.location.search = '?code=stolen&state=someone-elses';
+    assert.equal(await api.finishSignIn(), null);
+    global.location.search = '?code=c1&state=' + left.searchParams.get('state');
+    global.fetch = async (url, options) => {
+      if (url.endsWith('/oauth2/token')) {
+        const verifier = options.body.get('code_verifier');
+        assert.equal(require('node:crypto').createHash('sha256').update(verifier).digest('base64url'), challenge);
+        assert.equal(options.credentials, 'omit');
+        return new Response(JSON.stringify({ access_token: 'access', expires_in: 3600 }));
+      }
+      assert.equal(options.headers.get('Authorization'), 'Bearer access');
+      return new Response(JSON.stringify({ username: 'anna', tenantId: 'default' }));
+    };
+    assert.equal((await api.finishSignIn()).username, 'anna');
+    assert.equal(store.size, 0);
+    global.fetch = async () => assert.fail('logout forgets the token without a call');
+    await api.logout();
+    assert.equal(api.user, null);
+  } finally { delete global.sessionStorage; delete global.history; delete global.location; }
+});

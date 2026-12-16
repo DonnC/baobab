@@ -19,6 +19,9 @@ public final class AuditFields {
     public static final String AUTH_REGISTER = "auth.register", AUTH_VERIFICATION = "auth.verification";
     public static final String USERS_SYNC = "users.sync", USERS_REFETCH = "users.refetch";
     public static final String USER_API_ROTATE = "users.api_credentials.rotate", USER_API_REVOKE = "users.api_credentials.revoke";
+    /** Someone signed in to another application with their Baobab account, or took that back. */
+    public static final String AUTH_APP_SIGN_IN = "auth.app.sign_in", AUTH_APP_WITHDRAWN = "auth.app.withdrawn";
+    public static final String CONNECTED_APP_SECRET = "connected_apps.secret";
     public static final String RECORD_SHARED = "record.shared", RECORD_SHARE_CHANGED = "record.share.changed", RECORD_SHARE_REVOKED = "record.share.revoked";
     public static final String SECRET_STAGE = "secrets.stage";
     public static final String VERSION_RECORDED = "document.version.recorded";

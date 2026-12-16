@@ -1,0 +1,136 @@
+{
+  "resource_name": "ConnectedApp",
+  "resource_label": "Connected App",
+  "module": "core",
+  "table_name": "tabConnectedApp",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "connected-app-app-name",
+      "fieldname": "app_name",
+      "label": "Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "connected-app-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": true
+    },
+    {
+      "field_id": "connected-app-app-type",
+      "fieldname": "app_type",
+      "label": "Type",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "Server",
+      "options": "Server\nBrowser or mobile"
+    },
+    {
+      "field_id": "connected-app-client-id",
+      "fieldname": "client_id",
+      "label": "Client ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true
+    },
+    {
+      "field_id": "connected-app-redirect-uris",
+      "fieldname": "redirect_uris",
+      "label": "Return Addresses",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "connected-app-logout-uris",
+      "fieldname": "logout_uris",
+      "label": "Sign-out Addresses",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "connected-app-scopes",
+      "fieldname": "scopes",
+      "label": "May See",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": "profile\nemail",
+      "options": "profile | Name\nemail | Email address\nroles | Roles\napi | Everything the person can, through the API"
+    },
+    {
+      "field_id": "connected-app-role",
+      "fieldname": "role",
+      "label": "Only for Role",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Role"
+    },
+    {
+      "field_id": "connected-app-ask-consent",
+      "fieldname": "ask_consent",
+      "label": "Ask People First",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": true
+    },
+    {
+      "field_id": "connected-app-logo",
+      "fieldname": "logo",
+      "label": "Logo",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": ".png,.jpg,.jpeg,.webp | 1MB"
+    },
+    {
+      "field_id": "connected-app-client-secret-hash",
+      "fieldname": "client_secret_hash",
+      "label": "Secret",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true,
+  "read_only": false
+}

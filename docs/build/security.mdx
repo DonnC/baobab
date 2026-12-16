@@ -294,28 +294,29 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Sign-in also sets a `baobab_session` cookie for browsers: `HttpOnly`, so page scripts never see the token, `SameSite=Strict`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must also send `X-Baobab-Tenant`, which a form on another site cannot set, and must not come from another site: the browser's `Sec-Fetch-Site` header decides, which survives proxies that rewrite `Host`, and browsers without it must send an `Origin` matching `Host` or `X-Forwarded-Host`. Otherwise the request gets 403. Signing out clears the cookie.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, so page scripts never see it, `SameSite=Lax`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must repeat the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which a page on another site cannot read; otherwise it gets 403 with `ERR-AUTH-004`. Angular and Axios do this by themselves; the portal SDK sends a token instead and needs neither. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 
-A session ends after 15 minutes without requests, and in any case 12 hours after sign-in; activity keeps it alive in between. Disabling a user, or changing their status away from Active, ends their sessions on the next request. Sessions are held in process memory by default, up to 10,000 at a time, so a restart signs everyone out. With more than one server node, store sessions and sign-in limits in the database:
+Sessions are [Spring Session](https://docs.spring.io/spring-session/reference/)'s, kept in the database: a restart signs nobody out, and several servers share them. A session ends after 15 minutes without requests, and in any case 12 hours after sign-in. Disabling a user, or changing their status away from Active, ends their sessions on the next request. A new password ends the user's other sessions.
 
 ```yaml
+spring:
+  session:
+    timeout: 15m                   # without requests
 baobab:
   security:
     sessions:
-      storage: jdbc
-      ttl-seconds: 900             # idle timeout
-      max-lifetime-seconds: 43200  # sign in again after this, however active
-      capacity: 10000
+      max-lifetime: 12h            # sign in again after this, however active
     login-rate-limit:
-      storage: jdbc
       account-attempts: 10
       address-attempts: 60
       window-seconds: 60
 ```
 
-All nodes must share the datasource and have synchronized clocks. Only token hashes are stored. Too many attempts return 429 with `Retry-After`. Database failures return 503 rather than falling back to memory. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
+All servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. Database failures return 503. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
+
+To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).
 
 ## Machine clients
 

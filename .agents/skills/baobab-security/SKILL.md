@@ -105,28 +105,15 @@ Content-Type: application/json
 
 Returns `accessToken`, `tokenType: "Bearer"`, `expiresAt`, `user`. Send `Authorization: Bearer <token>` and the same tenant header afterwards. `GET /api/auth/me` returns the user; `POST /api/auth/logout` revokes.
 
-Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS. A state-changing request using only the cookie must send `X-Baobab-Tenant` and must not be cross-site (decided by `Sec-Fetch-Site`, else `Origin`). Otherwise 403.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. A state-changing request with only the cookie must repeat the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, else 403 `ERR-AUTH-004`. Angular does this by itself; the portal SDK sends a token instead.
 
 ## Sessions and limits
 
-Idle timeout is 15 minutes, and the maximum is 12 hours. Disabling a user ends sessions on their next request. By default sessions are in memory (10,000), so a restart signs everyone out. With more than one server, use the database:
+Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
 
-```yaml
-baobab:
-  security:
-    sessions:
-      storage: jdbc
-      ttl-seconds: 900
-      max-lifetime-seconds: 43200
-      capacity: 10000
-    login-rate-limit:
-      storage: jdbc
-      account-attempts: 10
-      address-attempts: 60
-      window-seconds: 60
-```
+## Other applications signing people in through Baobab
 
-Servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. `X-Forwarded-For` is not trusted until you configure a proxy boundary.
+Off until `baobab.security.sso.enabled=true`. Baobab is then an OpenID Connect provider: an administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. Secrets and withdrawal in code: `Baobab.connectedApps()`. See `docs/build/single-sign-on.mdx`.
 
 ## Passwords
 
@@ -137,7 +124,7 @@ Servers must share the datasource and have synchronized clocks. Too many attempt
 | `POST /api/auth/password` | The user | `{"current_password", "new_password"}` |
 | `PUT /api/auth/users/{email}/password` | Anyone who may edit `User` | `{"password"}` |
 
-Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. Changing a password does not end open sessions.
+Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. A new password ends the user's other sessions.
 
 ## Machine clients
 

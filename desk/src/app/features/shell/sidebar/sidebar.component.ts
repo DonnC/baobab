@@ -53,7 +53,8 @@ export class SidebarComponent {
       links: [
         { label: 'Users', documentType: 'User', icon: 'users' },
         { label: 'Roles', documentType: 'Role', icon: 'shield-check' },
-        { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' }
+        { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' },
+        { label: 'Connected Apps', documentType: 'ConnectedApp', icon: 'log-in' }
       ]
     },
     {

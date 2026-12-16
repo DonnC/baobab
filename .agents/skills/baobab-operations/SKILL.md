@@ -105,8 +105,9 @@ Useful settings:
 | Property | Purpose |
 | --- | --- |
 | `baobab.schema.skip-unchanged` | `false` runs every changelog on each start, for diagnosis |
-| `baobab.security.sessions.storage=jdbc` | Required with several servers |
-| `baobab.security.login-rate-limit.storage=jdbc` | Required with several servers |
+| `spring.session.timeout` | Idle session length (15m) |
+| `baobab.security.sessions.max-lifetime` | Longest session (12h) |
+| `baobab.security.sso.enabled=true` | Other applications can sign people in through Baobab |
 | `baobab.realtime.allowed-origins` | Extra WebSocket origins |
 | `baobab.scheduling.enabled=false` | Stops jobs on this server |
 | `baobab.files.root-path` | Upload location |

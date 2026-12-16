@@ -13,7 +13,8 @@ from urllib.parse import urlparse, parse_qs
 from baobab_cli.services import upgrade_refreshed
 
 # The framework's own bookkeeping, which a start changes: never a site's records. RuntimeDatabaseProbe has the same list.
-VOLATILE_TABLES = {'baobab_auth_sessions', 'baobab_auth_rate_limits', 'baobab_auth_lock', 'databasechangeloglock',
+VOLATILE_TABLES = {'spring_session', 'spring_session_attributes', 'oauth2_authorization', 'baobab_signing_keys',
+                   'baobab_auth_rate_limits', 'baobab_auth_lock', 'databasechangeloglock',
                    'baobab_permission_generation', 'baobab_applied_changelog'}
 
 

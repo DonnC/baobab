@@ -4,6 +4,7 @@ import com.baobab.server.api.BaobabProblem;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -13,10 +14,11 @@ import java.io.IOException;
 public final class LoginRateLimitFilter extends OncePerRequestFilter {
     private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
     private final LoginRateLimiter limits;
-    public LoginRateLimitFilter(LoginRateLimiter limits) { this.limits = limits; }
+    private final RequestMatcher signInRequests;
+    public LoginRateLimitFilter(LoginRateLimiter limits, RequestMatcher signInRequests) { this.limits = limits; this.signInRequests = signInRequests; }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!request.getMethod().equals("POST") || !java.util.Set.of("/api/auth/login", "/api/auth/register", "/api/auth/verification/start", "/api/auth/verification/complete").contains(request.getRequestURI().substring(request.getContextPath().length()))) {
+        if (!request.getMethod().equals("POST") || !signInRequests.matches(request)) {
             chain.doFilter(request, response); return;
         }
         LoginRateLimiter.Decision decision;

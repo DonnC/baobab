@@ -26,7 +26,7 @@ import static org.hamcrest.Matchers.containsString;
 @ActiveProfiles("test")
 class PortalHostingIntegrationTest {
     @Autowired MockMvc mvc;
-    @Autowired com.baobab.server.auth.BaobabSessionStore sessions;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.baobab.core.security.BaobabAuthenticationProvider people;
     @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
 
     @Test void resolvesPublishedPublicPageWithoutPublishingUserSecurityMetadata() throws Exception {
@@ -68,9 +68,11 @@ class PortalHostingIntegrationTest {
 
     @Test void aSessionThatMustChangeItsPasswordLoadsPagesButNoData() throws Exception {
         String admin = com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL;
-        String token = sessions.issue(new com.baobab.core.security.BaobabAuthenticatedUser(admin, admin, admin, "Admin", "default",
-                java.util.Set.of(), java.util.Map.of("passwordChangeRequired", true))).accessToken();
-        var cookie = new jakarta.servlet.http.Cookie("baobab_session", token);
+        when(people.authenticate(any())).thenReturn(new com.baobab.core.security.BaobabAuthenticatedUser(admin, admin, admin,
+                "Admin", "default", java.util.Set.of(), java.util.Map.of("passwordChangeRequired", true)));
+        var cookie = mvc.perform(post("/api/auth/login").contentType("application/json")
+                        .content("{\"username\":\"" + admin + "\",\"password\":\"first-password\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("baobab_session");
 
         mvc.perform(get("/customer/main.js").cookie(cookie)).andExpect(status().isOk());
         mvc.perform(get("/api/document/User").cookie(cookie)).andExpect(status().isForbidden())

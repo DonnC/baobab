@@ -61,11 +61,20 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         var snapshot = security.resolveSnapshot(tenant, name, false);
         var user = snapshot.currentUser();
         if (user == null || !user.enabled() || !"Active".equals(user.status()) || !name.equalsIgnoreCase(user.email())) throw rejected();
+        upgradeHash(tenant, name, password, String.valueOf(rows.get(0).get("password_hash")));
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("source", BaobabSecurityService.LOCAL_IDENTITY_SOURCE);
         if (Boolean.TRUE.equals(rows.get(0).get("must_change"))) metadata.put(PASSWORD_CHANGE_REQUIRED, true);
         return new BaobabAuthenticatedUser(user.actor(), user.email(), user.email(), user.displayName(),
                 tenant, Set.copyOf(snapshot.roles()), metadata);
+    }
+
+    /** A hash made with an older algorithm or fewer rounds is replaced while the password is known. */
+    private void upgradeHash(String tenant, String name, String password, String hash) {
+        if (encoder.upgradeEncoding(hash)) {
+            database.jdbc.update("UPDATE baobab_auth_credentials SET password_hash = ? WHERE tenant_id = ? AND user_name = ? AND password_hash = ?",
+                    encoder.encode(password), tenant, name, hash);
+        }
     }
 
     @Override

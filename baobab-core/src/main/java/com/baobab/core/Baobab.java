@@ -266,6 +266,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
     }
 
+    /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */
+    public static com.baobab.core.security.BaobabConnectedApps connectedApps() {
+        return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
+    }
+
     /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
     public static com.baobab.core.mention.BaobabMentions mentions() {
         return getInstance(com.baobab.core.mention.BaobabMentions.class);

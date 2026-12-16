@@ -60,6 +60,7 @@ const SYSTEM_DOCUMENT_NAMES = new Set([
   'BackgroundJob',
   'ClientScript',
   'Comment',
+  'ConnectedApp',
   'ExceptionLog',
   'File',
   'InstalledApp',

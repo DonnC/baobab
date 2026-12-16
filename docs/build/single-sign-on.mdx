@@ -1,0 +1,151 @@
+---
+title: Sign in with Baobab
+description: Let people sign in to your other systems and portals with their Baobab account, on one page you can brand.
+---
+
+Another system can show a **Sign in with Baobab** button, like the ones for Google or Facebook. It sends people to Baobab's sign-in page. They sign in, allow the application once, and return to it signed in. Someone who already has a Baobab session goes straight through.
+
+It uses OpenID Connect, so any library or product that supports it works. It is off until you turn it on.
+
+```mermaid
+sequenceDiagram
+    participant A as Your application
+    participant P as Person's browser
+    participant B as Baobab
+    A->>P: Sign in with Baobab
+    P->>B: Sign-in page
+    P->>B: Allow the application (first time only)
+    B->>P: Back to the application with a one-time code
+    A->>B: Exchange the code
+    B->>A: Who the person is
+```
+
+## Turn it on
+
+```yaml
+baobab:
+  security:
+    sso:
+      enabled: true
+      issuer: https://baobab.example.com   # this server's public address, with its base path if it has one
+```
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `issuer` | from each request | Set it in production. Applications compare it with the address they were given. |
+| `access-token-lifetime` | `1h` | How long one access token works |
+| `refresh-token-lifetime` | `12h` | How long a server application may wait before asking for a new one |
+
+Use HTTPS. Behind a proxy, `sso`, `oauth2`, `connect`, `userinfo` and `.well-known` must reach Baobab like `/api` does.
+
+## Add the application
+
+In Desk open **Connected Apps**, add one, and save:
+
+| Field | Meaning |
+| --- | --- |
+| **Type** | **Server** for an application that can keep a secret. **Browser or mobile** for one whose code anyone can read; it gets no secret. |
+| **Return Addresses** | Where people may be sent after signing in, one per line. They must match exactly and use `https://`; `http://` works only for `localhost`. |
+| **Sign-out Addresses** | Where people may be sent after signing out |
+| **May See** | Name, email address, roles, and **Everything the person can, through the API** |
+| **Only for Role** | Refuses everyone without that role |
+| **Ask People First** | Shows the page where people allow the application. Turn it off for your organisation's own applications. |
+
+Saving fills in the **Client ID**. For a server application press **New secret** and copy it: only its hash is kept.
+
+The application belongs to the workspace you added it in, and only that workspace's users can sign in to it.
+
+## A Spring Boot application
+
+Add `spring-boot-starter-security-oauth2-client` and:
+
+```yaml
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          baobab:
+            client-id: default.bbk_…
+            client-secret: ${BAOBAB_CLIENT_SECRET}
+            scope: openid,profile,email,roles
+        provider:
+          baobab:
+            issuer-uri: https://baobab.example.com
+```
+
+```java
+@Bean
+SecurityFilterChain security(HttpSecurity http, ClientRegistrationRepository clients) throws Exception {
+    var requests = new DefaultOAuth2AuthorizationRequestResolver(clients, "/oauth2/authorization");
+    requests.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
+    return http.authorizeHttpRequests(all -> all.anyRequest().authenticated())
+            .oauth2Login(login -> login.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(requests)))
+            .build();
+}
+```
+
+Its return address is `https://your-app.example.com/login/oauth2/code/baobab`. Baobab requires PKCE (`S256`) from every application; turn it on in products that ask.
+
+## A portal or single-page app
+
+The portal SDK does the exchange. Add the portal as **Browser or mobile**, then:
+
+```ts
+const api = new BaobabApi('default', 'https://baobab.example.com');
+
+const user = await api.finishSignIn();          // when the page opens: the user, if they just signed in
+await api.signInWithBaobab({ clientId });       // from the button
+```
+
+Nothing that signs a person in is kept in the browser's storage, so reloading the page asks Baobab again, which answers at once while the person is signed in there.
+
+To call the API, the application needs **Everything the person can, through the API** under May See. Requests then run with the person's own permissions. If the portal is on another site, list its address:
+
+```yaml
+baobab:
+  security:
+    allowed-origins: https://portal.example.com
+```
+
+The [Task example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task) shows it: with this turned on, add a Browser or mobile app named `Task operations` with the portal's address, such as `http://127.0.0.1:8080/task-portal/`, and its sign-in page offers **Sign in with Baobab**.
+
+## Any other application
+
+Give it the address `https://baobab.example.com/.well-known/openid-configuration`, the client ID and, for a server application, the secret. Use the authorization code flow.
+
+| Scope | Claims |
+| --- | --- |
+| `openid` | `sub`, the user's permanent id, and `tenant`, the workspace |
+| `profile` | `name`, `preferred_username` |
+| `email` | `email` |
+| `roles` | `roles`, the names of the person's roles |
+| `api` | None; the access token works as `Authorization: Bearer` on the API |
+
+Recognise people by `sub`: an email address can change or pass to someone else.
+
+## Your own look
+
+The page uses the workspace's [branding](/operate/branding). Under **Branding → Sign-in Page** an administrator sets the heading, message, background, terms and privacy links, and styles.
+
+An app can replace the pages with a `BaobabSignInPages` bean, and add claims with a `BaobabSignInClaims` bean:
+
+```java
+@Bean
+BaobabSignInClaims branch() {
+    return (user, app, scopes, claims) -> claims.put("branch", branches.of(user.username()));
+}
+```
+
+## Taking access back
+
+- A person opens `/sso/apps` to see the applications they use and remove one. Its tokens stop working and it asks again next time.
+- Disabling a user or an application, or taking away the required role, stops new tokens at once and access through the API with the next request.
+- A new password signs the person out of every application's tokens.
+- `Baobab.connectedApps().withdraw(app, username)` does the same from code, and `newSecret(app)` replaces a secret.
+
+An application that only reads the ID token decides itself how long its own session lasts.
+
+To sign out of Baobab as well, the application sends the browser to `/connect/logout?id_token_hint=…&post_logout_redirect_uri=…`.
+
+Signing in, being refused, signing in to an application, removing one and new secrets are recorded as [audit events](/build/activity-audit).

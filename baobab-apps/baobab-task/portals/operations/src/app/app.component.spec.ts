@@ -67,6 +67,17 @@ describe('Task Operations portal', () => {
     expect(f.componentInstance.user()).toBeNull();
     expect(f.nativeElement.querySelector('.metrics')).toBeNull();
   });
+  it('offers Baobab sign-in only when an application is set up for it', () => {
+    const f = TestBed.createComponent(AppComponent),
+      a = f.componentInstance;
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('Sign in with Baobab');
+    a.clientId.set('default.app');
+    f.detectChanges();
+    const redirect = spyOn(a.api, 'signInWithBaobab').and.resolveTo();
+    f.nativeElement.querySelector('button.secondary').click();
+    expect(redirect).toHaveBeenCalledWith({ clientId: 'default.app' });
+  });
   it('uses server totals rather than one queue page', () => {
     const a = TestBed.createComponent(AppComponent).componentInstance;
     a.summary.set({

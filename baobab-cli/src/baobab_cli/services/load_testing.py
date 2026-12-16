@@ -242,7 +242,6 @@ def run_load_test(workspace: Workspace, *, users: int, spawn_rate: float, durati
                                  "No server or load was started; free memory or use a dedicated load host.")
         if postgres is not None:
             settings.update(postgres.start())
-            settings.update({"baobab.security.sessions.storage": "jdbc", "baobab.security.login-rate-limit.storage": "jdbc"})
             environment["BAOBAB_TEST_DB_PASSWORD"] = postgres.password
             manifest.update(database="disposable PostgreSQL container", postgres=postgres.details)
             command = [resolve_java(), *manifest["java_options"],

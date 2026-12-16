@@ -5,6 +5,7 @@ import {
   ViewChild,
   ElementRef,
   OnDestroy,
+  OnInit,
   inject,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -74,7 +75,7 @@ interface TaskDetail {
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './app.component.html',
 })
-export class AppComponent implements OnDestroy {
+export class AppComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   @ViewChild('taskDialog') taskDialog!: ElementRef<HTMLDialogElement>;
@@ -117,6 +118,8 @@ export class AppComponent implements OnDestroy {
     (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
       ? 'http://127.0.0.1:4200/desk'
       : this.api.baseUrl + '/desk-ui/desk';
+  /** Set when an administrator lets people sign in on Baobab's own page. */
+  clientId = signal('');
   username = 'developer@baobab.local';
   password = '';
   tenant = 'default';
@@ -141,13 +144,33 @@ export class AppComponent implements OnDestroy {
   private detailEpoch = 0;
   private searchTimer?: ReturnType<typeof setTimeout>;
 
+  async ngOnInit(): Promise<void> {
+    try {
+      const user = await this.api.finishSignIn();
+      if (user) return await this.enter(async () => user);
+      const options = await this.api.request<{ client_id?: string }>(
+        '/api/task/portal/sign-in',
+      );
+      this.clientId.set(options.client_id ?? '');
+    } catch (error) {
+      this.fail(error);
+    }
+  }
   async login(): Promise<void> {
+    this.api = new BaobabApi(this.tenant.trim());
+    await this.enter(() =>
+      this.api.login(this.username.trim(), this.password),
+    );
+  }
+  signInWithBaobab(): Promise<void> {
+    return this.api.signInWithBaobab({ clientId: this.clientId() });
+  }
+  private async enter(signIn: () => Promise<BaobabUser>): Promise<void> {
     this.clearWorkspace();
     this.loading.set(true);
     this.error.set('');
     try {
-      this.api = new BaobabApi(this.tenant.trim());
-      this.user.set(await this.api.login(this.username.trim(), this.password));
+      this.user.set(await signIn());
       this.password = '';
       const system = await this.api.request<{
         security: {

@@ -129,6 +129,67 @@
       ],
       "columns_count": 3,
       "description": ""
+    },
+    {
+      "id": "branding_sign_in",
+      "label": "Sign-in Page",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "branding_sign_in_0",
+          "fields": [
+            {
+              "id": "branding-sign-in-heading",
+              "fieldname": "sign_in_heading",
+              "fieldtype": "Data",
+              "label": "Heading",
+              "placeholder": "Sign in"
+            },
+            {
+              "id": "branding-sign-in-message",
+              "fieldname": "sign_in_message",
+              "fieldtype": "Text",
+              "label": "Message"
+            },
+            {
+              "id": "branding-sign-in-background",
+              "fieldname": "sign_in_background",
+              "fieldtype": "Attach",
+              "label": "Background",
+              "options": ".png,.jpg,.jpeg,.webp | 4MB",
+              "attach_config": {
+                "is_private": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "branding_sign_in_1",
+          "fields": [
+            {
+              "id": "branding-terms-url",
+              "fieldname": "terms_url",
+              "fieldtype": "Url",
+              "label": "Terms Link"
+            },
+            {
+              "id": "branding-privacy-url",
+              "fieldname": "privacy_url",
+              "fieldtype": "Url",
+              "label": "Privacy Link"
+            },
+            {
+              "id": "branding-sign-in-css",
+              "fieldname": "sign_in_css",
+              "fieldtype": "Code",
+              "label": "Styles",
+              "options": "CSS",
+              "description": "Changes the look of the page other applications send people to."
+            }
+          ]
+        }
+      ]
     }
   ],
   "actions": {

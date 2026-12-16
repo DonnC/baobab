@@ -22,7 +22,8 @@ import java.util.Set;
 public class PortalRegistry implements RequestMatcher {
     public static final String MANIFEST = "baobab/portals.json";
     public static final String DESK_PREFIX = "/desk-ui";
-    private static final Set<String> RESERVED = Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator", "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3");
+    private static final Set<String> RESERVED = Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator", "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3",
+            "sso", "oauth2", "connect", "userinfo");
     private final List<Portal> portals;
 
     public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper) {

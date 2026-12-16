@@ -16,7 +16,7 @@ Use a new portal ID and mount. Scaffolding uses Angular, Tailwind and a linked d
 
 `portal dev` serves the portal at `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to the backend you name, which must already be running (`baobab up`). Ctrl+C stops it.
 
-Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui` or `v3`.
+Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui`, `v3`, `sso`, `oauth2`, `connect` or `userinfo`.
 
 ### Use an existing frontend
 
@@ -69,6 +69,8 @@ await api.saveDocument('Project', 'Office refit', {
 Portals import the framework SDK rather than maintaining copied API clients. It resolves the backend prefix and handles authenticated requests. Tokens stay in memory. Rebuild affected portals when updating the SDK.
 
 The SDK is transport infrastructure, not the Desk form renderer. Vant components are reusable Angular components, but the Baobab-specific Desk wrapper and script bridge are not currently a supported drop-in portal UI package.
+
+A portal can also send people to Baobab's own sign-in page instead of asking for a password, with `api.signInWithBaobab({ clientId })` and `api.finishSignIn()`. See [Sign in with Baobab](/build/single-sign-on#a-portal-or-single-page-app). A portal on another site needs its address in `baobab.security.allowed-origins` to call the API.
 
 ## Guest submissions
 

@@ -14,6 +14,12 @@ spring:
     console:
       enabled: false
       path: /h2-console
+  session:
+    # How long a session lasts without use. baobab.security.sessions.max-lifetime ends it however busy it is.
+    timeout: 15m
+    jdbc:
+      # Baobab creates the tables itself.
+      initialize-schema: never
   servlet:
     multipart:
       max-file-size: 20MB

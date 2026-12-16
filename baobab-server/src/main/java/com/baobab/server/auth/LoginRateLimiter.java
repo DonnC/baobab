@@ -26,7 +26,7 @@ public class LoginRateLimiter {
     }
     public Decision address(String address) { return consume("address/" + address, addressLimit); }
     private synchronized Decision consume(String value, int limit) {
-        String key = BaobabSessionStore.digest(value);
+        String key = digest(value);
         long now = clock.millis();
         if (database == null) {
             buckets.values().removeIf(bucket -> bucket.expiresAt() <= now);
@@ -57,4 +57,12 @@ public class LoginRateLimiter {
         });
     }
     private Decision blocked(long expiry, long now) { return new Decision(false, Math.max(1, (expiry - now + 999) / 1000)); }
+    private static String digest(String value) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
 }
