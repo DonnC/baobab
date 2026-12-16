@@ -251,6 +251,8 @@ Reuse `BaobabConstants.JOB_STATUS_*` and `JobFields`; add fields there. `JobQueu
 
 Background Job and Exception Log use manual refresh (no automatic API polling). Default schema views are
 also read-only for server-managed execution/evidence records. Generic REST mutations are forbidden, while
+`Baobab.reference()` is the running request's or job's reference to show people; `Baobab.trace(reference)` finds its
+exceptions and activity. Do not make correlation ids of your own.
 JobManager and BaobabExceptionLogger remain trusted Java submission APIs. Exception Log details bypass the
 document cache because repeat aggregation updates storage directly. Original captured context and latest
 repeat correlation differ; there is no individual-occurrence timeline. Structured snapshots/request data

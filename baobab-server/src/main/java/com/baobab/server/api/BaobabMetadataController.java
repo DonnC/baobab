@@ -92,7 +92,7 @@ public class BaobabMetadataController {
                     cache.put(documentType, schema);
                     return ResponseEntity.ok(schema);
                 })
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
     }
 
     @GetMapping("/{documentType}/options")
@@ -137,12 +137,12 @@ public class BaobabMetadataController {
         }
 
         if (!writer.canRead(normalizedType)) {
-            return ResponseEntity.status(403).build();
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to read " + normalizedType);
         }
 
         BResourceDefinition definition = resourceRegistry.find(normalizedType).orElse(null);
         if (definition == null) {
-            return ResponseEntity.notFound().build();
+            throw new com.baobab.core.exception.BaobabNotFoundException("Document type", normalizedType);
         }
 
         List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, writer.conditions(normalizedType), pageSize, 0).stream()
@@ -191,7 +191,7 @@ public class BaobabMetadataController {
                     cache.put(documentType, record);
                     return ResponseEntity.ok(record);
                 })
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
     }
 
     @DeleteMapping("/{documentType}/authoring")
@@ -210,7 +210,7 @@ public class BaobabMetadataController {
     public ResponseEntity<BaobabClientScriptDefinition> getClientScript(@PathVariable String documentType) {
         return clientScriptService.find(documentType)
                 .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
     }
 
     @PutMapping("/{documentType}/client-script")
@@ -251,7 +251,7 @@ public class BaobabMetadataController {
     @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<List<Map<String, Object>>> getActions(@PathVariable String documentType) {
         if (resourceRegistry.find(documentType).isEmpty()) {
-            return ResponseEntity.notFound().build();
+            throw new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType);
         }
         List<Map<String, Object>> actions = new java.util.ArrayList<>();
         documentService.declaredMethods(documentType).forEach((method, permission) -> {
@@ -280,7 +280,7 @@ public class BaobabMetadataController {
                     cache.put(documentType, descriptor);
                     return ResponseEntity.ok(descriptor);
                 })
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
     }
 
     private void requireAuthoringEditable(String documentType) {

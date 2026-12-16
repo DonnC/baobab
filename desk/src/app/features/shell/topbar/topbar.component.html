@@ -191,7 +191,7 @@
       <input
         autofocus
         class="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-        placeholder="Search records, documents, or actions..."
+        placeholder="Search, or paste a reference..."
         [value]="searchQuery()"
         (input)="searchQuery.set($any($event.target).value)" />
       <kbd class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">ESC</kbd>
@@ -206,7 +206,7 @@
         {{ searchQuery() ? 'Results' : 'Recent' }}
       </p>
       @for (item of searchResults(); track item.type + item.label) {
-      <button type="button" (click)="navigateTo(item.route)"
+      <button type="button" (click)="navigateTo(item.route, item.params)"
         class="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent">
         <span class="whitespace-nowrap rounded bg-brand-muted px-1.5 py-0.5 text-[10px] font-semibold text-brand">{{ item.type }}</span>
         <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ item.label }}</span>

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
 import { OverlayManagerService } from './overlay-manager.service';
 
@@ -40,6 +40,11 @@ import { OverlayManagerService } from './overlay-manager.service';
             <div>
               <p class="text-sm font-semibold text-foreground">{{ toast.title }}</p>
               <p class="mt-1 text-sm text-muted-foreground">{{ toast.message }}</p>
+              @if (toast.reference; as reference) {
+                <button type="button" title="Copy reference" [attr.aria-label]="'Copy reference ' + reference"
+                  class="mt-2 inline-flex items-center gap-1.5 rounded border border-border px-2 py-1 font-mono text-xs text-foreground hover:bg-accent"
+                  (click)="copy(reference)">{{ copied() === reference ? 'Copied' : reference }}</button>
+              }
             </div>
             <button
               type="button"
@@ -55,4 +60,15 @@ import { OverlayManagerService } from './overlay-manager.service';
 })
 export class OverlayOutletComponent {
   protected readonly overlay = inject(OverlayManagerService);
+  protected readonly copied = signal('');
+
+  protected async copy(reference: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(reference);
+      this.copied.set(reference);
+      setTimeout(() => this.copied.set(''), 1500);
+    } catch {
+      // The reference stays on screen to select.
+    }
+  }
 }

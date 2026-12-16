@@ -46,7 +46,7 @@ public final class HookContext {
         this.tenantId = tenantId;
         this.userId = userId;
         this.roles = roles == null ? Set.of() : Set.copyOf(roles);
-        this.requestId = requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : requestId;
+        this.requestId = requestId == null || requestId.isBlank() ? com.baobab.core.audit.BaobabReference.request() : requestId;
         this.systemMode = systemMode;
         this.document = document;
         this.oldDocument = oldDocument;

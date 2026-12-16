@@ -192,7 +192,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                                             (left, right) -> left,
                                             LinkedHashMap::new)))
                     .snapshot(snapshotOf(servletRequest))
-                    .caller(org.slf4j.MDC.get(com.baobab.core.utils.BaobabConstants.Logging.MDC_REQUEST_ID),
+                    .caller(com.baobab.core.audit.BaobabReference.current().orElse(null),
                             servletRequest.getRemoteAddr(),
                             servletRequest.getHeader("User-Agent"))
                     .build());
@@ -205,7 +205,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("uri", request.getRequestURI());
         snapshot.put("query", request.getQueryString());
-        snapshot.put("request_id", org.slf4j.MDC.get(com.baobab.core.utils.BaobabConstants.Logging.MDC_REQUEST_ID));
+        snapshot.put("request_id", com.baobab.core.audit.BaobabReference.current().orElse(null));
         return snapshot;
     }
 }

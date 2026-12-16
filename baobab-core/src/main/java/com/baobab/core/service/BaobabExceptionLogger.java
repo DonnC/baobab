@@ -47,6 +47,7 @@ public class BaobabExceptionLogger {
                 .orElseGet(this::defaultExecution);
         java.time.Instant now = java.time.Instant.now();
         String fingerprint = fingerprint(command);
+        markIssue(fingerprint);
         if (!repeatWindow.isZero() && command.entryId() == null) {
             ExceptionLog repeated = TenantContext.callAs(execution, () -> exceptionLogService
                     .findRecent(fingerprint, now.minus(repeatWindow))
@@ -110,6 +111,7 @@ public class BaobabExceptionLogger {
     private final java.util.concurrent.atomic.AtomicLong lastAsyncFailureLog = new java.util.concurrent.atomic.AtomicLong();
 
     public void logAsync(ExceptionLogCommand command) {
+        markIssue(fingerprint(command));
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
         try {eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));}
@@ -161,6 +163,12 @@ public class BaobabExceptionLogger {
         }
     }
 
+    /** Ties the running request to the failure, so its reference still finds the entry once newer ones are counted on it. */
+    private static void markIssue(String fingerprint) {
+        com.baobab.core.audit.AuditExecutionContext.current()
+                .ifPresent(state -> state.issue = com.baobab.core.audit.BaobabReference.issue(fingerprint));
+    }
+
     /**
      * What makes two failures the same: where they came from and what broke, not the values involved.
      * Ids and numbers in the path and message are ignored, so one fault hit by many records groups together.
@@ -168,7 +176,7 @@ public class BaobabExceptionLogger {
     static String fingerprint(ExceptionLogCommand command) {
         String identity = String.join("|",
                 String.valueOf(command.source()),
-                String.valueOf(command.title()),
+                generalize(command.title()),
                 String.valueOf(command.errorCode()),
                 String.valueOf(command.exceptionClass()),
                 command.rootCause() == null ? "" : command.rootCause().split(":", 2)[0],
@@ -258,7 +266,7 @@ public class BaobabExceptionLogger {
             this.requestDetails = immutable(mergeRequestDetails(builder.requestDetails, builder.requestMethod, builder.requestPath, builder.requestQuery, builder.requestHeaders));
             this.rootCause = firstNonBlank(builder.rootCause, rootCauseOf(throwable));
             this.origin = firstNonBlank(builder.origin, originOf(throwable));
-            this.requestId = builder.requestId;
+            this.requestId = firstNonBlank(builder.requestId, com.baobab.core.audit.BaobabReference.current().orElse(null));
             this.clientIp = builder.clientIp;
             this.userAgent = firstNonBlank(builder.userAgent, header(builder.requestHeaders, "user-agent"));
         }

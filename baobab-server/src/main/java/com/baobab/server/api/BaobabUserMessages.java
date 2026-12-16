@@ -1,12 +1,11 @@
 package com.baobab.server.api;
 
+import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.exception.BaobabValidationException;
-import com.baobab.core.utils.BaobabConstants;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.exc.MismatchedInputException;
-import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
@@ -33,9 +32,8 @@ final class BaobabUserMessages {
 
     /** The message for a failure users cannot fix, with the reference that finds its log entry. */
     static String unexpected() {
-        String reference = MDC.get(BaobabConstants.Logging.MDC_REQUEST_ID);
         return "Something went wrong on the server and nothing was saved."
-                + (reference == null || reference.isBlank() ? "" : " Reference: " + reference + ".");
+                + BaobabReference.current().map(reference -> " Reference: " + reference + ".").orElse("");
     }
 
     /** A plain message for a bad value or a broken data rule anywhere in the causes, or null. */

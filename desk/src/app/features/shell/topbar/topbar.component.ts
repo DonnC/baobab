@@ -1,3 +1,4 @@
+import { findErrorCode, findReference } from '../../../utils/helpers/reference.helper';
 import { initials } from '../../../utils/helpers/initials.helper';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -7,12 +8,20 @@ import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager
 import { RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { Datetime } from '../../../shared/ui/datetime/datetime';
-import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, TRACE_ROUTE } from '../../../utils/constants/routes.const';
 import { AssistantService } from '../../assistant/assistant.service';
 import { InboxItem, NotificationInboxService } from '../../../core/notifications/notification-inbox.service';
 import { NotificationPreferencesService, cellState } from '../../../core/notifications/notification-preferences';
 
 type NotificationTab = 'all' | 'unread';
+
+interface SearchResult {
+  label: string;
+  type: string;
+  meta: string;
+  route: string[];
+  params?: Record<string, string>;
+}
 
 @Component({
   selector: 'app-topbar',
@@ -70,10 +79,14 @@ export class TopbarComponent {
     { name: '', label: 'Everything', mandatory: false },
     ...(this.preferences.preferences()?.events ?? [])
   ]);
-  protected readonly searchResults = computed(() => {
+  protected readonly searchResults = computed((): SearchResult[] => {
     const query = this.searchQuery().trim().toLowerCase();
+    const reference = findReference(query) ?? findErrorCode(query);
+    if (reference) {
+      return [{ label: reference, type: 'Trace', meta: 'Exceptions and activity', route: ['/', DESK_ROUTE, TRACE_ROUTE], params: { ref: reference } }];
+    }
     const catalog = this.catalog();
-    const records = [
+    const records: SearchResult[] = [
       { label: 'Workspace', type: 'Action', meta: 'Desk home', route: ['/', DESK_ROUTE, DEV_ROUTE] },
       ...(catalog?.appSections ?? []).map(section => ({
         label: section.appLabel,
@@ -126,9 +139,9 @@ export class TopbarComponent {
     this.searchQuery.set('');
   }
 
-  protected navigateTo(route: string[]): void {
+  protected navigateTo(route: string[], queryParams?: Record<string, string>): void {
     this.closeSearch();
-    void this.router.navigate(route);
+    void this.router.navigate(route, { queryParams });
   }
 
   protected open(item: InboxItem): void {

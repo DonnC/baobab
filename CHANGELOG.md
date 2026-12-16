@@ -17,6 +17,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - App endpoints can have versions, chosen with the `X-Baobab-Api-Version` header. [Version your endpoints](docs/build/integrations.mdx#version-your-endpoints)
 - Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry, by adding Spring Boot's starter to an app. Baobab ships OkHttp 5 for it. [Tracing](docs/operate/configuration.mdx#tracing)
 - `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
+- Requests and job runs have short references (`REQ-`, `JOB-`) instead of UUIDs, and a failure keeps one of its own (`ISS-`) each time it happens. Errors carry `reference`; `GET /api/trace` and `Baobab.trace()` find what was recorded. A refused request's activity holds its error code in `reason_code`, not `HTTP_409`.
+- A missing record, document type or page, and a page or list someone may not open, answer with the same error body as everything else. Some had an empty one.
+- Failed runs of the same job count as one exception instead of one each.
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
 - **Breaking for API clients: errors are Spring's `ProblemDetail`** (`application/problem+json`). The text is in `detail` instead of `message`, and `title` and `instance` replace `error` and `path`. `code`, `status` and `timestamp` stay. Every endpoint answers this way, sign-in included. [Errors](docs/build/document-api.mdx#errors)
 - **Caches are Spring's, held by Caffeine.** Apps can use `@Cacheable` and the related annotations; entries are kept apart by workspace. **Breaking for apps:** `Baobab.cache()` gives Spring `Cache` objects with `workspace(name)` and `shared(name)` instead of `region(...)`. [Cache](docs/operate/configuration.mdx#cache)
@@ -48,6 +51,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Desk
 
+- **References people can pass on**: an error someone cannot fix shows a reference such as `REQ-261216-7K4M2QXP`, with a button to copy it. Paste it into Desk's search to see the exceptions and activity behind it. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
 - A scheduled job says in words when it runs, such as `Every day at 02:45 (server time)`.
 - The search of a child table is above the table and always open.
 - On an installed server, signing in with a first-time or reset password opens the page to choose a new one. It said "Sign-in is unavailable" instead.

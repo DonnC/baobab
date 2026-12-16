@@ -25,6 +25,8 @@ public final class AuditFields {
     public static final String RECORD_SHARED = "record.shared", RECORD_SHARE_CHANGED = "record.share.changed", RECORD_SHARE_REVOKED = "record.share.revoked";
     public static final String SECRET_STAGE = "secrets.stage";
     public static final String VERSION_RECORDED = "document.version.recorded";
+    /** Events outside any workspace, such as a failed sign-in: an unauthenticated claim never names a workspace. */
+    public static final String INSTALLATION_SCOPE = "__baobab_security__";
     public static final String READ_INSTALLATION = "read_installation";
     public static final String VERSION_ID = "version_id";
     public static final int DETAILS_MAX_BYTES = 16 * 1024;

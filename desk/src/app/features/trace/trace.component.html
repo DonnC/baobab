@@ -1,0 +1,58 @@
+<section class="mx-auto w-full max-w-[1100px] p-5 md:p-8">
+  <p class="mb-1 text-sm text-muted-foreground">Operations</p>
+  <h1 class="mb-6 text-2xl font-semibold">Trace</h1>
+  <form role="search" class="mb-6 flex gap-2" (submit)="$event.preventDefault(); search(input.value)">
+    <input #input type="search" class="ui-input flex-1 font-mono" aria-label="Reference" placeholder="REQ-261216-7K4M2QXP" maxlength="1000" [value]="query()">
+    <button type="submit" class="ui-btn-secondary" [disabled]="busy()">Search</button>
+  </form>
+
+  @if (error()) { <p role="alert" class="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{{ error() }}</p> }
+  @if (busy()) { <p class="py-12 text-center text-sm text-muted-foreground">Searching…</p> }
+
+  @if (trace(); as found) {
+    @if (!found.exceptions.length && !found.activity.length) {
+      <p class="py-12 text-center text-sm text-muted-foreground">Nothing recorded under {{ found.reference }}.</p>
+    }
+    @if (found.exceptions.length) {
+      <h2 class="mb-2 text-sm font-semibold">Exceptions</h2>
+      <ul class="mb-6 overflow-hidden rounded-xl border border-border bg-card">
+        @for (entry of found.exceptions; track entry['name']) {
+          <li class="border-b border-border px-5 py-4 last:border-0">
+            <div class="flex items-start justify-between gap-4">
+              <a [routerLink]="exceptionLink(entry)" class="min-w-0 break-words text-sm font-medium hover:text-brand">{{ text(entry, 'root_cause') || text(entry, 'title') }}</a>
+              <span class="whitespace-nowrap text-xs text-muted-foreground"><app-datetime [value]="entry['last_seen']" /></span>
+            </div>
+            @if (text(entry, 'origin')) { <p class="mt-1 break-all font-mono text-xs text-muted-foreground">{{ text(entry, 'origin') }}</p> }
+            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
+              @if (text(entry, 'issue'); as issue) { <a routerLink="." [queryParams]="{ ref: issue }" title="Every time this failure happened" class="text-brand hover:underline">{{ issue }}</a> }
+              <span>{{ text(entry, 'error_code') }}</span>
+              <span>{{ text(entry, 'occurrences') }}×</span>
+            </p>
+          </li>
+        }
+      </ul>
+    }
+    @if (found.activity.length) {
+      <h2 class="mb-2 text-sm font-semibold">Activity</h2>
+      <ul class="overflow-hidden rounded-xl border border-border bg-card">
+        @for (event of found.activity; track event['name']) {
+          <li class="flex items-start justify-between gap-4 border-b border-border px-5 py-4 last:border-0">
+            <div class="min-w-0">
+              <a [routerLink]="activityLink(event)" [queryParams]="event['installation'] ? { scope: 'installation' } : {}" class="text-sm font-medium hover:text-brand">{{ text(event, 'action') }}</a>
+              <p class="mt-1 break-all font-mono text-xs text-muted-foreground">{{ what(event) }}</p>
+              <p class="mt-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+                <span>{{ text(event, 'actor') }}</span>
+                @if (text(event, 'reason_code')) { <span class="font-mono">{{ text(event, 'reason_code') }}</span> }
+                @if (text(event, 'request_id'); as id) { @if (id !== found.reference) { <a routerLink="." [queryParams]="{ ref: id }" class="font-mono text-brand hover:underline">{{ id }}</a> } }
+              </p>
+            </div>
+            <div class="flex flex-col items-end gap-2 whitespace-nowrap text-xs text-muted-foreground">
+              <app-status-badge [label]="text(event, 'outcome')" [tone]="tone(text(event, 'outcome'))" />
+              <app-datetime [value]="event['occurred_at']" />
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

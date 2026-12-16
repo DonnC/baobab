@@ -1,3 +1,4 @@
+import { findReference } from '../../utils/helpers/reference.helper';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,7 +11,7 @@ import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { DiagnosticPanelComponent } from '../../shared/ui/diagnostic-panel/diagnostic-panel.component';
 import { AUDIT_EVENT, AUDIT_SUMMARY_FIELDS, AuditService } from './audit.service';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({selector:'app-audit',imports:[RouterLink,DatePipe,IconComponent,StatusBadgeComponent,Datetime,DiagnosticPanelComponent],
   templateUrl:'./audit.component.html',changeDetection:ChangeDetectionStrategy.OnPush,host:{class:'flex min-h-0 flex-1 flex-col overflow-auto'}})
@@ -20,7 +21,7 @@ export class AuditComponent {
   private readonly route=inject(ActivatedRoute);
   private readonly router=inject(Router);
   private readonly destroy=inject(DestroyRef);
-  readonly fields=[{key:'action',label:'Action'},{key:'actor',label:'Actor'},{key:'reference_type',label:'Document type'},{key:'reference_id',label:'Record ID'},{key:'request_id',label:'Request ID'},{key:'operation_id',label:'Operation ID'},{key:'instance',label:'Server instance'}];
+  readonly fields=[{key:'action',label:'Action'},{key:'actor',label:'Actor'},{key:'reference_type',label:'Document type'},{key:'reference_id',label:'Record ID'},{key:'request_id',label:'Reference'},{key:'operation_id',label:'Operation ID'},{key:'reason_code',label:'Error code'},{key:'instance',label:'Server instance'}];
   readonly shortcuts: Array<{label:string;params:Record<string,string>}> = [
     {label:'All activity',params:{}},
     {label:'Sign-ins',params:{field:'action',q:'auth.login',category:'SECURITY'}},
@@ -85,6 +86,8 @@ export class AuditComponent {
     } finally {if(version===this.version)this.busy.set(false);}
   }
   apply(field:string,query:string,outcome:string,category:string,since:string,until:string) {
+    const reference=findReference(query);
+    if(reference) {void this.router.navigate(this.traceLink,{queryParams:{ref:reference}});return;}
     void this.router.navigate([],{relativeTo:this.route,queryParams:{scope:this.installation()?'installation':null,field,q:query.trim()||null,outcome:outcome||null,category:category||null,since:since||null,until:until||null}});
   }
   scope(installation:boolean) {void this.router.navigate(this.listLink,{queryParams:installation?{scope:'installation'}:{}});}
@@ -92,6 +95,6 @@ export class AuditComponent {
   text(row:BaobabDocument,key:string) {return String(row[key]??'');}
   recordLink(row:BaobabDocument) {return [...this.listLink,this.text(row,'name')];}
   target(row:BaobabDocument) {return ['/',DESK_ROUTE,APP_ROUTE,this.text(row,'reference_type'),this.text(row,'reference_id')];}
-  correlate(id:string) {void this.router.navigate(this.listLink,{queryParams:{scope:this.installation()?'installation':null,field:'request_id',q:id}});}
+  readonly traceLink=['/',DESK_ROUTE,TRACE_ROUTE];
   tone(outcome:string):'danger'|'warning'|'success'|'neutral' {return outcome==='FAILED'?'danger':outcome==='DENIED'?'warning':outcome==='COMPLETED'?'success':'neutral';}
 }

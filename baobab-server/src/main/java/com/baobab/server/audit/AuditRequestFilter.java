@@ -1,5 +1,6 @@
 package com.baobab.server.audit;
 
+import com.baobab.server.api.BaobabProblem;
 import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.audit.*;
 import com.baobab.core.security.*;
@@ -21,7 +22,7 @@ import java.util.List;
 @Slf4j
 public class AuditRequestFilter extends OncePerRequestFilter {
     /** Reserved partition: unauthenticated claims are never attributed to a tenant membership. */
-    public static final String INSTALLATION_SCOPE = "__baobab_security__";
+    public static final String INSTALLATION_SCOPE = AuditFields.INSTALLATION_SCOPE;
     private final AuditRequestWriter writer;
     @org.springframework.beans.factory.annotation.Value("${baobab.audit.capture-reads:false}")
     private boolean captureReads;
@@ -72,7 +73,8 @@ public class AuditRequestFilter extends OncePerRequestFilter {
                         .action(context.action==null?AuditFields.HTTP_REQUEST:context.action)
                         .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
                         .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
-                        .reasonCode(status>=400?"HTTP_"+status:null).source("http").build());
+                        .reasonCode(status<400?null:context.errorCode!=null?context.errorCode:BaobabProblem.httpCode(status))
+                        .details(context.issue==null?null:java.util.Map.of(BaobabTraces.ISSUE_DETAIL,context.issue)).source("http").build());
             }
         }
     }

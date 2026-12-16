@@ -5,11 +5,37 @@ description: Inspect failures, repeated occurrences and captured diagnostics in 
 
 Exception Log records are written by the framework and trusted app code. Desk provides a read-only diagnostic workspace, including its default document form.
 
+## Trace a reference
+
+Every request and every run of a background job has a reference. People see it when something fails that they cannot fix themselves, and can copy it and pass it on.
+
+| Reference | Names |
+| --- | --- |
+| `REQ-261216-7K4M2QXP` | One request. The middle is its date, in UTC. |
+| `JOB-261216-7K4M2QXP` | One run of a background job |
+| `ISS-9F3A21C7` | One failure, the same each time it happens and whoever it happens to |
+| `ERR-RES-007` | The kind of error. See [error codes](/build/document-api#error-codes). |
+
+Paste any of them, or the whole message, into Desk's search (Ctrl K) or the search of **Exceptions** or **Activity**. **Trace** shows the exceptions and activity recorded under it. A request's reference still finds its exception after the same failure has happened again. `ISS-` shows up to 50 of the latest times it happened.
+
+Upper or lower case, spaces for dashes, and O for 0 or I for 1 all work. Searching needs read access to Exception Log or Audit Event, and shows only what the reader may see.
+
+```http
+GET /api/trace?reference=REQ-261216-7K4M2QXP
+```
+
+App code has the same:
+
+```java
+String reference = Baobab.reference().orElse("");          // of the running request or job, to show or send
+BaobabTrace trace = Baobab.trace("REQ-261216-7K4M2QXP");   // as the current user may read it
+```
+
 ## Find a failure
 
 1. Open **Exceptions** in Desk.
 2. Filter by severity, source, last-seen date or repeated entries. Sources can be app-defined names.
-3. Search the title, request ID, error code or request path. The list pages on the server, newest seen first.
+3. Search the title, reference, error code or request path. The list pages on the server, newest seen first.
 4. Open a row for its diagnostics. Use **Refresh exceptions** when needed; there is no automatic polling.
 
 The list requests summary columns. Trace and snapshot data are loaded when an entry opens. Where field policies need complete records, the framework reads the necessary full record before applying those policies and selecting the response fields.
@@ -21,12 +47,12 @@ The list requests summary columns. Trace and snapshot data are loaded when an en
 | Area | Content |
 | --- | --- |
 | Overview | Root cause, failure location, severity, source, error code, occurrences and first/last seen |
-| Latest occurrence correlation | Latest request ID and client IP |
+| Latest occurrence correlation | Latest reference and client IP |
 | Stack trace | Escaped, copyable text with an expandable panel |
 | Original captured context | Captured request, actor, server, user agent, request details and snapshot |
 | Related record | Link to the job or document, when supplied |
 
-Repeated failures are grouped within the configured repeat window. They update the count, last-seen time, request ID and client IP. Trace, snapshot and other captured context remain from the original entry. Individual occurrence history is not stored. Reads bypass the document cache so repeat counts remain current.
+Repeated failures are grouped within the configured repeat window. They update the count, last-seen time, reference and client IP. Trace, snapshot and other captured context remain from the original entry. Individual occurrence history is not stored. Reads bypass the document cache so repeat counts remain current.
 
 Diagnostic previews are limited to 65,536 characters. Copy operates on the displayed text. Stored text is never rendered as executable HTML. Structured request details and snapshots mask secret-bearing keys recursively, including collections; app code should keep secrets out of unstructured messages and traces.
 

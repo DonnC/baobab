@@ -8,12 +8,18 @@ interface OverlayToast {
   title: string;
   message: string;
   tone: OverlayTone;
+  /** Finds what the server recorded, for people to pass on. */
+  reference?: string;
 }
 
 interface OverlayConfirmState {
   title: string;
   message: string;
 }
+
+const TOAST_MS = 5000;
+/** Long enough to copy or write down a reference. */
+const REFERENCE_TOAST_MS = 30000;
 
 @Injectable({ providedIn: 'root' })
 export class OverlayManagerService {
@@ -33,8 +39,8 @@ export class OverlayManagerService {
     this.push(title, message, 'success');
   }
 
-  showError(title: string, message: string): void {
-    this.push(title, message, 'error');
+  showError(title: string, message: string, reference?: string): void {
+    this.push(title, message, 'error', reference);
   }
 
   dismiss(id: number): void {
@@ -61,9 +67,9 @@ export class OverlayManagerService {
     subject.complete();
   }
 
-  private push(title: string, message: string, tone: OverlayTone): void {
+  private push(title: string, message: string, tone: OverlayTone, reference?: string): void {
     const id = this.nextId++;
-    this.items.update(current => [...current, { id, title, message, tone }]);
-    setTimeout(() => this.dismiss(id), 5000);
+    this.items.update(current => [...current, { id, title, message, tone, reference }]);
+    setTimeout(() => this.dismiss(id), reference ? REFERENCE_TOAST_MS : TOAST_MS);
   }
 }

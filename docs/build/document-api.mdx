@@ -124,11 +124,32 @@ Every error has the same body, Spring's `ProblemDetail` (RFC 9457, `application/
   "detail": "Task TASK-1 changed since it was loaded.",
   "instance": "/api/document/Task/TASK-1",
   "code": "ERR-RES-007",
+  "reference": "REQ-261216-7K4M2QXP",
   "timestamp": "2026-12-16T08:00:00Z"
 }
 ```
 
-Show `detail` to people and act on `code`. An app's endpoints answer the same way when they throw a Baobab exception, or Spring's `ErrorResponseException`.
+Show `detail` to people and act on `code`. Show `reference` too when people cannot fix the problem themselves: it [finds what happened](/build/exception-logs#trace-a-reference). An app's endpoints answer the same way when they throw a Baobab exception, or Spring's `ErrorResponseException`.
+
+### Error codes
+
+A code is `ERR-`, an area, and a number or a word.
+
+| Code | Meaning |
+| --- | --- |
+| `ERR-VAL-001` | A value is missing or wrong |
+| `ERR-RES-003` | The record does not exist, or the caller may not see it |
+| `ERR-RES-007` | Someone changed the record since it was loaded |
+| `ERR-DATA-409` | The change breaks a data rule, such as a unique value |
+| `ERR-AUTH-…` | Signing in or permission. `ERR-AUTH-002` is a missing permission. |
+| `ERR-BUS-004` | An app's hook failed |
+| `ERR-JOB-…`, `ERR-AI-…`, `ERR-NOTIFY-…` | A background job, the assistant or a notification |
+| `ERR-CFG-005` | The server is not set up for this |
+| `ERR-DB-006` | The database refused or failed |
+| `ERR-HTTP-…` | The request itself, with its HTTP status |
+| `ERR-SYS-999` | Anything unexpected |
+
+An app gives its own errors a code by extending `BaobabException` and returning it from `getErrorCode()`, such as `ERR-TASK-LOCKED`. Searching for a code in Desk shows the latest times it happened.
 
 ## Lists: filters, sort and total
 

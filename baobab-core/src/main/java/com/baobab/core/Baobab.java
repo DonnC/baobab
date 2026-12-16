@@ -271,6 +271,19 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
     }
 
+    /**
+     * The reference of the running request or job, such as {@code REQ-261216-7K4M2QXP}, to show to people and search
+     * for later; empty outside both.
+     */
+    public static Optional<String> reference() {
+        return com.baobab.core.audit.BaobabReference.current();
+    }
+
+    /** The exceptions and activity behind a reference, as the current user may read them. */
+    public static com.baobab.core.audit.BaobabTrace trace(String reference) {
+        return getInstance(com.baobab.core.audit.BaobabTraces.class).find(reference);
+    }
+
     /** The workspace's model for an app's own features: {@code Baobab.ai().client().prompt().user(text).call().content()}. */
     public static com.baobab.core.ai.BaobabAi ai() {
         return getInstance(com.baobab.core.ai.BaobabAi.class);

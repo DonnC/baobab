@@ -1,3 +1,4 @@
+import { findReference, issueReference } from '../../utils/helpers/reference.helper';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,7 +11,7 @@ import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { DiagnosticPanelComponent } from '../../shared/ui/diagnostic-panel/diagnostic-panel.component';
 import { EXCEPTION_LOG, EXCEPTION_LEVELS, EXCEPTION_SEARCH_FIELDS, EXCEPTION_SUMMARY_FIELDS } from '../../utils/constants/exception-log.const';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-exception-logs',
@@ -89,7 +90,11 @@ export class ExceptionLogsComponent {
       this.record.set(null); this.rows.set([]); this.total.set(null); this.updated.set(null);
     } finally {if (version === this.version) this.busy.set(false);}
   }
+  readonly traceLink = ['/',DESK_ROUTE,TRACE_ROUTE];
+  readonly issue = (record: BaobabDocument) => issueReference(record['fingerprint']);
   apply(level: string, source: string, field: string, query: string, since: string, repeated: boolean) {
+    const reference = findReference(query);
+    if (reference) {void this.router.navigate(this.traceLink,{queryParams:{ref:reference}}); return;}
     void this.router.navigate([], {relativeTo:this.route,queryParams:{level:level||null,source:source.trim()||null,field,q:query.trim()||null,since:since||null,repeated:repeated?'1':null,page:null}});
   }
   changePage(delta: number) {void this.router.navigate([], {relativeTo:this.route,queryParams:{page:this.page()+delta+1},queryParamsHandling:'merge'});}

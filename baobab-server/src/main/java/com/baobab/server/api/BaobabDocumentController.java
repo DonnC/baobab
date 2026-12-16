@@ -93,7 +93,7 @@ public class BaobabDocumentController {
             }
             return found
                     .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
-                    .orElse(ResponseEntity.notFound().build());
+                    .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));
         });
     }
 

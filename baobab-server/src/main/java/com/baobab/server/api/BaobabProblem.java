@@ -1,5 +1,7 @@
 package com.baobab.server.api;
 
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.BaobabReference;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -17,7 +19,8 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Baobab's error body: Spring's {@link ProblemDetail} with a {@code code} clients can act on and the time. */
+/** Baobab's error body: Spring's {@link ProblemDetail} with a {@code code} clients can act on, a {@code reference} to
+ * search for and the time. */
 public final class BaobabProblem {
 
     private BaobabProblem() {
@@ -38,11 +41,13 @@ public final class BaobabProblem {
             problem.setInstance(URI.create(current.getRequest().getRequestURI()));
         }
         problem.setProperty("code", code);
+        AuditExecutionContext.current().ifPresent(state -> state.errorCode = code);
+        BaobabReference.current().ifPresent(reference -> problem.setProperty("reference", reference));
         problem.setProperty("timestamp", Instant.now().toString());
         return problem;
     }
 
-    static String httpCode(int status) {
+    public static String httpCode(int status) {
         return "ERR-HTTP-" + status;
     }
 

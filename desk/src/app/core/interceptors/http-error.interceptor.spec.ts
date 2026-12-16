@@ -42,6 +42,17 @@ describe('saving a record someone else changed', () => {
     expect(overlay.toasts()[0]?.message).toBe('Refused');
   });
 
+  it('shows the reference of an error people cannot fix, once', () => {
+    const reference = 'REQ-261216-7K4M2QXP';
+    service.updateDocument('Task', 'TSK-1', {}).subscribe({ error: () => undefined });
+    http.expectOne(req => req.method === 'PUT').flush({ detail: `It failed. Reference: ${reference}.`, reference },
+      { status: 500, statusText: 'Failed' });
+    service.updateDocument('Task', 'TSK-1', {}).subscribe({ error: () => undefined });
+    http.expectOne(req => req.method === 'PUT').flush({ detail: 'Subject is required', reference }, { status: 400, statusText: 'Refused' });
+    expect(overlay.toasts().map(toast => [toast.message, toast.reference]))
+      .toEqual([['It failed.', reference], ['Subject is required', undefined]]);
+  });
+
   it('reports a conflict when the caller does not handle it', () => {
     service.updateDocument('Task', 'TSK-1', { version: 3 }).subscribe({ error: () => undefined });
     http.expectOne(req => req.method === 'PUT')

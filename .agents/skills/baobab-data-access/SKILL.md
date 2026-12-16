@@ -79,7 +79,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
 
 ### Errors
 
-The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code` and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
+The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code`, `reference` (finds the log entry) and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
 
 ### Form metadata
 
