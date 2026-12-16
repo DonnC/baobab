@@ -24,7 +24,8 @@ public class BenchmarkSqlCounters {
     @Bean public static BeanPostProcessor benchmarkDataSourceInstrumentation() {
         return new BeanPostProcessor() {
             @Override public Object postProcessAfterInitialization(Object bean, String name) {
-                return bean instanceof DataSource ds ? instrument(ds) : bean;
+                // A wrapper hands its calls to the pool, which is counted already.
+                return bean instanceof DataSource ds && !(bean instanceof DelegatingDataSource) ? instrument(ds) : bean;
             }
         };
     }

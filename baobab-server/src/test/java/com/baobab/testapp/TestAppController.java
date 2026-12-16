@@ -24,16 +24,28 @@ public class TestAppController {
     private final JdbcTemplate jdbc;
     private final BaobabDB db;
     private final BaobabReadableRecords readable;
+    private final FlakyCalls calls;
 
-    public TestAppController(JdbcTemplate jdbc, BaobabDB db, BaobabReadableRecords readable) {
+    public TestAppController(JdbcTemplate jdbc, BaobabDB db, BaobabReadableRecords readable, FlakyCalls calls) {
         this.jdbc = jdbc;
         this.db = db;
         this.readable = readable;
+        this.calls = calls;
     }
 
     @GetMapping("/totals")
     public Map<String, Object> totals() {
         return Map.of("tasks", count("Task"), "projects", count("Project"));
+    }
+
+    @GetMapping(path = "/greeting", version = "1")
+    public Map<String, Object> greeting() {
+        return Map.of("text", "Hello");
+    }
+
+    @GetMapping(path = "/greeting", version = "2")
+    public Map<String, Object> greetingV2() {
+        return Map.of("text", "Hello", "attempts", calls.flaky());
     }
 
     /** Tasks whose name or subject holds the text. */

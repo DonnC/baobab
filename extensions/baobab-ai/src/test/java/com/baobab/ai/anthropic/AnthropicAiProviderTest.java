@@ -8,13 +8,19 @@ import com.baobab.core.ai.BaobabAiRequest;
 import com.baobab.core.ai.BaobabAiResponse;
 import com.baobab.core.ai.BaobabAiToolSpec;
 import com.baobab.core.utils.BaobabJsonUtils;
+import com.sun.net.httpserver.HttpServer;
 import tools.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -83,5 +89,57 @@ class AnthropicAiProviderTest {
         assertThat(response.usage().inputTokens()).isEqualTo(1110);
         assertThat(response.usage().cachedInputTokens()).isEqualTo(1000);
         assertThat(response.usage().outputTokens()).isEqualTo(20);
+    }
+
+    @Test
+    void aReplyStreamsOverHttp() throws Exception {
+        String events = """
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":1}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Three "}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"customers."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":5}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+                """;
+        List<String> keys = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/v1/messages", exchange -> {
+            keys.add(exchange.getRequestHeaders().getFirst("Authorization"));
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = events.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            List<String> streamed = new ArrayList<>();
+            BaobabAiResponse response = provider.send(new BaobabAiRequest(
+                    new BaobabAiConnection("anthropic", "test-key", "http://127.0.0.1:" + server.getAddress().getPort()),
+                    "claude-opus-5-5", null, 1000, "Be brief.", null, List.of(BaobabAiMessage.user("How many customers?")), List.of()),
+                    streamed::add);
+
+            assertThat(streamed).containsExactly("Three ", "customers.");
+            assertThat(response.stopReason()).isEqualTo(BaobabAiResponse.StopReason.END);
+            assertThat(keys).containsExactly("Bearer test-key");
+        } finally {
+            server.stop(0);
+        }
     }
 }

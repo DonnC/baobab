@@ -1,16 +1,19 @@
 package com.baobab.core.notification;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import com.baobab.core.exception.BaobabNotificationException;
 
 import java.util.Map;
 
 /** A Notification Channel's settings for its provider: the JSON values and the decrypted secret. */
-public record ChannelSettings(String channel, Map<String, Object> values, String secret) {
+@NullMarked
+public record ChannelSettings(String channel, Map<String, Object> values, @Nullable String secret) {
     public ChannelSettings {
         values = values == null ? Map.of() : Map.copyOf(values);
     }
 
-    public String text(String key) {
+    public @Nullable String text(String key) {
         Object value = values.get(key);
         return value == null || value.toString().isBlank() ? null : value.toString().trim();
     }

@@ -51,7 +51,7 @@ public final class JdbcAutomationStore {
     public record Due(String tenant, String id, String actor) {}
 
     /** Receipts, events and late results written during the current change, so it counts as a change. */
-    private static final ThreadLocal<boolean[]> CHILD_WRITES = new ThreadLocal<>();
+    private static final ScopedValue<boolean[]> CHILD_WRITES = ScopedValue.newInstance();
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -231,12 +231,7 @@ public final class JdbcAutomationStore {
             var deliveries = new LinkedHashMap<String, Delivery>();
             run.deliveries.forEach(d -> deliveries.put(d.id(), d));
             boolean[] childWrites = {false};
-            CHILD_WRITES.set(childWrites);
-            try {
-                operation.accept(run);
-            } finally {
-                CHILD_WRITES.remove();
-            }
+            ScopedValue.where(CHILD_WRITES, childWrites).run(() -> operation.accept(run));
             boolean changed = !rowValues(run).equals(before) || childWrites[0] || !run.history.isEmpty()
                     || run.attempts.size() != attempts || run.evidence.size() != evidence
                     || !run.deliveries.equals(new ArrayList<>(deliveries.values()));
@@ -631,8 +626,7 @@ public final class JdbcAutomationStore {
     }
 
     private static void childWrite() {
-        var writes = CHILD_WRITES.get();
-        if (writes != null) writes[0] = true;
+        if (CHILD_WRITES.isBound()) CHILD_WRITES.get()[0] = true;
     }
 
     private static String definitionKey(String workflow, String version) { return workflow + '\u0000' + version; }

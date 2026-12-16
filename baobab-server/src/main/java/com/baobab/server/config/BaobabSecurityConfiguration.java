@@ -1,15 +1,15 @@
 package com.baobab.server.config;
 
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.context.BaobabLocal;
-import com.baobab.core.security.BaobabSecurityContextHolder;
+import com.baobab.server.audit.AuditRequestFilter;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabTokenAuthenticator;
 import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.server.auth.BaobabSessionCookie;
 import com.baobab.server.auth.BaobabSessionStore;
-import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
 import tools.jackson.databind.ObjectMapper;
@@ -204,9 +204,7 @@ public class BaobabSecurityConfiguration {
 
             // Login is anonymous, never a trusted development actor. Tenant remains framework-managed.
             if (java.util.Set.of("/api/auth/login", "/api/auth/register", "/api/auth/verification/start", "/api/auth/verification/complete").contains(request.getRequestURI().substring(request.getContextPath().length()))) {
-                TenantContext.setCurrent(new TenantExecution(effectiveTenant, "anonymous", Set.of(), false));
-                try { filterChain.doFilter(request, response); }
-                finally { BaobabSecurityContextHolder.clear(); TenantContext.clear(); BaobabLocal.clear(); SecurityContextHolder.clearContext(); }
+                proceed(anonymous(effectiveTenant), request, response, filterChain);
                 return;
             }
             BaobabAuthenticatedUser identity = null;
@@ -245,15 +243,7 @@ public class BaobabSecurityConfiguration {
             }
             if (machineClient == null && identity == null && !developmentActorAuthEnabled) {
                 // Public endpoints remain anonymous; actor headers are never proof of identity.
-                TenantContext.setCurrent(new TenantExecution(effectiveTenant, "anonymous", Set.of(), false));
-                try {
-                    filterChain.doFilter(request, response);
-                } finally {
-                    BaobabSecurityContextHolder.clear();
-                    TenantContext.clear();
-                    BaobabLocal.clear();
-                    SecurityContextHolder.clearContext();
-                }
+                proceed(anonymous(effectiveTenant), request, response, filterChain);
                 return;
             }
             BaobabSecuritySnapshot snapshot;
@@ -301,18 +291,15 @@ public class BaobabSecurityConfiguration {
                     machineClient != null ? com.baobab.core.audit.AuditActorKind.MACHINE : identity != null ? com.baobab.core.audit.AuditActorKind.USER : com.baobab.core.audit.AuditActorKind.DEVELOPMENT);
             List<String> roles = snapshot.roles();
 
-            BaobabLocal.setContext(BaobabLocal.Context.builder()
-                    .userName(snapshot.currentUser().displayName())
-                    .userEmail(snapshot.currentUser().email())
-                    .tenantId(effectiveTenant)
-                    .roles(roles)
-                    .build());
-            TenantContext.setCurrent(new TenantExecution(
-                    effectiveTenant,
-                    effectiveActor,
-                    Set.copyOf(roles),
-                    false));
-            BaobabSecurityContextHolder.set(snapshot);
+            BaobabExecution execution = BaobabExecution.current()
+                    .withTenant(new TenantExecution(effectiveTenant, effectiveActor, Set.copyOf(roles), false))
+                    .withUser(BaobabLocal.Context.builder()
+                            .userName(snapshot.currentUser().displayName())
+                            .userEmail(snapshot.currentUser().email())
+                            .tenantId(effectiveTenant)
+                            .roles(roles)
+                            .build())
+                    .withPermissions(snapshot);
             if (identity != null) identity = new BaobabAuthenticatedUser(identity.id(), identity.username(),
                     identity.email(), identity.displayName(), identity.tenantId(), Set.copyOf(roles), identity.metadata());
             SecurityContextHolder.getContext().setAuthentication(
@@ -321,12 +308,18 @@ public class BaobabSecurityConfiguration {
                             null,
                             roles.stream().map(SimpleGrantedAuthority::new).toList()));
 
+            proceed(execution, request, response, filterChain);
+        }
+
+        private static BaobabExecution anonymous(String tenant) {
+            return BaobabExecution.current().withTenant(new TenantExecution(tenant, "anonymous", Set.of(), false));
+        }
+
+        private static void proceed(BaobabExecution execution, HttpServletRequest request, HttpServletResponse response,
+                FilterChain chain) throws ServletException, IOException {
             try {
-                filterChain.doFilter(request, response);
+                AuditRequestFilter.within(execution, request, response, chain);
             } finally {
-                BaobabSecurityContextHolder.clear();
-                TenantContext.clear();
-                BaobabLocal.clear();
                 SecurityContextHolder.clearContext();
             }
         }

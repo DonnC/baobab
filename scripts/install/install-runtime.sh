@@ -424,7 +424,7 @@ After=network-online.target
 User=$account
 Group=$account
 WorkingDirectory=$prefix
-ExecStart=$cli_home/venv/bin/python $cli_home/launch.py $prefix $java_bin -Dbaobab.bootstrap.workspaceRoot=$prefix -jar $prefix/runtime/server.jar --spring.config.additional-location=file:$prefix/.baobab/production.properties --baobab.runtime.mode=live --baobab.runtime.allow-core-document-authoring=false --baobab.security.development-actor-auth-enabled=false --baobab.security.seed-demo-users=false --spring.h2.console.enabled=false
+ExecStart=$cli_home/venv/bin/python $cli_home/launch.py $prefix $java_bin -XX:+UseCompactObjectHeaders -Dbaobab.bootstrap.workspaceRoot=$prefix -jar $prefix/runtime/server.jar --spring.config.additional-location=file:$prefix/.baobab/production.properties --baobab.runtime.mode=live --baobab.runtime.allow-core-document-authoring=false --baobab.security.development-actor-auth-enabled=false --baobab.security.seed-demo-users=false --spring.h2.console.enabled=false
 Restart=on-failure
 SuccessExitStatus=143
 TimeoutStopSec=60

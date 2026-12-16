@@ -42,6 +42,8 @@ For rules, cover:
 
 Integration tests in `baobab-server` use `@SpringBootTest` with `@ActiveProfiles("test")`. They use the test app (`com.baobab.testapp` and `src/test/resources/test-workspace`), never an example app. **The `test` profile enables development actor sign-in**, so requests can carry `X-Baobab-Actor`, and an anonymous request is treated as a user. To test real anonymous behaviour, set `baobab.security.development-actor-auth-enabled=false`.
 
+For HTTP, prefer Spring's `RestTestClient` (`@AutoConfigureRestTestClient` beside `@AutoConfigureMockMvc`); `AppEndpointFeaturesTest` shows it.
+
 Generated code is rewritten, so do not test its internals.
 
 For portals: `baobab portal test OWNER NAME`, `baobab portal e2e OWNER NAME`, `baobab portal sdk-test`.

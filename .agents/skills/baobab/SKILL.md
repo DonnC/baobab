@@ -128,7 +128,7 @@ State these honestly rather than promising them:
 - No built-in one-time codes, SSO or forgotten-password flow, only extension points. Desk has no password-change screens yet; use the password endpoints.
 - Field policies do not cover `Version` history, list filters on the protected field, or raw SQL.
 - Realtime uses an in-process broker, so it does not span servers.
-- Built on Spring Boot 4.2, Spring Framework 7.1 and Jackson 3 (`tools.jackson`). The server runs on Java 25; apps compile for 17 or newer.
+- Built on Spring Boot 4.2, Spring Framework 7.1 and Jackson 3 (`tools.jackson`). The server and apps use Java 25; external bots on the RPA SDK can use 17 or newer.
 - No demonstrated capacity figure. Size with workload-specific tests.
 - Baobab is a developer preview, under active development.
 

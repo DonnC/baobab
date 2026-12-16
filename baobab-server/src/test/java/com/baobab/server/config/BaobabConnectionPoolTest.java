@@ -1,6 +1,5 @@
 package com.baobab.server.config;
 
-import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +16,7 @@ class BaobabConnectionPoolTest {
         properties.setMinimumIdle(1);
         var locator = mock(BaobabWorkspaceLocator.class);
         when(locator.resolveJdbcUrl(properties.getUrl())).thenReturn(properties.getUrl());
-        try (var pool = (HikariDataSource) new BaobabCoreConfiguration().baobabDataSource(properties, locator)) {
+        try (var pool = new BaobabCoreConfiguration().baobabConnectionPool(properties, locator)) {
             assertThat(pool.getMaximumPoolSize()).isEqualTo(4);
             assertThat(pool.getMinimumIdle()).isEqualTo(1);
             assertThat(pool.getJdbcUrl()).isEqualTo(properties.getUrl());

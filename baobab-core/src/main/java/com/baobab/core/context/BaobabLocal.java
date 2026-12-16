@@ -9,14 +9,8 @@ import lombok.Data;
  */
 public class BaobabLocal {
 
-    private static final ThreadLocal<Context> currentContext = new ThreadLocal<>();
-
-    public static void setContext(Context context) {
-        currentContext.set(context);
-    }
-
     public static Context get() {
-        Context ctx = currentContext.get();
+        Context ctx = BaobabExecution.current().user();
         if (ctx == null) {
             // Default "system" context if none provided
             return Context.builder()
@@ -26,10 +20,6 @@ public class BaobabLocal {
                     .build();
         }
         return ctx;
-    }
-
-    public static void clear() {
-        currentContext.remove();
     }
 
     @Data

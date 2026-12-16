@@ -121,6 +121,17 @@ Checkpoint, result and progress changes commit when an invocation yields. They a
 
 ![Job progress with checkpoint, execution time and custom queue](/assets/screens/desk-background-job-details.png)
 
+### Your own threads
+
+The workspace, user and permissions belong to the request, job or hook that is running. A thread you start yourself has none of them. Capture the context and run the work in it:
+
+```java
+BaobabExecution context = BaobabExecution.capture();
+executor.execute(() -> context.run(() -> bank.refresh(account)));
+```
+
+Prefer a background job when the work must survive a restart. Threads for work that mostly waits, such as calls to other systems, can be virtual: `Executors.newVirtualThreadPerTaskExecutor()`. Baobab serves requests, asynchronous hooks and notifications on virtual threads; background jobs keep ordinary ones, because their work can keep a processor busy.
+
 ### Real-world shapes
 
 - **Bulk import.** A file upload stores the file and queues `imports.run` with the file id. The job validates each row, saves through the document services and writes a per-row result document.

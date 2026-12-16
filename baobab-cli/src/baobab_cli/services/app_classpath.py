@@ -4,6 +4,10 @@ from baobab_cli.services.installed_apps_state import load_installed_apps_state
 from baobab_cli.services import library_conflicts
 
 
+# Java 25 packs object headers into 8 bytes, so objects on the heap take less room.
+JVM_FLAGS = ['-XX:+UseCompactObjectHeaders']
+
+
 def server_launch_arguments(workspace, jar: Path) -> list[str]:
     framework = library_conflicts.framework_libraries(workspace)
     installed = sorted((entry for entry in load_installed_apps_state(workspace).apps
@@ -33,8 +37,8 @@ def server_launch_arguments(workspace, jar: Path) -> list[str]:
                     raise ValueError('App library paths cannot contain commas (Boot loader.path delimiter)')
                 libraries.append(uri)
     if not libraries:
-        return ['-jar', str(jar)]
+        return [*JVM_FLAGS, '-jar', str(jar)]
     # Boot optional configurations are parent-loaded. A child-only Gson, for example,
     # passes a presence condition but cannot be resolved by that parent configuration.
-    return ['-Dloader.path=' + ','.join(libraries), '-cp', str(jar),
+    return [*JVM_FLAGS, '-Dloader.path=' + ','.join(libraries), '-cp', str(jar),
             'org.springframework.boot.loader.launch.PropertiesLauncher']

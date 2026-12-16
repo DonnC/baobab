@@ -1,5 +1,6 @@
 package com.baobab.core.security;
 
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.utils.BaobabConstants;
 
 import java.util.Optional;
@@ -8,17 +9,23 @@ import java.util.function.Supplier;
 
 public final class TenantContext {
 
-    private static final ThreadLocal<TenantExecution> CURRENT = new ThreadLocal<>();
+    /** Only {@link #setCurrent}, for tests. Requests, jobs and scopes bind a {@link BaobabExecution}. */
+    private static final ThreadLocal<TenantExecution> ON_THREAD = new ThreadLocal<>();
 
     private TenantContext() {
     }
 
+    /**
+     * Sets the workspace and user for this thread until {@link #clear}, where no request, job or scope is running.
+     * For tests and setup code; anything else uses {@link #callAs}, which cannot be left behind.
+     */
     public static void setCurrent(TenantExecution execution) {
-        CURRENT.set(execution);
+        ON_THREAD.set(execution);
     }
 
     public static Optional<TenantExecution> current() {
-        return Optional.ofNullable(CURRENT.get());
+        TenantExecution bound = BaobabExecution.current().tenant();
+        return Optional.ofNullable(bound != null ? bound : ON_THREAD.get());
     }
 
     public static TenantExecution requireCurrent() {
@@ -29,23 +36,14 @@ public final class TenantContext {
         return requireCurrent().tenantId();
     }
 
+    /** Undoes {@link #setCurrent}. */
     public static void clear() {
-        CURRENT.remove();
+        ON_THREAD.remove();
     }
 
     /** Runs work as {@code execution}, then restores whatever execution was active before. */
     public static <T> T callAs(TenantExecution execution, Supplier<T> work) {
-        TenantExecution previous = CURRENT.get();
-        CURRENT.set(execution);
-        try {
-            return work.get();
-        } finally {
-            if (previous == null) {
-                CURRENT.remove();
-            } else {
-                CURRENT.set(previous);
-            }
-        }
+        return BaobabExecution.current().withTenant(execution).call(work::get);
     }
 
     public static void runAs(TenantExecution execution, Runnable work) {

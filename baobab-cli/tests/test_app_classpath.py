@@ -27,11 +27,11 @@ class AppClasspathTest(unittest.TestCase):
                 (libraries / 'slf4j-api-2.0.17.jar').touch()
             args = server_launch_arguments(workspace, jar)
             self.assertEqual('org.springframework.boot.loader.launch.PropertiesLauncher', args[-1])
-            self.assertEqual(1, args[0].count('gson-2.10.1.jar'))
-            self.assertNotIn('slf4j', args[0])
+            self.assertEqual(1, args[1].count('gson-2.10.1.jar'))
+            self.assertNotIn('slf4j', args[1])
             uninstall_installed_app(workspace, 'baobab-native')
             uninstall_installed_app(workspace, 'baobab-other')
-            self.assertEqual(['-jar', str(jar)], server_launch_arguments(workspace, jar))
+            self.assertEqual(['-XX:+UseCompactObjectHeaders', '-jar', str(jar)], server_launch_arguments(workspace, jar))
 
     def test_conflicting_library_versions_fail_before_start(self):
         with tempfile.TemporaryDirectory() as directory:

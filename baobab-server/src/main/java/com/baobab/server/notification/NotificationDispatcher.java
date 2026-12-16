@@ -18,8 +18,11 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -88,11 +91,19 @@ public class NotificationDispatcher {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
+    private ObservationRegistry observations = ObservationRegistry.NOOP;
+
+    @Autowired(required = false)
+    void setObservations(ObservationRegistry observations) {
+        this.observations = observations;
+    }
+
     /** Hands deliveries to the workers; any the queue cannot take wait in the database for the sweeper. */
     public void submit(String tenant, List<String> names) {
+        Observation cause = observations.getCurrentObservation();
         for (String name : names) {
             try {
-                executor.execute(() -> TenantContext.runAs(TenantContext.system(tenant), () -> dispatchQuietly(name)));
+                executor.execute(() -> TenantContext.runAs(TenantContext.system(tenant), () -> observed(cause, () -> dispatchQuietly(name))));
             } catch (TaskRejectedException full) {
                 log.debug("Notification queue full; delivery {} waits for the sweeper", name);
                 return;
@@ -117,6 +128,12 @@ public class NotificationDispatcher {
             String tenant = String.valueOf(row.get("tenant_id"));
             submit(tenant, List.of(String.valueOf(row.get("name"))));
         }
+    }
+
+    /** Keeps a send in the trace of the request or job that asked for it. */
+    private static void observed(Observation cause, Runnable work) {
+        if (cause == null) work.run();
+        else cause.scoped(work);
     }
 
     private void dispatchQuietly(String name) {
@@ -151,7 +168,12 @@ public class NotificationDispatcher {
         String error = null;
         boolean retry = false;
         DeliveryResult result = null;
-        try {
+        Observation observation = Observation.createNotStarted(BaobabConstants.Metrics.NOTIFICATION_OBSERVATION, observations)
+                .contextualName("notify " + delivery.getChannelType())
+                .lowCardinalityKeyValue("channel", String.valueOf(delivery.getChannelType()))
+                .highCardinalityKeyValue("delivery", String.valueOf(name))
+                .highCardinalityKeyValue("attempt", String.valueOf(attempt)).start();
+        try (Observation.Scope scope = observation.openScope()) {
             if (notification == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "Its notification is gone.");
             BaobabNotificationChannel channel;
             ChannelSettings settings;
@@ -170,11 +192,15 @@ public class NotificationDispatcher {
             if (channel.html()) message = withBody(message, emailLayout.wrap(message));
             result = channel.send(message, settings);
         } catch (BaobabNotificationException refused) {
+            observation.error(refused);
             error = refused.getMessage();
             retry = refused.isRetryable();
         } catch (Exception failed) {
+            observation.error(failed);
             error = failed.getMessage() == null ? failed.getClass().getSimpleName() : failed.getMessage();
             retry = true;
+        } finally {
+            observation.stop();
         }
 
         String status = error == null ? NotificationStatus.SENT

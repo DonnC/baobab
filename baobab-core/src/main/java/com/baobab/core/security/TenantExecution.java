@@ -1,8 +1,11 @@
 package com.baobab.core.security;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import java.util.Set;
 
-public record TenantExecution(String tenantId, String userId, Set<String> roles, boolean systemMode) {
+@NullMarked
+public record TenantExecution(@Nullable String tenantId, @Nullable String userId, Set<String> roles, boolean systemMode) {
 
     public TenantExecution {
         if (!systemMode && (tenantId == null || tenantId.isBlank())) {

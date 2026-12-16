@@ -83,12 +83,13 @@ class AuditIntegrationTest {
     }
     @Test void customEventsAreBoundedMaskedScopedAndCorrelated() throws Exception {
         String name=as("default",()->{
-            try(var ignored=AuditExecutionContext.open("external-id","POST","/api/test","127.0.0.1","test-agent")) {
+            var request=AuditExecutionContext.create("external-id","POST","/api/test","127.0.0.1","test-agent");
+            return com.baobab.core.context.BaobabExecution.current().withAudit(request).call(()->{
                 String id=audit.recordSync(AuditEventRequest.builder().action("custom.reviewed").details(Map.of("password","sensitive-one","nested",List.of(Map.of("token","sensitive-two")))).build());
                 assertThat(documents.toDocumentMap("AuditEvent",documents.getDocument("AuditEvent",id).orElseThrow()).toString()).contains("***","external-id").doesNotContain("sensitive-one","sensitive-two");
                 assertThatThrownBy(()->audit.recordSync(AuditEventRequest.builder().action("custom.big").details(Map.of("value","x".repeat(20000))).build())).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
                 return id;
-            }
+            });
         });
         as("other-tenant",()->{assertThat(documents.getDocument("AuditEvent",name)).isEmpty();return null;});
         mvc.perform(post("/api/document/AuditEvent").header(BaobabConstants.HEADER_ACTOR,BaobabSecurityService.ADMIN_EMAIL).contentType("application/json").content("{}"))

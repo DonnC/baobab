@@ -4,6 +4,8 @@ import com.baobab.core.exception.BaobabConfigurationException;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+
 import javax.sql.DataSource;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -55,6 +57,9 @@ record JobCapacity(Map<String, Integer> workers, int limit) {
     static Integer poolSize(DataSource dataSource) {
         if (dataSource == null) {
             return null;
+        }
+        if (dataSource instanceof DelegatingDataSource wrapper) {
+            return poolSize(wrapper.getTargetDataSource());
         }
         BeanWrapper pool = PropertyAccessorFactory.forBeanPropertyAccess(dataSource);
         for (String property : new String[]{"maximumPoolSize", "maxTotal", "maxActive", "maxPoolSize"}) {

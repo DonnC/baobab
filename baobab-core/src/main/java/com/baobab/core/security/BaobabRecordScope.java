@@ -1,5 +1,6 @@
 package com.baobab.core.security;
 
+import org.jspecify.annotations.NullMarked;
 import com.baobab.core.persistence.FilterCriterion;
 
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.List;
  * <p>Scopes apply to the document API and {@code Baobab.get}; work running as the framework,
  * and document services called from code, are not scoped.</p>
  */
+@NullMarked
 public interface BaobabRecordScope {
 
     /** Conditions for the current user ({@code Baobab.user()}); empty when they see every record. */

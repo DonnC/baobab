@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -162,6 +163,13 @@ public class BaobabApiExceptionHandler {
         if (dataProblem != null && dataProblem.status().is4xxClientError()) {
             return buildResponse(dataProblem.status(), dataProblem.status().getReasonPhrase(), dataProblem.message(),
                     request, dataProblem.code());
+        }
+        // Spring's own refusals: a wrong method or content type, an API version nobody offers.
+        if (exception instanceof ErrorResponse refusal && HttpStatus.resolve(refusal.getStatusCode().value()) instanceof HttpStatus status
+                && status.is4xxClientError()) {
+            String detail = refusal.getBody().getDetail();
+            return buildResponse(status, status.getReasonPhrase(), detail != null ? detail : status.getReasonPhrase(),
+                    request, "ERR-HTTP-" + status.value());
         }
         queueExceptionLog("Unhandled API Exception", "ERR-SYS-999", exception, servletRequest);
         // Never echo the exception: it can hold SQL, class names or values. The reference finds the log entry.
