@@ -49,7 +49,7 @@
       "indexed": false,
       "in_list_view": true,
       "default_value": "simple",
-      "options": "simple\nfreemarker"
+      "options": "simple | Simple\nfreemarker | FreeMarker"
     },
     {
       "field_id": "notification-template-enabled",

@@ -35,7 +35,8 @@
       "required": true,
       "default_value": "Open",
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "options": "Open\nIn Progress\nBlocked\nDone"
     },
     {
       "field_id": "task-priority",
@@ -46,7 +47,8 @@
       "required": true,
       "default_value": "Medium",
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "options": "Low\nMedium\nHigh"
     },
     {
       "field_id": "task-due-date",

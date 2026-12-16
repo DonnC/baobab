@@ -25,7 +25,8 @@
       "required": true,
       "default_value": "Todo",
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "options": "Todo\nIn Progress\nDone"
     },
     {
       "field_id": "sub-task-due-date",

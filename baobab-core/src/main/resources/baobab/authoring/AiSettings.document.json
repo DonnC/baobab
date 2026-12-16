@@ -39,7 +39,6 @@
               "fieldname": "provider",
               "fieldtype": "Select",
               "label": "Provider",
-              "options": "anthropic\nopenai-compatible",
               "description": "OpenAI-compatible covers OpenAI, Gemini, Ollama, vLLM and LM Studio.",
               "default": "anthropic"
             },

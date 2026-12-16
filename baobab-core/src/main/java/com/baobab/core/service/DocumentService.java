@@ -207,6 +207,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         requireUniqueValues(definition, documentType, doc);
         requireColumnLengths(definition, doc);
+        values.requireOfferedChoices(definition, doc, () -> doc.getId() == null ? Optional.empty()
+                : resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId()));
         values.sealSecrets(definition, documentType, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);

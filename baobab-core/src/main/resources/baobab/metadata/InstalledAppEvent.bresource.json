@@ -44,7 +44,8 @@
       "storage": "physical",
       "required": true,
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "options": "INSTALLED\nUPDATED\nENABLED\nDISABLED\nUNINSTALLED\nREORDERED\nSEED_DATA\nSAMPLE_DATA"
     },
     {
       "field_id": "installed-app-event-source",

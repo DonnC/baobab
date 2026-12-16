@@ -1,4 +1,5 @@
 // Ships with Baobab; only contributor mode can change it.
+// Provider lists what this server has installed, including providers of apps.
 // Check connection tests the saved settings and offers the models the provider lists.
 
 function addCheckConnection(frm) {
@@ -23,4 +24,13 @@ function addCheckConnection(frm) {
   }, 'secondary', false);
 }
 
-frm.on('refresh', (_value, frm) => addCheckConnection(frm));
+async function showProviders(frm) {
+  const response = await frm.call({ method: '/api/ai/status', type: 'GET' });
+  if (!response.success) return;
+  frm.set_df_property('provider', 'options', (response.message.providers ?? []).map(entry => `${entry.id} | ${entry.label}`).join('\n'));
+}
+
+frm.on('refresh', (_value, frm) => {
+  addCheckConnection(frm);
+  return showProviders(frm);
+});

@@ -40,7 +40,7 @@ When a document is saved from its form, the server decides each field's storage:
 
 A save refuses a Data, Select or plain Link value longer than 255 characters and names the field, instead of failing in the database. Use Text for anything longer.
 
-Select and MultiSelect options are one per line, `value` or `value | Label`: the value is stored, and Desk shows the label. A Code field's options name its language (`json`, `html`, `python`, ...); it is stored as text. A Color field stores `#RRGGBB`.
+Select and MultiSelect options are one per line, `value` or `value | Label`: the value is stored, and Desk shows the label. A save with a value that is not an option is refused, from Desk, REST or Java. A record keeps a value it already had when its option is removed, and a field without options, or whose options the form script sets with `frm.set_df_property`, takes any value on the server: the form checks those. A Code field's options name its language (`json`, `html`, `python`, ...); it is stored as text. A Color field stores `#RRGGBB`.
 
 An Html field whose options hold HTML shows that HTML on the form and is never stored; use one for short help in a collapsed section, as the notification and permission forms do. An Html field without options is filled by a script (`frm.set_value`) and stored like Text.
 

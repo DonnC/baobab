@@ -27,6 +27,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - A missing record, document type or page, and a page or list someone may not open, answer with the same error body as everything else. Some had an empty one.
 - A hook that refuses a save with a permission, conflict or app error answers with that error. Only validation errors did; the rest became a server error.
 - Failed runs of the same job count as one exception instead of one each.
+- **Breaking:** saving a document refuses a Select or MultiSelect value that is not one of the field's options, also in table rows. Only imports did. Records keep values they already have, and fields whose options a form script sets are checked by the form only.
+- AI Settings lists every provider the server has, so one added by an app can be chosen.
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
 - **Breaking for API clients: errors are Spring's `ProblemDetail`** (`application/problem+json`). The text is in `detail` instead of `message`, and `title` and `instance` replace `error` and `path`. `code`, `status` and `timestamp` stay. Every endpoint answers this way, sign-in included. [Errors](docs/build/document-api.mdx#errors)
 - **Caches are Spring's, held by Caffeine.** Apps can use `@Cacheable` and the related annotations; entries are kept apart by workspace. **Breaking for apps:** `Baobab.cache()` gives Spring `Cache` objects with `workspace(name)` and `shared(name)` instead of `region(...)`. [Cache](docs/operate/configuration.mdx#cache)

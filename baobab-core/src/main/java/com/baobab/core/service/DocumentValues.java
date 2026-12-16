@@ -8,7 +8,10 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabFieldValues;
 import com.baobab.core.utils.BaobabUuidUtils;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
@@ -21,11 +24,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 
 /** Moves values between what callers send and a document's fields: types, links, table rows and sealed secrets. */
 final class DocumentValues {
+
+    private static final Pattern SETS_OPTIONS = Pattern.compile("set_df_property\\s*\\([^;]*?['\"`]options['\"`]");
 
     private final DocumentService<?> service;
 
@@ -353,6 +360,68 @@ final class DocumentValues {
             if (field.storage() == FieldStorage.PHYSICAL) return;
         }
         document.getData().put(field.fieldname(), value);
+    }
+
+    /**
+     * Refuses a Select or MultiSelect value the field does not offer, also in table rows. A field without options
+     * takes any value, and so does one whose options the type's form script sets: those choices are only known to the
+     * open form, which checks them. A value the record already holds stays allowed,
+     * so taking an option away does not block every later change to older records.
+     */
+    void requireOfferedChoices(BResourceDefinition definition, BaobabDocument doc, Supplier<Optional<? extends BaobabDocument>> stored) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() == BFieldType.TABLE && field.options() != null) {
+                BResourceDefinition child = service.resourceRegistry.find(field.options()).orElse(null);
+                if (child == null || !(read(doc, field) instanceof List<?> rows)) continue;
+                for (BFieldDefinition column : child.fields()) {
+                    List<String> refused = notOffered(column, rows.stream().map(row -> cell(row, column)).toList());
+                    if (refused.isEmpty() || scriptSetsOptions(definition, column)) continue;
+                    Object before = stored.get().map(old -> read(old, field)).orElse(null);
+                    List<?> oldRows = before instanceof List<?> list ? list : List.of();
+                    refuse(field.label() + ": " + column.label(), column, refused,
+                            notOffered(column, oldRows.stream().map(row -> cell(row, column)).toList()));
+                }
+                continue;
+            }
+            List<String> refused = notOffered(field, java.util.Collections.singletonList(read(doc, field)));
+            if (refused.isEmpty() || scriptSetsOptions(definition, field)) continue;
+            refuse(field.label(), field, refused,
+                    notOffered(field, java.util.Collections.singletonList(stored.get().map(old -> read(old, field)).orElse(null))));
+        }
+    }
+
+    /** Asked only once a value is about to be refused, so an ordinary save does not read the script. */
+    private boolean scriptSetsOptions(BResourceDefinition definition, BFieldDefinition field) {
+        BResourceDefinition scripts = service.resourceRegistry.find(BaobabConstants.Resources.CLIENT_SCRIPT).orElse(null);
+        if (scripts == null) return false;
+        return service.baobabDB.getList(scripts, List.of(new FilterCriterion(BaobabConstants.ClientScriptFields.DOCUMENT_TYPE,
+                        SqlFilterOperator.EQ, definition.resourceName())), 1, 0).stream()
+                .filter(script -> Boolean.TRUE.equals(script.fieldValue(BaobabConstants.ClientScriptFields.ENABLED)))
+                .map(script -> String.valueOf(script.fieldValue(BaobabConstants.ClientScriptFields.SCRIPT)))
+                .anyMatch(text -> SETS_OPTIONS.matcher(text).find()
+                        && Pattern.compile("['\"`]" + Pattern.quote(field.fieldname()) + "['\"`]").matcher(text).find());
+    }
+
+    private List<String> notOffered(BFieldDefinition field, List<?> given) {
+        boolean several = field.fieldtype() == BFieldType.MULTISELECT;
+        if (!several && field.fieldtype() != BFieldType.SELECT) return List.of();
+        List<String> offered = BaobabFieldValues.optionValues(field.options());
+        if (offered.isEmpty()) return List.of();
+        return given.stream().filter(java.util.Objects::nonNull)
+                .flatMap(value -> several ? BaobabFieldValues.stringList(value).stream() : java.util.stream.Stream.of(value.toString()))
+                .filter(value -> !value.isBlank() && !offered.contains(value)).distinct().toList();
+    }
+
+    private void refuse(String label, BFieldDefinition field, List<String> refused, List<String> alreadyStored) {
+        refused.stream().filter(value -> !alreadyStored.contains(value)).findFirst().ifPresent(value -> {
+            throw new BaobabValidationException(label + " cannot be \"" + value + "\". Choose one of: "
+                    + String.join(", ", BaobabFieldValues.optionValues(field.options())) + ".");
+        });
+    }
+
+    private Object cell(Object row, BFieldDefinition column) {
+        return row instanceof BaobabDocument document ? read(document, column)
+                : row instanceof Map<?, ?> map ? map.get(column.fieldname()) : null;
     }
 
     void sealSecrets(BResourceDefinition definition, String documentType, BaobabDocument doc) {
