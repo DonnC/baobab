@@ -1,4 +1,5 @@
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { fakeTime } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -48,10 +49,10 @@ describe('Background Jobs workspace', () => {
     expect(fixture.componentInstance.job()?.['name']).toBe('new');
     http.verify(); fixture.destroy();
   });
-  it('does not poll job status automatically', fakeAsync(() => {
+  it('does not poll job status automatically', fakeTime(async tick => {
     const {fixture,http}=setup('manual');
     http.expectOne('/api/document/BackgroundJob/manual').flush({name:'manual',job_class:'worker',method_name:'run',status:'Running'});
-    tick();fixture.detectChanges();tick(10000);
+    await tick();fixture.detectChanges();await tick(10000);
     http.expectNone(request=>request.url.startsWith('/api/document/BackgroundJob'));
     expect(fixture.nativeElement.textContent).not.toContain('Auto-refresh');http.verify();fixture.destroy();
   }));

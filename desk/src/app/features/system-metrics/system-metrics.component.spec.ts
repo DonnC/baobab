@@ -1,4 +1,5 @@
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { fakeTime } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -38,15 +39,15 @@ describe('Metrics workspace', () => {
     expect(fixture.nativeElement.querySelector('a[aria-label="Default document view"]').getAttribute('href')).toContain('/desk/documents/SystemMetric/metric-a');
     http.verify(); fixture.destroy();
   });
-  it('keeps absent numbers distinct from zero and refreshes only on request', fakeAsync(() => {
+  it('keeps absent numbers distinct from zero and refreshes only on request', fakeTime(async tick => {
     const {fixture, http} = setup('manual');
     http.expectOne('/api/document/SystemMetric/manual').flush({name: 'manual', metric: 'counter', count: null});
-    tick(); fixture.detectChanges(); tick(10000);
+    await tick(); fixture.detectChanges(); await tick(10000);
     expect(fixture.componentInstance.amount(fixture.componentInstance.record()!, 'count')).toBeNull();
     http.expectNone(request => request.url.startsWith('/api/document/SystemMetric'));
     fixture.nativeElement.querySelector('button[aria-label="Refresh metrics"]').click();
     http.expectOne('/api/document/SystemMetric/manual').flush({name: 'manual', metric: 'counter', count: 5});
-    tick(); expect(fixture.componentInstance.record()!['count']).toBe(5);
+    await tick(); expect(fixture.componentInstance.record()!['count']).toBe(5);
     http.verify(); fixture.destroy();
   }));
   it('clears stale data when access is denied after navigation', async () => {

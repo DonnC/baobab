@@ -4,8 +4,7 @@ import {
   ErrorHandler,
   inject,
   provideAppInitializer,
-  provideBrowserGlobalErrorListeners,
-  provideZoneChangeDetection
+  provideBrowserGlobalErrorListeners
 } from '@angular/core';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 
@@ -20,7 +19,6 @@ import { BrandingService } from './core/branding/branding.service';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideZoneChangeDetection({ eventCoalescing: true }),
     provideHttpClient(withXhr(), withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
     { provide: ErrorHandler, useClass: GlobalErrorHandler },

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { Tick, fakeTime } from '../../../testing/time';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -32,19 +33,19 @@ describe('Timeline', () => {
     return { fixture, page: fixture.nativeElement as HTMLElement, http: TestBed.inject(HttpTestingController) };
   }
 
-  function loaded(query: Record<string, string>) {
+  async function loaded(tick: Tick, query: Record<string, string>) {
     const context = open(query);
     const request = context.http.expectOne(item => item.url === '/api/activity/timeline');
     request.flush({ from: '', to: '', more: false, steps: STEPS,
       sessions: [{ id: 's1', actor: 'amy@example.com', from: STEPS[0].at, to: STEPS[2].at, estimated: false },
         { id: 's2', actor: 'amy@example.com', from: STEPS[3].at, to: STEPS[3].at, estimated: true }] });
-    tick();
+    await tick();
     context.fixture.detectChanges();
     return { ...context, request };
   }
 
-  it('starts at the event it was opened from and shows what changed', fakeAsync(() => {
-    const { page, request } = loaded({ person: 'amy@example.com', from: '2026-12-16T08:00:00Z', to: '2026-12-16T22:00:00Z', at: 'b' });
+  it('starts at the event it was opened from and shows what changed', fakeTime(async tick => {
+    const { page, request } = await loaded(tick, { person: 'amy@example.com', from: '2026-12-16T08:00:00Z', to: '2026-12-16T22:00:00Z', at: 'b' });
     expect(request.request.params.get('person')).toBe('amy@example.com');
     expect(request.request.params.get('from')).toBe('2026-12-16T08:00:00Z');
     expect(page.querySelector('article')?.textContent).toContain('Open');
@@ -52,19 +53,19 @@ describe('Timeline', () => {
     expect(page.querySelector('[aria-current=step]')?.textContent).toContain('Changed');
   }));
 
-  it('plays to the end, then stops', fakeAsync(() => {
-    const { fixture, page } = loaded({ person: 'amy@example.com' });
+  it('plays to the end, then stops', fakeTime(async tick => {
+    const { fixture, page } = await loaded(tick, { person: 'amy@example.com' });
     page.querySelector<HTMLButtonElement>('button[aria-label=Play]')!.click();
-    tick(1500);
+    await tick(1500);
     fixture.detectChanges();
     expect(fixture.componentInstance.index()).toBe(1);
-    tick(1500 * 4);
+    await tick(1500 * 4);
     expect(fixture.componentInstance.index()).toBe(3);
     expect(fixture.componentInstance.playing()).toBe(false);
   }));
 
-  it('keeps to one kind of step or one session', fakeAsync(() => {
-    const { fixture, page } = loaded({ type: 'Task', id: 't1' });
+  it('keeps to one kind of step or one session', fakeTime(async tick => {
+    const { fixture, page } = await loaded(tick, { type: 'Task', id: 't1' });
     fixture.componentInstance.filter.set('denied');
     fixture.detectChanges();
     expect(page.querySelectorAll('ol li').length).toBe(1);
@@ -77,13 +78,13 @@ describe('Timeline', () => {
     expect(fixture.componentInstance.steps().map(entry => entry.name)).toEqual(['d']);
   }));
 
-  it('asks for nothing until a person or record is chosen, and says when access is missing', fakeAsync(() => {
+  it('asks for nothing until a person or record is chosen, and says when access is missing', fakeTime(async tick => {
     const { fixture, http } = open({});
     http.expectNone(() => true);
     fixture.componentInstance.person.set('amy@example.com');
     void fixture.componentInstance.load();
     http.expectOne(item => item.url === '/api/activity/timeline').flush({}, { status: 403, statusText: 'Forbidden' });
-    tick();
+    await tick();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('do not have access');
   }));

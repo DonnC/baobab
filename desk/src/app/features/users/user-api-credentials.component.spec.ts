@@ -1,4 +1,5 @@
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { fakeTime } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
@@ -13,10 +14,10 @@ describe('Shared User API credentials controls', () => {
     spyOn(TestBed.inject(OverlayManagerService),'confirm').and.returnValue(of(true));
     return {fixture,http:TestBed.inject(HttpTestingController)};
   }
-  it('retains the one-time secret until dismissal before refreshing the parent form', fakeAsync(() => {
+  it('retains the one-time secret until dismissal before refreshing the parent form', fakeTime(async tick => {
     const {fixture,http}=setup();const changed=jasmine.createSpy('changed');fixture.componentInstance.changed.subscribe(changed);
-    void fixture.componentInstance.generate();tick();
-    http.expectOne('/api/users/alice%40example.org/api-credentials').flush({clientId:'bbk_test',clientSecret:'bbs_test'});tick();fixture.detectChanges();
+    void fixture.componentInstance.generate();await tick();
+    http.expectOne('/api/users/alice%40example.org/api-credentials').flush({clientId:'bbk_test',clientSecret:'bbs_test'});await tick();fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('dialog')).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('bbs_test');
     expect(fixture.nativeElement.textContent).not.toContain('bbk_test');
@@ -24,26 +25,26 @@ describe('Shared User API credentials controls', () => {
     fixture.componentInstance.closeSecret();expect(changed).toHaveBeenCalledTimes(1);expect(fixture.componentInstance.secret()).toBeNull();
     http.verify();fixture.destroy();
   }));
-  it('discards a secret when the viewed user changed while generation was pending', fakeAsync(() => {
-    const {fixture,http}=setup();void fixture.componentInstance.generate();tick();
+  it('discards a secret when the viewed user changed while generation was pending', fakeTime(async tick => {
+    const {fixture,http}=setup();void fixture.componentInstance.generate();await tick();
     const request=http.expectOne('/api/users/alice%40example.org/api-credentials');
     fixture.componentRef.setInput('email','bob@example.org');fixture.detectChanges();
-    request.flush({clientId:'bbk_test',clientSecret:'bbs_test'});tick();fixture.detectChanges();
+    request.flush({clientId:'bbk_test',clientSecret:'bbs_test'});await tick();fixture.detectChanges();
     expect(fixture.componentInstance.secret()).toBeNull();expect(fixture.nativeElement.querySelector('dialog')).toBeNull();
     http.verify();fixture.destroy();
   }));
-  it('requires a clean saved form before generating credentials', fakeAsync(() => {
+  it('requires a clean saved form before generating credentials', fakeTime(async tick => {
     const {fixture,http}=setup();fixture.componentRef.setInput('disabled',true);fixture.detectChanges();
-    void fixture.componentInstance.generate();tick();
+    void fixture.componentInstance.generate();await tick();
     expect(fixture.nativeElement.querySelector('button').disabled).toBeTrue();http.verify();fixture.destroy();
   }));
-  it('makes revocation an explicit immediate command and acknowledges the saved result', fakeAsync(() => {
+  it('makes revocation an explicit immediate command and acknowledges the saved result', fakeTime(async tick => {
     const {fixture,http}=setup();fixture.componentRef.setInput('enabled',true);fixture.detectChanges();
     const overlay=TestBed.inject(OverlayManagerService);const success=spyOn(overlay,'showSuccess');
     const changed=jasmine.createSpy('changed');fixture.componentInstance.changed.subscribe(changed);
-    void fixture.componentInstance.revoke();tick();
+    void fixture.componentInstance.revoke();await tick();
     expect(overlay.confirm).toHaveBeenCalledWith(jasmine.stringMatching('saves immediately'));
-    http.expectOne({method:'DELETE',url:'/api/users/alice%40example.org/api-credentials'}).flush(null);tick();
+    http.expectOne({method:'DELETE',url:'/api/users/alice%40example.org/api-credentials'}).flush(null);await tick();
     expect(success).toHaveBeenCalledWith('API access revoked','The change has been saved.');
     expect(changed).toHaveBeenCalledTimes(1);http.verify();fixture.destroy();
   }));

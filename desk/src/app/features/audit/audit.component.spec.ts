@@ -1,4 +1,5 @@
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { fakeTime } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -29,10 +30,10 @@ describe('Audit workspace',()=>{
     expect(fixture.nativeElement.querySelector('select[aria-label="Activity outcome"]').value).toBe('DENIED');
     expect(fixture.nativeElement.querySelector('select[aria-label="Activity category"]').value).toBe('SECURITY');http.verify();fixture.destroy();
   });
-  it('renders escaped read-only details without polling',fakeAsync(()=>{
+  it('renders escaped read-only details without polling',fakeTime(async tick => {
     const {fixture,http}=setup('event-a');
     http.expectOne('/api/document/AuditEvent/event-a').flush({name:'event-a',action:'custom.review',actor:'<script>bad</script>',outcome:'COMPLETED',details:'{"safe":true}'});
-    tick();fixture.detectChanges();tick(10000);
+    await tick();fixture.detectChanges();await tick(10000);
     expect(fixture.nativeElement.querySelector('script,input,textarea')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('<script>bad</script>');
     http.expectNone(request=>request.url.startsWith('/api/'));http.verify();fixture.destroy();

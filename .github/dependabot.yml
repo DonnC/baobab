@@ -35,8 +35,6 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # Desk moves to a new Angular version together with vant-flow.
-      - dependency-name: "zone.js"
-        update-types: ["version-update:semver-minor"]
       - dependency-name: "@angular/*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@angular-devkit/*"

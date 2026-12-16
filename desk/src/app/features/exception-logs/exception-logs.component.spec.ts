@@ -1,4 +1,5 @@
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { fakeTime } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -35,10 +36,10 @@ describe('Exception Log workspace', () => {
     expect(fixture.nativeElement.querySelector('script, input, textarea')).toBeNull();
     http.verify();fixture.destroy();
   });
-  it('uses manual refresh with no periodic API calls', fakeAsync(() => {
+  it('uses manual refresh with no periodic API calls', fakeTime(async tick => {
     const {fixture,http}=setup('manual');
     http.expectOne('/api/document/ExceptionLog/manual').flush({name:'manual',title:'Failure',source:'job',level:'ERROR'});
-    tick();fixture.detectChanges();tick(10000);
+    await tick();fixture.detectChanges();await tick(10000);
     http.expectNone(request=>request.url.startsWith('/api/document/ExceptionLog'));
     expect(fixture.nativeElement.textContent).not.toContain('Auto-refresh');http.verify();fixture.destroy();
   }));

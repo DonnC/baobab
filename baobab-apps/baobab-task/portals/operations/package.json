@@ -22,8 +22,7 @@
     "@baobab/portal-sdk": "file:../../../../sdk/typescript/portal",
     "@baobab/ui": "file:../../../../sdk/typescript/ui",
     "rxjs": "~7.8.0",
-    "tslib": "^2.9.1",
-    "zone.js": "~0.16.4"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@angular/build": "^22.3.1",

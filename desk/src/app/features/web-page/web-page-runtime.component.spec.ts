@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { loaded } from '../../../testing/time';
 import { provideTestBranding } from '../../core/branding/branding.testing';
 import { ActivatedRoute, Router, UrlSegment } from '@angular/router';
 import { of } from 'rxjs';
@@ -23,7 +24,7 @@ const render = async (path: string, resolve: jasmine.Spy, signedIn: boolean) => 
   ] });
   const fixture = TestBed.createComponent(WebPageRuntimeComponent);
   fixture.autoDetectChanges();
-  await fixture.whenStable();
+  await loaded(fixture);
   return fixture;
 };
 
