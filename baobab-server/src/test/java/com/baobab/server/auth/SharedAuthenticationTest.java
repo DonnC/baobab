@@ -51,7 +51,7 @@ class SharedAuthenticationTest {
         try {
             List<Callable<Boolean>> tasks = new ArrayList<>();
             for (int i = 0; i < 8; i++) tasks.add(() -> {
-                try { (Thread.currentThread().getId() % 2 == 0 ? first : second).issue(user); return true; }
+                try { (Thread.currentThread().threadId() % 2 == 0 ? first : second).issue(user); return true; }
                 catch (IllegalStateException exception) { return false; }
             });
             long issued = 0;

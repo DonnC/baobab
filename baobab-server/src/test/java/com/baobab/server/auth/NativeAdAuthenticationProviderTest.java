@@ -34,7 +34,7 @@ class NativeAdAuthenticationProviderTest {
     }
     @Test void domainScopeAndPagingAreCombinedWithoutSuppressingIncompleteResults() throws Exception {
         var provider=provider();
-        var paging=new org.springframework.ldap.control.PagedResultsDirContextProcessor(25);
+        var paging=new org.springframework.ldap.control.PagedResultsControlExchangeDirContextProcessor(25);
         var chain=(org.springframework.ldap.core.support.AggregateDirContextProcessor)provider.searchProcessor(paging);
         assertThat(chain.getDirContextProcessors()).hasSize(2).contains(paging);
         var scope=(org.springframework.ldap.control.AbstractRequestControlDirContextProcessor)chain.getDirContextProcessors().get(0);

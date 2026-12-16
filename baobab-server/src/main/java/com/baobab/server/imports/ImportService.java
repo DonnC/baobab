@@ -298,9 +298,7 @@ public class ImportService {
     }
     private void stage(String id, List<ImportFileReader.SourceRow> rows) {
         store.jdbc.batchUpdate("INSERT INTO baobab_import_row (run_id,row_number,source_json,state) VALUES (?,?,?,'Unchecked')",
-                rows, 100, (statement, row) -> {
-                    statement.setString(1,id); statement.setInt(2,row.number()); statement.setString(3,json(row.cells()));
-                });
+                rows.stream().map(row -> new Object[]{id, row.number(), json(row.cells())}).toList());
     }
     private ImportPlan plan(Map<String,Object> run, Map<String,Object> row) {
         String type=str(run,"document_type"),mode=str(run,"mode");

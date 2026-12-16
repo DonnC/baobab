@@ -7,7 +7,7 @@ import com.baobab.core.security.*;
 import org.springframework.core.env.Environment;
 import org.springframework.ldap.core.*;
 import org.springframework.ldap.core.support.*;
-import org.springframework.ldap.control.PagedResultsDirContextProcessor;
+import org.springframework.ldap.control.PagedResultsControlExchangeDirContextProcessor;
 import org.springframework.ldap.control.AbstractRequestControlDirContextProcessor;
 import org.springframework.ldap.support.LdapEncoder;
 import javax.naming.directory.SearchControls;
@@ -112,7 +112,7 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         try {
             // A single bounded page; its connection-scoped cookie is deliberately not exposed as a durable cursor.
             return SingleContextSource.doWithSingleContext(context, operations->{
-                var page=new PagedResultsDirContextProcessor(query.limit());
+                var page=new PagedResultsControlExchangeDirContextProcessor(query.limit());
                 var result=operations.search(base,searchFilter(query.search()),controls(0),this::profile,searchProcessor(page));
                 return new BaobabUserPage(result,null,page.hasMore());
             });
@@ -122,7 +122,7 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         tenant(query.tenantId());
         try {
             SingleContextSource.doWithSingleContext(context,operations->{
-                var page=new PagedResultsDirContextProcessor(query.limit());
+                var page=new PagedResultsControlExchangeDirContextProcessor(query.limit());
                 do {
                     if(Thread.currentThread().isInterrupted()) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"Directory sync interrupted");
                     batch.accept(operations.search(base,searchFilter(query.search()),controls(0),this::profile,searchProcessor(page)));

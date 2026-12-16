@@ -135,12 +135,8 @@ final class ChildRows {
             return 0;
         }
         PreparedInsertStatement template = db.prepareInsert(def, docs.get(0));
-        jdbcTemplate.batchUpdate(template.sql(), docs, docs.size(), (preparedStatement, doc) -> {
-            PreparedInsertStatement statement = db.prepareInsert(def, doc);
-            for (int index = 0; index < statement.parameters().size(); index++) {
-                preparedStatement.setObject(index + 1, statement.parameters().get(index));
-            }
-        });
+        jdbcTemplate.batchUpdate(template.sql(),
+                docs.stream().map(doc -> db.prepareInsert(def, doc).parameters().toArray()).toList());
         return 1;
     }
 
@@ -154,22 +150,21 @@ final class ChildRows {
         String sql = "UPDATE " + sqlDialect.tableName(def.tableName()) + " SET " + String.join(", ", assignments)
                 + " WHERE id = ?" + (def.tenantScoped() ? " AND tenant_id = ?" : "");
 
-        jdbcTemplate.batchUpdate(sql, docs, docs.size(), (preparedStatement, doc) -> {
-            int index = 1;
-            preparedStatement.setObject(index++, sqlDialect.jdbcValue(doc.getModifiedAt()));
-            preparedStatement.setObject(index++, doc.getCreatedBy());
-            preparedStatement.setObject(index++, doc.getModifiedBy());
-            preparedStatement.setObject(index++, doc.getVersion());
+        jdbcTemplate.batchUpdate(sql, docs.stream().map(doc -> {
+            List<Object> parameters = new ArrayList<>();
+            parameters.add(sqlDialect.jdbcValue(doc.getModifiedAt()));
+            parameters.add(doc.getCreatedBy());
+            parameters.add(doc.getModifiedBy());
+            parameters.add(doc.getVersion());
             Values values = values(def, doc);
-            for (Object value : values.columns().values()) {
-                preparedStatement.setObject(index++, sqlDialect.jdbcValue(value));
-            }
-            preparedStatement.setObject(index++, rows.json(values.additionalData()));
-            preparedStatement.setObject(index++, doc.getId());
+            values.columns().values().forEach(value -> parameters.add(sqlDialect.jdbcValue(value)));
+            parameters.add(rows.json(values.additionalData()));
+            parameters.add(doc.getId());
             if (def.tenantScoped()) {
-                preparedStatement.setObject(index, TenantContext.requireTenantId());
+                parameters.add(TenantContext.requireTenantId());
             }
-        });
+            return parameters.toArray();
+        }).toList());
         return 1;
     }
 
