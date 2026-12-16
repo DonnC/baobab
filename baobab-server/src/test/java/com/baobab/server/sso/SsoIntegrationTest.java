@@ -368,7 +368,8 @@ class SsoIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT sealed_key FROM baobab_signing_keys FETCH FIRST 1 ROW ONLY", String.class)).startsWith("bsec:");
 
         visit(signInTo(app(Map.of()), "openid profile"));
-        jdbc.update("UPDATE oauth2_authorization SET created_at = DATEADD('DAY', -2, CURRENT_TIMESTAMP) WHERE state IS NOT NULL");
+        jdbc.update("UPDATE oauth2_authorization SET created_at = ? WHERE state IS NOT NULL",
+                java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2))));
         signIns.removeExpired();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM oauth2_authorization WHERE state IS NOT NULL", Integer.class)).isZero();
     }
