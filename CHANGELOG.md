@@ -15,7 +15,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - A request or job takes a database connection when it first uses the database, not when its transaction starts.
 - Apps can use a `RestClient.Builder` with timeouts, `@Retryable` and `@ConcurrencyLimit` on their beans, and Spring's fluent `JdbcClient`. [Call another system](docs/build/integrations.mdx#call-another-system)
 - App endpoints can have versions, chosen with the `X-Baobab-Api-Version` header. [Version your endpoints](docs/build/integrations.mdx#version-your-endpoints)
-- Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry. [Tracing](docs/operate/configuration.mdx#tracing)
+- Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry, by adding Spring Boot's starter to an app. Baobab ships OkHttp 5 for it. [Tracing](docs/operate/configuration.mdx#tracing)
 - `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
 - Packaged servers use compact object headers, which makes objects on the Java heap smaller.

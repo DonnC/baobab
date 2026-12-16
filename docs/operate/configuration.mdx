@@ -197,20 +197,8 @@ To send traces to an OpenTelemetry collector, add the starter to the `pom.xml` o
 <dependency>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-opentelemetry</artifactId>
-    <exclusions>
-        <exclusion>
-            <groupId>io.opentelemetry</groupId>
-            <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
-        </exclusion>
-    </exclusions>
-</dependency>
-<dependency>
-    <groupId>io.opentelemetry</groupId>
-    <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
 </dependency>
 ```
-
-The exclusion matters: the default sender needs a newer OkHttp than the one Baobab ships.
 
 Then set where traces go and how many are kept:
 

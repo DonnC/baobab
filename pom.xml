@@ -37,6 +37,8 @@
         <!-- Fixes newer than Spring Boot 4.2.0 manages. -->
         <postgresql.version>42.7.15</postgresql.version>
         <liquibase.version>5.0.5</liquibase.version>
+        <!-- The version Spring Boot's OpenTelemetry starter uses, so that an app can add the starter as it is. -->
+        <okhttp.version>5.5.1</okhttp.version>
         <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
     </properties>

@@ -379,16 +379,6 @@ class NotificationIntegrationTest {
     }
 
     @Test
-    void privateWebhookAddressesAreRecognised() throws Exception {
-        assertThat(OutboundHttp.privateAddress(java.net.InetAddress.getByName("127.0.0.1"))).isTrue();
-        assertThat(OutboundHttp.privateAddress(java.net.InetAddress.getByName("10.1.2.3"))).isTrue();
-        assertThat(OutboundHttp.privateAddress(java.net.InetAddress.getByName("169.254.169.254"))).isTrue();
-        assertThat(OutboundHttp.privateAddress(java.net.InetAddress.getByName("100.64.0.1"))).isTrue();
-        assertThat(OutboundHttp.privateAddress(java.net.InetAddress.getByName("fd00::1"))).isTrue();
-        assertThat(OutboundHttp.privateAddress(java.net.InetAddress.getByName("8.8.8.8"))).isFalse();
-    }
-
-    @Test
     void anHttpGatewaySendsEmailAndSmsFromSettings() throws Exception {
         String suffix = suffix();
         String base = "http://127.0.0.1:" + hookServer.getAddress().getPort() + "/gateway";

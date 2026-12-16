@@ -13,6 +13,7 @@ import org.apache.hc.core5.http.config.Http1Config;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.FilteredHostException;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.http.client.InetAddressFilter;
@@ -20,7 +21,6 @@ import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.URI;
@@ -28,13 +28,14 @@ import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * HTTP for notification channels: webhooks and HTTP gateways. A host is looked up once and the call goes to the very
- * address that was checked; private, loopback and link-local ones are refused unless the site allows them. Redirects
+ * HTTP for notification channels: webhooks and HTTP gateways. Spring's address filter keeps calls away from private,
+ * loopback and link-local addresses unless the site allows them. Redirects
  * are not followed, only the start of an answer is read, the whole call has a time limit, and answers map to final or
  * retryable failures.
  */
@@ -46,10 +47,9 @@ public class OutboundHttp {
     private static final Set<String> RESERVED_HEADERS = Set.of("host", "content-length", "transfer-encoding", "connection",
             "upgrade", "expect");
 
-    private static final InetAddressFilter EXTERNAL = InetAddressFilter.externalAddresses();
-
     private final BaobabNotificationProperties properties;
     private final DnsResolver lookup;
+    private final InetAddressFilter filter;
     private final ClientHttpRequestFactory direct;
     private final ClientHttpRequestFactory proxied;
 
@@ -68,16 +68,15 @@ public class OutboundHttp {
     OutboundHttp(BaobabNotificationProperties properties, DnsResolver lookup) {
         this.properties = properties;
         this.lookup = lookup;
-        this.direct = client(new DnsResolver() {
-            @Override public InetAddress[] resolve(String host) throws UnknownHostException { return allowedAddresses(host); }
-            @Override public String resolveCanonicalHostname(String host) { return host; }
-        }, null);
-        this.proxied = client(lookup, new SystemDefaultRoutePlanner(null));
+        this.filter = properties.getHttp().isAllowPrivateAddresses() ? InetAddressFilter.all() : InetAddressFilter.externalAddresses();
+        this.direct = client(null, filter);
+        // The connection goes to the proxy, which is usually a private address itself.
+        this.proxied = client(new SystemDefaultRoutePlanner(null), InetAddressFilter.all());
     }
 
-    private ClientHttpRequestFactory client(DnsResolver resolver, HttpRoutePlanner route) {
+    private ClientHttpRequestFactory client(HttpRoutePlanner route, InetAddressFilter addresses) {
         return ClientHttpRequestFactoryBuilder.httpComponents()
-                .withDnsResolver(resolver)
+                .withDnsResolver(lookup)
                 .withConnectionManagerCustomizer(connections -> connections
                         .setConnectionFactory(ManagedHttpClientConnectionFactory.builder()
                                 .http1Config(Http1Config.custom().setMaxLineLength(16 * 1024).setMaxHeaderCount(200).build()).build())
@@ -85,7 +84,8 @@ public class OutboundHttp {
                 .withHttpClientCustomizer(client -> client.setRoutePlanner(route)
                         .setConnectionReuseStrategy((request, response, context) -> false)
                         .disableAutomaticRetries().disableCookieManagement().disableAuthCaching().disableContentCompression())
-                .build(HttpClientSettings.defaults().withTimeouts(timeout(), timeout()).withRedirects(HttpRedirects.DONT_FOLLOW));
+                .build(HttpClientSettings.defaults().withTimeouts(timeout(), timeout()).withRedirects(HttpRedirects.DONT_FOLLOW)
+                        .withInetAddressFilter(addresses));
     }
 
     public Duration timeout() {
@@ -120,9 +120,12 @@ public class OutboundHttp {
         try {
             boolean throughProxy = throughProxy(url);
             // A proxy looks the host up itself, so all we can do is check it first.
-            if (throughProxy) allowedAddresses(url.getHost());
+            if (throughProxy && Arrays.stream(lookup.resolve(url.getHost())).noneMatch(filter::matches))
+                throw privateAddress(url, null);
             received = BoundedHttp.exchange(throughProxy ? proxied : direct, method, url, headers,
                     body.getBytes(StandardCharsets.UTF_8), MAX_ANSWER_BYTES, timeout().multipliedBy(2));
+        } catch (FilteredHostException refused) {
+            throw privateAddress(url, refused);
         } catch (IOException | IllegalStateException unreachable) {
             throw new BaobabNotificationException(Reason.SEND_FAILED, url.getHost()
                     + (unreachable instanceof HttpTimeoutException ? " took too long to answer."
@@ -151,19 +154,8 @@ public class OutboundHttp {
             throw new BaobabNotificationException(Reason.INVALID_SETTINGS, "Header " + name + " cannot be set on a channel.");
     }
 
-    private InetAddress[] allowedAddresses(String host) throws UnknownHostException {
-        InetAddress[] addresses = lookup.resolve(host);
-        if (!properties.getHttp().isAllowPrivateAddresses()) {
-            for (InetAddress address : addresses) {
-                if (privateAddress(address))
-                    throw new BaobabNotificationException(Reason.REJECTED,
-                            host + " is a private or local address, which this site does not allow.");
-            }
-        }
-        return addresses;
-    }
-
-    static boolean privateAddress(InetAddress address) {
-        return !EXTERNAL.matches(address);
+    private static BaobabNotificationException privateAddress(URI url, Throwable cause) {
+        return new BaobabNotificationException(Reason.REJECTED,
+                url.getHost() + " is a private or local address, which this site does not allow.", cause);
     }
 }
