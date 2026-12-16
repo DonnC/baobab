@@ -36,7 +36,7 @@ class PortalHostingIntegrationTest {
                 "default", "admin@baobab.local", java.util.Set.of(), true));
         try {
             documents.hydrateDocument("WebPage", page, java.util.Map.of("title", "Public information",
-                    "module", "task", "route_path", "/public-information", "enabled", true,
+                    "module", "testapp", "route_path", "/public-information", "enabled", true,
                     "is_public", true, "template", "<p>Public information</p>"));
             documents.insert("WebPage", page);
         } finally { com.baobab.core.security.TenantContext.clear(); }
@@ -62,7 +62,7 @@ class PortalHostingIntegrationTest {
         mvc.perform(get("/customer/missing.js")).andExpect(status().isNotFound());
         mvc.perform(get("/api/document/User")).andExpect(status().isUnauthorized());
         mvc.perform(post("/customer/requests")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/web-pages/public/resolve").param("path", "/task/operations-overview"))
+        mvc.perform(get("/api/web-pages/public/resolve").param("path", "/testapp/overview"))
                 .andExpect(status().isForbidden());
     }
 

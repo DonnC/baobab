@@ -1,0 +1,9 @@
+{
+  "role_name": "Project Lead",
+  "description": "Runs projects and their tasks, and activates projects",
+  "permissions": [
+    { "module": "testapp" },
+    { "document": "Project", "read": true, "create": true, "write": true, "actions": ["activate"] },
+    { "document": "Task", "read": true, "create": true, "write": true }
+  ]
+}

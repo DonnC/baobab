@@ -83,7 +83,7 @@ class BaobabSchemaBootstrapperTest {
 
     @Test
     void shouldGiveAFieldWhoseTypeChangedAColumnOfTheNewTypeAndKeepTheOldValuesAside() {
-        BResourceDefinition current = resourceRegistry.getRequired("Timesheet");
+        BResourceDefinition current = resourceRegistry.getRequired("Project");
         BFieldDefinition dateField = current.fields().stream()
                 .filter(field -> field.fieldtype() == BFieldType.DATE && field.storage() == FieldStorage.PHYSICAL)
                 .findFirst().orElseThrow();

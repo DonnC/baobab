@@ -177,7 +177,7 @@ class GenericDocumentServiceTest {
 
                 GenericDocument document = new GenericDocument();
                 document.setResourceType("InstalledApp");
-                document.getData().put("app_id", "baobab-task");
+                document.getData().put("app_id", "baobab-testapp");
 
                 Method prepareForSave = DocumentService.class.getDeclaredMethod(
                                 "prepareForSave",

@@ -20,13 +20,11 @@ class LocalSetupResult:
     client_dependencies_installed: bool
 
 
-def run_local_setup(workspace: Workspace, *, skip_tests: bool = False, examples=None, no_examples=False) -> LocalSetupResult:
+def run_local_setup(workspace: Workspace, *, skip_tests: bool = False) -> LocalSetupResult:
     check_prerequisites(workspace)
     client = workspace.root / "desk"
     if not (client / "package-lock.json").exists():
         raise ValueError("package-lock.json is required for reproducible client installation.")
-    from baobab_cli.services.examples import select_examples
-    select_examples(workspace, examples, skip=no_examples)
     # Desk dependencies come first: the server build packages the vant-flow skill from them
     # into the assistant's knowledge.
     print("Installing locked client dependencies...", flush=True)

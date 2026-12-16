@@ -1,0 +1,10 @@
+{
+  "title": "Overview",
+  "module": "testapp",
+  "route_path": "/testapp/overview",
+  "enabled": true,
+  "is_public": false,
+  "template": "<section data-count></section>",
+  "styles": "",
+  "script": "page.query('[data-count]').innerHTML = String((await baobab.list('Task')).length);"
+}

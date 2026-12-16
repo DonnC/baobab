@@ -82,9 +82,9 @@ cd baobab
 python3 baobab.py up
 ```
 
-The first run builds everything and asks which example apps to install. Say yes to **task**.
-
 Open [127.0.0.1:4200](http://127.0.0.1:4200/login) and sign in to workspace `default` as `developer@baobab.local` / `developer-secret` (local only).
+
+The example app installs like any app: `baobab app install baobab-apps/baobab-task`.
 
 ```sh
 baobab down              # stop, keeping your data

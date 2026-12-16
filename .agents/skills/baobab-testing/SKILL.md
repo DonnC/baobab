@@ -40,13 +40,13 @@ For rules, cover:
 - Record scope: outside the scope answers 404.
 - Conflict: a stale `version` gets 409.
 
-Integration tests in `baobab-server` use `@SpringBootTest` with `@ActiveProfiles("test")`. **The `test` profile enables development actor sign-in**, so requests can carry `X-Baobab-Actor`, and an anonymous request is treated as a user. To test real anonymous behaviour, set `baobab.security.development-actor-auth-enabled=false`.
+Integration tests in `baobab-server` use `@SpringBootTest` with `@ActiveProfiles("test")`. They use the test app (`com.baobab.testapp` and `src/test/resources/test-workspace`), never an example app. **The `test` profile enables development actor sign-in**, so requests can carry `X-Baobab-Actor`, and an anonymous request is treated as a user. To test real anonymous behaviour, set `baobab.security.development-actor-auth-enabled=false`.
 
 Generated code is rewritten, so do not test its internals.
 
 For portals: `baobab portal test OWNER NAME`, `baobab portal e2e OWNER NAME`, `baobab portal sdk-test`.
 
-For packaging: `baobab release verify --target PATH` tests deployed artifacts on a separate database, never production records. `baobab test upgrade` runs prepare, rehearse, apply, accept and restore on an owned PostgreSQL 16 container, including damaging changes that must be refused. It needs Docker.
+For packaging: `baobab release verify --target PATH --portal APP/PORTAL` tests deployed artifacts on a separate database, never production records. `baobab test upgrade` runs prepare, rehearse, apply, accept and restore on an owned PostgreSQL 16 container, including damaging changes that must be refused. It needs Docker.
 
 ## Diagnose
 

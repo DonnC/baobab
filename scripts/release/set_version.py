@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,12 +20,10 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 
 # Maven: the project's own <version>, or the baobab-parent <parent> version.
 POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml"]
-POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-apps/baobab-task/pom.xml",
-              "baobab-apps/baobab-java-rpa-playwright/pom.xml"]
+POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml"]
 PYPROJECT = ["baobab-cli/pyproject.toml", "sdk/python/rpa/pyproject.toml"]
 PACKAGE_JSON = ["desk/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json"]
 PY_INIT = "baobab-cli/src/baobab_cli/__init__.py"
-SELENIUM_PIN = "baobab-apps/python-rpa-selenium/pyproject.toml"
 
 
 def _own_pom(text: str, version: str | None) -> tuple[str, str]:
@@ -58,7 +57,7 @@ def _py_init(text: str, version: str | None) -> tuple[str, str]:
     return text[:match.start(1)] + version + text[match.end(1):], match.group(1)
 
 
-def _selenium_pin(text: str, version: str | None) -> tuple[str, str]:
+def _sdk_pin(text: str, version: str | None) -> tuple[str, str]:
     match = re.search(r'"baobab-rpa-sdk==([^"]+)"', text)
     if version is None:
         return text, match.group(1)
@@ -72,10 +71,18 @@ def _package_json(text: str, version: str | None) -> tuple[str, str]:
     return text[:match.start(1)] + version + text[match.end(1):], match.group(1)
 
 
+def _shipped_apps(file: str, marker: str) -> list[str]:
+    """Files of the apps in this repository that follow the framework version. Apps in their own repository are left alone."""
+    listed = subprocess.run(["git", "ls-files", f"baobab-apps/*/{file}"], cwd=ROOT, capture_output=True, text=True, check=True)
+    return [path for path in listed.stdout.split() if marker in (ROOT / path).read_text(encoding="utf-8")]
+
+
 def targets() -> list[tuple[str, callable]]:
     return ([(path, _own_pom) for path in POM_OWN] + [(path, _parent_pom) for path in POM_PARENT]
             + [(path, _pyproject) for path in PYPROJECT] + [(path, _package_json) for path in PACKAGE_JSON]
-            + [(PY_INIT, _py_init), (SELENIUM_PIN, _selenium_pin)])
+            + [(PY_INIT, _py_init)]
+            + [(path, _parent_pom) for path in _shipped_apps("pom.xml", "<artifactId>baobab-parent</artifactId>")]
+            + [(path, _sdk_pin) for path in _shipped_apps("pyproject.toml", "baobab-rpa-sdk==")])
 
 
 def current() -> str:

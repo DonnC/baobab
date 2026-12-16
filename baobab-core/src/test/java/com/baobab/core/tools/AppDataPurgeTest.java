@@ -49,8 +49,8 @@ class AppDataPurgeTest {
                     "INSERT INTO tabRolePermission VALUES (RANDOM_UUID(), 'finance', 'Invoice')",
                     "INSERT INTO tabWebPage VALUES (RANDOM_UUID(), 'task')", "INSERT INTO tabWebPage VALUES (RANDOM_UUID(), 'finance')",
                     "INSERT INTO tabInstalledApp VALUES (RANDOM_UUID(), 'task')", "INSERT INTO tabInstalledApp VALUES (RANDOM_UUID(), 'finance')",
-                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.task.jobs.Reminder')",
-                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.taskforce.Other')",
+                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.testapp.jobs.Reminder')",
+                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.testappforce.Other')",
                     "INSERT INTO tabNamingSequence VALUES ('Task', 4)", "INSERT INTO tabNamingSequence VALUES ('Invoice', 9)",
                     "INSERT INTO baobab_applied_changelog VALUES ('app/task/001.xml', 'a')",
                     "INSERT INTO baobab_applied_changelog VALUES ('runtime/runtime_prepare_task.xml', 'b')",
@@ -66,7 +66,7 @@ class AppDataPurgeTest {
             Path outside = files.getParent().resolve("outside.txt");
             Files.writeString(outside, "must survive");
 
-            var plan = new AppDataPurge.Plan("task", "com.example.task", List.of("Task", "SubTaskItem"),
+            var plan = new AppDataPurge.Plan("task", "com.example.testapp", List.of("Task", "SubTaskItem"),
                     List.of("tabTask", "tabSubTaskItem", "tabRetired"), List.of(new AppDataPurge.Changelog("001.xml", List.of("task-1"))), files);
             var report = AppDataPurge.purge(db, plan);
 

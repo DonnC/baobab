@@ -52,4 +52,6 @@ baobab portal build task operations     # production build, staged for the app
 baobab release app task --output task-release.zip
 ```
 
-`portal e2e` starts its own server with an empty in-memory database and never touches your workspace. Its logs, screenshots and results are kept in `.baobab/test-runs/<run-id>/`. On Linux, install headless Chromium and set `CHROME_BIN`.
+`npm run test:summary` checks the summary web page the app ships.
+
+`portal e2e` runs `tests/portal.e2e.mjs`, which creates its own records, against its own server with an empty in-memory database and never touches your workspace. Its logs, screenshots and results are kept in `.baobab/test-runs/<run-id>/`. On Linux, install headless Chromium and set `CHROME_BIN`.

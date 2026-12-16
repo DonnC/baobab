@@ -23,19 +23,8 @@
         <module>sdk/java/rpa</module>
         <module>baobab-core</module>
         <module>extensions/baobab-ai</module>
-        <module>baobab-apps/baobab-task</module>
         <module>baobab-server</module>
     </modules>
-
-    <profiles>
-        <profile>
-            <id>rpa-examples</id>
-            <activation><file><exists>baobab-apps/baobab-java-rpa-playwright/pom.xml</exists></file></activation>
-            <modules>
-                <module>baobab-apps/baobab-java-rpa-playwright</module>
-            </modules>
-        </profile>
-    </profiles>
 
     <properties>
         <!-- Core, the AI module and apps compile for Java 17; the server overrides this and runs on 25. -->

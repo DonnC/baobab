@@ -157,7 +157,7 @@ class BaobabSingleDocumentIntegrationTest {
         return as(put("/api/core/document/ShopSettings/authoring").contentType(MediaType.APPLICATION_JSON).content("""
                 {
                   "vant_schema": {
-                    "name": "ShopSettings", "module": "task", "description": "Shop Settings", "is_child_table": %2$s,
+                    "name": "ShopSettings", "module": "testapp", "description": "Shop Settings", "is_child_table": %2$s,
                     "metadata": { "single": %1$s },
                     "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "main_column", "fields": [
                       { "id": "shop_name", "fieldname": "shop_name", "label": "Shop Name", "fieldtype": "Data", "default": "My shop" },
@@ -165,7 +165,7 @@ class BaobabSingleDocumentIntegrationTest {
                     ] }] }]
                   },
                   "extracted_schema": {
-                    "document_type": "ShopSettings", "resource_label": "Shop Settings", "module": "task",
+                    "document_type": "ShopSettings", "resource_label": "Shop Settings", "module": "testapp",
                     "table_name": "%3$s", "tenant_scoped": true, "track_changes": true, "is_child_table": %2$s,
                     "single": %1$s,
                     "fields": [

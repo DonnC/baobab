@@ -20,7 +20,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | `baobab up --skip-tests` | Skip backend tests |
 | `baobab up --timeout SECONDS` | Readiness timeout per service |
 | `baobab down` | Stop; data is kept |
-| `baobab setup` | Dependencies, tests, build; starts nothing. First interactive clone setup offers optional examples; `--example task --example java-rpa-playwright` selects explicitly, `--no-examples` skips. Noninteractive setup never selects implicitly |
+| `baobab setup` | Dependencies, tests, build; starts nothing. It builds the framework and your installed apps; example apps install with `app install` like any other |
 | `baobab dev [--interval SECONDS]` | Start, then rebuild and restart the backend when you save Java or metadata (Desk design saves are live already). Ctrl+C leaves Baobab running |
 | `baobab doctor` | Check prerequisites and workspace health |
 
@@ -73,8 +73,7 @@ Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
 | `baobab portal stage OWNER NAME DIRECTORY` | Stage any built SPA |
 | `baobab portal test OWNER NAME` | Angular unit tests |
 | `baobab portal format OWNER NAME` | The workspace's format script |
-| `baobab portal e2e OWNER NAME [--timeout N]` | Browser workflow on an owned H2 database |
-| `baobab portal seed-demo OWNER NAME --password ...` | Task example data on loopback. `--backend`, `--tenant`, `--username`; env `BAOBAB_PORTAL_PASSWORD` |
+| `baobab portal e2e OWNER NAME [--timeout N]` | Runs the portal's own `e2e` npm script in a real browser on an owned H2 server; the script creates the records it needs |
 | `baobab portal sdk-test` | Test the shared SDK |
 
 ## Releases
@@ -87,7 +86,7 @@ Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
 | `baobab release cli --output DIR` | Clone | CLI wheel |
 | `baobab release import INSTALLER` | Server, sudo | Keep a newer release; update every site's CLI |
 | `baobab release setup PACKAGE --target PATH [--app ZIP]` | Server | Create a runtime, optionally with apps; the installer and the Docker image use this |
-| `baobab release verify --target PATH [--context-path PATH]` | Both | Test deployed artifacts on a separate database |
+| `baobab release verify --target PATH --portal APP/PORTAL [--context-path PATH]` | Both | Test deployed artifacts on a separate database |
 
 ## Guarded upgrades
 
@@ -152,7 +151,6 @@ Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into p
 | Variable | Purpose |
 | --- | --- |
 | `BAOBAB_NO_COMMAND` | Skip installing the command |
-| `BAOBAB_PORTAL_PASSWORD` | `portal seed-demo` password |
 | `BAOBAB_UPGRADE_SCRATCH_PASSWORD` | Rehearsal password |
 | `BAOBAB_UPGRADE_RECOVERY_PASSWORD` | Recovery password |
 
@@ -165,8 +163,8 @@ They call `/api/imports` with `--url`, `--tenant`, and `--token-env BAOBAB_TOKEN
 on the command line. Mapping for check is a JSON file supplied with `--mapping`; each header maps to a
 field or an empty string to ignore. Update templates use `_target` for the record name or ID.
 `--clear FIELD` explicitly clears that mapped field for blank update cells; the default preserves values.
-`baobab test import [--database h2|postgres]` runs background Project/Task acceptance checks on a fresh DB.
-`baobab test import --review` starts a Project/Task-only scratch Desk on 4200 for human verification;
+`baobab test import [--database h2|postgres]` runs background acceptance checks on a fresh DB.
+`baobab test import --review` starts a test-documents-only scratch Desk on 4200 for human verification;
 normal installed apps/data are unchanged, and `baobab down` stops it. Its H2 data is disposable.
 `baobab test import --desk` checks that running review through the login page and saves screenshots.
 `baobab test import --database postgres --performance` measures five submitters with 500 Task inserts each;

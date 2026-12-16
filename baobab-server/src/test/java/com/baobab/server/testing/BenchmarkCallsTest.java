@@ -25,7 +25,7 @@ class BenchmarkCallsTest {
     @BeforeEach void setup() {
         TenantContext.setCurrent(new TenantExecution("tenant-alpha", "tester", Set.of("Developer"), false));
         when(registry.getRequired("Project")).thenReturn(new BResourceDefinition(
-                "Project", "Project", "task", "tabProject", true, "field:project_name", List.of()));
+                "Project", "Project", "testapp", "tabProject", true, "field:project_name", List.of()));
         calls = new BenchmarkCalls(documents, db, registry, jdbc,
                 new BaobabListQueryPlanner(BaobabSqlDialect.H2), realtime, publisher);
     }

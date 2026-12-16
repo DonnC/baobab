@@ -41,13 +41,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** An app's own SQL through {@code Baobab.readable}: the Task portal shows what REST and Desk would, and no more. */
+/** An app's own SQL through {@code Baobab.readable} shows what REST and Desk would, and no more. */
 @SpringBootTest(classes = BaobabServerApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TaskPortalAccessIntegrationTest.Rules.class)
+@Import(ReadableRecordsIntegrationTest.Rules.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class TaskPortalAccessIntegrationTest {
+class ReadableRecordsIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
 
     @Autowired private MockMvc mvc;
@@ -109,14 +109,12 @@ class TaskPortalAccessIntegrationTest {
 
     @Test
     void listsAndTotalsStayWithinTheUsersScope() throws Exception {
-        as(get("/api/task/portal/tasks?limit=100").param("query", suffix), ADMIN).andExpect(jsonPath("$.total").value(3));
-        as(get("/api/task/portal/tasks?limit=100").param("query", suffix), clerk).andExpect(jsonPath("$.total").value(2))
-                .andExpect(jsonPath("$.items[*].subject", contains("Mine in closed " + suffix, "Mine in open " + suffix)))
-                // The project itself is out of reach, so its name is not given.
-                .andExpect(jsonPath("$.items[*].projectName", contains("Mine " + suffix)));
-        as(get("/api/task/portal/tasks").param("query", other.name), clerk).andExpect(jsonPath("$.total").value(0));
+        as(search(suffix), ADMIN).andExpect(jsonPath("$.total").value(3));
+        as(search(suffix), clerk).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[*].subject", contains("Mine in closed " + suffix, "Mine in open " + suffix)));
+        as(search(other.name), clerk).andExpect(jsonPath("$.total").value(0));
         long tasks = total("Task"), projects = total("Project");
-        as(get("/api/task/portal/overview"), clerk).andExpect(jsonPath("$.total").value(tasks)).andExpect(jsonPath("$.projects").value(projects));
+        as(get("/api/testapp/totals"), clerk).andExpect(jsonPath("$.tasks").value(tasks)).andExpect(jsonPath("$.projects").value(projects));
     }
 
     @Test
@@ -125,17 +123,16 @@ class TaskPortalAccessIntegrationTest {
             Baobab.sharing().share(Baobab.get("Task", other.name).orElseThrow(), RecordGrant.user(clerk));
             return null;
         });
-        as(get("/api/task/portal/tasks?limit=100").param("query", suffix), clerk).andExpect(jsonPath("$.items[*].name", hasItem(other.name))).andExpect(jsonPath("$.total").value(3));
+        as(search(suffix), clerk).andExpect(jsonPath("$.items[*].name", hasItem(other.name))).andExpect(jsonPath("$.total").value(3));
     }
 
     @Test
-    void hiddenFieldsAreNotShownFilteredOrCounted() throws Exception {
-        as(get("/api/task/portal/tasks?limit=100").param("query", mine.name), mask).andExpect(jsonPath("$.items[0].subject").value("Hidden"))
+    void hiddenFieldsAreNamedAndNotShown() throws Exception {
+        as(search(mine.name), mask).andExpect(jsonPath("$.items[0].subject").value("Hidden"))
                 .andExpect(jsonPath("$.items[0].status").doesNotExist());
-        as(get("/api/task/portal/tasks").param("query", suffix), mask).andExpect(jsonPath("$.total").value(0));
-        as(get("/api/task/portal/tasks").param("status", "Blocked"), mask).andExpect(status().isBadRequest());
-        as(get("/api/task/portal/overview"), mask).andExpect(jsonPath("$.blocked").doesNotExist())
-                .andExpect(jsonPath("$.overdue").doesNotExist());
+        Set<String> hidden = TenantContext.callAs(new TenantExecution("default", mask, Set.of(), false),
+                () -> Baobab.readable("Task").hiddenFields());
+        assertThat(hidden).contains("status", "due_date");
     }
 
     @Test
@@ -150,6 +147,10 @@ class TaskPortalAccessIntegrationTest {
     /** What the list in REST and Desk counts for the same user. */
     private long total(String type) throws Exception {
         return Long.parseLong(as(get("/api/document/" + type + "?limit=1"), clerk).andReturn().getResponse().getHeader("X-Total-Count"));
+    }
+
+    private static MockHttpServletRequestBuilder search(String text) {
+        return get("/api/testapp/tasks").param("query", text);
     }
 
     private record Created(String name, String id) {}

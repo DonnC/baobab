@@ -23,7 +23,7 @@ class UpgradeMaintenanceFilterTest {
         Path marker = root.resolve(".baobab/state/upgrade-maintenance.json");
         Files.createDirectories(marker.getParent());
         Files.writeString(marker, "{\"phase\":\"failed\"}");
-        for (String path : new String[]{"/api/document/User", "/desk-ui/login", "/task-portal/", "/api/auth/login"}) {
+        for (String path : new String[]{"/api/document/User", "/desk-ui/login", "/test-portal/", "/api/auth/login"}) {
             var request = new MockHttpServletRequest("GET", "/baobab" + path);
             request.setContextPath("/baobab");
             var response = new MockHttpServletResponse();

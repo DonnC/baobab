@@ -21,7 +21,7 @@ def verify_shared_auth(workspace, root, settings, environment, primary_host, jar
         host = f"http://127.0.0.1:{port}"
         options = dict(settings, **{"server.port": str(port)})
         command = [resolve_java(), *workspace_java_args(workspace.root),
-                   f"-Dbaobab.bootstrap.workspaceRoot={workspace.root}", "-jar", str(jar),
+                   f"-Dbaobab.bootstrap.workspaceRoot={root / 'workspace'}", "-jar", str(jar),
                    *[f"--{key}={value}" for key, value in options.items()]]
 
         def launch():

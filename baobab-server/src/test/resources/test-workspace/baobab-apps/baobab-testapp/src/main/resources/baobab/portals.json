@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "portals": [ { "id": "pages", "prefix": "/test-portal", "source": "portals/pages", "metadata": {} } ]
+}

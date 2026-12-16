@@ -9,7 +9,7 @@ from pathlib import Path
 
 from tests.test_app_install import build_workspace, create_app_module
 from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals, configure_angular_portal, serve_portal
-from baobab_cli.services.portal_example import uses_karma
+from baobab_cli.services.portal_testing import uses_karma
 from baobab_cli.services.installed_apps_state import upsert_installed_app
 
 

@@ -24,27 +24,27 @@ class BaobabWebPageControllerTest {
     private MockMvc mockMvc;
 
     @Test
-    void shouldResolveSeededTaskOperationsWebPage() throws Exception {
+    void shouldResolveAWebPageAnAppShips() throws Exception {
         mockMvc.perform(get("/api/web-pages/resolve")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR)
-                        .param("path", "/task/operations-overview"))
+                        .param("path", "/testapp/overview"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Task summary"))
-                .andExpect(jsonPath("$.module").value("task"))
-                .andExpect(jsonPath("$.route_path").value("/task/operations-overview"))
+                .andExpect(jsonPath("$.title").value("Overview"))
+                .andExpect(jsonPath("$.module").value("testapp"))
+                .andExpect(jsonPath("$.route_path").value("/testapp/overview"))
                 .andExpect(jsonPath("$.script").isString())
                 .andExpect(jsonPath("$.template").isString());
     }
 
     @Test
     void listsAnAppsPagesForItsModulePage() throws Exception {
-        mockMvc.perform(get("/api/system/apps/task/pages")
+        mockMvc.perform(get("/api/system/apps/testapp/pages")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.web_pages[0].title").value("Task summary"))
-                .andExpect(jsonPath("$.web_pages[0].route_path").value("/task/operations-overview"))
+                .andExpect(jsonPath("$.web_pages[0].title").value("Overview"))
+                .andExpect(jsonPath("$.web_pages[0].route_path").value("/testapp/overview"))
                 .andExpect(jsonPath("$.portals").isArray());
     }
 }

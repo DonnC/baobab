@@ -7,7 +7,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /** Developer-run through baobab test import --database postgres, which owns an isolated container. */
 @EnabledIfEnvironmentVariable(named = "BAOBAB_IMPORT_TEST_URL", matches = "jdbc:postgresql:.*")
-class TaskPortalAccessPostgresIntegrationTest extends TaskPortalAccessIntegrationTest {
+class ReadableRecordsPostgresIntegrationTest extends ReadableRecordsIntegrationTest {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {

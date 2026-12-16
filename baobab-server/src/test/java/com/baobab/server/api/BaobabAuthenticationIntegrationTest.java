@@ -76,17 +76,15 @@ class BaobabAuthenticationIntegrationTest {
         String token = login("reader");
         mvc.perform(get("/api/document/Project").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/api/task/portal/overview").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+        mvc.perform(get("/api/testapp/totals").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }
-    @Test void taskPortalAssetsArePublicButReadApiRequiresAValidAuthorizedSession() throws Exception {
-        mvc.perform(get("/task-portal/")).andExpect(status().isOk());
-        mvc.perform(get("/api/task/portal/overview")).andExpect(status().isUnauthorized());
+    @Test void portalAssetsArePublicButAnAppsApiRequiresAValidAuthorizedSession() throws Exception {
+        mvc.perform(get("/test-portal/")).andExpect(status().isOk());
+        mvc.perform(get("/api/testapp/totals")).andExpect(status().isUnauthorized());
         String token = login("portal-operator");
-        mvc.perform(get("/api/task/portal/overview").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.metadata.writeStrategy").value("document lifecycle"));
-        mvc.perform(get("/api/task/portal/tasks").param("limit", "1000").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
-                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/testapp/totals").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tasks").isNumber());
     }
     @Test void rejectsWrongCredentialsAndProviderTenantMismatch() throws Exception {
         for (String body : new String[]{"{\"username\":\"external-alice\",\"password\":\"wrong\"}",

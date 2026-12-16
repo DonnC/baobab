@@ -6,7 +6,7 @@ import { join } from 'node:path';
 // CLI-owned synthetic server only: never accept an ordinary user database or an arbitrary origin.
 const { BAOBAB_PORTAL_TEST_HOST: host, BAOBAB_PORTAL_TEST_RUN_ID: runId,
   BAOBAB_PORTAL_TEST_RESULTS: root, BAOBAB_PORTAL_PREFIX: prefix, CHROME_BIN: executablePath } = process.env;
-assert(host && root && runId && prefix && executablePath, 'Run this test through python baobab.py portal e2e task operations');
+assert(host && root && runId && prefix && executablePath, 'Run this test through baobab portal e2e task operations');
 assert.equal(new URL(host).hostname, '127.0.0.1');
 const identityResponse = await fetch(host + '/api/testing/identity', {
   headers: { Authorization: 'Basic ' + Buffer.from('developer-client:developer-secret').toString('base64') },
@@ -44,8 +44,22 @@ const api = async (path) => {
   assert.equal(response.status, 200, path);
   return response.json();
 };
+// The server starts empty apart from the app's sample records, so the workflow brings its own.
+const insert = async (type, values) => {
+  const response = await fetch(host + '/api/document/' + type, {method:'POST', body:JSON.stringify(values),
+    headers:{Authorization:'Bearer '+auth.accessToken,'X-Baobab-Tenant':'default','Content-Type':'application/json'}});
+  assert.equal(response.status, 201, await response.clone().text());
+  return response.json();
+};
+const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+const project = await insert('Project', {project_name:'Portal check', status:'Planning', start_date:day(-7), end_date:day(21)});
+await insert('Task', {subject:'Review the portal evidence', status:'Open', priority:'High', project:project.id, due_date:day(-2),
+  sub_task_items:[{title:'Confirm the evidence is complete',status:'Todo'},{title:'Record the decision',status:'Todo'}]});
+for (const [index, status] of ['Open','In Progress','Blocked','Done','Open','Open','Blocked','In Progress','Open'].entries()) {
+  await insert('Task', {subject:'Portal check task ' + (index + 1), status, priority:'Medium', project:project.id, due_date:day(index + 1)});
+}
 const before = await api('/api/task/portal/overview');
-assert(before.total >= 18, 'Synthetic demo fixtures must be present');
+assert(before.total >= 10, 'The workflow records must be present');
 const durations = [], checks = [], errors = [];
 const browser = await chromium.launch({ executablePath, headless: true });
 try {
@@ -67,10 +81,10 @@ try {
     'Compiled Tailwind responsive grid must have four desktop columns');
   checks.push('Login and all-tenant overview totals');
   await page.getByRole('button',{name:/Tasks/}).click();
-  await page.getByRole('textbox',{name:'Search task title or reference'}).fill('Review customer onboarding evidence');
+  await page.getByRole('textbox',{name:'Search task title or reference'}).fill('Review the portal evidence');
   await page.waitForFunction(() => document.querySelectorAll('.task-title').length === 1);
-  await page.getByRole('button',{name:'Review customer onboarding evidence',exact:true}).click();
-  const detail = page.getByRole('dialog',{name:'Review customer onboarding evidence'});
+  await page.getByRole('button',{name:'Review the portal evidence',exact:true}).click();
+  const detail = page.getByRole('dialog',{name:'Review the portal evidence'});
   await detail.waitFor();
   assert.equal(await detail.locator('.checklist > div').count(), 2);
   const reference = (await detail.locator('.dialog-header .eyebrow').textContent()).split('/')[1].trim();
@@ -87,7 +101,7 @@ try {
   await page.getByRole('button',{name:/New task/}).click();
   const create = page.getByRole('dialog',{name:'Give the next step a home.'});
   await create.getByLabel('Task title',{exact:true}).fill('Portal E2E handover');
-  await create.getByLabel('Project',{exact:true}).selectOption({label:'Customer self-service · Portal demo'});
+  await create.getByLabel('Project',{exact:true}).selectOption({label:'Portal check'});
   await create.getByLabel('Priority',{exact:true}).selectOption('High');
   await create.getByLabel('Context',{exact:true}).fill('Synthetic isolated test: created through the portal and verified through the document API.');
   await create.getByRole('button',{name:'Create task',exact:true}).click();
