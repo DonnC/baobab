@@ -193,6 +193,11 @@ public final class BaobabConstants {
         public static final String AUDIT_CAPTURE_FAILURE = "baobab.audit.capture.failure";
         public static final String AUDIT_SAVE = "baobab.audit.save";
 
+        /** Observations: timed, and traced when a tracer is installed. */
+        public static final String JOB_OBSERVATION = "baobab.job";
+        public static final String HOOK_OBSERVATION = "baobab.hook";
+        public static final String NOTIFICATION_OBSERVATION = "baobab.notification";
+
         private Metrics() {
         }
     }

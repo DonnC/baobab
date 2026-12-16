@@ -2,46 +2,35 @@ package com.baobab.server.notification;
 
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.exception.BaobabNotificationException.Reason;
+import com.baobab.server.http.BoundedHttp;
 import jakarta.annotation.PreDestroy;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
-import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
-import org.apache.hc.client5.http.config.ConnectionConfig;
-import org.apache.hc.client5.http.config.RequestConfig;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.ManagedHttpClientConnectionFactory;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.impl.routing.SystemDefaultRoutePlanner;
-import org.apache.hc.core5.http.ClassicHttpResponse;
-import org.apache.hc.core5.http.ContentType;
-import org.apache.hc.core5.http.Header;
-import org.apache.hc.core5.http.HttpEntity;
+import org.apache.hc.client5.http.routing.HttpRoutePlanner;
 import org.apache.hc.core5.http.config.Http1Config;
-import org.apache.hc.core5.http.io.entity.StringEntity;
-import org.apache.hc.core5.util.Timeout;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
+import org.springframework.boot.http.client.InetAddressFilter;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.UnknownHostException;
-import java.nio.charset.Charset;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * HTTP for notification channels: webhooks and HTTP gateways. A host is looked up once and the call goes to the very
@@ -57,11 +46,12 @@ public class OutboundHttp {
     private static final Set<String> RESERVED_HEADERS = Set.of("host", "content-length", "transfer-encoding", "connection",
             "upgrade", "expect");
 
+    private static final InetAddressFilter EXTERNAL = InetAddressFilter.externalAddresses();
+
     private final BaobabNotificationProperties properties;
     private final DnsResolver lookup;
-    private final CloseableHttpClient direct;
-    private final CloseableHttpClient proxied;
-    private final ScheduledExecutorService deadlines;
+    private final ClientHttpRequestFactory direct;
+    private final ClientHttpRequestFactory proxied;
 
     /** An accepted (2xx) answer: the start of its body, and its headers by lower-case name. */
     public record Answer(int status, Map<String, String> headers, String body) {
@@ -81,28 +71,21 @@ public class OutboundHttp {
         this.direct = client(new DnsResolver() {
             @Override public InetAddress[] resolve(String host) throws UnknownHostException { return allowedAddresses(host); }
             @Override public String resolveCanonicalHostname(String host) { return host; }
-        }).build();
-        this.proxied = client(lookup).setRoutePlanner(new SystemDefaultRoutePlanner(null)).build();
-        this.deadlines = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(work -> {
-            Thread thread = new Thread(work, "baobab-outbound-http-deadline");
-            thread.setDaemon(true);
-            return thread;
-        });
+        }, null);
+        this.proxied = client(lookup, new SystemDefaultRoutePlanner(null));
     }
 
-    private HttpClientBuilder client(DnsResolver resolver) {
-        Timeout timeout = Timeout.of(timeout());
-        return HttpClients.custom()
-                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
-                        .setDnsResolver(resolver)
+    private ClientHttpRequestFactory client(DnsResolver resolver, HttpRoutePlanner route) {
+        return ClientHttpRequestFactoryBuilder.httpComponents()
+                .withDnsResolver(resolver)
+                .withConnectionManagerCustomizer(connections -> connections
                         .setConnectionFactory(ManagedHttpClientConnectionFactory.builder()
                                 .http1Config(Http1Config.custom().setMaxLineLength(16 * 1024).setMaxHeaderCount(200).build()).build())
-                        .setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(timeout).setSocketTimeout(timeout).build())
-                        .setMaxConnPerRoute(50).setMaxConnTotal(200).build())
-                .setDefaultRequestConfig(RequestConfig.custom().setResponseTimeout(timeout).setConnectionRequestTimeout(timeout).build())
-                .setConnectionReuseStrategy((request, response, context) -> false)
-                .disableRedirectHandling().disableAutomaticRetries().disableCookieManagement().disableAuthCaching()
-                .disableContentCompression();
+                        .setMaxConnPerRoute(50).setMaxConnTotal(200))
+                .withHttpClientCustomizer(client -> client.setRoutePlanner(route)
+                        .setConnectionReuseStrategy((request, response, context) -> false)
+                        .disableAutomaticRetries().disableCookieManagement().disableAuthCaching().disableContentCompression())
+                .build(HttpClientSettings.defaults().withTimeouts(timeout(), timeout()).withRedirects(HttpRedirects.DONT_FOLLOW));
     }
 
     public Duration timeout() {
@@ -110,10 +93,10 @@ public class OutboundHttp {
     }
 
     @PreDestroy
-    void close() throws IOException {
-        deadlines.shutdownNow();
-        direct.close();
-        proxied.close();
+    void close() throws Exception {
+        for (ClientHttpRequestFactory client : new ClientHttpRequestFactory[]{direct, proxied}) {
+            if (client instanceof DisposableBean closeable) closeable.destroy();
+        }
     }
 
     /** An http(s) destination; its address is checked when the call is made. */
@@ -132,29 +115,21 @@ public class OutboundHttp {
 
     /** Sends and returns the answer when it is 2xx; a 4xx other than 408 and 429 is final, anything else is retried. */
     public Answer send(String method, URI url, Map<String, String> headers, String body) {
-        HttpUriRequestBase request = new HttpUriRequestBase(method, url);
-        headers.forEach((name, value) -> {
-            checkHeader(name, value);
-            request.setHeader(name, value);
-        });
-        // The caller's Content-Type header stands; the entity only carries the bytes.
-        request.setEntity(new StringEntity(body, ContentType.create("text/plain", StandardCharsets.UTF_8)));
-
-        AtomicBoolean late = new AtomicBoolean();
-        ScheduledFuture<?> deadline = deadlines.schedule(() -> {
-            late.set(true);
-            request.abort();
-        }, timeout().toMillis() * 2, TimeUnit.MILLISECONDS);
-        Answer answer;
+        headers.forEach(OutboundHttp::checkHeader);
+        BoundedHttp.Answer received;
         try {
-            answer = exchange(request, url);
+            boolean throughProxy = throughProxy(url);
+            // A proxy looks the host up itself, so all we can do is check it first.
+            if (throughProxy) allowedAddresses(url.getHost());
+            received = BoundedHttp.exchange(throughProxy ? proxied : direct, method, url, headers,
+                    body.getBytes(StandardCharsets.UTF_8), MAX_ANSWER_BYTES, timeout().multipliedBy(2));
         } catch (IOException | IllegalStateException unreachable) {
-            throw new BaobabNotificationException(Reason.SEND_FAILED, url.getHost() + (late.get() ? " took too long to answer."
+            throw new BaobabNotificationException(Reason.SEND_FAILED, url.getHost()
+                    + (unreachable instanceof HttpTimeoutException ? " took too long to answer."
                     : unreachable instanceof UnknownHostException ? " was not found."
                     : " could not be reached: " + unreachable.getMessage()), unreachable);
-        } finally {
-            deadline.cancel(false);
         }
+        Answer answer = new Answer(received.status(), received.headers(), received.text());
         int status = answer.status();
         if (status >= 200 && status < 300) return answer;
         boolean final4xx = status >= 400 && status < 500 && status != 408 && status != 429;
@@ -162,35 +137,6 @@ public class OutboundHttp {
         if (detail.length() > 300) detail = detail.substring(0, 299) + "…";
         throw new BaobabNotificationException(final4xx ? Reason.REJECTED : Reason.SEND_FAILED,
                 url.getHost() + " answered HTTP " + status + (detail.isEmpty() ? "." : ": " + detail));
-    }
-
-    private Answer exchange(HttpUriRequestBase request, URI url) throws IOException {
-        boolean throughProxy = throughProxy(url);
-        // A proxy looks the host up itself, so all we can do is check it first.
-        if (throughProxy) allowedAddresses(url.getHost());
-        ClassicHttpResponse response = (throughProxy ? proxied : direct).executeOpen(null, request, null);
-        boolean whole = false;
-        try {
-            Map<String, String> headers = new HashMap<>();
-            for (Header header : response.getHeaders()) headers.putIfAbsent(header.getName().toLowerCase(Locale.ROOT), header.getValue());
-            HttpEntity entity = response.getEntity();
-            byte[] bytes = entity == null ? new byte[0] : entity.getContent().readNBytes(MAX_ANSWER_BYTES);
-            whole = bytes.length < MAX_ANSWER_BYTES;
-            return new Answer(response.getCode(), headers, new String(bytes, charset(entity)));
-        } finally {
-            // Closing would otherwise read what is left of a long answer.
-            if (!whole) request.abort();
-            try {
-                response.close();
-            } catch (IOException alreadyClosed) {
-                // The answer is complete, or its own failure is on its way to the caller.
-            }
-        }
-    }
-
-    private static Charset charset(HttpEntity entity) {
-        ContentType type = entity == null ? null : ContentType.parseLenient(entity.getContentType());
-        return type == null ? StandardCharsets.UTF_8 : type.getCharset(StandardCharsets.UTF_8);
     }
 
     private static boolean throughProxy(URI url) {
@@ -218,11 +164,6 @@ public class OutboundHttp {
     }
 
     static boolean privateAddress(InetAddress address) {
-        if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
-                || address.isSiteLocalAddress() || address.isMulticastAddress()) return true;
-        byte[] bytes = address.getAddress();
-        if (address instanceof Inet6Address) return (bytes[0] & 0xfe) == 0xfc;           // fc00::/7 unique local
-        int first = bytes[0] & 0xff;
-        return first == 0 || first >= 240 || first == 100 && (bytes[1] & 0xc0) == 64;    // this network, reserved, 100.64.0.0/10 shared
+        return !EXTERNAL.matches(address);
     }
 }

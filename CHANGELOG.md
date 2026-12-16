@@ -6,10 +6,19 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
-- **Breaking: the server needs Java 25.** Install JDK 25 before upgrading, or set `JAVA_HOME` to one. `baobab-core`, the SDKs and apps still compile for Java 17.
+- **Breaking: the server needs Java 25.** Install JDK 25 before upgrading, or set `JAVA_HOME` to one. Apps need it too. The SDK for external bots still works with Java 17.
 - Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
 - **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
 - Apps built for an earlier version must be rebuilt against this one.
+- Requests, asynchronous hooks, notifications and audit writes run on virtual threads, so waiting on a database or another system no longer holds a platform thread.
+- The workspace, user and permissions of the running work are one immutable `BaobabExecution`, bound for as long as the work runs. `BaobabExecution.capture()` carries it to a thread of your own. **Breaking for apps:** `BaobabLocal.setContext`, `BaobabSecurityContextHolder.set` and `AuditExecutionContext.open` and `restore` are gone; use `TenantContext.runAs` or `BaobabExecution`.
+- A request or job takes a database connection when it first uses the database, not when its transaction starts.
+- Apps can use a `RestClient.Builder` with timeouts, `@Retryable` and `@ConcurrencyLimit` on their beans, and Spring's fluent `JdbcClient`. [Call another system](docs/build/integrations.mdx#call-another-system)
+- App endpoints can have versions, chosen with the `X-Baobab-Api-Version` header. [Version your endpoints](docs/build/integrations.mdx#version-your-endpoints)
+- Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry. [Tracing](docs/operate/configuration.mdx#tracing)
+- `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
+- A wrong HTTP method or content type answers `405` or `415` instead of a server error.
+- Packaged servers use compact object headers, which lowers memory use.
 - **Breaking for source builds: Node.js 22.22.3+, 24.15+ or 26+.** Desk and the Task portal are on Angular 22, and Desk uses vant-flow 5. Packaged installations do not need Node. Run `baobab setup` (or `npm ci` in `desk`) once in an existing clone.
 - `baobab portal create` scaffolds an Angular 22 portal, and `baobab portal test` runs its Vitest tests as well as the Karma tests of existing portals.
 - Updating an app or the framework on a PostgreSQL server accepts what a release normally changes: the installed version, migration records, scheduled jobs, new role actions, and form scripts and pages nobody edited. It refused even a new version number. Lost records, edited scripts and permissions are still protected. (#55)

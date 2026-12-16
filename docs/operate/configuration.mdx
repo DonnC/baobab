@@ -187,6 +187,40 @@ management.endpoints.web.exposure.include=health,info,metrics
 
 Then query `/actuator/metrics/baobab.document.save?tag=documentType:Task`. To scrape with Prometheus, add the `micrometer-registry-prometheus` dependency to the server build and include `prometheus` in the exposure list. Do not expose actuator endpoints to the public internet.
 
+### Tracing
+
+Background jobs (`baobab.job`), asynchronous hooks (`baobab.hook`) and notification sends (`baobab.notification`) are Micrometer observations, like Spring's web requests. A hook or notification stays in the trace of the request that caused it. Nothing is exported until a tracer is present.
+
+To send traces to an OpenTelemetry collector, add the starter to the `pom.xml` of one installed app, without a version:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-opentelemetry</artifactId>
+    <exclusions>
+        <exclusion>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+        </exclusion>
+    </exclusions>
+</dependency>
+<dependency>
+    <groupId>io.opentelemetry</groupId>
+    <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
+</dependency>
+```
+
+The exclusion matters: the default sender needs a newer OkHttp than the one Baobab ships.
+
+Then set where traces go and how many are kept:
+
+```properties
+management.opentelemetry.tracing.export.otlp.endpoint=http://127.0.0.1:4318/v1/traces
+management.tracing.sampling.probability=0.1
+```
+
+App code adds its own steps with the injected `ObservationRegistry`: `Observation.createNotStarted("bank.balance", registry).observe(() -> ...)`.
+
 ## H2 console
 
 The H2 database console runs arbitrary SQL, so it is off by default. Only the `local` profile used by `baobab up` turns it on, at `/h2-console`. Do not enable it on a server: behind a reverse proxy every request appears to come from the local machine.

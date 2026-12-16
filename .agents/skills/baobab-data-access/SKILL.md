@@ -205,6 +205,13 @@ Tenant-scoped work needs a trusted `TenantContext`. Requests set it; jobs and as
 TenantContext.runAs(TenantContext.system(tenantId), () -> { /* ... */ });
 ```
 
+A thread you start has no tenant, user or permissions. Hand them over:
+
+```java
+BaobabExecution context = BaobabExecution.capture();
+executor.execute(() -> context.run(this::work));
+```
+
 The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size-mb`.
 
 ## Performance

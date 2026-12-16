@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import com.baobab.core.controller.ControllerRegistry;
 import com.baobab.core.cache.BaobabCacheManager;
 import com.baobab.core.cache.InMemoryBaobabCacheManager;
@@ -50,6 +51,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.zaxxer.hikari.HikariDataSource;
+import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import javax.sql.DataSource;
@@ -188,7 +190,16 @@ public class BaobabCoreConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "baobab.datasource", name = "url")
     @ConditionalOnMissingBean(DataSource.class)
-    public DataSource baobabDataSource(BaobabDataSourceProperties properties, BaobabWorkspaceLocator workspaceLocator) {
+    @org.springframework.context.annotation.Primary
+    public DataSource baobabDataSource(@Qualifier("baobabConnectionPool") HikariDataSource pool) {
+        // A transaction takes a connection at its first statement, not while it waits for something else.
+        return new LazyConnectionDataSourceProxy(pool);
+    }
+
+    @Bean(defaultCandidate = false)
+    @ConditionalOnBean(name = "baobabDataSource")
+    @Qualifier("baobabConnectionPool")
+    public HikariDataSource baobabConnectionPool(BaobabDataSourceProperties properties, BaobabWorkspaceLocator workspaceLocator) {
         HikariDataSource dataSource = new HikariDataSource();
         dataSource.setPoolName("BaobabPool");
         dataSource.setJdbcUrl(workspaceLocator.resolveJdbcUrl(properties.getUrl()));

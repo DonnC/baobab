@@ -19,6 +19,8 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.TenantContext;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -35,6 +37,7 @@ import java.util.function.Supplier;
  * Usage: Baobab.db().sql(...) | Baobab.get("Task", "TASK-001") |
  * Baobab.user().getUserEmail()
  */
+@NullMarked
 @Component
 public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean {
 
@@ -43,8 +46,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * closes, static calls must fall back to a context that is still open rather than to the closed one.
      */
     private static final java.util.Deque<ApplicationContext> CONTEXTS = new java.util.concurrent.ConcurrentLinkedDeque<>();
-    private static volatile ApplicationContext context;
-    private ApplicationContext own;
+    private static volatile @Nullable ApplicationContext context;
+    private @Nullable ApplicationContext own;
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
@@ -130,12 +133,12 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * rows of other tenants are dropped. Each joined tenant-owned table needs its own
      * {@code tenant_id = ?} condition, because only the outer result is filtered.
      */
-    public static List<Map<String, Object>> sql(String query, List<?> params) {
+    public static List<Map<String, @Nullable Object>> sql(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.TENANT_SCOPED);
     }
 
     /** Read-only SQL across every tenant, for framework and operator work. Never pass it user input. */
-    public static List<Map<String, Object>> sqlAcrossTenants(String query, List<?> params) {
+    public static List<Map<String, @Nullable Object>> sqlAcrossTenants(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
     }
 
@@ -166,9 +169,9 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * The plain value of a Secret (Password) field on a saved record, for trusted server code that must use a stored
      * credential, such as calling a supplier's API. Use it at the point of use and never return, log or store it:
      * REST, Desk, lists, Version history, imports, templates and the assistant only ever see {@code {"isSet": true}}.
-     * For a column of a table field pass {@code "table.column"}.
+     * For a column of a table field pass {@code "table.column"}. {@code null} when the field is empty.
      */
-    public static String secret(BaobabDocument document, String field) {
+    public static @Nullable String secret(BaobabDocument document, String field) {
         return getInstance(com.baobab.core.security.BaobabSecrets.class).reveal(document, field);
     }
 
@@ -195,7 +198,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * Lists documents as the current user: READ permission required, record scopes applied, equality filters on
      * {@code equals}. Use it when an app works with another app's documents without depending on its classes.
      */
-    public static List<BaobabDocument> list(String documentType, Map<String, Object> equals, int limit) {
+    public static List<BaobabDocument> list(String documentType, Map<String, @Nullable Object> equals, int limit) {
         BaobabRecordAccess access = requireReach(documentType);
         List<FilterCriterion> filters = new java.util.ArrayList<>();
         equals.forEach((field, value) -> filters.add(new FilterCriterion(field, SqlFilterOperator.EQ, value)));
@@ -223,7 +226,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * Creates a document as the current user: CREATE permission required, and the document's own service, hooks
      * and validation run as for any save.
      */
-    public static BaobabDocument create(String documentType, Map<String, Object> values) {
+    public static BaobabDocument create(String documentType, Map<String, @Nullable Object> values) {
         requirePermission(documentType, "CREATE");
         DocumentService<BaobabDocument> service = untyped(documentType);
         BaobabDocument document;

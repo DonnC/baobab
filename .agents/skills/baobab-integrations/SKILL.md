@@ -51,7 +51,9 @@ public class CustomerDocumentListener implements BaobabDocumentListener<Customer
 
 A synchronous call runs inside the save, holding a request thread and a database transaction:
 
-- Always set connect and read timeouts.
+- Build clients from the injected `RestClient.Builder`, which has timeouts (5 s connect, 30 s read).
+- Put `@Retryable` on calls that are safe to repeat and `@ConcurrencyLimit` on slow ones (`org.springframework.resilience.annotation`); they work when called from another bean.
+- When a user or record supplies the URL, use `HttpClientSettings.withInetAddressFilter(InetAddressFilter.externalAddresses())` and follow no redirects.
 - Decide whether an outage blocks the save or is retried separately.
 - A rollback cannot undo a call that reached the other system.
 
@@ -143,6 +145,7 @@ Responsibilities:
 
 Give each integration its own `User` with a machine client and narrow roles (`baobab-security`). Then:
 
+- Version a changed endpoint with `@GetMapping(version = "2")`. Callers send `X-Baobab-Api-Version`; without it they get version 1.
 - Bound request sizes and paginate reads.
 - Define timeouts and retries.
 - Design idempotency where a repeat could create a duplicate. Generic CRUD provides none.

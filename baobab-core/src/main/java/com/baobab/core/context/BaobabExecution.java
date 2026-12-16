@@ -1,5 +1,7 @@
 package com.baobab.core.context;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.security.TenantExecution;
@@ -17,8 +19,10 @@ import com.baobab.core.security.TenantExecution;
  * executor.execute(() -> context.run(this::callTheBank));
  * }</pre>
  */
-public record BaobabExecution(TenantExecution tenant, BaobabLocal.Context user, BaobabSecuritySnapshot permissions,
-                              AuditExecutionContext.State audit, String conversation) {
+@NullMarked
+public record BaobabExecution(@Nullable TenantExecution tenant, BaobabLocal.@Nullable Context user,
+                              @Nullable BaobabSecuritySnapshot permissions,
+                              AuditExecutionContext.@Nullable State audit, @Nullable String conversation) {
 
     private static final ScopedValue<BaobabExecution> CURRENT = ScopedValue.newInstance();
     private static final BaobabExecution NONE = new BaobabExecution(null, null, null, null, null);
@@ -38,23 +42,23 @@ public record BaobabExecution(TenantExecution tenant, BaobabLocal.Context user, 
                 now.audit == null ? null : AuditExecutionContext.snapshot(), null);
     }
 
-    public BaobabExecution withTenant(TenantExecution value) {
+    public BaobabExecution withTenant(@Nullable TenantExecution value) {
         return new BaobabExecution(value, user, permissions, audit, conversation);
     }
 
-    public BaobabExecution withUser(BaobabLocal.Context value) {
+    public BaobabExecution withUser(BaobabLocal.@Nullable Context value) {
         return new BaobabExecution(tenant, value, permissions, audit, conversation);
     }
 
-    public BaobabExecution withPermissions(BaobabSecuritySnapshot value) {
+    public BaobabExecution withPermissions(@Nullable BaobabSecuritySnapshot value) {
         return new BaobabExecution(tenant, user, value, audit, conversation);
     }
 
-    public BaobabExecution withAudit(AuditExecutionContext.State value) {
+    public BaobabExecution withAudit(AuditExecutionContext.@Nullable State value) {
         return new BaobabExecution(tenant, user, permissions, value, conversation);
     }
 
-    public BaobabExecution withConversation(String value) {
+    public BaobabExecution withConversation(@Nullable String value) {
         return new BaobabExecution(tenant, user, permissions, audit, value);
     }
 

@@ -12,6 +12,8 @@ import tools.jackson.core.type.TypeReference;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.exception.BaobabJobException;
 import static com.baobab.core.exception.BaobabJobException.Reason.*;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextRefreshedEvent;
@@ -106,6 +108,9 @@ public class JobWorker {
     public void setAuditRecorder(com.baobab.core.audit.AuditRecorder recorder, org.springframework.beans.factory.ObjectProvider<com.baobab.core.audit.AuditCapturePolicy> policies) {
         this.audit=recorder;this.auditPolicies=policies.orderedStream().toList();
     }
+    private ObservationRegistry observations = ObservationRegistry.NOOP;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setObservations(ObservationRegistry observations) { this.observations = observations; }
     private void execute(BackgroundJobQueue.Claim claim) {
         // A job resolves its owner's permissions itself; it never inherits those of whoever dispatched it.
         try { BaobabExecution.current().withPermissions(null).run(() -> queue.execute(claim, job -> {
@@ -127,6 +132,11 @@ public class JobWorker {
     void processJob(BackgroundJob job, boolean recovered) {
         long started = System.nanoTime();
         JobExecutionBudget budget = null;
+        Observation observation = Observation.createNotStarted(Metrics.JOB_OBSERVATION, observations)
+                .contextualName("job " + job.getMethodName())
+                .lowCardinalityKeyValue("job", ClassUtils.getShortName(String.valueOf(job.getJobClass())) + "." + job.getMethodName())
+                .highCardinalityKeyValue("name", String.valueOf(job.getName())).start();
+        Observation.Scope scope = observation.openScope();
         try {
             Object bean = context.getBean(job.getJobClass());
             Method method = JobMethods.find(bean, job.getMethodName());
@@ -153,6 +163,7 @@ public class JobWorker {
             Throwable failure = error instanceof InvocationTargetException invocation && invocation.getCause() != null ? invocation.getCause() : error;
             if (!(failure instanceof com.baobab.core.exception.BaobabException)) failure = new BaobabJobException(EXECUTION_FAILED, "Background job execution failed", failure);
             if (budget != null && budget.expired()) failure = new BaobabJobException(TIMEOUT, "Job execution duration exceeded", failure);
+            observation.error(failure);
             job.getData().remove(RESULT_JSON);
             job.setStatus(JOB_STATUS_FAILED); job.setErrorLog(BaobabExceptionLogger.stackTraceOf(failure));
             LOG.error("Background job failed: {}", job.getName(), failure);
@@ -164,6 +175,8 @@ public class JobWorker {
             notifyFailure(job, failure);
         } finally {
             if (budget != null) budget.close();
+            scope.close();
+            observation.stop();
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
             long used = ((Number) job.getData().getOrDefault(EXECUTION_MILLIS, 0L)).longValue();
             job.getData().put(EXECUTION_MILLIS, used + elapsed);
