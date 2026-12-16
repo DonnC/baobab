@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { form, FormField } from '@angular/forms/signals';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import type { editor } from 'monaco-editor';
@@ -124,7 +124,7 @@ const buildFieldExplorer = (
 
 @Component({
   selector: 'app-client-script-studio',
-  imports: [FormsModule, EditorComponent, IconComponent, VantWrapperComponent],
+  imports: [FormField, EditorComponent, IconComponent, VantWrapperComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-script-studio.component.html',
   styles: [`
@@ -181,6 +181,9 @@ export class ClientScriptStudioComponent {
   protected readonly enabled = signal(true);
   protected readonly version = signal('');
   protected readonly script = signal('');
+  protected readonly fields = {
+    selectedDocumentType: form(this.selectedDocumentType), version: form(this.version), enabled: form(this.enabled), script: form(this.script)
+  };
   protected readonly saving = signal(false);
   protected readonly previewing = signal(false);
   protected readonly fieldExplorerCollapsed = signal(false);

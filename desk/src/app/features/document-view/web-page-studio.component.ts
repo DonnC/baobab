@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { disabled, form, FormField } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import type { editor } from 'monaco-editor';
 import { EditorComponent } from 'ngx-monaco-editor-v2';
@@ -20,7 +20,7 @@ interface WebPageModuleOption {
 
 @Component({
   selector: 'app-web-page-studio',
-  imports: [FormsModule, EditorComponent, IconComponent],
+  imports: [FormField, EditorComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './web-page-studio.component.html',
   styles: [`
@@ -69,6 +69,16 @@ export class WebPageStudioComponent {
   protected readonly script = signal('');
   protected readonly styles = signal('');
   protected readonly activeTab = signal<WebPageSourceTab>('template');
+  protected readonly fields = {
+    title: form(this.title, path => disabled(path, this.readonly)),
+    module: form(this.module, path => disabled(path, this.readonly)),
+    routePath: form(this.routePath, path => disabled(path, this.readonly)),
+    enabled: form(this.enabled, path => disabled(path, this.readonly)),
+    isPublic: form(this.isPublic, path => disabled(path, this.readonly))
+  };
+  private readonly sources = { template: form(this.template), script: form(this.script), styles: form(this.styles) };
+  /** What the editor writes to: the source of the open tab. */
+  protected readonly source = computed(() => this.sources[this.activeTab()]);
   protected readonly saving = signal(false);
   protected readonly panelCollapsed = signal(false);
   protected readonly moduleOptions = signal<WebPageModuleOption[]>([]);
@@ -141,26 +151,6 @@ export class WebPageStudioComponent {
   protected selectTab(tab: WebPageSourceTab): void {
     this.activeTab.set(tab);
     this.queueEditorLayout();
-  }
-
-  protected currentSource(): string {
-    return this.activeTab() === 'template'
-      ? this.template()
-      : this.activeTab() === 'script'
-        ? this.script()
-        : this.styles();
-  }
-
-  protected updateCurrentSource(value: string): void {
-    if (this.activeTab() === 'template') {
-      this.template.set(value);
-      return;
-    }
-    if (this.activeTab() === 'script') {
-      this.script.set(value);
-      return;
-    }
-    this.styles.set(value);
   }
 
   protected openPage(): void {

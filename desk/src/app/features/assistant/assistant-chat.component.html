@@ -129,8 +129,8 @@
 <form class="border-t border-border bg-card p-3" (submit)="$event.preventDefault(); send()">
   <div class="mx-auto flex max-w-3xl items-end gap-2">
     <label class="sr-only" for="assistant-message">Message</label>
-    <textarea id="assistant-message" rows="2" [ngModel]="draft()" (ngModelChange)="draft.set($event)" name="message"
-      (keydown)="onKey($event)" [placeholder]="placeholder()" maxlength="8000"
+    <textarea id="assistant-message" rows="2" [formField]="message"
+      (keydown)="onKey($event)" [placeholder]="placeholder()"
       class="min-h-[2.5rem] flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-foreground/40"></textarea>
     <button type="submit" [disabled]="busy() || !draft().trim()" title="Send (Enter)"
       class="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40">

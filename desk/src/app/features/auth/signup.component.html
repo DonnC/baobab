@@ -10,46 +10,43 @@
       <p class="mt-1 text-xs text-muted-foreground">Fill in the details below to get started.</p>
 
       @if (created()) { <p role="status" class="mt-5 text-sm">Account created. <a [routerLink]="loginRoute" class="text-brand underline">Sign in</a></p> } @else {
-      <form class="mt-5 space-y-4" (ngSubmit)="createAccount()">
+      <form class="mt-5 space-y-4" [formRoot]="form">
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-foreground">
+          <label for="signup-name" class="mb-1.5 block text-xs font-medium text-foreground">
             Full Name
           </label>
           <input
+            id="signup-name"
             class="ui-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
             type="text"
-            [ngModel]="fullName()"
-            (ngModelChange)="updateFullName($event)"
-            name="fullName"
+            [formField]="form.fullName"
             placeholder="Julian Drane"
             autocomplete="name" />
         </div>
 
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-foreground">
+          <label for="signup-email" class="mb-1.5 block text-xs font-medium text-foreground">
             Email Address
           </label>
           <input
+            id="signup-email"
             class="ui-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
             type="email"
-            [ngModel]="email()"
-            (ngModelChange)="updateEmail($event)"
-            name="email"
+            [formField]="form.email"
             placeholder="you@company.com"
             autocomplete="email" />
         </div>
 
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-foreground">
+          <label for="signup-password" class="mb-1.5 block text-xs font-medium text-foreground">
             Password
           </label>
           <div class="relative">
             <input
+            id="signup-password"
               class="ui-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
               [type]="showPassword() ? 'text' : 'password'"
-              [ngModel]="password()"
-              (ngModelChange)="updatePassword($event)"
-              name="password"
+              [formField]="form.password"
               placeholder="Password"
               autocomplete="new-password" />
             <button
@@ -64,10 +61,11 @@
 
         <label class="block text-xs font-medium">Confirm password
           <input class="ui-input mt-1.5 h-9 border-input px-3 text-sm" [type]="showPassword() ? 'text' : 'password'"
-            [ngModel]="confirmPassword()" (ngModelChange)="confirmPassword.set($event)" name="confirmPassword" autocomplete="new-password" required />
+            [formField]="form.confirm" autocomplete="new-password" />
+          @if (mismatch(form.confirm().errors()); as text) { <p class="mt-1 text-[11px] text-destructive">{{ text }}</p> }
         </label>
-        @if (error()) { <p role="alert" class="text-xs text-destructive">{{ error() }}</p> }
-        <button [disabled]="busy()" class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
+        @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
+        <button [disabled]="form().submitting() || form().invalid()" class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
           Create account
         </button>
       </form>

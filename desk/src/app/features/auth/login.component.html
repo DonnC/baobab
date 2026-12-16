@@ -9,11 +9,11 @@
       <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-foreground">Sign in to your workspace</h1>
       <p class="mt-1 text-xs text-muted-foreground">Enter your credentials to continue.</p>
 
-      <form class="mt-5 space-y-4" #loginForm="ngForm" (ngSubmit)="signIn()">
+      <form class="mt-5 space-y-4" [formRoot]="form">
         <div>
           <label for="login-tenant" class="mb-1.5 block text-xs font-medium text-foreground">Workspace tenant</label>
-          <input id="login-tenant" class="ui-input h-9 px-3 text-sm" name="tenant" required maxlength="100"
-            [ngModel]="tenant()" (ngModelChange)="tenant.set($event)" autocomplete="organization" />
+          <input id="login-tenant" class="ui-input h-9 px-3 text-sm"
+            [formField]="form.tenant" autocomplete="organization" />
         </div>
         <div>
           <label for="login-username" class="mb-1.5 block text-xs font-medium text-foreground">
@@ -21,10 +21,7 @@
           </label>
           <input
             class="ui-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
-            id="login-username" type="text" required maxlength="254"
-            [ngModel]="email()"
-            (ngModelChange)="updateEmail($event)"
-            name="email"
+            id="login-username" type="text" [formField]="form.email"
             placeholder="you@company.com"
             autocomplete="username" />
         </div>
@@ -35,12 +32,10 @@
           </label>
           <div class="relative">
             <input
-              id="login-password" required maxlength="1024"
+              id="login-password"
               class="ui-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
               [type]="showPassword() ? 'text' : 'password'"
-              [ngModel]="password()"
-              (ngModelChange)="updatePassword($event)"
-              name="password"
+              [formField]="form.password"
               placeholder="••••••••"
               autocomplete="current-password" />
             <button
@@ -53,9 +48,9 @@
           </div>
         </div>
 
-        @if (error()) { <p role="alert" class="text-xs text-destructive">{{ error() }}</p> }
-        <button class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit" [disabled]="busy() || loginForm.invalid" [attr.aria-busy]="busy()">
-          {{ busy() ? 'Signing in…' : 'Sign in' }}
+        @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
+        <button class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit" [disabled]="form().submitting() || form().invalid()" [attr.aria-busy]="form().submitting()">
+          {{ form().submitting() ? 'Signing in…' : 'Sign in' }}
         </button>
       </form>
     </div>

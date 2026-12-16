@@ -91,24 +91,24 @@
         </button>
         @if (passwordOpen()) {
         <form class="absolute right-0 top-10 z-20 w-80 space-y-3 rounded-lg border border-border bg-card p-4 shadow-lg"
-          (submit)="$event.preventDefault(); savePassword()">
+          [formRoot]="passwordForm">
           <label class="block text-xs font-medium">New password
-            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password" required
-              [value]="passwordValue()" (input)="passwordValue.set($any($event.target).value)"
+            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password"
+              [formField]="passwordForm.password"
               class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-hidden focus:ring-1 focus:ring-brand">
           </label>
           <label class="block text-xs font-medium">Confirm new password
-            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="Confirm new password" required
-              [value]="passwordConfirm()" (input)="passwordConfirm.set($any($event.target).value)"
+            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="Confirm new password"
+              [formField]="passwordForm.confirm"
               class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-hidden focus:ring-1 focus:ring-brand">
           </label>
-          @if (passwordMismatch()) { <p role="alert" class="text-xs text-destructive">Passwords do not match.</p> }
+          @if (passwordMismatch(passwordForm.confirm().errors()); as text) { <p role="alert" class="text-xs text-destructive">{{ text }}</p> }
           <div class="flex items-center justify-between gap-3">
             <button type="button" (click)="passwordVisible.set(!passwordVisible())"
               [title]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-label]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-pressed]="passwordVisible()"
               class="rounded-md p-2 text-muted-foreground hover:bg-accent"><app-icon name="eye" [size]="14" /></button>
-            <button type="submit" [disabled]="!passwordValue() || passwordValue() !== passwordConfirm() || passwordSaving()"
-              class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{{ passwordSaving() ? 'Saving…' : 'Set password' }}</button>
+            <button type="submit" [disabled]="passwordForm().invalid() || passwordForm().submitting()"
+              class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{{ passwordForm().submitting() ? 'Saving…' : 'Set password' }}</button>
           </div>
         </form>
         }
@@ -418,7 +418,7 @@
               changes.</span>
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [ngModel]="authoringTrackChanges()" (ngModelChange)="updateTrackChanges($event)">
+            [checked]="authoringTrackChanges()" (change)="updateTrackChanges($any($event.target).checked)">
         </label>
 
         <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
@@ -427,7 +427,7 @@
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [ngModel]="authoringTrackViews()" (ngModelChange)="updateTrackViews($event)">
+            [checked]="authoringTrackViews()" (change)="updateTrackViews($any($event.target).checked)">
         </label>
 
         <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
@@ -437,7 +437,7 @@
               mode.</span>
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [ngModel]="authoringReadonlyAfterSave()" (ngModelChange)="updateReadonlyAfterSave($event)">
+            [checked]="authoringReadonlyAfterSave()" (change)="updateReadonlyAfterSave($any($event.target).checked)">
         </label>
 
         <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
@@ -447,7 +447,7 @@
               Document in Desk.</span>
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [ngModel]="authoringUserCannotCreate()" (ngModelChange)="updateUserCannotCreate($event)">
+            [checked]="authoringUserCannotCreate()" (change)="updateUserCannotCreate($any($event.target).checked)">
         </label>
 
         <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
@@ -458,7 +458,7 @@
               settings.</span>
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [ngModel]="authoringSingle()" [disabled]="authoringIsChildTable()" (ngModelChange)="updateSingle($event)">
+            [checked]="authoringSingle()" [disabled]="authoringIsChildTable()" (change)="updateSingle($any($event.target).checked)">
         </label>
 
         <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
@@ -472,8 +472,8 @@
             </span>
           </span>
           <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [ngModel]="authoringIsChildTable()" [disabled]="authoringIsChildTable()"
-            (ngModelChange)="updateIsChildTable($event)">
+            [checked]="authoringIsChildTable()" [disabled]="authoringIsChildTable()"
+            (change)="updateIsChildTable($any($event.target).checked)">
         </label>
 
         <div class="border-t border-border pt-4">

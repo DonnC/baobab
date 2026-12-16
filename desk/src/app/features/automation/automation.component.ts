@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe, JsonPipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { form, FormField, FormRoot } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationService, AutomationSummary, BotDescriptor, runStateClass } from './automation.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
-  selector: 'app-automation', imports: [DatePipe, JsonPipe, FormsModule, IconComponent],
+  selector: 'app-automation', imports: [DatePipe, JsonPipe, FormField, FormRoot, IconComponent],
   templateUrl: './automation.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`@media (max-height: 700px) {
     .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -45,16 +45,13 @@ export class AutomationComponent {
   protected readonly offset = signal(0);
   protected readonly creating = signal(false);
   protected readonly addingBot = signal(false);
-  protected readonly botDescriptor = signal('');
-  protected readonly botPrincipal = signal('');
-  protected readonly botRuntime = signal('python');
+  protected readonly bot = form(signal({ descriptor: '', principal: '', runtime: 'python' }),
+    { name: 'bot', submission: { action: () => this.registerBot() } });
   protected readonly confirmation = signal<string | null>(null);
-  protected readonly workflow = signal('');
-  protected readonly instanceKey = signal('');
-  protected readonly input = signal('{}');
-  protected readonly evidence = signal('');
-  protected readonly outcome = signal('');
-  protected readonly verifiedOutput = signal('{}');
+  protected readonly start = form(signal({ workflow: '', instanceKey: '', input: '{}' }),
+    { name: 'start', submission: { action: () => this.submit() } });
+  protected readonly decision = form(signal({ evidence: '', outcome: '', output: '{}' }),
+    { name: 'decision', submission: { action: () => this.confirm() } });
   private generation = 0;
   constructor() { effect(onCleanup => {
     if (this.api.access().read) {
@@ -99,11 +96,11 @@ export class AutomationComponent {
   protected async submit() {
     this.busy.set(true); this.error.set('');
     try {
-      const definition = this.definitions().find(d => `${d.name}@${d.version}` === this.workflow());
-      if (!definition || !this.instanceKey().trim()) throw new Error('Choose a workflow and enter a business instance key.');
-      const input: unknown = JSON.parse(this.input());
+      const definition = this.definitions().find(d => `${d.name}@${d.version}` === this.start.workflow().value());
+      if (!definition || !this.start.instanceKey().value().trim()) throw new Error('Choose a workflow and enter a business instance key.');
+      const input: unknown = JSON.parse(this.start.input().value());
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Input must be a JSON object.');
-      this.selected.set(await firstValueFrom(this.api.submit({ workflow: definition.name, version: definition.version, instanceKey: this.instanceKey().trim(), input })));
+      this.selected.set(await firstValueFrom(this.api.submit({ workflow: definition.name, version: definition.version, instanceKey: this.start.instanceKey().value().trim(), input })));
       this.creating.set(false); this.offset.set(0); await this.refresh();
       this.detailsOpen.set(true);
     } catch (failure) { this.fail(failure); } finally { this.busy.set(false); }
@@ -113,35 +110,35 @@ export class AutomationComponent {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (file) this.botDescriptor.set(await file.text());
+    if (file) this.bot.descriptor().value.set(await file.text());
   }
   protected async registerBot() {
     this.busy.set(true); this.error.set('');
     try {
       let descriptor: unknown;
-      try { descriptor = JSON.parse(this.botDescriptor()); } catch { throw new Error('The descriptor must be valid JSON, as in the bot\'s rpa.json.'); }
+      try { descriptor = JSON.parse(this.bot.descriptor().value()); } catch { throw new Error('The descriptor must be valid JSON, as in the bot\'s rpa.json.'); }
       if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor)) throw new Error('The descriptor must be a JSON object.');
-      if (!this.botPrincipal().trim()) throw new Error('Enter the worker identity the bot signs in as.');
-      await firstValueFrom(this.api.registerBot(descriptor as BotDescriptor, this.botPrincipal().trim(), this.botRuntime()));
-      this.addingBot.set(false); this.botDescriptor.set(''); this.botPrincipal.set('');
+      if (!this.bot.principal().value().trim()) throw new Error('Enter the worker identity the bot signs in as.');
+      await firstValueFrom(this.api.registerBot(descriptor as BotDescriptor, this.bot.principal().value().trim(), this.bot.runtime().value()));
+      this.addingBot.set(false); this.bot().value.update(value => ({ ...value, descriptor: '', principal: '' }));
       await this.refresh();
     } catch (failure) { this.fail(failure); } finally { this.busy.set(false); }
   }
-  protected request(action: string) { this.confirmation.set(action); this.evidence.set(''); this.outcome.set(''); this.verifiedOutput.set('{}'); }
+  protected request(action: string) { this.confirmation.set(action); this.decision().value.set({ evidence: '', outcome: '', output: '{}' }); }
   protected repairDelivery(id: string) { this.request(`deliveries/${encodeURIComponent(id)}/retry`); }
   protected async confirm() {
     const run = this.selected(), action = this.confirmation();
     if (!run || !action) return;
-    if ((['cleanup', 'retry', 'reconcile'].includes(action) || action.startsWith('deliveries/')) && !this.evidence().trim()) { this.error.set('Evidence is required.'); return; }
+    if ((['cleanup', 'retry', 'reconcile'].includes(action) || action.startsWith('deliveries/')) && !this.decision.evidence().value().trim()) { this.error.set('Evidence is required.'); return; }
     let body: unknown = {};
-    if (action === 'cleanup' || action === 'retry' || action.startsWith('deliveries/')) body = { evidence: this.evidence() };
+    if (action === 'cleanup' || action === 'retry' || action.startsWith('deliveries/')) body = { evidence: this.decision.evidence().value() };
     if (action === 'reconcile') {
-      const code = this.outcome().trim();
+      const code = this.decision.outcome().value().trim();
       if (code && !run.definition.nodes[run.node]?.outcomes[code]) { this.error.set('Choose a declared outcome, or leave blank only if no effect is proven.'); return; }
       let output: unknown;
-      try { output = JSON.parse(this.verifiedOutput()); } catch { this.error.set('Verified output must be valid JSON.'); return; }
+      try { output = JSON.parse(this.decision.output().value()); } catch { this.error.set('Verified output must be valid JSON.'); return; }
       if (!output || typeof output !== 'object' || Array.isArray(output)) { this.error.set('Verified output must be a JSON object.'); return; }
-      body = { effectConfirmed: !!code, evidence: this.evidence(), result: code ? { status: 'completed', code, output, effect: 'confirmed', checkpoint: {} } : null };
+      body = { effectConfirmed: !!code, evidence: this.decision.evidence().value(), result: code ? { status: 'completed', code, output, effect: 'confirmed', checkpoint: {} } : null };
     }
     this.busy.set(true); this.error.set('');
     try {

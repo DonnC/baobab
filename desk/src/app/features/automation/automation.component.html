@@ -16,10 +16,10 @@
   }
   @if (error()) { <p role="alert" class="border-b border-amber-500/20 bg-warning/10 px-5 py-3 text-sm text-amber-800">{{ error() }}</p> }
   @if (creating()) {
-    <form (ngSubmit)="submit()" class="grid gap-3 border-b border-border bg-card p-4 sm:grid-cols-2">
-      <label class="text-xs">Workflow<select aria-label="Workflow" name="workflow" [ngModel]="workflow()" (ngModelChange)="workflow.set($event)" class="mt-1 w-full rounded-md border border-border bg-background p-2"><option value="">Choose a workflow</option>@for (definition of definitions(); track definition.name + '@' + definition.version) { <option [value]="definition.name + '@' + definition.version">{{ definition.name }} / {{ definition.version }}</option> }</select></label>
-      <label class="text-xs">Business instance key<input name="instanceKey" [ngModel]="instanceKey()" (ngModelChange)="instanceKey.set($event)" class="mt-1 w-full rounded-md border border-border bg-background p-2" required></label>
-      <label class="text-xs sm:col-span-2">Input (JSON)<textarea name="input" [ngModel]="input()" (ngModelChange)="input.set($event)" rows="3" class="mt-1 w-full rounded-md border border-border bg-background p-2 font-mono"></textarea></label>
+    <form [formRoot]="start" class="grid gap-3 border-b border-border bg-card p-4 sm:grid-cols-2">
+      <label class="text-xs">Workflow<select aria-label="Workflow" [formField]="start.workflow" class="mt-1 w-full rounded-md border border-border bg-background p-2"><option value="">Choose a workflow</option>@for (definition of definitions(); track definition.name + '@' + definition.version) { <option [value]="definition.name + '@' + definition.version">{{ definition.name }} / {{ definition.version }}</option> }</select></label>
+      <label class="text-xs">Business instance key<input [formField]="start.instanceKey" class="mt-1 w-full rounded-md border border-border bg-background p-2"></label>
+      <label class="text-xs sm:col-span-2">Input (JSON)<textarea [formField]="start.input" rows="3" class="mt-1 w-full rounded-md border border-border bg-background p-2 font-mono"></textarea></label>
       <p class="text-xs text-muted-foreground">The same key deduplicates the business operation. Never include passwords.</p><button type="submit" [disabled]="busy()" class="justify-self-end rounded-md bg-brand px-4 py-2 text-xs text-white disabled:opacity-40">Submit</button>
     </form>
   }
@@ -42,12 +42,12 @@
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-sm font-semibold">Registered bots</h2><p class="mt-1 text-xs text-muted-foreground">Execution kind comes from app handlers and explicit worker grants, not naming guesses.</p></div>
           @if (api.access().operate) { <button type="button" title="Add external bot" aria-label="Add external bot" (click)="addingBot.set(!addingBot())" class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs hover:bg-accent"><app-icon name="bot" [size]="14"></app-icon><app-icon name="plus" [size]="12"></app-icon></button> }</div>
         @if (addingBot()) {
-          <form (ngSubmit)="registerBot()" class="mb-4 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2">
+          <form [formRoot]="bot" class="mb-4 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2">
             <div class="sm:col-span-2 flex items-center justify-between gap-2"><p class="text-xs font-semibold">External bot</p>
               <label title="Load rpa.json" class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] hover:bg-accent"><app-icon name="folder-open" [size]="13"></app-icon>rpa.json<input type="file" accept=".json,application/json" class="hidden" (change)="loadDescriptor($event)"></label></div>
-            <label class="text-xs sm:col-span-2">Descriptor (JSON)<textarea name="descriptor" [ngModel]="botDescriptor()" (ngModelChange)="botDescriptor.set($event)" rows="8" spellcheck="false" placeholder='{ "name": "invoice-bot", "version": "1", "start": "read", "nodes": { "read": { "implementation": "read", "outcomes": { "DONE": "done" } } }, "ends": ["done"] }' class="mt-1 w-full rounded-md border border-border bg-background p-2 font-mono text-[11px]"></textarea></label>
-            <label class="text-xs">Worker identity<input name="principal" [ngModel]="botPrincipal()" (ngModelChange)="botPrincipal.set($event)" placeholder="bot-user@example.org" class="mt-1 w-full rounded-md border border-border bg-background p-2"></label>
-            <label class="text-xs">Runtime<select name="runtime" [ngModel]="botRuntime()" (ngModelChange)="botRuntime.set($event)" class="mt-1 w-full rounded-md border border-border bg-background p-2"><option value="python">Python</option><option value="java">Java</option><option value="external">Other</option></select></label>
+            <label class="text-xs sm:col-span-2">Descriptor (JSON)<textarea [formField]="bot.descriptor" rows="8" spellcheck="false" placeholder='{ "name": "invoice-bot", "version": "1", "start": "read", "nodes": { "read": { "implementation": "read", "outcomes": { "DONE": "done" } } }, "ends": ["done"] }' class="mt-1 w-full rounded-md border border-border bg-background p-2 font-mono text-[11px]"></textarea></label>
+            <label class="text-xs">Worker identity<input [formField]="bot.principal" placeholder="bot-user@example.org" class="mt-1 w-full rounded-md border border-border bg-background p-2"></label>
+            <label class="text-xs">Runtime<select [formField]="bot.runtime" class="mt-1 w-full rounded-md border border-border bg-background p-2"><option value="python">Python</option><option value="java">Java</option><option value="external">Other</option></select></label>
             <p class="text-[11px] text-muted-foreground sm:col-span-2">The worker signs in as this user and may run only this bot's steps. Publishing the same name and version with different content is refused: change the version instead.</p>
             <button type="submit" [disabled]="busy()" class="justify-self-end rounded-md bg-brand px-4 py-2 text-xs text-white disabled:opacity-40 sm:col-span-2">Publish bot</button>
           </form>
@@ -65,8 +65,8 @@
   } @else {
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
     <div class="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3">
-      <select aria-label="Run state" [ngModel]="stateFilter()" (ngModelChange)="filter($event,workflowFilter())" class="max-w-44 rounded-md border border-border bg-background px-3 py-2 text-xs"><option value="">All states</option>@for (state of states; track state) { <option [value]="state">{{ state }}</option> }</select>
-      <select aria-label="Workflow filter" [ngModel]="workflowFilter()" (ngModelChange)="filter(stateFilter(),$event)" class="max-w-52 rounded-md border border-border bg-background px-3 py-2 text-xs"><option value="">All workflows</option>@for (definition of definitions(); track definition.name + definition.version) { <option [value]="definition.name">{{ definition.name }}</option> }</select><p class="ml-auto text-[10px] text-muted-foreground">Select any row to inspect</p>
+      <select aria-label="Run state" (change)="filter($any($event.target).value,workflowFilter())" class="max-w-44 rounded-md border border-border bg-background px-3 py-2 text-xs"><option value="">All states</option>@for (state of states; track state) { <option [value]="state" [selected]="state === stateFilter()">{{ state }}</option> }</select>
+      <select aria-label="Workflow filter" (change)="filter(stateFilter(),$any($event.target).value)" class="max-w-52 rounded-md border border-border bg-background px-3 py-2 text-xs"><option value="">All workflows</option>@for (definition of definitions(); track definition.name + definition.version) { <option [value]="definition.name" [selected]="definition.name === workflowFilter()">{{ definition.name }}</option> }</select><p class="ml-auto text-[10px] text-muted-foreground">Select any row to inspect</p>
     </div>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 overflow-auto"><table class="w-full text-left text-xs"><thead class="sticky top-0 z-10 bg-card text-muted-foreground"><tr><th class="px-4 py-3 font-medium">Workflow / business key</th><th class="px-3 py-3 font-medium">State</th><th class="hidden px-3 py-3 font-medium sm:table-cell">Execution</th><th class="hidden px-3 py-3 font-medium md:table-cell">Current step</th><th class="hidden px-3 py-3 font-medium lg:table-cell">Created</th></tr></thead><tbody class="divide-y divide-border">
@@ -91,15 +91,15 @@
           </div>
         }
         @if (confirmation(); as action) {
-          <form (ngSubmit)="confirm()" class="my-4 space-y-3 rounded-lg border border-warning/30 bg-amber-500/5 p-3">
+          <form [formRoot]="decision" class="my-4 space-y-3 rounded-lg border border-warning/30 bg-amber-500/5 p-3">
             <h3 class="text-xs font-semibold">Confirm {{ action }}</h3>
             <p class="text-xs text-muted-foreground">Controls are cooperative. Stopping is not a rollback. Never retry an uncertain external effect without verification.</p>
             @if (['cleanup','reconcile','retry'].includes(action) || action.startsWith('deliveries/')) {
-              <label class="block text-xs">Evidence<textarea aria-label="Evidence" name="evidence" [ngModel]="evidence()" (ngModelChange)="evidence.set($event)" class="mt-1 w-full rounded-md border border-border bg-card p-2" required></textarea></label>
+              <label class="block text-xs">Evidence<textarea aria-label="Evidence" [formField]="decision.evidence" class="mt-1 w-full rounded-md border border-border bg-card p-2"></textarea></label>
             }
             @if (action === 'reconcile') {
-              <label class="block text-xs">Verified outcome (blank only for proven no effect)<input name="outcome" [ngModel]="outcome()" (ngModelChange)="outcome.set($event)" class="mt-1 w-full rounded-md border border-border bg-card p-2"></label>
-              <label class="block text-xs">Verified output (JSON)<textarea aria-label="Verified output" name="verifiedOutput" [ngModel]="verifiedOutput()" (ngModelChange)="verifiedOutput.set($event)" class="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono" rows="3"></textarea></label>
+              <label class="block text-xs">Verified outcome (blank only for proven no effect)<input [formField]="decision.outcome" class="mt-1 w-full rounded-md border border-border bg-card p-2"></label>
+              <label class="block text-xs">Verified output (JSON)<textarea aria-label="Verified output" [formField]="decision.output" class="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono" rows="3"></textarea></label>
             }
             <div class="flex justify-end gap-2"><button type="button" (click)="confirmation.set(null)" class="px-2 text-xs">Cancel</button><button type="submit" [disabled]="busy()" class="rounded-md bg-brand px-3 py-1.5 text-xs text-white">Confirm</button></div>
           </form>

@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, computed, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FormsModule } from '@angular/forms';
 import { firstValueFrom, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
@@ -13,7 +12,7 @@ interface Row { row_number: number; state: string; error_message?: string; resul
 
 @Component({
   selector: 'app-import',
-  imports: [FormsModule, RouterLink],
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './import.component.html',
   host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}

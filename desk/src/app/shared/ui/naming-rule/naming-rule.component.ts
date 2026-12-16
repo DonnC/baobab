@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { FormValueControl } from '@angular/forms/signals';
+import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 
 import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, toFieldname } from '../../../utils/helpers/naming-rule.helper';
 
@@ -16,7 +17,7 @@ import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, t
     @switch (kind()) {
       @case ('field') {
         @if (fields(); as options) {
-          <select class="ui-select mt-2 w-full" aria-label="Field to name records after" (change)="valueChange.emit('field:' + $any($event.target).value)">
+          <select class="ui-select mt-2 w-full" aria-label="Field to name records after" (change)="value.set('field:' + $any($event.target).value)">
             @if (!known()) { <option [value]="field()" selected>{{ field() || 'Choose a field' }}</option> }
             @for (option of options; track option.value) {
               <option [value]="option.value" [selected]="option.value === field()">{{ option.label }}</option>
@@ -24,15 +25,15 @@ import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, t
           </select>
         } @else {
           <input type="text" class="ui-input mt-2 font-mono" aria-label="Field to name records after" placeholder="project_name" autocomplete="off"
-            [value]="field()" (input)="valueChange.emit('field:' + $any($event.target).value.trim())">
+            [value]="field()" (input)="value.set('field:' + $any($event.target).value.trim())">
         }
       }
       @case ('series') {
         <input type="text" class="ui-input mt-2 font-mono" aria-label="Series pattern" placeholder="INV-{YYYY}-{####}" autocomplete="off"
-          [value]="value()" (input)="valueChange.emit($any($event.target).value)">
+          [value]="value()" (input)="value.set($any($event.target).value)">
         <div class="mt-2 flex flex-wrap gap-1.5">
           @for (part of parts; track part.token) {
-            <button type="button" [title]="part.label" (click)="valueChange.emit(value() + part.token)"
+            <button type="button" [title]="part.label" (click)="value.set(value() + part.token)"
               class="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">{{ part.label }} <span class="font-mono">{{ part.token }}</span></button>
           }
         </div>
@@ -48,11 +49,10 @@ import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, t
     }
   `
 })
-export class NamingRuleComponent {
-  readonly value = input('');
+export class NamingRuleComponent implements FormValueControl<string> {
+  readonly value = model('');
   /** Fields to choose from, or null for a document not created yet: the fields named here are added to it. */
   readonly fields = input<{ value: string; label: string }[] | null>(null);
-  readonly valueChange = output<string>();
 
   protected readonly kinds: Array<{ kind: NamingKind; label: string; rule: string }> = [
     { kind: 'random', label: 'Random ID', rule: 'UUID' },
@@ -79,6 +79,6 @@ export class NamingRuleComponent {
   });
 
   protected choose(kind: NamingKind): void {
-    this.valueChange.emit(this.kinds.find(choice => choice.kind === kind)!.rule);
+    this.value.set(this.kinds.find(choice => choice.kind === kind)!.rule);
   }
 }

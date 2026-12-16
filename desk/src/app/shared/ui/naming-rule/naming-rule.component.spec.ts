@@ -7,7 +7,7 @@ describe('Naming rule', () => {
   function open(value: string, fields: { value: string; label: string }[] | null = null) {
     const fixture = TestBed.createComponent(NamingRuleComponent);
     const written: string[] = [];
-    fixture.componentInstance.valueChange.subscribe(rule => written.push(rule));
+    fixture.componentInstance.value.subscribe(rule => written.push(rule));
     fixture.componentRef.setInput('value', value);
     fixture.componentRef.setInput('fields', fields);
     fixture.detectChanges();

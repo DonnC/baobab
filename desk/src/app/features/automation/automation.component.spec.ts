@@ -54,8 +54,8 @@ describe('Automation management', () => {
     (fixture.nativeElement.querySelector('[aria-label="Add external bot"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     const component = fixture.componentInstance as any;
-    component.botDescriptor.set('{"name":"invoice-bot","version":"1","start":"read","nodes":{"read":{"implementation":"read","outcomes":{"DONE":"done"}}},"ends":["done"]}');
-    component.botPrincipal.set('bot@example.org');
+    component.bot.descriptor().value.set('{"name":"invoice-bot","version":"1","start":"read","nodes":{"read":{"implementation":"read","outcomes":{"DONE":"done"}}},"ends":["done"]}');
+    component.bot.principal().value.set('bot@example.org');
     await component.registerBot();
     expect(api.registerBot).toHaveBeenCalledWith(expect.objectContaining({ name: 'invoice-bot' }), 'bot@example.org', 'python');
   });
@@ -63,8 +63,8 @@ describe('Automation management', () => {
     const { fixture, api } = setup();
     await loaded(fixture);
     const component = fixture.componentInstance as any;
-    component.botDescriptor.set('not json');
-    component.botPrincipal.set('bot@example.org');
+    component.bot.descriptor().value.set('not json');
+    component.bot.principal().value.set('bot@example.org');
     await component.registerBot();
     fixture.detectChanges();
     expect(api.registerBot).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe('Automation management', () => {
     fixture.detectChanges();
     await loaded(fixture);
     fixture.detectChanges();
-    for (const [selector, value] of [['[name="evidence"]', 'Target lookup verified'], ['[name="outcome"]', 'FOUND'], ['[name="verifiedOutput"]', '{"reference":"verified-001"}']]) {
+    for (const [selector, value] of [['[name="decision.evidence"]', 'Target lookup verified'], ['[name="decision.outcome"]', 'FOUND'], ['[name="decision.output"]', '{"reference":"verified-001"}']]) {
       const field = fixture.nativeElement.querySelector(selector) as HTMLInputElement;
       field.value = value;
       field.dispatchEvent(new Event('input'));

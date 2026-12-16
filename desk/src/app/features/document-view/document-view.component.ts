@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { form, FormField, FormRoot } from '@angular/forms/signals';
+import { mismatch, newPassword } from '../../core/auth/new-password';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
@@ -87,8 +88,10 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [BrokenPartComponent,
-    FormsModule,
+  imports: [
+    BrokenPartComponent,
+    FormField,
+    FormRoot,
     RouterLink,
     IconComponent,
     NamingRuleComponent,
@@ -177,10 +180,10 @@ export class DocumentViewComponent {
   private readonly canCreateType = computed(() => this.documentPermissions()[this.vm()?.documentType ?? '']?.create !== false);
   protected readonly passwordOpen = signal(false);
   protected readonly passwordVisible = signal(false);
-  protected readonly passwordValue = signal('');
-  protected readonly passwordConfirm = signal('');
-  protected readonly passwordMismatch = computed(() => !!this.passwordConfirm() && this.passwordValue() !== this.passwordConfirm());
-  protected readonly passwordSaving = signal(false);
+  private readonly passwords = signal({ password: '', confirm: '' });
+  protected readonly passwordForm = form(this.passwords, path => newPassword(path.password, path.confirm),
+    { name: 'user-password', submission: { action: () => this.savePassword() } });
+  protected readonly passwordMismatch = mismatch;
 
   protected canManageUserCredentials(): boolean {
     const current = this.vm();
@@ -227,26 +230,21 @@ export class DocumentViewComponent {
 
   protected togglePasswordForm(): void {
     const open = !this.passwordOpen();
-    this.passwordValue.set(''); this.passwordConfirm.set(''); this.passwordVisible.set(false);
+    this.passwordForm().reset({ password: '', confirm: '' }); this.passwordVisible.set(false);
     this.passwordOpen.set(open);
   }
 
-  protected savePassword(): void {
+  private async savePassword(): Promise<void> {
     const email = String(this.vm()?.record?.['email'] ?? '');
-    const password = this.passwordValue();
-    if (!email || !password || this.passwordSaving()) return;
-    if (password !== this.passwordConfirm()) { this.overlay.showError('Password not set', 'Passwords do not match.'); return; }
-    this.passwordSaving.set(true);
-    this.http.setUserPassword(email, password).subscribe({
-      next: () => {
-        this.passwordSaving.set(false);
-        this.passwordValue.set('');
-        this.passwordConfirm.set('');
-        this.passwordOpen.set(false);
-        this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
-      },
-      error: () => this.passwordSaving.set(false)
-    });
+    if (!email) return;
+    try {
+      await firstValueFrom(this.http.setUserPassword(email, this.passwords().password));
+    } catch {
+      return; // The request interceptor already said why.
+    }
+    this.passwordForm().reset({ password: '', confirm: '' });
+    this.passwordOpen.set(false);
+    this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
   }
   protected readonly runningAction = signal<string | null>(null);
   protected readonly clientScriptTarget = toSignal(

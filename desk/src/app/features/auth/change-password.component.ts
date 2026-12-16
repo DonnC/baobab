@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BrowserAuth } from '../../core/auth/browser-auth';
+import { mismatch, newPassword } from '../../core/auth/new-password';
 import { BrandingService } from '../../core/branding/branding.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { DESK_ROUTE, DEV_ROUTE } from '../../utils/constants/routes.const';
@@ -14,7 +15,7 @@ import { DESK_ROUTE, DEV_ROUTE } from '../../utils/constants/routes.const';
 @Component({
   selector: 'app-change-password',
   standalone: true,
-  imports: [FormsModule, IconComponent],
+  imports: [FormField, FormRoot, IconComponent],
   templateUrl: './change-password.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -23,26 +24,26 @@ export class ChangePasswordComponent {
   protected readonly auth = inject(BrowserAuth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  protected readonly current = signal('');
-  protected readonly next = signal('');
-  protected readonly confirm = signal('');
+  private readonly passwords = signal({ current: '', next: '', confirm: '' });
+  protected readonly form = form(this.passwords, path => {
+    required(path.current);
+    maxLength(path.current, 1024);
+    newPassword(path.next, path.confirm);
+  }, { name: 'change-password', submission: { action: () => this.save() } });
+  protected readonly mismatch = mismatch;
   protected readonly showPasswords = signal(false);
-  protected readonly busy = signal(false);
-  protected readonly error = signal('');
   protected readonly required = this.auth.passwordChangeRequired;
-  protected readonly mismatch = computed(() => !!this.confirm() && this.next() !== this.confirm());
 
-  protected async save(): Promise<void> {
-    if (this.busy() || !this.current() || !this.next() || this.next() !== this.confirm()) return;
-    this.busy.set(true); this.error.set('');
+  private async save() {
+    const { current, next } = this.passwords();
     try {
-      await this.auth.changePassword(this.current(), this.next());
+      await this.auth.changePassword(current, next);
       await this.router.navigateByUrl(this.destination());
+      return undefined;
     } catch (error) {
-      this.error.set(this.message(error));
+      return { kind: 'server', message: this.message(error) };
     } finally {
-      this.current.set(''); this.next.set(''); this.confirm.set('');
-      this.busy.set(false);
+      this.passwords.set({ current: '', next: '', confirm: '' });
     }
   }
 

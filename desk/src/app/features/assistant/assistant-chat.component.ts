@@ -1,7 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, effect, inject, input, model, output, signal, untracked, viewChild
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { form, FormField, maxLength } from '@angular/forms/signals';
 import { Subscription } from 'rxjs';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { renderAssistantMarkdown } from './assistant-markdown';
@@ -21,7 +21,7 @@ const KIND_LABELS: Record<string, string> = { READ: 'Read data', WRITE: 'Change 
  */
 @Component({
   selector: 'app-assistant-chat',
-  imports: [FormsModule, IconComponent],
+  imports: [FormField, IconComponent],
   templateUrl: './assistant-chat.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' }
@@ -48,6 +48,7 @@ export class AssistantChatComponent {
   readonly busy = signal(false);
   readonly loading = signal(false);
   readonly draft = signal('');
+  protected readonly message = form(this.draft, path => maxLength(path, 8000));
   readonly kindLabels = KIND_LABELS;
   private created: string | null = null;
   private running: Subscription | null = null;

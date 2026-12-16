@@ -104,8 +104,8 @@ def check_desk(root: Path, backend: str, results: Path, *, record: tuple[str, st
 def _walk(page, desk: str, step, expect, record: tuple[str, str], bot: str) -> None:
     page.goto(desk + "/login")
     page.locator("#login-tenant").fill("default")
-    page.locator("input[name=email]").fill("developer@baobab.local")
-    page.locator("input[name=password]").fill("developer-secret")
+    page.locator("#login-username").fill("developer@baobab.local")
+    page.locator("#login-password").fill("developer-secret")
     page.get_by_role("button", name="Sign in").click()
     page.wait_for_url("**/desk/**", timeout=30_000)
     step("sign in through the login page")
