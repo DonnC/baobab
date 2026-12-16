@@ -134,17 +134,30 @@ class FetchFromIntegrationTest {
         design("task.sub_task_items").andExpect(status().isBadRequest());
     }
 
+    @Test
+    void refusesToNameRecordsFromAFieldTheDocumentLacks() throws Exception {
+        design("task.subject", "field:missing").andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("'missing'")));
+        design("task.subject", "FN-{branch}-{###}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("'branch'")));
+        design("task.subject", "FN-{YYYY}").andExpect(status().isBadRequest());
+        design("task.subject", "FN-{subject}-{###}").andExpect(status().isOk());
+        design("task.subject", "UUID").andExpect(status().isOk());
+    }
+
     private ResultActions design(String subjectFrom) throws Exception {
+        return design(subjectFrom, "UUID");
+    }
+
+    private ResultActions design(String subjectFrom, String names) throws Exception {
         return as(put("/api/core/document/FetchNote/authoring").contentType(MediaType.APPLICATION_JSON).content("""
                 { "vant_schema": { "name": "FetchNote", "module": "testapp", "description": "Fetch Note",
-                  "metadata": { "resource_label": "Fetch Note", "table_name": "tabFetchNote", "tenant_scoped": true, "autoname": "UUID" },
+                  "metadata": { "resource_label": "Fetch Note", "table_name": "tabFetchNote", "tenant_scoped": true, "autoname": "%s" },
                   "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "c", "fields": [
                     { "id": "task", "fieldname": "task", "label": "Task", "fieldtype": "Link", "options": "Task" },
                     { "id": "subject", "fieldname": "subject", "label": "Subject", "fieldtype": "Data", "fetch_from": "%s" },
                     { "id": "state", "fieldname": "state", "label": "State", "fieldtype": "Data", "fetch_from": "task.status" },
                     { "id": "project", "fieldname": "project", "label": "Project", "fieldtype": "Link", "options": "Project", "fetch_from": "task.project" }
                   ] }] }] } }
-                """.formatted(subjectFrom)), ADMIN_EMAIL);
+                """.formatted(names, subjectFrom)), ADMIN_EMAIL);
     }
 
     private ResultActions note(String actor, String body) throws Exception {

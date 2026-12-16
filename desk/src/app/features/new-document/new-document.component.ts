@@ -2,7 +2,7 @@ import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize, take } from 'rxjs';
+import { filter, finalize, take } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocumentAuthoringRequest } from '../../data-access/models/baobab-api.models';
@@ -18,7 +18,7 @@ import {
 } from '../../utils/constants/routes.const';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { DocumentDefinition } from 'vant-flow';
-import { namingProblem } from '../../utils/helpers/naming-rule.helper';
+import { namingFields, namingProblem, renameNamingFields, toFieldname } from '../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
@@ -71,8 +71,8 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
               <app-naming-rule [value]="form.controls.autoname.value ?? ''" (valueChange)="form.controls.autoname.setValue($event)" />
             </div>
 
-            <div class="grid gap-3">
-              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <span>
                   <span class="block text-xs font-semibold text-foreground">Track changes</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Capture document diffs in Version activity.</span>
@@ -80,7 +80,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_changes">
               </label>
 
-              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <span>
                   <span class="block text-xs font-semibold text-foreground">Track views</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
@@ -88,7 +88,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_views">
               </label>
 
-              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <span>
                   <span class="block text-xs font-semibold text-foreground">Is Child Table</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Use this only for child document rows selected by ChildTable fields.</span>
@@ -96,7 +96,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="is_child_table">
               </label>
 
-              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <span>
                   <span class="block text-xs font-semibold text-foreground">Readonly After Save</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Open saved records in readonly mode by default.</span>
@@ -104,7 +104,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="readonly_after_save">
               </label>
 
-              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <span>
                   <span class="block text-xs font-semibold text-foreground">User Cannot Create</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Hide create actions for this Document in Desk.</span>
@@ -112,7 +112,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="user_cannot_create">
               </label>
 
-              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <span>
                   <span class="block text-xs font-semibold text-foreground">Single</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">One record per workspace, such as settings.</span>
@@ -174,8 +174,8 @@ export class NewDocumentComponent {
     if (defaultModule) {
       this.form.patchValue({ module: defaultModule });
     }
-    this.apps$.pipe(take(1)).subscribe(apps => {
-      if (!this.form.value.module && apps.length > 0) {
+    this.apps$.pipe(filter(apps => apps.length > 0), take(1)).subscribe(apps => {
+      if (!this.form.value.module) {
         this.form.patchValue({ module: apps[0].appId });
       }
     });
@@ -186,7 +186,7 @@ export class NewDocumentComponent {
 
     const resourceLabel = String(this.form.value.resource_label ?? '').trim();
     const moduleId = String(this.form.value.module ?? '').trim();
-    const autoname = String(this.form.value.autoname ?? '').trim();
+    const autoname = renameNamingFields(String(this.form.value.autoname ?? '').trim(), toFieldname);
     const trackChanges = Boolean(this.form.value.track_changes);
     const trackViews = Boolean(this.form.value.track_views);
     const isChild = Boolean(this.form.value.is_child_table);
@@ -255,6 +255,17 @@ export class NewDocumentComponent {
     return cleaned || 'NewDocument';
   }
 
+  /** Records cannot be named from a field that is not there, so the document starts with it. */
+  private fieldsForNames(autoname: string): Record<string, unknown>[] {
+    return [...new Set(namingFields(autoname))].map(fieldname => ({
+      id: fieldname,
+      fieldname,
+      label: fieldname.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
+      fieldtype: 'Data',
+      mandatory: true
+    }));
+  }
+
   private buildInitialSchema(
     documentType: string,
     resourceLabel: string,
@@ -294,7 +305,7 @@ export class NewDocumentComponent {
           description: 'Start adding fields for this Document.',
           columns_count: 2,
           columns: [
-            { id: 'left-column', fields: [] },
+            { id: 'left-column', fields: this.fieldsForNames(autoname) },
             { id: 'right-column', fields: [] }
           ]
         }
@@ -306,7 +317,7 @@ export class NewDocumentComponent {
           type: 'primary'
         }
       }
-    } as DocumentDefinition & Record<string, unknown>;
+    } as unknown as DocumentDefinition & Record<string, unknown>;
 
     return schema;
   }

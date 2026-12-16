@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 
-import { firstSeriesName, namingKind, namingProblem } from '../../../utils/helpers/naming-rule.helper';
+import { firstSeriesName, namingFields, namingKind, namingProblem, renameNamingFields, toFieldname } from '../../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from './naming-rule.component';
 
 describe('Naming rule', () => {
-  function open(value: string, fields: { value: string; label: string }[] = []) {
+  function open(value: string, fields: { value: string; label: string }[] | null = null) {
     const fixture = TestBed.createComponent(NamingRuleComponent);
     const written: string[] = [];
     fixture.componentInstance.valueChange.subscribe(rule => written.push(rule));
@@ -39,5 +39,18 @@ describe('Naming rule', () => {
     const field = page.querySelectorAll('select')[1];
     expect(field.value).toBe('code');
     expect(field.textContent).toContain('Title');
+    expect(page.textContent).toContain('This document has no field code.');
+  });
+
+  it('says which field a new document gets', () => {
+    expect(open('INV-{Branch Name}-{###}').page.textContent).toContain('Adds the field branch_name');
+    expect(namingProblem('field:name')).toContain('another name');
+  });
+
+  it('finds and renames the fields a rule uses', () => {
+    expect(namingFields('{YYYY}-{branch}-{##}')).toEqual(['branch']);
+    expect(renameNamingFields('{YYYY}-{branch}-{##}', () => 'region')).toBe('{YYYY}-{region}-{##}');
+    expect(renameNamingFields('field:Project Name', toFieldname)).toBe('field:project_name');
+    expect(renameNamingFields('autoincrement', () => 'x')).toBe('autoincrement');
   });
 });

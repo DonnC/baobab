@@ -14,6 +14,7 @@ import {
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
+import { renameNamingFields } from '../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
@@ -302,6 +303,7 @@ export class DocumentViewComponent {
   protected readonly versionFormFallback = signal(false);
   protected readonly optionsMenuOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
+  private readonly fieldIds = new Map<string, string>();
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
   protected readonly saving = signal(false);
@@ -341,8 +343,17 @@ export class DocumentViewComponent {
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
   });
-  protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
+  /** The design as it is saved: record names keep using a field that was renamed. The builder keeps its own copy, as a new one would interrupt typing. */
+  private readonly savedSchema = computed(() => {
     const schema = this.activeSchema();
+    if (!schema) return null;
+    const { autoname, fields } = extractBaobabContract(schema);
+    const renamed = renameNamingFields(autoname ?? '', name => fields.some(field => field.fieldname === name)
+      ? name : fields.find(field => field.field_id === this.fieldIds.get(name))?.fieldname || name);
+    return renamed === (autoname ?? '') ? schema : updateSchemaDocumentMetadata(schema, { autoname: renamed });
+  });
+  protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
+    const schema = this.savedSchema();
     return schema ? extractBaobabContract(schema) : null;
   });
   protected readonly builderMetadata = computed(() =>
@@ -370,12 +381,12 @@ export class DocumentViewComponent {
     return !current || current.builderMode || this.readonly() ? null : this.secretsService.createSecretHandler(current.documentType);
   });
   protected readonly authoringAutoname = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const schema = this.savedSchema() as Record<string, unknown> | null;
     return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
   });
-  /** Short values that can be in a name. */
+  /** Fields whose value can be in a name. */
   protected readonly namingFields = computed(() => (this.activeContract()?.fields ?? [])
-    .filter(field => ['data', 'select', 'int', 'date'].includes(field.fieldtype.toLowerCase()))
+    .filter(field => field.fieldname && !/table|secret|password|attach|signature|html|json/i.test(field.fieldtype))
     .map(field => ({ value: field.fieldname, label: field.label })));
   protected readonly authoringTrackChanges = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
@@ -484,6 +495,7 @@ export class DocumentViewComponent {
       }
 
       this.draftSchema.set(current.schemaDocument);
+      this.fieldIds.clear();
       const contextKey = `${current.documentType}:${current.documentName ?? 'new'}`;
       if (this.attachmentContextKey() !== contextKey) {
         this.attachmentContextKey.set(contextKey);
@@ -629,6 +641,7 @@ export class DocumentViewComponent {
   }
 
   protected onSchemaChange(document: DocumentDefinition): void {
+    this.activeContract()?.fields.forEach(field => field.fieldname && this.fieldIds.set(field.fieldname, field.field_id));
     this.draftSchema.set(document);
   }
 
@@ -754,7 +767,7 @@ export class DocumentViewComponent {
 
   protected saveAuthoring(): void {
     const current = this.vm();
-    const schema = this.activeSchema();
+    const schema = this.savedSchema();
     const contract = this.activeContract();
     if (!current || !schema || !contract) {
       return;

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import { NamingKind, firstSeriesName, namingKind, namingProblem } from '../../../utils/helpers/naming-rule.helper';
+import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, toFieldname } from '../../../utils/helpers/naming-rule.helper';
 
 /** Chooses how a document's records are named, and shows a name it would give. */
 @Component({
@@ -15,10 +15,10 @@ import { NamingKind, firstSeriesName, namingKind, namingProblem } from '../../..
 
     @switch (kind()) {
       @case ('field') {
-        @if (fields().length) {
+        @if (fields(); as options) {
           <select class="ui-select mt-2 w-full" aria-label="Field to name records after" (change)="valueChange.emit('field:' + $any($event.target).value)">
             @if (!known()) { <option [value]="field()" selected>{{ field() || 'Choose a field' }}</option> }
-            @for (option of fields(); track option.value) {
+            @for (option of options; track option.value) {
               <option [value]="option.value" [selected]="option.value === field()">{{ option.label }}</option>
             }
           </select>
@@ -43,12 +43,15 @@ import { NamingKind, firstSeriesName, namingKind, namingProblem } from '../../..
     <p class="mt-2 text-[11px]" aria-live="polite" [class.text-destructive]="problem()" [class.text-muted-foreground]="!problem()">
       @if (problem(); as text) { {{ text }} } @else { Example: <span class="font-mono text-foreground">{{ example() }}</span> }
     </p>
+    @if (added(); as names) {
+      <p class="mt-1 text-[11px] text-muted-foreground">Adds the field <span class="font-mono text-foreground">{{ names }}</span>.</p>
+    }
   `
 })
 export class NamingRuleComponent {
   readonly value = input('');
-  /** Fields to choose from, when the document has some. */
-  readonly fields = input<{ value: string; label: string }[]>([]);
+  /** Fields to choose from, or null for a document not created yet: the fields named here are added to it. */
+  readonly fields = input<{ value: string; label: string }[] | null>(null);
   readonly valueChange = output<string>();
 
   protected readonly kinds: Array<{ kind: NamingKind; label: string; rule: string }> = [
@@ -63,11 +66,12 @@ export class NamingRuleComponent {
 
   protected readonly kind = computed(() => namingKind(this.value()));
   protected readonly field = computed(() => this.value().slice('field:'.length).trim());
-  protected readonly known = computed(() => this.fields().some(option => option.value === this.field()));
-  protected readonly problem = computed(() => namingProblem(this.value()));
+  protected readonly known = computed(() => (this.fields() ?? []).some(option => option.value === this.field()));
+  protected readonly problem = computed(() => namingProblem(this.value(), this.fields()?.map(option => option.value) ?? null));
+  protected readonly added = computed(() => this.fields() || this.problem() ? '' : [...new Set(namingFields(this.value()).map(toFieldname))].join(', '));
   protected readonly example = computed(() => {
     switch (this.kind()) {
-      case 'field': return `the record's ${this.fields().find(option => option.value === this.field())?.label ?? this.field()}`;
+      case 'field': return `the record's ${this.fields()?.find(option => option.value === this.field())?.label ?? toFieldname(this.field())}`;
       case 'series': return firstSeriesName(this.value());
       case 'number': return '00001';
       default: return '3f8a1c52-9b7e-4d06-a1c4-6e2f90b8d713';
