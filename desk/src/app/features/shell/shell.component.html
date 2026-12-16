@@ -1,21 +1,33 @@
 <main class="flex h-screen overflow-hidden bg-background">
   <div class="relative shrink-0">
+    @boundary {
     <app-sidebar [catalog]="state.workspace$ | async" [collapsed]="state.sidebarCollapsed()"
       [status]="state.status$ | async" (toggle)="state.toggleSidebar()">
     </app-sidebar>
+    } @error {
+    <app-broken-part class="h-full bg-sidebar text-sidebar-foreground" (retry)="$reset()"></app-broken-part>
+    }
   </div>
 
   <section class="flex min-w-0 flex-1 flex-col overflow-hidden">
+    @boundary {
     <app-topbar [context]="state.context()" [catalog]="state.workspace$ | async"
       [builder]="isBuilder(state.status$ | async)"
       [realtimeState]="(state.realtimeConnection$ | async) ?? 'idle'"
       (toggleSidebar)="state.toggleSidebar()">
     </app-topbar>
+    } @error {
+    <app-broken-part class="border-b border-border bg-card" (retry)="$reset()"></app-broken-part>
+    }
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <router-outlet></router-outlet>
     </div>
   </section>
 
+  @boundary {
   <app-overlay-outlet></app-overlay-outlet>
+  } @error {
+  <app-broken-part class="fixed bottom-4 right-4 z-50 rounded-lg border border-border bg-card shadow-lg" (retry)="$reset()"></app-broken-part>
+  }
 </main>

@@ -53,6 +53,7 @@ import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-m
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
 import { promptNotify } from '../notifications/notification-form-options';
+import { BrokenPartComponent } from '../../shared/ui/broken-part/broken-part.component';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
 import { RecordShareComponent } from '../sharing/record-share.component';
@@ -86,7 +87,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [
+  imports: [BrokenPartComponent,
     FormsModule,
     RouterLink,
     IconComponent,
@@ -318,8 +319,10 @@ export class DocumentViewComponent {
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
   protected readonly formInitialData = computed(() => this.initialDraftRecord() ?? this.vm()?.record ?? null);
+  /** What was typed into a form that failed, so trying it again does not lose it. */
+  private readonly rescuedValues = signal<Record<string, unknown> | null>(null);
   protected readonly normalizedFormInitialData = computed(() =>
-    normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+    this.rescuedValues() ?? normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
   );
   protected readonly isClientScriptDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly isWebPageDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
@@ -521,6 +524,7 @@ export class DocumentViewComponent {
       );
       this.savedFormFingerprint.set(fingerprint);
       this.currentFormFingerprint.set(fingerprint);
+      this.rescuedValues.set(null);
       this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata());
     });
   }
@@ -763,6 +767,10 @@ export class DocumentViewComponent {
     this.currentFormFingerprint.set(
       buildDocumentRecordFingerprint(event.data as Record<string, unknown>, this.vm()?.extractedContract.fields ?? [])
     );
+  }
+
+  protected rescueFormValues(): void {
+    this.rescuedValues.set(this.hasUnsavedChanges() ? { ...this.formValues } : null);
   }
 
   protected saveAuthoring(): void {

@@ -1,4 +1,4 @@
-import { ErrorHandler, Injectable, inject } from '@angular/core';
+import { ErrorDetails, ErrorHandler, Injectable, inject } from '@angular/core';
 
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
@@ -9,6 +9,12 @@ export class GlobalErrorHandler implements ErrorHandler {
   handleError(error: unknown): void {
     console.error(error);
     this.overlay.showError('Unexpected Error', this.resolveMessage(error));
+  }
+
+  /** A page or part that failed says so where it was, so it needs no message on top. */
+  onViewError(error: Error, details: ErrorDetails): void {
+    if (details.boundary) console.error(error);
+    else this.handleError(error);
   }
 
   private resolveMessage(error: unknown): string {

@@ -328,8 +328,12 @@
       </section>
       } @else if (activeSchema(); as schema) {
       @if (canManageUserCredentials()) {
+        @boundary {
         <app-user-api-credentials [email]="$any(viewModel.record?.['email'])" [enabled]="!!viewModel.record?.['client_auth_enabled']"
           [canManage]="true" [showButtons]="false" [disabled]="hasUnsavedChanges()" (changed)="userCredentialsChanged()" />
+        } @error {
+        <app-broken-part (retry)="$reset()"></app-broken-part>
+        }
       }
       <!-- A filled-in form brings its own card; only the builder needs Desk's frame. -->
       <section [class]="viewModel.builderMode ? 'overflow-hidden rounded-lg border border-border bg-card' : ''">
@@ -342,6 +346,7 @@
             </button>
           </div>
           }
+          @boundary {
           @defer {
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"
             [displayTitle]="viewModel.resourceLabel" [displayModule]="moduleLabel()"
@@ -356,6 +361,9 @@
             <div class="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent"></div>
           </div>
           }
+          } @error {
+          <app-broken-part (retry)="rescueFormValues(); $reset()"></app-broken-part>
+          }
         </div>
       </section>
       } @else {
@@ -366,6 +374,7 @@
     </div>
 
     @if (showActivityPanel()) {
+    @boundary {
     @defer (on viewport) {
     <app-activity-panel [items]="viewModel.activity" [documentType]="viewModel.documentType"
       [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [documentId]="currentDocumentId()"
@@ -373,6 +382,9 @@
     </app-activity-panel>
     } @placeholder {
     <div class="w-12 border-l border-border bg-card md:w-80"></div>
+    }
+    } @error {
+    <app-broken-part class="w-80 border-l border-border bg-card" (retry)="$reset()"></app-broken-part>
     }
     }
 
@@ -473,10 +485,14 @@
     }
 
     @if (assistantOpen() && !viewModel.builderMode) {
+    @boundary {
     <app-assistant-record-panel [documentType]="viewModel.documentType" [name]="viewModel.documentName || null"
       [preferred]="assistantConversation()" [draft]="viewModel.documentName ? null : assistantDraft"
       (conversationChange)="assistantChat.set($event)"
       (closed)="assistantOpen.set(false)" (apply)="applyAssistantValues($event)" />
+    } @error {
+    <app-broken-part class="w-80 border-l border-border bg-card" (retry)="$reset()"></app-broken-part>
+    }
     }
   </div>
 </section>

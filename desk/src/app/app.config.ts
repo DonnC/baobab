@@ -6,8 +6,9 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners
 } from '@angular/core';
-import { provideRouter, withInMemoryScrolling } from '@angular/router';
+import { provideRouter, withErrorBoundaries, withInMemoryScrolling } from '@angular/router';
 
+import { BrokenPageComponent } from './core/errors/broken-page.component';
 import { GlobalErrorHandler } from './core/errors/global-error-handler';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { httpErrorInterceptor } from './core/interceptors/http-error.interceptor';
@@ -20,7 +21,8 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
-    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
+    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' }),
+      withErrorBoundaries({ defaultErrorComponent: BrokenPageComponent, onError: error => console.error(error) })),
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
     // Never blocks start-up: built-in branding stays until the site's arrives.
     provideAppInitializer(() => { void inject(BrandingService).load(); })
