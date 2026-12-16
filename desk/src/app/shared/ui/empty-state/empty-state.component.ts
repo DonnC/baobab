@@ -9,7 +9,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       <p class="mt-2 text-sm text-muted-foreground">{{ message() }}</p>
       @if (action(); as label) {
         <button type="button"
-          class="mt-4 rounded border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          class="mt-4 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
           (click)="acted.emit()">{{ label }}</button>
       }
     </section>

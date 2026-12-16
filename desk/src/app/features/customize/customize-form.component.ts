@@ -35,14 +35,14 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
               (customizationChange)="draft.set($event)" (exitCustomize)="exit()">
               <div vfBuilderActions class="flex items-center gap-2">
                 @if (editableApps().length > 1) {
-                  <select class="h-8 rounded border border-border bg-card px-2 text-xs" title="App that keeps these fields"
+                  <select class="h-8 rounded-md border border-border bg-card px-2 text-xs" title="App that keeps these fields"
                     aria-label="App that keeps these fields" [value]="appId()" (change)="chooseApp($any($event.target).value)">
                     @for (app of editableApps(); track app.app_id) { <option [value]="app.app_id">{{ app.label }}</option> }
                   </select>
                 }
                 <button type="button" title="Save customization" aria-label="Save customization" data-testid="save-customization"
                   [disabled]="!draft() || saving()" (click)="save()"
-                  class="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40">
+                  class="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40">
                   <app-icon [name]="saving() ? 'loader' : 'save'" [size]="14" />
                   Save
                 </button>

@@ -1,8 +1,8 @@
 @if (vm(); as viewModel) {
 <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
-  <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
+  <div class="flex shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
     <a [routerLink]="listRouteLink()"
-      class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       title="Back to list">
       <app-icon name="chevron-left" [size]="16"></app-icon>
     </a>
@@ -43,11 +43,11 @@
     <div class="flex items-center gap-2">
       @if (defaultDocumentView) {
       <a [routerLink]="viewModel.documentName ? ['/', deskRoute, workspaceRoute, viewModel.documentType, viewModel.documentName] : ['/', deskRoute, workspaceRoute, viewModel.documentType]"
-        title="Workspace view" aria-label="Workspace view" class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><app-icon name="layout-grid" [size]="16" /></a>
+        title="Workspace view" aria-label="Workspace view" class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><app-icon name="layout-grid" [size]="16" /></a>
       }
       @if (viewModel.builderMode) {
       <button type="button" (click)="toggleDocumentSettings()" title="Document Settings"
-        class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground"
+        class="flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
         [class.bg-accent]="documentSettingsOpen()" [class.text-foreground]="documentSettingsOpen()"
         [class.text-muted-foreground]="!documentSettingsOpen()">
         <app-icon name="settings" [size]="16"></app-icon>
@@ -58,7 +58,7 @@
       <button type="button" (click)="toggleActivityCollapsed()"
         [title]="activityCollapsed() ? 'Show history and comments' : 'Hide history and comments'"
         [attr.aria-pressed]="!activityCollapsed()"
-        class="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+        class="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
         [class.bg-accent]="!activityCollapsed()" [class.text-foreground]="!activityCollapsed()"
         [class.text-muted-foreground]="activityCollapsed()">
         <app-icon name="panel-right" [size]="16"></app-icon>
@@ -70,7 +70,7 @@
       <button type="button" (click)="assistantOpen.set(!assistantOpen())" data-assistant-record-trigger
         [title]="assistantOpen() ? 'Close the assistant' : 'Ask the assistant about this record'"
         [attr.aria-pressed]="assistantOpen()"
-        class="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+        class="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
         [class.bg-accent]="assistantOpen()" [class.text-foreground]="assistantOpen()"
         [class.text-muted-foreground]="!assistantOpen()">
         <app-icon name="sparkles" [size]="16"></app-icon>
@@ -86,7 +86,7 @@
       <div class="relative">
         <button type="button" (click)="togglePasswordForm()" title="Set password" aria-label="Set password"
           [attr.aria-expanded]="passwordOpen()"
-          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <app-icon name="key-round" [size]="16"></app-icon>
         </button>
         @if (passwordOpen()) {
@@ -95,18 +95,18 @@
           <label class="block text-xs font-medium">New password
             <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password" required
               [value]="passwordValue()" (input)="passwordValue.set($any($event.target).value)"
-              class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:ring-1 focus:ring-brand">
+              class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-hidden focus:ring-1 focus:ring-brand">
           </label>
           <label class="block text-xs font-medium">Confirm new password
             <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="Confirm new password" required
               [value]="passwordConfirm()" (input)="passwordConfirm.set($any($event.target).value)"
-              class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:ring-1 focus:ring-brand">
+              class="mt-1.5 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-hidden focus:ring-1 focus:ring-brand">
           </label>
           @if (passwordMismatch()) { <p role="alert" class="text-xs text-destructive">Passwords do not match.</p> }
           <div class="flex items-center justify-between gap-3">
             <button type="button" (click)="passwordVisible.set(!passwordVisible())"
               [title]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-label]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-pressed]="passwordVisible()"
-              class="rounded p-2 text-muted-foreground hover:bg-accent"><app-icon name="eye" [size]="14" /></button>
+              class="rounded-md p-2 text-muted-foreground hover:bg-accent"><app-icon name="eye" [size]="14" /></button>
             <button type="submit" [disabled]="!passwordValue() || passwordValue() !== passwordConfirm() || passwordSaving()"
               class="rounded-md bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{{ passwordSaving() ? 'Saving…' : 'Set password' }}</button>
           </div>
@@ -119,7 +119,7 @@
       <div class="relative">
         <button type="button" (click)="actionsMenuOpen.set(!actionsMenuOpen())" [disabled]="!!runningAction()"
           title="Actions" aria-label="Actions" [attr.aria-expanded]="actionsMenuOpen()"
-          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50">
+          class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50">
           <app-icon [name]="runningAction() ? 'loader' : 'zap'" [size]="16" [class.animate-spin]="!!runningAction()"></app-icon>
         </button>
         @if (actionsMenuOpen()) {
@@ -138,7 +138,7 @@
 
       <div class="relative">
         <button type="button" (click)="toggleOptionsMenu()" title="Options"
-          class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
           <app-icon name="more-horizontal" [size]="16"></app-icon>
         </button>
         @if (optionsMenuOpen()) {
@@ -189,7 +189,7 @@
 
       @if (viewModel.builderMode) {
       <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document"
-        class="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+        class="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
         <app-icon name="save" [size]="14"></app-icon>
         {{ saving() ? 'Saving...' : 'Save' }}
       </button>
@@ -275,7 +275,7 @@
                 <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
               </div>
               <span
-                class="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">code
+                class="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">code
                 diff</span>
             </div>
             <div class="max-h-[34rem] overflow-auto bg-[#0f172a] py-2 font-mono text-[11px] leading-5">
@@ -381,13 +381,13 @@
       title="Close Document Settings" (click)="documentSettingsOpen.set(false)"></button>
     <aside
       class="absolute inset-y-0 right-0 z-30 flex w-[min(22rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:static lg:z-auto lg:w-80 lg:shadow-none">
-      <div class="flex h-11 flex-shrink-0 items-center justify-between border-b border-border px-4">
+      <div class="flex h-11 shrink-0 items-center justify-between border-b border-border px-4">
         <div class="flex items-center gap-2">
           <app-icon name="settings" [size]="15" class="text-brand"></app-icon>
           <span class="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Document</span>
         </div>
         <button type="button" (click)="documentSettingsOpen.set(false)"
-          class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           title="Close">
           <app-icon name="x" [size]="14"></app-icon>
         </button>
@@ -405,7 +405,7 @@
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Creates Version rows when saved data
               changes.</span>
           </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
             [ngModel]="authoringTrackChanges()" (ngModelChange)="updateTrackChanges($event)">
         </label>
 
@@ -414,7 +414,7 @@
             <span class="block text-xs font-medium text-foreground">Track views</span>
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
           </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
             [ngModel]="authoringTrackViews()" (ngModelChange)="updateTrackViews($event)">
         </label>
 
@@ -424,7 +424,7 @@
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Saved records open in readonly
               mode.</span>
           </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
             [ngModel]="authoringReadonlyAfterSave()" (ngModelChange)="updateReadonlyAfterSave($event)">
         </label>
 
@@ -434,7 +434,7 @@
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Hides create actions for this
               Document in Desk.</span>
           </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
             [ngModel]="authoringUserCannotCreate()" (ngModelChange)="updateUserCannotCreate($event)">
         </label>
 
@@ -445,7 +445,7 @@
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">One record per workspace, such as
               settings.</span>
           </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
             [ngModel]="authoringSingle()" [disabled]="authoringIsChildTable()" (ngModelChange)="updateSingle($event)">
         </label>
 
@@ -459,7 +459,7 @@
               : 'Only for rows used by ChildTable fields.' }}
             </span>
           </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
             [ngModel]="authoringIsChildTable()" [disabled]="authoringIsChildTable()"
             (ngModelChange)="updateIsChildTable($event)">
         </label>
@@ -487,19 +487,19 @@
 </section>
 } @else {
 <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
-  <div class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
-    <div class="h-7 w-7 rounded bg-muted"></div>
-    <div class="h-3 w-56 rounded bg-muted"></div>
+  <div class="flex shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
+    <div class="h-7 w-7 rounded-md bg-muted"></div>
+    <div class="h-3 w-56 rounded-md bg-muted"></div>
   </div>
   <div class="flex-1 overflow-y-auto bg-background px-4 py-4 sm:px-6 lg:px-8">
     <div class="rounded-lg border border-border bg-card p-5">
       <div class="space-y-4">
-        <div class="h-5 w-40 rounded bg-muted"></div>
+        <div class="h-5 w-40 rounded-md bg-muted"></div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           @for (_field of [1, 2, 3, 4, 5, 6]; track _field) {
           <div class="space-y-2">
-            <div class="h-3 w-24 rounded bg-muted/70"></div>
-            <div class="h-10 rounded bg-muted/70"></div>
+            <div class="h-3 w-24 rounded-md bg-muted/70"></div>
+            <div class="h-10 rounded-md bg-muted/70"></div>
           </div>
           }
         </div>

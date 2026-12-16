@@ -3,7 +3,7 @@
   <a [routerLink]="['/', deskRoute, devRoute]"
     class="flex h-11 items-center border-b border-sidebar-border px-3 text-left transition-colors hover:bg-sidebar-accent"
     [class.justify-center]="collapsed()" [class.gap-2.5]="!collapsed()">
-    <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-brand/12">
+    <span class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-brand/12">
       <img [src]="branding.logoOnDark()" [alt]="branding.productName()" class="h-5 w-5 object-contain">
     </span>
     @if (!collapsed()) {
@@ -20,12 +20,12 @@
   <nav class="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden px-1.5 py-2">
     @if (automation.access().read) {
       <a [routerLink]="['/', deskRoute, 'automation']" routerLinkActive="bg-slate-800/60 text-white" title="Automation"
-        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 hover:bg-sidebar-accent" [class.justify-center]="collapsed()">
+        class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 hover:bg-sidebar-accent" [class.justify-center]="collapsed()">
         <app-icon name="activity" [size]="16"></app-icon>@if (!collapsed()) { <span>Automation</span> }
       </a>
     }
     <a [routerLink]="['/', deskRoute, devRoute]" routerLinkActive="bg-slate-800/60 text-white"
-      class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+      class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
       [class.justify-center]="collapsed()">
       <app-icon name="layout-grid" [size]="16"></app-icon>
       @if (!collapsed()) {
@@ -33,7 +33,7 @@
       }
     </a>
     <a [routerLink]="['/', deskRoute, sharedRoute]" routerLinkActive="bg-slate-800/60 text-white" title="Shared with me"
-      class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+      class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
       [class.justify-center]="collapsed()">
       <app-icon name="users" [size]="16"></app-icon>
       @if (!collapsed()) {
@@ -49,9 +49,9 @@
       <app-icon [name]="modulesExpanded() ? 'chevron-down' : 'chevron-right'" [size]="12"></app-icon>
     </button>
     @if (modulesExpanded() && modules().length > moduleFilterThreshold) {
-    <label class="mx-1 mb-1 flex items-center gap-2 rounded bg-sidebar-accent px-2 py-1 text-sidebar-foreground">
+    <label class="mx-1 mb-1 flex items-center gap-2 rounded-md bg-sidebar-accent px-2 py-1 text-sidebar-foreground">
       <app-icon name="search" [size]="12" class="opacity-50"></app-icon>
-      <input class="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-sidebar-foreground placeholder:opacity-40"
+      <input class="min-w-0 flex-1 bg-transparent text-xs outline-hidden placeholder:text-sidebar-foreground placeholder:opacity-40"
         placeholder="Filter modules" aria-label="Filter modules"
         [value]="moduleQuery()" (input)="moduleQuery.set($any($event.target).value)">
     </label>
@@ -64,7 +64,7 @@
     <div class="space-y-0.5">
       @for (section of visibleModules(); track section.appId) {
       <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]" routerLinkActive="bg-slate-800/60 text-white"
-        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+        class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
         [class.justify-center]="collapsed()" [attr.title]="section.appLabel">
         <app-icon [name]="$any(section.icon)" [size]="16"></app-icon>
         @if (!collapsed()) {
@@ -91,7 +91,7 @@
     <div class="space-y-0.5">
       @for (link of group.links; track link.label) {
       <a [routerLink]="coreLinkRoute(link)" routerLinkActive="bg-slate-800/60 text-white"
-        class="flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+        class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
         [class.justify-center]="collapsed()" [attr.title]="link.label">
         <app-icon [name]="$any(link.icon)" [size]="16"></app-icon>
         @if (!collapsed()) {
@@ -104,9 +104,9 @@
     }
   </nav>
 
-  <div class="flex flex-shrink-0 items-center border-t border-sidebar-border px-3 py-2.5"
+  <div class="flex shrink-0 items-center border-t border-sidebar-border px-3 py-2.5"
     [class.justify-center]="collapsed()" [class.gap-2]="!collapsed()">
-    <div class="flex flex-shrink-0 items-center gap-1.5">
+    <div class="flex shrink-0 items-center gap-1.5">
       <span class="h-1.5 w-1.5 rounded-full" [class]="status() ? 'bg-emerald-400' : 'bg-slate-500'"
         [attr.title]="status() ? 'Connected to the server' : 'Not connected'"></span>
       @if (!collapsed()) {

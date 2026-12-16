@@ -20,7 +20,7 @@ const TONE_CLASSES: Record<StatusTone, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span [class]="classes()">
-      <span class="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-80"></span>
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80"></span>
       {{ label() }}
     </span>
   `

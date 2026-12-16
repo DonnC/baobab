@@ -6,24 +6,24 @@
   <h1 class="text-base font-semibold text-foreground">Assistant</h1>
   <p class="mt-2 text-sm text-muted-foreground">{{ unavailableReason() }}</p>
   @if (status()?.can_configure) {
-  <a [routerLink]="settingsLink" class="mt-4 inline-flex items-center gap-2 rounded border border-border px-3 py-1.5 text-sm hover:bg-accent">
+  <a [routerLink]="settingsLink" class="mt-4 inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent">
     <app-icon name="settings" [size]="14"></app-icon> Open AI Settings
   </a>
   }
 </section>
 } @else {
-<aside class="hidden w-72 flex-shrink-0 flex-col border-r border-border bg-card md:flex" aria-label="Conversations">
+<aside class="hidden w-72 shrink-0 flex-col border-r border-border bg-card md:flex" aria-label="Conversations">
   <div class="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
     <h1 class="text-sm font-semibold text-foreground">Assistant</h1>
     <div class="flex items-center gap-1">
       @if (status()?.can_configure) {
       <a [routerLink]="settingsLink" title="AI Settings"
-        class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+        class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
         <app-icon name="settings" [size]="14"></app-icon><span class="sr-only">AI Settings</span>
       </a>
       }
       <button type="button" (click)="open(null)" title="New chat"
-        class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+        class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
         <app-icon name="plus" [size]="16"></app-icon><span class="sr-only">New chat</span>
       </button>
     </div>
@@ -32,7 +32,7 @@
     @for (conversation of conversations(); track conversation.id) {
     <div role="button" tabindex="0" (click)="open(conversation.id)" (keydown.enter)="open(conversation.id)"
       [class.bg-accent]="conversation.id === selected()"
-      class="group flex cursor-pointer items-start gap-2 rounded px-2 py-2 hover:bg-accent" data-assistant-conversation>
+      class="group flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 hover:bg-accent" data-assistant-conversation>
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm text-foreground">{{ conversation.title || 'New chat' }}</p>
         <p class="truncate text-[11px] text-muted-foreground">
@@ -42,7 +42,7 @@
         </p>
       </div>
       <button type="button" (click)="archive(conversation, $event)" title="Archive chat" data-assistant-archive
-        class="invisible flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground group-hover:visible focus:visible">
+        class="invisible flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground group-hover:visible focus:visible">
         <app-icon name="archive" [size]="12"></app-icon><span class="sr-only">Archive chat</span>
       </button>
     </div>
@@ -70,7 +70,7 @@
   }
   <div class="flex items-center justify-between border-b border-border px-3 py-2 md:hidden">
     <h1 class="text-sm font-semibold">Assistant</h1>
-    <button type="button" (click)="open(null)" class="rounded border border-border px-2 py-1 text-xs">New chat</button>
+    <button type="button" (click)="open(null)" class="rounded-md border border-border px-2 py-1 text-xs">New chat</button>
   </div>
   <app-assistant-chat class="min-h-0 flex-1" [conversation]="selected()" (conversationChange)="onConversation($event)"
     (changed)="refresh()" [notice]="selectedRecord() ? 'record' : selectedDraft() ? 'This chat was about a new ' + selectedDraft()!.document_type + ' that was not saved, so it can no longer be continued.' : null">

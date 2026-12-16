@@ -1,5 +1,5 @@
 <main class="flex h-screen overflow-hidden bg-background">
-  <div class="relative flex-shrink-0">
+  <div class="relative shrink-0">
     <app-sidebar [catalog]="state.workspace$ | async" [collapsed]="state.sidebarCollapsed()"
       [status]="state.status$ | async" (toggle)="state.toggleSidebar()">
     </app-sidebar>

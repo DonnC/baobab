@@ -39,7 +39,7 @@
           <p class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             {{ kindLabels[item.kind] || item.kind }} as you</p>
           @if (item.kind === 'SQL') {
-          <pre class="mt-1 overflow-x-auto whitespace-pre-wrap rounded bg-card p-2 font-mono text-xs">{{ item.summary }}</pre>
+          <pre class="mt-1 overflow-x-auto whitespace-pre-wrap rounded-md bg-card p-2 font-mono text-xs">{{ item.summary }}</pre>
           } @else {
           <p class="mt-1 font-medium text-foreground">{{ item.summary }}</p>
           }
@@ -62,14 +62,14 @@
           <p class="mt-3 text-[11px] text-muted-foreground">Waiting for your answer on the record.</p>
           } @else if (item.status === 'pending') {
           <div class="mt-3 flex flex-wrap gap-2">
-            <button type="button" class="rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+            <button type="button" class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
               [disabled]="busy()" (click)="decide(item, 'allow')">Allow once</button>
             @if (item.kind === 'READ') {
-            <button type="button" class="rounded border border-border bg-card px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+            <button type="button" class="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium disabled:opacity-50"
               [disabled]="busy()" (click)="decide(item, 'allow_chat')"
               [title]="'Allow reading ' + (item.document_type || 'this document type') + ' for the rest of this chat'">Allow for this chat</button>
             }
-            <button type="button" class="rounded border border-border bg-card px-3 py-1.5 text-xs font-medium text-destructive disabled:opacity-50"
+            <button type="button" class="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-destructive disabled:opacity-50"
               [disabled]="busy()" (click)="decide(item, 'deny')">Deny</button>
           </div>
           } @else {
@@ -101,7 +101,7 @@
       } @else if (!applyable()) {
       <p class="mt-3 text-[11px] text-muted-foreground">Open the record to apply these values.</p>
       } @else {
-      <button type="button" class="mt-3 rounded border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent"
+      <button type="button" class="mt-3 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent"
         (click)="apply(item)">Apply to form</button>
       <span class="ml-2 text-[11px] text-muted-foreground">Review, then save as usual.</span>
       }
@@ -131,7 +131,7 @@
     <label class="sr-only" for="assistant-message">Message</label>
     <textarea id="assistant-message" rows="2" [ngModel]="draft()" (ngModelChange)="draft.set($event)" name="message"
       (keydown)="onKey($event)" [placeholder]="placeholder()" maxlength="8000"
-      class="min-h-[2.5rem] flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-foreground/40"></textarea>
+      class="min-h-[2.5rem] flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-foreground/40"></textarea>
     <button type="submit" [disabled]="busy() || !draft().trim()" title="Send (Enter)"
       class="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40">
       <app-icon name="arrow-right" [size]="16"></app-icon>

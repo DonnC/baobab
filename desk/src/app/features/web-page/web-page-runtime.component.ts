@@ -37,7 +37,7 @@ const isListOptions = (value: ListOptions | Record<string, string | number>): va
     @if (pageState(); as state) {
       @if (state.page; as page) {
         <section class="flex min-h-screen flex-col">
-          <div class="border-b border-border bg-card/80 px-6 py-4 backdrop-blur">
+          <div class="border-b border-border bg-card/80 px-6 py-4 backdrop-blur-sm">
             <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
               <div>
                 <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-muted-foreground">Web Page</p>
@@ -53,7 +53,7 @@ const isListOptions = (value: ListOptions | Record<string, string | number>): va
           </div>
 
           <div class="flex-1 px-6 py-6">
-            <div #pageHost class="mx-auto min-h-[70vh] w-full max-w-6xl rounded-xl border border-border bg-card shadow-sm"></div>
+            <div #pageHost class="mx-auto min-h-[70vh] w-full max-w-6xl rounded-xl border border-border bg-card shadow-xs"></div>
           </div>
         </section>
       } @else if (state.error) {

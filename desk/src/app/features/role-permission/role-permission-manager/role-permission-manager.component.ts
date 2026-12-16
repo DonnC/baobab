@@ -41,23 +41,23 @@ const MODULE_KEY = 'module:';
   },
   template: `
     <section class="flex min-h-0 flex-1 overflow-hidden bg-background">
-      <aside class="flex w-60 flex-shrink-0 flex-col border-r border-border bg-card">
+      <aside class="flex w-60 shrink-0 flex-col border-r border-border bg-card">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
-          <input class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          <input class="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
             placeholder="Roles" aria-label="Search roles"
             [value]="roleQuery()" (input)="roleQuery.set($any($event.target).value)">
           <a [routerLink]="['/', deskRoute, appRoute, 'Role', 'new']" title="New role" aria-label="New role"
-            class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+            class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
             <app-icon name="plus" [size]="15"></app-icon>
           </a>
         </div>
         <nav class="flex-1 overflow-y-auto p-1.5" aria-label="Roles">
           @for (role of visibleRoles(); track role.id) {
             <button type="button" (click)="selectRole(role.id)" [attr.aria-current]="role.id === roleId()"
-              class="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-sm transition-colors"
+              class="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors"
               [class]="role.id === roleId() ? 'bg-brand-muted font-medium text-brand' : 'text-foreground hover:bg-accent'">
-              <app-icon name="shield-check" [size]="15" class="flex-shrink-0 opacity-70"></app-icon>
+              <app-icon name="shield-check" [size]="15" class="shrink-0 opacity-70"></app-icon>
               <span class="truncate">{{ role.name }}</span>
             </button>
           } @empty {
@@ -67,7 +67,7 @@ const MODULE_KEY = 'module:';
       </aside>
 
       <div class="flex min-w-0 flex-1 flex-col">
-        <header class="flex flex-shrink-0 items-center gap-3 border-b border-border bg-card px-5 py-2.5">
+        <header class="flex shrink-0 items-center gap-3 border-b border-border bg-card px-5 py-2.5">
           <h1 class="truncate text-base font-semibold text-foreground">{{ selectedRoleName() || 'Permissions' }}</h1>
           <span class="flex h-6 w-6 items-center justify-center text-muted-foreground" aria-live="polite"
             [title]="saving() ? 'Saving' : !canEdit() ? 'View only: you cannot change permissions' : 'All changes saved'">
@@ -83,19 +83,19 @@ const MODULE_KEY = 'module:';
           <div class="ml-auto flex items-center gap-1.5">
             <label class="flex w-56 items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5">
               <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
-              <input class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              <input class="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
                 placeholder="Documents" aria-label="Search documents"
                 [value]="documentQuery()" (input)="documentQuery.set($any($event.target).value)">
             </label>
             <button type="button" (click)="grantedOnly.set(!grantedOnly())" [attr.aria-pressed]="grantedOnly()"
               [title]="grantedOnly() ? 'Show every document' : 'Show only documents this role can use'"
-              class="flex h-8 w-8 items-center justify-center rounded transition-colors"
+              class="flex h-8 w-8 items-center justify-center rounded-md transition-colors"
               [class]="grantedOnly() ? 'bg-brand-muted text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'">
               <app-icon name="key-round" [size]="15"></app-icon>
             </button>
             <a [routerLink]="['/', deskRoute, appRoute, 'RolePermission', 'list']" title="Every rule as a list"
               aria-label="Every rule as a list"
-              class="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+              class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
               <app-icon name="list" [size]="15"></app-icon>
             </a>
           </div>
@@ -120,7 +120,7 @@ const MODULE_KEY = 'module:';
                     <th class="w-16 px-1 py-1.5">
                       <button type="button" (click)="toggleMany(visibleDocuments(), flag.key)" [disabled]="!canEdit()"
                         [title]="flag.label + ': every document shown'"
-                        class="mx-auto flex flex-col items-center gap-0.5 rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                        class="mx-auto flex flex-col items-center gap-0.5 rounded-md px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
                         <app-icon [name]="flag.icon" [size]="15"></app-icon>
                         <span class="text-[10px] font-medium">{{ flag.label }}</span>
                       </button>
@@ -144,7 +144,7 @@ const MODULE_KEY = 'module:';
                       <div class="flex items-center gap-1.5">
                         <button type="button" (click)="toggleCollapsed(group.module)"
                           [title]="isCollapsed(group.module) ? 'Expand' : 'Collapse'"
-                          class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent">
+                          class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent">
                           <app-icon [name]="isCollapsed(group.module) ? 'chevron-right' : 'chevron-down'" [size]="14"></app-icon>
                         </button>
                         <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.module }}</span>
@@ -154,7 +154,7 @@ const MODULE_KEY = 'module:';
                           [title]="moduleDesign(group.module)
                             ? 'Designs every ' + group.module + ' document, including new ones. Click to remove.'
                             : 'Let this role design every ' + group.module + ' document, including new ones'"
-                          class="ml-1 flex h-6 items-center gap-1 rounded px-1.5 text-[11px] transition-colors"
+                          class="ml-1 flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] transition-colors"
                           [class]="moduleDesign(group.module) ? 'bg-brand-muted text-brand' : 'text-muted-foreground opacity-50 hover:bg-accent hover:opacity-100'">
                           <app-icon name="pencil-ruler" [size]="13"></app-icon>
                           @if (moduleDesign(group.module)) { <span>Module</span> }
@@ -166,7 +166,7 @@ const MODULE_KEY = 'module:';
                         @let coverage = coverageOf(group.documents, flag.key);
                         <button type="button" (click)="toggleMany(group.documents, flag.key)" [disabled]="!canEdit()"
                           [title]="flag.label + ': ' + (coverage === 'all' ? 'remove from' : 'grant to') + ' every ' + group.module + ' document shown'"
-                          class="mx-auto flex h-6 w-6 items-center justify-center rounded transition-colors"
+                          class="mx-auto flex h-6 w-6 items-center justify-center rounded-md transition-colors"
                           [class]="coverage === 'all' ? 'bg-brand-muted text-brand'
                             : coverage === 'some' ? 'text-brand ring-1 ring-brand/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
                           <app-icon [name]="flag.icon" [size]="13"></app-icon>
@@ -199,7 +199,7 @@ const MODULE_KEY = 'module:';
                                 <button type="button" (click)="toggleAction(document, action)" [attr.aria-pressed]="granted"
                                   [disabled]="!canEdit()" [attr.aria-label]="action + ' ' + document.name"
                                   [title]="(granted ? 'Can ' : 'Cannot ') + action + ' ' + document.name"
-                                  class="rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors"
+                                  class="rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors"
                                   [class]="granted ? 'bg-brand-muted text-brand ring-1 ring-emerald-600/25' : 'text-muted-foreground opacity-40 hover:bg-accent hover:opacity-80'">
                                   {{ action }}
                                 </button>

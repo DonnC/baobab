@@ -2,7 +2,7 @@
   role="combobox" aria-autocomplete="list" aria-controls="mention-options" [attr.aria-expanded]="options().length > 0"
   [attr.aria-activedescendant]="options().length ? 'mention-option-' + active() : null"
   (input)="typed()" (click)="look()" (keydown)="keydown($event)" (keyup)="keyup($event)" (blur)="close()"
-  class="block w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground"></textarea>
+  class="block w-full resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-hidden placeholder:text-muted-foreground"></textarea>
 
 @if (options().length) {
 <ul id="mention-options" role="listbox" aria-label="Mention"
@@ -10,7 +10,7 @@
   @for (option of options(); track option.kind + option.id) {
   <li role="option" [id]="'mention-option-' + $index" [attr.aria-selected]="$index === active()"
     (mousedown)="$event.preventDefault(); choose(option)" (mousemove)="active.set($index)"
-    class="flex cursor-pointer items-center gap-2.5 rounded px-2 py-1.5" [class.bg-accent]="$index === active()">
+    class="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5" [class.bg-accent]="$index === active()">
     <app-icon [name]="option.kind === 'person' ? 'user' : option.kind === 'type' ? 'folder' : 'file-text'" [size]="14" class="text-muted-foreground"></app-icon>
     <span class="min-w-0 flex-1">
       <span class="block truncate text-xs font-medium text-foreground">{{ option.label }}</span>
@@ -31,7 +31,7 @@
   <span class="min-w-0 flex-1">{{ person.label }} can't open this record and won't be told.</span>
   @if (canShare()) {
   <button type="button" (click)="share(person)" [disabled]="sharingWith() !== null" title="Let them view this record"
-    class="rounded px-1.5 py-0.5 font-medium text-brand hover:bg-accent disabled:opacity-50">Share</button>
+    class="rounded-md px-1.5 py-0.5 font-medium text-brand hover:bg-accent disabled:opacity-50">Share</button>
   }
 </div>
 }

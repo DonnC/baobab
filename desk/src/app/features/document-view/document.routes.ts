@@ -21,7 +21,7 @@ const DESK_DOCUMENT_BASE =
 const documentProviders: Array<Provider | EnvironmentProviders> = [
   provideMonacoEditor({ baseUrl: MONACO_BASE_URL, requireConfig: { paths: { vs: MONACO_BASE_URL } } }),
   // Child tables show 10 rows a page with a row search; a field can opt out with pagination or searchable: false.
-  provideVfFlow({ linkHref: baobabLinkHref(DESK_DOCUMENT_BASE), tablePagination: true, tableSearch: true })
+  provideVfFlow({ injectTheme: false, linkHref: baobabLinkHref(DESK_DOCUMENT_BASE), tablePagination: true, tableSearch: true })
 ];
 
 export const DOCUMENT_ROUTES: Routes = [

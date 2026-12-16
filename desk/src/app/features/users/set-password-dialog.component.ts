@@ -13,7 +13,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
       <form (ngSubmit)="save()" #passwordForm="ngForm">
         <header class="flex items-center justify-between gap-4 border-b border-border px-6 py-4">
           <h2 id="set-password-title" class="text-lg font-semibold">Set password</h2>
-          <button type="button" aria-label="Close" (click)="dismiss()" class="rounded p-2 hover:bg-accent"><app-icon name="x" [size]="16" /></button>
+          <button type="button" aria-label="Close" (click)="dismiss()" class="rounded-md p-2 hover:bg-accent"><app-icon name="x" [size]="16" /></button>
         </header>
         <div class="space-y-4 p-6">
           <p class="break-all text-sm text-muted-foreground">{{ email() }}</p>

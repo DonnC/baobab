@@ -3,7 +3,7 @@
  *   @import "tailwindcss";
  *   @import "@baobab/ui/tokens.css";
  *   @import "@baobab/ui/tailwind-theme.css";
- * Gives the same utilities as the Tailwind 3 preset: bg-brand, text-muted-foreground, border-border and so on.
+ * Gives utilities for every token: bg-brand, text-muted-foreground, border-border and so on.
  */
 @theme inline {
   --color-background: rgb(var(--bb-background));
@@ -30,9 +30,14 @@
   --color-destructive-muted: rgb(var(--bb-destructive-muted));
   --color-sidebar: rgb(var(--bb-sidebar));
   --color-sidebar-foreground: rgb(var(--bb-sidebar-foreground));
+  --color-sidebar-accent: rgb(var(--bb-sidebar-accent));
+  --color-sidebar-accent-foreground: rgb(var(--bb-sidebar-accent-foreground));
+  --color-sidebar-border: rgb(var(--bb-sidebar-border));
   --font-sans: var(--bb-font-sans);
   --font-mono: var(--bb-font-mono);
   --radius-sm: var(--bb-radius-sm);
   --radius-md: var(--bb-radius);
   --radius-lg: var(--bb-radius-lg);
+  --shadow-xs: var(--bb-shadow-sm);
+  --shadow-sm: var(--bb-shadow);
 }

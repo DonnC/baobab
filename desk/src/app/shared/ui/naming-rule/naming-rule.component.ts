@@ -33,7 +33,7 @@ import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, t
         <div class="mt-2 flex flex-wrap gap-1.5">
           @for (part of parts; track part.token) {
             <button type="button" [title]="part.label" (click)="valueChange.emit(value() + part.token)"
-              class="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">{{ part.label }} <span class="font-mono">{{ part.token }}</span></button>
+              class="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">{{ part.label }} <span class="font-mono">{{ part.token }}</span></button>
           }
         </div>
         <p class="mt-2 text-[11px] text-muted-foreground">A field works too, such as <code class="font-mono">{{ '{branch}' }}</code>.</p>

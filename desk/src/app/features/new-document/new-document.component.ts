@@ -45,7 +45,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
               <input
                 type="text"
                 formControlName="resource_label"
-                class="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"
+                class="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-hidden transition focus:border-brand focus:ring-2 focus:ring-brand"
                 placeholder="e.g. Sales Invoice"
                 autocomplete="off" />
             </div>
@@ -55,7 +55,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
               <p class="mb-2 text-[11px] text-muted-foreground">Which module this document belongs to.</p>
               <div class="relative">
                 <select formControlName="module"
-                  class="w-full appearance-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand">
+                  class="w-full appearance-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-hidden transition focus:border-brand focus:ring-2 focus:ring-brand">
                   @for (app of apps$ | async; track app.appId) {
                     <option [value]="app.appId">{{ app.appLabel }}</option>
                   }
@@ -77,7 +77,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">Track changes</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Capture document diffs in Version activity.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_changes">
+                <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600" formControlName="track_changes">
               </label>
 
               <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
@@ -85,7 +85,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">Track views</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_views">
+                <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600" formControlName="track_views">
               </label>
 
               <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
@@ -93,7 +93,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">Is Child Table</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Use this only for child document rows selected by ChildTable fields.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="is_child_table">
+                <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600" formControlName="is_child_table">
               </label>
 
               <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
@@ -101,7 +101,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">Readonly After Save</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Open saved records in readonly mode by default.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="readonly_after_save">
+                <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600" formControlName="readonly_after_save">
               </label>
 
               <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
@@ -109,7 +109,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">User Cannot Create</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Hide create actions for this Document in Desk.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="user_cannot_create">
+                <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600" formControlName="user_cannot_create">
               </label>
 
               <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
@@ -117,7 +117,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="block text-xs font-semibold text-foreground">Single</span>
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">One record per workspace, such as settings.</span>
                 </span>
-                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="single">
+                <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600" formControlName="single">
               </label>
             </div>
 

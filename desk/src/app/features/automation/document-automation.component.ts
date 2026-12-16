@@ -28,7 +28,7 @@ import { AutomationBot, AutomationService, AutomationSummary, runStateClass } fr
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] font-semibold text-foreground">{{ run.workflow }}</span>
-                <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" [class]="stateClass(run.state)">{{ run.state }}</span>
+                <span class="rounded-md px-1.5 py-0.5 text-[10px] font-medium" [class]="stateClass(run.state)">{{ run.state }}</span>
               </div>
               <p class="mt-1 text-[10px] text-muted-foreground">Step {{ run.node }} &middot; <app-datetime [value]="run.updatedAt" /></p>
               @if (run.reason) { <p class="mt-1 text-xs text-warning">{{ run.reason }}</p> }
@@ -37,19 +37,19 @@ import { AutomationBot, AutomationService, AutomationSummary, runStateClass } fr
               @if (api.access().operate && !terminal(run.state)) {
                 @if (run.state === 'PAUSED') {
                   <button type="button" title="Resume" aria-label="Resume run" [disabled]="busy()" (click)="control(run, 'RUN')"
-                    class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
+                    class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
                     <app-icon name="play" [size]="12"></app-icon></button>
                 } @else {
                   <button type="button" title="Pause" aria-label="Pause run" [disabled]="busy()" (click)="control(run, 'PAUSE')"
-                    class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
+                    class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
                     <app-icon name="pause" [size]="12"></app-icon></button>
                 }
                 <button type="button" title="Stop" aria-label="Stop run" [disabled]="busy()" (click)="control(run, 'STOP')"
-                  class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-40">
+                  class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-40">
                   <app-icon name="square" [size]="12"></app-icon></button>
               }
               <a [routerLink]="['/desk/automation']" [queryParams]="{ run: run.id }" title="Open run" aria-label="Open run"
-                class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+                class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
                 <app-icon name="external-link" [size]="12"></app-icon></a>
             </div>
           </div>

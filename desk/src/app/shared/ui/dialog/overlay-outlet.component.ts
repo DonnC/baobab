@@ -32,7 +32,7 @@ import { OverlayManagerService } from './overlay-manager.service';
     <div class="pointer-events-none fixed right-4 top-4 z-50 flex w-80 flex-col gap-3">
       @for (toast of overlay.toasts(); track toast.id) {
         <article
-          class="pointer-events-auto rounded-lg border bg-card p-4 shadow-sm"
+          class="pointer-events-auto rounded-lg border bg-card p-4 shadow-xs"
           [class.border-destructive/30]="toast.tone === 'error'"
           [class.border-brand/30]="toast.tone === 'success'"
           [class.border-border]="toast.tone === 'info'">
@@ -45,7 +45,7 @@ import { OverlayManagerService } from './overlay-manager.service';
                   <span>{{ support }}</span>
                   @if (toast.reference) {
                     <button type="button" [attr.aria-label]="'Copy ' + support" (click)="copy(support)"
-                      class="rounded border border-border px-2 py-0.5 font-sans text-foreground hover:bg-accent">{{ copied() === support ? 'Copied' : 'Copy' }}</button>
+                      class="rounded-md border border-border px-2 py-0.5 font-sans text-foreground hover:bg-accent">{{ copied() === support ? 'Copied' : 'Copy' }}</button>
                   }
                 </p>
               }

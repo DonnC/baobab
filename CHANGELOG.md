@@ -10,6 +10,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
 - **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
 - Apps built for an earlier version must be rebuilt against this one.
+- **Breaking for portals on Tailwind CSS 3:** `@baobab/ui` supports Tailwind CSS 4 only. Replace `tailwind-preset.cjs` with `@import "@baobab/ui/tailwind-theme.css"`. Desk uses Tailwind CSS 4 too.
 - Requests, asynchronous hooks, notifications and audit writes run on virtual threads, so waiting on a database or another system no longer holds a platform thread.
 - The workspace, user and permissions of the running work are one immutable `BaobabExecution`, bound for as long as the work runs. `BaobabExecution.capture()` carries it to a thread of your own. **Breaking for apps:** `BaobabLocal.setContext`, `BaobabSecurityContextHolder.set` and `AuditExecutionContext.open` and `restore` are gone; use `TenantContext.runAs` or `BaobabExecution`.
 - A request or job takes a database connection when it first uses the database, not when its transaction starts.
