@@ -103,6 +103,16 @@ class FetchFromIntegrationTest {
     }
 
     @Test
+    void aFieldSentEmptyStaysEmpty() throws Exception {
+        String name = JsonPath.read(note(ADMIN_EMAIL, "{\"task\": \"" + first + "\", \"subject\": \"\", \"project\": null}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("Blocked"))
+                .andExpect(jsonPath("$.subject", org.hamcrest.Matchers.blankOrNullString()))
+                .andExpect(jsonPath("$.project").doesNotExist()).andReturn().getResponse().getContentAsString(), "$.name");
+        change(name, "{\"task\": \"" + second + "\", \"state\": null}").andExpect(jsonPath("$.state").doesNotExist())
+                .andExpect(jsonPath("$.subject", containsString("Other")));
+    }
+
+    @Test
     void givesNothingTheUserMayNotRead() throws Exception {
         String role = create("Role", "{\"role_name\": \"Fetch " + UUID.randomUUID() + "\"}");
         create("RolePermission", "{\"role\": \"" + role + "\", \"document_type\": \"FetchNote\", \"has_read\": true, \"has_create\": true}");

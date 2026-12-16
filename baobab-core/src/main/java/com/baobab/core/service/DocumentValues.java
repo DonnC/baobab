@@ -303,6 +303,7 @@ final class DocumentValues {
             target.setModifiedAt(source.getModifiedAt());
             target.setVersion(source.getVersion());
             target.setDocstatus(source.getDocstatus());
+            target.setLeftEmpty(source.getLeftEmpty());
             apply(service.resourceRegistry.getRequired(documentType), target, source.getData());
             source.getPendingRelatedDocuments().forEach(related -> target.queueRelatedDocument(
                     related.resourceName(),

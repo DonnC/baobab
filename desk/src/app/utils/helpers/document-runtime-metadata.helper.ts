@@ -7,10 +7,16 @@ export interface BaobabDocumentChoice {
   isSystem: boolean;
   isChild: boolean;
   /** Offered when a field fills from a link to this document. */
-  fields?: { value: string; label: string }[];
+  fields?: LinkedField[];
 }
 
-export type LinkedFields = Readonly<Record<string, { value: string; label: string }[]>>;
+export type LinkedFields = Readonly<Record<string, LinkedField[]>>;
+
+export interface LinkedField {
+  value: string;
+  label: string;
+  type?: string;
+}
 
 const toChoice = (document: WorkspaceDocumentSummary): BaobabDocumentChoice => ({
   value: document.documentType,

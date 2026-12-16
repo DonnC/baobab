@@ -53,11 +53,11 @@ A field can take its value from a linked record. Give it `fetch_from`, the link 
 { "fieldname": "project", "fieldtype": "link", "options": "Project", "fetch_from": "task.project" }
 ```
 
-In the form builder it is **Fill From**: choose the link, then the field.
+In the form builder it is **Fill From**: choose the link, then search the linked document's fields by label or name.
 
 Picking a task fills the project at once. The server does the same on save, so REST calls and Java code get it too.
 
-- A value you give yourself is kept.
+- A value you give yourself is kept. So is a field you empty: one sent as `null` or empty text stays empty. Leave it out to have it filled.
 - The field follows the link: another task fills it again, and no task empties it.
 - Changing the linked record later does not change records that already took its value.
 - Only what the user may read is copied. A linked record or field hidden from them leaves the field empty.

@@ -399,6 +399,16 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return document;
     }
 
+    /**
+     * {@link #hydrateDocument} for values someone sent: a field they sent empty stays empty, also when it would
+     * otherwise be filled from a linked record.
+     */
+    public T applyInput(String documentType, T document, Map<String, Object> values) {
+        hydrateDocument(documentType, document, values);
+        fetchedValues.keepEmpty(resourceRegistry.getRequired(documentType), document, values);
+        return document;
+    }
+
     public Map<String, Object> toDocumentMap(String documentType, T document) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         Map<String, Object> payload = new LinkedHashMap<>();

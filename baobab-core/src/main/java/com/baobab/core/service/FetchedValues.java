@@ -16,10 +16,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Copies values from linked records into the fields that fetch from them, when a save points the Link at another
- * record. A value the caller gives is kept, and a record the current user may not read gives nothing.
+ * record. A value the caller gives is kept, also when it is empty, and a record the current user may not read gives nothing.
  */
 final class FetchedValues {
 
@@ -29,6 +30,22 @@ final class FetchedValues {
     FetchedValues(DocumentService<?> service, DocumentValues values) {
         this.service = service;
         this.values = values;
+    }
+
+    /** Remembers which fetching fields {@code input} sends empty, here and in table rows. */
+    void keepEmpty(BResourceDefinition definition, BaobabDocument document, Map<?, ?> input) {
+        document.setLeftEmpty(definition.fields().stream().filter(field -> FetchFrom.of(field).isPresent())
+                .map(BFieldDefinition::fieldname).filter(name -> input.containsKey(name) && empty(input.get(name)))
+                .collect(Collectors.toUnmodifiableSet()));
+        for (BFieldDefinition table : definition.fields()) {
+            if (table.fieldtype() != BFieldType.TABLE || !(input.get(table.fieldname()) instanceof List<?> sent)
+                    || !(values.read(document, table) instanceof List<?> rows)) continue;
+            BResourceDefinition child = child(table).filter(FetchedValues::fetches).orElse(null);
+            List<?> given = sent.stream().filter(Objects::nonNull).toList();
+            for (int i = 0; child != null && i < Math.min(rows.size(), given.size()); i++) {
+                if (rows.get(i) instanceof BaobabDocument row && given.get(i) instanceof Map<?, ?> map) keepEmpty(child, row, map);
+            }
+        }
     }
 
     /** {@code stored} gives the record as it is now, or null for a new one; it is asked only when something fetches. */
@@ -58,6 +75,7 @@ final class FetchedValues {
                     .filter(candidate -> candidate.fieldname().equals(source.link()) && candidate.fieldtype() == BFieldType.LINK)
                     .findFirst().orElse(null);
             if (link == null || link.options() == null) continue;
+            if (document.getLeftEmpty().contains(field.fieldname())) continue;
             Object target = values.read(document, link);
             if (equal(target, before == null ? null : values.read(before, link))) continue;
             Object current = values.read(document, field);

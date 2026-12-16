@@ -23,7 +23,7 @@ export class LinkedFieldsService {
           [type]: [
             { value: 'name', label: 'Name' },
             ...schema.fields.filter(field => !NOT_COPIED.has(field.fieldtype.toLowerCase()))
-              .map(field => ({ value: field.fieldname, label: field.label }))
+              .map(field => ({ value: field.fieldname, label: field.label, type: field.fieldtype }))
           ]
         })),
         error: () => undefined // The builder then takes a typed name.
