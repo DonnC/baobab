@@ -95,9 +95,11 @@ Next: the [quickstart](https://docs.page/DonnC/baobab/start/quickstart) tour.
 
 ### Or with Docker
 
-To try or deploy Baobab with PostgreSQL and nothing but Docker installed, run this in the clone:
+To try or deploy Baobab with PostgreSQL and nothing but Docker installed, build the image and start it with one script:
 
 ```sh
+git clone https://github.com/DonnC/baobab.git
+cd baobab
 scripts/docker/up.sh
 ```
 
@@ -132,6 +134,7 @@ baobab app install expenses.zip                      # on a server: backup, rehe
 | [Build an app](docs/build.mdx) | Documents, services, scripts and portals |
 | [Architecture](docs/start/architecture.mdx) | Generation, requests and persistence |
 | [Deploy on Linux](docs/operate/install.mdx) | Packages, configuration and Nginx |
+| [Run with Docker](docs/operate/docker.mdx) | Build the image and start it with PostgreSQL |
 | [Updates and recovery](docs/operate/updates.mdx) | Framework, apps, portals and CLI |
 | [Agent skills](.agents/skills/README.md) | Teach a coding agent to build with Baobab |
 
