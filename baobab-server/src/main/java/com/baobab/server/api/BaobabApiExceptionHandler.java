@@ -1,5 +1,6 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.exception.BaobabValidationException;
@@ -51,15 +52,12 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             return handleAutomationException(automation, request);
         }
         if (exception.getStatusCode() >= 500
-                && !(exception.getCause() instanceof BaobabValidationException)) {
+                && BaobabHookInvocationException.refusal(exception).isEmpty()) {
             queueExceptionLog("API " + exception.getClass().getSimpleName(), exception.getErrorCode(), exception, servletRequest);
         }
-        if (exception instanceof BaobabHookInvocationException
-                && exception.getCause() instanceof BaobabValidationException validationException) {
-            return BaobabProblem.response(
-                HttpStatus.valueOf(validationException.getStatusCode()),
-                validationException.getMessage(),
-                validationException.getErrorCode());
+        if (exception instanceof BaobabHookInvocationException) {
+            BaobabException refusal = BaobabHookInvocationException.refusal(exception).orElse(null);
+            if (refusal != null) return BaobabProblem.response(refusal, refusal.getMessage());
         }
         BaobabUserMessages.Translation dataProblem = BaobabUserMessages.translate(exception);
         if (dataProblem != null) {
@@ -69,11 +67,8 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                 dataProblem.code());
         }
         // A server-side failure may carry SQL or stack detail: users get a reference, the log keeps the detail.
-        String message = exception.getStatusCode() >= 500 ? BaobabUserMessages.unexpected() : exception.getMessage();
-        return BaobabProblem.response(
-                HttpStatus.valueOf(exception.getStatusCode()),
-                message,
-                exception.getErrorCode());
+        String message = exception.getStatusCode() >= 500 ? BaobabUserMessages.unexpected(exception.code()) : exception.getMessage();
+        return BaobabProblem.response(exception, message);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -82,7 +77,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         return BaobabProblem.response(
                 HttpStatus.BAD_REQUEST,
                 dataProblem != null ? dataProblem.message() : exception.getMessage(),
-                new BaobabValidationException("").getErrorCode());
+                BaobabErrors.INVALID);
     }
 
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
@@ -101,10 +96,9 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             com.baobab.core.automation.AutomationException exception, WebRequest request) {
         HttpStatus status=exception.effect()==com.baobab.core.automation.AutomationException.Effect.NONE
             ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
-        return BaobabProblem.response(
-                status,
-                exception.getMessage(),
-                exception.code());
+        ProblemDetail problem = BaobabProblem.of(status, exception.getMessage(), BaobabErrors.ofStatus(status.value()));
+        problem.setProperty("reason", exception.code());
+        return ResponseEntity.status(status).body(problem);
     }
 
     /** Spring's own refusals: an unreadable body, a missing parameter, a wrong method, an unknown path or API version. */
@@ -113,7 +107,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ResponseEntity<Object> response = super.handleExceptionInternal(exception, body, headers, status, request);
         if (response != null && response.getBody() instanceof ProblemDetail problem) {
-            BaobabProblem.identify(problem, BaobabProblem.httpCode(status.value()));
+            BaobabProblem.identify(problem, BaobabErrors.ofStatus(status.value()));
         }
         return response;
     }
@@ -146,7 +140,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         return BaobabProblem.response(
                 HttpStatus.FORBIDDEN,
                 message,
-                "ERR-AUTH-002");
+                BaobabErrors.NOT_ALLOWED);
     }
 
     @ExceptionHandler(Exception.class)
@@ -164,15 +158,15 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         // A refusal thrown by an app, or one of Spring's that has no handler of its own.
         if (exception instanceof ErrorResponse refusal && refusal.getStatusCode().is4xxClientError()) {
             return ResponseEntity.status(refusal.getStatusCode()).headers(refusal.getHeaders()).body(BaobabProblem.identify(
-                    refusal.getBody(), BaobabProblem.httpCode(refusal.getStatusCode().value())));
+                    refusal.getBody(), BaobabErrors.ofStatus(refusal.getStatusCode().value())));
         }
-        queueExceptionLog("Unhandled API Exception", "ERR-SYS-999", exception, servletRequest);
+        queueExceptionLog("Unhandled API Exception", BaobabErrors.UNEXPECTED.code(), exception, servletRequest);
         // Never echo the exception: it can hold SQL, class names or values. The reference finds the log entry.
-        String message = BaobabUserMessages.unexpected();
+        String message = BaobabUserMessages.unexpected(BaobabErrors.UNEXPECTED);
         return BaobabProblem.response(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 message,
-                "ERR-SYS-999");
+                BaobabErrors.UNEXPECTED);
     }
 
     private void queueExceptionLog(String title, String errorCode, Exception exception, HttpServletRequest servletRequest) {

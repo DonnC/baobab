@@ -2,7 +2,7 @@
   <p class="mb-1 text-sm text-muted-foreground">Operations</p>
   <h1 class="mb-6 text-2xl font-semibold">Trace</h1>
   <form role="search" class="mb-6 flex gap-2" (submit)="$event.preventDefault(); search(input.value)">
-    <input #input type="search" class="ui-input flex-1 font-mono" aria-label="Reference" placeholder="REQ-261216-7K4M2QXP" maxlength="1000" [value]="query()">
+    <input #input type="search" class="ui-input flex-1 font-mono" aria-label="Reference or error code" placeholder="7K4M2Q or BB-90" maxlength="1000" [value]="query()">
     <button type="submit" class="ui-btn-secondary" [disabled]="busy()">Search</button>
   </form>
 
@@ -10,7 +10,12 @@
   @if (busy()) { <p class="py-12 text-center text-sm text-muted-foreground">Searching…</p> }
 
   @if (trace(); as found) {
-    @if (!found.exceptions.length && !found.activity.length) {
+    @if (found.code; as code) {
+      <div class="mb-6 rounded-xl border border-border bg-card p-5">
+        <p class="text-sm font-medium"><span class="mr-2 font-mono">{{ code.code }}</span>{{ code.meaning }}</p>
+        <p class="mt-1 text-sm text-muted-foreground">{{ code.advice }}</p>
+      </div>
+    } @else if (!found.exceptions.length && !found.activity.length) {
       <p class="py-12 text-center text-sm text-muted-foreground">Nothing recorded under {{ found.reference }}.</p>
     }
     @if (found.exceptions.length) {

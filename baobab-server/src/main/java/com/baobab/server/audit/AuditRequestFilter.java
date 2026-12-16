@@ -1,6 +1,6 @@
 package com.baobab.server.audit;
 
-import com.baobab.server.api.BaobabProblem;
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.audit.*;
 import com.baobab.core.security.*;
@@ -73,7 +73,7 @@ public class AuditRequestFilter extends OncePerRequestFilter {
                         .action(context.action==null?AuditFields.HTTP_REQUEST:context.action)
                         .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
                         .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
-                        .reasonCode(status<400?null:context.errorCode!=null?context.errorCode:BaobabProblem.httpCode(status))
+                        .reasonCode(status<400?null:context.errorCode!=null?context.errorCode:BaobabErrors.ofStatus(status).code())
                         .details(context.issue==null?null:java.util.Map.of(BaobabTraces.ISSUE_DETAIL,context.issue)).source("http").build());
             }
         }

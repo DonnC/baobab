@@ -86,7 +86,7 @@ class SignInIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.metadata.branch.name").value("Harare"));
         mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-001"));
+                .andExpect(jsonPath("$.code").value("BB-11"));
         mvc.perform(get("/api/auth/me").cookie(cookie(login))).andExpect(status().isUnauthorized());
     }
 

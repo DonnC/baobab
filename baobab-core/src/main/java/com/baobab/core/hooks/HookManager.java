@@ -1,5 +1,6 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metrics.BaobabMetrics;
@@ -229,6 +230,9 @@ public class HookManager {
             recordHookMetric(registration, startedAt);
         } catch (Exception exception) {
             recordHookFailure(registration);
+            BaobabHookInvocationException.refusal(exception).ifPresent(refusal -> {
+                throw refusal;
+            });
             throw new HookExecutionException(
                     "Failed to execute hook [" + registration.description() + "] for "
                             + registration.resource() + "/" + registration.event(),

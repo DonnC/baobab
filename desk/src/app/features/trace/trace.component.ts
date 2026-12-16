@@ -14,6 +14,8 @@ import { AUDIT_EVENT } from '../audit/audit.service';
 
 interface Trace {
   reference: string;
+  /** What an error code means, when that is what was searched for. */
+  code?: { code: string; meaning: string; advice: string } | null;
   exceptions: BaobabDocument[];
   activity: BaobabDocument[];
 }

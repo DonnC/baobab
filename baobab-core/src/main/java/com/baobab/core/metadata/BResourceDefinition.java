@@ -21,6 +21,7 @@ public record BResourceDefinition(
         @JsonProperty("virtual_document") boolean virtualDocument,
         @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("single") boolean single,
+        @JsonProperty("track_views") boolean trackViews,
         @JsonProperty("fields") List<BFieldDefinition> fields) {
     /**
      * A single document type has one record per workspace, named after the type: settings, for example. Reading it
@@ -57,13 +58,30 @@ public record BResourceDefinition(
             String persistenceAdapter,
             List<BFieldDefinition> fields) {
         this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
-                virtualDocument, persistenceAdapter, false, fields);
+                virtualDocument, persistenceAdapter, false, false, fields);
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            boolean userCannotCreate,
+            boolean virtualDocument,
+            String persistenceAdapter,
+            boolean single,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, single, false, fields);
     }
 
     /** The same definition, single or not. */
     public BResourceDefinition withSingle(boolean value) {
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
-                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, fields);
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields);
     }
 
     public BResourceDefinition(

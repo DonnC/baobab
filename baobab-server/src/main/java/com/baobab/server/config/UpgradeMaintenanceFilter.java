@@ -36,7 +36,7 @@ public class UpgradeMaintenanceFilter extends OncePerRequestFilter {
         if (BaobabUpgradeMaintenance.isActive(workspaceRoot) && !readiness) {
             response.setHeader("Retry-After", "30");
             BaobabProblem.write(JsonMapper.builderWithJackson2Defaults().build(), request, response,
-                    HttpStatus.SERVICE_UNAVAILABLE, "Baobab is being upgraded. Try again shortly.", "upgrade_maintenance");
+                    HttpStatus.SERVICE_UNAVAILABLE, "Baobab is being upgraded. Try again shortly.", com.baobab.core.exception.BaobabErrors.UPDATING);
             return;
         }
         chain.doFilter(request, response);

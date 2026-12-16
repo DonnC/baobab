@@ -31,6 +31,7 @@ public class BaobabExtractedSchemaMapper {
                 contract.virtualDocument(),
                 contract.persistenceAdapter(),
                 contract.single(),
+                contract.trackViews(),
                 fields);
     }
 

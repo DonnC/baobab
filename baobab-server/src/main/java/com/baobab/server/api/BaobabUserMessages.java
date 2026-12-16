@@ -1,7 +1,8 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.ErrorCode;
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.audit.BaobabReference;
-import com.baobab.core.exception.BaobabValidationException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.exc.InvalidFormatException;
@@ -21,19 +22,19 @@ import java.util.regex.Pattern;
  */
 final class BaobabUserMessages {
 
-    record Translation(HttpStatus status, String message, String code) {
+    record Translation(HttpStatus status, String message, ErrorCode code) {
     }
 
-    private static final String VALIDATION_CODE = new BaobabValidationException("").getErrorCode();
+    private static final ErrorCode VALIDATION_CODE = BaobabErrors.INVALID;
     private static final Pattern NUMBER_INPUT = Pattern.compile("For input string: \"(.*)\"");
 
     private BaobabUserMessages() {
     }
 
-    /** The message for a failure users cannot fix, with the reference that finds its log entry. */
-    static String unexpected() {
-        return "Something went wrong on the server and nothing was saved."
-                + BaobabReference.current().map(reference -> " Reference: " + reference + ".").orElse("");
+    /** The message for a failure users cannot fix, with the code and the reference that find its log entry. */
+    static String unexpected(ErrorCode code) {
+        return "Something went wrong on the server and nothing was saved. (" + code.code()
+                + BaobabReference.current().map(reference -> ", " + reference).orElse("") + ")";
     }
 
     /** A plain message for a bad value or a broken data rule anywhere in the causes, or null. */
@@ -68,11 +69,11 @@ final class BaobabUserMessages {
     private static Translation integrity(DataIntegrityViolationException integrity) {
         String detail = String.valueOf(integrity.getMostSpecificCause().getMessage()).toLowerCase(Locale.ROOT);
         if (detail.contains("unique") || detail.contains("duplicate")) {
-            return new Translation(HttpStatus.CONFLICT, "Another record already has this value.", "ERR-DATA-409");
+            return new Translation(HttpStatus.CONFLICT, "Another record already has this value.", BaobabErrors.ALREADY_EXISTS);
         }
         if (detail.contains("foreign key") || detail.contains("referential")) {
             return new Translation(HttpStatus.CONFLICT,
-                    "This is linked to a record that is missing, or still used by other records.", "ERR-DATA-409");
+                    "This is linked to a record that is missing, or still used by other records.", BaobabErrors.IN_USE);
         }
         if (detail.contains("null")) {
             return new Translation(HttpStatus.BAD_REQUEST, "A required value is missing.", VALIDATION_CODE);
@@ -80,7 +81,7 @@ final class BaobabUserMessages {
         if (detail.contains("too long") || detail.contains("value too large")) {
             return new Translation(HttpStatus.BAD_REQUEST, "A value is longer than its field allows.", VALIDATION_CODE);
         }
-        return new Translation(HttpStatus.CONFLICT, "The change breaks a data rule, so it was not saved.", "ERR-DATA-409");
+        return new Translation(HttpStatus.CONFLICT, "The change breaks a data rule, so it was not saved.", BaobabErrors.INVALID);
     }
 
     private static Translation badValue(String message) {

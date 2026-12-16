@@ -40,10 +40,14 @@ import { OverlayManagerService } from './overlay-manager.service';
             <div>
               <p class="text-sm font-semibold text-foreground">{{ toast.title }}</p>
               <p class="mt-1 text-sm text-muted-foreground">{{ toast.message }}</p>
-              @if (toast.reference; as reference) {
-                <button type="button" title="Copy reference" [attr.aria-label]="'Copy reference ' + reference"
-                  class="mt-2 inline-flex items-center gap-1.5 rounded border border-border px-2 py-1 font-mono text-xs text-foreground hover:bg-accent"
-                  (click)="copy(reference)">{{ copied() === reference ? 'Copied' : reference }}</button>
+              @if (support(toast); as support) {
+                <p class="mt-2 flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                  <span>{{ support }}</span>
+                  @if (toast.reference) {
+                    <button type="button" [attr.aria-label]="'Copy ' + support" (click)="copy(support)"
+                      class="rounded border border-border px-2 py-0.5 font-sans text-foreground hover:bg-accent">{{ copied() === support ? 'Copied' : 'Copy' }}</button>
+                  }
+                </p>
               }
             </div>
             <button
@@ -62,13 +66,18 @@ export class OverlayOutletComponent {
   protected readonly overlay = inject(OverlayManagerService);
   protected readonly copied = signal('');
 
+  /** What to tell support: the code, and for an error people cannot fix its reference. */
+  protected support(toast: { code?: string; reference?: string }): string {
+    return [toast.code, toast.reference].filter(Boolean).join(' · ');
+  }
+
   protected async copy(reference: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(reference);
       this.copied.set(reference);
       setTimeout(() => this.copied.set(''), 1500);
     } catch {
-      // The reference stays on screen to select.
+      // It stays on screen to select.
     }
   }
 }

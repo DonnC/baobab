@@ -81,6 +81,7 @@ Requirements and warnings:
 
 - `tenant_scoped`: keep `true` unless a document is deliberately shared by all tenants.
 - `track_changes`: writes `Version` history on update. Off by default, so do not assume history exists.
+- `track_views`: records who opens a record (`document.viewed`). Off by default; `baobab.audit.track-views` lists types an app does not own.
 - `user_cannot_create`: for documents only code creates.
 - `single`: one record per workspace, named after the document type (settings, for example). Reading
   `GET /api/document/<Type>/<Type>` returns the saved record or an unsaved one with defaults; `PUT` to the same path

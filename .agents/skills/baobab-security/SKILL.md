@@ -105,7 +105,7 @@ Content-Type: application/json
 
 Returns `accessToken`, `tokenType: "Bearer"`, `expiresAt`, `user`. Send `Authorization: Bearer <token>` and the same tenant header afterwards. `GET /api/auth/me` returns the user; `POST /api/auth/logout` revokes.
 
-Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. A state-changing request with only the cookie must repeat the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, else 403 `ERR-AUTH-004`. Angular does this by itself; the portal SDK sends a token instead.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. A state-changing request with only the cookie must repeat the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, else 403 `BB-21`. Angular does this by itself; the portal SDK sends a token instead.
 
 ## Sessions and limits
 

@@ -196,13 +196,13 @@ class BaobabSecurityIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-002"));
+                .andExpect(jsonPath("$.code").value("BB-20"));
 
         mockMvc.perform(get("/api/core/document/Project/form-runtime")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-002"));
+                .andExpect(jsonPath("$.code").value("BB-20"));
     }
 
     @Test

@@ -262,7 +262,7 @@ public class ImportService {
             // A failed lifecycle save marks its transaction rollback-only. Record the outcome in a fresh transaction.
             return Boolean.TRUE.equals(store.locked(id,run->{
                 if(!Objects.equals(phase[0],str(run,"state"))) return false;
-                if(failure instanceof BaobabPermissionDeniedException || rowNumber[0]==0 || !(failure instanceof BaobabValidationException || failure instanceof BaobabConflictException || failure instanceof BaobabNotFoundException || integrityFailure(failure))) {
+                if(failure instanceof BaobabPermissionDeniedException || rowNumber[0]==0 || !(failure instanceof BaobabException refusal && refusal.getStatusCode()<500 || integrityFailure(failure))) {
                     LOG.error("Import {} stopped at source row {}", id, rowNumber[0], failure);
                     store.state(id,"Failed",safe(failure));
                     if("Running".equals(phase[0])) TenantContext.runAs(TenantContext.system(str(run,"tenant_id")), () -> notifyFinished(run, "stopped", -1));
@@ -425,7 +425,7 @@ public class ImportService {
     private static String str(Map<String,Object> map,String key) { var value=map.get(key);return value==null?null:value.toString(); }
     private static String safe(RuntimeException failure) {
         if (integrityFailure(failure)) return "Record could not be saved. Check required values and duplicate names.";
-        String message=(failure instanceof BaobabValidationException || failure instanceof BaobabConflictException || failure instanceof BaobabNotFoundException || failure instanceof BaobabPermissionDeniedException) ? failure.getMessage() : "Import stopped because of a server error. Contact an administrator.";
+        String message=failure instanceof BaobabException refusal && refusal.getStatusCode()<500 ? failure.getMessage() : "Import stopped because of a server error. Contact an administrator.";
         return message==null?"Import failed":message.substring(0,Math.min(message.length(),500));
     }
     private static BaobabValidationException bad(String message) {return new BaobabValidationException(message);}

@@ -17,7 +17,7 @@ public class BaobabNotFoundException extends BaobabException {
     }
 
     @Override
-    public String getErrorCode() {
-        return "ERR-RES-003";
+    public ErrorCode code() {
+        return BaobabErrors.NOT_FOUND;
     }
 }

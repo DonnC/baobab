@@ -17,8 +17,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - App endpoints can have versions, chosen with the `X-Baobab-Api-Version` header. [Version your endpoints](docs/build/integrations.mdx#version-your-endpoints)
 - Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry, by adding Spring Boot's starter to an app. Baobab ships OkHttp 5 for it. [Tracing](docs/operate/configuration.mdx#tracing)
 - `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
-- Requests and job runs have short references (`REQ-`, `JOB-`) instead of UUIDs, and a failure keeps one of its own (`ISS-`) each time it happens. Errors carry `reference`; `GET /api/trace` and `Baobab.trace()` find what was recorded. A refused request's activity holds its error code in `reason_code`, not `HTTP_409`.
+- **Breaking for API clients: error codes are short.** `BB-32` replaces `ERR-RES-007`, and so on; `reason` says the same in words, such as `CHANGED`. Every code has a meaning and advice, at `GET /api/error-codes` and in Desk's search. Apps give their rules codes of their own, such as `LOAN-10`. [Error codes](docs/build/document-api.mdx#error-codes)
+- Requests and job runs have a reference of six characters, such as `7K4M2Q`, instead of a UUID, and a failure keeps one of its own (`ISS-`) each time it happens. Errors carry `reference`; `GET /api/trace` and `Baobab.trace()` find what was recorded. A refused request's activity holds its error code in `reason_code`, not `HTTP_409`.
+- **Timelines**: everything recorded for a person or a record, in order, with the values before and after. `Baobab.activity().timeline()` and `GET /api/activity/timeline` give it, also as CSV. It needs the new `replay` action on Audit Event, and looking is recorded. [Replay what happened](docs/build/activity-audit.mdx#replay-what-happened)
+- **Events of your own**: `Baobab.activity().record("loan.submitted", loan)` records a step of an app, and `latest(loan, "loan.*")` tells where a record is. [Record your own events](docs/build/activity-audit.mdx#record-your-own-events)
+- A document type with **Track Views** records who opens its records. `baobab.audit.track-views` does it for types you do not design. Off by default.
+- `baobab.audit.with-transaction=true` saves activity together with the change it describes, instead of just after it.
 - A missing record, document type or page, and a page or list someone may not open, answer with the same error body as everything else. Some had an empty one.
+- A hook that refuses a save with a permission, conflict or app error answers with that error. Only validation errors did; the rest became a server error.
 - Failed runs of the same job count as one exception instead of one each.
 - A wrong HTTP method or content type answers `405` or `415` instead of a server error.
 - **Breaking for API clients: errors are Spring's `ProblemDetail`** (`application/problem+json`). The text is in `detail` instead of `message`, and `title` and `instance` replace `error` and `path`. `code`, `status` and `timestamp` stay. Every endpoint answers this way, sign-in included. [Errors](docs/build/document-api.mdx#errors)
@@ -51,7 +57,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Desk
 
-- **References people can pass on**: an error someone cannot fix shows a reference such as `REQ-261216-7K4M2QXP`, with a button to copy it. Paste it into Desk's search to see the exceptions and activity behind it. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
+- **Timeline** shows what a person did, or what happened to a record: a map of steps over time, **Play** to go through them, and filters for changes, refusals and failures. Open it from **Activity**, from a user or record, or with **Replay from here** on an event.
+- **Short error codes**: an error shows a code such as `BB-90`, and a reference to copy when people cannot fix it themselves: `BB-90 · 7K4M2Q`. Type or paste either in Desk's search. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
 - A scheduled job says in words when it runs, such as `Every day at 02:45 (server time)`.
 - The search of a child table is above the table and always open.
 - On an installed server, signing in with a first-time or reset password opens the page to choose a new one. It said "Sign-in is unavailable" instead.
@@ -62,7 +69,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Documents
 
 - **Fill a field from a link**: `fetch_from`, or **Fill From** in the form builder, copies a value from the linked record, in the form and on save, in child tables too. Only what the user may read is copied. [Fill a field from a link](docs/build/relations.mdx#fill-a-field-from-a-link)
-- Saving a record that someone else changed since it was loaded is refused (`409`, `ERR-RES-007`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
+- Saving a record that someone else changed since it was loaded is refused (`409`, `BB-32`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
 - `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.
 - Saving a record writes only the child rows that were added, changed, moved or removed. The others keep their `modified_at` and `version`, and change history lists a table only when one of its rows changed, with the rows before and after. Large tables save faster. (#53)
 - `Baobab.readable(type)` gives an app's own SQL the current user's limits: the record ids within their permissions, scopes and shares, the fields hidden from them, and records with field policies applied. The Task portal uses it for its totals and lists.
@@ -140,7 +147,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Passwords and backups
 
-- Default accounts without a password get a random first-time password at start, logged once and kept in `.baobab/initial-passwords.txt` until changed. Signing in with it allows only a password change (`ERR-AUTH-005` elsewhere); the change returns a full session.
+- Default accounts without a password get a random first-time password at start, logged once and kept in `.baobab/initial-passwords.txt` until changed. Signing in with it allows only a password change (`BB-14` elsewhere); the change returns a full session.
 - Desk: **Change password** in the account menu, a **Choose a new password** page at first sign-in, and **Set password** on a user's page, which can ask for a new password at the next sign-in (`require_change`).
 - Backups include uploaded files by default (`baobab backup create`, and the backup taken before `app uninstall` or `app delete`); `--no-files` leaves them out.
 - `baobab backup restore` in a clone now replaces the database instead of failing on a non-empty one. It refuses while Baobab runs, backs up the current data first (`--no-safety-backup` skips that), and leaves the database unchanged if the load fails. Tested: uninstall Task, restore the backup taken before it, install Task again, and its records and files are back.

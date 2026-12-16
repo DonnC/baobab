@@ -24,13 +24,14 @@ public class AuditRecorder {
     private final BaobabJsonUtils json;
     private final java.util.concurrent.Executor executor;
     private final com.baobab.core.metrics.BaobabMetrics metrics;
-    private final org.springframework.transaction.support.TransactionTemplate independent;
+    private final org.springframework.transaction.support.TransactionTemplate independent, joined;
     private final java.util.concurrent.atomic.AtomicLong lastFailureLog = new java.util.concurrent.atomic.AtomicLong();
 
     public AuditRecorder(BaobabDB db, BResourceRegistry registry, BaobabJsonUtils json,
             @org.springframework.beans.factory.annotation.Qualifier("baobabAuditExecutor") java.util.concurrent.Executor executor,
             com.baobab.core.metrics.BaobabMetrics metrics, org.springframework.transaction.PlatformTransactionManager transactions) {
         this.db=db;this.registry=registry;this.json=json;this.executor=executor;this.metrics=metrics;
+        joined=new org.springframework.transaction.support.TransactionTemplate(transactions);
         independent=new org.springframework.transaction.support.TransactionTemplate(transactions);
         independent.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -45,7 +46,12 @@ public class AuditRecorder {
         return record(AuditEventRequest.builder().action(action).referenceType(type).referenceId(id).build());
     }
 
+    /** Whether automatic and submitted events are saved in the caller's transaction, at the cost of its time. */
+    @org.springframework.beans.factory.annotation.Value("${baobab.audit.with-transaction:false}")
+    private boolean withTransaction;
+
     public String record(AuditEventRequest request) {
+        if(withTransaction) return joined.execute(status->insert(prepare(request)));
         var entry=prepare(request);
         var execution=TenantContext.requireCurrent();
         Runnable submit=()-> {
@@ -95,7 +101,9 @@ public class AuditRecorder {
         values.put(REFERENCE_ID,bound(request.referenceId()!=null?request.referenceId():context==null?null:context.referenceId));
         values.put(REFERENCE_NAME,bound(request.referenceName()!=null?request.referenceName():context==null?null:context.referenceName));values.put(SOURCE,bound(request.source()));
         values.put(OPERATION_ID,bound(request.operationId()!=null?request.operationId():context==null?null:context.operationId));values.put(REASON_CODE,bound(request.reasonCode()));
+        values.put(LABEL,bound(request.label()));
         if(context!=null) {
+            values.put(SESSION,context.session);
             values.put(REQUEST_ID,context.requestId);values.put(EXTERNAL_REQUEST_ID,context.externalId);
             values.put(HTTP_METHOD,context.method);values.put(REQUEST_PATH,context.path);
             values.put(CLIENT_IP,context.ip);values.put(USER_AGENT,context.userAgent);

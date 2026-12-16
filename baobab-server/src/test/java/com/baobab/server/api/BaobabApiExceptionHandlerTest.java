@@ -29,7 +29,7 @@ class BaobabApiExceptionHandlerTest {
         var request=new ServletWebRequest(new MockHttpServletRequest("POST","/api/method/other-app"));
         var response=advice.handleAutomationException(new com.baobab.core.automation.AutomationValidationException("INVALID_CREDENTIAL_REFERENCE","Use an approved reference"),request);
         assertThat(response.getStatusCode().value()).isEqualTo(400);
-        assertThat(response.getBody().getProperties().get("code")).isEqualTo("INVALID_CREDENTIAL_REFERENCE");
+        assertThat(response.getBody().getProperties().get("reason")).isEqualTo("INVALID_CREDENTIAL_REFERENCE");
         verify(logger,never()).logAsync(any());
     }
 
@@ -53,7 +53,7 @@ class BaobabApiExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getProperties().get("code")).isEqualTo("ERR-VAL-001");
+        assertThat(response.getBody().getProperties().get("code")).isEqualTo("BB-30");
     }
 
     @Test
@@ -67,7 +67,7 @@ class BaobabApiExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getProperties().get("code")).isEqualTo("ERR-RES-003");
+        assertThat(response.getBody().getProperties().get("code")).isEqualTo("BB-31");
         verify(exceptionLogger, never()).logAsync(any());
     }
 
@@ -84,7 +84,7 @@ class BaobabApiExceptionHandlerTest {
         verify(exceptionLogger).logAsync(argThat(command ->
                 command != null
                         && "api".equals(command.source())
-                        && "ERR-DB-006".equals(command.errorCode())
+                        && "BB-91".equals(command.errorCode())
                         && "/api/document/Task/T-1".equals(command.requestPath())));
     }
 
@@ -96,7 +96,7 @@ class BaobabApiExceptionHandlerTest {
                 new NoResourceFoundException(HttpMethod.GET, "/h2-console", "h2-console"), request));
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
-        assertThat(((ProblemDetail) response.getBody()).getProperties()).containsEntry("code", "ERR-HTTP-404");
+        assertThat(((ProblemDetail) response.getBody()).getProperties()).containsEntry("code", "BB-31");
     }
 
     @Test
@@ -115,7 +115,7 @@ class BaobabApiExceptionHandlerTest {
                 command != null
                         && "Unhandled API Exception".equals(command.title())
                         && "api".equals(command.source())
-                        && "ERR-SYS-999".equals(command.errorCode())
+                        && "BB-90".equals(command.errorCode())
                         && IllegalStateException.class.getName().equals(command.exceptionClass())
                         && "GET".equals(command.requestMethod())
                         && "/api/document/Task".equals(command.requestPath())
@@ -139,7 +139,7 @@ class BaobabApiExceptionHandlerTest {
             assertThat(response.getStatusCode().value()).isEqualTo(500);
             assertThat(response.getBody().getDetail())
                     .doesNotContain("INSERT", "tabTask", "SQL")
-                    .contains("Reference: req-42");
+                    .contains("(BB-90, req-42)");
         } finally {
             org.slf4j.MDC.clear();
         }

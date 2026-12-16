@@ -124,7 +124,7 @@ export class AssistantChatComponent {
       },
       error: () => {
         this.loading.set(false);
-        this.items.set([{ role: 'error', code: 'ERR-AI-MISSING', message: 'This conversation could not be opened.' }]);
+        this.items.set([{ role: 'error', code: 'BB-31', message: 'This conversation could not be opened.' }]);
       }
     });
   }

@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { RealtimeService, VERSION_RECORDED_CATEGORY } from '../../../core/realtime/realtime.service';
-import { APP_ROUTE, DESK_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, DESK_ROUTE, TIMELINE_ROUTE } from '../../../utils/constants/routes.const';
 import { encodeFilters } from '../../../utils/helpers/list-filter.helper';
 import { finalize, forkJoin } from 'rxjs';
 
@@ -84,8 +84,14 @@ interface VersionRecord {
               <app-icon name="bot" [size]="14"></app-icon>
             </button>
             }
-            <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()"
-              class="ml-auto flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            @if (timeline(); as params) {
+            <a [routerLink]="timelineLink" [queryParams]="params" title="Timeline" aria-label="Timeline"
+              class="ml-auto flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+              <app-icon name="play" [size]="14"></app-icon>
+            </a>
+            }
+            <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()" [class.ml-auto]="!timeline()"
+              class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh">
               <app-icon name="refresh-cw" [size]="14"></app-icon>
             </button>
@@ -250,6 +256,14 @@ export class ActivityPanelComponent {
       {field:'ref_id',op:'=',value:this.documentId() ?? this.documentName() ?? ''}
     ]), sort:'-created_at'
   }));
+  protected readonly timelineLink = ['/', DESK_ROUTE, TIMELINE_ROUTE];
+  private readonly replay = toSignal(this.audit.replay(), { initialValue: false });
+  /** A user's timeline is what they did; any other record's is what happened to it. */
+  protected readonly timeline = computed(() => {
+    const type = this.documentType(), id = this.documentId();
+    if (!this.replay() || !type || !id) return null;
+    return type === 'User' ? { person: this.documentName() ?? id } : { type, id, name: this.documentName() ?? id };
+  });
   private readonly context = inject(RequestContextService);
   private readonly overlay = inject(OverlayManagerService);
   protected readonly automation = inject(AutomationService);

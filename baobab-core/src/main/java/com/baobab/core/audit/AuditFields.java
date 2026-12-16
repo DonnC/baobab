@@ -10,7 +10,7 @@ public final class AuditFields {
             REQUEST_ID = "request_id", EXTERNAL_REQUEST_ID = "external_request_id", OPERATION_ID = "operation_id",
             HTTP_METHOD = "http_method", REQUEST_PATH = "request_path", HTTP_STATUS = "http_status",
             CLIENT_IP = "client_ip", USER_AGENT = "user_agent", REASON_CODE = "reason_code",
-            SCHEMA_VERSION = "schema_version", DETAILS = "details";
+            SCHEMA_VERSION = "schema_version", LABEL = "label", SESSION = "session_ref", DETAILS = "details";
     public static final String DOCUMENT_CREATED = "document.created", DOCUMENT_UPDATED = "document.updated", DOCUMENT_DELETED = "document.deleted";
     public static final String FILE_DOWNLOAD = "file.download", FILE_CONTENT = "file.content", FILE_METADATA = "file.metadata";
     public static final String JOB_QUEUED = "job.queued", JOB_STARTED = "job.started", JOB_COMPLETED = "job.completed", JOB_FAILED = "job.failed";
@@ -27,6 +27,9 @@ public final class AuditFields {
     public static final String VERSION_RECORDED = "document.version.recorded";
     /** Events outside any workspace, such as a failed sign-in: an unauthenticated claim never names a workspace. */
     public static final String INSTALLATION_SCOPE = "__baobab_security__";
+    public static final String DOCUMENT_VIEWED = "document.viewed", ACTIVITY_REPLAYED = "activity.replayed";
+    /** The action a role needs to see what a person did. */
+    public static final String REPLAY = "replay";
     public static final String READ_INSTALLATION = "read_installation";
     public static final String VERSION_ID = "version_id";
     public static final int DETAILS_MAX_BYTES = 16 * 1024;

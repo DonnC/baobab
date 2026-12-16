@@ -462,7 +462,7 @@ class AiAssistantIntegrationTest {
     void nothingRunsWhileTheAssistantIsOff() throws Exception {
         settings(false);
         Map<String, List<String>> events = chat(null, "Hi");
-        assertThat(events.get("error")).singleElement().asString().contains("ERR-AI-DISABLED");
+        assertThat(events.get("error")).singleElement().asString().contains("BB-60");
         assertThat(fake.requests).isEmpty();
         as(get("/api/ai/status"), ADMIN).andExpect(jsonPath("$.enabled").value(false))
                 .andExpect(jsonPath("$.configured").value(true)).andExpect(jsonPath("$.key_from_server").value(true));

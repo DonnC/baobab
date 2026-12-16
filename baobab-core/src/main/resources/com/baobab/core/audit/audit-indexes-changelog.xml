@@ -6,4 +6,7 @@
     <createIndex tableName="tabAuditEvent" indexName="idx_audit_actor"><column name="tenant_id"/><column name="actor"/><column name="occurred_at"/></createIndex>
     <createIndex tableName="tabAuditEvent" indexName="idx_audit_request"><column name="tenant_id"/><column name="request_id"/><column name="occurred_at"/></createIndex>
   </changeSet>
+  <changeSet id="audit-event-indexes-2" author="baobab">
+    <createIndex tableName="tabAuditEvent" indexName="idx_audit_code"><column name="tenant_id"/><column name="reason_code"/><column name="occurred_at"/></createIndex>
+  </changeSet>
 </databaseChangeLog>

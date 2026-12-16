@@ -11,7 +11,7 @@ import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.
 import { Datetime } from '../../shared/ui/datetime/datetime';
 import { DiagnosticPanelComponent } from '../../shared/ui/diagnostic-panel/diagnostic-panel.component';
 import { AUDIT_EVENT, AUDIT_SUMMARY_FIELDS, AuditService } from './audit.service';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, TIMELINE_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({selector:'app-audit',imports:[RouterLink,DatePipe,IconComponent,StatusBadgeComponent,Datetime,DiagnosticPanelComponent],
   templateUrl:'./audit.component.html',changeDetection:ChangeDetectionStrategy.OnPush,host:{class:'flex min-h-0 flex-1 flex-col overflow-auto'}})
@@ -44,9 +44,10 @@ export class AuditComponent {
   readonly listLink=['/',DESK_ROUTE,APP_ROUTE,AUDIT_EVENT];
   readonly defaultLink=['/',DESK_ROUTE,CORE_DOCUMENTS_ROUTE,AUDIT_EVENT];
   readonly defaultFormLink=computed(()=>[...this.defaultLink,this.name()]);
+  readonly replay=signal(false);readonly timelineLink=['/',DESK_ROUTE,TIMELINE_ROUTE];
   private version=0;
   constructor() {
-    this.audit.access().pipe(takeUntilDestroyed()).subscribe({next:access=>this.installationAllowed.set(access.installation),error:()=>this.installationAllowed.set(false)});
+    this.audit.access().pipe(takeUntilDestroyed()).subscribe({next:access=>{this.installationAllowed.set(access.installation);this.replay.set(!!access.replay);},error:()=>this.installationAllowed.set(false)});
     combineLatest([this.route.paramMap,this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroy)).subscribe(([params,query])=>{
       this.name.set(params.get('name')??'');this.record.set(null);this.rows.set([]);this.installation.set(query.get('scope')==='installation');
       this.field.set(this.fields.some(field=>field.key===query.get('field'))?query.get('field')!:'action');
@@ -95,6 +96,11 @@ export class AuditComponent {
   text(row:BaobabDocument,key:string) {return String(row[key]??'');}
   recordLink(row:BaobabDocument) {return [...this.listLink,this.text(row,'name')];}
   target(row:BaobabDocument) {return ['/',DESK_ROUTE,APP_ROUTE,this.text(row,'reference_type'),this.text(row,'reference_id')];}
+  /** The hour after this event, for the person behind it. */
+  replayFrom(row:BaobabDocument) {
+    const from=new Date(this.text(row,'occurred_at'));
+    return {person:this.text(row,'initiator')||this.text(row,'actor'),from:from.toISOString(),to:new Date(from.getTime()+3600000).toISOString(),at:this.text(row,'name')};
+  }
   readonly traceLink=['/',DESK_ROUTE,TRACE_ROUTE];
   tone(outcome:string):'danger'|'warning'|'success'|'neutral' {return outcome==='FAILED'?'danger':outcome==='DENIED'?'warning':outcome==='COMPLETED'?'success':'neutral';}
 }

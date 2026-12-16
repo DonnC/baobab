@@ -1,20 +1,22 @@
 import { findErrorCode, findReference, issueReference } from './reference.helper';
 
-describe('References', () => {
-  it('are found in what people paste or type', () => {
-    expect(findReference('Something went wrong. Reference: REQ-261216-7K4M2QXP.')).toBe('REQ-261216-7K4M2QXP');
-    expect(findReference('job 261216 oil00000')).toBe('JOB-261216-01100000');
+describe('references', () => {
+  it('finds one in what people paste', () => {
+    expect(findReference('Something went wrong on the server. (BB-90, 7K4M2Q)')).toBe('7K4M2Q');
+    expect(findReference('7kom2l')).toBe('7K0M21');
     expect(findReference('iss-9f3a21c7')).toBe('ISS-9F3A21C7');
-    expect(findReference('Task TSK-2026-00001')).toBeNull();
+    for (const text of ['Task TSK-2026-00001', 'planet', '123456', 'invoice']) expect(findReference(text)).toBeNull();
   });
 
-  it('include an error code typed alone', () => {
-    expect(findErrorCode(' err-res-007 ')).toBe('ERR-RES-007');
-    expect(findErrorCode('an ERR-RES-007 happened')).toBeNull();
-  });
-
-  it('name a failure by its fingerprint', () => {
-    expect(issueReference('9f3a21c7aa00bb11')).toBe('ISS-9F3A21C7');
+  it('names a failure by its fingerprint', () => {
+    expect(issueReference('9f3a21c7deadbeef')).toBe('ISS-9F3A21C7');
     expect(issueReference(undefined)).toBe('');
+  });
+
+  it('knows an error code typed alone', () => {
+    expect(findErrorCode(' bb-90 ')).toBe('BB-90');
+    expect(findErrorCode('TASK-10')).toBe('TASK-10');
+    expect(findErrorCode('TSK-2026')).toBeNull();
+    expect(findErrorCode('BB-90 again')).toBeNull();
   });
 });

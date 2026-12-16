@@ -148,13 +148,13 @@ public class AiController {
                     events.error(failure.getErrorCode(), failure.getMessage());
                 } catch (RuntimeException failure) {
                     log.error("Assistant request failed", failure);
-                    events.error("ERR-AI-FAILED", "The assistant could not answer. Try again in a moment.");
+                    events.error(com.baobab.core.exception.BaobabErrors.ASSISTANT_FAILED.code(), "The assistant could not answer. Try again in a moment.");
                 } finally {
                     emitter.complete();
                 }
             }));
         } catch (RejectedExecutionException busy) {
-            events.error("ERR-AI-BUSY", "The assistant is busy. Try again in a moment.");
+            events.error(com.baobab.core.exception.BaobabErrors.ASSISTANT_FAILED.code(), "The assistant is busy. Try again in a moment.");
             emitter.complete();
         }
         return emitter;

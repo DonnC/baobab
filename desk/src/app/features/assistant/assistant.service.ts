@@ -169,7 +169,7 @@ export class AssistantService {
         },
         error: failure => {
           const message = failure?.error?.detail ?? (typeof failure?.error === 'string' && !failure.error.startsWith('<') ? failure.error : null);
-          subscriber.next({ event: 'error', data: { code: String(failure?.status ?? 'ERR-AI'), message: message ?? 'The assistant could not be reached.' } });
+          subscriber.next({ event: 'error', data: { code: failure?.error?.code ?? 'BB-61', message: message ?? 'The assistant could not be reached.' } });
           subscriber.complete();
         },
         complete: () => subscriber.complete()

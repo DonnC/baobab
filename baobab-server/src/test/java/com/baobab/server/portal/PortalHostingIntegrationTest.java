@@ -76,7 +76,7 @@ class PortalHostingIntegrationTest {
 
         mvc.perform(get("/customer/main.js").cookie(cookie)).andExpect(status().isOk());
         mvc.perform(get("/api/document/User").cookie(cookie)).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-005"));
+                .andExpect(jsonPath("$.code").value("BB-14"));
     }
 
     @TestConfiguration

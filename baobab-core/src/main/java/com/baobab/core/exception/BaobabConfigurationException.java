@@ -21,7 +21,7 @@ public class BaobabConfigurationException extends BaobabException {
     }
 
     @Override
-    public String getErrorCode() {
-        return "ERR-CFG-005";
+    public ErrorCode code() {
+        return BaobabErrors.SETUP;
     }
 }

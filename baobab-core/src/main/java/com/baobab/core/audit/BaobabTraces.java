@@ -1,5 +1,7 @@
 package com.baobab.core.audit;
 
+import com.baobab.core.exception.ErrorCodes;
+import com.baobab.core.exception.ErrorCode;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.document.BaobabDocument;
@@ -35,7 +37,6 @@ import org.springframework.stereotype.Component;
 public class BaobabTraces {
     /** Key of an event's details holding the {@link BaobabReference#issue} of the failure. */
     public static final String ISSUE_DETAIL = "issue";
-    private static final String ERROR_CODE_PREFIX = "ERR-";
     private static final int LIMIT = 50;
     private static final int MAX_LENGTH = 1000;
     /** Seconds allowed between the clocks and queues that record one failure. */
@@ -52,20 +53,22 @@ public class BaobabTraces {
     private final BaobabFieldPolicies policies;
     private final BaobabSecurityService security;
     private final BResourceRegistry registry;
+    private final ErrorCodes codes;
     private final DocumentService<BaobabDocument> documents;
 
     public BaobabTraces(BaobabRecordAccess access, BaobabFieldPolicies policies, BaobabSecurityService security,
-            BResourceRegistry registry, DocumentService<BaobabDocument> documents) {
+            BResourceRegistry registry, ErrorCodes codes, DocumentService<BaobabDocument> documents) {
         this.access = access;
         this.policies = policies;
         this.security = security;
         this.registry = registry;
+        this.codes = codes;
         this.documents = documents;
     }
 
     /**
      * Searches by a {@link BaobabReference}, alone or inside a pasted message, by an error code such as
-     * {@code ERR-RES-007}, or by the request id a client sent itself.
+     * {@code BB-32}, or by the request id a client sent itself.
      */
     public BaobabTrace find(String text) {
         String query = text == null ? "" : text.strip();
@@ -74,6 +77,13 @@ public class BaobabTraces {
         }
         boolean exceptions = access.canReach(Resources.EXCEPTION_LOG, BaobabRecordAccess.READ);
         boolean activity = access.canReach(Resources.AUDIT_EVENT, BaobabRecordAccess.READ);
+        ErrorCode code = codes.find(query).orElse(null);
+        if (code != null) {
+            // Anyone may look up what a code means; when it happened is for those who read the logs.
+            return new BaobabTrace(code.code(), code,
+                    exceptions ? exceptions(equal("error_code", code.code())) : List.of(),
+                    activity ? activity(List.of(equal(AuditFields.REASON_CODE, code.code()))) : List.of());
+        }
         if (!exceptions && !activity) {
             throw new BaobabPermissionDeniedException("Not permitted to read exceptions or activity");
         }
@@ -81,17 +91,11 @@ public class BaobabTraces {
         if (reference.startsWith(BaobabReference.ISSUE + "-")) {
             return issue(reference, exceptions, activity);
         }
-        if (reference.toUpperCase(Locale.ROOT).startsWith(ERROR_CODE_PREFIX)) {
-            String code = reference.toUpperCase(Locale.ROOT);
-            return new BaobabTrace(code,
-                    exceptions ? exceptions(equal("error_code", code)) : List.of(),
-                    activity ? activity(List.of(equal(AuditFields.REASON_CODE, code))) : List.of());
-        }
         List<Map<String, Object>> events = activity ? activity(List.of(equal(AuditFields.REQUEST_ID, reference))) : List.of();
         if (events.isEmpty() && activity && BaobabReference.find(query).isEmpty()) {
             events = activity(List.of(equal(AuditFields.EXTERNAL_REQUEST_ID, reference)));
         }
-        return new BaobabTrace(reference, exceptions ? exceptionsOf(reference, events) : List.of(), events);
+        return new BaobabTrace(reference, null, exceptions ? exceptionsOf(reference, events) : List.of(), events);
     }
 
     /** The entry of this request, or the one its failure was counted on when it had happened before. */
@@ -123,7 +127,7 @@ public class BaobabTraces {
                     new FilterCriterion(AuditFields.DETAILS, SqlFilterOperator.LIKE, "%" + reference + "%"),
                     new FilterCriterion(AuditFields.OCCURRED_AT, SqlFilterOperator.GTE, first.minusSeconds(CLOCK_SLACK))));
         }
-        return new BaobabTrace(reference, entries, events);
+        return new BaobabTrace(reference, null, entries, events);
     }
 
     private List<Map<String, Object>> exceptions(FilterCriterion filter) {
@@ -186,7 +190,7 @@ public class BaobabTraces {
         return picked;
     }
 
-    private static Instant instant(Object value) {
+    static Instant instant(Object value) {
         return switch (value) {
             case Instant instant -> instant;
             case java.time.OffsetDateTime moment -> moment.toInstant();

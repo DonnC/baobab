@@ -96,7 +96,7 @@ a local demo workspace skips the developer, which signs in with its example secr
 
 Signing in with such a password returns `user.metadata.passwordChangeRequired: true`. Until the user changes it, the
 session may call only `POST /api/auth/password`, `GET /api/auth/me`, `POST /api/auth/logout` and `GET /api/branding`;
-anything else answers 403 `ERR-AUTH-005`. A successful change returns a new, full session (and cookie) in place of the
+anything else answers 403 `BB-14`. A successful change returns a new, full session (and cookie) in place of the
 limited one. Desk opens **Choose a new password** at sign-in and keeps the user there until it is done.
 
 An administrator resets a password from the user's page (**Set password**) or with
@@ -247,7 +247,7 @@ return request -> {
 ```
 
 ```json
-{"status": 401, "detail": "Sign-in needs another step", "code": "ERR-AUTH-001", "challenge": "otp", "details": {"sent_to": "+263 77 *** **12"}}
+{"status": 401, "detail": "Sign-in needs another step", "code": "BB-11", "challenge": "otp", "details": {"sent_to": "+263 77 *** **12"}}
 ```
 
 The second request is `{"username": "...", "password": "...", "factors": {"otp": "246810"}}`. Every attempt counts towards the sign-in limit. Never put secrets in `details`; the client receives them.
@@ -294,7 +294,7 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Browsers also get a `baobab_session` cookie: `HttpOnly`, so page scripts never see it, `SameSite=Lax`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must repeat the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which a page on another site cannot read; otherwise it gets 403 with `ERR-AUTH-004`. Angular and Axios do this by themselves; the portal SDK sends a token instead and needs neither. Signing out clears the cookie.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, so page scripts never see it, `SameSite=Lax`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must repeat the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which a page on another site cannot read; otherwise it gets 403 with `BB-21`. Angular and Axios do this by themselves; the portal SDK sends a token instead and needs neither. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 

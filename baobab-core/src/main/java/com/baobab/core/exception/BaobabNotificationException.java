@@ -35,5 +35,12 @@ public class BaobabNotificationException extends BaobabException {
     public boolean isRetryable() { return reason.retryable; }
     @Override public int getStatusCode() { return reason.status; }
     @Override public String getStatusReason() { return reason.name(); }
-    @Override public String getErrorCode() { return "ERR-NOTIFY-" + reason.name(); }
+    @Override public ErrorCode code() {
+        return switch (reason) {
+            case RATE_LIMITED -> BaobabErrors.TOO_MANY;
+            case INVALID_REQUEST -> BaobabErrors.INVALID;
+            case NO_CHANNEL, NO_ADDRESS, INVALID_SETTINGS, REJECTED, SEND_FAILED -> BaobabErrors.NOT_SENT;
+        };
+    }
+    @Override public String getErrorReason() { return reason.name(); }
 }

@@ -32,7 +32,7 @@ class BaobabUploadLimitIntegrationTest {
         ProblemDetail problem = upload(file(21)).expectStatus().isEqualTo(413)
                 .expectBody(ProblemDetail.class).returnResult().getResponseBody();
 
-        assertThat(problem.getProperties()).containsEntry("code", "ERR-HTTP-413");
+        assertThat(problem.getProperties()).containsEntry("code", "BB-40");
         assertThat(problem.getDetail()).contains("at most 20 MB");
     }
 

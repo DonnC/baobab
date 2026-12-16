@@ -375,6 +375,10 @@ export class DocumentViewComponent {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     return Boolean(schema?.['track_changes']);
   });
+  protected readonly authoringTrackViews = computed(() => {
+    const schema = this.activeSchema() as (Record<string, unknown> & { metadata?: Record<string, unknown> }) | null;
+    return Boolean(schema?.['track_views'] ?? schema?.metadata?.['track_views']);
+  });
   protected readonly authoringReadonlyAfterSave = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
@@ -636,6 +640,11 @@ export class DocumentViewComponent {
       return;
     }
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_changes: value }));
+  }
+
+  protected updateTrackViews(value: boolean): void {
+    const schema = this.activeSchema();
+    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_views: value }));
   }
 
   protected updateReadonlyAfterSave(value: boolean): void {

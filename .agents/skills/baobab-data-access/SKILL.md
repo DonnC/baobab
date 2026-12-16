@@ -70,7 +70,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 
 ### Edit conflicts
 
-Send back the `version` you loaded. A newer save answers `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and retry. Without `version` the save overwrites.
+Send back the `version` you loaded. A newer save answers `409 Conflict` (`BB-32`) and nothing changes; reload and retry. Without `version` the save overwrites.
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
@@ -79,7 +79,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
 
 ### Errors
 
-The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code`, `reference` (finds the log entry) and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
+The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code`, `reference` (finds the log entry) and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `BB-11`, `BB-30`, `BB-31`, `BB-32`.
 
 ### Form metadata
 

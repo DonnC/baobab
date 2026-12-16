@@ -78,7 +78,7 @@ baobab logs --lines 200
 curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
 ```
 
-Then Desk: paste an error's reference (`REQ-…`, `JOB-…`, `ISS-…`) into search to trace it, or `GET /api/trace?reference=`; **Exception Log** for server errors, **Background Job** for job failures, **System Metric** for timings.
+Then Desk: type an error's code (`BB-90`) or paste its reference (`7K4M2Q`, `ISS-…`) into search to explain and trace it, or `GET /api/trace?reference=`; **Exception Log** for server errors, **Background Job** for job failures, **System Metric** for timings.
 
 | Symptom | Check |
 | --- | --- |

@@ -7,28 +7,27 @@ Exception Log records are written by the framework and trusted app code. Desk pr
 
 ## Trace a reference
 
-Every request and every run of a background job has a reference. People see it when something fails that they cannot fix themselves, and can copy it and pass it on.
+An error shows a short code, such as `BB-90`. When people cannot fix it themselves, a reference for that one moment stands beside it: `BB-90 · 7K4M2Q`, with **Copy** to pass it on.
 
 | Reference | Names |
 | --- | --- |
-| `REQ-261216-7K4M2QXP` | One request. The middle is its date, in UTC. |
-| `JOB-261216-7K4M2QXP` | One run of a background job |
+| `7K4M2Q` | One request, or one run of a background job |
 | `ISS-9F3A21C7` | One failure, the same each time it happens and whoever it happens to |
-| `ERR-RES-007` | The kind of error. See [error codes](/build/document-api#error-codes). |
+| `BB-32` | The kind of error. See [error codes](/build/document-api#error-codes). |
 
 Paste any of them, or the whole message, into Desk's search (Ctrl K) or the search of **Exceptions** or **Activity**. **Trace** shows the exceptions and activity recorded under it. A request's reference still finds its exception after the same failure has happened again. `ISS-` shows up to 50 of the latest times it happened.
 
-Upper or lower case, spaces for dashes, and O for 0 or I for 1 all work. Searching needs read access to Exception Log or Audit Event, and shows only what the reader may see.
+Upper or lower case, spaces for dashes, and O for 0 or I for 1 all work. Anyone signed in can look up a code. What was recorded needs read access to Exception Log or Audit Event, and shows only what the reader may see.
 
 ```http
-GET /api/trace?reference=REQ-261216-7K4M2QXP
+GET /api/trace?reference=7K4M2Q
 ```
 
 App code has the same:
 
 ```java
 String reference = Baobab.reference().orElse("");          // of the running request or job, to show or send
-BaobabTrace trace = Baobab.trace("REQ-261216-7K4M2QXP");   // as the current user may read it
+BaobabTrace trace = Baobab.trace("7K4M2Q");   // as the current user may read it
 ```
 
 ## Find a failure

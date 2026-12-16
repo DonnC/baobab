@@ -238,7 +238,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
             throw new IllegalStateException("Cannot create a " + documentType, failure);
         }
         document.setResourceType(documentType);
-        return service.insert(documentType, service.hydrateDocument(documentType, document, values));
+        return service.insert(documentType, service.applyInput(documentType, document, values));
     }
 
     @SuppressWarnings("unchecked")
@@ -272,11 +272,19 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
-     * The reference of the running request or job, such as {@code REQ-261216-7K4M2QXP}, to show to people and search
+     * The reference of the running request or job, such as {@code 7K4M2Q}, to show to people and search
      * for later; empty outside both.
      */
     public static Optional<String> reference() {
         return com.baobab.core.audit.BaobabReference.current();
+    }
+
+    /**
+     * What people did and what happened to records. An app records its own steps and asks where a record is:
+     * {@code Baobab.activity().record("loan.submitted", loan)}, {@code Baobab.activity().latest(loan, "loan.*")}.
+     */
+    public static com.baobab.core.audit.BaobabActivity activity() {
+        return getInstance(com.baobab.core.audit.BaobabActivity.class);
     }
 
     /** The exceptions and activity behind a reference, as the current user may read them. */

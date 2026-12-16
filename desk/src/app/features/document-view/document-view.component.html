@@ -417,6 +417,15 @@
 
         <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
           <span>
+            <span class="block text-xs font-medium text-foreground">Track views</span>
+            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Records who opens each record.</span>
+          </span>
+          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
+            [ngModel]="authoringTrackViews()" (ngModelChange)="updateTrackViews($event)">
+        </label>
+
+        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+          <span>
             <span class="block text-xs font-medium text-foreground">Readonly after save</span>
             <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Saved records open in readonly
               mode.</span>

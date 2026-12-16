@@ -18,10 +18,10 @@ describe('Trace', () => {
   }
 
   it('shows the exception and activity of a reference', async () => {
-    const { fixture, request } = open('REQ-261216-7K4M2QXP');
-    expect(request.request.params.get('reference')).toBe('REQ-261216-7K4M2QXP');
+    const { fixture, request } = open('7K4M2Q');
+    expect(request.request.params.get('reference')).toBe('7K4M2Q');
     request.flush({
-      reference: 'REQ-261216-7K4M2QXP',
+      reference: '7K4M2Q',
       exceptions: [{ name: 'ex-1', root_cause: 'The press jammed', issue: 'ISS-9F3A21C7', occurrences: 2 }],
       activity: [{ name: 'ev-1', action: 'http.request', outcome: 'FAILED', request_path: '/api/x', installation: true }]
     });
@@ -33,8 +33,17 @@ describe('Trace', () => {
     expect(page.querySelector('a[href*="AuditEvent/ev-1"]')?.getAttribute('href')).toContain('scope=installation');
   });
 
+  it('explains an error code, also to someone who may not read the logs', async () => {
+    const { fixture, request } = open('BB-32');
+    request.flush({ reference: 'BB-32', code: { code: 'BB-32', meaning: 'Someone else changed it.', advice: 'Reload.' }, exceptions: [], activity: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Someone else changed it.');
+    expect(fixture.nativeElement.textContent).not.toContain('Nothing recorded');
+  });
+
   it('says when the reader has no access', async () => {
-    const { fixture, request } = open('REQ-261216-7K4M2QXP');
+    const { fixture, request } = open('7K4M2Q');
     request.flush({}, { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
     fixture.detectChanges();

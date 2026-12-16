@@ -46,7 +46,7 @@ class AppEndpointFeaturesTest {
 
     @Test void aWrongMethodIsTheCallersMistake() {
         client.put().uri("/api/testapp/totals").header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN)
-                .exchange().expectStatus().isEqualTo(405).expectBody().jsonPath("$.code").isEqualTo("ERR-HTTP-405");
+                .exchange().expectStatus().isEqualTo(405).expectBody().jsonPath("$.code").isEqualTo("BB-30");
     }
 
     @Test void appsGetAFluentJdbcClientAndAnObservationRegistry() {

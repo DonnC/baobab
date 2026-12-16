@@ -1,5 +1,6 @@
 package com.baobab.server.sso;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.audit.AuditFields;
 import com.baobab.core.audit.AuditOutcome;
 import com.baobab.core.document.ConnectedApp;
@@ -111,13 +112,13 @@ class SsoPages {
         } catch (TooManyAttemptsException blocked) {
             status = 429;
             response.setHeader("Retry-After", Long.toString(blocked.retryAfterSeconds()));
-            form.put("error", "Too many attempts. Try again later.");
+            form.put("error", "Too many attempts. Try again later. (" + BaobabErrors.TOO_MANY.code() + ")");
         } catch (AuthenticationServiceException unavailable) {
             status = 503;
-            form.put("error", "Signing in does not work right now. Try again later.");
+            form.put("error", "Signing in does not work right now. Try again later. (" + BaobabErrors.SIGN_IN_DOWN.code() + ")");
         } catch (AuthenticationException | BaobabException refused) {
             signIns.record(AuditFields.AUTH_LOGIN, app, tenant, "anonymous", AuditOutcome.DENIED);
-            form.put("error", "The username or password is not right.");
+            form.put("error", "The username or password is not right. (" + BaobabErrors.WRONG_SIGN_IN.code() + ")");
         }
         pages.write(request, response, tenant, app, status, "sign-in", form);
     }
@@ -141,7 +142,7 @@ class SsoPages {
         try {
             passwords.change(session.getAuthentication(), current, chosen, request, response);
         } catch (TooManyAttemptsException blocked) {
-            passwordForm(user, "Too many attempts. Try again later.", request, response);
+            passwordForm(user, "Too many attempts. Try again later. (" + BaobabErrors.TOO_MANY.code() + ")", request, response);
             return;
         } catch (BaobabException refused) {
             passwordForm(user, refused.getMessage(), request, response);

@@ -30,12 +30,15 @@ public class BaobabDocumentController {
     private final BaobabListFilters listFilters;
     private final AuthorizedDocumentWriter writer;
     private final DocumentListProjection projection;
+    private final com.baobab.server.audit.DocumentViews views;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentResponseFormatter responseFormatter,
-            BaobabListFilters listFilters, AuthorizedDocumentWriter writer, DocumentListProjection projection) {
+            BaobabListFilters listFilters, AuthorizedDocumentWriter writer, DocumentListProjection projection,
+            com.baobab.server.audit.DocumentViews views) {
+        this.views = views;
         this.projection = projection;
         this.writer = writer;
         this.listFilters = listFilters;
@@ -91,6 +94,7 @@ public class BaobabDocumentController {
                 // Not saved yet: the defaults, which the first save stores.
                 return ResponseEntity.ok(toResponsePayload(documentType, documentService.getSingle(documentType)));
             }
+            found.ifPresent(document -> views.opened(documentType, document));
             return found
                     .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
                     .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));

@@ -1,5 +1,6 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.server.api.BaobabProblem;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -11,6 +12,6 @@ abstract class AutomationEndpoint {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ProblemDetail> conflict(IllegalStateException exception) {
-        return BaobabProblem.response(HttpStatus.CONFLICT, exception.getMessage(), "ERR-HTTP-409");
+        return BaobabProblem.response(HttpStatus.CONFLICT, exception.getMessage(), BaobabErrors.CHANGED);
     }
 }

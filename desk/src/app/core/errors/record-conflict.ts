@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { HTTP_STATUS_CONFLICT } from '../../utils/constants/http-status.const';
 
-const RECORD_CONFLICT_CODE = 'ERR-RES-007';
+const RECORD_CONFLICT_CODE = 'BB-32';
 
 export const RECORD_CONFLICT_TITLE = 'Not saved: this record changed';
 export const RECORD_CONFLICT_MESSAGE =

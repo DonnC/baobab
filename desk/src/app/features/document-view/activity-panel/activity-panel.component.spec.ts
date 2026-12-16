@@ -15,7 +15,7 @@ describe('Document field change activity',()=>{
   function version(index:number) {return {name:'version-'+index,ref_type:'Task',ref_id:'task-id',changed_by:'editor',created_at:`2026-12-07T07:00:${String(index).padStart(2,'0')}Z`,changes:{subject:{old:'Before text',new:'After '+index}}};}
   function setup(count=1) {
     const events=new Subject<RealtimeMessage>();
-    const audit={forDocument:jasmine.createSpy(),versions:jasmine.createSpy().and.returnValue(of(Array.from({length:count},(_,index)=>version(index)))),version:jasmine.createSpy().and.returnValue(of(version(50)))};
+    const audit={replay:()=>of(false),forDocument:jasmine.createSpy(),versions:jasmine.createSpy().and.returnValue(of(Array.from({length:count},(_,index)=>version(index)))),version:jasmine.createSpy().and.returnValue(of(version(50)))};
     TestBed.configureTestingModule({imports:[ActivityPanelComponent],providers:[provideRouter([]),
       {provide:AuditService,useValue:audit},{provide:RealtimeService,useValue:{documentEvents$:events}},
       {provide:AutomationService,useValue:{access:signal({enabled:false,read:false,operate:false})}},

@@ -1,5 +1,6 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.server.api.BaobabProblem;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -25,13 +26,13 @@ public final class LoginRateLimitFilter extends OncePerRequestFilter {
         try { decision = limits.address(request.getRemoteAddr()); }
         catch (RuntimeException exception) {
             BaobabProblem.write(MAPPER, request, response, HttpStatus.SERVICE_UNAVAILABLE,
-                    "Authentication is temporarily unavailable", "ERR-AUTH-003"); return;
+                    "Authentication is temporarily unavailable", BaobabErrors.SIGN_IN_DOWN); return;
         }
         if (!decision.allowed()) {
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
             response.setHeader("Cache-Control", "no-store");
             BaobabProblem.write(MAPPER, request, response, HttpStatus.TOO_MANY_REQUESTS,
-                    "Too many sign-in attempts. Try again later.", "ERR-HTTP-429"); return;
+                    "Too many sign-in attempts. Try again later.", BaobabErrors.TOO_MANY); return;
         }
         chain.doFilter(request, response);
     }

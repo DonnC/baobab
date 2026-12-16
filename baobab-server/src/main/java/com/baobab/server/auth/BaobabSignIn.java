@@ -1,5 +1,7 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,6 +53,9 @@ public class BaobabSignIn {
         return start(new UsernamePasswordAuthenticationToken(user, null, current.getAuthorities()), request, response);
     }
 
+    /** Session attribute naming this sign-in in the activity log, where the session id must never appear. */
+    public static final String ACTIVITY_SESSION = "baobab.activity.session";
+
     public void signOut(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
@@ -81,6 +86,9 @@ public class BaobabSignIn {
             request.changeSessionId();
         }
         HttpSession session = request.getSession();
+        String marker = BaobabReference.next();
+        session.setAttribute(ACTIVITY_SESSION, marker);
+        AuditExecutionContext.current().ifPresent(state -> state.session = marker);
         contexts.saveContext(new SecurityContextImpl(authenticated), request, response);
         csrf.saveToken(csrf.generateToken(request), request, response);
         return new LoginSession(session.getId(), "Bearer", Instant.now().plusSeconds(session.getMaxInactiveInterval()),

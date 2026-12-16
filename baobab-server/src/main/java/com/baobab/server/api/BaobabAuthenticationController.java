@@ -1,5 +1,6 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.security.*;
 import com.baobab.core.audit.*;
 import com.baobab.core.utils.BaobabConstants;
@@ -45,7 +46,7 @@ public class BaobabAuthenticationController {
             return ResponseEntity.ok().header("Cache-Control", "no-store").body(session);
         } catch (BaobabSignInChallenge challenge) {
             AuditExecutionContext.current().ifPresent(context->context.outcome=AuditOutcome.CHALLENGED);
-            var problem = BaobabProblem.of(HttpStatus.UNAUTHORIZED, "Sign-in needs another step", "ERR-AUTH-001");
+            var problem = BaobabProblem.of(HttpStatus.UNAUTHORIZED, "Sign-in needs another step", BaobabErrors.NEXT_STEP);
             problem.setProperty("challenge", challenge.challenge());
             problem.setProperty("details", challenge.details());
             return refused(problem);
@@ -53,15 +54,17 @@ public class BaobabAuthenticationController {
             return tooMany(blocked);
         } catch (AuthenticationServiceException failure) {
             return refused(failure.getCause() instanceof com.baobab.core.exception.BaobabAuthenticationException cause
-                    ? BaobabProblem.of(HttpStatus.valueOf(cause.getStatusCode()), failure.getMessage(), cause.getErrorCode())
-                    : BaobabProblem.of(HttpStatus.SERVICE_UNAVAILABLE, failure.getMessage(), "ERR-AUTH-003"));
-        } catch (AuthenticationException exception) { return denied(); }
+                    ? BaobabProblem.of(HttpStatus.valueOf(cause.getStatusCode()), failure.getMessage(), cause.code())
+                    : BaobabProblem.of(HttpStatus.SERVICE_UNAVAILABLE, failure.getMessage(), BaobabErrors.SIGN_IN_DOWN));
+        } catch (AuthenticationException exception) {
+            return BaobabProblem.response(HttpStatus.UNAUTHORIZED, "The username or password is not right.", BaobabErrors.WRONG_SIGN_IN);
+        }
     }
 
     private static ResponseEntity<?> tooMany(TooManyAttemptsException blocked) {
         return ResponseEntity.status(429).header("Cache-Control", "no-store")
                 .header("Retry-After", Long.toString(blocked.retryAfterSeconds()))
-                .body(BaobabProblem.of(HttpStatus.TOO_MANY_REQUESTS, blocked.getMessage(), "ERR-HTTP-429"));
+                .body(BaobabProblem.of(HttpStatus.TOO_MANY_REQUESTS, blocked.getMessage(), BaobabErrors.TOO_MANY));
     }
 
     private static ResponseEntity<?> refused(org.springframework.http.ProblemDetail problem) {
@@ -87,7 +90,7 @@ public class BaobabAuthenticationController {
     public ResponseEntity<?> setPassword(@PathVariable String username, @RequestBody PasswordSet request) {
         AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_RESET,AuditCategory.SECURITY);
         if (!security.hasDocumentPermission(BaobabConstants.Resources.USER, "WRITE"))
-            return BaobabProblem.response(HttpStatus.FORBIDDEN, "You may not set passwords for users", "ERR-AUTH-002");
+            return BaobabProblem.response(HttpStatus.FORBIDDEN, "You may not set passwords for users", BaobabErrors.NOT_ALLOWED);
         BaobabCredentialManager manager = credentials.getIfAvailable();
         boolean providerPassword = provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.SET_PASSWORD);
         if (!providerPassword && (manager == null || !java.util.Set.of("custom","spring").contains(provider.current().source()))) return managedElsewhere();
@@ -105,7 +108,7 @@ public class BaobabAuthenticationController {
 
     private static ResponseEntity<?> managedElsewhere() {
         return BaobabProblem.response(HttpStatus.NOT_IMPLEMENTED,
-                "Passwords are managed by the identity provider this deployment signs in with", "ERR-HTTP-501");
+                "Passwords are managed by the identity provider this deployment signs in with", BaobabErrors.NOT_OFFERED);
     }
 
     @GetMapping("/me")
@@ -121,7 +124,7 @@ public class BaobabAuthenticationController {
         return ResponseEntity.noContent().build();
     }
     private ResponseEntity<?> denied() {
-        return BaobabProblem.response(HttpStatus.UNAUTHORIZED, "Invalid credentials or identity", "ERR-AUTH-001");
+        return BaobabProblem.response(HttpStatus.UNAUTHORIZED, "Invalid credentials or identity", BaobabErrors.SIGNED_OUT);
     }
     public record LoginRequest(@JsonAlias("email") String username, String password, Map<String, String> factors) {
         @Override public String toString() { return "LoginRequest[credentials=[REDACTED]]"; }

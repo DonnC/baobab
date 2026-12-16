@@ -58,6 +58,9 @@ public class BaobabVantSchemaSynthesizer {
         metadata.put("track_changes", definition.trackChanges());
         metadata.put("user_cannot_create", definition.userCannotCreate());
         metadata.put("virtual_document", definition.virtualDocument());
+        if (definition.trackViews()) {
+            metadata.put("track_views", true);
+        }
         if (definition.single()) {
             metadata.put("single", true);
         }

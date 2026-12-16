@@ -141,7 +141,7 @@ class BaobabAccessControlIntegrationTest {
         String task = "{\"subject\": \"From the browser\"}";
         // Another site can make the browser send both cookies, but cannot read one to repeat it in a header.
         mvc.perform(post("/api/document/Task").cookie(session, csrf).contentType(MediaType.APPLICATION_JSON).content(task))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR-AUTH-004"));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BB-21"));
         mvc.perform(post("/api/document/Task").cookie(session, csrf).header("X-XSRF-TOKEN", "guessed")
                         .contentType(MediaType.APPLICATION_JSON).content(task))
                 .andExpect(status().isForbidden());

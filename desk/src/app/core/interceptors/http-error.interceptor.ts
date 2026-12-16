@@ -17,7 +17,7 @@ import { apiPath } from './deployment.interceptor';
 const resolveMessage = (error: HttpErrorResponse): string => {
   if (typeof error.error?.detail === 'string') {
     // Shown on its own below the message, where it can be copied.
-    return error.error.detail.replace(` Reference: ${error.error.reference}.`, '');
+    return error.error.detail.replace(` (${error.error.code}, ${error.error.reference})`, '');
   }
 
   switch (error.status) {
@@ -36,6 +36,9 @@ const resolveMessage = (error: HttpErrorResponse): string => {
 const resolveReference = (error: HttpErrorResponse): string | undefined =>
   (error.status >= HTTP_STATUS_SERVER_ERROR || error.status === HTTP_STATUS_FORBIDDEN) && typeof error.error?.reference === 'string'
     ? error.error.reference : undefined;
+
+const resolveCode = (error: HttpErrorResponse): string | undefined =>
+  typeof error.error?.code === 'string' ? error.error.code : undefined;
 
 /** Says what did not happen, so people know whether their change was kept. */
 const resolveTitle = (method: string): string => {
@@ -64,7 +67,7 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
       }
       const handledByCaller = request.context.get(HANDLES_RECORD_CONFLICT) && isRecordConflict(error);
       if (!request.context.get(SILENT_HTTP_ERROR) && !handledByCaller) {
-        overlay.showError(resolveTitle(request.method), resolveMessage(error), resolveReference(error));
+        overlay.showError(resolveTitle(request.method), resolveMessage(error), resolveReference(error), resolveCode(error));
       }
 
       return throwError(() => error);

@@ -51,13 +51,13 @@ class TraceIntegrationTest {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> trace(reference)
                 .andExpect(jsonPath("$.exceptions.length()").value(1)));
         JsonNode second = failure();
-        assertThat(reference).startsWith("REQ-").isNotEqualTo(second.get("reference").asString());
+        assertThat(reference).matches("[0-9A-Z]{6}").isNotEqualTo(second.get("reference").asString());
         assertThat(first.get("detail").asString()).contains(reference).doesNotContain("press jammed");
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> trace("Reference: " + reference.toLowerCase() + ".")
                 .andExpect(jsonPath("$.reference").value(reference))
                 .andExpect(jsonPath("$.activity[0].request_id").value(reference))
-                .andExpect(jsonPath("$.activity[0].reason_code").value("ERR-SYS-999"))
+                .andExpect(jsonPath("$.activity[0].reason_code").value("BB-90"))
                 .andExpect(jsonPath("$.exceptions.length()").value(1))
                 .andExpect(jsonPath("$.exceptions[0].occurrences").value(2))
                 .andExpect(jsonPath("$.exceptions[0].root_cause").value(Matchers.containsString("The press jammed"))));
@@ -73,7 +73,7 @@ class TraceIntegrationTest {
     void aRefusalAndAFailedSignInHaveOneToo() throws Exception {
         String missing = reference(mvc.perform(as(get("/api/document/User/nobody@example.com"))).andExpect(status().isNotFound()));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> trace(missing)
-                .andExpect(jsonPath("$.activity[0].reason_code").value("ERR-RES-003")).andExpect(jsonPath("$.exceptions").isEmpty()));
+                .andExpect(jsonPath("$.activity[0].reason_code").value("BB-31")).andExpect(jsonPath("$.exceptions").isEmpty()));
 
         String signIn = reference(mvc.perform(post("/api/auth/login").contentType("application/json")
                 .content("{\"username\":\"nobody@example.com\",\"password\":\"wrong\"}")).andExpect(status().isUnauthorized()));
@@ -90,8 +90,8 @@ class TraceIntegrationTest {
 
     @Test
     void onlyThoseWhoMayReadTheLogsCanSearch() throws Exception {
-        mvc.perform(get("/api/trace").param("reference", "REQ-261216-7K4M2QXP")).andExpect(status().is4xxClientError());
-        mvc.perform(get("/api/trace").param("reference", "REQ-261216-7K4M2QXP").header(BaobabConstants.HEADER_TENANT, "default")
+        mvc.perform(get("/api/trace").param("reference", "7K4M2Q")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/trace").param("reference", "7K4M2Q").header(BaobabConstants.HEADER_TENANT, "default")
                 .header(BaobabConstants.HEADER_ACTOR, "someone@example.com")).andExpect(status().is4xxClientError());
         mvc.perform(as(get("/api/trace")).param("reference", " ")).andExpect(status().isBadRequest());
     }

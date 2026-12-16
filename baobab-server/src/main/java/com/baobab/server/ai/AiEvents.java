@@ -25,6 +25,6 @@ public interface AiEvents {
     /** The answer finished, or stopped to wait for approvals ({@code waiting}). */
     void done(Map<String, Object> usage, boolean waiting);
 
-    /** The answer failed; {@code code} is a stable error code such as ERR-AI-NOT_CONFIGURED. */
+    /** The answer failed; {@code code} is an error code such as BB-60. */
     void error(String code, String message);
 }

@@ -9,7 +9,7 @@ import com.baobab.core.persistence.BaobabDB;
 import org.springframework.stereotype.Service;
 
 @Service
-@BaobabActions(AuditFields.READ_INSTALLATION)
+@BaobabActions({AuditFields.READ_INSTALLATION, AuditFields.REPLAY})
 public class AuditEventService extends DocumentService<AuditEvent> {
     public AuditEventService(BaobabDB db,BResourceRegistry registry) {super(db,registry,AuditEvent.class);}
     @Override protected void beforeSave(AuditEvent event) {throw new BaobabValidationException("Use AuditRecorder to append audit events");}

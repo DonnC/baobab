@@ -13,18 +13,18 @@ public final class AuditExecutionContext {
     }
     /** A new context; run the work with {@code BaobabExecution.current().withAudit(state)}. */
     public static State create(String externalId, String method, String path, String ip, String userAgent) {
-        return new State(BaobabReference.request(), bounded(externalId,140), method,
+        return new State(BaobabReference.next(), bounded(externalId,140), method,
                 bounded(path,1024), bounded(ip,140), bounded(userAgent,512));
     }
     /** A new context for one run of a background job. */
-    public static State job() {return new State(BaobabReference.job(),null,null,null,null,null);}
+    public static State job() {return new State(BaobabReference.next(),null,null,null,null,null);}
     /** Detached copy for bounded async work; never retain a servlet request or mutable thread context. */
     public static State snapshot() {
         State state = requireCurrent();
         State copy = new State(state.requestId,state.externalId,state.method,state.path,state.ip,state.userAgent);
         copy.tenant=state.tenant; copy.actor=state.actor; copy.actorKind=state.actorKind;
         copy.action=state.action; copy.category=state.category; copy.outcome=state.outcome;
-        copy.errorCode=state.errorCode; copy.issue=state.issue;
+        copy.errorCode=state.errorCode; copy.issue=state.issue; copy.session=state.session;
         copy.operationId=state.operationId; copy.initiator=state.initiator;
         copy.referenceType=state.referenceType; copy.referenceId=state.referenceId; copy.referenceName=state.referenceName;
         return copy;
@@ -49,6 +49,8 @@ public final class AuditExecutionContext {
         public final String requestId, externalId, method, path, ip, userAgent;
         /** How the work failed: its error code, and the {@link BaobabReference#issue} of what was logged. */
         public String errorCode, issue;
+        /** Which sign-in the work belongs to; not the session id, which would let a reader use it. */
+        public String session;
         public String tenant, actor, action, operationId, initiator, referenceType, referenceId, referenceName;
         public AuditActorKind actorKind;
         public AuditCategory category;

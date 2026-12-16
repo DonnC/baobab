@@ -2,6 +2,8 @@ package com.baobab.server.api;
 
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.audit.BaobabReference;
+import com.baobab.core.exception.BaobabException;
+import com.baobab.core.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -19,41 +21,46 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Baobab's error body: Spring's {@link ProblemDetail} with a {@code code} clients can act on, a {@code reference} to
+/** Baobab's error body: Spring's {@link ProblemDetail} with a short {@code code} for people, a
+ * {@code reason} for programs, a {@code reference} to
  * search for and the time. */
 public final class BaobabProblem {
 
     private BaobabProblem() {
     }
 
-    public static ProblemDetail of(HttpStatus status, String detail, String code) {
+    public static ProblemDetail of(HttpStatus status, String detail, ErrorCode code) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         return identify(problem, code);
     }
 
-    public static ResponseEntity<ProblemDetail> response(HttpStatus status, String detail, String code) {
+    public static ResponseEntity<ProblemDetail> response(HttpStatus status, String detail, ErrorCode code) {
         return ResponseEntity.status(status).body(of(status, detail, code));
     }
 
-    static ProblemDetail identify(ProblemDetail problem, String code) {
+    /** The answer to a Baobab exception, with the message its people should see. */
+    static ResponseEntity<ProblemDetail> response(BaobabException failure, String detail) {
+        ProblemDetail problem = of(HttpStatus.valueOf(failure.getStatusCode()), detail, failure.code());
+        problem.setProperty("reason", failure.getErrorReason());
+        return ResponseEntity.status(failure.getStatusCode()).body(problem);
+    }
+
+    static ProblemDetail identify(ProblemDetail problem, ErrorCode code) {
         if (problem.getInstance() == null
                 && RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes current) {
             problem.setInstance(URI.create(current.getRequest().getRequestURI()));
         }
-        problem.setProperty("code", code);
-        AuditExecutionContext.current().ifPresent(state -> state.errorCode = code);
+        problem.setProperty("code", code.code());
+        problem.setProperty("reason", code.reason());
+        AuditExecutionContext.current().ifPresent(state -> state.errorCode = code.code());
         BaobabReference.current().ifPresent(reference -> problem.setProperty("reference", reference));
         problem.setProperty("timestamp", Instant.now().toString());
         return problem;
     }
 
-    public static String httpCode(int status) {
-        return "ERR-HTTP-" + status;
-    }
-
     /** Writes the same body from a filter, where Spring MVC does not answer. */
     public static void write(ObjectMapper mapper, HttpServletRequest request, HttpServletResponse response,
-            HttpStatus status, String detail, String code) throws IOException {
+            HttpStatus status, String detail, ErrorCode code) throws IOException {
         ProblemDetail problem = of(status, detail, code);
         problem.setInstance(URI.create(request.getRequestURI()));
         Map<String, Object> body = new LinkedHashMap<>();

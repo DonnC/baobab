@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.security.BaobabPermissionEvaluator;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabTokenAuthenticator;
@@ -156,7 +157,7 @@ public class BaobabSecurityConfiguration {
                 && !SIGN_IN_REQUESTS.matches(request) && request.getSession(false) == null);
         filter.setSuccessHandler((request, response, authentication) -> { });
         filter.setFailureHandler((request, response, refused) -> BaobabProblem.write(mapper, request, response,
-                HttpStatus.UNAUTHORIZED, refused.getMessage(), "ERR-AUTH-001"));
+                HttpStatus.UNAUTHORIZED, refused.getMessage(), BaobabErrors.SIGNED_OUT));
         return filter;
     }
 
@@ -190,7 +191,7 @@ public class BaobabSecurityConfiguration {
     @Bean
     public AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper mapper) {
         return (request, response, refused) -> BaobabProblem.write(mapper, request, response, HttpStatus.UNAUTHORIZED,
-                "Authentication is required for this request.", "ERR-AUTH-001");
+                "Authentication is required for this request.", BaobabErrors.SIGNED_OUT);
     }
 
     @Bean
@@ -198,12 +199,12 @@ public class BaobabSecurityConfiguration {
         return (request, response, refused) -> {
             if (refused instanceof CsrfException) {
                 BaobabProblem.write(mapper, request, response, HttpStatus.FORBIDDEN,
-                        "The request did not come from a signed-in page. Reload and try again.", "ERR-AUTH-004");
+                        "The request did not come from a signed-in page. Reload and try again.", BaobabErrors.STALE_PAGE);
                 return;
             }
             String detail = refused.getMessage() != null && !refused.getMessage().isBlank()
                     ? refused.getMessage() : "You are not allowed to perform this action.";
-            BaobabProblem.write(mapper, request, response, HttpStatus.FORBIDDEN, detail, "ERR-AUTH-002");
+            BaobabProblem.write(mapper, request, response, HttpStatus.FORBIDDEN, detail, BaobabErrors.NOT_ALLOWED);
         };
     }
 

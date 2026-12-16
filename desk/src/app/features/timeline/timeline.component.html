@@ -1,0 +1,148 @@
+<section class="mx-auto w-full max-w-[1440px] p-5 md:p-8">
+  <p class="mb-1 text-sm text-muted-foreground">Operations</p>
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-semibold">Timeline</h1>
+      <p class="mt-1 text-sm text-muted-foreground">Recorded steps, not a recording of the screen.</p>
+    </div>
+    @if (timeline()?.steps?.length) {
+      <button type="button" (click)="download()" title="Download as CSV" aria-label="Download as CSV" class="ui-btn-secondary ui-btn-icon"><app-icon name="download" [size]="16" /></button>
+    }
+  </div>
+
+  <form class="mb-5 flex flex-wrap items-end gap-3" (submit)="$event.preventDefault(); show(who.value)">
+    @if (record(); as about) {
+      <div>
+        <span class="ui-label">Record</span>
+        <span class="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-muted px-2.5 text-sm">{{ about.type }} · {{ about.name }}
+          <button type="button" (click)="forget()" aria-label="Any record" title="Any record" class="text-muted-foreground hover:text-foreground"><app-icon name="x" [size]="14" /></button>
+        </span>
+      </div>
+    }
+    <label class="min-w-56 flex-1 md:max-w-sm"><span class="ui-label">Person</span>
+      <input #who type="text" class="ui-input" list="timeline-people" autocomplete="off" aria-label="Person" [placeholder]="record() ? 'Anyone' : 'Search people'"
+        [value]="person()" (focus)="findPeople(who.value)" (input)="findPeople(who.value)">
+      <datalist id="timeline-people">@for (user of people(); track user.name) { <option [value]="user.name">{{ user.title }}</option> }</datalist>
+    </label>
+    <label><span class="ui-label">When</span>
+      <select class="ui-select" aria-label="When" (change)="chooseRange(+$any($event.target).value)">
+        @for (range of ranges; track range.hours) { <option [value]="range.hours" [selected]="range.hours === hours()">{{ range.label }}</option> }
+        <option value="0" [selected]="!hours()">Between…</option>
+      </select>
+    </label>
+    @if (!hours()) {
+      <label><span class="ui-label">From</span><input type="datetime-local" class="ui-input" aria-label="From" [value]="input(from())" (change)="setTime('from', $any($event.target).value)"></label>
+      <label><span class="ui-label">To</span><input type="datetime-local" class="ui-input" aria-label="To" [value]="input(to())" (change)="setTime('to', $any($event.target).value)"></label>
+    }
+    <button type="submit" class="ui-btn-primary h-8 py-0" [disabled]="busy()">Show</button>
+  </form>
+
+  @if (error()) { <p role="alert" class="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{{ error() }}</p> }
+  @if (busy()) { <p class="py-12 text-center text-sm text-muted-foreground">Loading…</p> }
+
+  @if (timeline(); as found) {
+    @if (!found.steps.length) {
+      <p class="py-12 text-center text-sm text-muted-foreground">Nothing recorded in this time.</p>
+    } @else {
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="flex gap-1" role="group" aria-label="Steps to show">
+          @for (choice of filters; track choice.key) {
+            <button type="button" (click)="pause(); filter.set(choice.key)" [attr.aria-pressed]="filter() === choice.key"
+              [class.border-brand]="filter() === choice.key" [class.text-brand]="filter() === choice.key"
+              class="rounded-full border border-border px-3 py-1 text-xs hover:bg-accent">{{ choice.label }}</button>
+          }
+        </div>
+        @if (found.sessions.length > 1) {
+          <select class="ui-select h-7 w-auto py-0 text-xs" aria-label="Session" (change)="pause(); session.set($any($event.target).value)">
+            <option value="">All sessions</option>
+            @for (visit of found.sessions; track visit.id) {
+              <option [value]="visit.id" [selected]="visit.id === session()">{{ visit.from | date:'MMM d, HH:mm' }} – {{ visit.to | date:'HH:mm' }}{{ person() ? '' : ' · ' + visit.actor }}{{ visit.estimated ? ' (estimated)' : '' }}</option>
+            }
+          </select>
+        }
+        @if (found.more) { <p class="text-xs text-muted-foreground">Showing the first {{ found.steps.length }}. Choose a shorter time for the rest.</p> }
+      </div>
+
+      @if (current(); as step) {
+        <div class="mb-5 rounded-xl border border-border bg-card">
+          <div class="max-h-72 overflow-y-auto p-4" role="group" aria-label="Map of steps">
+            @for (lane of lanes(); track $index) {
+              <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-3 md:grid-cols-[14rem_minmax(0,1fr)]">
+                <span class="truncate text-xs text-muted-foreground" [title]="lane.label">{{ lane.label }}</span>
+                <div class="relative mx-2 h-7">
+                  <div class="absolute inset-x-0 top-1/2 border-t border-border"></div>
+                  @for (dot of lane.dots; track dot.index) {
+                    <button type="button" tabindex="-1" (click)="pause(); select(dot.index)" [style.left.%]="dot.left"
+                      [title]="says(steps()[dot.index]) + ', ' + (steps()[dot.index].at | date:'mediumTime')"
+                      [attr.aria-label]="says(steps()[dot.index])" [class.z-10]="dot.index === index()"
+                      class="absolute top-1/2 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center">
+                      <span [class]="'h-2.5 w-2.5 ring-2 ' + mark(dot.index) + (dot.index === index() ? ' scale-150 ring-foreground/60' : ' ring-card')"></span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+          <div class="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2.5">
+            <div class="flex items-center gap-1">
+              <button type="button" (click)="move(-1)" [disabled]="index() === 0" aria-label="Previous step" title="Previous step" class="ui-btn-ghost ui-btn-icon"><app-icon name="chevron-left" [size]="16" /></button>
+              <button type="button" (click)="toggle()" [attr.aria-label]="playing() ? 'Pause' : 'Play'" [title]="playing() ? 'Pause' : 'Play'" class="ui-btn-secondary ui-btn-icon"><app-icon [name]="playing() ? 'pause' : 'play'" [size]="16" /></button>
+              <button type="button" (click)="move(1)" [disabled]="index() === steps().length - 1" aria-label="Next step" title="Next step" class="ui-btn-ghost ui-btn-icon"><app-icon name="chevron-right" [size]="16" /></button>
+            </div>
+            <input type="range" min="0" [max]="steps().length - 1" [value]="index()" aria-label="Step" (input)="pause(); select(+$any($event.target).value)" class="min-w-32 flex-1 accent-emerald-600">
+            <span class="whitespace-nowrap font-mono text-xs text-muted-foreground">{{ index() + 1 }} / {{ steps().length }} · {{ step.at | date:'MMM d, HH:mm:ss' }}</span>
+            <select class="ui-select h-7 w-auto py-0 text-xs" aria-label="Speed" (change)="speed.set(+$any($event.target).value)">
+              @for (choice of speeds; track choice) { <option [value]="choice" [selected]="choice === speed()">{{ choice }}×</option> }
+            </select>
+          </div>
+        </div>
+
+        <div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <ol class="max-h-[32rem] overflow-y-auto rounded-xl border border-border bg-card" aria-label="Steps">
+            @for (entry of steps(); track entry.name; let i = $index) {
+              <li class="border-b border-border last:border-0">
+                <button type="button" [attr.data-step]="i" (click)="pause(); select(i)" [attr.aria-current]="i === index() ? 'step' : null" [class.bg-accent]="i === index()"
+                  class="flex w-full items-baseline gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent/60">
+                  <span class="whitespace-nowrap font-mono text-xs text-muted-foreground">{{ entry.at | date:'HH:mm:ss' }}</span>
+                  <span class="min-w-0 flex-1"><span class="block truncate font-medium">{{ says(entry) }}</span><span class="block truncate text-xs text-muted-foreground">{{ about(entry) }}</span></span>
+                  @if (entry.outcome !== 'COMPLETED') { <app-status-badge [label]="entry.outcome" [tone]="tone(entry.outcome)" /> }
+                </button>
+              </li>
+            }
+          </ol>
+
+          <article class="self-start rounded-xl border border-border bg-card p-5" aria-live="polite">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="min-w-0 break-words text-lg font-semibold">{{ says(step) }}</h2>
+              <app-status-badge [label]="step.outcome" [tone]="tone(step.outcome)" />
+            </div>
+            @if (step.documentType && step.documentId) { <a [routerLink]="recordLink(step)" class="mt-1 block break-words text-sm text-brand hover:underline">{{ about(step) }}</a> }
+            @if (step.path) { <p class="mt-1 break-all font-mono text-xs text-muted-foreground">{{ step.method }} {{ step.path }}</p> }
+            <p class="mt-2 text-sm text-muted-foreground">{{ step.actor }} · {{ step.at | date:'medium' }}@if (step.clientIp) { · {{ step.clientIp }} }</p>
+
+            @if (step.changes.length) {
+              <div class="mt-4 overflow-x-auto"><table class="w-full text-left text-sm">
+                <thead class="border-b border-border text-xs text-muted-foreground"><tr><th class="py-2 pr-4 font-medium">Field</th><th class="py-2 pr-4 font-medium">Before</th><th class="py-2 font-medium">After</th></tr></thead>
+                <tbody>@for (change of step.changes; track change.field) {
+                  <tr class="border-b border-border align-top last:border-0"><td class="py-2 pr-4 text-muted-foreground">{{ change.label }}</td><td class="max-w-64 break-words py-2 pr-4">{{ shown(change.before) }}</td><td class="max-w-64 break-words py-2 font-medium">{{ shown(change.after) }}</td></tr>
+                }</tbody>
+              </table></div>
+            }
+            @if (details(step); as rows) { @if (rows.length) {
+              <dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                @for (row of rows; track row.name) { <dt class="capitalize text-muted-foreground">{{ row.name }}</dt><dd class="break-words">{{ row.value }}</dd> }
+              </dl>
+            } }
+            <p class="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
+              <a [routerLink]="eventLink(step)" class="hover:text-brand hover:underline">{{ step.action }}</a>
+              @if (step.code) { <a [routerLink]="traceLink" [queryParams]="{ ref: step.code }" class="text-brand hover:underline">{{ step.code }}</a> }
+              @if (step.reference) { <a [routerLink]="traceLink" [queryParams]="{ ref: step.reference }" class="text-brand hover:underline">{{ step.reference }}</a> }
+            </p>
+          </article>
+        </div>
+      } @else {
+        <p class="py-12 text-center text-sm text-muted-foreground">No steps like this.</p>
+      }
+    }
+  }
+</section>

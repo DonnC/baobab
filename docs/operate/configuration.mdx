@@ -40,6 +40,16 @@ Spring environment variables are also supported. Keep datasource settings consis
 
 At startup Baobab brings every document's table and every installed app's changelogs up to date. It records the content of each changelog it applied, in `baobab_applied_changelog`, and skips a changelog whose content has not changed since, so starting a server with many apps costs about the same as starting one with few. Changelogs with `runAlways` change sets or `<include>`s always run. Set `baobab.schema.skip-unchanged=false` to run every changelog on each start, for example while investigating a schema problem.
 
+### Activity
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `baobab.audit.track-views` | none | Document types whose openings are recorded, such as `User,Salary`, besides those with **Track Views** |
+| `baobab.audit.with-transaction` | `false` | Saves activity together with the change it describes, instead of just after it |
+| `baobab.audit.capture-reads` | `false` | Records every successful read request. Busy servers collect a lot. |
+
+[Activity and security audit](/build/activity-audit) explains what is recorded.
+
 ## Nginx
 
 Add these locations inside your existing `server` block. Keep its listener, hostname and other application routes.

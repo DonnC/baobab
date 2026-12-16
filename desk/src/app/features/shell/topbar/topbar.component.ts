@@ -82,9 +82,8 @@ export class TopbarComponent {
   protected readonly searchResults = computed((): SearchResult[] => {
     const query = this.searchQuery().trim().toLowerCase();
     const reference = findReference(query) ?? findErrorCode(query);
-    if (reference) {
-      return [{ label: reference, type: 'Trace', meta: 'Exceptions and activity', route: ['/', DESK_ROUTE, TRACE_ROUTE], params: { ref: reference } }];
-    }
+    const traced: SearchResult[] = !reference ? [] :
+      [{ label: reference, type: 'Trace', meta: 'Exceptions and activity', route: ['/', DESK_ROUTE, TRACE_ROUTE], params: { ref: reference } }];
     const catalog = this.catalog();
     const records: SearchResult[] = [
       { label: 'Workspace', type: 'Action', meta: 'Desk home', route: ['/', DESK_ROUTE, DEV_ROUTE] },
@@ -106,9 +105,8 @@ export class TopbarComponent {
       return records.slice(0, 6);
     }
 
-    return records
-      .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))
-      .slice(0, 8);
+    return [...traced, ...records
+      .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))].slice(0, 8);
   });
   protected readonly filteredNotifications = computed(() =>
     this.activeTab() === 'unread' ? this.inbox.items().filter(item => !item.read) : this.inbox.items());

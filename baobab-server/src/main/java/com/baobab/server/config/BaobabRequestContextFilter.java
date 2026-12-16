@@ -1,5 +1,8 @@
 package com.baobab.server.config;
 
+import com.baobab.server.auth.BaobabSignIn;
+import com.baobab.core.exception.BaobabErrors;
+import com.baobab.core.exception.ErrorCode;
 import com.baobab.core.audit.AuditActorKind;
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.context.BaobabExecution;
@@ -105,7 +108,7 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         }
         if (!active || (named != null && !named.equals(user.tenantId()))) {
             if (BaobabSessionIdResolver.hasCredentials(request)) {
-                refuse(request, response, HttpStatus.UNAUTHORIZED, "Invalid or expired session", "ERR-AUTH-001");
+                refuse(request, response, HttpStatus.UNAUTHORIZED, "Invalid or expired session", BaobabErrors.SIGNED_OUT);
             } else {
                 // The browser sends its cookie with everything; public pages still load.
                 anonymously(request, response, chain);
@@ -114,8 +117,11 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         }
         if (session != null && Boolean.TRUE.equals(user.metadata().get(LocalBaobabCredentials.PASSWORD_CHANGE_REQUIRED))
                 && !PASSWORD_CHANGE_ALLOWED.contains(path(request)) && !publicPages.matches(request)) {
-            refuse(request, response, HttpStatus.FORBIDDEN, "Choose a new password to continue.", "ERR-AUTH-005");
+            refuse(request, response, HttpStatus.FORBIDDEN, "Choose a new password to continue.", BaobabErrors.NEW_PASSWORD);
             return;
+        }
+        if (session != null && session.getAttribute(BaobabSignIn.ACTIVITY_SESSION) instanceof String marker) {
+            AuditExecutionContext.current().ifPresent(state -> state.session = marker);
         }
         BaobabAuthenticatedUser withCurrentRoles = new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
                 user.displayName(), user.tenantId(), Set.copyOf(snapshot.roles()), user.metadata());
@@ -157,7 +163,7 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
                 new TenantExecution(BaobabRequestTenant.of(request), "anonymous", Set.of(), false)), request, response, chain);
     }
 
-    private void refuse(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail, String code)
+    private void refuse(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail, ErrorCode code)
             throws IOException {
         BaobabProblem.write(mapper, request, response, status, detail, code);
     }

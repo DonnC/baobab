@@ -10,6 +10,8 @@ interface OverlayToast {
   tone: OverlayTone;
   /** Finds what the server recorded, for people to pass on. */
   reference?: string;
+  /** What kind of error it is, such as `BB-32`. */
+  code?: string;
 }
 
 interface OverlayConfirmState {
@@ -39,8 +41,8 @@ export class OverlayManagerService {
     this.push(title, message, 'success');
   }
 
-  showError(title: string, message: string, reference?: string): void {
-    this.push(title, message, 'error', reference);
+  showError(title: string, message: string, reference?: string, code?: string): void {
+    this.push(title, message, 'error', reference, code);
   }
 
   dismiss(id: number): void {
@@ -67,9 +69,9 @@ export class OverlayManagerService {
     subject.complete();
   }
 
-  private push(title: string, message: string, tone: OverlayTone, reference?: string): void {
+  private push(title: string, message: string, tone: OverlayTone, reference?: string, code?: string): void {
     const id = this.nextId++;
-    this.items.update(current => [...current, { id, title, message, tone, reference }]);
+    this.items.update(current => [...current, { id, title, message, tone, reference, code }]);
     setTimeout(() => this.dismiss(id), reference ? REFERENCE_TOAST_MS : TOAST_MS);
   }
 }

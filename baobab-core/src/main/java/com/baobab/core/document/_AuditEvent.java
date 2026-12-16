@@ -42,6 +42,8 @@ public abstract class _AuditEvent extends BaobabDocument {
     private String clientIp;
     private String reasonCode;
     private Integer schemaVersion;
+    private String label;
+    private String sessionRef;
 
     public String getRequestPath() {
         return readDataValue("request_path", String.class);

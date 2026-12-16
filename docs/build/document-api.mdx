@@ -63,7 +63,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
   $BASE/api/document/Task/TSK-2026-00001
 ```
 
-If someone saved the record since, the response is `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and apply the edit again. A body without `version` skips this comparison, so always send it when a person edited the record. Desk forms do, and offer to load the latest version when a save is refused.
+If someone saved the record since, the response is `409 Conflict` (`BB-32`) and nothing changes; reload and apply the edit again. A body without `version` skips this comparison, so always send it when a person edited the record. Desk forms do, and offer to load the latest version when a save is refused.
 
 The same protection covers Java code. Saving a document that another transaction changed after you loaded it throws `BaobabConflictException` and changes nothing, so load a record in the transaction that saves it. Set its version to `null` only to overwrite whatever is stored.
 
@@ -123,8 +123,9 @@ Every error has the same body, Spring's `ProblemDetail` (RFC 9457, `application/
   "status": 409,
   "detail": "Task TASK-1 changed since it was loaded.",
   "instance": "/api/document/Task/TASK-1",
-  "code": "ERR-RES-007",
-  "reference": "REQ-261216-7K4M2QXP",
+  "code": "BB-32",
+  "reason": "CHANGED",
+  "reference": "7K4M2Q",
   "timestamp": "2026-12-16T08:00:00Z"
 }
 ```
@@ -133,23 +134,64 @@ Show `detail` to people and act on `code`. Show `reference` too when people cann
 
 ### Error codes
 
-A code is `ERR-`, an area, and a number or a word.
+A code is short enough to read out. The first digit is the area: 1 signing in, 2 permission, 3 records, 4 files, 5 background work, 6 the assistant, 9 the server.
 
-| Code | Meaning |
-| --- | --- |
-| `ERR-VAL-001` | A value is missing or wrong |
-| `ERR-RES-003` | The record does not exist, or the caller may not see it |
-| `ERR-RES-007` | Someone changed the record since it was loaded |
-| `ERR-DATA-409` | The change breaks a data rule, such as a unique value |
-| `ERR-AUTH-…` | Signing in or permission. `ERR-AUTH-002` is a missing permission. |
-| `ERR-BUS-004` | An app's hook failed |
-| `ERR-JOB-…`, `ERR-AI-…`, `ERR-NOTIFY-…` | A background job, the assistant or a notification |
-| `ERR-CFG-005` | The server is not set up for this |
-| `ERR-DB-006` | The database refused or failed |
-| `ERR-HTTP-…` | The request itself, with its HTTP status |
-| `ERR-SYS-999` | Anything unexpected |
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `BB-10` | 401 | The username or password is not right. |
+| `BB-11` | 401 | Nobody is signed in, or the session ended. |
+| `BB-12` | 429 | Too many attempts in a short time. |
+| `BB-13` | 503 | Signing in does not work right now. |
+| `BB-14` | 403 | A new password is needed first. |
+| `BB-15` | 401 | Signing in needs one more step. |
+| `BB-20` | 403 | You do not have permission for this. |
+| `BB-21` | 403 | The page is out of date. |
+| `BB-22` | 501 | This is not available here. |
+| `BB-30` | 400 | Something is missing or not filled in correctly. |
+| `BB-31` | 404 | It does not exist, or you may not see it. |
+| `BB-32` | 409 | Someone else changed the record first. |
+| `BB-33` | 409 | Another record already has this value. |
+| `BB-34` | 409 | It is linked to other records. |
+| `BB-40` | 413 | The file is too large. |
+| `BB-50` | 500 | A background job failed. |
+| `BB-51` | 500 | A background job took too long. |
+| `BB-52` | 502 | A message was not sent. |
+| `BB-60` | 409 | The assistant is off or not set up. |
+| `BB-61` | 502 | The assistant could not answer. |
+| `BB-62` | 429 | The assistant's limit is used up. |
+| `BB-90` | 500 | Something went wrong on the server. |
+| `BB-91` | 500 | The database refused or did not answer. |
+| `BB-92` | 500 | The server is not set up for this. |
+| `BB-93` | 500 | A step of an app failed. |
+| `BB-94` | 503 | Baobab is being updated. |
 
-An app gives its own errors a code by extending `BaobabException` and returning it from `getErrorCode()`, such as `ERR-TASK-LOCKED`. Searching for a code in Desk shows the latest times it happened.
+`reason` in the body says the same in words, such as `CHANGED`, for code that reads better with a name. A code never gets another meaning. A signed-in caller gets the whole list, apps included, from `GET /api/error-codes`. Typing a code in Desk's search shows what it means, what to do and, with access to the logs, the latest times it happened.
+
+### Codes of your app
+
+Give the rules of your app their own codes, with a prefix no other app uses:
+
+```java
+@Component
+public class LoanErrors implements ErrorCodeCatalog {
+
+    public static final ErrorCode OVER_LIMIT = new ErrorCode("LOAN-10", "OVER_LIMIT", 400,
+            "The amount is above the customer's limit.", "Lower the amount, or ask for a higher limit.");
+
+    @Override
+    public List<ErrorCode> codes() {
+        return List.of(OVER_LIMIT);
+    }
+}
+```
+
+Throw it with a message for this case:
+
+```java
+throw LoanErrors.OVER_LIMIT.failure("Loans for " + customer + " stop at " + limit + ".");
+```
+
+A code is two to six capital letters, a dash and two digits. The server does not start when two apps share a prefix, or an app uses `BB`.
 
 ## Lists: filters, sort and total
 

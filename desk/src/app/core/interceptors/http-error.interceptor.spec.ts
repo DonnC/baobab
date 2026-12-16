@@ -33,30 +33,30 @@ describe('saving a record someone else changed', () => {
   };
 
   it('leaves a conflict to the form, which offers the latest version', () => {
-    expect(isRecordConflict(save(409, 'ERR-RES-007'))).toBe(true);
+    expect(isRecordConflict(save(409, 'BB-32'))).toBe(true);
     expect(overlay.toasts()).toEqual([]);
   });
 
   it('still reports other refusals', () => {
-    expect(isRecordConflict(save(409, 'ERR-OTHER'))).toBe(false);
+    expect(isRecordConflict(save(409, 'BB-34'))).toBe(false);
     expect(overlay.toasts()[0]?.message).toBe('Refused');
   });
 
   it('shows the reference of an error people cannot fix, once', () => {
-    const reference = 'REQ-261216-7K4M2QXP';
+    const reference = '7K4M2Q';
     service.updateDocument('Task', 'TSK-1', {}).subscribe({ error: () => undefined });
-    http.expectOne(req => req.method === 'PUT').flush({ detail: `It failed. Reference: ${reference}.`, reference },
+    http.expectOne(req => req.method === 'PUT').flush({ detail: `It failed. (BB-90, ${reference})`, code: 'BB-90', reference },
       { status: 500, statusText: 'Failed' });
     service.updateDocument('Task', 'TSK-1', {}).subscribe({ error: () => undefined });
-    http.expectOne(req => req.method === 'PUT').flush({ detail: 'Subject is required', reference }, { status: 400, statusText: 'Refused' });
-    expect(overlay.toasts().map(toast => [toast.message, toast.reference]))
-      .toEqual([['It failed.', reference], ['Subject is required', undefined]]);
+    http.expectOne(req => req.method === 'PUT').flush({ detail: 'Subject is required', code: 'BB-30', reference }, { status: 400, statusText: 'Refused' });
+    expect(overlay.toasts().map(toast => [toast.message, toast.code, toast.reference]))
+      .toEqual([['It failed.', 'BB-90', reference], ['Subject is required', 'BB-30', undefined]]);
   });
 
   it('reports a conflict when the caller does not handle it', () => {
     service.updateDocument('Task', 'TSK-1', { version: 3 }).subscribe({ error: () => undefined });
     http.expectOne(req => req.method === 'PUT')
-      .flush({ detail: 'Changed', code: 'ERR-RES-007' }, { status: 409, statusText: 'Conflict' });
+      .flush({ detail: 'Changed', code: 'BB-32' }, { status: 409, statusText: 'Conflict' });
     expect(overlay.toasts()[0]?.message).toBe('Changed');
   });
 });

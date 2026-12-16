@@ -17,5 +17,15 @@ public abstract class BaobabException extends RuntimeException {
 
     public abstract String getStatusReason();
 
-    public abstract String getErrorCode();
+    /** The short code people see, with its meaning. */
+    public abstract ErrorCode code();
+
+    public final String getErrorCode() {
+        return code().code();
+    }
+
+    /** A stable word for programs, more exact than the code where one code covers several causes. */
+    public String getErrorReason() {
+        return code().reason();
+    }
 }

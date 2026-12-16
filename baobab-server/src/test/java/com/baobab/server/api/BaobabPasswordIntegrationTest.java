@@ -82,7 +82,7 @@ class BaobabPasswordIntegrationTest {
                 .andExpect(jsonPath("$.user.metadata.passwordChangeRequired").value(true))
                 .andReturn().getResponse().getContentAsString(), "$.accessToken");
         mvc.perform(get("/api/document/User").header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + limited))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ERR-AUTH-005"));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BB-14"));
         mvc.perform(get("/api/auth/me").header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + limited))
                 .andExpect(status().isOk());
 

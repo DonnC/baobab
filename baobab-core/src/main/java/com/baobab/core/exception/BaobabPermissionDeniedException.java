@@ -17,7 +17,7 @@ public class BaobabPermissionDeniedException extends BaobabException {
     }
 
     @Override
-    public String getErrorCode() {
-        return "ERR-AUTH-002";
+    public ErrorCode code() {
+        return BaobabErrors.NOT_ALLOWED;
     }
 }
