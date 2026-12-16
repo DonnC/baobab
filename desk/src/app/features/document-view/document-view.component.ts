@@ -14,6 +14,7 @@ import {
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
+import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 function createAttachmentDraftId(): string {
@@ -88,6 +89,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     FormsModule,
     RouterLink,
     IconComponent,
+    NamingRuleComponent,
     StatusBadgeComponent,
     VantWrapperComponent,
     ClientScriptStudioComponent,
@@ -371,6 +373,10 @@ export class DocumentViewComponent {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
   });
+  /** Short values that can be in a name. */
+  protected readonly namingFields = computed(() => (this.activeContract()?.fields ?? [])
+    .filter(field => ['data', 'select', 'int', 'date'].includes(field.fieldtype.toLowerCase()))
+    .map(field => ({ value: field.fieldname, label: field.label })));
   protected readonly authoringTrackChanges = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     return Boolean(schema?.['track_changes']);

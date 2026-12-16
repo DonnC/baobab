@@ -84,7 +84,7 @@ Metadata can distinguish physical columns from JSON payload fields. Choose stora
 
 For example, Task's `Project` definition stores `project_name` as an indexed physical field and `description` in the JSON payload. It names records from `project_name` and enables change tracking. The corresponding `ProjectService` is the extension point for server-side business rules.
 
-You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, naming rule and options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
+You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, choose how its records are named and set its options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
 
 Or write the metadata yourself. This is a complete first document for an app with `app_id` `library`; save it as `src/main/resources/baobab/metadata/Book.bresource.json` in the app, then run `baobab up`:
 
@@ -105,7 +105,7 @@ Or write the metadata yourself. This is a complete first document for an app wit
 }
 ```
 
-`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
+`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, `autoincrement` a number, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series: `BOOK-2026-0001`. A pattern takes `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, a counter with one `#` per digit and fields, such as `{branch}`. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
 
 Add `"single": true` (the builder's **Single** switch) for a document that holds one record per workspace, such as your app's settings. The record is named after the document type. Until it is first saved, reading it returns the default values, and the first save creates it. It cannot be created twice, renamed or deleted. Desk opens its form directly, without a list. Read it in code with `Baobab.single(LibrarySettings.class)`, or over REST at `GET /api/document/LibrarySettings/LibrarySettings`, and save it with `PUT` to the same path. Turning **Single** on for a document that already has one record keeps that record. While a workspace holds more than one, the change is refused. A child table cannot be single.
 

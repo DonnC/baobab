@@ -59,6 +59,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - **Timeline** shows what a person did, or what happened to a record: a map of steps over time, **Play** to go through them, and filters for changes, refusals and failures. Open it from **Activity**, from a user or record, or with **Replay from here** on an event.
 - **Short error codes**: an error shows a code such as `BB-90`, and a reference to copy when people cannot fix it themselves: `BB-90 · 7K4M2Q`. Type or paste either in Desk's search. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
+- Creating a document and its settings let you choose how records are named: a random ID, the value of a field, a numbered series or a number, with an example of the name. **Track views** is on both.
 - A scheduled job says in words when it runs, such as `Every day at 02:45 (server time)`.
 - The search of a child table is above the table and always open.
 - On an installed server, signing in with a first-time or reset password opens the page to choose a new one. It said "Sign-in is unavailable" instead.

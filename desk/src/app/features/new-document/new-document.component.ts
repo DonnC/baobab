@@ -1,6 +1,6 @@
 import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, take } from 'rxjs';
 
@@ -18,11 +18,13 @@ import {
 } from '../../utils/constants/routes.const';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { DocumentDefinition } from 'vant-flow';
+import { namingProblem } from '../../utils/helpers/naming-rule.helper';
+import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
   selector: 'app-new-document',
-  imports: [ReactiveFormsModule, AsyncPipe, IconComponent],
+  imports: [ReactiveFormsModule, AsyncPipe, IconComponent, NamingRuleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex-1 overflow-y-auto bg-background">
@@ -64,14 +66,9 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
             </div>
 
             <div>
-              <label class="mb-1.5 block text-xs font-semibold text-foreground">Auto Name Series</label>
-              <p class="mb-2 text-[11px] text-muted-foreground">Optional naming rule. Supported examples include <code>field:project_name</code>, <code>UUID</code>, <code>autoincrement</code>, <code>DOC.&#123;YYYY&#125;-&#123;MM&#125;-&#123;DD&#125;-&#123;###&#125;</code>, and <code>DOC.&#123;customer&#125;.&#123;title&#125;-&#123;###&#125;</code>.</p>
-              <input
-                type="text"
-                formControlName="autoname"
-                class="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"
-                placeholder="field:name"
-                autocomplete="off" />
+              <span class="mb-1.5 block text-xs font-semibold text-foreground">Record names</span>
+              <p class="mb-2 text-[11px] text-muted-foreground">What each new record is called.</p>
+              <app-naming-rule [value]="form.controls.autoname.value ?? ''" (valueChange)="form.controls.autoname.setValue($event)" />
             </div>
 
             <div class="grid gap-3">
@@ -81,6 +78,14 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   <span class="mt-0.5 block text-[11px] text-muted-foreground">Capture document diffs in Version activity.</span>
                 </span>
                 <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_changes">
+              </label>
+
+              <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
+                <span>
+                  <span class="block text-xs font-semibold text-foreground">Track views</span>
+                  <span class="mt-0.5 block text-[11px] text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
+                </span>
+                <input type="checkbox" class="h-4 w-4 rounded border-border accent-emerald-600" formControlName="track_views">
               </label>
 
               <label class="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
@@ -155,8 +160,9 @@ export class NewDocumentComponent {
   readonly form = this.fb.group({
     resource_label: ['', Validators.required],
     module: ['', Validators.required],
-    autoname: [''],
+    autoname: ['', (control: AbstractControl) => namingProblem(control.value ?? '') ? { naming: true } : null],
     track_changes: [false],
+    track_views: [false],
     is_child_table: [false],
     readonly_after_save: [true],
     user_cannot_create: [false],
@@ -182,6 +188,7 @@ export class NewDocumentComponent {
     const moduleId = String(this.form.value.module ?? '').trim();
     const autoname = String(this.form.value.autoname ?? '').trim();
     const trackChanges = Boolean(this.form.value.track_changes);
+    const trackViews = Boolean(this.form.value.track_views);
     const isChild = Boolean(this.form.value.is_child_table);
     const readonlyAfterSave = Boolean(this.form.value.readonly_after_save);
     const userCannotCreate = Boolean(this.form.value.user_cannot_create);
@@ -196,7 +203,8 @@ export class NewDocumentComponent {
       isChild,
       readonlyAfterSave,
       userCannotCreate,
-      single
+      single,
+      trackViews
     );
     const request: BaobabDocumentAuthoringRequest = {
       vant_schema: schema,
@@ -256,7 +264,8 @@ export class NewDocumentComponent {
     isChild: boolean,
     readonlyAfterSave: boolean,
     userCannotCreate: boolean,
-    single = false
+    single = false,
+    trackViews = false
   ): DocumentDefinition {
     const schema = {
       name: documentType,
@@ -275,6 +284,7 @@ export class NewDocumentComponent {
         is_child_table: isChild,
         readonly_after_save: readonlyAfterSave,
         user_cannot_create: userCannotCreate,
+        ...(trackViews ? { track_views: true } : {}),
         ...(single ? { single: true } : {})
       },
       sections: [
