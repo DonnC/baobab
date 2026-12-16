@@ -171,8 +171,10 @@ public final class BaobabConstants {
         public static final String METADATA_SCHEMA = "metadata.schema";
         /** A document's authoring record (global). */
         public static final String METADATA_AUTHORING = "metadata.authoring";
-        /** A document's form runtime, built per tenant; a design change evicts it in every tenant. */
+        /** A document's form runtime, built per tenant; a design change clears it. */
         public static final String METADATA_FORM_RUNTIME = "metadata.form-runtime";
+        /** The bots registered from outside; short-lived, as workers on every server read it. */
+        public static final String AUTOMATION_CATALOG = "automation-catalog";
 
         private CacheRegions() {
         }

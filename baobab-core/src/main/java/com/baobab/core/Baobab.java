@@ -8,7 +8,7 @@ import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -102,8 +102,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(HookManager.class);
     }
 
-    public static BaobabCacheManager cache() {
-        return getInstance(BaobabCacheManager.class);
+    public static BaobabCaches cache() {
+        return getInstance(BaobabCaches.class);
     }
 
     public static BaobabMetrics metrics() {

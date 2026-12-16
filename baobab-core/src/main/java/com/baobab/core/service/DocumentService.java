@@ -1,8 +1,6 @@
 package com.baobab.core.service;
 
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.BaobabCacheRegion;
-import com.baobab.core.cache.CacheScope;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.controller.BaobabMethod;
 import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.document.BaobabDocument;
@@ -29,6 +27,7 @@ import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
+import org.springframework.cache.Cache;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baobab.core.utils.BaobabUuidUtils;
 import tools.jackson.core.JacksonException;
@@ -74,7 +73,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     protected DocumentPersistenceAdapterRegistry persistenceAdapterRegistry;
 
     @Autowired(required = false)
-    protected BaobabCacheManager documentCacheManager;
+    protected BaobabCaches documentCaches;
 
     @Autowired(required = false)
     protected BaobabMetrics metrics;
@@ -642,13 +641,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             return Optional.empty();
         }
-        if (!cachesDocuments() || documentCacheManager == null || objectMapper == null || key == null || key.isBlank()) {
+        if (!cachesDocuments() || documentCaches == null || objectMapper == null || key == null || key.isBlank()) {
             return Optional.empty();
         }
-        BaobabCacheRegion region = documentCacheManager.region(
-                BaobabConstants.CacheRegions.DOCUMENTS,
-                definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
-        return region.get(documentCacheKey(documentType, key), String.class)
+        Cache cache = documentCache(definition);
+        return Optional.ofNullable(cache.get(documentCacheKey(documentType, key), String.class))
                 .map(snapshot -> deserializeCachedDocument(snapshot, documentType, cacheDocumentType()))
                 .map(document -> {
                     document.setResourceType(documentType);
@@ -656,22 +653,26 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 });
     }
 
+    private Cache documentCache(BResourceDefinition definition) {
+        return definition.tenantScoped()
+                ? documentCaches.workspace(BaobabConstants.CacheRegions.DOCUMENTS)
+                : documentCaches.shared(BaobabConstants.CacheRegions.DOCUMENTS);
+    }
+
     private void cacheDocument(BResourceDefinition definition, String documentType, T document) {
-        if (!cachesDocuments() || documentCacheManager == null || objectMapper == null
+        if (!cachesDocuments() || documentCaches == null || objectMapper == null
                 || document.getName() == null || document.getName().isBlank()) {
             return;
         }
-        BaobabCacheRegion region = documentCacheManager.region(
-                BaobabConstants.CacheRegions.DOCUMENTS,
-                definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
+        Cache cache = documentCache(definition);
         try {
             String snapshot = objectMapper.writeValueAsString(internalSnapshot(documentType, document));
             String name = document.getName();
             String id = document.getId() == null ? null : document.getId().toString();
             CommittedEffects.run(() -> {
-                region.put(documentCacheKey(documentType, name), snapshot, Duration.ofMinutes(5));
+                cache.put(documentCacheKey(documentType, name), snapshot);
                 if (id != null && !id.equals(name)) {
-                    region.put(documentCacheKey(documentType, id), snapshot, Duration.ofMinutes(5));
+                    cache.put(documentCacheKey(documentType, id), snapshot);
                 }
             });
         } catch (JacksonException exception) {
@@ -680,18 +681,16 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private void evictCachedDocument(BResourceDefinition definition, String documentType, T document) {
-        if (documentCacheManager == null || document.getName() == null || document.getName().isBlank()) {
+        if (documentCaches == null || document.getName() == null || document.getName().isBlank()) {
             return;
         }
-        BaobabCacheRegion region = documentCacheManager.region(
-                BaobabConstants.CacheRegions.DOCUMENTS,
-                definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
+        Cache cache = documentCache(definition);
         String name = document.getName();
         String id = document.getId() == null ? null : document.getId().toString();
         CommittedEffects.run(() -> {
-            region.evict(documentCacheKey(documentType, name));
+            cache.evict(documentCacheKey(documentType, name));
             if (id != null && !id.equals(name)) {
-                region.evict(documentCacheKey(documentType, id));
+                cache.evict(documentCacheKey(documentType, id));
             }
         });
     }

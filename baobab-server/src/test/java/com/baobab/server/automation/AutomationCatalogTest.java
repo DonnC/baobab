@@ -27,7 +27,7 @@ class AutomationCatalogTest {
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
         store=new JdbcAutomationStore(jdbc,mapper);
         engine=new AutomationEngine(store,mapper,Clock.systemUTC());
-        catalog=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(com.baobab.core.cache.BaobabCacheManager.class));
+        catalog=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(com.baobab.core.cache.BaobabCaches.class));
         identity("tenant-a","admin",Set.of("Developer"));
     }
     @AfterEach void clear(){TenantContext.clear();}
@@ -39,7 +39,7 @@ class AutomationCatalogTest {
         assertThrows(BaobabPermissionDeniedException.class,()->catalog.register(request,engine));
         identity("tenant-a","admin",Set.of("Developer"));
         catalog.register(request,engine);
-        var restarted=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(com.baobab.core.cache.BaobabCacheManager.class));
+        var restarted=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(com.baobab.core.cache.BaobabCaches.class));
         assertEquals(definition(),restarted.definitions().get(0));
         identity("tenant-a","worker",Set.of());
         assertDoesNotThrow(()->AutomationAuthorization.worker(beans.getBeanProvider(AutomationWorkerGrant.class),restarted,"external-demo.run@0.1.0"));

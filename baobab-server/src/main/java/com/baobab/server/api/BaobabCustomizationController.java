@@ -2,8 +2,7 @@ package com.baobab.server.api;
 
 import com.baobab.core.utils.BaobabConstants;
 
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.CacheScope;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -41,7 +40,7 @@ public class BaobabCustomizationController {
     private final BaobabDocumentCustomizationService customizationService;
     private final WorkspaceAppResourceLoader appResourceLoader;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
-    private final BaobabCacheManager cacheManager;
+    private final BaobabCaches caches;
 
     public BaobabCustomizationController(
             BResourceRegistry resourceRegistry,
@@ -49,13 +48,13 @@ public class BaobabCustomizationController {
             BaobabDocumentCustomizationService customizationService,
             WorkspaceAppResourceLoader appResourceLoader,
             BaobabRuntimeModeGuard runtimeModeGuard,
-            BaobabCacheManager cacheManager) {
+            BaobabCaches caches) {
         this.resourceRegistry = resourceRegistry;
         this.authoringService = authoringService;
         this.customizationService = customizationService;
         this.appResourceLoader = appResourceLoader;
         this.runtimeModeGuard = runtimeModeGuard;
-        this.cacheManager = cacheManager;
+        this.caches = caches;
     }
 
     /**
@@ -108,8 +107,8 @@ public class BaobabCustomizationController {
         JsonNode saved = customizationService.save(documentType, appId, customization,
                 authoringService.originalFieldnames(documentType));
         authoringService.applyCustomizations(documentType);
-        CACHE_REGIONS.forEach(region -> cacheManager.region(region, CacheScope.GLOBAL).evict(documentType));
-        cacheManager.region(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME, CacheScope.TENANT).evictEverywhere(documentType);
+        CACHE_REGIONS.forEach(region -> caches.shared(region).evict(documentType));
+        caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME).clear();
         return ResponseEntity.ok(saved);
     }
 

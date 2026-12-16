@@ -1,6 +1,6 @@
 package com.baobab.server.notification;
 
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.notification.NotificationOutcome;
 import com.baobab.core.notification.NotificationStatus;
@@ -84,7 +84,7 @@ class NotificationIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
-    @Autowired private BaobabCacheManager cache;
+    @Autowired private BaobabCaches cache;
 
     @TestConfiguration
     static class Mail {
@@ -141,7 +141,7 @@ class NotificationIntegrationTest {
         HOOKS.clear();
         HOOK_STATUS.set(200);
         system(() -> {
-            cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear();
             return null;
         });
     }
@@ -321,7 +321,7 @@ class NotificationIntegrationTest {
         }
         assertThat(status).isEqualTo(NotificationStatus.SENT);
         system(() -> {
-            cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear();
             return null;
         });
         assertThat(system(() -> notifications.outcome(failing.notification())).status()).isEqualTo(NotificationStatus.SENT);

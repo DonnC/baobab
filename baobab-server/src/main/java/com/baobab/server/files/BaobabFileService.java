@@ -2,8 +2,7 @@ package com.baobab.server.files;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.security.TenantContext;
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.BaobabCacheRegion;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
@@ -19,6 +18,7 @@ import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.config.BaobabFileStorageProperties;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.cache.Cache;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -27,7 +27,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,25 +39,24 @@ import java.util.regex.Pattern;
 @Service
 public class BaobabFileService {
 
-    private static final Duration FILE_CACHE_TTL = Duration.ofMinutes(5);
     private static final Pattern FILE_LINK = Pattern.compile(
             "(?:/api/core/files|" + Pattern.quote(BaobabConstants.FileStorage.PUBLIC_ROUTE_PREFIX) + "/[^/]+)/([0-9a-fA-F-]{36})(?:[/?]|$)");
 
     private final BaobabDB baobabDB;
     private final BResourceRegistry resourceRegistry;
-    private final BaobabCacheRegion fileCache;
+    private final Cache fileCache;
     private final BaobabFileStorageProviderRegistry storageProviderRegistry;
     private final BaobabFileStorageProperties properties;
 
     public BaobabFileService(
             BaobabDB baobabDB,
             BResourceRegistry resourceRegistry,
-            BaobabCacheManager cacheManager,
+            BaobabCaches caches,
             BaobabFileStorageProviderRegistry storageProviderRegistry,
             BaobabFileStorageProperties properties) {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
-        this.fileCache = cacheManager.region(BaobabConstants.CacheRegions.FILES);
+        this.fileCache = caches.workspace(BaobabConstants.CacheRegions.FILES);
         this.storageProviderRegistry = storageProviderRegistry;
         this.properties = properties;
     }
@@ -248,7 +246,7 @@ public class BaobabFileService {
     }
 
     private BaobabFileDescriptor requireDescriptor(UUID fileId) {
-        return fileCache.get(fileId.toString(), BaobabFileDescriptor.class)
+        return Optional.ofNullable(fileCache.get(fileId.toString(), BaobabFileDescriptor.class))
                 .or(() -> findFileDocument(fileId).map(this::toDescriptor))
                 .map(descriptor -> {
                     cacheDescriptor(descriptor);
@@ -263,7 +261,7 @@ public class BaobabFileService {
     }
 
     private void cacheDescriptor(BaobabFileDescriptor descriptor) {
-        fileCache.put(descriptor.document().getId().toString(), descriptor, FILE_CACHE_TTL);
+        fileCache.put(descriptor.document().getId().toString(), descriptor);
     }
 
     private BaobabFileDescriptor toDescriptor(GenericDocument document) {

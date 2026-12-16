@@ -1,8 +1,6 @@
 package com.baobab.core.service;
 
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.CacheScope;
-import com.baobab.core.cache.InMemoryBaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.hooks.HookEvent;
@@ -70,7 +68,7 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
-        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
         service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
@@ -115,7 +113,7 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
-        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
         service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
@@ -167,7 +165,7 @@ class DocumentServiceOptimizationTest {
         };
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of(adapter));
-        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
         service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
@@ -222,7 +220,7 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of(adapter));
-        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
         service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
@@ -273,7 +271,7 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
-        service.documentCacheManager = new InMemoryBaobabCacheManager();
+        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
         service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);

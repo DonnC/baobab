@@ -160,10 +160,20 @@ Each server keeps recently read records, form definitions and similar data in me
 
 ```properties
 baobab.cache.max-entries=10000
-baobab.cache.max-size-mb=64
+baobab.cache.max-size=64MB
+baobab.cache.ttl=5m
 ```
 
-The size counts stored text, such as records. Lower both on a server with little memory.
+The size counts stored text, such as records. Lower both on a server with little memory. `ttl` is how long another server can show an old value after a change.
+
+The caches are Spring's, so `spring.cache.*` works as in any Spring Boot application, and an app can use `@Cacheable`, `@CachePut` and `@CacheEvict` on its own methods. Entries are kept apart by workspace, whatever the key:
+
+```java
+@Cacheable("exchange-rates")
+public BigDecimal rate(String currency) { /* ... */ }
+```
+
+To share entries between workspaces, name Spring's own cache manager: `@Cacheable(cacheNames = "exchange-rates", cacheManager = "cacheManager")`. Code that needs a cache directly uses `Baobab.cache().workspace("exchange-rates")` or `.shared("exchange-rates")`, both Spring `Cache` objects.
 
 ## Metrics
 
