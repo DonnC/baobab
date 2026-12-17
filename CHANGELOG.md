@@ -54,6 +54,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Repository layout
 
+- **The Task example shows more of the framework**: notifications for new and overdue tasks, a morning reminder job, a Complete action, an error code and an assistant tool, each where a real app would have it. Its README says where to look. The document method `activateFromDesk` is now `activate`.
+- The Task portal has a page for each address, links to a single task, and refuses to overwrite someone else's newer change. It uses Baobab's components and has no styles of its own.
 - **Example apps are ordinary apps.** No app is part of the framework build any more: the parent `pom.xml`, the server, its tests and the load tests name none. Install the Task example like your own apps, with `baobab app install baobab-apps/baobab-task`. `baobab setup` no longer takes `--example` or `--no-examples`, or asks about examples.
 - `baobab portal e2e` works for any portal with an `e2e` script in its `package.json`, and `baobab release verify` takes the portal to check with `--portal APP/PORTAL`. `baobab portal seed-demo` is gone; a portal's script creates the records it needs.
 - Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.

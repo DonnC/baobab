@@ -1,0 +1,58 @@
+<bb-page-header title="Overview" description="What is moving, what is waiting and what needs you.">
+  @if (canCreate()) {
+    <a class="bb-btn bb-btn-primary" routerLink="." [queryParams]="{ task: 'new' }"><bb-icon name="plus" [size]="16" /> New task</a>
+  }
+</bb-page-header>
+
+@if (data.error(); as error) {
+  <bb-empty-state class="mt-6 block" title="The overview could not be loaded" [message]="problem(error)" action="Try again" (acted)="data.reload()" />
+} @else {
+  <section class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Totals" [attr.aria-busy]="data.isLoading()">
+    @for (card of cards(); track card.label) {
+      <article class="bb-card p-5">
+        <h2 class="text-xs text-muted-foreground">{{ card.label }}</h2>
+        <p class="mt-2 text-3xl font-semibold tabular-nums">{{ card.value ?? '–' }}</p>
+        <p class="mt-1 text-xs text-muted-foreground">{{ card.hint }}</p>
+      </article>
+    }
+  </section>
+
+  @if (data.hasValue()) {
+    <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section class="bb-card">
+        <header class="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
+          <h2 class="text-sm font-semibold">Next up</h2>
+          <a class="text-xs font-medium text-brand" routerLink="/tasks">All tasks</a>
+        </header>
+        @for (task of data.value().next; track task.id) {
+          <a class="flex items-center gap-4 border-b border-border px-5 py-3 last:border-0 hover:bg-accent" routerLink="."
+            [queryParams]="{ task: task.name }">
+            <span class="min-w-0 flex-1">
+              <strong class="block truncate text-sm font-medium">{{ task.subject }}</strong>
+              <small class="block truncate text-xs text-muted-foreground">{{ task.projectName || 'No project' }}</small>
+            </span>
+            <bb-status-badge [label]="task.status" />
+            <small class="hidden w-24 text-right text-xs sm:block" [class.text-destructive]="isLate(task)">{{ task.dueDate | due }}</small>
+          </a>
+        } @empty {
+          <p class="p-5 text-sm text-muted-foreground">Nothing is waiting.</p>
+        }
+      </section>
+
+      <section class="bb-card self-start">
+        <header class="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
+          <h2 class="text-sm font-semibold">Recent projects</h2>
+          <a class="text-xs font-medium text-brand" routerLink="/projects">All {{ data.value().totals.projects }}</a>
+        </header>
+        @for (project of data.value().projects; track project.id) {
+          <a class="block border-b border-border px-5 py-3 last:border-0 hover:bg-accent" routerLink="/tasks" [queryParams]="{ project: project.id }">
+            <strong class="block truncate text-sm font-medium">{{ project.project_name || project.name }}</strong>
+            <small class="text-xs text-muted-foreground">{{ project.status }} · {{ project.end_date | due: 'No end date' }}</small>
+          </a>
+        } @empty {
+          <p class="p-5 text-sm text-muted-foreground">No projects yet.</p>
+        }
+      </section>
+    </div>
+  }
+}

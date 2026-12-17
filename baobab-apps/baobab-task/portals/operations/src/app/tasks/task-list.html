@@ -1,0 +1,55 @@
+<bb-page-header title="Tasks" description="The first few that match. The rest are in Desk.">
+  @if (canCreate()) {
+    <a class="bb-btn bb-btn-primary" routerLink="." [queryParams]="{ task: 'new' }" queryParamsHandling="merge"><bb-icon name="plus" [size]="16" /> New task</a>
+  }
+</bb-page-header>
+
+<section class="bb-card mt-6">
+  <div class="flex flex-wrap gap-3 border-b border-border p-4" role="search">
+    <input class="bb-input min-w-48 flex-1" type="search" placeholder="Search by subject or number" aria-label="Search tasks" [formField]="form.query" />
+    <select class="bb-select w-40!" aria-label="Status" [formField]="form.status">
+      <option value="">All statuses</option>
+      @for (status of statuses; track status) { <option [value]="status">{{ status }}</option> }
+    </select>
+    <select class="bb-select w-52!" aria-label="Project" [formField]="form.project">
+      <option value="">All projects</option>
+      @for (project of projects.hasValue() ? projects.value() : []; track project.id) {
+        <option [value]="project.id">{{ project.project_name || project.name }}</option>
+      }
+    </select>
+  </div>
+
+  @if (page.error(); as error) {
+    <bb-empty-state class="block p-4" title="Tasks could not be loaded" [message]="problem(error)" action="Try again" (acted)="page.reload()" />
+  } @else if (page.hasValue()) {
+    @if (page.value().items.length) {
+      <div class="overflow-x-auto" [attr.aria-busy]="page.isLoading()">
+        <table class="bb-table">
+          <thead>
+            <tr><th>Task</th><th>Status</th><th>Priority</th><th>Due</th><th>Updated</th></tr>
+          </thead>
+          <tbody>
+            @for (task of page.value().items; track task.id) {
+              <tr>
+                <td class="min-w-56">
+                  <a class="font-medium hover:underline" routerLink="." [queryParams]="{ task: task.name }" queryParamsHandling="merge">{{ task.subject }}</a>
+                  <small class="block text-xs text-muted-foreground">{{ task.name }} · {{ task.projectName || 'No project' }}</small>
+                </td>
+                <td><bb-status-badge [label]="task.status" /></td>
+                <td>{{ task.priority }}</td>
+                <td class="whitespace-nowrap" [class.text-destructive]="isLate(task)">{{ task.dueDate | due }}</td>
+                <td class="whitespace-nowrap text-muted-foreground"><bb-datetime [value]="task.modifiedAt" /></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <footer class="flex items-center justify-between gap-4 p-4 text-xs text-muted-foreground">
+        <span>{{ page.value().items.length }} of {{ page.value().total }}</span>
+        <a class="bb-btn" [href]="deskList()" target="_blank" rel="noopener">See all in Desk <bb-icon name="external-link" [size]="14" /></a>
+      </footer>
+    } @else {
+      <bb-empty-state class="block p-4" title="No matching tasks" message="Change the filters, or add a task." action="Clear filters" (acted)="reset()" />
+    }
+  }
+</section>

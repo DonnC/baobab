@@ -4,18 +4,15 @@ import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookExecutionMode;
+import com.baobab.core.notification.DeskLinks;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
-import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.task.document.Project;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-@Slf4j
 @Component
 public class ProjectHooks {
 
@@ -25,10 +22,9 @@ public class ProjectHooks {
         this.realtimeService = realtimeService;
     }
 
+    /** Tells open screens that the project changed. Not stored: people who must hear of something get a notification. */
     @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC, order = 50)
     public void publishProjectActivity(Project project, HookContext context) {
-        log.info("Project async hook observed save {}", context);
-
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("status", project.getStatus());
         payload.put("task", project.getTask());
@@ -37,7 +33,7 @@ public class ProjectHooks {
                 .category("project.saved")
                 .title("Project updated")
                 .message("Project " + project.getProjectName() + " was saved.")
-                .actionUrl("/desk/project/" + project.getName())
+                .actionUrl(DeskLinks.document(project))
                 .payload(payload)
                 .build());
     }

@@ -1,20 +1,18 @@
 package com.baobab.task.service;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.controller.BaobabMethod;
-import com.baobab.core.persistence.Fetch;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.notification.DeskLinks;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.service.DocumentService;
-import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.Task;
-import org.springframework.stereotype.Service;
-
 import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 public class ProjectService extends DocumentService<Project> {
@@ -32,16 +30,24 @@ public class ProjectService extends DocumentService<Project> {
         this.realtimeService = realtimeService;
     }
 
+    /** The Activate action in Desk, for roles granted {@code activate}. Everything in it is saved together or not at all. */
+    @BaobabMethod(permission = "activate")
+    public Map<String, Object> activate(Project project, Map<String, Object> args) {
+        String actor = Baobab.user().getUserEmail();
+        if (args.get("comment") instanceof String comment && StringUtils.hasText(comment)) {
+            project.addComment("Comment", comment.trim(), actor);
+        }
+        Project saved = activate(project, actor);
+        return Map.of("name", saved.getName(), "status", saved.getStatus(), "message", "The project is active.");
+    }
+
+    /** Makes the project active, with a first task to work from when it has none. */
     public Project activate(Project project, String actor) {
         project.setStatus("Active");
         if (project.getTask() == null) {
-            Task kickoffTask = taskService.createPrimaryTask(project, actor);
-            project.setTask(kickoffTask.getId());
-            project.setTaskDoc(kickoffTask);
-            project.addComment(
-                    "Comment",
-                    "Primary task " + kickoffTask.getName() + " was linked during project activation.",
-                    actor);
+            Task kickoff = taskService.createPrimaryTask(project, actor);
+            project.setTask(kickoff.getId());
+            project.setTaskDoc(kickoff);
         }
         Project saved = save(project);
         realtimeService.publish(RealtimeDispatchRequest.builder()
@@ -49,36 +55,9 @@ public class ProjectService extends DocumentService<Project> {
                 .category("project.activated")
                 .title("Project activated")
                 .message("Project " + saved.getProjectName() + " is now active.")
-                .actionUrl("/desk/project/" + saved.getName())
+                .actionUrl(DeskLinks.document(saved))
                 .payload(Map.of("status", saved.getStatus()))
                 .build());
         return saved;
-    }
-
-    @BaobabMethod(permission = "activate")
-    public Map<String, Object> activateFromDesk(Project project, Map<String, Object> args) {
-        String actor = args.getOrDefault("actor", "desk-user").toString();
-        String activationComment = args.containsKey("comment") && args.get("comment") != null
-                ? args.get("comment").toString().trim()
-                : null;
-        Project saved = activate(project, actor);
-        if (activationComment != null && !activationComment.isBlank()) {
-            saved.addComment("Comment", activationComment, actor);
-            saved = save(saved);
-        }
-        return Map.of(
-                "document_type", "Project",
-                "name", saved.getName(),
-                "status", saved.getStatus(),
-                "task_id", saved.getTask(),
-                "message", "Project activated successfully.");
-    }
-
-    public Optional<Project> getProjectWorkspace(String key) {
-
-        Project hydrated = BaobabUuidUtils.parseUuid(key)
-                .map(uuid -> baobabDB.getById(Project.class, uuid, Fetch.link("task")))
-                .orElseGet(() -> baobabDB.get(Project.class, key, Fetch.link("task")));
-        return Optional.ofNullable(hydrated);
     }
 }

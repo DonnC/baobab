@@ -90,7 +90,7 @@ Bump `version` for each release; it is what dependency constraints compare.
 | Recurring and heavy work | `@BaobabJob` methods | `baobab-background-work` |
 | Custom frontends | `portals/<id>/` | `baobab-portals` |
 
-Look at `baobab-apps/baobab-task` for a working example of each, including `TaskPortalController`, `TaskPortalReadModel`, `TaskHooks`, `TaskDocumentListener` and the shipped `project-lead.role.json`.
+`baobab-apps/baobab-task` has a working example of each; the table in its README says where. Its portal shows routes, a session service, `resource`, Signal Forms and `@baobab/ui-angular`.
 
 ## Repositories
 

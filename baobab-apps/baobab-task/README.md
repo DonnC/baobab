@@ -1,26 +1,32 @@
-# baobab-task
+# Task
 
-`baobab-task` is the reference example of what a real Baobab app should look like during v1:
+Projects, tasks, sub tasks and timesheets: a small app that uses Baobab the way a real one would. Read it to see where things go, and copy what you need.
 
-- metadata in `src/main/resources/baobab/metadata`
-- generated private documents in `document/_*.java`
-- developer-owned public documents in `document/*.java`
-- typed services in `service/`
-- structured document lifecycle listeners in `hooks/`
-- annotation-driven extension hooks in `hooks/`
+Install it with `baobab app install baobab-apps/baobab-task`.
 
-The hook examples intentionally show both supported styles:
+## Where to look
 
-- core blocking document lifecycle logic with shared-state handoff:
-  `ProjectDocumentListener` and `TaskDocumentListener`
-- sync validation extension hook: `TimesheetHooks`
-- async fire-and-forget extension hooks: `TaskHooks` and `ProjectHooks`
+| To see | Open |
+| --- | --- |
+| Documents designed in Desk, and the Java classes generated from them | [`baobab/authoring`](src/main/resources/baobab/authoring), [`document`](src/main/java/com/baobab/task/document) |
+| A field filled from a link | `project` on Timesheet: `"fetch_from": "task.project"` |
+| Defaults and rules checked on every save | [`TaskDocumentListener`](src/main/java/com/baobab/task/hooks/TaskDocumentListener.java), [`ProjectDocumentListener`](src/main/java/com/baobab/task/hooks/ProjectDocumentListener.java), [`TimesheetHooks`](src/main/java/com/baobab/task/hooks/TimesheetHooks.java) |
+| Error codes of its own | [`TaskErrors`](src/main/java/com/baobab/task/hooks/TaskErrors.java) |
+| Actions on a record, with a permission of their own | `activate` in [`ProjectService`](src/main/java/com/baobab/task/service/ProjectService.java), `complete` in [`TaskService`](src/main/java/com/baobab/task/service/TaskService.java) |
+| A role that comes with the app | [`project-lead.role.json`](src/main/resources/baobab/roles/project-lead.role.json) |
+| Notifications people can mute and administrators can reword | [`TaskNotifications`](src/main/java/com/baobab/task/notification/TaskNotifications.java), sent from [`TaskHooks`](src/main/java/com/baobab/task/hooks/TaskHooks.java) |
+| Work on a schedule | [`TaskReminders`](src/main/java/com/baobab/task/job/TaskReminders.java) |
+| Steps in a record's timeline | `recordCompletion` in [`TaskHooks`](src/main/java/com/baobab/task/hooks/TaskHooks.java) |
+| Live updates to open screens | [`ProjectHooks`](src/main/java/com/baobab/task/hooks/ProjectHooks.java) |
+| Something the assistant can look up, and something it can do | [`TaskTools`](src/main/java/com/baobab/task/assistant/TaskTools.java), `complete` in [`TaskService`](src/main/java/com/baobab/task/service/TaskService.java) |
+| SQL that keeps to what the user may read | [`TaskPortalReadModel`](src/main/java/com/baobab/task/portal/TaskPortalReadModel.java) |
+| A frontend of its own | [`portals/operations`](portals/operations/README.md) |
+| A page built in Desk | [`task-operations-overview`](src/main/resources/baobab/web-pages/task-operations-overview.webpage.json) |
+| A form script | [`Project.js`](src/main/resources/baobab/client-scripts/Project.js) |
+| Sample records | [`sample/task.json`](src/main/resources/baobab/data/sample/task.json) |
+| Tests | [`src/test`](src/test/java/com/baobab/task), and the portal's unit and browser tests |
 
-In this sample:
-
-- the document listeners own lifecycle defaults, relation-aware validation, and cross-phase shared state
-- the annotated hooks stay as lighter extension points for notifications and tenant activity
-- child table rows are manipulated directly through the generated relation list on the document, not through document helper methods
+Bots have [examples of their own](../python-rpa-selenium/README.md).
 
 ## Sign in with Baobab
 
@@ -30,11 +36,7 @@ The portal's sign-in page can send people to Baobab's own page instead of asking
 
 [`rebrand/`](src/main/resources/baobab/rebrand/README.md) holds a made-up company's logo, colours and sign-in styles, with a script that puts them on a local server and takes them off again.
 
-## Fill from a link
-
-Picking a task on a `Timesheet` fills its project: the `project` field has `"fetch_from": "task.project"`. See [Fill a field from a link](../../docs/build/relations.mdx#fill-a-field-from-a-link).
-
-## Client script
+## The form script
 
 Client scripts run in Desk forms. The app ships one for `Project` in [`client-scripts/Project.js`](src/main/resources/baobab/client-scripts/Project.js): it fills the form's **Tasks at a glance** HTML field with the project's tasks, read live from the list API. It shows how far the project has come, a count per status that opens the matching tasks, and the tasks that are blocked or overdue:
 

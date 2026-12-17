@@ -1,0 +1,47 @@
+<form [formRoot]="form">
+  <bb-dialog [title]="task.hasValue() ? task.value().subject : 'Task'" (closed)="closed.emit()">
+    @if (task.error(); as error) {
+      <bb-empty-state title="This task could not be opened" [message]="problem(error)" />
+    } @else if (task.hasValue()) {
+      <p class="text-xs text-muted-foreground">{{ task.value().name }} · {{ task.value().due_date | due }}</p>
+      @if (failure(); as text) {
+        <p class="mt-4 rounded-md bg-destructive-muted p-3 text-sm text-destructive" role="alert">{{ text }}</p>
+      }
+      <div class="mt-4 grid grid-cols-2 gap-4">
+        <div>
+          <label class="bb-label" for="task-status">Status</label>
+          <select class="bb-select" id="task-status" [formField]="form.status">
+            @for (status of statuses; track status) { <option [value]="status">{{ status }}</option> }
+          </select>
+        </div>
+        <div>
+          <label class="bb-label" for="task-priority">Priority</label>
+          <select class="bb-select" id="task-priority" [formField]="form.priority">
+            @for (priority of priorities; track priority) { <option [value]="priority">{{ priority }}</option> }
+          </select>
+        </div>
+      </div>
+      <label class="bb-label mt-4" for="task-description">Description</label>
+      <textarea class="bb-textarea" id="task-description" rows="5" [formField]="form.description"></textarea>
+
+      @if (task.value().sub_task_items?.length) {
+        <h3 class="mt-5 text-xs font-medium text-muted-foreground">Sub tasks</h3>
+        <ul class="mt-2 space-y-2 text-sm">
+          @for (item of task.value().sub_task_items; track $index) {
+            <li class="flex items-center gap-2">
+              <bb-icon [name]="item.status === 'Done' ? 'check' : 'circle'" [size]="14" /> {{ item.title }}
+            </li>
+          }
+        </ul>
+      }
+      @if (task.value().modified_by; as person) {
+        <p class="mt-5 text-xs text-muted-foreground">Last saved by {{ person }}, <bb-datetime [value]="task.value().modified_at" /></p>
+      }
+    }
+    @if (canWrite() && task.hasValue()) {
+      <button bbDialogActions class="bb-btn bb-btn-primary" type="submit" [disabled]="form().submitting()">
+        {{ form().submitting() ? 'Saving…' : 'Save' }}
+      </button>
+    }
+  </bb-dialog>
+</form>

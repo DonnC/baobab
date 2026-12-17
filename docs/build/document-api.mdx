@@ -75,14 +75,14 @@ For a named business action on one record, annotate a method in the document's s
 
 ```java
 @BaobabMethod
-public Map<String, Object> activateFromDesk(Project project, Map<String, Object> args) {
+public Map<String, Object> activate(Project project, Map<String, Object> args) {
     // Check the current state, apply the transition, save through the lifecycle.
     return Map.of("name", project.getName(), "status", project.getStatus());
 }
 ```
 
 ```http
-POST /api/document/Project/Office%20refit/method/activateFromDesk
+POST /api/document/Project/Office%20refit/method/activate
 {"comment": "Approved in weekly review"}
 ```
 

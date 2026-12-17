@@ -15,7 +15,7 @@ realtimeService.publish(RealtimeDispatchRequest.builder()
         .category("project.saved")
         .title("Project updated")
         .message("Project " + project.getProjectName() + " was saved.")
-        .actionUrl("/desk/project/" + project.getName())
+        .actionUrl(DeskLinks.document(project))
         .payload(Map.of("status", project.getStatus()))
         .build());
 ```
