@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -76,6 +76,14 @@ export class ModuleHomeComponent {
   protected readonly appRoute = APP_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly pageTitle = computed(() => this.vm()?.appLabel ?? 'Module');
+  /** The app's documents have an address of their own, so its home stays as it was designed. */
+  protected readonly documentsView = toSignal(this.route.queryParamMap.pipe(map(params => params.get('view') === 'documents')), { initialValue: false });
+  private readonly home = viewChild(AppHomeComponent);
+  /** An app without a home shows its documents. */
+  protected readonly showDocuments = computed(() => {
+    const home = this.home();
+    return !!home?.settled() && !home.editing() && (this.documentsView() || !home.filled());
+  });
   protected readonly currentAppId = toSignal(
     this.route.paramMap.pipe(map(p => p.get('appId') ?? '')),
     { initialValue: '' }

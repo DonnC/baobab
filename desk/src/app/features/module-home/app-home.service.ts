@@ -20,6 +20,9 @@ export interface AppHome {
   can_ship: boolean;
 }
 
+/** The id of Desk's own first page, beside the apps' homes. */
+export const DESK_HOME = 'desk';
+
 type ServerAnswers = Record<string, { value?: unknown; error?: string }>;
 
 @Injectable({ providedIn: 'root' })

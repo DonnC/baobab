@@ -42,6 +42,10 @@ export class AppHomeComponent {
   protected readonly saving = signal(false);
   protected readonly dataSource = this.homes.dataSource;
   protected readonly metadata = computed(() => ({ app: this.appId(), user: this.context.actor() }));
+  /** False keeps the page off screen while something else is shown in its place. */
+  readonly shown = input(true);
+  readonly settled = computed(() => !this.home.isLoading() && this.home.value() !== undefined);
+  readonly filled = computed(() => Boolean(this.home.value()?.page?.blocks?.length));
   readonly editing = computed(() => this.draft() !== null);
   readonly ready = computed(() => Boolean(this.home.value()));
 

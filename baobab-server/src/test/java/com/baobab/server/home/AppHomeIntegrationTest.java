@@ -123,6 +123,28 @@ class AppHomeIntegrationTest {
     }
 
     @Test
+    void desksOwnPageIsForEveryoneAndChangedByFew() throws Exception {
+        String desk = "/api/system/apps/desk/home";
+        String page = "{\"blocks\": [{\"fieldname\": \"apps\", \"type\": \"Apps\"}]}";
+        as(get(desk), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("APP"))
+                .andExpect(jsonPath("$.page.blocks[0].type").value("Apps")).andExpect(jsonPath("$.can_design").value(false));
+        // Design rights on one app do not reach the page everyone sees.
+        String role = create("Role", "{\"role_name\": \"Designer " + suffix + "\"}", "$.id");
+        create("RolePermission", "{\"role\": \"" + role + "\", \"module\": \"testapp\", \"has_access\": true, \"can_design\": true}", "$.id");
+        String designer = "designer-" + suffix + "@example.org";
+        create("User", "{\"email\": \"" + designer + "\", \"first_name\": \"D\", \"primary_role\": \"" + role + "\"}", "$.id");
+        as(get(HOME), designer).andExpect(jsonPath("$.can_design").value(true));
+        as(get(desk), designer).andExpect(jsonPath("$.can_design").value(false));
+        for (String person : new String[] {clerk, designer}) {
+            as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(desk).param("level", "SITE")
+                    .contentType(MediaType.APPLICATION_JSON).content(page), person).andExpect(status().isForbidden());
+        }
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(desk)
+                .contentType(MediaType.APPLICATION_JSON).content(page), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("USER"));
+        as(get(desk), ADMIN).andExpect(jsonPath("$.can_design").value(true)).andExpect(jsonPath("$.can_ship").value(false));
+    }
+
+    @Test
     void blocksAnswerFromWhatThePersonMayRead() throws Exception {
         String me = JsonPath.read(as(get("/api/document/User").param("filters", "[[\"email\",\"=\",\"" + clerk + "\"]]"), ADMIN)
                 .andReturn().getResponse().getContentAsString(), "$[0].id");

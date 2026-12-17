@@ -14,6 +14,9 @@ import java.util.Map;
  */
 public interface BaobabAppHomes {
 
+    /** Desk's own first page, kept and changed like an app's. Changing it for everyone needs design rights on App Home. */
+    String DESK = "desk";
+
     /** Whose home it is. */
     enum Level { APP, SITE, USER }
 

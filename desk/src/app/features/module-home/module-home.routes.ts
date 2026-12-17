@@ -3,6 +3,12 @@ import { Routes } from '@angular/router';
 import { deskForms } from '../document-view/document.routes';
 import { HOME_BLOCKS } from './app-home-blocks';
 
+const forms = deskForms({ pageBlocks: HOME_BLOCKS });
+
+export const DESK_HOME_ROUTES: Routes = [
+  { path: '', providers: forms, loadComponent: () => import('../dev-mode/dev-home.component').then(m => m.DevHomeComponent) }
+];
+
 export const MODULE_HOME_ROUTES: Routes = [
-  { path: '', providers: deskForms({ pageBlocks: HOME_BLOCKS }), loadComponent: () => import('./module-home.component').then(m => m.ModuleHomeComponent) }
+  { path: '', providers: forms, loadComponent: () => import('./module-home.component').then(m => m.ModuleHomeComponent) }
 ];

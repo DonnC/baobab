@@ -133,7 +133,15 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
     }
 
     private @Nullable Map<String, Object> shipped(String appId) {
-        return apps.loadAppHome(appId).map(json -> HomePageRules.clean(BaobabJsonUtils.toMap(json.toString()))).orElse(null);
+        return (DESK.equals(appId) ? deskHome() : apps.loadAppHome(appId).map(Object::toString)).map(json -> HomePageRules.clean(BaobabJsonUtils.toMap(json))).orElse(null);
+    }
+
+    private static Optional<String> deskHome() {
+        try (var file = AppHomes.class.getResourceAsStream("/baobab/desk.page.json")) {
+            return file == null ? Optional.empty() : Optional.of(new String(file.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException failure) {
+            throw new BaobabConfigurationException("Could not read Desk's home", failure);
+        }
     }
 
     private Map<String, Object> page(AppHome copy) {
@@ -164,13 +172,15 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
     }
 
     private void requireOpen(String appId) {
-        if (!security.hasModuleAccess(appId)) {
+        // Everyone who signs in to Desk sees its first page.
+        if (!DESK.equals(appId) && !security.hasModuleAccess(appId)) {
             throw new BaobabPermissionDeniedException("Not permitted to open " + appId);
         }
     }
 
     private boolean canDesign(String appId) {
-        return security.currentSnapshot().canDesignModule(appId);
+        // Desk's page runs in everyone's browser, so rights on one app are not enough.
+        return DESK.equals(appId) ? security.canDesign(Resources.APP_HOME) : security.currentSnapshot().canDesignModule(appId);
     }
 
     private Optional<Path> sourceFile(String appId) {

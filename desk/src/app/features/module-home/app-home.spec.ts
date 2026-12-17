@@ -83,6 +83,14 @@ describe('App Home', () => {
     expect(saved.request.body.blocks[0].fieldname).toBe('open');
   });
 
+  it('stays away while the documents are shown', async () => {
+    const { fixture, settle } = await show({});
+    http.expectOne('/api/system/apps/home/data').flush({ open: { value: 4 } });
+    fixture.componentRef.setInput('shown', false); await settle();
+    expect(fixture.debugElement.query(By.directive(VfPage))).toBeNull();
+    expect(fixture.componentInstance.filled()).toBe(true);
+  });
+
   it('tells a person with a copy that a newer page is available', async () => {
     const { text, fixture, settle } = await show({ level: 'USER', outdated: true });
     expect(text()).toContain('A newer version');

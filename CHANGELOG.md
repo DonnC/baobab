@@ -66,7 +66,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Desk
 
-- **App Home**: an app's page in Desk can start with numbers, lists, links, text and HTML. An app ships one in `baobab/home.page.json`, a workspace can change it for everyone, and each person can arrange their own. `Baobab.homes()` and `/api/system/apps/{app}/home` do the same for code. [App Home](docs/build/app-home.mdx)
+- **App Home**: an app opens in Desk on a page of numbers, lists, links, text and HTML, with its documents one button away. Desk's own Home is such a page too. An app ships one in `baobab/home.page.json`, a workspace can change it for everyone, and each person can arrange their own. `Baobab.homes()` and `/api/system/apps/{app}/home` do the same for code. [App Home](docs/build/app-home.mdx)
 - Numbers and lists on an App Home stay current as records change. `Baobab.realtime().changed("Task")` says so for records changed with SQL.
 - **Add to home** keeps a filtered list on your home, as a number or a list.
 - List filters understand `@me`, `@today` and `@today-7`, in Desk and in the API.

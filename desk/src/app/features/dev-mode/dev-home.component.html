@@ -1,50 +1,14 @@
-@if (state.workspace$ | async; as workspace) {
 <section class="flex-1 overflow-y-auto">
-  <div class="mx-auto max-w-5xl px-8 py-8">
-    <div class="mb-6 flex items-center justify-between gap-4">
+  <div class="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <h1 class="text-2xl font-semibold tracking-tight text-foreground">{{ greeting() }}</h1>
-      @if (workspace.appSections.length > 6) {
-      <label class="flex w-64 items-center gap-2 rounded-md border border-input bg-card px-3 py-1.5">
-        <bb-icon name="search" [size]="14" class="text-muted-foreground"></bb-icon>
-        <input class="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
-          placeholder="Find an app" aria-label="Find an app"
-          [value]="query()" (input)="query.set($any($event.target).value)">
-      </label>
+      @if (home.ready() && !home.editing()) {
+      <button type="button" class="bb-btn" title="Arrange this page" (click)="home.customize()">
+        <bb-icon name="pencil" [size]="14"></bb-icon>
+        Customize
+      </button>
       }
     </div>
-
-    @if (workspace.totalDocuments === 0) {
-    <div class="rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
-      <p class="text-sm font-medium text-foreground">Nothing is loaded yet.</p>
-      <p class="mt-1 text-sm text-muted-foreground">Check that the backend is running.</p>
-    </div>
-    } @else {
-    <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-      @for (section of matching(workspace.appSections); track section.appId) {
-      @let documents = documentsByApp()[section.appId] ?? [];
-      <article class="rounded-lg border border-border bg-card">
-        <a [routerLink]="['/', deskRoute, moduleRoute, section.appId]"
-          class="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground group-hover:text-brand">
-            <bb-icon [name]="$any(section.icon)" [size]="16"></bb-icon>
-          </div>
-          <p class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground group-hover:text-brand">{{ section.appLabel }}</p>
-          <bb-icon name="chevron-right" [size]="14" class="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"></bb-icon>
-        </a>
-        @if (documents.length) {
-        <div class="flex flex-wrap gap-1.5 border-t border-border px-4 py-3">
-          @for (document of documents; track document.documentType) {
-          <a [routerLink]="['/', deskRoute, appRoute, document.documentType]"
-            class="bb-btn">
-            {{ document.label }}
-          </a>
-          }
-        </div>
-        }
-      </article>
-      }
-    </div>
-    }
+    <app-home-page #home class="block" [appId]="deskHome" />
   </div>
 </section>
-}

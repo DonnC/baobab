@@ -5,6 +5,7 @@ import type { DocumentField, TableColumnDef, VfLinkDataSource, VfPageBlockType }
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { fieldKind, listFilterFields } from '../../utils/helpers/list-filter.helper';
 import { BaobabLinkDataSourceService } from '../document-view/baobab-link-data-source.service';
+import { AppsBlockComponent } from './apps-block.component';
 
 const DOCUMENTS = 'desk://documents';
 const FIELDS = 'desk://fields';
@@ -32,8 +33,9 @@ const REFRESH = field('refresh_every', 'Select', 'Refresh on a timer', {
 });
 const OPENS = field('target', 'Data', 'Opens', { placeholder: 'The records' });
 
-/** Number and List blocks of an App Home: they count and list a document's records. */
+/** Blocks of a home: Number and List read a document's records, and Apps shows what the person can open. */
 export const HOME_BLOCKS: VfPageBlockType[] = [
+  { type: 'Apps', label: 'Apps', component: AppsBlockComponent, width: 'full' },
   { type: 'Number', settings: [
     DOCUMENT, FILTERS, pick('sum', 'Add up', NUMBERS, { ...withDocument, placeholder: 'Count the records' }),
     field('tone', 'Select', 'Colour', { options: 'success | Green\nwarning | Orange\ndanger | Red' }), OPENS, REFRESH] },

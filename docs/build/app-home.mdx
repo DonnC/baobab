@@ -3,7 +3,7 @@ title: App Home
 description: Give an app a first page in Desk with its numbers, lists and links, and let each person arrange their own.
 ---
 
-An app's page in Desk can start with an **App Home**: numbers, lists, links, text and HTML above the app's documents. Everything on it shows only what the signed-in person may read.
+An app can open in Desk on its **App Home**: numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, and starts with the apps. Everything on a home shows only what the signed-in person may read.
 
 ## Arrange it in Desk
 
@@ -58,6 +58,10 @@ The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in 
 | `refresh_every` | Blocks filled by a script | Seconds between refreshes |
 
 `@me` is the person looking at the page, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days. They work in every list filter.
+
+### Desk's first page
+
+It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`.
 
 ## Scripts
 
