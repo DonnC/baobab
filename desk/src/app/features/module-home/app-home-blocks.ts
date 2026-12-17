@@ -33,12 +33,21 @@ const REFRESH = field('refresh_every', 'Select', 'Refresh on a timer', {
 });
 const OPENS = field('target', 'Data', 'Opens', { placeholder: 'The records' });
 
-/** Blocks of a home: Number and List read a document's records, and Apps shows what the person can open. */
+const TONE = field('tone', 'Select', 'Colour', { options: 'success | Green\nwarning | Orange\ndanger | Red' });
+/** A shortcut that opens a list, rather than a new record or an address. */
+const LISTS = "doc.document && doc.open !== 'new'";
+
+/** Blocks of a home: Number, List and Shortcut read a document's records, and Apps shows what the person can open. */
 export const HOME_BLOCKS: VfPageBlockType[] = [
   { type: 'Apps', label: 'Apps', component: AppsBlockComponent, width: 'full' },
   { type: 'Number', settings: [
     DOCUMENT, FILTERS, pick('sum', 'Add up', NUMBERS, { ...withDocument, placeholder: 'Count the records' }),
-    field('tone', 'Select', 'Colour', { options: 'success | Green\nwarning | Orange\ndanger | Red' }), OPENS, REFRESH] },
+    TONE, OPENS, REFRESH] },
+  { type: 'Shortcut', settings: [
+    { ...DOCUMENT, description: 'Leave empty to open a page or web address.' },
+    field('open', 'Select', 'Opens', { ...withDocument, options: 'new | A new record', placeholder: 'The records' }),
+    { ...FILTERS, depends_on: LISTS }, field('count', 'Data', 'Count', { depends_on: LISTS, placeholder: '{} open', description: 'Leave empty to show none.' }),
+    { ...TONE, depends_on: `${LISTS} && doc.count` }, { ...OPENS, label: 'Address', depends_on: '!doc.document', placeholder: '/desk/...' }] },
   { type: 'List', settings: [
     DOCUMENT, FILTERS, pick('show', 'Second line', FIELDS, withDocument), pick('badge', 'Badge', FIELDS, withDocument),
     pick('order_by', 'Sort by', FIELDS, { ...withDocument, placeholder: 'Newest first' }),

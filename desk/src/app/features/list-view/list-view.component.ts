@@ -323,7 +323,7 @@ export class ListViewComponent {
     const sort = type === 'List' && order ? { order_by: order.field, order: order.direction } : {};
     this.homeMenuOpen.set(false);
     await this.homes.add(current.schema.module, {
-      type, label: label.trim(), settings: { document: current.documentType, ...(filters.length ? { filters } : {}), ...sort }
+      type, label: label.trim(), settings: { document: current.documentType, ...(filters.length ? { filters } : {}), ...sort, ...(type === 'Shortcut' && filters.length ? { count: '{}' } : {}) }
     });
     this.overlay.showSuccess('Added to home', `${label.trim()} is on your ${this.shellState.moduleLabel(current.schema.module)} home.`);
   }

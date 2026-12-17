@@ -47,6 +47,17 @@ describe('App Home', () => {
     expect(describeFilter({ field: 'due', op: '<', value: '@today-7' }, undefined)).toBe('due < today - 7 days');
   });
 
+  it('a shortcut asks the server only when it shows a count', async () => {
+    const shortcut = (fieldname: string, settings: object): VfPageBlock => ({ id: fieldname, fieldname, type: 'Shortcut', label: fieldname, settings });
+    const answer = TestBed.inject(AppHomeService).dataSource({ blocks: [shortcut('add', { document: 'Task', open: 'new', count: '{} open' }),
+      shortcut('all', { document: 'Task' }), shortcut('late', { document: 'Task', count: '{} late' })] } as never);
+    const request = http.expectOne('/api/system/apps/home/data');
+    expect(request.request.body.blocks.map((block: VfPageBlock) => block.fieldname)).toEqual(['late']);
+    request.flush({ late: { value: 3 } });
+    expect(await answer).toEqual({ add: { value: { target: '/desk/app/Task/new' } }, all: { value: { target: '/desk/app/Task' } },
+      late: { value: { value: 3, target: '/desk/app/Task' } } });
+  });
+
   it('answers the header around it before and after it loads', async () => {
     const fixture = TestBed.createComponent(Header);
     fixture.detectChanges();

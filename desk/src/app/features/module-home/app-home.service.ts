@@ -53,12 +53,13 @@ export class AppHomeService {
 
   /** The server counts and lists; Desk adds where each number and record opens. */
   readonly dataSource: VfPageDataSource = async ({ blocks }) => {
-    const asked = blocks.filter(block => block.settings?.['document']);
-    if (!asked.length) return {};
+    const answered = Object.fromEntries(blocks.filter(opensOnly).map(block => [block.fieldname, { value: { target: shortcutTarget(block) } }]));
+    const asked = blocks.filter(block => block.settings?.['document'] && !opensOnly(block));
+    if (!asked.length) return answered;
     const answers = await firstValueFrom(this.http.post<ServerAnswers>(`${API_BASE_URL}/api/system/apps/home/data`,
       { blocks: asked.map(({ fieldname, type, settings }) => ({ fieldname, type, settings })) }));
-    return Object.fromEntries(asked.filter(block => answers[block.fieldname])
-      .map(block => [block.fieldname, withTargets(block, answers[block.fieldname])]));
+    return { ...answered, ...Object.fromEntries(asked.filter(block => answers[block.fieldname])
+      .map(block => [block.fieldname, withTargets(block, answers[block.fieldname])])) };
   };
 
   private url(appId: string): string {
@@ -67,6 +68,13 @@ export class AppHomeService {
 }
 
 export const emptyHome = (appId: string): VfPageDefinition => ({ name: `${appId}-home`, title: '', blocks: [], client_script: '' });
+
+/** A shortcut without a count has nothing to ask the server. */
+const opensOnly = ({ type, settings }: VfPageBlock): boolean =>
+  type === 'Shortcut' && !!settings?.['document'] && (settings['open'] === 'new' || !settings['count']);
+
+const shortcutTarget = (block: VfPageBlock): string =>
+  block.settings?.['open'] === 'new' ? `${documentTarget(block)}/new` : recordsTarget(block);
 
 function withTargets(block: VfPageBlock, answer: { value?: unknown; error?: string }): VfPageData {
   if (answer.error !== undefined) return { error: answer.error };

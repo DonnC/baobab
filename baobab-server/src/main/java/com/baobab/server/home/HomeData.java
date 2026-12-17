@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
 import static com.baobab.server.home.HomePageRules.text;
 
 /**
- * Answers Number and List blocks from what the current user may read: the same permission, record scopes, shares, field
+ * Answers Number, List and Shortcut blocks from what the current user may read: the same permission, record scopes, shares, field
  * policies and filters as a document list.
  */
 @Component

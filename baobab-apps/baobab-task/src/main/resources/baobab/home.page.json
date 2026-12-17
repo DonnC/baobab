@@ -2,6 +2,18 @@
   "name" : "task-home",
   "title" : "Task",
   "blocks" : [ {
+    "id" : "new_task", "fieldname" : "new_task", "type" : "Shortcut", "label" : "New task", "width" : "quarter",
+    "settings" : { "document" : "Task", "open" : "new" }
+  }, {
+    "id" : "new_timesheet", "fieldname" : "new_timesheet", "type" : "Shortcut", "label" : "New timesheet", "width" : "quarter",
+    "settings" : { "document" : "Timesheet", "open" : "new" }
+  }, {
+    "id" : "in_progress", "fieldname" : "in_progress", "type" : "Shortcut", "label" : "In progress", "width" : "quarter",
+    "settings" : { "document" : "Task", "count" : "{} tasks", "filters" : [ { "field" : "status", "op" : "=", "value" : "In Progress" } ] }
+  }, {
+    "id" : "all_projects", "fieldname" : "all_projects", "type" : "Shortcut", "label" : "Projects", "width" : "quarter",
+    "settings" : { "document" : "Project" }
+  }, {
     "id" : "my_open", "fieldname" : "my_open", "type" : "Number", "label" : "My open tasks", "width" : "quarter",
     "settings" : {
       "document" : "Task",
@@ -20,17 +32,11 @@
     "id" : "projects", "fieldname" : "projects", "type" : "Number", "label" : "Active projects", "width" : "quarter",
     "settings" : { "document" : "Project", "filters" : [ { "field" : "status", "op" : "=", "value" : "Active" } ] }
   }, {
-    "id" : "due_next", "fieldname" : "due_next", "type" : "List", "label" : "Due next", "width" : "half",
+    "id" : "due_next", "fieldname" : "due_next", "type" : "List", "label" : "Due next", "width" : "full",
     "settings" : {
       "document" : "Task", "show" : "due_date", "badge" : "priority", "order_by" : "due_date", "order" : "asc", "limit" : "5",
       "filters" : [ { "field" : "due_date", "op" : ">=", "value" : "@today" }, { "field" : "status", "op" : "!=", "value" : "Done" } ],
       "empty" : "Nothing is due."
     }
-  }, {
-    "id" : "shortcuts", "fieldname" : "shortcuts", "type" : "Links", "label" : "Shortcuts", "width" : "half",
-    "settings" : { "links" : [
-      { "label" : "New task", "target" : "/desk/app/Task/new" },
-      { "label" : "New timesheet", "target" : "/desk/app/Timesheet/new" }
-    ] }
   } ]
 }

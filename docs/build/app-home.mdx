@@ -1,13 +1,13 @@
 ---
 title: App Home
-description: Give an app a first page in Desk with its numbers, lists and links, and let each person arrange their own.
+description: Give an app a first page in Desk with its shortcuts, numbers and lists, and let each person arrange their own.
 ---
 
-An app can open in Desk on its **App Home**: numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, and starts with the apps. Everything on a home shows only what the signed-in person may read.
+An app can open in Desk on its **App Home**: shortcuts, numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, and starts with the apps. Everything on a home shows only what the signed-in person may read.
 
 ## Arrange it in Desk
 
-Open the app and press **Customize**. Drag blocks, press one to set it up, and save. You can also filter any list and press **Add to home** to keep it as a number or a list.
+Open the app and press **Customize**. Drag blocks, press one to set it up, and save. You can also filter any list and press **Add to home** to keep it as a number, a list or a shortcut.
 
 | Who sees it | How to save it | Needs |
 | --- | --- | --- |
@@ -48,13 +48,15 @@ The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in 
 
 | Setting | For | Meaning |
 | --- | --- | --- |
-| `document` | Number, List | The document type to count or list. Leave it out to fill the block from a script |
-| `filters` | Number, List | Rows of `field`, `op` and `value`, with the [operators of lists](/build/document-api) |
+| `document` | Number, List, Shortcut | The document type to count, list or open. Without it, a script fills the block, or a shortcut opens its `target` |
+| `filters` | Number, List, Shortcut | Rows of `field`, `op` and `value`, with the [operators of lists](/build/document-api) |
 | `sum` | Number | Add up this number field instead of counting records |
 | `show`, `badge` | List | Fields for the second line and the badge |
 | `order_by`, `order`, `limit` | List | Sorting, and up to 20 rows |
-| `tone` | Number | `success`, `warning` or `danger` |
-| `target` | Number, List | What opens when it is pressed. Without it, the records behind the block |
+| `open` | Shortcut | `new` opens a new record instead of the list |
+| `count` | Shortcut | Shows how many records there are, with `{}` as the number: `{} open` |
+| `tone` | Number, Shortcut | `success`, `warning` or `danger` |
+| `target` | Number, List, Shortcut | What opens when it is pressed. Without it, the records behind the block |
 | `refresh_every` | Blocks filled by a script | Seconds between refreshes |
 
 `@me` is the person looking at the page, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days. They work in every list filter.
