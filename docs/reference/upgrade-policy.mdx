@@ -32,7 +32,7 @@ While an upgrade is in progress, a maintenance marker gates HTTP (only readiness
 
 ## Allowed migrations
 
-New migration files must be Liquibase XML using additive operations: `createTable`, `addColumn`, `createIndex`, `addUniqueConstraint`, `addForeignKeyConstraint`, `addCheckConstraint`, `addPrimaryKey`, `createSequence`, `insert` and existence preconditions. Raw SQL, custom changes, includes outside the release and anything destructive are refused. Data transformations, renamed or removed columns and value rewrites need a reviewed migration policy that does not exist yet; there is no `--force`.
+New migration files must be Liquibase XML using additive operations: `createTable`, `addColumn`, `createIndex`, `addUniqueConstraint`, `addForeignKeyConstraint`, `addCheckConstraint`, `addPrimaryKey`, `createSequence`, `insert` and existence preconditions. Raw SQL, custom changes, includes outside the release and anything destructive are refused. Data transformations, renamed or removed columns and value rewrites need a reviewed migration policy that does not exist yet; there is no `--force`. To change a field that holds data, see [replace a field](/build/schema-changes#replace-a-field).
 
 ## Limits
 

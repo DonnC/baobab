@@ -63,6 +63,7 @@ import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentDraftStateService } from './document-draft-state.service';
 import { DocumentViewFacade } from './document-view.facade';
+import { SchemaNoticeComponent } from './schema-notice.component';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -93,6 +94,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     NamingRuleComponent,
     BbStatusBadge,
     VantWrapperComponent,
+    SchemaNoticeComponent,
     ClientScriptStudioComponent,
     WebPageStudioComponent,
     ActivityPanelComponent,
@@ -786,6 +788,8 @@ export class DocumentViewComponent {
     this.rescuedValues.set(this.hasUnsavedChanges() ? { ...this.formValues } : null);
   }
 
+  protected readonly designSaves = signal(0);
+
   protected saveAuthoring(): void {
     const current = this.vm();
     const schema = this.savedSchema();
@@ -804,6 +808,7 @@ export class DocumentViewComponent {
     this.facade.saveAuthoring(current.documentType, request).subscribe({
       next: () => {
         this.facade.invalidate(current.documentType);
+        this.designSaves.update(count => count + 1);
         this.saving.set(false);
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         this.overlay.showSuccess('Authoring Saved', 'The runtime schema was refreshed.');

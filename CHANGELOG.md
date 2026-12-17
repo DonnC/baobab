@@ -93,6 +93,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Documents
 
+- **`baobab document drift`** says where the database differs from the document definitions: missing or extra columns, wrong types, indexes, links and unused tables. Apps use `Baobab.schema().differences()`, or `GET /api/system/schema`. [Check the database](docs/build/schema-changes.mdx#check-the-database)
+- The form builder says when a unique field still waits for its index because records share a value.
+- A guide to [changing documents that hold data](docs/build/schema-changes.mdx).
 - **Fill a field from a link**: `fetch_from`, or **Fill From** in the form builder, copies a value from the linked record, in the form and on save, in child tables too. Only what the user may read is copied. [Fill a field from a link](docs/build/relations.mdx#fill-a-field-from-a-link)
 - Saving a record that someone else changed since it was loaded is refused (`409`, `BB-32`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
 - `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.

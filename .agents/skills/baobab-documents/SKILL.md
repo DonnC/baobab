@@ -199,7 +199,11 @@ Rules:
 - Raw `<sql>`, custom changes, drops, renames and type changes are refused by `baobab app update` and `release upgrade`. There is no `--force`.
 - A field disappearing from a form is not a reason to drop its column. Leave columns in place.
 - To change a value or a type, add a new field and move data with a job through the document service.
-- A new required field needs a default or to be optional, because existing rows must survive unchanged.
+- Definitions own document tables, columns, link foreign keys and the `fidx_`/`fuq_` indexes. Migrations own other indexes, constraints and tables that are not documents. A column no field describes is set aside as `__del_…`.
+- Defaults fill new records only. `required` is checked by forms and imports, not by REST, code or the column; enforce it in a `BEFORE_SAVE` hook.
+- To rename, retype or split a field on a live system: add the new one, fill it with a job, switch code over, then keep the old one hidden and read-only. A release that removes or retypes a field is refused.
+- A field made unique while records share a value gets its index only once they are fixed; `kind` `UNIQUE_WAITING` below.
+- Check with `baobab document drift [TYPE]`, `GET /api/system/schema?document=TYPE` (design rights) or `Baobab.schema().differences("Task")` (checks no permissions). Guide: docs/build/schema-changes.mdx.
 
 ```xml
 <changeSet id="20261105120000-expense-add-currency" author="your-name">

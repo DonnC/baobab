@@ -284,6 +284,9 @@
             </button>
           </div>
           }
+          @if (viewModel.builderMode) {
+          <app-schema-notice [document]="viewModel.documentType" [labels]="fieldLabels()" [saves]="designSaves()" />
+          }
           @boundary {
           @defer {
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"

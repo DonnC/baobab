@@ -10,7 +10,7 @@ from baobab_cli.commands.data_import import request as api_request
 from baobab_cli.commands.rpa import TENANT, TOKEN_ENV, URL, management_errors
 from baobab_cli.errors import fail
 
-app = typer.Typer(help="Check, apply and export the form layouts of documents.")
+app = typer.Typer(help="Apply and export the form layouts of documents, and compare them with the database.")
 
 
 def request(url, tenant, token_env, document, data=None, check=False):
@@ -83,3 +83,28 @@ def export(document: str, output: Path = typer.Option(None, help="File to write;
         if output:
             output.write_text(layout, encoding="utf-8")
     typer.echo(str(output) if output else layout, nl=bool(output))
+
+
+@app.command("drift")
+def drift(document: str = typer.Argument(None, help="One document type; all of them when left out."),
+          as_json: bool = typer.Option(False, "--json", help="Print the server's answer as JSON."),
+          url: str = URL, tenant: str = TENANT, token_env: str = TOKEN_ENV):
+    """Say where the database differs from the documents. Changes nothing; exits with 1 when something needs doing."""
+    with management_errors():
+        query = f"?document={quote(document, safe='')}" if document else ""
+        result = api_request(url, tenant, token_env, query, api="/api/system/schema")
+    found = result["differences"]
+    if as_json:
+        typer.echo(json.dumps(result, indent=2))
+    else:
+        for name in dict.fromkeys(item.get("document") or item["table"] for item in found):
+            typer.echo(name)
+            for item in found:
+                if (item.get("document") or item["table"]) == name:
+                    typer.echo(f"  {item['field'] + ': ' if item.get('field') else ''}{item['detail']}.")
+    open_items = sum(item["needs_action"] for item in found)
+    if not as_json:
+        count = result["checked"]
+        typer.echo(f"{count} {'document' if count == 1 else 'documents'} checked, {open_items or 'nothing'} to look at.")
+    if open_items:
+        raise typer.Exit(1)

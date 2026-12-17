@@ -315,6 +315,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.mention.BaobabMentions.class);
     }
 
+    /** Where the database differs from the document definitions: {@code Baobab.schema().differences("Task")}. */
+    public static com.baobab.core.generator.BaobabSchema schema() {
+        return getInstance(com.baobab.core.generator.BaobabSchema.class);
+    }
+
     /** Throws {@link BaobabPermissionDeniedException} (403) unless the current user may perform {@code action}. */
     public static void requirePermission(String documentType, String action) {
         if (!can(documentType, action)) {

@@ -160,6 +160,8 @@ Avoid passing passwords as arguments, since they end up in shell history and pro
 
 `baobab document export TYPE [--output FILE]` gets a layout; `baobab document apply FILE [--check]` validates and saves it like the form builder (builder mode, `BAOBAB_TOKEN` with design rights). Run `--check` first: it lists fields added, removed and changed.
 
+`baobab document drift [TYPE] [--json]` compares the database with the definitions, changes nothing, and exits 1 when something needs doing.
+
 ## Main-record imports
 
 `baobab import --help`: template, upload, check, start, status, rows, list, cancel, resume and errors.

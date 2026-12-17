@@ -63,6 +63,17 @@ class DocumentCommandsTest(unittest.TestCase):
         self.assertNotEqual(result.exit_code, 0)
         request.assert_not_called()
 
+    def test_drift_lists_differences_and_fails_only_when_something_needs_doing(self):
+        kept = {"document": "Task", "table": "tabTask", "field": "__del_1_old", "kind": "KEPT_COLUMN", "detail": "Old data", "needs_action": False}
+        waiting = {**kept, "field": "code", "kind": "UNIQUE_WAITING", "detail": "Existing records share a value", "needs_action": True}
+        result, request = self.run_with([{"checked": 1, "differences": [kept]}], "drift", "Task")
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(request.call_args.args[3], "?document=Task")
+        self.assertEqual(result.output.splitlines(), ["Task", "  __del_1_old: Old data.", "1 document checked, nothing to look at."])
+        result, _ = self.run_with([{"checked": 40, "differences": [waiting, {"table": "tabOld", "kind": "UNUSED_TABLE", "detail": "No document uses this table", "needs_action": True}]}], "drift")
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("tabOld\n  No document uses this table.\n40 documents checked, 2 to look at.", result.output)
+
 
 if __name__ == "__main__":
     unittest.main()

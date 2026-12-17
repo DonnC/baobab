@@ -149,6 +149,12 @@ export class BaobabHttpService {
     );
   }
 
+  /** Where the database differs from a document's design. */
+  getSchemaDifferences(documentType: string): Observable<{ differences: { field?: string; kind: string; detail: string; needs_action: boolean }[] }> {
+    return this.http.get<{ differences: { field?: string; kind: string; detail: string; needs_action: boolean }[] }>(
+      this.toUrl('/api/system/schema'), { params: { document: documentType }, context: silentHttpContext() });
+  }
+
   deleteDocumentDefinition(documentType: string): Observable<void> {
     return this.http.delete<void>(this.toUrl(buildDocumentDefinitionPath(documentType)));
   }

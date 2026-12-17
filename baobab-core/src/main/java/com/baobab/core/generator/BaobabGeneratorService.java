@@ -133,8 +133,12 @@ public class BaobabGeneratorService {
             boolean applied = migrationService.executeMigrationIfChanged(
                     "runtime/" + changelogName, changelogPath.toString());
             // A unique index held back by duplicate values is tried again on the next sync, once they are fixed.
-            if (!Boolean.TRUE.equals(model.get("indexesDeferred"))) {
+            List<?> waiting = (List<?>) model.get("waitingIndexes");
+            if (waiting.isEmpty()) {
                 migrationService.markApplied(inputsKey, inputs);
+            } else {
+                log.warn("{}: {} must be unique, but existing records share a value. Saves refuse new duplicates, and the"
+                        + " unique index is added once the duplicates are fixed.", definition.resourceName(), waiting);
             }
             return applied;
         } catch (Exception exception) {
@@ -142,6 +146,11 @@ public class BaobabGeneratorService {
                     "Failed to sync schema for " + definition.resourceName(),
                     exception);
         }
+    }
+
+    /** What a sync of this document would change now, by the names the changelog template uses. Changes nothing. */
+    Map<String, Object> plannedChanges(BResourceDefinition definition) {
+        return prepareModel(definition, "", SchemaSyncOptions.everything());
     }
 
     private volatile String changelogTemplate;
@@ -286,11 +295,10 @@ public class BaobabGeneratorService {
 
         List<String> dropIndexes = new ArrayList<>();
         List<IndexModel> createIndexes = new ArrayList<>();
-        boolean indexesDeferred = options.isIncludeIndexes()
-                && planFieldIndexes(definition, existingColumns, retypedFields, dropIndexes, createIndexes);
+        model.put("waitingIndexes", options.isIncludeIndexes()
+                ? planFieldIndexes(definition, existingColumns, retypedFields, dropIndexes, createIndexes) : List.of());
         model.put("dropIndexes", dropIndexes);
         model.put("createIndexes", createIndexes);
-        model.put("indexesDeferred", indexesDeferred);
 
         return model;
     }
@@ -303,10 +311,10 @@ public class BaobabGeneratorService {
     /**
      * Fills {@code drops} and {@code creates} so the table's field indexes match the {@code indexed} and
      * {@code unique} flags of its physical columns. Tenant-scoped documents index {@code (tenant_id, column)},
-     * so uniqueness holds per tenant. Returns true when a unique index was held back because existing records
+     * so uniqueness holds per tenant. Returns the columns whose unique index is held back because existing records
      * already share a value; saves still refuse new duplicates, and the next sync tries again.
      */
-    private boolean planFieldIndexes(BResourceDefinition definition, List<String> existingColumns,
+    private List<String> planFieldIndexes(BResourceDefinition definition, List<String> existingColumns,
             List<FieldModel> retypedFields, List<String> drops, List<IndexModel> creates) {
         Set<String> existing = migrationService.getExistingIndexes(definition.tableName());
         Set<String> retyped = retypedFields.stream()
@@ -336,7 +344,7 @@ public class BaobabGeneratorService {
                 drops.add(name);
             }
         }
-        boolean deferred = false;
+        List<String> waiting = new ArrayList<>();
         for (IndexModel index : wanted.values()) {
             boolean columnHasRows = existingColumns.contains(index.getColumn()) && !retyped.contains(index.getColumn());
             if (existing.contains(index.getIndexName()) && !retyped.contains(index.getColumn())) {
@@ -344,14 +352,12 @@ public class BaobabGeneratorService {
             }
             if (index.isUnique() && columnHasRows && migrationService.hasDuplicateValues(
                     definition.tableName(), index.getColumn(), definition.tenantScoped(), index.isClearBlanks())) {
-                log.warn("{}.{} is unique, but existing records share a value; saves refuse new duplicates, and the"
-                        + " unique index is added once the duplicates are fixed.", definition.resourceName(), index.getColumn());
-                deferred = true;
+                waiting.add(index.getColumn());
                 continue;
             }
             creates.add(index);
         }
-        return deferred;
+        return waiting;
     }
 
     /** {@code fuq_<document>_<column>} or {@code fidx_<document>_<column>}, shortened with a hash past 63 characters. */
@@ -697,6 +703,12 @@ public class BaobabGeneratorService {
                     .runOnChange(true)
                     .includeIndexes(true)
                     .build();
+        }
+
+        /** Columns, indexes and foreign keys together, to compare a table with its definition. */
+        static SchemaSyncOptions everything() {
+            return SchemaSyncOptions.builder().basePackage("").changeSetPrefix("").filePrefix("")
+                    .includeForeignKeys(true).includeIndexes(true).build();
         }
 
         public static SchemaSyncOptions runtimeRelations() {

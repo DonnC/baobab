@@ -290,6 +290,12 @@ public class BaobabCoreConfiguration {
         return new BaobabGeneratorService(freemarkerConfig, migrationService, resourceRegistry);
     }
 
+    @Bean
+    public com.baobab.core.generator.BaobabSchema baobabSchema(BResourceRegistry resourceRegistry,
+            BaobabGeneratorService generatorService, BaobabMigrationService migrationService) {
+        return new com.baobab.core.generator.BaobabSchema(resourceRegistry, generatorService, migrationService);
+    }
+
     private BaobabSqlDialect resolveSqlDialect(DataSource dataSource) {
         if (dataSource == null) {
             return BaobabSqlDialect.POSTGRESQL;
