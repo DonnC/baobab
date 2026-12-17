@@ -1,5 +1,6 @@
 package com.baobab.core.schema;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -36,7 +37,7 @@ public class BaobabExtractedSchemaMapper {
     }
 
     private BFieldDefinition mapField(BaobabExtractedFieldContract field) {
-        BFieldType mappedType = mapFieldType(field.fieldtype());
+        BFieldType mappedType = mapFieldType(field);
         // A sibling-selected target is a presentation hint, not a fixed UUID relationship.
         // Preserve string names/draft references and do not generate foreign keys for these fields.
         if (mappedType == BFieldType.LINK && field.options() != null
@@ -71,8 +72,8 @@ public class BaobabExtractedSchemaMapper {
         return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
-    private BFieldType mapFieldType(String fieldtype) {
-        return switch (normalizedKey(fieldtype)) {
+    private BFieldType mapFieldType(BaobabExtractedFieldContract field) {
+        return switch (normalizedKey(field.fieldtype())) {
             case "data", "attach", "signature", "url", "color" -> BFieldType.DATA;
             case "password", "secret" -> BFieldType.SECRET;
             case "text", "html", "text editor", "texteditor", "json table", "jsontable", "code" -> BFieldType.TEXT;
@@ -85,8 +86,8 @@ public class BaobabExtractedSchemaMapper {
             case "link" -> BFieldType.LINK;
             case "check" -> BFieldType.BOOLEAN;
             case "childtable" -> BFieldType.TABLE;
-            default -> throw new IllegalArgumentException(
-                    "Unsupported extracted Baobab fieldtype: " + fieldtype);
+            default -> throw new BaobabValidationException(
+                    "The field " + field.fieldname() + " has an unknown field type: " + field.fieldtype() + ".");
         };
     }
 

@@ -158,13 +158,18 @@ public class BaobabMetadataController {
         return ResponseEntity.ok(new BaobabOptionsResponse(items));
     }
 
+    /** Saves a design, or with {@code check} only says whether it could be saved. */
     @PutMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocumentAuthoringRecord> saveAuthoring(
             @PathVariable String documentType,
+            @RequestParam(defaultValue = "false") boolean check,
             @RequestBody BaobabDocumentAuthoringRequest request) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
+        if (check) {
+            return ResponseEntity.ok(authoringService.check(documentType, request));
+        }
         var before = resourceRegistry.find(documentType).orElse(null);
         BaobabDocumentAuthoringRecord record = authoringService.save(documentType, request);
         resourceRegistry.find(documentType).ifPresent(after -> com.baobab.server.audit.DesignChanges.saved(before, after));

@@ -156,6 +156,10 @@ Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into p
 
 Avoid passing passwords as arguments, since they end up in shell history and process lists.
 
+## Form layouts
+
+`baobab document export TYPE [--output FILE]` gets a layout; `baobab document apply FILE [--check]` validates and saves it like the form builder (builder mode, `BAOBAB_TOKEN` with design rights). Run `--check` first: it lists fields added, removed and changed.
+
 ## Main-record imports
 
 `baobab import --help`: template, upload, check, start, status, rows, list, cancel, resume and errors.

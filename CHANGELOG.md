@@ -373,6 +373,8 @@ The first public version, `0.1.0`. Baobab is under active development; read [cap
 
 ### Command line and operations
 
+- **`baobab document apply`** checks and saves a form layout file like the form builder does, and says which fields it adds, removes or changes. `--check` saves nothing, and `baobab document export` gets the current layout. [Documents](docs/build/documents.mdx#apply-a-layout-from-the-command-line)
+- Saving a form layout refuses two fields with the same name, names that cannot be columns, and unknown field types, with the field named in the message.
 - `python baobab.py` works with Python builds from uv and pyenv, and a failed first run no longer leaves a broken environment behind. Clones work on Node 22, 24, 26 and newer even-numbered releases. `./mvnw` and the installer scripts are executable on macOS and Linux.
 
 - Several separate sites on one server. `sudo baobab site add NAME --port PORT` adds a site with its own OS account, service, runtime, CLI, database and port, refusing a name, port or database another site uses, and `baobab site list` shows every site and whether it is answering.

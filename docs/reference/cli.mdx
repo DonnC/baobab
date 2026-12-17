@@ -38,6 +38,16 @@ baobab app enable expenses                       # Turn on an app already in bao
 
 Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-app-repositories).
 
+## Form layouts
+
+```bash
+baobab document export Task --output Task.document.json
+baobab document apply Task.document.json --check
+baobab document apply Task.document.json
+```
+
+See [documents](/build/documents#apply-a-layout-from-the-command-line).
+
 ## Build releases
 
 ```bash

@@ -14,6 +14,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -162,6 +164,33 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.security.current_user.email").value(ACTOR))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                         .string("X-Baobab-Request-Id", "req-test-001"));
+    }
+
+    @Test
+    void aDesignCanBeCheckedWithoutSavingIt() throws Exception {
+        String field = "{\"id\": \"%s\", \"fieldname\": \"%s\", \"label\": \"Crew\", \"fieldtype\": \"%s\"}";
+        design("Crew?check=true", field.formatted("a", "crew_name", "Data")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.extracted_schema.fields[0].fieldname").value("crew_name"));
+        mockMvc.perform(get("/api/core/document/Crew/schema").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isNotFound());
+
+        for (String check : List.of("?check=true", "")) {
+            design("Crew" + check, field.formatted("a", "crew_name", "Data") + "," + field.formatted("b", "crew_name", "Data"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("Two fields are named crew_name. Give one another name."));
+            design("Crew" + check, field.formatted("a", "Crew Name", "Data")).andExpect(status().isBadRequest());
+            design("Crew" + check, field.formatted("a", "crew_name", "Sparkle")).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("The field crew_name has an unknown field type: Sparkle."));
+            design("Crew-1" + check, field.formatted("a", "crew_name", "Data")).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(put("/api/core/document/Crew/authoring").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"vant_schema\": {\"name\": \"Crew\", \"fields\": []}}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("This is not a form layout: it has no sections or steps."));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions design(String path, String fields) throws Exception {
+        return mockMvc.perform(put("/api/core/document/" + path.replaceFirst("(\\?.*)?$", "/authoring$1"))
+                .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"vant_schema\": {\"name\": \"Crew\", \"module\": \"testapp\", \"sections\": [{\"id\": \"s\", \"columns\": [{\"id\": \"c\", \"fields\": [" + fields + "]}]}]}}"));
     }
 
     @Test

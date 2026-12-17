@@ -52,6 +52,8 @@ Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date,
 
 Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
 
+Apply a changed layout with `baobab document apply FILE`; `--check` validates it without saving.
+
 ## Client scripts
 
 In Desk, open a document and choose **Client Script**. Stored as a `ClientScript` document, cached for five minutes per tenant; saving through this path refreshes the cache. In a clone the script may also travel in the authoring record's `client_script`.
