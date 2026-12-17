@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.extension.ExtendWith(AutomationRoles.class)
 class AutomationCatalogTest {
     private final ObjectMapper mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     private final DefaultListableBeanFactory beans=new DefaultListableBeanFactory();

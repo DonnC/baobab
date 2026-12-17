@@ -35,6 +35,7 @@ import java.util.Set;
 public class BaobabListFilters {
 
     private static final Map<String, BFieldType> SYSTEM_FIELDS = Map.of(
+            "id", BFieldType.LINK,
             "name", BFieldType.DATA,
             "owner", BFieldType.DATA,
             "created_by", BFieldType.DATA,

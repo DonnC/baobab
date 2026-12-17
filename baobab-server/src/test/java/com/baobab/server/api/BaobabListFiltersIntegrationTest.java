@@ -108,6 +108,18 @@ class BaobabListFiltersIntegrationTest {
                 .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "2"));
     }
 
+    /** A screen that holds links looks their records up together, by id. */
+    @Test
+    void findsRecordsByTheirIds() throws Exception {
+        String found = list("?filters=" + filters("[\"subject\",\"=\",\"North one " + suffix + "\"]"), ADMIN)
+                .andReturn().getResponse().getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(found, "$[0].id");
+        list("?filters=" + filters("[\"id\",\"in\",[\"" + id + "\",\"" + java.util.UUID.randomUUID() + "\"]]"), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].subject", contains("North one " + suffix)));
+        list("?filters=" + filters("[\"id\",\"=\",\"not-an-id\"]"), ADMIN).andExpect(status().isBadRequest());
+    }
+
     @Test
     void refusesFiltersThatDoNotFitTheDocument() throws Exception {
         list("?filters=" + filters("[\"due_date\",\">\",\"next week\"]"), ADMIN)

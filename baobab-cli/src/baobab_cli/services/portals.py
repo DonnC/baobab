@@ -40,6 +40,25 @@ def module_for(workspace: Workspace, app: str) -> Path:
     return module
 
 
+def validate_name(name: str) -> str:
+    if not re.fullmatch(r'[a-z][a-z0-9-]*', name):
+        raise ValueError('Use a lowercase portal name such as customer.')
+    return name
+
+
+def require_free_prefix(workspace: Workspace, prefix: str) -> None:
+    for manifest in discover_apps(workspace):
+        owner = manifest.manifest_path.parents[3]
+        for item in load_manifest(owner)['portals']:
+            other = item['prefix']
+            if other == prefix or other.startswith(prefix + '/') or prefix.startswith(other + '/'):
+                raise ValueError(f'Portal prefix overlaps {other}.')
+        for page in (owner / 'src/main/resources/baobab/web-pages').glob('*.webpage.json'):
+            route = json.loads(page.read_text(encoding='utf-8')).get('route_path', '').rstrip('/')
+            if route == prefix or route.startswith(prefix + '/'):
+                raise ValueError(f'Portal prefix shadows app Web Page {route}.')
+
+
 def load_manifest(module: Path) -> dict:
     path = module / MANIFEST
     if not path.exists():
@@ -51,8 +70,7 @@ def load_manifest(module: Path) -> dict:
 
 
 def register_portal(workspace: Workspace, app: str, name: str, prefix: str, source: Path) -> dict:
-    if not re.fullmatch(r'[a-z][a-z0-9-]*', name):
-        raise ValueError('Portal name must be a lowercase identifier, for example customer.')
+    validate_name(name)
     prefix = validate_prefix(prefix)
     module = module_for(workspace, app)
     source = source.expanduser().resolve()
@@ -61,16 +79,7 @@ def register_portal(workspace: Workspace, app: str, name: str, prefix: str, sour
     payload = load_manifest(module)
     if any(item['id'] == name for item in payload['portals']):
         raise ValueError('Portal already registered; edit portals.json intentionally to change it.')
-    for manifest in discover_apps(workspace):
-        owner = manifest.manifest_path.parents[3]
-        for item in load_manifest(owner)['portals']:
-            other = item['prefix']
-            if other == prefix or other.startswith(prefix + '/') or prefix.startswith(other + '/'):
-                raise ValueError(f'Portal prefix overlaps {other}.')
-        for page in (owner / 'src/main/resources/baobab/web-pages').glob('*.webpage.json'):
-            route = json.loads(page.read_text(encoding='utf-8')).get('route_path', '').rstrip('/')
-            if route == prefix or route.startswith(prefix + '/'):
-                raise ValueError(f'Portal prefix shadows app Web Page {route}.')
+    require_free_prefix(workspace, prefix)
     portal = {'id': name, 'prefix': prefix, 'source': source.relative_to(module).as_posix(), 'metadata': {}}
     payload['portals'].append(portal)
     path = module / MANIFEST
@@ -142,10 +151,10 @@ def angular_command(workspace: Workspace, source: Path) -> list[str]:
 
 def create_portal(workspace: Workspace, app: str, name: str, prefix: str, install: bool = True) -> Path:
     """Use the actual Angular CLI, not a framework-specific replacement for Angular scaffolding."""
-    if not re.fullmatch(r'[a-z][a-z0-9-]*', name):
-        raise ValueError('Use a lowercase portal name such as customer.')
-    validate_prefix(prefix)
+    validate_name(name)
+    prefix = validate_prefix(prefix)
     module = module_for(workspace, app)
+    require_free_prefix(workspace, prefix)
     source = module / 'portals' / name
     if source.exists():
         raise ValueError('Portal source already exists; use portal register instead.')

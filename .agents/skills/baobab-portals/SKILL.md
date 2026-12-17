@@ -23,8 +23,8 @@ To match the site's look, read the public `GET /api/branding` (product name, bra
 With the owning app installed, from the clone:
 
 ```bash
-baobab portal create task customer /customer
-baobab portal dev task customer --port 4300 --backend http://127.0.0.1:8080
+baobab portal create --app task --name customer --path /customer
+baobab portal dev --app task --name customer --port 4300 --backend http://127.0.0.1:8080
 ```
 
 This scaffolds Angular, Tailwind and linked `@baobab/portal-sdk`, `@baobab/ui` and `@baobab/ui-angular` under `portals/customer`. Build pages from the shared components (`bb-page-header`, `bb-dialog`, `bb-menu`, `BbOverlay`, `bb-status-badge`, `bb-datetime`, `bb-avatar`, `bb-empty-state`, `bb-icon`) and classes (`bb-btn`, `bb-input`, `bb-select`, `bb-card`, `bb-table`) before writing your own; rebrand by overriding `--bb-` variables. `desk/projects/ui-angular/README.md` lists them. `portal dev` serves `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to a backend that must already be running. It is hot-reload tooling only.
@@ -38,14 +38,15 @@ Other commands: `portal install`, `portal install --update-lock`, `portal build`
 An Angular project already inside the app:
 
 ```bash
-baobab portal register task customer /customer baobab-apps/baobab-task/portals/customer
-baobab portal configure task customer     # Adds the SDK and Tailwind; keeps your source
+baobab portal register --app task --name customer --path /customer \
+  --source baobab-apps/baobab-task/portals/customer
+baobab portal configure --app task --name customer     # Adds the SDK and Tailwind; keeps your source
 ```
 
 React, Vue or any SPA: build with `<base href="/customer/">` and a matching router basename, then stage the output:
 
 ```bash
-baobab portal stage task customer path/to/browser-build
+baobab portal stage --app task --name customer --directory path/to/browser-build
 ```
 
 `portal dev` and `portal build` are Angular-only; `stage` takes any static build. Staging replaces the previous build.

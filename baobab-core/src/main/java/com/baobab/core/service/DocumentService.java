@@ -495,7 +495,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     /**
      * The document's own actions, offered when granting a role: those its {@code @BaobabMethod}s ask for, and
-     * those its service declares with {@code @BaobabActions} for code that checks them itself.
+     * those declared for it with {@code @BaobabActions}, for code that checks them itself.
      */
     public java.util.SortedSet<String> declaredActions(String documentType) {
         java.util.SortedSet<String> actions = new java.util.TreeSet<>();
@@ -506,14 +506,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
         com.baobab.core.controller.BaobabActions declared = org.springframework.core.annotation.AnnotationUtils
                 .findAnnotation(org.springframework.aop.support.AopUtils.getTargetClass(owner),
                         com.baobab.core.controller.BaobabActions.class);
-        if (declared != null) {
-            for (String action : declared.value()) {
-                String normalized = BaobabDocumentPermission.normalizeAction(action);
-                if (!normalized.isEmpty() && !isStandardPermission(normalized)) {
-                    actions.add(normalized);
-                }
-            }
-        }
+        java.util.stream.Stream.concat(
+                        declared == null || !declared.document().isBlank() ? java.util.stream.Stream.empty() : java.util.Arrays.stream(declared.value()),
+                        serviceRegistry == null ? java.util.stream.Stream.empty() : serviceRegistry.actionsDeclaredFor(documentType).stream())
+                .map(BaobabDocumentPermission::normalizeAction)
+                .filter(action -> !action.isEmpty() && !isStandardPermission(action))
+                .forEach(actions::add);
         if (resourceRegistry.find(documentType).filter(BResourceDefinition::shareable).isPresent()) {
             actions.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
         }

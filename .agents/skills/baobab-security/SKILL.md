@@ -183,7 +183,7 @@ public Map<String, Object> approve(PurchaseOrder order, Map<String, Object> args
 - Roles hold actions in the rule's `actions` field, one per line. The Desk grid shows an Actions column for documents that declare any. Granting an action also grants `read`.
 - Desk shows a record's Actions menu with only the actions the user holds. `GET /api/core/document/{document}/actions` lists them with `allowed`.
 - System Manager and Developer hold every action (`*`).
-- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")` so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
+- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")`, or on any bean with `@BaobabActions(document = "StockVoid", value = "void_head_office")` when the document has no service, so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
 
 Do not write `if (user.hasRole("Approver"))`. Role names are data that administrators rename and split. A check like that also cannot be granted to a second role.
 

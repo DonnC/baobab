@@ -6,6 +6,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- **Breaking: `baobab portal` commands take named options.** `baobab portal create --app task --name customer --path /customer` replaces the bare values, and every portal command asks for what you leave out.
+- Automation checks permissions instead of role names: `read` on Automation Run to see runs, and its new `operate` action to start and control them. Any role can hold them. Automation Viewer and Automation Operator keep what they could do.
+- `@BaobabActions(document = "...")` declares actions for a document without a service of its own.
+- Lists can be filtered by `id`, so the Users page shows the names of people's roles.
 - **Breaking: the server needs Java 25.** Install JDK 25 before upgrading, or set `JAVA_HOME` to one. Apps need it too. The SDK for external bots still works with Java 17.
 - Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
 - **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.

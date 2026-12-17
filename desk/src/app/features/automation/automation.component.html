@@ -3,7 +3,7 @@
     <bb-icon name="activity" [size]="19" class="text-brand"></bb-icon>
     <div class="min-w-0 flex-1"><h1 class="truncate text-base font-semibold">Automation</h1><p class="hidden truncate text-xs text-muted-foreground sm:block">Operations overview / bots, workers and run evidence</p></div>
     @if (selected() && !detailsOpen()) { <button type="button" aria-label="Open run details" title="Open run details" (click)="detailsOpen.set(true)" class="bb-btn bb-btn-icon"><bb-icon name="panel-right" [size]="16"></bb-icon></button> }
-    <button type="button" aria-label="Refresh automation" title="Refresh" [disabled]="busy()" (click)="refresh()" class="bb-btn bb-btn-icon"><bb-icon name="refresh-cw" [size]="16"></bb-icon></button>
+    @if (api.access().enabled) { <button type="button" aria-label="Refresh automation" title="Refresh" [disabled]="busy()" (click)="refresh()" class="bb-btn bb-btn-icon"><bb-icon name="refresh-cw" [size]="16"></bb-icon></button> }
     @if (api.access().operate) { <button type="button" aria-label="New run" title="New run" (click)="detailsOpen.set(false);creating.set(!creating())" class="bb-btn bb-btn-primary"><bb-icon name="plus" [size]="14"></bb-icon><span class="hidden sm:inline">New run</span></button> }
   </header>
   @if (!api.access().enabled) {
@@ -12,7 +12,7 @@
       <p class="mt-1 text-muted-foreground">Set <code class="rounded-md bg-muted px-1 font-mono text-xs">baobab.automation.enabled=true</code> and restart Baobab to run bots.</p>
     </div>
   } @else if (!api.access().read) {
-    <p class="p-6 text-sm text-muted-foreground">You do not have access to automation. Ask an administrator for the Automation Viewer or Automation Operator role.</p>
+    <p class="p-6 text-sm text-muted-foreground">You do not have access to automation. Ask an administrator for permission to read Automation Run.</p>
   }
   @if (error()) { <p role="alert" class="border-b border-amber-500/20 bg-warning/10 px-5 py-3 text-sm text-amber-800">{{ error() }}</p> }
   @if (creating()) {
@@ -23,7 +23,7 @@
       <p class="text-xs text-muted-foreground">The same key deduplicates the business operation. Never include passwords.</p><button type="submit" [disabled]="busy()" class="bb-btn bb-btn-primary justify-self-end">Submit</button>
     </form>
   }
-  @if (api.access().read) {
+  @if (api.access().enabled && api.access().read) {
   <div class="stats-overview max-h-[42vh] shrink-0 overflow-auto border-b border-border bg-linear-to-br from-brand/5 via-card to-card px-4 py-4 sm:px-6">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><p class="text-[10px] font-semibold uppercase tracking-[.18em] text-muted-foreground">Control room</p><p class="text-[10px] text-muted-foreground">Tenant-wide counters / auto refresh 10s</p></div>
     <div class="stats-grid grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">

@@ -53,11 +53,11 @@ Pages load their data with Angular's `resource` and use Signal Forms. The look c
 ## Develop, test and ship
 
 ```bash
-baobab portal install task operations   # npm ci with the portal's own lockfile
-baobab portal dev task operations       # live reload on port 4300, API proxied to 8080
-baobab portal test task operations      # unit tests
-baobab portal e2e task operations       # a real browser against a fresh in-memory server
-baobab portal build task operations     # production build, staged for the app
+baobab portal install --app task --name operations      # npm ci with the portal's own lockfile
+baobab portal dev --app task --name operations          # live reload on port 4300, API proxied to 8080
+baobab portal test --app task --name operations         # unit tests
+baobab portal e2e --app task --name operations          # a real browser against a fresh in-memory server
+baobab portal build --app task --name operations        # production build, staged for the app
 baobab release app task --output task-release.zip
 ```
 

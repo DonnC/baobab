@@ -20,8 +20,8 @@ import { BbPageHeader } from '@baobab/ui-angular';
 })
 export class Build {
   protected readonly steps = [
-    { title: 'Create it', text: 'An Angular project with sign-in and these components, inside your app.', command: 'baobab portal create my-app customer /customer' },
-    { title: 'Work on it', text: 'Changes show as you save. Requests go to your running Baobab.', command: 'baobab portal dev my-app customer' },
-    { title: 'Build it', text: "Baobab serves it at /customer/ and lists it on the app's page in Desk.", command: 'baobab portal build my-app customer' },
+    { title: 'Create it', text: 'An Angular project with sign-in and these components, inside your app.', command: 'baobab portal create --app my-app --name customer --path /customer' },
+    { title: 'Work on it', text: 'Changes show as you save. Requests go to your running Baobab.', command: 'baobab portal dev --app my-app --name customer' },
+    { title: 'Build it', text: "Baobab serves it at /customer/ and lists it on the app's page in Desk.", command: 'baobab portal build --app my-app --name customer' },
   ];
 }

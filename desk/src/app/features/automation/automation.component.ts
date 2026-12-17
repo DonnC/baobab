@@ -55,7 +55,7 @@ export class AutomationComponent {
     { name: 'decision', submission: { action: () => this.confirm() } });
   private generation = 0;
   constructor() { effect(onCleanup => {
-    if (this.api.access().read) {
+    if (this.api.access().enabled && this.api.access().read) {
       untracked(() => void this.refresh());
       const timer = window.setInterval(() => {
         if (document.visibilityState === 'visible' && !this.busy() && !this.creating() && !this.confirmation())

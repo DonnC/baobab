@@ -11,7 +11,6 @@ import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { ShellStateService } from '../shell/shell-state.service';
-import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { canCustomizeDocument } from '../../utils/helpers/workspace-catalog.helper';
 
@@ -107,7 +106,7 @@ export class UsersComponent {
     const ids = [...new Set(rows.map(row => this.text(row,'primary_role')).filter(id => /^[0-9a-f-]{36}$/i.test(id)))];
     if (!ids.length) return;
     try {
-      const roles = await firstValueFrom(this.http.get<BaobabDocument[]>('/api/document/Role', {params: {limit: ids.length, fields: JSON.stringify(['id','name']), filters: JSON.stringify([['id','in',ids]])}, context: silentHttpContext()}));
+      const { rows: roles } = await firstValueFrom(this.api.getListResult('Role', {limit: ids.length, offset: 0, fields: ['id','name'], filters: [['id','in',ids]]}));
       if (revision === this.revision) this.roleNames.set(Object.fromEntries(roles.map(role => [String(role['id']),String(role['name'] ?? '')])));
     } catch { if (revision === this.revision) this.roleNames.set({}); }
   }

@@ -60,7 +60,7 @@ baobab rpa create --name customer-bot --directory ../customer-bot --language pyt
 
 The Java app template supplies separate workflow configuration and `RunStep.java`; configuration and bean names are app-prefixed so several generated apps can coexist. A standalone project is a normal Java or Python project, not an installed app. A Python project receives the SDK copied from the CLI and runs locally until you start it with `--managed`; a Java project depends on `com.baobab:baobab-rpa-sdk` at the framework version of your checkout. Publish a standalone bot with `baobab rpa register`, which also grants one worker identity. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN` and a private `BAOBAB_RESULT_SPOOL` before running a managed worker. Grants do not create accounts or issue tokens. Generic templates add no browser library; the live samples below show Selenium and Playwright.
 
-Open `/desk/automation`. The sidebar link appears only when enabled and authorized. `Automation Viewer` can inspect redacted state/history; `Automation Operator` can submit/control runs. Existing `Developer` and `System Manager` roles can operate it. Create/assign named roles through normal user administration. Server checks are authoritative; worker grants never imply management access.
+Open `/desk/automation`. The sidebar link appears only when enabled and authorized. Access is two permissions on **Automation Run**: `read` shows redacted state and history, and the `operate` action submits and controls runs. The roles `Automation Viewer` and `Automation Operator` come with them, `Developer` and `System Manager` hold both, and you can grant them to any role of your own. Server checks are authoritative; worker grants never imply management access.
 
 The screen provides submission, refresh, pagination, activity, delivery status, confirmed controls and evidence-required recovery. Viewer snapshots strip input, checkpoints, outputs, pending results and delivery payloads. Framework history stores output codes rather than raw customer output. Operators remain privileged; apps must classify sensitive data and keep credentials out of payloads/artifacts.
 
@@ -166,7 +166,7 @@ AutomationWorkerGrant customerWorkerGrant() {
 }
 ```
 
-Grants do not create accounts, issue tokens or authorize another tenant. Operator/viewer roles govern management access; workers cannot read complete management snapshots or report another worker's assignment. Authenticated principal supplies worker identity, never a body field. Trusted Java engine calls are not a permission boundary: app entry points must authorize their callers.
+Grants do not create accounts, issue tokens or authorize another tenant. The `read` and `operate` permissions on Automation Run govern management access; workers cannot read complete management snapshots or report another worker's assignment. Authenticated principal supplies worker identity, never a body field. Trusted Java engine calls are not a permission boundary: app entry points must authorize their callers.
 
 Every route requires `X-Baobab-Automation-Protocol: experimental-1`. These endpoints deliberately do not claim compatibility with the richer proposed `baobab.automation.v1` design. The Python SDK is local prerelease `0.1.0a1`, not a published package. Install it from this checkout into a worker-owned virtual environment:
 

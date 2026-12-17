@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
+@org.junit.jupiter.api.extension.ExtendWith(AutomationRoles.class)
 class AutomationAccessTest {
     AutomationController controller;
     AutomationEngine engine;

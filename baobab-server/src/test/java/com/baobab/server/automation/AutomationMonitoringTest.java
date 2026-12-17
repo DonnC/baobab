@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
+@org.junit.jupiter.api.extension.ExtendWith(AutomationRoles.class)
 class AutomationMonitoringTest {
     JdbcTemplate jdbc; JdbcAutomationStore store; AutomationEngine engine; AutomationMonitoring monitor; AutomationDefinition workflow;
     @BeforeEach void setup() {

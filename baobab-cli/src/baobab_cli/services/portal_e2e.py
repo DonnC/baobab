@@ -30,7 +30,7 @@ def run_portal_e2e(workspace: Workspace, owner: str, name: str, timeout: int = 1
     if not package.is_file() or 'e2e' not in json.loads(package.read_text(encoding='utf-8')).get('scripts', {}):
         raise ValueError(f'Portal {owner}/{name} has no "e2e" script in its package.json.')
     if not (source / 'node_modules').is_dir():
-        raise ValueError(f'Install the portal dependencies first: baobab portal install {owner} {name}')
+        raise ValueError(f'Install the portal dependencies first: baobab portal install --app {owner} --name {name}')
     browser = os.environ.get('CHROME_BIN')
     if not browser:
         for candidate in ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

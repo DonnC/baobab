@@ -25,10 +25,10 @@ Change or fix shared transport here once. `baobab test run` builds every enabled
 For an existing Angular portal:
 
 ```powershell
-baobab portal configure task operations
-baobab portal install task operations --update-lock
+baobab portal configure --app task --name operations
+baobab portal install --app task --name operations --update-lock
 baobab portal sdk-test
-baobab portal build task operations
+baobab portal build --app task --name operations
 ```
 
 Change the app's old relative client import to `@baobab/portal-sdk` once during migration. `portal configure` preserves app source, scripts, other dependencies and PostCSS plugins; it does not delete a developer's existing client files. New portals never generate a `baobab-api.ts` copy. The Task example has already been migrated and its redundant copy removed.
@@ -37,7 +37,7 @@ Change the app's old relative client import to `@baobab/portal-sdk` once during 
 
 After build, the package is bundled into each portal's compiled frontend. Baobab serves those assets at the installed app's registered URL prefix, on its Spring server, alongside the API. There is **no SDK Node server and no portal Angular process in deployment**. The optional `portal dev` process is an Angular hot-reload tool that proxies to an already-running backend; it is not the deployed portal.
 
-Tests: `baobab portal sdk-test` (no business database), `baobab test run`, and the Task example's isolated `portal e2e task operations` workflow.
+Tests: `baobab portal sdk-test` (no business database), `baobab test run`, and the Task example's isolated `portal e2e --app task --name operations` workflow.
 # Deployment mounts
 
 When `baseUrl` is omitted, the SDK reads the framework's `baobab-base-path`

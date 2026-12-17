@@ -46,7 +46,7 @@ For HTTP, prefer Spring's `RestTestClient` (`@AutoConfigureRestTestClient` besid
 
 Generated code is rewritten, so do not test its internals.
 
-For portals: `baobab portal test OWNER NAME`, `baobab portal e2e OWNER NAME`, `baobab portal sdk-test`.
+For portals: `baobab portal test --app APP --name NAME`, `baobab portal e2e --app APP --name NAME`, `baobab portal sdk-test`.
 
 For packaging: `baobab release verify --target PATH --portal APP/PORTAL` tests deployed artifacts on a separate database, never production records. `baobab test upgrade` runs prepare, rehearse, apply, accept and restore on an owned PostgreSQL 16 container, including damaging changes that must be refused. It needs Docker.
 

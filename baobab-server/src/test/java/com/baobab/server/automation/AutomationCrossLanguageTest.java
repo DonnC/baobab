@@ -15,6 +15,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.*;
 
+@org.junit.jupiter.api.extension.ExtendWith(AutomationRoles.class)
 class AutomationCrossLanguageTest {
     @Test void javaAppAndPythonWorkerExecuteTheSameDurableFlowOverHttp() throws Exception {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
