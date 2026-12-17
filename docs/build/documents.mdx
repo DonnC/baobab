@@ -128,6 +128,32 @@ To open the builder for an existing document, hover its row under **Documents** 
 
 Use [Vant authoring](/build/scripts) for the form layout and [document generation](/build/generation) for the metadata, Java and schema path. Keep mandatory rules in the [document lifecycle](/build/lifecycle).
 
+### Copy records and forms
+
+In a record's **Options** menu, **Duplicate** opens a new form filled from it. **Copy** puts the record on the clipboard: paste it on any Desk page, also of another site, to fill a new form. Nothing is saved until you press **Save**.
+
+The new form takes what fits. It leaves out the record's name and owner, unique fields, passwords, and fields marked `"no_copy": true` (the builder's **No Copy** switch), such as an approval or a payment reference. Table rows follow the same rules.
+
+In code, `Baobab.copyValues(record)` returns those values:
+
+```java
+Map<String, Object> values = Baobab.copyValues(task);
+values.put("subject", "Follow up: " + values.get("subject"));
+Baobab.create("Task", values);
+```
+
+To start a document from another one's layout, choose **Copy form** in its builder and paste it in the new document's builder.
+
+### Highlight text in a field
+
+`"text_highlights": ["placeholder"]` on a Data, Text or Text Editor field of the form marks `{{ doc.name }}` as people type, as in Notification Templates. The builder's switch is **Highlight {{ }}**. Mark something else with a pattern and a tone (`primary`, `success`, `warning`, `danger` or `neutral`):
+
+```json
+"text_highlights": ["placeholder", { "pattern": "INV-\\d+", "tone": "warning" }]
+```
+
+A form script can set it too, with `frm.set_df_property('body', 'text_highlights', [...])`. It only changes how the text looks.
+
 ## Build and package
 
 After adding your definitions and code:

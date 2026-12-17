@@ -19,6 +19,8 @@ Raw SQL is faster because it skips work. Compare guarantees as well as time.
 
 ## Another app's documents
 
+To start a record from another one, pass `Baobab.copyValues(record)` to `Baobab.create(type, values)`.
+
 When an app works with documents it does not own, use the generic facade instead of depending on that app's classes: `Baobab.get(type, nameOrId)`, `Baobab.list(type, Map.of("field", value), limit)` and `Baobab.create(type, values)`. They act as the current user (READ, READ with record scopes, CREATE), and create runs the document's own service and hooks. Read fields with `document.fieldValue("field")`, which works whether or not the type has a generated class. Check `Baobab.meta().find(type)` first when the other app may not be installed.
 
 ## REST API

@@ -61,6 +61,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Desk
 
 - **Timeline** shows what a person did, or what happened to a record: a map of steps over time, **Play** to go through them, and filters for changes, refusals and failures. Open it from **Activity**, from a user or record, or with **Replay from here** on an event.
+- **Copy and paste records and forms**: **Copy** in a record's Options, then paste on any Desk page to fill a new one. **Copy form** does the same between form builders. **No Copy** keeps a field out, and app code gets the same with `Baobab.copyValues`. The old **Copy** is now **Duplicate**. [Copy records and forms](docs/build/documents.mdx#copy-records-and-forms)
+- **Highlighted text in fields**: Notification Templates and Rules mark `{{ placeholders }}` as you type. Any field can mark its own patterns. [Highlight text in a field](docs/build/documents.mdx#highlight-text-in-a-field)
 - **Short error codes**: an error shows a code such as `BB-90`, and a reference to copy when people cannot fix it themselves: `BB-90 · 7K4M2Q`. Type or paste either in Desk's search. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
 - Desk and the Task portal test with Vitest instead of Karma and Jasmine, so their unit tests need no browser.
 - **Faster first load**: the sign-in page and Desk download less than half of what they did (170 kB instead of 376 kB). Lists and forms are fetched in the background once the browser is idle, and pages fade into each other unless the device asks for less motion.

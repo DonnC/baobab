@@ -43,6 +43,8 @@ Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory
 
 - `options`: newline-separated choices for Select, the target document for Link and ChildTable.
 - `regex`: field validation in the form.
+- `no_copy`: the field stays out when a record is duplicated or pasted. Unique fields and passwords always do.
+- `text_highlights`: `["placeholder"]` marks `{{ }}`; or `{ "pattern", "tone" }`. Data, Text and Text Editor only, and only a look.
 - `fetch_from`: `link_field.field`, fills the field when the link changes. See `baobab-documents`.
 - `depends_on`: visible when the expression is truthy; `mandatory_depends_on` likewise for required.
 

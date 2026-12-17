@@ -88,6 +88,7 @@
             {
               "id": "notification-template-subject",
               "fieldname": "subject",
+              "text_highlights": ["placeholder"],
               "fieldtype": "Data",
               "label": "Subject",
               "placeholder": "{{ doc.name }} failed"
@@ -95,6 +96,7 @@
             {
               "id": "notification-template-body",
               "fieldname": "body",
+              "text_highlights": ["placeholder"],
               "fieldtype": "Text Editor",
               "label": "Body",
               "placeholder": "{{ recipient.full_name }}, {{ doc.name }} failed."
@@ -102,6 +104,7 @@
             {
               "id": "notification-template-text-body",
               "fieldname": "text_body",
+              "text_highlights": ["placeholder"],
               "fieldtype": "Text",
               "label": "Text",
               "placeholder": "{{ doc.name }} failed. {{ link }}"

@@ -241,6 +241,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return service.insert(documentType, service.applyInput(documentType, document, values));
     }
 
+    /**
+     * The values a new record may take from this one, as Desk's Duplicate does: without its id, name and owner,
+     * fields marked {@code no_copy}, unique fields and passwords. Change what differs and pass them to {@link #create}.
+     */
+    public static Map<String, @Nullable Object> copyValues(BaobabDocument record) {
+        return com.baobab.core.service.DocumentCopy.values(meta(), record);
+    }
+
     @SuppressWarnings("unchecked")
     private static DocumentService<BaobabDocument> untyped(String documentType) {
         return (DocumentService<BaobabDocument>) DocumentServiceProvider.registry().getServiceByName(documentType)

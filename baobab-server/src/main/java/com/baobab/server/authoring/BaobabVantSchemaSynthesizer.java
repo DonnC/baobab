@@ -131,6 +131,9 @@ public class BaobabVantSchemaSynthesizer {
         if (hasText(field.fetchFrom())) {
             target.put("fetch_from", field.fetchFrom());
         }
+        if (field.noCopy()) {
+            target.put("no_copy", true);
+        }
         if (field.indexed()) {
             target.put("indexed", true);
         }

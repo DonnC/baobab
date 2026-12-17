@@ -4,7 +4,7 @@ import { mismatch, newPassword } from '../../core/auth/new-password';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
-import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
+import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
 
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
@@ -487,6 +487,10 @@ export class DocumentViewComponent {
       const requested = this.assistantConversation();
       untracked(() => this.assistantOpen.set(!!name && !!requested));
     });
+    effect(() => {
+      this.documentDraftState.pasted();
+      untracked(() => this.fillFromPaste());
+    });
     // On its own, so other form state changing cannot bring back the version from before a save.
     effect(() => { this.loadedVersion = this.vm()?.record?.['version']; });
     effect(() => {
@@ -511,7 +515,8 @@ export class DocumentViewComponent {
       if (this.newRecordContextKey() !== draftContextKey) {
         this.newRecordContextKey.set(draftContextKey);
         if (!current.documentName) {
-          this.initialDraftRecord.set(this.documentDraftState.consumeDraft(current.documentType));
+          const draft = this.documentDraftState.consumeDraft(current.documentType);
+          this.initialDraftRecord.set(draft && copyableValues(current.schemaDocument, draft));
         } else {
           this.initialDraftRecord.set(null);
         }
@@ -569,7 +574,8 @@ export class DocumentViewComponent {
     const single = this.isSingle();
     return [
       { label: 'New Record', icon: 'plus', show: create, run: () => this.createNewRecord() },
-      { label: 'Copy', icon: 'layers', show: saved && create, run: () => this.copyCurrentRecord() },
+      { label: 'Duplicate', icon: 'layers', show: saved && create, run: () => this.duplicateRecord() },
+      { label: 'Copy', icon: 'copy', show: saved && !single, run: () => this.copyRecord() },
       { label: 'Open List', icon: 'list', show: !single, run: () => this.router.navigate(this.listRouteLink()) },
       { label: 'Notify', icon: 'bell', show: saved && !single && this.notifyAccess().send, run: () => this.notifyAboutRecord() },
       { label: 'Copy Link', icon: 'arrow-right', run: () => this.copyRecordLink() },
@@ -618,14 +624,20 @@ export class DocumentViewComponent {
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
 
-  protected copyCurrentRecord(): void {
+  protected async copyRecord(): Promise<void> {
+    const current = this.vm();
+    if (!current?.record) return;
+    await copyRecord(current.schemaDocument, current.documentType, current.record);
+    this.overlay.showSuccess('Copied', 'Paste it on any Desk page to fill a new one.');
+  }
+
+  protected duplicateRecord(): void {
     const current = this.vm();
     if (!current?.record) {
       return;
     }
 
-    const copyPayload = this.sanitizedCopyPayload(current.record);
-    this.documentDraftState.setCopyDraft(current.documentType, copyPayload);
+    this.documentDraftState.setCopyDraft(current.documentType, current.record);
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
 
@@ -899,30 +911,13 @@ export class DocumentViewComponent {
     return value === null || value === undefined || value === '' ? null : String(value);
   }
 
-  private sanitizedCopyPayload(record: BaobabDocument): Record<string, unknown> {
-    const excludedKeys = new Set([
-      'id',
-      'name',
-      'docstatus',
-      'created_at',
-      'created_by',
-      'modified_at',
-      'modified_by',
-      'creation',
-      'owner'
-    ]);
-
-    return Object.fromEntries(
-      Object.entries(record).filter(([key, value]) => {
-        if (excludedKeys.has(key)) {
-          return false;
-        }
-        if (value === undefined) {
-          return false;
-        }
-        return true;
-      })
-    );
+  /** A paste into a new form that is already open keeps what was typed in the other fields. */
+  private fillFromPaste(): void {
+    const current = this.vm();
+    const form = this.nativeForm();
+    const draft = current && !current.documentName && form ? this.documentDraftState.consumeDraft(current.documentType) : null;
+    if (!draft) return;
+    Object.entries(copyableValues(current!.schemaDocument, draft)).forEach(([field, value]) => form!.set_value(field, value));
   }
 
   private versionChangesPayload(): unknown {

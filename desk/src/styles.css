@@ -3,7 +3,7 @@
 @import "quill-table-better/dist/quill-table-better.css";
 @import "@angular/cdk/overlay-prebuilt.css";
 @import "tailwindcss";
-@import "./vant-theme.css";
+@import "vant-flow/theme/tailwind.css";
 @import "@baobab/ui/tokens.css";
 @import "@baobab/ui/tailwind-theme.css";
 @import "@baobab/ui/vant-flow.css";
@@ -165,14 +165,3 @@
 .assistant-answer table { @apply my-2 block w-full overflow-x-auto border-collapse text-xs; }
 .assistant-answer th, .assistant-answer td { @apply border border-border px-2 py-1 text-left align-top; }
 .assistant-answer th { @apply bg-muted font-semibold; }
-
-/*
- * vant-flow covers read-only fields and takes the mouse from read-only forms. Long text must still scroll and be
- * copied; these two controls refuse typing themselves. The rich text editor does not, so it stays covered.
- */
-.form-readonly .canvas-field :is(textarea, .vf-code) {
-  pointer-events: auto;
-}
-:is(textarea, :has(textarea, .vf-code)) ~ .absolute.inset-0.bg-transparent.cursor-not-allowed {
-  display: none;
-}
