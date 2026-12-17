@@ -1,11 +1,11 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MenuChoice, MenuComponent } from './menu.component';
+import { MenuChoice, BbMenu } from './menu.js';
 
 const ran = vi.fn();
 
-@Component({ imports: [MenuComponent], template: '<app-menu label="Options" [choices]="choices">…</app-menu>' })
+@Component({ imports: [BbMenu], template: '<bb-menu label="Options" [choices]="choices">…</bb-menu>' })
 class HostComponent {
   readonly choices: MenuChoice[] = ['Copy', 'Delete'].map(label => ({ label, icon: 'plus', run: () => ran(label) }));
 }

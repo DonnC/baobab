@@ -1,16 +1,12 @@
 import { Combobox, ComboboxPopup, ComboboxWidget } from '@angular/aria/combobox';
 import { Listbox, Option } from '@angular/aria/listbox';
 import { findErrorCode, findReference } from '../../../utils/helpers/reference.helper';
-import { initials } from '../../../utils/helpers/initials.helper';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import { BbDatetime, BbIcon, BbMenu, BbOverlay, initials, MenuChoice } from '@baobab/ui-angular';
 import { BrowserAuth } from '../../../core/auth/browser-auth';
-import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 
 import { RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { MenuChoice, MenuComponent } from '../../../shared/ui/menu/menu.component';
-import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { Datetime } from '../../../shared/ui/datetime/datetime';
 import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, TRACE_ROUTE } from '../../../utils/constants/routes.const';
 import { AssistantService } from '../../assistant/assistant.service';
 import { InboxItem, NotificationInboxService } from '../../../core/notifications/notification-inbox.service';
@@ -28,14 +24,14 @@ interface SearchResult {
 
 @Component({
   selector: 'app-topbar',
-  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, Datetime, IconComponent, MenuComponent],
+  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, BbDatetime, BbIcon, BbMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './topbar.component.html'
 })
 export class TopbarComponent {
   private readonly router = inject(Router);
   private readonly auth = inject(BrowserAuth);
-  private readonly overlays = inject(OverlayManagerService);
+  private readonly overlays = inject(BbOverlay);
   protected async changePassword(): Promise<void> {
     await this.router.navigate(['/change-password'], { queryParams: { returnUrl: this.router.url } });
   }

@@ -5,13 +5,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, distinctUntilChanged, firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { formatDate } from '@angular/common';
+import { BbEmptyState, BbOverlay } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabWebPageRuntime } from '../../data-access/models/baobab-api.models';
 import { RequestContextService } from '../../core/auth/request-context.service';
 import { BrowserAuth } from '../../core/auth/browser-auth';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 
 interface RuntimePageState {
   page: BaobabWebPageRuntime | null;
@@ -30,7 +29,7 @@ const isListOptions = (value: ListOptions | Record<string, string | number>): va
 @Component({
   selector: 'app-web-page-runtime',
   standalone: true,
-  imports: [EmptyStateComponent],
+  imports: [BbEmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-screen flex-col bg-background text-foreground' },
   template: `
@@ -46,7 +45,7 @@ const isListOptions = (value: ListOptions | Record<string, string | number>): va
               <button
                 type="button"
                 (click)="openDesk(page.module)"
-                class="rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground transition hover:bg-accent">
+                class="bb-btn">
                 Open Desk
               </button>
             </div>
@@ -58,10 +57,10 @@ const isListOptions = (value: ListOptions | Record<string, string | number>): va
         </section>
       } @else if (state.error) {
         <section class="flex flex-1 items-center justify-center px-6">
-          <app-empty-state
+          <bb-empty-state
             title="Web Page Unavailable"
             [message]="state.error">
-          </app-empty-state>
+          </bb-empty-state>
         </section>
       }
     }
@@ -72,7 +71,7 @@ export class WebPageRuntimeComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(BaobabHttpService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly requestContext = inject(RequestContextService);
   private readonly browserAuth = inject(BrowserAuth);
 

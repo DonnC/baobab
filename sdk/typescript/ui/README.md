@@ -12,6 +12,8 @@ everything an organisation runs on Baobab looks like one product.
 
 Colours are RGB channels, so `rgb(var(--bb-brand) / 0.1)` and Tailwind's `bg-brand/10` both work.
 
+Angular portals also have [components](../../../desk/projects/ui-angular/README.md): menus, dialogs, messages, badges and more.
+
 ## Theming
 
 Override tokens after importing them. A rebrand or a tenant theme is one block, with no rebuild:

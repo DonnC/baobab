@@ -3,12 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { BbIcon } from '@baobab/ui-angular';
 
 import { RequestContextService } from '../../core/auth/request-context.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabResourceDefinition, WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { buildModuleDocumentSummaries } from '../../utils/helpers/workspace-catalog.helper';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
   APP_ROUTE,
   DESK_ROUTE,
@@ -18,7 +18,7 @@ import { ShellStateService } from '../shell/shell-state.service';
 
 @Component({
   selector: 'app-dev-home',
-  imports: [AsyncPipe, RouterLink, IconComponent],
+  imports: [AsyncPipe, RouterLink, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dev-home.component.html'
 })

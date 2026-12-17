@@ -22,7 +22,7 @@ describe('API secret dialog', () => {
     expect(copy).not.toHaveBeenCalled();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Copied to clipboard.');
-    fixture.componentInstance.dismiss();
+    fixture.nativeElement.querySelector('dialog').close();
     expect(dialog.open).toBe(false);
     fixture.destroy();
   });

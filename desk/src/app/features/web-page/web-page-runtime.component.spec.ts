@@ -4,11 +4,11 @@ import { loaded } from '../../../testing/time';
 import { provideTestBranding } from '../../core/branding/branding.testing';
 import { ActivatedRoute, Router, UrlSegment } from '@angular/router';
 import { of } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 import { WebPageRuntimeComponent } from './web-page-runtime.component';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { RequestContextService } from '../../core/auth/request-context.service';
 import { BrowserAuth } from '../../core/auth/browser-auth';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 const pageAt = (path: string, isPublic: boolean) => ({ name: 'test', title: 'Page', module: 'task',
   route_path: path, enabled: true, is_public: isPublic, template: '<p>Hello</p>',
@@ -21,7 +21,7 @@ const render = async (path: string, resolve: Mock, signedIn: boolean) => {
       { provide: BaobabHttpService, useValue: { resolveWebPage: resolve } },
       { provide: RequestContextService, useValue: { accessToken: () => null, browserSession: () => false, tenantId: () => 'test', actor: () => '' } },
       { provide: BrowserAuth, useValue: { restore: () => Promise.resolve(signedIn) } },
-      { provide: OverlayManagerService, useValue: { showError: vi.fn() } }
+      { provide: BbOverlay, useValue: { showError: vi.fn() } }
     ] });
   const fixture = TestBed.createComponent(WebPageRuntimeComponent);
   fixture.autoDetectChanges();

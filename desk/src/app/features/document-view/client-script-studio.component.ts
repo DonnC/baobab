@@ -12,12 +12,11 @@ import {
 } from 'vant-flow';
 import { composeForm } from 'vant-flow';
 import { VF_BAOBAB_SCRIPT_NAMESPACE } from 'vant-flow/baobab';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabDocumentRuntimeDescriptor, WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 
 interface ClientScriptSnippetGroup {
@@ -124,7 +123,7 @@ const buildFieldExplorer = (
 
 @Component({
   selector: 'app-client-script-studio',
-  imports: [FormField, EditorComponent, IconComponent, VantWrapperComponent],
+  imports: [FormField, EditorComponent, BbIcon, VantWrapperComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-script-studio.component.html',
   styles: [`
@@ -149,7 +148,7 @@ const buildFieldExplorer = (
 export class ClientScriptStudioComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly destroyRef = inject(DestroyRef);
   private editorInstance: {
     focus: () => void;

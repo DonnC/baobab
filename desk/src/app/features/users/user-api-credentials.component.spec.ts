@@ -3,8 +3,8 @@ import { fakeTime } from '../../../testing/time';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 import { UserApiCredentialsComponent } from './user-api-credentials.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 describe('Shared User API credentials controls', () => {
   function setup() {
@@ -13,7 +13,7 @@ describe('Shared User API credentials controls', () => {
     fixture.componentRef.setInput('email', 'alice@example.org');
     fixture.componentRef.setInput('canManage', true);
     fixture.detectChanges();
-    vi.spyOn(TestBed.inject(OverlayManagerService), 'confirm').mockReturnValue(of(true));
+    vi.spyOn(TestBed.inject(BbOverlay), 'confirm').mockReturnValue(of(true));
     return { fixture, http: TestBed.inject(HttpTestingController) };
   }
   it('retains the one-time secret until dismissal before refreshing the parent form', fakeTime(async (tick) => {
@@ -64,7 +64,7 @@ describe('Shared User API credentials controls', () => {
     const { fixture, http } = setup();
     fixture.componentRef.setInput('enabled', true);
     fixture.detectChanges();
-    const overlay = TestBed.inject(OverlayManagerService);
+    const overlay = TestBed.inject(BbOverlay);
     const success = vi.spyOn(overlay, 'showSuccess').mockReturnValue(undefined);
     const changed = vi.fn().mockName('changed');
     fixture.componentInstance.changed.subscribe(changed);

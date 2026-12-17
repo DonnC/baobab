@@ -1,3 +1,4 @@
+import { IconName } from '@baobab/ui-angular';
 import {
   BaobabAppSummary,
   BaobabDocumentPermission,
@@ -8,7 +9,6 @@ import {
   WorkspaceCatalog,
   WorkspaceDocumentSummary
 } from '../../data-access/models/baobab-api.models';
-import { IconName } from '../../shared/ui/icon/icon.component';
 import { EDITABLE_CORE_DOCUMENTS, SERVER_MANAGED_DOCUMENTS } from '../constants/ui-shell.const';
 
 const APP_ICON_BY_ID: Record<string, IconName> = {

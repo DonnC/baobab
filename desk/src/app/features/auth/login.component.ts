@@ -3,16 +3,16 @@ import { BrandingService } from '../../core/branding/branding.service';
 import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { BbIcon } from '@baobab/ui-angular';
 import { BrowserAuth } from '../../core/auth/browser-auth';
 import { RequestContextService } from '../../core/auth/request-context.service';
 
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { DESK_ROUTE, DEV_ROUTE, SIGNUP_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormField, FormRoot, IconComponent],
+  imports: [FormField, FormRoot, BbIcon],
   templateUrl: './login.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { BbIcon } from '@baobab/ui-angular';
 import { ASSISTANT_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { AssistantChatComponent } from './assistant-chat.component';
 import { AssistantService } from './assistant.service';
@@ -12,7 +12,7 @@ import { AssistantService } from './assistant.service';
  */
 @Component({
   selector: 'app-assistant-record-panel',
-  imports: [RouterLink, IconComponent, AssistantChatComponent],
+  imports: [RouterLink, BbIcon, AssistantChatComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
@@ -21,23 +21,23 @@ import { AssistantService } from './assistant.service';
       class="absolute inset-y-0 right-0 z-30 flex w-[min(26rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:static lg:z-auto lg:w-96 lg:shadow-none">
       <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
         <div class="flex min-w-0 items-center gap-2">
-          <app-icon name="sparkles" [size]="15"></app-icon>
+          <bb-icon name="sparkles" [size]="15"></bb-icon>
           <span class="truncate text-xs font-semibold text-foreground">Assistant · {{ name() ?? 'New ' + documentType() }}</span>
         </div>
         <div class="flex items-center gap-1">
           <button type="button" (click)="conversation.set(null)" [title]="name() ? 'New chat about this record' : 'New chat'"
             class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-            <app-icon name="plus" [size]="14"></app-icon><span class="sr-only">New chat</span>
+            <bb-icon name="plus" [size]="14"></bb-icon><span class="sr-only">New chat</span>
           </button>
           @if (conversation()) {
           <a [routerLink]="['/', desk, assistantRoute, conversation()]" title="Open in the Assistant page"
             class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-            <app-icon name="external-link" [size]="14"></app-icon><span class="sr-only">Open in the Assistant page</span>
+            <bb-icon name="external-link" [size]="14"></bb-icon><span class="sr-only">Open in the Assistant page</span>
           </a>
           }
           <button type="button" (click)="closed.emit()" title="Close"
             class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-            <app-icon name="x" [size]="14"></app-icon><span class="sr-only">Close</span>
+            <bb-icon name="x" [size]="14"></bb-icon><span class="sr-only">Close</span>
           </button>
         </div>
       </div>

@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { BbIcon } from '@baobab/ui-angular';
 
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { APP_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { canCustomizeDocument, childDocumentNames, resolveDocumentPermission, resolveModulePermission } from '../../utils/helpers/workspace-catalog.helper';
 import { ShellStateService } from '../shell/shell-state.service';
@@ -26,7 +26,7 @@ interface CoreDocumentCard {
 
 @Component({
   selector: 'app-core-documents',
-  imports: [RouterLink, IconComponent],
+  imports: [RouterLink, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './core-documents.component.html'
 })

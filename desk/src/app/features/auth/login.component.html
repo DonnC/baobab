@@ -12,7 +12,7 @@
       <form class="mt-5 space-y-4" [formRoot]="form">
         <div>
           <label for="login-tenant" class="mb-1.5 block text-xs font-medium text-foreground">Workspace tenant</label>
-          <input id="login-tenant" class="ui-input h-9 px-3 text-sm"
+          <input id="login-tenant" class="bb-input h-9 px-3 text-sm"
             [formField]="form.tenant" autocomplete="organization" />
         </div>
         <div>
@@ -20,7 +20,7 @@
             Username or email
           </label>
           <input
-            class="ui-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
+            class="bb-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
             id="login-username" type="text" [formField]="form.email"
             placeholder="you@company.com"
             autocomplete="username" />
@@ -33,7 +33,7 @@
           <div class="relative">
             <input
               id="login-password"
-              class="ui-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
+              class="bb-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
               [type]="showPassword() ? 'text' : 'password'"
               [formField]="form.password"
               placeholder="••••••••"
@@ -43,13 +43,13 @@
               (click)="togglePasswordVisibility()"
               class="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
               [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
-              <app-icon name="eye" [size]="14"></app-icon>
+              <bb-icon name="eye" [size]="14"></bb-icon>
             </button>
           </div>
         </div>
 
         @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
-        <button class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit" [disabled]="form().submitting() || form().invalid()" [attr.aria-busy]="form().submitting()">
+        <button class="bb-btn bb-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit" [disabled]="form().submitting() || form().invalid()" [attr.aria-busy]="form().submitting()">
           {{ form().submitting() ? 'Signing in…' : 'Sign in' }}
         </button>
       </form>
@@ -61,7 +61,7 @@
     @if (branding.current().supportUrl) {
       <a [href]="branding.current().supportUrl" target="_blank" rel="noopener noreferrer" title="Support"
         class="mx-auto mt-3 flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
-        <app-icon name="life-buoy" [size]="13"></app-icon><span>Support</span>
+        <bb-icon name="life-buoy" [size]="13"></bb-icon><span>Support</span>
       </a>
     }
     @if (branding.poweredBy()) {

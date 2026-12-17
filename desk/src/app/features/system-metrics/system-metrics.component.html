@@ -1,25 +1,25 @@
 <section class="mx-auto w-full max-w-[1440px] p-5 md:p-8">
   <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
     <div>
-      @if (name()) { <a [routerLink]="listLink" queryParamsHandling="preserve" class="mb-2 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"><app-icon name="chevron-left" [size]="14" />Metrics</a> }
+      @if (name()) { <a [routerLink]="listLink" queryParamsHandling="preserve" class="mb-2 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"><bb-icon name="chevron-left" [size]="14" />Metrics</a> }
       @else { <p class="mb-1 text-sm text-muted-foreground">Operations</p> }
       <h1 class="text-2xl font-semibold tracking-tight">{{ name() ? 'Metric details' : 'Metrics' }}</h1>
     </div>
     <div class="flex items-center gap-2">
-      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="ui-btn-secondary ui-btn-icon"><app-icon name="file-text" [size]="16" /></a>
-      <button type="button" (click)="refresh()" [disabled]="busy()" title="Refresh metrics" aria-label="Refresh metrics" class="ui-btn-secondary ui-btn-icon"><app-icon name="refresh-cw" [size]="16" [class.animate-spin]="busy()" /></button>
+      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="bb-btn bb-btn-icon"><bb-icon name="file-text" [size]="16" /></a>
+      <button type="button" (click)="refresh()" [disabled]="busy()" title="Refresh metrics" aria-label="Refresh metrics" class="bb-btn bb-btn-icon"><bb-icon name="refresh-cw" [size]="16" [class.animate-spin]="busy()" /></button>
     </div>
   </header>
   @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{{ error() }}</p> }
   @if (!name()) {
     <div class="overflow-hidden rounded-xl border border-border bg-card">
       <form (submit)="$event.preventDefault(); apply(queryInput.value, instanceInput.value, tagsInput.value, sortInput.value)" class="flex flex-wrap items-end gap-3 border-b border-border p-4">
-        <label class="min-w-48 flex-1"><span class="ui-label">Metric</span><input #queryInput type="search" aria-label="Search metrics" placeholder="Search metric names…" [value]="query()" maxlength="200" class="ui-input"></label>
-        <label><span class="ui-label">Server instance</span><input #instanceInput aria-label="Server instance" placeholder="Any instance" [value]="instance()" maxlength="140" class="ui-input"></label>
-        <label><span class="ui-label">Tags</span><input #tagsInput type="search" aria-label="Search tags" placeholder="e.g. documentType=Task" [value]="tags()" maxlength="200" class="ui-input"></label>
-        <label><span class="ui-label">Sort by</span><select #sortInput aria-label="Sort metrics" [value]="sort()" class="ui-select">@for (sort of sorts; track sort.value) { <option [value]="sort.value">{{ sort.label }}</option> }</select></label>
-        <button type="submit" class="ui-btn-secondary h-8 py-0">Apply</button>
-        <a [routerLink]="listLink" class="ui-btn-ghost h-8 py-0">Reset</a>
+        <label class="min-w-48 flex-1"><span class="bb-label">Metric</span><input #queryInput type="search" aria-label="Search metrics" placeholder="Search metric names…" [value]="query()" maxlength="200" class="bb-input"></label>
+        <label><span class="bb-label">Server instance</span><input #instanceInput aria-label="Server instance" placeholder="Any instance" [value]="instance()" maxlength="140" class="bb-input"></label>
+        <label><span class="bb-label">Tags</span><input #tagsInput type="search" aria-label="Search tags" placeholder="e.g. documentType=Task" [value]="tags()" maxlength="200" class="bb-input"></label>
+        <label><span class="bb-label">Sort by</span><select #sortInput aria-label="Sort metrics" [value]="sort()" class="bb-select">@for (sort of sorts; track sort.value) { <option [value]="sort.value">{{ sort.label }}</option> }</select></label>
+        <button type="submit" class="bb-btn h-8 py-0">Apply</button>
+        <a [routerLink]="listLink" class="bb-btn bb-btn-ghost h-8 py-0">Reset</a>
       </form>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
@@ -32,7 +32,7 @@
                 <td class="px-4 py-4 text-right font-medium tabular-nums">{{ (amount(row, 'count') | number:'1.0-0') ?? '—' }}</td>
                 <td class="px-4 py-4 text-right tabular-nums">{{ (amount(row, 'average_ms') | number:'1.0-2') ?? '—' }}</td>
                 <td class="px-4 py-4 text-right tabular-nums">{{ (amount(row, 'max_ms') | number:'1.0-0') ?? '—' }}</td>
-                <td class="whitespace-nowrap px-5 py-4 text-muted-foreground"><app-datetime [value]="row['modified_at']" /></td>
+                <td class="whitespace-nowrap px-5 py-4 text-muted-foreground"><bb-datetime [value]="row['modified_at']" /></td>
               </tr>
             } @empty { <tr><td colspan="6" class="px-5 py-16 text-center text-muted-foreground">{{ busy() ? 'Loading metrics…' : error() ? 'Metrics unavailable' : 'No published metrics match this view.' }}</td></tr> }
           </tbody>

@@ -23,8 +23,9 @@ const TOAST_MS = 5000;
 /** Long enough to copy or write down a reference. */
 const REFERENCE_TOAST_MS = 30000;
 
+/** Asks for confirmation and shows short messages. `<bb-overlay-outlet />`, once in the app, draws them. */
 @Injectable({ providedIn: 'root' })
-export class OverlayManagerService {
+export class BbOverlay {
   private readonly items = signal<OverlayToast[]>([]);
   private readonly confirmDialog = signal<OverlayConfirmState | null>(null);
   private confirmSubject: Subject<boolean> | null = null;

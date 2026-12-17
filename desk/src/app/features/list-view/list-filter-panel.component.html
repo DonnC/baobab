@@ -4,7 +4,7 @@
     @let current = field(filter.field);
     <div class="flex items-start gap-2">
       <select aria-label="Field" [value]="filter.field" (change)="setField(index, $any($event.target).value)"
-        class="h-8 w-36 shrink-0 rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/20">
+        class="bb-select w-36 shrink-0">
         @for (option of fields(); track option.fieldname) {
         <option [value]="option.fieldname" [selected]="option.fieldname === filter.field">{{ option.label }}</option>
         }
@@ -12,7 +12,7 @@
 
       @if (current) {
       <select aria-label="Condition" [value]="filter.op" (change)="setOperator(index, $any($event.target).value)"
-        class="h-8 w-32 shrink-0 rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/20">
+        class="bb-select w-32 shrink-0">
         @for (option of operatorsFor(current.kind); track option.op) {
         <option [value]="option.op" [selected]="option.op === filter.op">{{ option.label }}</option>
         }
@@ -21,7 +21,7 @@
       <div class="min-w-0 flex-1">
         @if (filter.op === 'is') {
         <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
-          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand">
+          class="bb-select">
           <option value="set" [selected]="filter.value === 'set'">yes</option>
           <option value="not set" [selected]="filter.value === 'not set'">no</option>
         </select>
@@ -35,7 +35,7 @@
         </div>
         } @else if (current.kind === 'select') {
         <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
-          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand">
+          class="bb-select">
           <option value="" disabled [selected]="!filter.value">Choose…</option>
           @for (choice of current.options; track choice) {
           <option [value]="choice" [selected]="choice === filter.value">{{ choice }}</option>
@@ -43,7 +43,7 @@
         </select>
         } @else if (current.kind === 'link') {
         <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
-          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand">
+          class="bb-select">
           <option value="" disabled [selected]="!filter.value">Choose…</option>
           @for (choice of choicesFor(current); track choice.id) {
           <option [value]="choice.id" [selected]="choice.id === filter.value">{{ choice.title }}</option>
@@ -51,21 +51,21 @@
         </select>
         } @else if (current.kind === 'check') {
         <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
-          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand">
+          class="bb-select">
           <option value="1" [selected]="filter.value === '1'">yes</option>
           <option value="0" [selected]="filter.value === '0'">no</option>
         </select>
         } @else {
         <input aria-label="Value" [value]="textValue(filter)" (input)="setValue(index, $any($event.target).value)"
           [type]="current.kind === 'number' ? 'number' : current.kind === 'date' || current.kind === 'datetime' ? 'date' : 'text'"
-          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/20">
+          class="bb-input">
         }
       </div>
       }
 
       <button type="button" (click)="removeFilter(index)" title="Remove filter" aria-label="Remove filter"
         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-        <app-icon name="x" [size]="14"></app-icon>
+        <bb-icon name="x" [size]="14"></bb-icon>
       </button>
     </div>
     }
@@ -74,7 +74,7 @@
   <div class="mt-3 flex items-center justify-between border-t border-border pt-3">
     <button type="button" (click)="addFilter()"
       class="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
-      <app-icon name="plus" [size]="13"></app-icon> Add filter
+      <bb-icon name="plus" [size]="13"></bb-icon> Add filter
     </button>
     <div class="flex items-center gap-2">
       <button type="button" (click)="clear()"

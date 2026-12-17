@@ -2,9 +2,8 @@ import { Component, ErrorHandler, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withErrorBoundaries } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { BbBrokenPart, BbOverlay } from '@baobab/ui-angular';
 
-import { BrokenPartComponent } from '../../shared/ui/broken-part/broken-part.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { BrokenPageComponent } from './broken-page.component';
 import { GlobalErrorHandler } from './global-error-handler';
 
@@ -22,8 +21,8 @@ class FragileComponent {
 class FineComponent {}
 
 @Component({
-  imports: [FragileComponent, BrokenPartComponent],
-  template: `<input>@boundary { <app-fragile /> } @error { <app-broken-part (retry)="$reset()" /> }`
+  imports: [FragileComponent, BbBrokenPart],
+  template: `<input>@boundary { <app-fragile /> } @error { <bb-broken-part (retry)="$reset()" /> }`
 })
 class PageWithPartComponent {}
 
@@ -37,7 +36,7 @@ describe('Failures while drawing', () => {
     TestBed.configureTestingModule({
       rethrowApplicationErrors: false,
       providers: [
-        { provide: OverlayManagerService, useValue: { showError } },
+        { provide: BbOverlay, useValue: { showError } },
         { provide: ErrorHandler, useClass: GlobalErrorHandler },
         provideRouter([{ path: 'broken', component: FragileComponent }, { path: 'fine', component: FineComponent }],
           withErrorBoundaries({ defaultErrorComponent: BrokenPageComponent }))

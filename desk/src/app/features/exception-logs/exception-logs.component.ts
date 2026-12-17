@@ -3,19 +3,17 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { BbDatetime, BbIcon, BbStatusBadge } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
 import { DiagnosticPanelComponent } from '../../shared/ui/diagnostic-panel/diagnostic-panel.component';
 import { EXCEPTION_LOG, EXCEPTION_LEVELS, EXCEPTION_SEARCH_FIELDS, EXCEPTION_SUMMARY_FIELDS } from '../../utils/constants/exception-log.const';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-exception-logs',
-  imports: [RouterLink, DatePipe, IconComponent, StatusBadgeComponent, Datetime, DiagnosticPanelComponent],
+  imports: [RouterLink, DatePipe, BbIcon, BbStatusBadge, BbDatetime, DiagnosticPanelComponent],
   templateUrl: './exception-logs.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {class:'flex min-h-0 flex-1 flex-col overflow-auto'}

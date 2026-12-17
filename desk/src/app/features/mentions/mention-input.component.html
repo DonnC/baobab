@@ -11,15 +11,15 @@
   <li role="option" [id]="'mention-option-' + $index" [attr.aria-selected]="$index === active()"
     (mousedown)="$event.preventDefault(); choose(option)" (mousemove)="active.set($index)"
     class="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5" [class.bg-accent]="$index === active()">
-    <app-icon [name]="option.kind === 'person' ? 'user' : option.kind === 'type' ? 'folder' : 'file-text'" [size]="14" class="text-muted-foreground"></app-icon>
+    <bb-icon [name]="option.kind === 'person' ? 'user' : option.kind === 'type' ? 'folder' : 'file-text'" [size]="14" class="text-muted-foreground"></bb-icon>
     <span class="min-w-0 flex-1">
       <span class="block truncate text-xs font-medium text-foreground">{{ option.label }}</span>
       @if (option.detail && option.detail !== option.label) {
       <span class="block truncate text-[11px] text-muted-foreground">{{ option.detail }}</span>
       }
     </span>
-    @if (!option.canOpen) { <app-icon name="lock" [size]="12" class="text-muted-foreground" title="Can't open this record"></app-icon> }
-    @if (option.kind === 'type') { <app-icon name="chevron-right" [size]="12" class="text-muted-foreground"></app-icon> }
+    @if (!option.canOpen) { <bb-icon name="lock" [size]="12" class="text-muted-foreground" title="Can't open this record"></bb-icon> }
+    @if (option.kind === 'type') { <bb-icon name="chevron-right" [size]="12" class="text-muted-foreground"></bb-icon> }
   </li>
   }
 </ul>
@@ -27,7 +27,7 @@
 
 @for (person of closedTo(); track person.id) {
 <div class="flex items-center gap-2 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground" role="status">
-  <app-icon name="lock" [size]="12"></app-icon>
+  <bb-icon name="lock" [size]="12"></bb-icon>
   <span class="min-w-0 flex-1">{{ person.label }} can't open this record and won't be told.</span>
   @if (canShare()) {
   <button type="button" (click)="share(person)" [disabled]="sharingWith() !== null" title="Let them view this record"

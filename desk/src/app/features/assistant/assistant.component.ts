@@ -2,10 +2,8 @@ import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
+import { BbDatetime, BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { ASSISTANT_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { AssistantChatComponent } from './assistant-chat.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantConversation, AssistantService } from './assistant.service';
 
@@ -15,7 +13,7 @@ import { AI_SETTINGS_DOCUMENT_TYPE, AssistantConversation, AssistantService } fr
  */
 @Component({
   selector: 'app-assistant',
-  imports: [RouterLink, IconComponent, Datetime, AssistantChatComponent],
+  imports: [RouterLink, BbIcon, BbDatetime, AssistantChatComponent],
   templateUrl: './assistant.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' }
@@ -26,7 +24,7 @@ export class AssistantComponent {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly destroy = inject(DestroyRef);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
 
   readonly status = this.assistant.status;
   readonly ready = signal(false);

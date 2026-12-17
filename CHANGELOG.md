@@ -60,6 +60,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Desk
 
+- **Shared components**: `@baobab/ui-angular` has the Angular components Desk is built from: page header, dialog, menu, confirmations and messages, status badge, date and time, avatar, empty state and icons. Portals can use them, `baobab portal create` sets them up, and `npm run ui` in `desk/` shows them all. [Use Baobab's components](docs/build/portals.mdx#use-baobabs-components)
+- Desk's buttons and fields use the `bb-` classes of `@baobab/ui`, so portals and Desk match. Controls are 32 pixels high in both.
+- **Notify** on a record finds people and roles as you type. `GET /api/notifications/recipients` does the search, and `POST /api/notifications` takes `role:Name` as a recipient.
 - **Timeline** shows what a person did, or what happened to a record: a map of steps over time, **Play** to go through them, and filters for changes, refusals and failures. Open it from **Activity**, from a user or record, or with **Replay from here** on an event.
 - **Copy and paste records and forms**: **Copy** in a record's Options, then paste on any Desk page to fill a new one. **Copy form** does the same between form builders. **No Copy** keeps a field out, and app code gets the same with `Baobab.copyValues`. The old **Copy** is now **Duplicate**. [Copy records and forms](docs/build/documents.mdx#copy-records-and-forms)
 - **Highlighted text in fields**: Notification Templates and Rules mark `{{ placeholders }}` as you type. Any field can mark its own patterns. [Highlight text in a field](docs/build/documents.mdx#highlight-text-in-a-field)

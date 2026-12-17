@@ -2,23 +2,21 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { BbDatetime, BbIcon, BbStatusBadge } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { pageResource, recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { JOB_STATES, DEFAULT_JOB_QUEUE, JOB_RESULT_KIND } from '../../utils/constants/background-job.const';
 import { CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { diagnosticText } from '../../utils/helpers/diagnostic-text.helper';
 import { durationDisplay } from '../../utils/helpers/duration-display.helper';
-import { Datetime } from '../../shared/ui/datetime/datetime';
 
 /** How long the counts above the list stay good while someone filters and pages it. */
 const COUNTS_MS = 30_000;
 
 @Component({
   selector: 'app-background-jobs',
-  imports: [RouterLink, DatePipe, StatusBadgeComponent, IconComponent, Datetime],
+  imports: [RouterLink, DatePipe, BbStatusBadge, BbIcon, BbDatetime],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './background-jobs.component.html',
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-auto' }

@@ -13,6 +13,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BaobabApi, BaobabApiError, BaobabUser } from '@baobab/portal-sdk';
+import { BbAvatar, BbDatetime, BbEmptyState, BbIcon, BbStatusBadge } from '@baobab/ui-angular';
 
 export interface TaskRow {
   id: string;
@@ -71,7 +72,7 @@ interface TaskDetail {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [BbAvatar, BbDatetime, BbEmptyState, BbIcon, BbStatusBadge, CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './app.component.html',
 })
@@ -104,14 +105,6 @@ export class AppComponent implements OnInit, OnDestroy {
     this.page()
       .items.filter((t) => t.status !== 'Done')
       .slice(0, 6),
-  );
-  initials = computed(() =>
-    (this.user()?.displayName || this.user()?.username || 'User')
-      .split(/[\s@.]+/)
-      .slice(0, 2)
-      .map((s) => s[0])
-      .join('')
-      .toUpperCase(),
   );
   deskUrl =
     ['8080', '4300'].includes(location.port) &&
@@ -394,27 +387,6 @@ export class AppComponent implements OnInit, OnDestroy {
       !!task.dueDate &&
       task.dueDate.slice(0, 10) < today
     );
-  }
-  relative(value: string | null | undefined): string {
-    if (!value) return 'Not yet recorded';
-    const seconds = Math.max(
-      0,
-      Math.floor((Date.now() - Date.parse(value)) / 1000),
-    );
-    if (!Number.isFinite(seconds)) return 'Not yet recorded';
-    if (seconds < 10) return 'Just now';
-    if (seconds < 60) return `${seconds}s ago`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    return `${Math.floor(seconds / 86400)}d ago`;
-  }
-  timestamp(value: string | null | undefined): string {
-    return !value || !Number.isFinite(Date.parse(value))
-      ? ''
-      : new Intl.DateTimeFormat(undefined, {
-          dateStyle: 'medium',
-          timeStyle: 'long',
-        }).format(new Date(value));
   }
   private fail(error: unknown): void {
     if (error instanceof BaobabApiError && error.status === 401) {

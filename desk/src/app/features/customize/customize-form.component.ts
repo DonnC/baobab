@@ -3,11 +3,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, map, switchMap } from 'rxjs';
 import { VfBuilder, VfCustomizeConfig, VfFormCustomization } from 'vant-flow';
+import { BbIcon } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabCustomizationView } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 
 /**
@@ -18,7 +18,7 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
   selector: 'app-customize-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VfBuilder, IconComponent, RouterLink],
+  imports: [VfBuilder, BbIcon, RouterLink],
   // Fill the shell's content area so the builder scrolls inside it; the shell clips whatever overflows.
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-hidden' },
   template: `
@@ -35,7 +35,7 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
               (customizationChange)="draft.set($event)" (exitCustomize)="exit()">
               <div vfBuilderActions class="flex items-center gap-2">
                 @if (editableApps().length > 1) {
-                  <select class="h-8 rounded-md border border-border bg-card px-2 text-xs" title="App that keeps these fields"
+                  <select class="bb-select w-auto" title="App that keeps these fields"
                     aria-label="App that keeps these fields" [value]="appId()" (change)="chooseApp($any($event.target).value)">
                     @for (app of editableApps(); track app.app_id) { <option [value]="app.app_id">{{ app.label }}</option> }
                   </select>
@@ -43,14 +43,14 @@ import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
                 <button type="button" title="Save customization" aria-label="Save customization" data-testid="save-customization"
                   [disabled]="!draft() || saving()" (click)="save()"
                   class="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40">
-                  <app-icon [name]="saving() ? 'loader' : 'save'" [size]="14" />
+                  <bb-icon [name]="saving() ? 'loader' : 'save'" [size]="14" />
                   Save
                 </button>
               </div>
             </vf-builder>
           } @else {
             <div class="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground" data-testid="no-customizing-app">
-              <app-icon name="lock" [size]="20" />
+              <bb-icon name="lock" [size]="20" />
               No app in this workspace can customize {{ documentType() }}.
               <a [routerLink]="backLink()" class="text-xs font-medium text-brand underline">Back to {{ documentType() }}</a>
             </div>

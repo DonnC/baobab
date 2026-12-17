@@ -1,10 +1,10 @@
 import { ErrorDetails, ErrorHandler, Injectable, inject } from '@angular/core';
+import { BbOverlay } from '@baobab/ui-angular';
 
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 @Injectable()
 export class GlobalErrorHandler implements ErrorHandler {
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
 
   handleError(error: unknown): void {
     console.error(error);

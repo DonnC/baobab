@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { form, FormField, maxLength } from '@angular/forms/signals';
 import { Subscription } from 'rxjs';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { BbIcon } from '@baobab/ui-angular';
 import { renderAssistantMarkdown } from './assistant-markdown';
 import {
   ApprovalDecision, AssistantApproval, AssistantEvent, AssistantItem, AssistantService
@@ -21,7 +21,7 @@ const KIND_LABELS: Record<string, string> = { READ: 'Read data', WRITE: 'Change 
  */
 @Component({
   selector: 'app-assistant-chat',
-  imports: [FormField, IconComponent],
+  imports: [FormField, BbIcon],
   templateUrl: './assistant-chat.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' }

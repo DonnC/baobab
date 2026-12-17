@@ -8,7 +8,7 @@ import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, t
   selector: 'app-naming-rule',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <select class="ui-select w-full" aria-label="Record names" (change)="choose($any($event.target).value)">
+    <select class="bb-select w-full" aria-label="Record names" (change)="choose($any($event.target).value)">
       @for (choice of kinds; track choice.kind) {
         <option [value]="choice.kind" [selected]="choice.kind === kind()">{{ choice.label }}</option>
       }
@@ -17,19 +17,19 @@ import { NamingKind, firstSeriesName, namingFields, namingKind, namingProblem, t
     @switch (kind()) {
       @case ('field') {
         @if (fields(); as options) {
-          <select class="ui-select mt-2 w-full" aria-label="Field to name records after" (change)="value.set('field:' + $any($event.target).value)">
+          <select class="bb-select mt-2 w-full" aria-label="Field to name records after" (change)="value.set('field:' + $any($event.target).value)">
             @if (!known()) { <option [value]="field()" selected>{{ field() || 'Choose a field' }}</option> }
             @for (option of options; track option.value) {
               <option [value]="option.value" [selected]="option.value === field()">{{ option.label }}</option>
             }
           </select>
         } @else {
-          <input type="text" class="ui-input mt-2 font-mono" aria-label="Field to name records after" placeholder="project_name" autocomplete="off"
+          <input type="text" class="bb-input mt-2 font-mono" aria-label="Field to name records after" placeholder="project_name" autocomplete="off"
             [value]="field()" (input)="value.set('field:' + $any($event.target).value.trim())">
         }
       }
       @case ('series') {
-        <input type="text" class="ui-input mt-2 font-mono" aria-label="Series pattern" placeholder="INV-{YYYY}-{####}" autocomplete="off"
+        <input type="text" class="bb-input mt-2 font-mono" aria-label="Series pattern" placeholder="INV-{YYYY}-{####}" autocomplete="off"
           [value]="value()" (input)="value.set($any($event.target).value)">
         <div class="mt-2 flex flex-wrap gap-1.5">
           @for (part of parts; track part.token) {

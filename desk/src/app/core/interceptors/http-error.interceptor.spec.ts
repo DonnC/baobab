@@ -1,16 +1,16 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { BbOverlay } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { isRecordConflict } from '../errors/record-conflict';
 import { httpErrorInterceptor } from './http-error.interceptor';
 
 describe('saving a record someone else changed', () => {
   let http: HttpTestingController;
   let service: BaobabHttpService;
-  let overlay: OverlayManagerService;
+  let overlay: BbOverlay;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -18,7 +18,7 @@ describe('saving a record someone else changed', () => {
     });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(BaobabHttpService);
-    overlay = TestBed.inject(OverlayManagerService);
+    overlay = TestBed.inject(BbOverlay);
   });
 
   afterEach(() => http.verify());

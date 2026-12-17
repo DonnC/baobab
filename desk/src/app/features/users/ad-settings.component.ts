@@ -29,7 +29,7 @@ type Saved = Record<string, unknown>;
     <a [routerLink]="users" class="text-sm text-muted-foreground">‹ Users</a>
     <header class="my-6 flex flex-wrap items-center justify-between gap-4">
       <div><h1 class="text-2xl font-semibold">Directory authentication</h1><p class="mt-1 text-sm text-muted-foreground">Active: {{ activeEnabled() ? 'AD enabled' : 'AD disabled' }}</p></div>
-      <button type="submit" form="ad-settings" [disabled]="busy() || !loaded()" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50">Save settings</button>
+      <button type="submit" form="ad-settings" [disabled]="busy() || !loaded()" class="bb-btn bb-btn-primary">Save settings</button>
     </header>
     @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{{ error() }}</p> }
     @if (message()) { <p role="status" class="mb-5 rounded-lg border border-brand/30 bg-brand/5 p-4 text-sm">{{ message() }}</p> }
@@ -41,16 +41,16 @@ type Saved = Record<string, unknown>;
           <label class="mb-6 flex items-center gap-2 text-sm"><input type="checkbox" [formField]="form.enabled" />Enable native AD authentication</label>
           <div class="grid gap-5 sm:grid-cols-2">
             @for (field of connection; track field.key) {
-              <label class="block text-sm">{{ field.label }}<input [formField]="form[field.key]" [placeholder]="field.placeholder" class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
+              <label class="block text-sm">{{ field.label }}<input [formField]="form[field.key]" [placeholder]="field.placeholder" class="bb-input mt-2" /></label>
             }
-            <label class="block text-sm">Lookup password<input type="password" autocomplete="new-password" [formField]="form['bind-password']" [placeholder]="passwordManaged() ? 'Managed by deployment' : hasPassword() ? 'Unchanged' : 'Enter lookup password'" class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
+            <label class="block text-sm">Lookup password<input type="password" autocomplete="new-password" [formField]="form['bind-password']" [placeholder]="passwordManaged() ? 'Managed by deployment' : hasPassword() ? 'Unchanged' : 'Enter lookup password'" class="bb-input mt-2" /></label>
           </div>
         </fieldset>
         <fieldset [disabled]="busy()" class="rounded-xl border border-border bg-card p-6">
           <legend class="px-2 text-sm font-semibold">Identity and search</legend>
           <div class="grid gap-5 sm:grid-cols-2">
             @for (field of identity; track field.key) {
-              <label class="block text-sm">{{ field.label }}<input [formField]="form[field.key]" [placeholder]="field.placeholder" class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2" /></label>
+              <label class="block text-sm">{{ field.label }}<input [formField]="form[field.key]" [placeholder]="field.placeholder" class="bb-input mt-2" /></label>
             }
           </div>
           <div class="mt-6 space-y-4 text-sm">

@@ -2,13 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { of, Subject } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 import { ActivityPanelComponent } from './activity-panel.component';
 import { AuditService } from '../../audit/audit.service';
 import { AutomationService } from '../../automation/automation.service';
 import { RequestContextService } from '../../../core/auth/request-context.service';
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
-import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { RealtimeMessage } from '../../../data-access/models/baobab-api.models';
 
 describe('Document field change activity', () => {
@@ -20,7 +20,7 @@ describe('Document field change activity', () => {
         { provide: AuditService, useValue: audit }, { provide: RealtimeService, useValue: { documentEvents$: events } },
         { provide: AutomationService, useValue: { access: signal({ enabled: false, read: false, operate: false }) } },
         { provide: RequestContextService, useValue: { actor: () => 'reviewer' } }, { provide: BaobabHttpService, useValue: {} },
-        { provide: OverlayManagerService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } }
+        { provide: BbOverlay, useValue: { showError: vi.fn(), showSuccess: vi.fn() } }
       ] });
     const fixture = TestBed.createComponent(ActivityPanelComponent);
     fixture.componentRef.setInput('documentType', 'Task');

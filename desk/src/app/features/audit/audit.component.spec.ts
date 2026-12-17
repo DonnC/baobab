@@ -4,14 +4,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 import { AuditComponent } from './audit.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 describe('Audit workspace', () => {
   function setup(name = '', query: Record<string, string> = {}) {
     const params = new BehaviorSubject(convertToParamMap(name ? { name } : {}));
     TestBed.configureTestingModule({ imports: [AuditComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: OverlayManagerService, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },
+        { provide: BbOverlay, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },
         { provide: ActivatedRoute, useValue: { paramMap: params, queryParamMap: new BehaviorSubject(convertToParamMap(query)) } }] });
     const fixture = TestBed.createComponent(AuditComponent), http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();

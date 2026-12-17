@@ -4,15 +4,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 import { ExceptionLogsComponent } from './exception-logs.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { diagnosticText, DIAGNOSTIC_TEXT_LIMIT } from '../../utils/helpers/diagnostic-text.helper';
 
 describe('Exception Log workspace', () => {
   function setup(name = '', query: Record<string, string> = {}) {
     const params = new BehaviorSubject(convertToParamMap(name ? { name } : {}));
     TestBed.configureTestingModule({ imports: [ExceptionLogsComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: OverlayManagerService, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },
+        { provide: BbOverlay, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },
         { provide: ActivatedRoute, useValue: { paramMap: params, queryParamMap: new BehaviorSubject(convertToParamMap(query)) } }] });
     const fixture = TestBed.createComponent(ExceptionLogsComponent);
     fixture.detectChanges();

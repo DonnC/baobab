@@ -8,9 +8,15 @@ from unittest.mock import patch
 from pathlib import Path
 
 from tests.test_app_install import build_workspace, create_app_module
-from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals, configure_angular_portal, serve_portal
+from baobab_cli.services.portals import register_portal, stage_portal, validate_prefix, create_portal, build_installed_portals, configure_angular_portal, serve_portal, build_ui_components
 from baobab_cli.services.portal_testing import uses_karma
 from baobab_cli.services.installed_apps_state import upsert_installed_app
+
+
+def desk_package(workspace):
+    path = workspace.root / 'desk/package.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"dependencies":{"@angular/aria":"^22.0.0","@angular/cdk":"^22.0.0"}}')
 
 
 class PortalTest(unittest.TestCase):
@@ -47,6 +53,9 @@ class PortalTest(unittest.TestCase):
             (source / 'package.json').write_text('{"dependencies":{"custom-module":"1.2.3"},"scripts":{"start":"custom-start"}}')
             (source / '.postcssrc.json').write_text('{"plugins":{"custom-postcss":{}}}')
             (source / 'src/styles.css').write_text('.app-brand { color: green; }')
+            (source / 'angular.json').write_text('{"projects":{"custom":{"architect":{"build":{"options":{"browser":"src/main.ts"}}}}}}')
+            (source / 'tsconfig.spec.json').write_text('/* Angular */\n{"compilerOptions": {\n    "types": []}}')
+            desk_package(workspace)
             configure_angular_portal(workspace, source)
             configure_angular_portal(workspace, source)
             package = json.loads((source / 'package.json').read_text())
@@ -55,7 +64,35 @@ class PortalTest(unittest.TestCase):
             self.assertIn('custom-postcss', json.loads((source / '.postcssrc.json').read_text())['plugins'])
             css = (source / 'src/styles.css').read_text()
             self.assertEqual(1, css.count('@import "tailwindcss"'))
+            self.assertEqual(1, css.count('@baobab/ui/components.css'))
+            self.assertEqual('file:../../../../desk/projects/ui-angular', package['dependencies']['@baobab/ui-angular'])
+            self.assertEqual('^22.0.0', package['dependencies']['@angular/aria'])
+            self.assertEqual(1, (source / 'tsconfig.spec.json').read_text().count('"../../../../desk/projects/ui-angular/dist/public-api"'))
+            options = json.loads((source / 'angular.json').read_text())['projects']['custom']['architect']['build']['options']
+            self.assertEqual({'browser': 'src/main.ts', 'preserveSymlinks': True}, options)
             self.assertIn('.app-brand', css)
+
+    def test_shared_components_are_compiled_for_portals_that_use_them_and_only_when_changed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = build_workspace(Path(temporary))
+            library = workspace.root / 'desk/projects/ui-angular'
+            (library / 'src').mkdir(parents=True)
+            for name in ('package.json', 'tsconfig.json', 'src/public-api.ts'):
+                (library / name).write_text('{}')
+            compiler = workspace.root / 'desk/node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js'
+            compiler.parent.mkdir(parents=True); compiler.write_text('')
+            plain, using = workspace.root / 'plain', workspace.root / 'using'
+            plain.mkdir(); (plain / 'package.json').write_text('{}')
+            using.mkdir(); (using / 'package.json').write_text('{"dependencies":{"@baobab/ui-angular":"file:x"}}')
+            def compile_library(command, **kwargs):
+                (library / 'dist').mkdir(); (library / 'dist/public-api.js').write_text('')
+            with patch('baobab_cli.services.portals.subprocess.run', side_effect=compile_library) as run, \
+                 patch('baobab_cli.services.prerequisites.resolve_node', return_value='node'):
+                build_ui_components(workspace, plain)
+                run.assert_not_called()
+                build_ui_components(workspace, using)
+                build_ui_components(workspace, using)
+            run.assert_called_once()
 
     def test_setup_builds_only_installed_enabled_portals(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -79,6 +116,7 @@ class PortalTest(unittest.TestCase):
             sdk = workspace.root / 'sdk/typescript/portal'
             sdk.mkdir(parents=True)
             (sdk / 'package.json').write_text('{"name":"@baobab/portal-sdk","version":"0.1.0"}')
+            desk_package(workspace)
             def scaffold(command, **kwargs):
                 source = kwargs['cwd'] / command[command.index('--directory') + 1]
                 (source / 'src').mkdir(parents=True)

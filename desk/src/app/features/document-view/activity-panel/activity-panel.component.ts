@@ -6,12 +6,10 @@ import { RealtimeService, VERSION_RECORDED_CATEGORY } from '../../../core/realti
 import { APP_ROUTE, DESK_ROUTE, TIMELINE_ROUTE } from '../../../utils/constants/routes.const';
 import { encodeFilters } from '../../../utils/helpers/list-filter.helper';
 import { finalize, forkJoin } from 'rxjs';
+import { BbDatetime, BbIcon, BbOverlay, initials } from '@baobab/ui-angular';
 
 import { RequestContextService } from '../../../core/auth/request-context.service';
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
-import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { Datetime } from '../../../shared/ui/datetime/datetime';
-import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../../utils/constants/document-fields.const';
 import {
@@ -20,7 +18,6 @@ import {
   formatVersionChangeValue,
   normalizeVersionChangesPayload
 } from '../../../utils/helpers/version-changes.helper';
-import { initials } from '../../../utils/helpers/initials.helper';
 import { ActivityItem } from '../document-view.facade';
 import { AutomationService } from '../../automation/automation.service';
 import { AuditService } from '../../audit/audit.service';
@@ -58,7 +55,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Tab, TabList, TabPanel, Tabs, RouterLink, IconComponent, Datetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, BbDatetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
@@ -83,20 +80,20 @@ interface VersionRecord {
               [class]="activeTab() === 'automation'
                 ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              <app-icon name="bot" [size]="14"></app-icon>
+              <bb-icon name="bot" [size]="14"></bb-icon>
             </button>
             }
           </div>
             @if (timeline(); as params) {
             <a [routerLink]="timelineLink" [queryParams]="params" title="Timeline" aria-label="Timeline"
               class="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-              <app-icon name="play" [size]="14"></app-icon>
+              <bb-icon name="play" [size]="14"></bb-icon>
             </a>
             }
             <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()" [class.ml-auto]="!timeline()"
               class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh">
-              <app-icon name="refresh-cw" [size]="14"></app-icon>
+              <bb-icon name="refresh-cw" [size]="14"></bb-icon>
             </button>
         </div>
 
@@ -107,12 +104,12 @@ interface VersionRecord {
                 <article class="px-4 py-3">
                   <div class="flex items-start gap-2.5">
                     <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                      @if (item.actor) { {{ initials(item.actor) }} } @else { <app-icon name="plus" [size]="12"></app-icon> }
+                      @if (item.actor) { {{ initials(item.actor) }} } @else { <bb-icon name="plus" [size]="12"></bb-icon> }
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
                         <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
-                        <span class="text-[10px] text-muted-foreground">&middot; <app-datetime [value]="item.timestamp" /></span>
+                        <span class="text-[10px] text-muted-foreground">&middot; <bb-datetime [value]="item.timestamp" /></span>
                       </div>
                       @if (item.detail) {
                       <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
@@ -188,15 +185,15 @@ interface VersionRecord {
                   <div class="flex-1">
                     <div class="mb-1 flex items-baseline gap-2">
                       <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
-                      <span class="text-[10px] text-muted-foreground"><app-datetime [value]="comment.createdAt" /></span>
+                      <span class="text-[10px] text-muted-foreground"><bb-datetime [value]="comment.createdAt" /></span>
                     </div>
                     <app-mention-text class="block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground" [text]="comment.content" />
                     @if (comment.attachments.length > 0) {
                     <div class="mt-2 flex flex-wrap gap-2">
                       @for (attachment of comment.attachments; track attachment.id) {
                       <a [href]="attachment.href" target="_blank"
-                        class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-accent">
-                        <app-icon name="paperclip" [size]="12"></app-icon>
+                        class="bb-btn">
+                        <bb-icon name="paperclip" [size]="12"></bb-icon>
                         {{ attachment.label }}
                       </a>
                       }
@@ -219,7 +216,7 @@ interface VersionRecord {
                   <div class="flex flex-wrap gap-2">
                     @for (file of pendingFiles(); track file.name + file.size) {
                     <span class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
-                      <app-icon name="paperclip" [size]="12"></app-icon>
+                      <bb-icon name="paperclip" [size]="12"></bb-icon>
                       {{ file.name }}
                     </span>
                     }
@@ -229,7 +226,7 @@ interface VersionRecord {
                 <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
                   <label title="Attach files to this comment"
                     class="flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <app-icon name="paperclip" [size]="14"></app-icon>
+                    <bb-icon name="paperclip" [size]="14"></bb-icon>
                     <span>Attach</span>
                     <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
                   </label>
@@ -270,7 +267,7 @@ export class ActivityPanelComponent {
     return type === 'User' ? { person: this.documentName() ?? id } : { type, id, name: this.documentName() ?? id };
   });
   private readonly context = inject(RequestContextService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   protected readonly automation = inject(AutomationService);
   protected readonly automationRefresh = signal(0);
   private readonly loadedKey = signal<string | null>(null);

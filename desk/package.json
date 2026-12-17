@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "build": "ng build",
-    "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "start": "ng serve desk",
+    "build": "ng build desk",
+    "ui": "ng serve ui-catalogue",
+    "build:ui": "ngc -p projects/ui-angular/tsconfig.json",
+    "watch": "ng build desk --watch --configuration development",
+    "test": "ng test desk"
   },
   "prettier": {
     "printWidth": 100,

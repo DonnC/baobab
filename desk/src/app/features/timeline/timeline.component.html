@@ -6,35 +6,35 @@
       <p class="mt-1 text-sm text-muted-foreground">Recorded steps, not a recording of the screen.</p>
     </div>
     @if (timeline()?.steps?.length) {
-      <button type="button" (click)="download()" title="Download as CSV" aria-label="Download as CSV" class="ui-btn-secondary ui-btn-icon"><app-icon name="download" [size]="16" /></button>
+      <button type="button" (click)="download()" title="Download as CSV" aria-label="Download as CSV" class="bb-btn bb-btn-icon"><bb-icon name="download" [size]="16" /></button>
     }
   </div>
 
   <form class="mb-5 flex flex-wrap items-end gap-3" (submit)="$event.preventDefault(); show(who.value)">
     @if (record(); as about) {
       <div>
-        <span class="ui-label">Record</span>
+        <span class="bb-label">Record</span>
         <span class="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-muted px-2.5 text-sm">{{ about.type }} · {{ about.name }}
-          <button type="button" (click)="forget()" aria-label="Any record" title="Any record" class="text-muted-foreground hover:text-foreground"><app-icon name="x" [size]="14" /></button>
+          <button type="button" (click)="forget()" aria-label="Any record" title="Any record" class="text-muted-foreground hover:text-foreground"><bb-icon name="x" [size]="14" /></button>
         </span>
       </div>
     }
-    <label class="min-w-56 flex-1 md:max-w-sm"><span class="ui-label">Person</span>
-      <input #who type="text" class="ui-input" list="timeline-people" autocomplete="off" aria-label="Person" [placeholder]="record() ? 'Anyone' : 'Search people'"
+    <label class="min-w-56 flex-1 md:max-w-sm"><span class="bb-label">Person</span>
+      <input #who type="text" class="bb-input" list="timeline-people" autocomplete="off" aria-label="Person" [placeholder]="record() ? 'Anyone' : 'Search people'"
         [value]="person()" (focus)="findPeople(who.value)" (input)="findPeople(who.value)">
       <datalist id="timeline-people">@for (user of people(); track user.name) { <option [value]="user.name">{{ user.title }}</option> }</datalist>
     </label>
-    <label><span class="ui-label">When</span>
-      <select class="ui-select" aria-label="When" (change)="chooseRange(+$any($event.target).value)">
+    <label><span class="bb-label">When</span>
+      <select class="bb-select" aria-label="When" (change)="chooseRange(+$any($event.target).value)">
         @for (range of ranges; track range.hours) { <option [value]="range.hours" [selected]="range.hours === hours()">{{ range.label }}</option> }
         <option value="0" [selected]="!hours()">Between…</option>
       </select>
     </label>
     @if (!hours()) {
-      <label><span class="ui-label">From</span><input type="datetime-local" class="ui-input" aria-label="From" [value]="input(from())" (change)="setTime('from', $any($event.target).value)"></label>
-      <label><span class="ui-label">To</span><input type="datetime-local" class="ui-input" aria-label="To" [value]="input(to())" (change)="setTime('to', $any($event.target).value)"></label>
+      <label><span class="bb-label">From</span><input type="datetime-local" class="bb-input" aria-label="From" [value]="input(from())" (change)="setTime('from', $any($event.target).value)"></label>
+      <label><span class="bb-label">To</span><input type="datetime-local" class="bb-input" aria-label="To" [value]="input(to())" (change)="setTime('to', $any($event.target).value)"></label>
     }
-    <button type="submit" class="ui-btn-primary h-8 py-0" [disabled]="busy()">Show</button>
+    <button type="submit" class="bb-btn bb-btn-primary h-8 py-0" [disabled]="busy()">Show</button>
   </form>
 
   @if (error()) { <p role="alert" class="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{{ error() }}</p> }
@@ -53,7 +53,7 @@
           }
         </div>
         @if (found.sessions.length > 1) {
-          <select class="ui-select h-7 w-auto py-0 text-xs" aria-label="Session" (change)="pause(); session.set($any($event.target).value)">
+          <select class="bb-select h-7 w-auto py-0 text-xs" aria-label="Session" (change)="pause(); session.set($any($event.target).value)">
             <option value="">All sessions</option>
             @for (visit of found.sessions; track visit.id) {
               <option [value]="visit.id" [selected]="visit.id === session()">{{ visit.from | date:'MMM d, HH:mm' }} – {{ visit.to | date:'HH:mm' }}{{ person() ? '' : ' · ' + visit.actor }}{{ visit.estimated ? ' (estimated)' : '' }}</option>
@@ -85,13 +85,13 @@
           </div>
           <div class="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2.5">
             <div class="flex items-center gap-1">
-              <button type="button" (click)="move(-1)" [disabled]="index() === 0" aria-label="Previous step" title="Previous step" class="ui-btn-ghost ui-btn-icon"><app-icon name="chevron-left" [size]="16" /></button>
-              <button type="button" (click)="toggle()" [attr.aria-label]="playing() ? 'Pause' : 'Play'" [title]="playing() ? 'Pause' : 'Play'" class="ui-btn-secondary ui-btn-icon"><app-icon [name]="playing() ? 'pause' : 'play'" [size]="16" /></button>
-              <button type="button" (click)="move(1)" [disabled]="index() === steps().length - 1" aria-label="Next step" title="Next step" class="ui-btn-ghost ui-btn-icon"><app-icon name="chevron-right" [size]="16" /></button>
+              <button type="button" (click)="move(-1)" [disabled]="index() === 0" aria-label="Previous step" title="Previous step" class="bb-btn bb-btn-ghost bb-btn-icon"><bb-icon name="chevron-left" [size]="16" /></button>
+              <button type="button" (click)="toggle()" [attr.aria-label]="playing() ? 'Pause' : 'Play'" [title]="playing() ? 'Pause' : 'Play'" class="bb-btn bb-btn-icon"><bb-icon [name]="playing() ? 'pause' : 'play'" [size]="16" /></button>
+              <button type="button" (click)="move(1)" [disabled]="index() === steps().length - 1" aria-label="Next step" title="Next step" class="bb-btn bb-btn-ghost bb-btn-icon"><bb-icon name="chevron-right" [size]="16" /></button>
             </div>
             <input type="range" min="0" [max]="steps().length - 1" [value]="index()" aria-label="Step" (input)="pause(); select(+$any($event.target).value)" class="min-w-32 flex-1 accent-emerald-600">
             <span class="whitespace-nowrap font-mono text-xs text-muted-foreground">{{ index() + 1 }} / {{ steps().length }} · {{ step.at | date:'MMM d, HH:mm:ss' }}</span>
-            <select class="ui-select h-7 w-auto py-0 text-xs" aria-label="Speed" (change)="speed.set(+$any($event.target).value)">
+            <select class="bb-select h-7 w-auto py-0 text-xs" aria-label="Speed" (change)="speed.set(+$any($event.target).value)">
               @for (choice of speeds; track choice) { <option [value]="choice" [selected]="choice === speed()">{{ choice }}×</option> }
             </select>
           </div>
@@ -105,7 +105,7 @@
                   class="flex w-full items-baseline gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent/60">
                   <span class="whitespace-nowrap font-mono text-xs text-muted-foreground">{{ entry.at | date:'HH:mm:ss' }}</span>
                   <span class="min-w-0 flex-1"><span class="block truncate font-medium">{{ says(entry) }}</span><span class="block truncate text-xs text-muted-foreground">{{ about(entry) }}</span></span>
-                  @if (entry.outcome !== 'COMPLETED') { <app-status-badge [label]="entry.outcome" [tone]="tone(entry.outcome)" /> }
+                  @if (entry.outcome !== 'COMPLETED') { <bb-status-badge [label]="entry.outcome" [tone]="tone(entry.outcome)" /> }
                 </button>
               </li>
             }
@@ -114,7 +114,7 @@
           <article class="self-start rounded-xl border border-border bg-card p-5" aria-live="polite">
             <div class="flex items-start justify-between gap-3">
               <h2 class="min-w-0 break-words text-lg font-semibold">{{ says(step) }}</h2>
-              <app-status-badge [label]="step.outcome" [tone]="tone(step.outcome)" />
+              <bb-status-badge [label]="step.outcome" [tone]="tone(step.outcome)" />
             </div>
             @if (step.documentType && step.documentId) { <a [routerLink]="recordLink(step)" class="mt-1 block break-words text-sm text-brand hover:underline">{{ about(step) }}</a> }
             @if (step.path) { <p class="mt-1 break-all font-mono text-xs text-muted-foreground">{{ step.method }} {{ step.path }}</p> }

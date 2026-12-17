@@ -17,7 +17,7 @@
           </label>
           <input
             id="signup-name"
-            class="ui-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
+            class="bb-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
             type="text"
             [formField]="form.fullName"
             placeholder="Julian Drane"
@@ -30,7 +30,7 @@
           </label>
           <input
             id="signup-email"
-            class="ui-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
+            class="bb-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
             type="email"
             [formField]="form.email"
             placeholder="you@company.com"
@@ -44,7 +44,7 @@
           <div class="relative">
             <input
             id="signup-password"
-              class="ui-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
+              class="bb-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
               [type]="showPassword() ? 'text' : 'password'"
               [formField]="form.password"
               placeholder="Password"
@@ -54,18 +54,18 @@
               (click)="togglePasswordVisibility()"
               class="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
               [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
-              <app-icon name="eye" [size]="14"></app-icon>
+              <bb-icon name="eye" [size]="14"></bb-icon>
             </button>
           </div>
         </div>
 
         <label class="block text-xs font-medium">Confirm password
-          <input class="ui-input mt-1.5 h-9 border-input px-3 text-sm" [type]="showPassword() ? 'text' : 'password'"
+          <input class="bb-input mt-1.5 h-9 border-input px-3 text-sm" [type]="showPassword() ? 'text' : 'password'"
             [formField]="form.confirm" autocomplete="new-password" />
           @if (mismatch(form.confirm().errors()); as text) { <p class="mt-1 text-[11px] text-destructive">{{ text }}</p> }
         </label>
         @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
-        <button [disabled]="form().submitting() || form().invalid()" class="ui-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
+        <button [disabled]="form().submitting() || form().invalid()" class="bb-btn bb-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
           Create account
         </button>
       </form>
@@ -79,7 +79,7 @@
     @if (branding.current().supportUrl) {
       <a [href]="branding.current().supportUrl" target="_blank" rel="noopener noreferrer" title="Support"
         class="mx-auto mt-3 flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
-        <app-icon name="life-buoy" [size]="13"></app-icon><span>Support</span>
+        <bb-icon name="life-buoy" [size]="13"></bb-icon><span>Support</span>
       </a>
     }
     @if (branding.poweredBy()) {

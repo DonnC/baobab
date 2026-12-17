@@ -85,7 +85,8 @@ Multiple apps share runtime resources. More apps do not imply independent scalin
 | `baobab-server` | Spring hosting, request security, APIs, bootstrap and portal hosting | A deployment isolation boundary between trusted apps |
 | `desk` | Desk, document rendering, authoring and browser bridges | Every custom portal's UI |
 | `extensions/baobab-ai` | Optional model providers for the Desk assistant (Anthropic, OpenAI-compatible) | The provider SPI, which lives in `baobab-core` |
-| `baobab-portal-sdk` | Shared browser API transport and authentication integration | The Vant/Desk renderer |
+| `@baobab/portal-sdk` | Shared browser API transport and authentication integration | The Vant/Desk renderer |
+| `@baobab/ui`, `@baobab/ui-angular` | The look and the Angular components that Desk and portals share | Sign-in, routes or API calls |
 | `baobab-cli` | Builds, app/portal tooling, runtime control and guarded operations | Operating-system prerequisite installation |
 
 Continue with [generation and migration](/build/generation), [document REST execution](/build/document-api), [persistence](/build/persistence), [realtime](/build/realtime) and [browser scripting](/build/scripts).

@@ -7,10 +7,9 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest, firstValueFrom, map } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { ShellStateService } from '../shell/shell-state.service';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
@@ -20,7 +19,7 @@ interface Provider { canManageAuthentication: boolean; source: string; capabilit
 const USERS_API = '/api/users';
 
 @Component({
-  selector: 'app-users', imports: [RouterLink, IconComponent, DatePipe, UserApiCredentialsComponent, ActivityPanelComponent, SetPasswordDialogComponent],
+  selector: 'app-users', imports: [RouterLink, BbIcon, DatePipe, UserApiCredentialsComponent, ActivityPanelComponent, SetPasswordDialogComponent],
   templateUrl: './users.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
   host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}
 })
@@ -33,7 +32,7 @@ export class UsersComponent {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly overlays = inject(OverlayManagerService);
+  private readonly overlays = inject(BbOverlay);
   private readonly destroy = inject(DestroyRef);
   readonly name = signal('');
   readonly query = signal('');

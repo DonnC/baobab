@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { BbDatetime, BbStatusBadge } from '@baobab/ui-angular';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { pageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { Datetime } from '../../shared/ui/datetime/datetime';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { EXCEPTION_LOG } from '../../utils/constants/exception-log.const';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { AUDIT_EVENT } from '../audit/audit.service';
@@ -22,7 +21,7 @@ interface Trace {
 /** The exceptions and activity behind a reference someone was shown. */
 @Component({
   selector: 'app-trace',
-  imports: [RouterLink, Datetime, StatusBadgeComponent],
+  imports: [RouterLink, BbDatetime, BbStatusBadge],
   templateUrl: './trace.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-auto' }

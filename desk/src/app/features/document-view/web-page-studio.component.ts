@@ -4,12 +4,11 @@ import { disabled, form, FormField } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import type { editor } from 'monaco-editor';
 import { EditorComponent } from 'ngx-monaco-editor-v2';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 
 import { isRecordConflict } from '../../core/errors/record-conflict';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 
 type WebPageSourceTab = 'template' | 'script' | 'styles';
@@ -21,7 +20,7 @@ interface WebPageModuleOption {
 
 @Component({
   selector: 'app-web-page-studio',
-  imports: [Tab, TabList, TabPanel, Tabs, FormField, EditorComponent, IconComponent],
+  imports: [Tab, TabList, TabPanel, Tabs, FormField, EditorComponent, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './web-page-studio.component.html',
   styles: [`
@@ -46,7 +45,7 @@ interface WebPageModuleOption {
 })
 export class WebPageStudioComponent {
   private readonly http = inject(BaobabHttpService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly router = inject(Router);
   private editorInstance: {
     layout: () => void;

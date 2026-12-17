@@ -32,6 +32,12 @@
   --bb-destructive: 220 38 38;
   --bb-destructive-muted: 254 226 226;
 
+  /* Tones without a meaning, to tell unfamiliar values apart */
+  --bb-violet: 109 40 217;
+  --bb-teal: 15 118 110;
+  --bb-pink: 190 24 93;
+  --bb-sky: 3 105 161;
+
   /* Navigation */
   --bb-sidebar: 37 43 58;
   --bb-sidebar-foreground: 221 225 232;
@@ -46,7 +52,7 @@
   --bb-radius: 6px;
   --bb-radius-lg: 10px;
   --bb-space: 4px;
-  --bb-control-height: 34px;
+  --bb-control-height: 32px;
   --bb-focus-ring: 0 0 0 2px rgb(var(--bb-brand) / 0.35);
   --bb-shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
   --bb-shadow: 0 8px 24px rgb(15 23 42 / 0.08);

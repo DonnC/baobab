@@ -2,18 +2,18 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { BehaviorSubject } from 'rxjs';
-import { Datetime } from './datetime';
-import { DatetimeClock } from './datetime-clock.service';
+import { BbDatetime } from './datetime.js';
+import { DatetimeClock } from './datetime-clock.js';
 
 describe('Datetime', () => {
   let ticks: BehaviorSubject<number>;
   beforeEach(() => {
     ticks = new BehaviorSubject(Date.parse('2026-10-03T15:42:19Z'));
-    TestBed.configureTestingModule({ imports: [Datetime], providers: [provideZonelessChangeDetection(),
+    TestBed.configureTestingModule({ imports: [BbDatetime], providers: [provideZonelessChangeDetection(),
       { provide: DatetimeClock, useValue: { ticks } }] });
   });
   it('updates relative text while preserving the exact datetime and opens an accessible popup on focus', async () => {
-    const fixture = TestBed.createComponent(Datetime);
+    const fixture = TestBed.createComponent(BbDatetime);
     fixture.componentRef.setInput('value', '2026-10-03T15:42:19.355277200Z');
     await fixture.whenStable();
     const time = fixture.nativeElement.querySelector('time') as HTMLElement;
@@ -34,7 +34,7 @@ describe('Datetime', () => {
     fixture.destroy();
   });
   it('opens the same popup on hover and does not create fake datetime elements for placeholders', async () => {
-    const fixture = TestBed.createComponent(Datetime);
+    const fixture = TestBed.createComponent(BbDatetime);
     fixture.componentRef.setInput('value', '2026-10-03T15:42:19Z');
     await fixture.whenStable();
     fixture.nativeElement.querySelector('time').dispatchEvent(new MouseEvent('mouseenter'));

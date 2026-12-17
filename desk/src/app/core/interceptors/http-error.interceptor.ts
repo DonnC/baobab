@@ -2,7 +2,6 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import {
   HTTP_STATUS_FORBIDDEN,
   HTTP_STATUS_SERVER_ERROR,
@@ -12,6 +11,7 @@ import { HANDLES_RECORD_CONFLICT, SILENT_HTTP_ERROR } from './http-context-token
 import { isRecordConflict } from '../errors/record-conflict';
 import { BrowserAuth } from '../auth/browser-auth';
 import { Router } from '@angular/router';
+import { BbOverlay } from '@baobab/ui-angular';
 import { apiPath } from './deployment.interceptor';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
@@ -53,7 +53,7 @@ const resolveTitle = (method: string): string => {
 };
 
 export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
-  const overlay = inject(OverlayManagerService);
+  const overlay = inject(BbOverlay);
   const auth = inject(BrowserAuth);
   const router = inject(Router);
 

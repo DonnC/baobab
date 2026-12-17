@@ -1,14 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 
-import { OverlayManagerService } from './overlay-manager.service';
-import { OverlayOutletComponent } from './overlay-outlet.component';
+import { BbOverlay } from './overlay.js';
+import { BbOverlayOutlet } from './overlay-outlet.js';
 
 describe('Confirmation', () => {
   it.each([['confirm', true], ['', false]])('closing with "%s" answers %s', async (value, expected) => {
-    const fixture = TestBed.createComponent(OverlayOutletComponent);
+    const fixture = TestBed.createComponent(BbOverlayOutlet);
     document.body.append(fixture.nativeElement);
     const answer = vi.fn();
-    TestBed.inject(OverlayManagerService).confirm('Delete it?').subscribe(answer);
+    TestBed.inject(BbOverlay).confirm('Delete it?').subscribe(answer);
     await fixture.whenStable();
     const dialog: HTMLDialogElement = fixture.nativeElement.querySelector('dialog');
     expect(dialog.open).toBe(true);

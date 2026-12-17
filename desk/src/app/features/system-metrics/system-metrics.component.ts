@@ -2,17 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { BbDatetime, BbIcon } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
 import { SYSTEM_METRIC, METRIC_SORTS } from '../../utils/constants/system-metric.const';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-system-metrics',
-  imports: [RouterLink, DatePipe, DecimalPipe, IconComponent, Datetime],
+  imports: [RouterLink, DatePipe, DecimalPipe, BbIcon, BbDatetime],
   templateUrl: './system-metrics.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}

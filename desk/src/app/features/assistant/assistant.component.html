@@ -2,12 +2,12 @@
 <p class="p-6 text-sm text-muted-foreground">Loading the assistant…</p>
 } @else if (!available()) {
 <section class="mx-auto mt-16 max-w-md px-6 text-center" data-assistant-unavailable>
-  <app-icon name="sparkles" [size]="24" class="mx-auto mb-3 block text-muted-foreground"></app-icon>
+  <bb-icon name="sparkles" [size]="24" class="mx-auto mb-3 block w-fit text-muted-foreground"></bb-icon>
   <h1 class="text-base font-semibold text-foreground">Assistant</h1>
   <p class="mt-2 text-sm text-muted-foreground">{{ unavailableReason() }}</p>
   @if (status()?.can_configure) {
-  <a [routerLink]="settingsLink" class="mt-4 inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent">
-    <app-icon name="settings" [size]="14"></app-icon> Open AI Settings
+  <a [routerLink]="settingsLink" class="bb-btn mt-4">
+    <bb-icon name="settings" [size]="14"></bb-icon> Open AI Settings
   </a>
   }
 </section>
@@ -19,12 +19,12 @@
       @if (status()?.can_configure) {
       <a [routerLink]="settingsLink" title="AI Settings"
         class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-        <app-icon name="settings" [size]="14"></app-icon><span class="sr-only">AI Settings</span>
+        <bb-icon name="settings" [size]="14"></bb-icon><span class="sr-only">AI Settings</span>
       </a>
       }
       <button type="button" (click)="open(null)" title="New chat"
         class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-        <app-icon name="plus" [size]="16"></app-icon><span class="sr-only">New chat</span>
+        <bb-icon name="plus" [size]="16"></bb-icon><span class="sr-only">New chat</span>
       </button>
     </div>
   </div>
@@ -38,12 +38,12 @@
         <p class="truncate text-[11px] text-muted-foreground">
           @if (conversation.mode === 'record') { {{ conversation.document_type }} · {{ conversation.record_name }} · }
           @else if (conversation.mode === 'draft') { New {{ conversation.document_type }}, not saved · }
-          <app-datetime [value]="conversation.modified_at" />
+          <bb-datetime [value]="conversation.modified_at" />
         </p>
       </div>
       <button type="button" (click)="archive(conversation, $event)" title="Archive chat" data-assistant-archive
         class="invisible flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground group-hover:visible focus:visible">
-        <app-icon name="archive" [size]="12"></app-icon><span class="sr-only">Archive chat</span>
+        <bb-icon name="archive" [size]="12"></bb-icon><span class="sr-only">Archive chat</span>
       </button>
     </div>
     } @empty {
@@ -63,14 +63,14 @@
     <a class="inline-flex items-center gap-1 font-medium text-foreground hover:text-brand hover:underline" [routerLink]="recordLink(conversation)"
       [queryParams]="{ assistant: conversation.id }" data-assistant-record-link>
       Go to {{ conversation.document_type }} {{ conversation.record_name }}
-      <app-icon name="arrow-right" [size]="12" />
+      <bb-icon name="arrow-right" [size]="12" />
     </a>
   </div>
   }
   }
   <div class="flex items-center justify-between border-b border-border px-3 py-2 md:hidden">
     <h1 class="text-sm font-semibold">Assistant</h1>
-    <button type="button" (click)="open(null)" class="rounded-md border border-border px-2 py-1 text-xs">New chat</button>
+    <button type="button" (click)="open(null)" class="bb-btn">New chat</button>
   </div>
   <app-assistant-chat class="min-h-0 flex-1" [conversation]="selected()" (conversationChange)="onConversation($event)"
     (changed)="refresh()" [notice]="selectedRecord() ? 'record' : selectedDraft() ? 'This chat was about a new ' + selectedDraft()!.document_type + ' that was not saved, so it can no longer be continued.' : null">
@@ -80,7 +80,7 @@
       <a class="inline-flex items-center gap-1 font-medium text-brand hover:underline"
         [routerLink]="recordLink(record)" [queryParams]="{ assistant: record.id }">
         Continue on the record
-        <app-icon name="arrow-right" [size]="14" />
+        <bb-icon name="arrow-right" [size]="14" />
       </a>
     </span>
     }

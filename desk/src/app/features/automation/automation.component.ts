@@ -4,11 +4,11 @@ import { DatePipe, JsonPipe } from '@angular/common';
 import { form, FormField, FormRoot } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
+import { BbIcon } from '@baobab/ui-angular';
 import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationService, AutomationSummary, BotDescriptor, runStateClass } from './automation.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
-  selector: 'app-automation', imports: [Tab, TabList, Tabs, DatePipe, JsonPipe, FormField, FormRoot, IconComponent],
+  selector: 'app-automation', imports: [Tab, TabList, Tabs, DatePipe, JsonPipe, FormField, FormRoot, BbIcon],
   templateUrl: './automation.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`@media (max-height: 700px) {
     .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

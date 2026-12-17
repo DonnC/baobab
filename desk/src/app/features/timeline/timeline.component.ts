@@ -4,11 +4,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, i
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { BbIcon, BbStatusBadge } from '@baobab/ui-angular';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { pageResource } from '../../data-access/api/page-resource';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { APP_ROUTE, DESK_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
 import { AUDIT_EVENT } from '../audit/audit.service';
 import { BaobabLinkDataSourceService } from '../document-view/baobab-link-data-source.service';
@@ -22,7 +21,7 @@ const PEOPLE = 8;
 /** What a person did, or what happened to a record, step by step. */
 @Component({
   selector: 'app-timeline',
-  imports: [DatePipe, RouterLink, IconComponent, StatusBadgeComponent],
+  imports: [DatePipe, RouterLink, BbIcon, BbStatusBadge],
   templateUrl: './timeline.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-auto' }

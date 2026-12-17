@@ -84,7 +84,44 @@
             "buildTarget": "::development",
             "setupFiles": [
               "src/testing/browser.ts"
+            ],
+            "include": [
+              "**/*.spec.ts",
+              "../projects/ui-angular/src/**/*.spec.ts"
             ]
+          }
+        }
+      }
+    },
+    "ui-catalogue": {
+      "projectType": "application",
+      "root": "projects/ui-catalogue",
+      "sourceRoot": "projects/ui-catalogue/src",
+      "prefix": "ui",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/ui-catalogue/src/main.ts",
+            "index": "projects/ui-catalogue/src/index.html",
+            "tsConfig": "projects/ui-catalogue/tsconfig.json",
+            "styles": [
+              "projects/ui-catalogue/src/styles.css"
+            ],
+            "preserveSymlinks": true
+          },
+          "configurations": {
+            "development": {
+              "optimization": false,
+              "sourceMap": true
+            }
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "buildTarget": "ui-catalogue:build:development",
+            "port": 4250
           }
         }
       }

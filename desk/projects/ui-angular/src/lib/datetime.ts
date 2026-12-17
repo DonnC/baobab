@@ -1,16 +1,17 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ConnectedPosition, Overlay, OverlayModule } from '@angular/cdk/overlay';
-import { DatetimeClock } from './datetime-clock.service';
-import { datetimeDisplay } from '../../../utils/helpers/datetime-display.helper';
+import { DatetimeClock } from './datetime-clock.js';
+import { datetimeDisplay } from './datetime-display.js';
 
 let nextTooltipId = 0;
 
+/** When something happened, such as "3 hours ago", with the exact time on hover or focus. */
 @Component({
-  selector: 'app-datetime',
+  selector: 'bb-datetime',
   imports: [OverlayModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: ':host { display: inline; } time { cursor: help; border-radius: 2px; } time:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }',
+  styles: ':host { display: inline; } time { cursor: help; border-radius: 2px; } time:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; } [role=tooltip] { max-width: calc(100vw - 16px); padding: 8px 12px; border: 1px solid rgb(var(--bb-border)); border-radius: var(--bb-radius); background: rgb(var(--bb-card)); color: rgb(var(--bb-foreground)); font-size: 12px; line-height: 16px; box-shadow: var(--bb-shadow); }',
   template: `
     @if (display(); as date) {
       @if (date.iso) {
@@ -22,8 +23,7 @@ let nextTooltipId = 0;
           [cdkConnectedOverlayPositions]="positions" [cdkConnectedOverlayViewportMargin]="8" [cdkConnectedOverlayPush]="true"
           [cdkConnectedOverlayScrollStrategy]="scrollStrategy" (overlayOutsideClick)="hide()"
           (overlayKeydown)="$event.key === 'Escape' && hide()" (detach)="hide()">
-          <div role="tooltip" [id]="tooltipId" (mouseenter)="show()" (mouseleave)="scheduleHide()"
-            class="max-w-[calc(100vw-16px)] rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg">
+          <div role="tooltip" [id]="tooltipId" (mouseenter)="show()" (mouseleave)="scheduleHide()">
             {{ date.full }}
           </div>
         </ng-template>
@@ -33,7 +33,7 @@ let nextTooltipId = 0;
     }
   `
 })
-export class Datetime {
+export class BbDatetime {
   readonly value = input<unknown>(null);
   private readonly now = toSignal(inject(DatetimeClock).ticks, { initialValue: Date.now() });
   protected readonly display = computed(() => datetimeDisplay(this.value(), this.now()));

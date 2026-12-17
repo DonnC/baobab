@@ -3,11 +3,10 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
   APP_ROUTE,
   DESK_ROUTE,
@@ -19,7 +18,7 @@ import { ModuleHomeFacade } from './module-home.facade';
 
 @Component({
   selector: 'app-module-home',
-  imports: [RouterLink, IconComponent, NgTemplateOutlet],
+  imports: [RouterLink, BbIcon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './module-home.component.html'
 })
@@ -28,7 +27,7 @@ export class ModuleHomeComponent {
   private readonly facade = inject(ModuleHomeFacade);
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly refreshTick = signal(0);
 
   protected readonly vm = toSignal(

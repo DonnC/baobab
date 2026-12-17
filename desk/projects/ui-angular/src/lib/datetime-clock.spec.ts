@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { DatetimeClock } from './datetime-clock.service';
+import { DatetimeClock } from './datetime-clock.js';
 
-describe('Datetime clock', () => {
+describe('BbDatetime clock', () => {
   it('shares one timer and releases it when the last display unsubscribes', () => {
     TestBed.configureTestingModule({});
     const intervals = vi.spyOn(window, 'setInterval');

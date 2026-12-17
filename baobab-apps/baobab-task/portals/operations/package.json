@@ -13,6 +13,8 @@
   },
   "private": true,
   "dependencies": {
+    "@angular/aria": "^22.3.4",
+    "@angular/cdk": "^22.3.3",
     "@angular/common": "^22.3.3",
     "@angular/compiler": "^22.3.3",
     "@angular/core": "^22.3.3",
@@ -21,6 +23,7 @@
     "@angular/router": "^22.3.3",
     "@baobab/portal-sdk": "file:../../../../sdk/typescript/portal",
     "@baobab/ui": "file:../../../../sdk/typescript/ui",
+    "@baobab/ui-angular": "file:../../../../desk/projects/ui-angular",
     "rxjs": "~7.8.0",
     "tslib": "^2.9.1"
   },

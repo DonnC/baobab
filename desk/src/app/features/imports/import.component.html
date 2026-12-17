@@ -1,14 +1,14 @@
 <section class="mx-auto w-full max-w-6xl space-y-6 p-8">
   <header class="flex items-center justify-between gap-4">
     <div><a class="text-sm text-muted-foreground hover:text-foreground" [routerLink]="['/desk/app',document]">{{ document }}</a><h1 class="mt-1 text-xl font-semibold">Import {{ document }}</h1></div>
-    @if(run()) {<a class="rounded-md border border-border px-3 py-2 text-sm" [routerLink]="[]" [queryParams]="{}">New import</a>}
+    @if(run()) {<a class="bb-btn" [routerLink]="[]" [queryParams]="{}">New import</a>}
   </header>
   @if(error()) {<p role="alert" class="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">{{ error() }}</p>}
   @if(!run()) {
     <form class="space-y-4 rounded-lg border border-border bg-card p-5" (submit)="$event.preventDefault(); upload()">
       <div class="flex flex-wrap items-end gap-4">
-        <label class="grid gap-1 text-sm">Mode<select name="mode" (change)="mode.set($any($event.target).value);refreshFields()" class="rounded-md border border-input bg-card p-2"><option [selected]="mode() === 'Insert'">Insert</option><option [selected]="mode() === 'Update'">Update</option></select></label>
-        <button type="button" class="rounded-md border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="download('template')">Download template</button>
+        <label class="grid gap-1 text-sm">Mode<select name="mode" (change)="mode.set($any($event.target).value);refreshFields()" class="bb-select w-auto"><option [selected]="mode() === 'Insert'">Insert</option><option [selected]="mode() === 'Update'">Update</option></select></label>
+        <button type="button" class="bb-btn" [disabled]="busy()" (click)="download('template')">Download template</button>
       </div>
       <label class="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-input bg-background px-6 py-10 text-center transition-colors focus-within:ring-2 focus-within:ring-brand/30"
         [class.border-brand]="dragging()" [class.bg-accent]="dragging()"
@@ -24,10 +24,10 @@
     <div class="space-y-4 rounded-lg border border-border bg-card p-5">
       <div class="flex flex-wrap items-center justify-between gap-4"><div><h2 class="font-semibold">{{ current.file_name }}</h2><p class="text-sm text-muted-foreground">{{ current.mode }} · {{ current.state }} · {{ current.total }} rows</p></div>
         <div class="flex items-center gap-2">
-          @if(current.job_name) {<a class="rounded-md border border-border px-3 py-2 text-sm" [routerLink]="['/desk/app/BackgroundJob',current.job_name]">Background job</a>}
-          @if(active()) {<button class="rounded-md border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="command('cancel')">Cancel</button>}
-          @if(['Cancelled','Failed'].includes(current.state)) {<button class="rounded-md border border-border px-3 py-2 text-sm" [disabled]="busy()" (click)="command('resume')">Resume checked rows</button>}
-          <button class="rounded-md border border-border px-3 py-2 text-sm" [class.border-destructive]="hasErrors()" [class.text-destructive]="hasErrors()" [class.ring-2]="hasErrors()" [class.ring-destructive]="hasErrors()" [attr.aria-label]="hasErrors() ? 'Download errors — attention required' : 'Download errors'" [disabled]="busy()" (click)="download('errors')"><span [hidden]="!hasErrors()" aria-hidden="true">! </span>Download errors</button>
+          @if(current.job_name) {<a class="bb-btn" [routerLink]="['/desk/app/BackgroundJob',current.job_name]">Background job</a>}
+          @if(active()) {<button class="bb-btn" [disabled]="busy()" (click)="command('cancel')">Cancel</button>}
+          @if(['Cancelled','Failed'].includes(current.state)) {<button class="bb-btn" [disabled]="busy()" (click)="command('resume')">Resume checked rows</button>}
+          <button class="bb-btn" [class.border-destructive]="hasErrors()" [class.text-destructive]="hasErrors()" [class.ring-2]="hasErrors()" [class.ring-destructive]="hasErrors()" [attr.aria-label]="hasErrors() ? 'Download errors — attention required' : 'Download errors'" [disabled]="busy()" (click)="download('errors')"><span [hidden]="!hasErrors()" aria-hidden="true">! </span>Download errors</button>
         </div>
       </div>
       @if(current.error_message) {<p role="status" class="text-sm text-red-700">{{ current.error_message }}</p>}
@@ -37,12 +37,12 @@
       }
       @if(editable()) {
         <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-border"><th class="py-2">Source column</th><th class="py-2">Document field</th></tr></thead><tbody>
-          @for(header of current.headers;track header) {<tr class="border-b border-border"><td class="py-2 pr-4">{{ header }}</td><td class="py-2"><select class="w-full rounded-md border border-input bg-card p-2" [attr.aria-label]="'Map '+header" (change)="updateMapping(header,$any($event.target).value)"><option value="">Ignore</option>@for(field of fields();track field.fieldname) {<option [value]="field.fieldname" [selected]="field.fieldname === mapping()[header]">{{ field.label }}{{ field.required ? ' *' : '' }} · {{ field.fieldtype }}{{ field.options ? ' · '+field.options : '' }}</option>}</select></td></tr>}
+          @for(header of current.headers;track header) {<tr class="border-b border-border"><td class="py-2 pr-4">{{ header }}</td><td class="py-2"><select class="bb-select" [attr.aria-label]="'Map '+header" (change)="updateMapping(header,$any($event.target).value)"><option value="">Ignore</option>@for(field of fields();track field.fieldname) {<option [value]="field.fieldname" [selected]="field.fieldname === mapping()[header]">{{ field.label }}{{ field.required ? ' *' : '' }} · {{ field.fieldtype }}{{ field.options ? ' · '+field.options : '' }}</option>}</select></td></tr>}
         </tbody></table></div>
         @if(current.mode==='Update') {
           <fieldset class="space-y-2"><legend class="mb-2 text-sm font-medium">Clear existing values when these columns are empty</legend>@for(field of mappedFields();track field.fieldname) {<label class="mr-5 inline-flex items-center gap-2 text-sm"><input type="checkbox" [checked]="clear().includes(field.fieldname)" (change)="setClear(field.fieldname,$any($event.target).checked)">{{ field.label }}</label>}</fieldset>
         }
-        <div class="flex gap-3"><button class="rounded-md border border-border px-4 py-2 text-sm" [disabled]="busy()" (click)="command('check')">Check file</button>
+        <div class="flex gap-3"><button class="bb-btn" [disabled]="busy()" (click)="command('check')">Check file</button>
           @if(current.state==='Ready') {<button class="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" [disabled]="busy() || mappingChanged()" (click)="command('start')">Start checked import</button>}
         </div>
         @if(current.state==='Ready') {<p class="text-sm text-muted-foreground">Preflight passed. Business rules run when records are saved. Mapping changes require another check.</p>}

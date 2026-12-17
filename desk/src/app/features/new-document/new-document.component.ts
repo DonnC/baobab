@@ -7,7 +7,6 @@ import { filter, firstValueFrom, take } from 'rxjs';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocumentAuthoringRequest } from '../../data-access/models/baobab-api.models';
 import { ShellStateService } from '../shell/shell-state.service';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import {
   APP_ROUTE,
   DESK_ROUTE,
@@ -18,13 +17,13 @@ import {
 } from '../../utils/constants/routes.const';
 import { extractBaobabContract } from '../../utils/helpers/schema-flattener';
 import { DocumentDefinition } from 'vant-flow';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { namingFields, namingProblem, renameNamingFields, toFieldname } from '../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
   selector: 'app-new-document',
-  imports: [FormField, FormRoot, AsyncPipe, IconComponent, NamingRuleComponent],
+  imports: [FormField, FormRoot, AsyncPipe, BbIcon, NamingRuleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex-1 overflow-y-auto bg-background">
@@ -45,7 +44,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
               <input
                 type="text"
                 [formField]="form.resource_label"
-                class="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-hidden transition focus:border-brand focus:ring-2 focus:ring-brand"
+                class="bb-input"
                 placeholder="e.g. Sales Invoice"
                 autocomplete="off" />
             </div>
@@ -55,13 +54,13 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
               <p class="mb-2 text-[11px] text-muted-foreground">Which module this document belongs to.</p>
               <div class="relative">
                 <select [formField]="form.module"
-                  class="w-full appearance-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-hidden transition focus:border-brand focus:ring-2 focus:ring-brand">
+                  class="bb-select">
                   @for (app of apps$ | async; track app.appId) {
                     <option [value]="app.appId">{{ app.appLabel }}</option>
                   }
                 </select>
-                <app-icon name="chevron-down" [size]="16"
-                  class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"></app-icon>
+                <bb-icon name="chevron-down" [size]="16"
+                  class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"></bb-icon>
               </div>
             </div>
 
@@ -131,11 +130,11 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
               <button
                 type="submit"
                 [disabled]="form().invalid() || form().submitting()"
-                class="flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-brand-foreground transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
+                class="bb-btn bb-btn-primary">
                 @if (form().submitting()) {
-                  <span class="inline-flex animate-spin"><app-icon name="settings" [size]="16"></app-icon></span>
+                  <span class="inline-flex animate-spin"><bb-icon name="settings" [size]="16"></bb-icon></span>
                 } @else {
-                  <app-icon name="file-text" [size]="16"></app-icon>
+                  <bb-icon name="file-text" [size]="16"></bb-icon>
                 }
                 Create Document
               </button>
@@ -151,7 +150,7 @@ export class NewDocumentComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly shellState = inject(ShellStateService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
 
   readonly apps$ = this.shellState.apps$;
 

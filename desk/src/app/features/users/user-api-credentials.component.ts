@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
+import { BbOverlay } from '@baobab/ui-angular';
 import { ApiSecretDialogComponent } from './api-secret-dialog.component';
 
 interface ApiCredentials { clientId: string; clientSecret: string; }
@@ -32,7 +32,7 @@ export class UserApiCredentialsComponent {
   readonly error = signal('');
   readonly secret = signal<string | null>(null);
   private readonly http = inject(HttpClient);
-  private readonly overlays = inject(OverlayManagerService);
+  private readonly overlays = inject(BbOverlay);
   private readonly destroy = inject(DestroyRef);
   private pendingRefresh = false;
   constructor() { effect(() => { this.email(); this.secret.set(null); this.pendingRefresh = false; }); }

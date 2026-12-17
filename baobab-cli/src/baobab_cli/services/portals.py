@@ -17,6 +17,13 @@ from baobab_cli.services.installed_apps_state import load_installed_apps_state
 
 RESERVED = {'api', 'desk', 'desk-ui', 'login', 'signup', 'files', 'actuator', 'h2-console', 'ws', 'baobab-ws', 'error', 'swagger-ui', 'v3'}
 MANIFEST = Path('src/main/resources/baobab/portals.json')
+UI_COMPONENTS = Path('desk/projects/ui-angular')
+SHARED_STYLES = [
+    ('tailwindcss', '@import "tailwindcss";'),
+    ('@baobab/ui/tokens.css', '@import "@baobab/ui/tokens.css";'),
+    ('@baobab/ui/components.css', '@import "@baobab/ui/components.css" layer(components);'),
+    ('@baobab/ui/tailwind-theme.css', '@import "@baobab/ui/tailwind-theme.css";'),
+]
 
 
 def validate_prefix(prefix: str) -> str:
@@ -167,6 +174,7 @@ def create_portal(workspace: Workspace, app: str, name: str, prefix: str, instal
     existing_guide = guide.read_text(encoding='utf-8') if guide.is_file() else ''
     guide.write_text(existing_guide + '\n\n## Baobab portal integration\n\n'
                      'Import `BaobabApi` from `@baobab/portal-sdk`; shared transport is maintained in the framework, not copied here. '
+                     'Use the components of `@baobab/ui-angular` (`<bb-menu>`, `<bb-dialog>` and others) and the `bb-` classes of `@baobab/ui` to look like the rest of Baobab. '
                      'Tailwind v4 is configured through `.postcssrc.json` and `src/styles.css`. '
                      'The CLI builds/stages this app for hosting by the main Baobab server at `' + validate_prefix(prefix) + '/`. '
                      'Run `baobab up` from the framework root. '
@@ -185,7 +193,13 @@ def configure_angular_portal(workspace: Workspace, source: Path) -> None:
     package_path = source / 'package.json'
     package = json.loads(package_path.read_text(encoding='utf-8'))
     relative_sdk = Path(os.path.relpath(sdk, source)).as_posix()
-    package.setdefault('dependencies', {})['@baobab/portal-sdk'] = 'file:' + relative_sdk
+    dependencies = package.setdefault('dependencies', {})
+    dependencies['@baobab/portal-sdk'] = 'file:' + relative_sdk
+    for dependency, folder in [('@baobab/ui', Path('sdk/typescript/ui')), ('@baobab/ui-angular', UI_COMPONENTS)]:
+        dependencies[dependency] = 'file:' + Path(os.path.relpath((workspace.root / folder).resolve(), source)).as_posix()
+    desk = json.loads((workspace.root / 'desk/package.json').read_text(encoding='utf-8'))['dependencies']
+    for dependency in ('@angular/aria', '@angular/cdk'):
+        dependencies.setdefault(dependency, desk[dependency])
     development = package.setdefault('devDependencies', {})
     for dependency, version in [('tailwindcss', '^4.1.0'), ('@tailwindcss/postcss', '^4.1.0'), ('postcss', '^8.5.0')]:
         development.setdefault(dependency, version)
@@ -198,8 +212,50 @@ def configure_angular_portal(workspace: Workspace, source: Path) -> None:
     postcss_path.write_text(json.dumps(postcss, indent=2) + '\n', encoding='utf-8')
     styles = source / 'src/styles.css'
     css = styles.read_text(encoding='utf-8') if styles.is_file() else ''
-    if not re.search(r'@import\s+[\"\']tailwindcss[\"\']', css):
-        styles.write_text('@import "tailwindcss";\n\n' + css, encoding='utf-8')
+    missing = [line for package_name, line in SHARED_STYLES
+               if not re.search(r'@import\s+[\"\']' + re.escape(package_name) + r'[\"\']', css)]
+    if missing:
+        imports, rest = re.match(r'((?:\s*@import[^;]*;)*)(.*)', css, re.S).groups()
+        styles.write_text((imports.strip() + '\n' if imports.strip() else '') + '\n'.join(missing) + '\n\n' + rest.lstrip(), encoding='utf-8')
+    use_one_angular(workspace, source)
+
+
+def use_one_angular(workspace: Workspace, source: Path) -> None:
+    """Linked components must use the portal's own Angular: the build keeps their linked path, and tests bundle them."""
+    tests = source / 'tsconfig.spec.json'
+    if tests.is_file() and '@baobab/ui-angular' not in tests.read_text(encoding='utf-8'):
+        components = Path(os.path.relpath((workspace.root / UI_COMPONENTS / 'dist/public-api').resolve(), source)).as_posix()
+        # Angular's own file has comments, so it is edited as text.
+        tests.write_text(re.sub(r'("compilerOptions"\s*:\s*\{)', lambda found: found.group(1)
+                         + f'\n    "paths": {{"@baobab/ui-angular": ["{components}"]}},', tests.read_text(encoding='utf-8'), count=1), encoding='utf-8')
+    path = source / 'angular.json'
+    if not path.is_file():
+        return
+    workspace = json.loads(path.read_text(encoding='utf-8'))
+    for project in workspace.get('projects', {}).values():
+        build = project.get('architect', project.get('targets', {})).get('build')
+        if build:
+            build.setdefault('options', {})['preserveSymlinks'] = True
+    path.write_text(json.dumps(workspace, indent=2) + '\n', encoding='utf-8')
+
+
+def build_ui_components(workspace: Workspace, source: Path) -> None:
+    """Compile the shared components when the portal uses them and their source changed."""
+    package = source / 'package.json'
+    if not package.is_file() or '@baobab/ui-angular' not in json.loads(package.read_text(encoding='utf-8')).get('dependencies', {}):
+        return
+    from baobab_cli.services.prerequisites import resolve_node
+    library = workspace.root / UI_COMPONENTS
+    built = library / 'dist/public-api.js'
+    sources = [library / 'package.json', library / 'tsconfig.json', *library.glob('src/**/*.ts')]
+    if built.is_file() and built.stat().st_mtime >= max(path.stat().st_mtime for path in sources):
+        return
+    desk = workspace.root / 'desk'
+    compiler = desk / 'node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js'
+    if not compiler.is_file():
+        run_npm(['ci'], cwd=desk)
+    shutil.rmtree(library / 'dist', ignore_errors=True)
+    subprocess.run([resolve_node(), str(compiler), '-p', str(library / 'tsconfig.json')], cwd=desk, check=True)
 
 
 def test_portal_sdk(workspace: Workspace) -> None:
@@ -218,6 +274,7 @@ def portal_source(workspace: Workspace, app: str, name: str) -> tuple[Path, dict
 
 def build_portal(workspace: Workspace, app: str, name: str) -> Path:
     source, portal = portal_source(workspace, app, name)
+    build_ui_components(workspace, source)
     if not (source / 'node_modules/@angular/cli/bin/ng.js').is_file():
         install_portal(workspace, app, name)
     output = source / 'dist/baobab'
@@ -271,6 +328,7 @@ def serve_portal(workspace: Workspace, app: str, name: str, port: int, backend: 
                 raise ValueError('Backend is not ready')
     except (OSError, ValueError) as error:
         raise ValueError('The portal needs a running Baobab backend. Run baobab up first, then portal dev.') from error
+    build_ui_components(workspace, source)
     proxy = source / '.baobab-proxy.json'
     proxy.write_text(json.dumps({'/api/**': {'target': backend, 'secure': backend.startswith('https://')},
                                  '/files/**': {'target': backend, 'secure': backend.startswith('https://')}}), encoding='utf-8')

@@ -6,7 +6,10 @@
     "outDir": "./out-tsc/spec",
     "types": [
       "vitest/globals"
-    ]
+    ],
+    "paths": {
+      "@baobab/ui-angular": ["../../../../desk/projects/ui-angular/dist/public-api"]
+    }
   },
   "include": [
     "src/**/*.spec.ts",

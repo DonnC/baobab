@@ -11,8 +11,8 @@
       @if (viewModel.canDesignModule) {
       <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
         title="Add a document type to this module"
-        class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
-        <app-icon name="plus" [size]="14"></app-icon>
+        class="bb-btn">
+        <bb-icon name="plus" [size]="14"></bb-icon>
         New document
       </a>
       }
@@ -26,12 +26,12 @@
     </ul>
     } @else {
     <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
-      <app-icon name="layers" [size]="28" class="text-muted-foreground opacity-40"></app-icon>
+      <bb-icon name="layers" [size]="28" class="text-muted-foreground opacity-40"></bb-icon>
       <p class="text-sm text-muted-foreground">No documents yet.</p>
       @if (viewModel.canDesignModule) {
       <a [routerLink]="['/', deskRoute, 'new-document']" [queryParams]="{ module: currentAppId() }"
-        class="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:opacity-90">
-        <app-icon name="plus" [size]="14"></app-icon>
+        class="bb-btn bb-btn-primary">
+        <bb-icon name="plus" [size]="14"></bb-icon>
         New document
       </a>
       }
@@ -45,7 +45,7 @@
       <li>
         <a [routerLink]="page.route_path" class="flex items-center gap-3 px-4 py-3 text-sm text-foreground transition-colors hover:bg-accent">
           <span class="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground">
-            <app-icon name="app-window" [size]="14"></app-icon>
+            <bb-icon name="app-window" [size]="14"></bb-icon>
           </span>
           <span class="flex-1 font-medium">{{ page.title }}</span>
           <span class="text-xs text-muted-foreground">Web page</span>
@@ -56,7 +56,7 @@
       <li>
         <a [href]="portal.url" target="_blank" rel="noopener" class="flex items-center gap-3 px-4 py-3 text-sm text-foreground transition-colors hover:bg-accent">
           <span class="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground">
-            <app-icon name="external-link" [size]="14"></app-icon>
+            <bb-icon name="external-link" [size]="14"></bb-icon>
           </span>
           <span class="flex-1 font-medium">{{ portal.title }}</span>
           <span class="text-xs text-muted-foreground">Portal · opens in a new tab</span>
@@ -80,7 +80,7 @@
 <ng-template #row let-document>
   <li class="group relative flex items-center gap-3 px-4 py-2 transition-colors hover:bg-accent">
     <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-      <app-icon [name]="$any(document.icon)" [size]="14"></app-icon>
+      <bb-icon [name]="$any(document.icon)" [size]="14"></bb-icon>
     </div>
     <div class="min-w-0 flex-1">
       @if (document.isChild) {
@@ -99,28 +99,28 @@
       <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [title]="'New ' + document.label"
         [attr.aria-label]="'New ' + document.label"
         class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground">
-        <app-icon name="plus" [size]="14"></app-icon>
+        <bb-icon name="plus" [size]="14"></bb-icon>
       </a>
       }
       @if (document.canDesign) {
       <a [routerLink]="['/', deskRoute, appRoute, document.documentType, 'new']" [queryParams]="builderQuery"
         title="Design form" aria-label="Design form"
         class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground">
-        <app-icon name="pencil-ruler" [size]="14"></app-icon>
+        <bb-icon name="pencil-ruler" [size]="14"></bb-icon>
       </a>
       }
       @if (document.canDesign && !document.isChild) {
       <a [routerLink]="['/', deskRoute, appRoute, 'ClientScript', 'new']" [queryParams]="{ target: document.documentType }"
         title="Form script" aria-label="Form script"
         class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground">
-        <app-icon name="file-code-2" [size]="14"></app-icon>
+        <bb-icon name="file-code-2" [size]="14"></bb-icon>
       </a>
       }
       @if (document.canDesign && !document.isSystem) {
       <button type="button" (click)="deleteDocumentDefinition(document.documentType, document.label)"
         title="Delete document type" aria-label="Delete document type"
         class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive-muted hover:text-destructive">
-        <app-icon name="trash" [size]="14"></app-icon>
+        <bb-icon name="trash" [size]="14"></bb-icon>
       </button>
       }
     </div>

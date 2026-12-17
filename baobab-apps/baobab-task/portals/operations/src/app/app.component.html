@@ -56,11 +56,11 @@
         @if (error()) {
           <p class="alert error" role="alert">{{ error() }}</p>
         }
-        <button class="primary full" type="submit" [disabled]="loading()">
+        <button class="bb-btn bb-btn-primary full" type="submit" [disabled]="loading()">
           {{ loading() ? "Signing in…" : "Enter workspace" }} <span>→</span>
         </button>
         @if (clientId()) {
-          <button class="secondary full mt-3" type="button" [disabled]="loading()" (click)="signInWithBaobab()">
+          <button class="bb-btn full mt-3" type="button" [disabled]="loading()" (click)="signInWithBaobab()">
             Sign in with Baobab
           </button>
         }
@@ -88,16 +88,16 @@
           [class.active]="view() === 'overview'"
           (click)="navigate('overview')"
         >
-          <span>◫</span>Overview</button
+          <bb-icon name="layers" [size]="16" />Overview</button
         ><button [class.active]="view() === 'work'" (click)="navigate('work')">
-          <span>☑</span>Tasks<small>{{
+          <bb-icon name="check-check" [size]="16" />Tasks<small>{{
             summary()?.active || 0
           }}</small></button
         ><button
           [class.active]="view() === 'projects'"
           (click)="navigate('projects')"
         >
-          <span>▤</span>Projects
+          <bb-icon name="folder" [size]="16" />Projects
         </button>
       </nav>
       <div class="sidebar-bottom">
@@ -110,7 +110,7 @@
           >Open Desk ↗</a
         >
         <div class="identity">
-          <span class="avatar">{{ initials() }}</span>
+          <bb-avatar [name]="user()?.displayName || user()?.username" />
           <div>
             {{ user()?.displayName || user()?.username
             }}<small>{{ api.tenant }} workspace</small>
@@ -121,7 +121,7 @@
             aria-label="Sign out"
             title="Sign out"
           >
-            ↪
+            <bb-icon name="log-out" [size]="16" />
           </button>
         </div>
       </div>
@@ -144,20 +144,20 @@
           <span class="connection"
             ><span class="live-dot"></span>Live workspace</span
           ><button
-            class="icon-button"
+            class="bb-btn bb-btn-ghost bb-btn-icon"
             (click)="refresh()"
             [disabled]="loading()"
             aria-label="Refresh workspace"
           >
-            ↻</button
-          ><span class="avatar small">{{ initials() }}</span>
+            <bb-icon name="refresh-cw" [size]="16" /></button
+          ><bb-avatar [name]="user()?.displayName || user()?.username" [size]="28" />
           <button
-            class="icon-button"
+            class="bb-btn bb-btn-ghost bb-btn-icon"
             (click)="logout()"
             aria-label="Sign out of workspace"
             title="Sign out"
           >
-            ↪
+            <bb-icon name="log-out" [size]="16" />
           </button>
         </div>
       </header>
@@ -203,7 +203,7 @@
             </p>
           </div>
           @if (view() !== "inside" && canCreate()) {
-            <button class="primary" (click)="newTask()">＋ New task</button>
+            <button class="bb-btn bb-btn-primary" (click)="newTask()">＋ New task</button>
           }
         </div>
         @if (view() === "overview") {
@@ -398,13 +398,7 @@
                         >
                       </td>
                       <td>
-                        <span
-                          class="status-badge"
-                          [class.done]="task.status === 'Done'"
-                          [class.blocked]="task.status === 'Blocked'"
-                          [class.progress]="task.status === 'In Progress'"
-                          >{{ task.status }}</span
-                        >
+                        <bb-status-badge [label]="task.status" />
                       </td>
                       <td>
                         <span
@@ -415,15 +409,11 @@
                       </td>
                       <td [class.late]="late(task)">{{ due(task.dueDate) }}</td>
                       <td>
-                        <time
-                          [attr.datetime]="task.modifiedAt"
-                          [title]="timestamp(task.modifiedAt)"
-                          >{{ relative(task.modifiedAt) }}</time
-                        >
+                        <bb-datetime [value]="task.modifiedAt" />
                       </td>
                       <td>
                         <button
-                          class="icon-button"
+                          class="bb-btn bb-btn-ghost bb-btn-icon"
                           (click)="openTask(task.name)"
                           [attr.aria-label]="'Open ' + task.subject"
                         >
@@ -436,20 +426,13 @@
               </table>
             </div>
             @if (!loading() && !page().items.length) {
-              <div class="empty">
-                <span>⌕</span>
-                <h3>No matching work</h3>
-                <p>Try changing your filters or create a new task.</p>
-                <button class="secondary" (click)="resetFilters()">
-                  Clear filters
-                </button>
-              </div>
+              <bb-empty-state class="no-matches" title="No matching work" message="Try changing your filters or create a new task." action="Clear filters" (acted)="resetFilters()" />
             }
             <footer class="pagination">
               <span
                 >Showing {{ page().items.length }} of {{ page().total }} tasks</span
               >
-              <a class="secondary" [href]="deskTaskList()" target="_blank" rel="noopener"
+              <a class="bb-btn" [href]="deskTaskList()" target="_blank" rel="noopener"
                 >See all in Desk ↗</a
               >
             </footer>
@@ -463,7 +446,7 @@
               <article class="panel project-card">
                 <div>
                   <span class="project-symbol">▤</span
-                  ><span class="status-badge">{{ p.status }}</span>
+                  ><bb-status-badge [label]="p.status" />
                 </div>
                 <h2>{{ p.project_name || p.name }}</h2>
                 <p>
@@ -482,7 +465,7 @@
                     <dd>{{ due(p.end_date) }}</dd>
                   </div>
                 </dl>
-                <button class="secondary full" (click)="projectWork(p)">
+                <button class="bb-btn full" (click)="projectWork(p)">
                   Open project work <span>→</span>
                 </button>
               </article>
@@ -520,9 +503,7 @@
             @if (loading()) {
               Refreshing…
             } @else {
-              <time [title]="timestamp(summary()?.generatedAt)">{{
-                relative(summary()?.generatedAt)
-              }}</time>
+              <bb-datetime [value]="summary()?.generatedAt" />
             }
             · Read {{ readMs() }} ms
             @if (writeMs()) {
@@ -545,11 +526,11 @@
       <span class="eyebrow"
         >TASK DETAILS <span> / {{ task.name }}</span></span
       ><button
-        class="icon-button"
+        class="bb-btn bb-btn-ghost bb-btn-icon"
         (click)="closeTask()"
         aria-label="Close task details"
       >
-        ×
+        <bb-icon name="x" [size]="16" />
       </button>
     </header>
     <form (ngSubmit)="saveTask()">
@@ -610,17 +591,13 @@
             <div>
               <dt>Created</dt>
               <dd>
-                <time [title]="timestamp(task.created_at)">{{
-                  relative(task.created_at)
-                }}</time>
+                <bb-datetime [value]="task.created_at" />
               </dd>
             </div>
             <div>
               <dt>Last modified</dt>
               <dd>
-                <time [title]="timestamp(task.modified_at)">{{
-                  relative(task.modified_at)
-                }}</time>
+                <bb-datetime [value]="task.modified_at" />
               </dd>
             </div>
             <div>
@@ -634,11 +611,11 @@
         </p>
       </div>
       <footer class="dialog-footer">
-        <button class="secondary" type="button" (click)="closeTask()">
+        <button class="bb-btn" type="button" (click)="closeTask()">
           Close
         </button>
         @if (canWrite()) {
-          <button type="submit" class="primary" [disabled]="saving()">
+          <button type="submit" class="bb-btn bb-btn-primary" [disabled]="saving()">
             {{ saving() ? "Saving…" : "Save changes" }}
           </button>
         } @else {
@@ -652,11 +629,11 @@
   <header class="dialog-header">
     <span class="eyebrow">NEW WORK</span
     ><button
-      class="icon-button"
+      class="bb-btn bb-btn-ghost bb-btn-icon"
       (click)="cancelCreate()"
       aria-label="Close new task"
     >
-      ×
+      <bb-icon name="x" [size]="16" />
     </button>
   </header>
   <form (ngSubmit)="createTask()">
@@ -715,11 +692,11 @@
       </label>
     </div>
     <footer class="dialog-footer">
-      <button class="secondary" type="button" (click)="cancelCreate()">
+      <button class="bb-btn" type="button" (click)="cancelCreate()">
         Cancel</button
       ><button
         type="submit"
-        class="primary"
+        class="bb-btn bb-btn-primary"
         [disabled]="saving() || !draft.subject.trim()"
       >
         {{ saving() ? "Creating…" : "Create task" }}

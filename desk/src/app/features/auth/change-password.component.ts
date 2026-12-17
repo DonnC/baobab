@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { BbIcon } from '@baobab/ui-angular';
 import { BrowserAuth } from '../../core/auth/browser-auth';
 import { mismatch, newPassword } from '../../core/auth/new-password';
 import { BrandingService } from '../../core/branding/branding.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { DESK_ROUTE, DEV_ROUTE } from '../../utils/constants/routes.const';
 
 /**
@@ -15,7 +15,7 @@ import { DESK_ROUTE, DEV_ROUTE } from '../../utils/constants/routes.const';
 @Component({
   selector: 'app-change-password',
   standalone: true,
-  imports: [FormField, FormRoot, IconComponent],
+  imports: [FormField, FormRoot, BbIcon],
   templateUrl: './change-password.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

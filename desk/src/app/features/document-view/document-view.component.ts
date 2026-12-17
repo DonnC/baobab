@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
+import { BbBrokenPart, BbDatetime, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
 
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
@@ -13,12 +14,8 @@ import {
   isRecordConflict
 } from '../../core/errors/record-conflict';
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { renameNamingFields } from '../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 function createAttachmentDraftId(): string {
   const runtimeCrypto = globalThis.crypto as Crypto | undefined;
   if (typeof runtimeCrypto?.randomUUID === 'function') {
@@ -54,8 +51,6 @@ import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-m
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
 import { promptNotify } from '../notifications/notification-form-options';
-import { MenuChoice, MenuComponent } from '../../shared/ui/menu/menu.component';
-import { BrokenPartComponent } from '../../shared/ui/broken-part/broken-part.component';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
 import { RecordShareComponent } from '../sharing/record-share.component';
@@ -80,7 +75,6 @@ import {
   formatVersionChangeValue,
   normalizeVersionChangesPayload
 } from '../../utils/helpers/version-changes.helper';
-import { Datetime } from '../../shared/ui/datetime/datetime';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
@@ -90,14 +84,14 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
   imports: [
-    BrokenPartComponent,
-    MenuComponent,
+    BbBrokenPart,
+    BbMenu,
     FormField,
     FormRoot,
     RouterLink,
-    IconComponent,
+    BbIcon,
     NamingRuleComponent,
-    StatusBadgeComponent,
+    BbStatusBadge,
     VantWrapperComponent,
     ClientScriptStudioComponent,
     WebPageStudioComponent,
@@ -105,8 +99,8 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
     AssistantRecordPanelComponent,
     UserApiCredentialsComponent,
     RecordShareComponent,
-    Datetime,
-    EmptyStateComponent
+    BbDatetime,
+    BbEmptyState
   ],
   providers: [LinkedFieldsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -117,7 +111,7 @@ export class DocumentViewComponent {
   private readonly router = inject(Router);
   private readonly facade = inject(DocumentViewFacade);
   private readonly http = inject(BaobabHttpService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly secretsService = inject(BaobabSecretsService);
   private readonly branding = inject(BrandingService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
@@ -648,7 +642,7 @@ export class DocumentViewComponent {
       return;
     }
 
-    this.overlay.confirm(`Delete ${current.resourceLabel} "${documentName}"?`).subscribe(confirmed => {
+    this.overlay.confirm(`Delete ${current.resourceLabel} "${current.record?.['name'] ?? documentName}"?`).subscribe(confirmed => {
       if (!confirmed) {
         return;
       }

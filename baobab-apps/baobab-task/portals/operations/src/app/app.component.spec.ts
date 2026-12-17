@@ -78,7 +78,9 @@ describe('Task Operations portal', () => {
     a.clientId.set('default.app');
     f.detectChanges();
     const redirect = vi.spyOn(a.api, 'signInWithBaobab').mockResolvedValue();
-    f.nativeElement.querySelector('button.secondary').click();
+    [...f.nativeElement.querySelectorAll('button')]
+      .find((button) => button.textContent.includes('Sign in with Baobab'))
+      .click();
     expect(redirect).toHaveBeenCalledWith({ clientId: 'default.app' });
   });
   it('keeps offering Baobab sign-in after one fails', async () => {
@@ -183,11 +185,8 @@ describe('Task Operations portal', () => {
     await a.saveTask();
     expect(save).not.toHaveBeenCalled();
   });
-  it('formats timestamps readably', () => {
-    const a = TestBed.createComponent(AppComponent).componentInstance,
-      now = new Date().toISOString();
-    expect(a.relative(now)).toBe('Just now');
-    expect(a.timestamp(now)).not.toContain(now);
+  it('names a missing due date', () => {
+    const a = TestBed.createComponent(AppComponent).componentInstance;
     expect(a.due('invalid')).toBe('No due date');
   });
 });

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { BbEmptyState } from '@baobab/ui-angular';
 
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { loadFailure } from './load-failure';
 
 describe('A failed load', () => {
@@ -14,7 +14,7 @@ describe('A failed load', () => {
   });
 
   it('shows a button only when there is something to do', () => {
-    const fixture = TestBed.createComponent(EmptyStateComponent);
+    const fixture = TestBed.createComponent(BbEmptyState);
     fixture.componentRef.setInput('title', 'This record can\'t be opened');
     fixture.componentRef.setInput('message', 'Something went wrong.');
     fixture.detectChanges();

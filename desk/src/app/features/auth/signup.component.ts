@@ -5,15 +5,15 @@ import { Router, RouterLink } from '@angular/router';
 
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { BbIcon } from '@baobab/ui-angular';
 import { mismatch, newPassword } from '../../core/auth/new-password';
 import { RequestContextService } from '../../core/auth/request-context.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { LOGIN_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-signup',
   standalone: true,
-  imports: [FormField, FormRoot, RouterLink, IconComponent],
+  imports: [FormField, FormRoot, RouterLink, BbIcon],
   templateUrl: './signup.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

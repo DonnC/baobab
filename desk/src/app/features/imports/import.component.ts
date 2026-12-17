@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
+import { BbOverlay } from '@baobab/ui-angular';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 
 interface Field { fieldname: string; label: string; required: boolean; fieldtype: string; options?: string; default?: unknown; }
@@ -22,7 +22,7 @@ export class ImportComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly notifiedErrors = new Set<string>();
   readonly document = this.route.snapshot.paramMap.get('documentType')!;
   readonly mode = signal('Insert');

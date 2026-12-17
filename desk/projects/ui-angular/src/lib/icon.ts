@@ -163,9 +163,11 @@ const ICON_PATHS: Record<IconName, string[]> = {
   loader: ['M21 12a9 9 0 1 1-6.2-8.6']
 };
 
+/** One of Baobab's line icons, in the colour of the text around it. */
 @Component({
-  selector: 'app-icon',
+  selector: 'bb-icon',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: 'svg { display: block; }',
   template: `
     <svg
       [attr.width]="size()"
@@ -183,9 +185,12 @@ const ICON_PATHS: Record<IconName, string[]> = {
     </svg>
   `
 })
-export class IconComponent {
+export class BbIcon {
   readonly name = input.required<IconName>();
   readonly size = input(18);
 
   protected readonly paths = computed(() => ICON_PATHS[this.name()]);
 }
+
+/** Every icon's name, in order. */
+export const ICON_NAMES = (Object.keys(ICON_PATHS) as IconName[]).sort();

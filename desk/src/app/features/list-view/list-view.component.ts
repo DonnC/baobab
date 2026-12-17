@@ -2,14 +2,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed,
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { BbDatetime, BbEmptyState, BbIcon, BbOverlay, BbStatusBadge, IconName } from '@baobab/ui-angular';
 
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
-import { IconName } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { ListViewColumn } from '../../utils/helpers/list-view.helper';
 import { buildCellDisplay, isExportableListField, readCellValue } from '../../utils/helpers/list-view.helper';
 import {
@@ -38,7 +33,7 @@ const EXPORT_LIMIT = 1000;
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime, ListFilterPanelComponent, EmptyStateComponent],
+  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -49,7 +44,7 @@ export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly facade = inject(ListViewFacade);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly shellState = inject(ShellStateService);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly http = inject(BaobabHttpService);

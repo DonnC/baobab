@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
+import { BbIcon, IconName } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../../data-access/cache/schema-cache.service';
 import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
-import { IconComponent, IconName } from '../../../shared/ui/icon/icon.component';
 import { APP_ROUTE, DESK_ROUTE } from '../../../utils/constants/routes.const';
 
 type Flag = 'has_read' | 'has_write' | 'has_create' | 'has_delete' | 'can_design';
@@ -34,7 +34,7 @@ const MODULE_KEY = 'module:';
  */
 @Component({
   selector: 'app-role-permission-manager',
-  imports: [RouterLink, IconComponent],
+  imports: [RouterLink, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex min-h-0 flex-1 flex-col overflow-hidden'
@@ -43,13 +43,13 @@ const MODULE_KEY = 'module:';
     <section class="flex min-h-0 flex-1 overflow-hidden bg-background">
       <aside class="flex w-60 shrink-0 flex-col border-r border-border bg-card">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2.5">
-          <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
+          <bb-icon name="search" [size]="14" class="text-muted-foreground"></bb-icon>
           <input class="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
             placeholder="Roles" aria-label="Search roles"
             [value]="roleQuery()" (input)="roleQuery.set($any($event.target).value)">
           <a [routerLink]="['/', deskRoute, appRoute, 'Role', 'new']" title="New role" aria-label="New role"
             class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-            <app-icon name="plus" [size]="15"></app-icon>
+            <bb-icon name="plus" [size]="15"></bb-icon>
           </a>
         </div>
         <nav class="flex-1 overflow-y-auto p-1.5" aria-label="Roles">
@@ -57,7 +57,7 @@ const MODULE_KEY = 'module:';
             <button type="button" (click)="selectRole(role.id)" [attr.aria-current]="role.id === roleId()"
               class="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors"
               [class]="role.id === roleId() ? 'bg-brand-muted font-medium text-brand' : 'text-foreground hover:bg-accent'">
-              <app-icon name="shield-check" [size]="15" class="shrink-0 opacity-70"></app-icon>
+              <bb-icon name="shield-check" [size]="15" class="shrink-0 opacity-70"></bb-icon>
               <span class="truncate">{{ role.name }}</span>
             </button>
           } @empty {
@@ -72,17 +72,17 @@ const MODULE_KEY = 'module:';
           <span class="flex h-6 w-6 items-center justify-center text-muted-foreground" aria-live="polite"
             [title]="saving() ? 'Saving' : !canEdit() ? 'View only: you cannot change permissions' : 'All changes saved'">
             @if (saving()) {
-              <app-icon name="loader" [size]="14" class="animate-spin"></app-icon>
+              <bb-icon name="loader" [size]="14" class="animate-spin"></bb-icon>
             } @else if (!canEdit()) {
-              <app-icon name="lock" [size]="14"></app-icon>
+              <bb-icon name="lock" [size]="14"></bb-icon>
             } @else if (roleId()) {
-              <app-icon name="check" [size]="14" class="text-brand"></app-icon>
+              <bb-icon name="check" [size]="14" class="text-brand"></bb-icon>
             }
           </span>
 
           <div class="ml-auto flex items-center gap-1.5">
             <label class="flex w-56 items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5">
-              <app-icon name="search" [size]="14" class="text-muted-foreground"></app-icon>
+              <bb-icon name="search" [size]="14" class="text-muted-foreground"></bb-icon>
               <input class="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
                 placeholder="Documents" aria-label="Search documents"
                 [value]="documentQuery()" (input)="documentQuery.set($any($event.target).value)">
@@ -91,12 +91,12 @@ const MODULE_KEY = 'module:';
               [title]="grantedOnly() ? 'Show every document' : 'Show only documents this role can use'"
               class="flex h-8 w-8 items-center justify-center rounded-md transition-colors"
               [class]="grantedOnly() ? 'bg-brand-muted text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'">
-              <app-icon name="key-round" [size]="15"></app-icon>
+              <bb-icon name="key-round" [size]="15"></bb-icon>
             </button>
             <a [routerLink]="['/', deskRoute, appRoute, 'RolePermission', 'list']" title="Every rule as a list"
               aria-label="Every rule as a list"
               class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-              <app-icon name="list" [size]="15"></app-icon>
+              <bb-icon name="list" [size]="15"></bb-icon>
             </a>
           </div>
         </header>
@@ -104,12 +104,12 @@ const MODULE_KEY = 'module:';
         <div class="min-h-0 flex-1 overflow-auto">
           @if (!roleId()) {
             <div class="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
-              <app-icon name="shield-check" [size]="32" class="opacity-40"></app-icon>
+              <bb-icon name="shield-check" [size]="32" class="opacity-40"></bb-icon>
               <p class="text-sm">Pick a role.</p>
             </div>
           } @else if (loading()) {
             <div class="flex justify-center py-20 text-muted-foreground">
-              <app-icon name="loader" [size]="20" class="animate-spin"></app-icon>
+              <bb-icon name="loader" [size]="20" class="animate-spin"></bb-icon>
             </div>
           } @else {
             <table class="w-full text-sm [&_button:disabled]:cursor-default [&_button:disabled]:hover:bg-transparent">
@@ -121,7 +121,7 @@ const MODULE_KEY = 'module:';
                       <button type="button" (click)="toggleMany(visibleDocuments(), flag.key)" [disabled]="!canEdit()"
                         [title]="flag.label + ': every document shown'"
                         class="mx-auto flex flex-col items-center gap-0.5 rounded-md px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">
-                        <app-icon [name]="flag.icon" [size]="15"></app-icon>
+                        <bb-icon [name]="flag.icon" [size]="15"></bb-icon>
                         <span class="text-[10px] font-medium">{{ flag.label }}</span>
                       </button>
                     </th>
@@ -130,7 +130,7 @@ const MODULE_KEY = 'module:';
                     <th class="px-3 py-1.5 text-left">
                       <span class="flex items-center gap-1 text-muted-foreground"
                         title="The document's own actions, such as approve: click one to grant it">
-                        <app-icon name="zap" [size]="15"></app-icon>
+                        <bb-icon name="zap" [size]="15"></bb-icon>
                         <span class="text-[10px] font-medium">Actions</span>
                       </span>
                     </th>
@@ -145,7 +145,7 @@ const MODULE_KEY = 'module:';
                         <button type="button" (click)="toggleCollapsed(group.module)"
                           [title]="isCollapsed(group.module) ? 'Expand' : 'Collapse'"
                           class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent">
-                          <app-icon [name]="isCollapsed(group.module) ? 'chevron-right' : 'chevron-down'" [size]="14"></app-icon>
+                          <bb-icon [name]="isCollapsed(group.module) ? 'chevron-right' : 'chevron-down'" [size]="14"></bb-icon>
                         </button>
                         <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.module }}</span>
                         <span class="text-[11px] text-muted-foreground opacity-70">{{ group.documents.length }}</span>
@@ -156,7 +156,7 @@ const MODULE_KEY = 'module:';
                             : 'Let this role design every ' + group.module + ' document, including new ones'"
                           class="ml-1 flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] transition-colors"
                           [class]="moduleDesign(group.module) ? 'bg-brand-muted text-brand' : 'text-muted-foreground opacity-50 hover:bg-accent hover:opacity-100'">
-                          <app-icon name="pencil-ruler" [size]="13"></app-icon>
+                          <bb-icon name="pencil-ruler" [size]="13"></bb-icon>
                           @if (moduleDesign(group.module)) { <span>Module</span> }
                         </button>
                       </div>
@@ -169,7 +169,7 @@ const MODULE_KEY = 'module:';
                           class="mx-auto flex h-6 w-6 items-center justify-center rounded-md transition-colors"
                           [class]="coverage === 'all' ? 'bg-brand-muted text-brand'
                             : coverage === 'some' ? 'text-brand ring-1 ring-brand/30' : 'text-muted-foreground opacity-30 hover:bg-accent hover:opacity-80'">
-                          <app-icon [name]="flag.icon" [size]="13"></app-icon>
+                          <bb-icon [name]="flag.icon" [size]="13"></bb-icon>
                         </button>
                       </td>
                     }
@@ -187,7 +187,7 @@ const MODULE_KEY = 'module:';
                               [title]="(on ? 'Can ' : 'Cannot ') + flag.label.toLowerCase() + ' ' + document.name"
                               class="mx-auto flex h-7 w-7 items-center justify-center rounded-md transition-colors"
                               [class]="on ? 'bg-brand-muted text-brand ring-1 ring-emerald-600/25' : 'text-muted-foreground opacity-25 hover:bg-accent hover:opacity-70'">
-                              <app-icon [name]="flag.icon" [size]="14"></app-icon>
+                              <bb-icon [name]="flag.icon" [size]="14"></bb-icon>
                             </button>
                           </td>
                         }

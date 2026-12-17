@@ -5,7 +5,7 @@
       [status]="state.status$ | async" (toggle)="state.toggleSidebar()">
     </app-sidebar>
     } @error {
-    <app-broken-part class="h-full bg-sidebar text-sidebar-foreground" (retry)="$reset()"></app-broken-part>
+    <bb-broken-part class="h-full bg-sidebar text-sidebar-foreground" (retry)="$reset()"></bb-broken-part>
     }
   </div>
 
@@ -17,7 +17,7 @@
       (toggleSidebar)="state.toggleSidebar()">
     </app-topbar>
     } @error {
-    <app-broken-part class="border-b border-border bg-card" (retry)="$reset()"></app-broken-part>
+    <bb-broken-part class="border-b border-border bg-card" (retry)="$reset()"></bb-broken-part>
     }
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -26,8 +26,8 @@
   </section>
 
   @boundary {
-  <app-overlay-outlet></app-overlay-outlet>
+  <bb-overlay-outlet></bb-overlay-outlet>
   } @error {
-  <app-broken-part class="fixed bottom-4 right-4 z-50 rounded-lg border border-border bg-card shadow-lg" (retry)="$reset()"></app-broken-part>
+  <bb-broken-part class="fixed bottom-4 right-4 z-50 rounded-lg border border-border bg-card shadow-lg" (retry)="$reset()"></bb-broken-part>
   }
 </main>

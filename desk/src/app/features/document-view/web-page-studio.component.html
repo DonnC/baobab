@@ -5,7 +5,7 @@
       [class.bg-accent]="!panelCollapsed()"
       [class.text-foreground]="!panelCollapsed()"
       title="Toggle webpage settings">
-      <app-icon [name]="panelCollapsed() ? 'panel-right' : 'panel-left'" [size]="16"></app-icon>
+      <bb-icon [name]="panelCollapsed() ? 'panel-right' : 'panel-left'" [size]="16"></bb-icon>
     </button>
     <span class="text-sm font-semibold text-foreground">{{ title() || documentName() || 'Web Page' }}</span>
     @if (hasUnsavedChanges()) {
@@ -15,8 +15,8 @@
     }
     <div class="flex-1"></div>
     <button type="button" (click)="save()" [disabled]="saving() || readonly()"
-      class="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground transition-colors hover:opacity-90 disabled:opacity-40">
-      <app-icon name="save" [size]="14"></app-icon>
+      class="bb-btn bb-btn-primary">
+      <bb-icon name="save" [size]="14"></bb-icon>
       {{ saving() ? 'Saving...' : 'Save' }}
     </button>
   </div>
@@ -27,13 +27,13 @@
       <div class="space-y-4 p-3">
         <div class="space-y-1.5">
           <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Title</label>
-          <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-brand focus:ring-1 focus:ring-brand"
+          <input class="bb-input"
             [formField]="fields.title">
         </div>
 
         <div class="space-y-1.5">
           <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Module</label>
-          <select class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-brand focus:ring-1 focus:ring-brand"
+          <select class="bb-select"
             [formField]="fields.module">
             <option value="">Select module</option>
             @for (option of moduleOptions(); track option.id) {
@@ -44,7 +44,7 @@
 
         <div class="space-y-1.5">
           <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Route Path</label>
-          <input class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-hidden focus:border-brand focus:ring-1 focus:ring-brand"
+          <input class="bb-input"
             [formField]="fields.routePath">
         </div>
 
@@ -73,7 +73,7 @@
         </div>
         <div class="flex-1"></div>
         <button type="button" (click)="formatCurrentSource()"
-          class="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
+          class="bb-btn">
           Format
         </button>
         <span class="rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">

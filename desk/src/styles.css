@@ -5,6 +5,7 @@
 @import "tailwindcss";
 @import "vant-flow/theme/tailwind.css";
 @import "@baobab/ui/tokens.css";
+@import "@baobab/ui/components.css" layer(components);
 @import "@baobab/ui/tailwind-theme.css";
 @import "@baobab/ui/vant-flow.css";
 
@@ -45,96 +46,6 @@
     background: transparent;
   }
 }
-
-/* ── Shadcn-style ui primitives from vant-flow ─────────────────────────── */
-/* Input */
-@utility ui-input {
-  /* Same shape as form controls: 32px, 6px corners, white fill, hairline shadow, brand focus ring. */
-  @apply h-8 w-full rounded-md border border-input bg-card px-2.5 py-0 text-sm shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-brand/20 focus:border-brand disabled:cursor-not-allowed disabled:opacity-50 transition-colors;
-}
-
-/* Textarea */
-@utility ui-textarea {
-  @apply ui-input h-auto py-2 resize-y min-h-[80px];
-}
-
-/* Select */
-@utility ui-select {
-  @apply ui-input appearance-none cursor-pointer pr-8 bg-no-repeat;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-  background-position: right 10px center;
-}
-
-/* Label */
-@utility ui-label {
-  @apply block text-xs font-medium text-muted-foreground mb-1;
-}
-
-/* Button variants */
-@utility ui-btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 cursor-pointer;
-}
-
-@utility ui-btn-primary {
-  @apply ui-btn bg-brand text-brand-foreground hover:bg-brand/90 focus:ring-brand/40;
-}
-
-@utility ui-btn-secondary {
-  @apply ui-btn bg-card text-accent-foreground border border-border hover:bg-accent focus:ring-border;
-}
-
-@utility ui-btn-ghost {
-  @apply ui-btn bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground;
-}
-
-@utility ui-btn-destructive {
-  @apply ui-btn bg-destructive-muted text-destructive hover:bg-destructive-muted/70 border border-destructive/30;
-}
-
-@utility ui-btn-sm {
-  @apply px-2.5 py-1 text-xs rounded-md;
-}
-
-@utility ui-btn-icon {
-  @apply ui-btn w-8 h-8 p-0;
-}
-
-/* Badge */
-@utility ui-badge {
-  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
-}
-
-@utility ui-badge-indigo {
-  @apply ui-badge bg-brand-muted text-brand border border-brand/30;
-}
-
-@utility ui-badge-zinc {
-  @apply ui-badge bg-muted text-muted-foreground;
-}
-
-@utility ui-badge-green {
-  @apply ui-badge bg-brand-muted text-success;
-}
-
-/* Switch toggle */
-@utility ui-switch {
-  @apply relative inline-flex h-5 w-9 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-hidden aria-checked:bg-brand aria-[checked=false]:bg-border;
-}
-
-@utility ui-switch-thumb {
-  @apply pointer-events-none inline-block h-4 w-4 rounded-full bg-card shadow-sm ring-0 transition-transform;
-}
-
-/* Card */
-@utility ui-card {
-  @apply rounded-lg border border-border bg-card shadow-xs;
-}
-
-/* Separator */
-@utility ui-sep {
-  @apply border-t border-border my-3;
-}
-
 
 .ql-editor table {
   width: unset;

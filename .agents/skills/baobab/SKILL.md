@@ -57,6 +57,8 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `desk/` | Desk (Angular 22) |
 | `extensions/` | Optional framework modules kept out of the core runtime's dependencies, such as `baobab-ai` (assistant model providers) |
 | `sdk/typescript/portal/` | `@baobab/portal-sdk`, the browser transport |
+| `sdk/typescript/ui/` | `@baobab/ui`, design tokens and `bb-` CSS classes |
+| `desk/projects/ui-angular/` | `@baobab/ui-angular`, the Angular components Desk and portals share |
 | `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |
 | `baobab-apps/` | Custom apps use separate repositories. Task and Java Playwright are optional reference apps |

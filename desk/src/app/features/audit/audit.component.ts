@@ -4,17 +4,15 @@ import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { BbDatetime, BbIcon, BbStatusBadge } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { recordPageResource } from '../../data-access/api/page-resource';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
 import { DiagnosticPanelComponent } from '../../shared/ui/diagnostic-panel/diagnostic-panel.component';
 import { AUDIT_EVENT, AUDIT_SUMMARY_FIELDS, AuditService } from './audit.service';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, TIMELINE_ROUTE, TRACE_ROUTE } from '../../utils/constants/routes.const';
 
-@Component({selector:'app-audit',imports:[RouterLink,DatePipe,IconComponent,StatusBadgeComponent,Datetime,DiagnosticPanelComponent],
+@Component({selector:'app-audit',imports:[RouterLink,DatePipe,BbIcon,BbStatusBadge,BbDatetime,DiagnosticPanelComponent],
   templateUrl:'./audit.component.html',changeDetection:ChangeDetectionStrategy.OnPush,host:{class:'flex min-h-0 flex-1 flex-col overflow-auto'}})
 export class AuditComponent {
   private readonly api=inject(BaobabHttpService);

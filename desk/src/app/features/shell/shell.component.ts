@@ -1,9 +1,8 @@
 import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { BbBrokenPart, BbOverlayOutlet } from '@baobab/ui-angular';
 
-import { BrokenPartComponent } from '../../shared/ui/broken-part/broken-part.component';
-import { OverlayOutletComponent } from '../../shared/ui/dialog/overlay-outlet.component';
 import { RecordPasteService } from '../document-view/record-paste.service';
 import { SidebarComponent } from './sidebar/sidebar.component';
 import { ShellStateService } from './shell-state.service';
@@ -12,7 +11,7 @@ import { isWorkspaceBuilder } from '../../utils/helpers/workspace-catalog.helper
 
 @Component({
   selector: 'app-shell',
-  imports: [AsyncPipe, RouterOutlet, OverlayOutletComponent, SidebarComponent, TopbarComponent, BrokenPartComponent],
+  imports: [AsyncPipe, RouterOutlet, BbOverlayOutlet, SidebarComponent, TopbarComponent, BbBrokenPart],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:paste)': 'records.paste($event)' },
   templateUrl: './shell.component.html'
