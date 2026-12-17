@@ -59,6 +59,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 - `limit` defaults to 20 and is capped at 1000; page with `offset`.
 - The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. Virtual documents whose storage cannot count leave it out.
 - `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
+- Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.
 - `order_by=field` with `order=asc|desc` sorts; ties and the default are newest first.
 - Fields are the document's own plus `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Values must suit the field's type (dates as `2026-12-31`, links as the target's id). Anything else is a 400 with the reason, never a database error.

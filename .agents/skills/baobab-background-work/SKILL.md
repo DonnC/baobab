@@ -110,7 +110,7 @@ Limits:
 
 ## Realtime
 
-Saving a document publishes nothing by itself. A hook or service publishes deliberately.
+After a save or delete commits, Desk pages that show that document type are told its type and nothing else, and load again with each person's own permissions. Records changed with SQL need `Baobab.realtime().changed("Task")`. Every other message is published deliberately, by a hook or service:
 
 ```java
 realtimeService.publish(RealtimeDispatchRequest.builder()
@@ -163,6 +163,7 @@ Baobab.notify("task.assigned")                     // or inject BaobabNotificati
         .send();                                   // after commit; sendNow() in jobs/scripts
 ```
 
+- `Baobab.notify(event)` sends a declared event, whose wording admins can change. `Baobab.notification()` starts one without an event, with the subject and body in code.
 - Recipients: `user`, `role`, `owner()`, `field(name)`, `email`, `phone`; apps add kinds with `BaobabRecipientResolver`.
 - Templates are `{{ doc.x }}`, `{{ data.x }}`, `{{ recipient.full_name }}`, `{{ event }}`; values are escaped in HTML; no logic.
 - Channels are `NotificationChannel` records (Settings in Desk): `email/smtp`, `email|sms|whatsapp/http` (generic HTTP gateway described in settings: url, body with `{{ to }}`-style placeholders, auth, message_id), `webhook/http` (HMAC `X-Baobab-Signature`). Private addresses are refused unless `baobab.notifications.http.allow-private-addresses`. The `system` type (Desk inbox) needs none. Prefer a gateway preset over a vendor-specific channel.
@@ -171,7 +172,7 @@ Baobab.notify("task.assigned")                     // or inject BaobabNotificati
 - Template and rule bodies are Text Editor fields; FreeMarker tags there use square brackets (`[#if]`), detected automatically.
 - People mute events/channels (NotificationPreference, `/api/notifications/preferences`); muted deliveries are Skipped. Use `NotificationEvent.asMandatory()` or builder `.mandatory()` only for messages that must arrive.
 - CLI: `baobab notify test <channel> --to x`, `baobab notify send --to ... --subject ...`.
-- Notification, NotificationDelivery, NotificationPreference and UserNotification are server-managed. REST: `POST /api/notifications` needs the `send` action, `send_external` for other channels or raw addresses; `/api/notifications/inbox` is the caller's own inbox.
+- Notification, NotificationDelivery, NotificationPreference and UserNotification are server-managed. REST: `POST /api/notifications` needs the `send` action, `send_external` for other channels or raw addresses; `/api/notifications/inbox` is the caller's own inbox; `GET /api/notifications/recipients?q=` finds people and roles.
 - Desk's bell reads the inbox; the WebSocket carries only an id hint (category `notification`).
 - Declare events as `NotificationEvent` beans (`of(name, label).about(type).subject(...).body(...)`) and send `notify(event)` without wording; admins override it with NotificationTemplate records (engine `simple` or sandboxed `freemarker`). Wording precedence: `template(name)`, explicit subject/body, event+channel template, event template, event defaults.
 - NotificationRule records send without code: triggers New, Save, Value change, Delete, Days before/after a date field; JSON conditions; recipient lines `owner`, `field:x`, `role:x`, `user:x`, `email:x`, `phone:x`. Prefer them over hooks for plain "tell someone when" needs.

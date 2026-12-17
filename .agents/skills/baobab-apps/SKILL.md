@@ -34,7 +34,7 @@ baobab-expenses/
     baobab/roles/          X.role.json, optional: roles the app ships (baobab-security)
     baobab/portals.json    Optional
     baobab/portals/<id>/   Staged portal builds
-    baobab/home.page.json  Optional: the app's first page in Desk, numbers, lists and links (docs/build/app-home.mdx)
+    baobab/home.page.json  Optional: the app's first page in Desk (see App Home below)
     baobab/web-pages/      X.webpage.json, optional
     baobab/client-scripts/ X.js, optional: a document's form script; unedited copies update on upgrade (baobab-forms)
     baobab/data/seed/      *.json, optional: records every workspace gets; new keys added on upgrade (docs/build/app-data.mdx)
@@ -176,3 +176,17 @@ Stop the stack before these. Uninstall and delete remove everything the app left
 ## Scale
 
 Apps share a JVM, database connections and host resources. Many apps are fine at startup, because unchanged schema work is skipped, but they do not scale or fail independently. Budget connections, startup work and background activity together.
+
+## App Home
+
+`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script" }`. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
+
+```json
+{ "fieldname": "late", "type": "Number", "label": "Overdue", "width": "quarter",
+  "settings": { "document": "Task", "tone": "danger", "filters": [{ "field": "due_date", "op": "<", "value": "@today" }] } }
+```
+
+- `Shortcut`: `document` opens its list (with `filters`), `"open": "new"` a new record, `"open": "page"` with `page` a web page route or `app/portal`, `"open": "address"` the `target`. `"count": "{} open"` shows how many.
+- Numbers and lists read only what the person may see and refresh when records change. After your own SQL call `Baobab.realtime().changed("Task")`.
+- Other values come from a script: `frm.set_value('rate', ...)`, with `frm.cache` for slow answers. Put rules in Java endpoints.
+- `Baobab.homes()` and `/api/system/apps/{app}/home` do the same for code. Desk's own first page has the id `desk`.

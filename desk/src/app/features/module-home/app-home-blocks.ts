@@ -17,7 +17,7 @@ const field = (fieldname: string, fieldtype: DocumentField['fieldtype'], label: 
   ({ id: fieldname, fieldname, fieldtype, label, ...extra });
 const choice = (data_source: string) => ({ data_source, mapping: { id: 'id', title: 'title' }, cache: false });
 const pick = (fieldname: string, label: string, source: string, extra: Partial<DocumentField> = {}): DocumentField =>
-  field(fieldname, 'Link', label, { link_config: choice(source), ...extra });
+  field(fieldname, 'Link', label, { link_config: choice(source), placeholder: 'Search', ...extra });
 
 const FILTER_COLUMNS: TableColumnDef[] = [
   { id: 'field', fieldname: 'field', label: 'Field', fieldtype: 'Link', mandatory: true, in_list_view: true, link_config: choice(FIELDS) },
