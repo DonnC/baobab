@@ -26,15 +26,13 @@ Saving a form also writes a migration file into your app when the table has to c
 | --- | --- | --- |
 | Add a field | It is empty | Allowed |
 | Add or change a default | None. Defaults fill new records only | Allowed |
-| Make a field **Required** | None. Forms and imports ask for a value; the column still accepts an empty one, and a save through REST or code is not refused | Allowed |
+| Make a field **Required** | None. Records where it is empty can still be saved; a new record, or one that has a value, cannot leave it empty. The column itself still accepts an empty value | Allowed |
 | Make a field **Unique** | None. If records share a value, the index [waits](#unique-fields-that-wait) | Allowed |
 | Change a field's type | The field is empty. The old values stay in a column named `__del_<time>_<field>` | Refused by `baobab app update` |
 | Rename a field | The same as removing it and adding another | Refused by `baobab app update` |
 | Remove a field | The values stay in a `__del_` column | Refused by `baobab app update` |
 
 An [app update](/operate/apps) refuses any release that takes a column away from existing records, so the last three need the steps below.
-
-To refuse an empty value everywhere, check it in a [`BEFORE_SAVE` hook](/build/lifecycle).
 
 ## Replace a field
 

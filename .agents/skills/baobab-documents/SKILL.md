@@ -200,7 +200,7 @@ Rules:
 - A field disappearing from a form is not a reason to drop its column. Leave columns in place.
 - To change a value or a type, add a new field and move data with a job through the document service.
 - Definitions own document tables, columns, link foreign keys and the `fidx_`/`fuq_` indexes. Migrations own other indexes, constraints and tables that are not documents. A column no field describes is set aside as `__del_…`.
-- Defaults fill new records only. `required` is checked by forms and imports, not by REST, code or the column; enforce it in a `BEFORE_SAVE` hook.
+- Defaults fill new records only. `required` is checked on every save, after hooks, also in table rows; a record whose field was already empty still saves. Fields that are hidden or conditional in the form, or that its script hides or makes optional, are checked by the form only; use a hook for those.
 - To rename, retype or split a field on a live system: add the new one, fill it with a job, switch code over, then keep the old one hidden and read-only. A release that removes or retypes a field is refused.
 - A field made unique while records share a value gets its index only once they are fixed; `kind` `UNIQUE_WAITING` below.
 - Check with `baobab document drift [TYPE]`, `GET /api/system/schema?document=TYPE` (design rights) or `Baobab.schema().differences("Task")` (checks no permissions). Guide: docs/build/schema-changes.mdx.

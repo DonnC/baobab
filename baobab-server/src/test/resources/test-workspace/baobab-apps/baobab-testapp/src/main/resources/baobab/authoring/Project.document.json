@@ -61,7 +61,7 @@
         "fieldname" : "start_date",
         "fieldtype" : "Date",
         "label" : "Start Date",
-        "mandatory" : true,
+        "mandatory" : false,
         "indexed" : true,
         "in_list_view" : true
       }, {

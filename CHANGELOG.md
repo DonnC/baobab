@@ -94,6 +94,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Documents
 
 - **`baobab document drift`** says where the database differs from the document definitions: missing or extra columns, wrong types, indexes, links and unused tables. Apps use `Baobab.schema().differences()`, or `GET /api/system/schema`. [Check the database](docs/build/schema-changes.mdx#check-the-database)
+- **Breaking:** a save without a value for a required field is refused, from REST and code as well as forms and imports, also in table rows. Records where it was already empty can still be saved. Fields the form hides or shows on a condition are checked by the form only.
+- Lists take `search` text, the fields to look in with `search_in`, and `count=false` to leave out the total. [Lists](docs/build/document-api.mdx#lists-filters-sort-and-total)
+- **Link search is lighter**: one search when typing pauses, instead of up to eight queries for every letter.
 - The form builder says when a unique field still waits for its index because records share a value.
 - A guide to [changing documents that hold data](docs/build/schema-changes.mdx).
 - **Fill a field from a link**: `fetch_from`, or **Fill From** in the form builder, copies a value from the linked record, in the form and on save, in child tables too. Only what the user may read is copied. [Fill a field from a link](docs/build/relations.mdx#fill-a-field-from-a-link)
@@ -176,6 +179,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Passwords and backups
 
+- `baobab backup restore` in a clone is all or nothing: a failure at any step leaves the database, uploaded files and site keys as they were. Files and keys were not put back before.
 - Default accounts without a password get a random first-time password at start, logged once and kept in `.baobab/initial-passwords.txt` until changed. Signing in with it allows only a password change (`BB-14` elsewhere); the change returns a full session.
 - Desk: **Change password** in the account menu, a **Choose a new password** page at first sign-in, and **Set password** on a user's page, which can ask for a new password at the next sign-in (`require_change`).
 - Backups include uploaded files by default (`baobab backup create`, and the backup taken before `app uninstall` or `app delete`); `--no-files` leaves them out.

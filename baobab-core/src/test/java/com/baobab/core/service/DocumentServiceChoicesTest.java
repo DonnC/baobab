@@ -72,6 +72,50 @@ class DocumentServiceChoicesTest {
         assertThatThrownBy(() -> check(Map.of("status", "paused"), null)).isInstanceOf(BaobabValidationException.class);
     }
 
+    private final BResourceDefinition line = type("Line", required("item", BFieldType.DATA), field("note", BFieldType.DATA, null));
+    private final BResourceDefinition order = type("Order", required("buyer", BFieldType.DATA), required("tags", BFieldType.MULTISELECT),
+            required("urgent", BFieldType.BOOLEAN), field("lines", BFieldType.TABLE, "Line"));
+
+    @Test
+    void refusesEmptyRequiredFields() {
+        assertThatCode(() -> fill(Map.of("buyer", "Rudo", "tags", List.of("red")), null)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> fill(Map.of("buyer", " ", "tags", List.of("red")), null))
+                .isInstanceOf(BaobabValidationException.class).hasMessage("buyer is required.");
+        assertThatThrownBy(() -> fill(Map.of("tags", List.of()), null)).hasMessage("These are required: buyer, tags.");
+    }
+
+    @Test
+    void anOlderRecordKeepsWhatItNeverHadButCannotLoseAValue() {
+        Map<String, Object> saved = Map.of("buyer", "Rudo");
+        assertThatCode(() -> fill(Map.of("buyer", "Tendai"), saved)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> fill(Map.of("buyer", ""), saved)).hasMessage("buyer is required.");
+    }
+
+    @Test
+    void refusesEmptyRequiredColumnsInNewRows() {
+        when(registry.find("Line")).thenReturn(Optional.of(line));
+        Map<String, Object> old = Map.of("id", "1", "note", "old");
+        Map<String, Object> before = Map.of("buyer", "R", "tags", List.of("red"), "lines", List.of(old));
+        assertThatCode(() -> fill(before, before)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> fill(Map.of("buyer", "R", "tags", List.of("red"), "lines", List.of(old, Map.of("note", "new"))), before))
+                .hasMessage("lines: item is required.");
+    }
+
+    @Test
+    void aFieldTheFormScriptMakesOptionalIsLeftToTheForm() {
+        script("frm.set_df_property('buyer', 'hidden', frm.get_value('cash'));", true);
+        assertThatCode(() -> fill(Map.of("tags", List.of("red")), null)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> fill(Map.of("buyer", "R"), null)).hasMessage("tags is required.");
+    }
+
+    private void fill(Map<String, Object> data, Map<String, Object> stored) {
+        values.requireFilled(order, document(data), () -> Optional.ofNullable(stored).map(this::document));
+    }
+
+    private static BFieldDefinition required(String name, BFieldType type) {
+        return new BFieldDefinition(name, name, name, type, FieldStorage.JSONB, true, null, false, false, null, false, null);
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void script(String text, boolean enabled) {
         BResourceDefinition scripts = type("ClientScript", field("script", BFieldType.TEXT, null));

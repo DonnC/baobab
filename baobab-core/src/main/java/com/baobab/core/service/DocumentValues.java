@@ -32,6 +32,7 @@ import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 /** Moves values between what callers send and a document's fields: types, links, table rows and sealed secrets. */
 final class DocumentValues {
 
+    private static final Pattern DECIDES_REQUIRED = Pattern.compile("set_df_property\\s*\\([^;]*?['\"`](?:hidden|mandatory|reqd)['\"`]");
     private static final Pattern SETS_OPTIONS = Pattern.compile("set_df_property\\s*\\([^;]*?['\"`]options['\"`]");
 
     private final DocumentService<?> service;
@@ -390,15 +391,68 @@ final class DocumentValues {
         }
     }
 
-    /** Asked only once a value is about to be refused, so an ordinary save does not read the script. */
+    /**
+     * Refuses a save that leaves a required field empty, also in table rows. A field the stored record already had
+     * empty stays allowed, so making a field required does not block later changes to older records. A field the type's
+     * form script hides or makes optional is left to the form, which alone knows when.
+     */
+    void requireFilled(BResourceDefinition definition, BaobabDocument doc, Supplier<Optional<? extends BaobabDocument>> stored) {
+        List<String> missing = new ArrayList<>();
+        for (BFieldDefinition field : definition.fields()) {
+            Object value = read(doc, field);
+            if (field.required() && isEmpty(field, value) && !scriptDecides(definition, field)
+                    && !stored.get().map(old -> isEmpty(field, read(old, field))).orElse(false)) {
+                missing.add(field.label());
+            }
+            if (field.fieldtype() != BFieldType.TABLE || field.options() == null || !(value instanceof List<?> rows)) continue;
+            BResourceDefinition child = service.resourceRegistry.find(field.options()).orElse(null);
+            if (child == null) continue;
+            for (BFieldDefinition column : child.fields()) {
+                if (!column.required()) continue;
+                List<?> empty = rows.stream().filter(row -> isEmpty(column, cell(row, column))).toList();
+                if (empty.isEmpty() || scriptDecides(definition, column) || scriptDecides(definition, field)) continue;
+                java.util.Set<String> emptyBefore = stored.get().map(old -> read(old, field) instanceof List<?> list ? list : List.of())
+                        .orElse(List.of()).stream().filter(row -> isEmpty(column, cell(row, column))).map(this::rowId)
+                        .collect(java.util.stream.Collectors.toSet());
+                if (empty.stream().map(this::rowId).anyMatch(id -> id.isEmpty() || !emptyBefore.contains(id))) {
+                    missing.add(field.label() + ": " + column.label());
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new BaobabValidationException(missing.size() == 1 ? missing.get(0) + " is required."
+                    : "These are required: " + String.join(", ", missing) + ".");
+        }
+    }
+
+    /** An unset checkbox means no, so it is never empty. */
+    private static boolean isEmpty(BFieldDefinition field, Object value) {
+        return field.fieldtype() != BFieldType.BOOLEAN && (value == null || value instanceof String text && text.isBlank()
+                || value instanceof java.util.Collection<?> values && values.isEmpty());
+    }
+
+    private String rowId(Object row) {
+        Object id = row instanceof BaobabDocument document ? document.getId() : row instanceof Map<?, ?> map ? map.get("id") : null;
+        return id == null ? "" : id.toString();
+    }
+
+    private boolean scriptDecides(BResourceDefinition definition, BFieldDefinition field) {
+        return scriptMentions(definition, field, DECIDES_REQUIRED);
+    }
+
     private boolean scriptSetsOptions(BResourceDefinition definition, BFieldDefinition field) {
+        return scriptMentions(definition, field, SETS_OPTIONS);
+    }
+
+    /** Asked only once a value is about to be refused, so an ordinary save does not read the script. */
+    private boolean scriptMentions(BResourceDefinition definition, BFieldDefinition field, Pattern call) {
         BResourceDefinition scripts = service.resourceRegistry.find(BaobabConstants.Resources.CLIENT_SCRIPT).orElse(null);
         if (scripts == null) return false;
         return service.baobabDB.getList(scripts, List.of(new FilterCriterion(BaobabConstants.ClientScriptFields.DOCUMENT_TYPE,
                         SqlFilterOperator.EQ, definition.resourceName())), 1, 0).stream()
                 .filter(script -> Boolean.TRUE.equals(script.fieldValue(BaobabConstants.ClientScriptFields.ENABLED)))
                 .map(script -> String.valueOf(script.fieldValue(BaobabConstants.ClientScriptFields.SCRIPT)))
-                .anyMatch(text -> SETS_OPTIONS.matcher(text).find()
+                .anyMatch(text -> call.matcher(text).find()
                         && Pattern.compile("['\"`]" + Pattern.quote(field.fieldname()) + "['\"`]").matcher(text).find());
     }
 

@@ -210,8 +210,19 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         requireUniqueValues(definition, documentType, doc);
         requireColumnLengths(definition, doc);
-        values.requireOfferedChoices(definition, doc, () -> doc.getId() == null ? Optional.empty()
-                : resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId()));
+        // Read at most once, and only when a value is about to be refused.
+        java.util.function.Supplier<Optional<? extends BaobabDocument>> stored = new java.util.function.Supplier<>() {
+            private Optional<? extends BaobabDocument> found;
+            @Override public Optional<? extends BaobabDocument> get() {
+                if (found == null) {
+                    found = doc.getId() == null ? Optional.empty()
+                            : resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId());
+                }
+                return found;
+            }
+        };
+        values.requireFilled(definition, doc, stored);
+        values.requireOfferedChoices(definition, doc, stored);
         values.sealSecrets(definition, documentType, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);

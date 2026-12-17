@@ -22,4 +22,10 @@ public record BaobabExtractedFieldContract(
             Object defaultValue, boolean indexed, boolean inListView, boolean unique, boolean virtual, String options) {
         this(fieldId, fieldname, label, fieldtype, required, defaultValue, indexed, inListView, unique, virtual, options, null, false);
     }
+
+    /** The same field, not required. */
+    public BaobabExtractedFieldContract optional() {
+        return new BaobabExtractedFieldContract(fieldId, fieldname, label, fieldtype, false, defaultValue, indexed, inListView,
+                unique, virtual, options, fetchFrom, noCopy);
+    }
 }

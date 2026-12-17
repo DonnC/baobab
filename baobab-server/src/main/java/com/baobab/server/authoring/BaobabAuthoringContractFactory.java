@@ -44,6 +44,10 @@ public class BaobabAuthoringContractFactory {
                 ? enrichRequestedFields(requestedContract.fields(), rawFieldsByName)
                 : extractFields(vantSchema);
 
+        // Only the open form knows whether such a field shows, so the server does not require it.
+        Set<String> conditional = VantSchemaFields.conditionalFields(vantSchema);
+        fields = fields.stream().map(field -> field.required() && conditional.contains(field.fieldname()) ? field.optional() : field).toList();
+
         JsonNode metadata = metadataNode(vantSchema);
         return new BaobabExtractedSchemaContract(
                 documentType,
