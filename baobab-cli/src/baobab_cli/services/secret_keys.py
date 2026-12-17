@@ -11,7 +11,7 @@ import hashlib
 import os
 import stat
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
 ENVIRONMENT_VARIABLE = 'BAOBAB_SECRET_KEY'
 CURRENT = 'site.key'
@@ -97,6 +97,21 @@ def install(root: Path, keys: Mapping[str, str], current: str | None, environmen
         else:
             site.replace(retired)
     (folder / f'{current}.key').replace(site)
+
+
+def remember(root: Path) -> Callable[[], None]:
+    """The key folder as it is now; calling the result puts it back, for a restore that did not finish."""
+    folder = key_dir(root)
+    before = {path.name: path.read_bytes() for path in folder.glob('*.key')} if folder.is_dir() else {}
+
+    def put_back() -> None:
+        for path in folder.glob('*.key'):
+            if path.name not in before or path.read_bytes() != before[path.name]:
+                path.unlink()
+        for name, content in before.items():
+            if not (folder / name).exists():
+                _write(folder / name, content.decode('ascii').rstrip('\n'))
+    return put_back
 
 
 def copy(source_root: Path, target_root: Path) -> list[str]:

@@ -136,6 +136,8 @@ For PostgreSQL, also supply `--recovery-db-url` and `--recovery-db-user` for an 
 
 Snapshots include the site keys that encrypt [secret fields](/build/security#secret-fields), so a restored runtime reads its Secret values without extra steps. Keep snapshots in protected storage. `baobab backup verify` checks a snapshot, including its keys, without restoring it.
 
+A restore never changes the original runtime or database. If it fails, delete the new folder, empty the recovery database and run it again.
+
 Guarded PostgreSQL installation and upgrade snapshots use [`release upgrade restore`](/operate/updates#recovery) instead of `backup restore`.
 
 ## Deactivate or remove

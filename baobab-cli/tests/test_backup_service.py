@@ -1,3 +1,5 @@
+import base64
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -5,6 +7,7 @@ from unittest.mock import patch
 import zipfile
 
 from tests.test_local_setup import build_workspace
+from baobab_cli.services import secret_keys
 from baobab_cli.services.database_config import DatabaseConfig
 from baobab_cli.services.backup_service import postgres_reset_script, restore_snapshot
 
@@ -95,6 +98,91 @@ class BackupSafetyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     restore_snapshot(workspace, config, archive)
             self.assertEqual("old", live.read_text(encoding="utf-8"))
+
+
+class RestoreIsAllOrNothingTest(unittest.TestCase):
+    OLD, NEW = (base64.b64encode(bytes([n]) * 32).decode() for n in (1, 2))
+
+    def restore(self, directory, **failing):
+        workspace = build_workspace(Path(directory))
+        live = workspace.root / "baobabDb.mv.db"
+        live.write_text("old", encoding="utf-8")
+        workspace.files_dir.mkdir(parents=True, exist_ok=True)
+        (workspace.files_dir / "kept.txt").write_text("old", encoding="utf-8")
+        keys = secret_keys.key_dir(workspace.root)
+        keys.mkdir(parents=True)
+        secret_keys._write(keys / "site.key", self.OLD)
+        archive = workspace.backups_dir / "snapshot.zip"
+        new_id = secret_keys.key_id(self.NEW)
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("snapshot.sql", "CREATE TABLE a (id int);")
+            output.writestr("snapshot.json", json.dumps({"scope": "baobab-snapshot", "secret_key_id": new_id}))
+            output.writestr(".baobab/files/kept.txt", "new")
+            output.writestr(".baobab/files/sub/added.txt", "new")
+            output.writestr(f"keys/{new_id}.key", self.NEW + "\n")
+
+        def load(staged, script):
+            Path(staged.url.removeprefix("jdbc:h2:file:").split(";", 1)[0] + ".mv.db").write_text("new", encoding="utf-8")
+
+        def state():
+            files = {path.relative_to(workspace.files_dir).as_posix(): path.read_text() for path in workspace.files_dir.rglob("*") if path.is_file()}
+            return live.read_text(), files, {path.name: path.read_text().strip() for path in keys.glob("*.key")}
+
+        before = state()
+        with patch("baobab_cli.services.backup_service.restore_h2_database", side_effect=load), \
+             patch.dict("os.environ", {"BAOBAB_SECRET_KEY": ""}):
+            if failing:
+                with patch(failing["step"], side_effect=failing["error"]), self.assertRaises(type(failing["error"])):
+                    restore_snapshot(workspace, DatabaseConfig("jdbc:h2:file:./baobabDb", "sa", ""), archive)
+            else:
+                restore_snapshot(workspace, DatabaseConfig("jdbc:h2:file:./baobabDb", "sa", ""), archive)
+        self.assertEqual([archive], [path for path in workspace.backups_dir.iterdir()])
+        return before, state()
+
+    def test_a_restore_replaces_database_files_and_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, (database, files, keys) = self.restore(directory)
+        self.assertEqual("new", database)
+        self.assertEqual({"kept.txt": "new", "sub/added.txt": "new"}, files)
+        self.assertEqual(self.NEW, keys["site.key"])
+        self.assertIn(self.OLD, keys.values())
+
+    def test_a_failure_at_any_step_leaves_everything_as_it_was(self):
+        service = "baobab_cli.services.backup_service."
+        for step, error in ((service + "load_h2_script", ValueError("bad dump")), (service + "secret_keys.install", OSError("disk full")),
+                            (service + "os.replace", OSError("locked")), (service + "os.replace", KeyboardInterrupt())):
+            with self.subTest(step=step, error=error), tempfile.TemporaryDirectory() as directory:
+                before, after = self.restore(directory, step=step, error=error)
+                self.assertEqual(before, after)
+
+    def test_a_failure_halfway_through_the_files_puts_them_back(self):
+        import shutil as real
+        copied, copy = [], real.copy2
+
+        def fail_on_the_second(source, target, **options):
+            if Path(target).name == "added.txt":
+                raise OSError("disk full")
+            copied.append(target)
+            return copy(source, target, **options)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("baobab_cli.services.backup_service.shutil.copy2", side_effect=fail_on_the_second):
+                before, after = self.restore(directory, step="baobab_cli.services.backup_service.iso_now", error=OSError())
+        self.assertTrue(copied)
+        self.assertEqual(before, after)
+
+    def test_keys_put_back_after_a_swap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            secret_keys.key_dir(root).mkdir(parents=True)
+            secret_keys._write(secret_keys.key_dir(root) / "site.key", self.OLD)
+            with patch.dict("os.environ", {"BAOBAB_SECRET_KEY": ""}):
+                put_back = secret_keys.remember(root)
+                secret_keys.install(root, {secret_keys.key_id(self.NEW): self.NEW}, secret_keys.key_id(self.NEW))
+                self.assertEqual(secret_keys.key_id(self.NEW), secret_keys.current_id(root))
+                put_back()
+                self.assertEqual({secret_keys.key_id(self.OLD): self.OLD}, secret_keys.keyring(root))
+                self.assertEqual(secret_keys.key_id(self.OLD), secret_keys.current_id(root))
 
 
 class RestoreCommandTest(unittest.TestCase):

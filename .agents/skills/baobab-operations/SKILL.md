@@ -237,7 +237,7 @@ The guard does not check triggers, views, grants, performance or business correc
 ```bash
 baobab stop
 baobab backup create
-baobab backup restore /path/snapshot-UUID --target /new/recovery/runtime
+baobab backup restore /path/snapshot-UUID --target /new/recovery/runtime   # after a failure: delete the folder, empty the database, run again
 ```
 
 A snapshot covers the runtime, database, configuration and files. For PostgreSQL also pass `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped.

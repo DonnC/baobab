@@ -9,6 +9,7 @@ import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 from baobab_cli.services.database_config import DatabaseConfig, is_h2_file_url, is_postgres_url
 from baobab_cli.services import secret_keys
@@ -291,56 +292,79 @@ def restore_snapshot(workspace: Workspace, db_config: DatabaseConfig, input_file
     secret_keys.check(workspace.root, carried, needed)
     temp_dir = workspace.backups_dir / f"restore_{timestamp()}"
     temp_dir.mkdir(parents=True, exist_ok=True)
+    undo: list[Callable[[], None]] = []
+    keep = False
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             archive.extractall(temp_dir)
-
-        if is_postgres_url(db_config.url):
-            sql_files = sorted(temp_dir.glob("*.sql"))
-            if not sql_files:
-                raise ValueError("Backup archive does not contain a PostgreSQL SQL dump.")
-            psql = resolve_psql()
-            # The dump replaces the database: drop the current tables in the same transaction, so a
-            # failure leaves the database as it was.
-            wrapper = temp_dir / "restore.psql"
-            wrapper.write_text(postgres_reset_script(sql_files[0]), encoding="utf-8")
-            command = [
-                psql,
-                normalized_connection_url(db_config),
-                f"--username={db_config.username}",
-                "--set=ON_ERROR_STOP=1",
-                "--single-transaction",
-                "--file",
-                str(wrapper),
-            ]
-            run_psql(command, db_config.password)
-            restored_files = [sql_files[0].name]
-        elif is_h2_file_url(db_config.url):
-            sql_files = sorted(temp_dir.glob("*.sql"))
-            if sql_files:
-                replace_h2_database(workspace, db_config, sql_files[0], temp_dir)
-                restored_files = [sql_files[0].name]
-            else:
-                target_files = resolve_h2_target_files(workspace, db_config.url)
-                restored_files = []
-                for target in target_files:
-                    source = temp_dir / target.name
-                    if source.exists():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(source, target)
-                        restored_files.append(target.name)
-                if not restored_files:
-                    raise ValueError("Backup archive does not contain matching H2 database files.")
-        else:
-            raise ValueError("Restore commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
-
-        restored_files.extend(restore_files_directory(workspace, temp_dir))
+        # Everything slow or likely to fail first. The database goes last: it changes in one step, or not at all.
+        switch_database, restored_files = stage_database(workspace, db_config, temp_dir)
+        restored_files.extend(restore_files_directory(workspace, temp_dir, undo))
+        undo.append(secret_keys.remember(workspace.root))
         secret_keys.install(workspace.root, carried, needed)
         restored_files.extend(f"{KEYS_FOLDER}/{kept_id}.key" for kept_id in carried)
-
+        switch_database()
         return RestoreResult(input_file=archive_path, restored_files=restored_files)
+    except BaseException as error:
+        try:
+            for step in reversed(undo):
+                step()
+        except OSError as problem:
+            keep = True
+            raise ValueError(f"The restore failed ({error}), and putting the files or keys back failed too ({problem}). "
+                             f"The database was not changed. The files it had replaced are in {temp_dir / 'replaced'}.") from error
+        raise
     finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        if not keep:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def stage_database(workspace: Workspace, db_config: DatabaseConfig, temp_dir: Path) -> tuple[Callable[[], None], list[str]]:
+    """Prepares the archive's database, and returns the single step that puts it in place."""
+    sql_files = sorted(temp_dir.glob("*.sql"))
+    if is_postgres_url(db_config.url):
+        if not sql_files:
+            raise ValueError("Backup archive does not contain a PostgreSQL SQL dump.")
+        # The dump replaces the database: drop the current tables in the same transaction, so a
+        # failure leaves the database as it was.
+        wrapper = temp_dir / "restore.psql"
+        wrapper.write_text(postgres_reset_script(sql_files[0]), encoding="utf-8")
+        command = [
+            resolve_psql(),
+            normalized_connection_url(db_config),
+            f"--username={db_config.username}",
+            "--set=ON_ERROR_STOP=1",
+            "--single-transaction",
+            "--file",
+            str(wrapper),
+        ]
+        return lambda: run_psql(command, db_config.password), [sql_files[0].name]
+    if not is_h2_file_url(db_config.url):
+        raise ValueError("Restore commands currently support only jdbc:postgresql and jdbc:h2:file URLs.")
+    target, trace = resolve_h2_target_files(workspace, db_config.url)
+    if sql_files:
+        loaded = load_h2_script(db_config, sql_files[0], temp_dir)
+        names = [sql_files[0].name]
+    else:
+        loaded = temp_dir / target.name
+        names = [target.name]
+        if not loaded.exists():
+            raise ValueError("Backup archive does not contain matching H2 database files.")
+    # Beside the current file, so that putting it in place is a rename.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = temp_dir / "staged"
+    if target.parent.stat().st_dev != temp_dir.stat().st_dev:
+        staged = target.with_name(target.name + ".restoring")
+    shutil.move(str(loaded), str(staged))
+
+    def switch() -> None:
+        try:
+            os.replace(staged, target)
+        except OSError:
+            staged.unlink(missing_ok=True)
+            raise
+        trace.unlink(missing_ok=True)
+    return switch, names
 
 
 def resolve_h2_target_files(workspace: Workspace, jdbc_url: str) -> list[Path]:
@@ -370,16 +394,13 @@ def postgres_reset_script(dump: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def replace_h2_database(workspace: Workspace, db_config: DatabaseConfig, script_file: Path, work_dir: Path) -> None:
-    """Load the script into a new H2 file, then swap it in, so the old database stays until the load works."""
-    staged_base = work_dir / "restored"
+def load_h2_script(db_config: DatabaseConfig, script_file: Path, work_dir: Path) -> Path:
+    """Loads the script into a new H2 file."""
+    base = work_dir / "restored"
     options = db_config.url.split(";", 1)[1] if ";" in db_config.url else ""
-    staged_url = f"jdbc:h2:file:{staged_base.as_posix()}" + (f";{options}" if options else "")
-    restore_h2_database(DatabaseConfig(staged_url, db_config.username, db_config.password), script_file)
-    target_db, target_trace = resolve_h2_target_files(workspace, db_config.url)
-    target_db.parent.mkdir(parents=True, exist_ok=True)
-    target_trace.unlink(missing_ok=True)
-    shutil.move(str(staged_base.with_suffix(".mv.db")), str(target_db))
+    url = f"jdbc:h2:file:{base.as_posix()}" + (f";{options}" if options else "")
+    restore_h2_database(DatabaseConfig(url, db_config.username, db_config.password), script_file)
+    return base.with_suffix(".mv.db")
 
 
 def restore_h2_database(db_config: DatabaseConfig, script_file: Path) -> None:
@@ -424,18 +445,28 @@ def archive_files_directory(archive: zipfile.ZipFile, files_dir: Path) -> list[s
     return included_files
 
 
-def restore_files_directory(workspace: Workspace, extracted_root: Path) -> list[str]:
+def restore_files_directory(workspace: Workspace, extracted_root: Path, undo: list[Callable[[], None]]) -> list[str]:
+    """Copies the archive's uploads in. Each file it replaces is kept until the restore is done."""
     extracted_files_root = extracted_root / ".baobab" / "files"
     if not extracted_files_root.exists():
         return []
+    kept_root = extracted_root / "replaced"
     restored_files: list[str] = []
     for path in sorted(extracted_files_root.rglob("*")):
         if not path.is_file():
             continue
-        target = workspace.files_dir / path.relative_to(extracted_files_root)
+        relative = path.relative_to(extracted_files_root)
+        target = workspace.files_dir / relative
         target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            kept = kept_root / relative
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(target, kept)
+            undo.append(lambda kept=kept, target=target: shutil.copy2(kept, target))
+        else:
+            undo.append(lambda target=target: target.unlink(missing_ok=True))
         shutil.copy2(path, target)
-        restored_files.append(str(Path(".baobab") / "files" / path.relative_to(extracted_files_root)).replace("\\", "/"))
+        restored_files.append((Path(".baobab") / "files" / relative).as_posix())
     return restored_files
 
 
