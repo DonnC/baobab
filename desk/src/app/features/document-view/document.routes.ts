@@ -1,9 +1,10 @@
-import { EnvironmentProviders, Provider } from '@angular/core';
+import { EnvironmentProviders, Provider, effect, inject, provideEnvironmentInitializer } from '@angular/core';
 import { Routes } from '@angular/router';
 import { provideMonacoEditor } from 'ngx-monaco-editor-v2';
-import { provideVfFlow } from 'vant-flow';
+import { clearVfLinkCaches, provideVfFlow } from 'vant-flow';
 import { baobabLinkHref } from 'vant-flow/baobab';
 
+import { BrowserAuth } from '../../core/auth/browser-auth';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 
 const MONACO_BASE_URL =
@@ -21,12 +22,18 @@ const DESK_DOCUMENT_BASE =
 const documentProviders: Array<Provider | EnvironmentProviders> = [
   provideMonacoEditor({ baseUrl: MONACO_BASE_URL, requireConfig: { paths: { vs: MONACO_BASE_URL } } }),
   // Child tables show 10 rows a page with a row search; a field can opt out with pagination or searchable: false.
-  provideVfFlow({ injectTheme: false, linkHref: baobabLinkHref(DESK_DOCUMENT_BASE), tablePagination: true, tableSearch: true })
+  provideVfFlow({ injectTheme: false, linkHref: baobabLinkHref(DESK_DOCUMENT_BASE), tablePagination: true, tableSearch: true }),
+  // One person's Link search results are never shown to the next.
+  provideEnvironmentInitializer(() => {
+    const auth = inject(BrowserAuth);
+    effect(() => { auth.user(); clearVfLinkCaches(); });
+  })
 ];
 
 export const DOCUMENT_ROUTES: Routes = [
   {
     path: '',
+    data: { preload: true },
     providers: documentProviders,
     loadComponent: () => import('./document-view.component').then(m => m.DocumentViewComponent)
   }

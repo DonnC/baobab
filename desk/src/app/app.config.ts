@@ -6,7 +6,7 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners
 } from '@angular/core';
-import { provideRouter, withErrorBoundaries, withInMemoryScrolling } from '@angular/router';
+import { provideRouter, withErrorBoundaries, withInMemoryScrolling, withPreloading, withViewTransitions } from '@angular/router';
 
 import { BrokenPageComponent } from './core/errors/broken-page.component';
 import { GlobalErrorHandler } from './core/errors/global-error-handler';
@@ -14,6 +14,8 @@ import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { httpErrorInterceptor } from './core/interceptors/http-error.interceptor';
 import { tenantInterceptor } from './core/interceptors/tenant.interceptor';
 import { deploymentInterceptor } from './core/interceptors/deployment.interceptor';
+import { pageTransition } from './core/navigation/page-transition';
+import { IdlePreloading } from './core/navigation/preloading';
 import { routes } from './app.routes';
 import { BrandingService } from './core/branding/branding.service';
 
@@ -22,6 +24,8 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' }),
+      withPreloading(IdlePreloading),
+      withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: pageTransition }),
       withErrorBoundaries({ defaultErrorComponent: BrokenPageComponent, onError: error => console.error(error) })),
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
     // Never blocks start-up: built-in branding stays until the site's arrives.

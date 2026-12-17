@@ -8,6 +8,11 @@
 @import "@baobab/ui/tailwind-theme.css";
 @import "@baobab/ui/vant-flow.css";
 
+/* Moving between pages. */
+::view-transition-group(*), ::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: 120ms;
+}
+
 @layer base {
   *, ::before, ::after { border-color: var(--color-border); }
   ::placeholder { color: var(--color-muted-foreground); }

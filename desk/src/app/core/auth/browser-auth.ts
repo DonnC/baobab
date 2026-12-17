@@ -6,7 +6,6 @@ import { RequestContextService } from './request-context.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { silentHttpContext } from '../interceptors/http-context-tokens';
 import { BrandingService } from '../branding/branding.service';
-import { clearVfLinkCaches } from 'vant-flow';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { DocumentDraftStateService } from '../../features/document-view/document-draft-state.service';
 
@@ -94,7 +93,6 @@ export class BrowserAuth {
   /** Ends the browser session and forgets what it loaded: cached forms, documents, drafts and Link search results. */
   clear(): void {
     this.identity.set(null);
-    clearVfLinkCaches();
     this.schemas.clearAll();
     this.drafts.clearAll();
     this.context.endBrowserSession();

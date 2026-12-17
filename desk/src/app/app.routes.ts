@@ -67,8 +67,8 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/ExceptionLog/:name`, loadComponent: () => import('./features/exception-logs/exception-logs.component').then(m => m.ExceptionLogsComponent) },
       { path: `${APP_ROUTE}/BackgroundJob`, loadComponent: () => import('./features/background-jobs/background-jobs.component').then(m => m.BackgroundJobsComponent) },
       { path: `${APP_ROUTE}/BackgroundJob/:name`, loadComponent: () => import('./features/background-jobs/background-jobs.component').then(m => m.BackgroundJobsComponent) },
-      { path: `${APP_ROUTE}/:documentType`, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
-      { path: `${APP_ROUTE}/:documentType/:name`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
+      { path: `${APP_ROUTE}/:documentType`, data: { preload: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
+      { path: `${APP_ROUTE}/:documentType/:name`, data: { preload: true }, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
       // A mistyped Desk address stays in Desk, signed in, rather than looking like a sign-out.
       { path: '**', redirectTo: DEV_ROUTE }
     ]
