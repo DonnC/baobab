@@ -24,6 +24,8 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -59,6 +61,17 @@ class BaobabRecordScopeIntegrationTest {
                     ? List.of(new FilterCriterion("subject", SqlFilterOperator.LIKE, "North%"))
                     : List.of();
         }
+
+        /** Stands in for "sent by or to my branch": projects the clerk owns, or that are named Open and Active. */
+        @Bean
+        BaobabRecordScope mineOrOpen() {
+            return documentType -> "Project".equals(documentType) && !Baobab.can("Project", "DELETE")
+                    ? List.of(FilterCriterion.anyOf(
+                            List.of(new FilterCriterion("owner", SqlFilterOperator.EQ, Baobab.user().getUserEmail())),
+                            List.of(new FilterCriterion("project_name", SqlFilterOperator.LIKE, "Open%"),
+                                    new FilterCriterion("status", SqlFilterOperator.EQ, "Active"))))
+                    : List.of();
+        }
     }
 
     @Test
@@ -90,6 +103,53 @@ class BaobabRecordScopeIntegrationTest {
                 .content("{\"subject\": \"South move\"}"), clerk).andExpect(status().isForbidden());
         createTask("South new " + suffix, clerk).andExpect(status().isForbidden());
         createTask("North new " + suffix, clerk).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aScopeMayLetSeveralGroupsSeeARecord() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String clerk = clerkWithTaskRights(suffix);
+        createProject("Mine " + suffix, "Draft", clerk).andExpect(status().isCreated());
+        String open = JsonPath.read(createProject("Open " + suffix, "Active", ADMIN).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        String draft = JsonPath.read(createProject("Open draft " + suffix, "Draft", ADMIN).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        createProject("Closed " + suffix, "Active", ADMIN).andExpect(status().isCreated());
+
+        // Every condition of one group must hold, and the caller's own filters apply on top of all groups.
+        String named = "[[\"project_name\",\"like\",\"%" + suffix + "\"]]";
+        as(get("/api/document/Project").param("filters", named), clerk).andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(jsonPath("$[*].project_name", containsInAnyOrder("Mine " + suffix, "Open " + suffix)));
+        as(get("/api/document/Project").param("filters", named.replace("]]", "],[\"status\",\"=\",\"Draft\"]]")), clerk)
+                .andExpect(jsonPath("$[*].project_name", contains("Mine " + suffix)));
+        as(get("/api/core/document/Project/options").param("q", suffix), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", not(hasItem(draft))));
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"blocks\": [{\"fieldname\": \"all\", \"type\": \"Shortcut\", \"settings\": {\"document\": \"Project\", \"filters\": " + named + "}}]}"), clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.all.value").value(2));
+
+        as(get("/api/document/Project/" + open), clerk).andExpect(status().isOk());
+        as(get("/api/document/Project/" + draft), clerk).andExpect(status().isNotFound());
+        update(draft, "Active", clerk).andExpect(status().isNotFound());
+        // Leaving one group without entering another is refused; records that are the clerk's own may change freely.
+        update(open, "Done", clerk).andExpect(status().isForbidden());
+        update("Mine " + suffix, "Done", clerk).andExpect(status().isOk());
+
+        as(get("/api/document/Version").param("filters", "[[\"ref_type\",\"=\",\"Project\"],[\"ref_id\",\"=\",\"" + draft + "\"]]"), clerk)
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "0"));
+        upload("Project", "documentId", open, clerk).andExpect(status().isCreated());
+        upload("Project", "documentId", draft, clerk).andExpect(status().isNotFound());
+    }
+
+    private ResultActions createProject(String name, String status, String actor) throws Exception {
+        return as(post("/api/document/Project").contentType(MediaType.APPLICATION_JSON).content("{\"project_name\": \"" + name
+                + "\", \"status\": \"" + status + "\", \"start_date\": \"2026-12-01\"}"), actor);
+    }
+
+    private ResultActions update(String project, String status, String actor) throws Exception {
+        return as(put("/api/document/Project/" + project).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"" + status + "\"}"), actor);
     }
 
     @Test
@@ -190,6 +250,7 @@ class BaobabRecordScopeIntegrationTest {
                 .content("{\"role_name\": \"North Clerk " + suffix + "\"}"), ADMIN)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
         grant(roleId, "Task", "\"has_read\": true, \"has_write\": true, \"has_create\": true");
+        grant(roleId, "Project", "\"has_read\": true, \"has_write\": true, \"has_create\": true");
         grant(roleId, "Version", "\"has_read\": true");
         grant(roleId, "Comment", "\"has_read\": true, \"has_create\": true");
         String clerk = "north-" + suffix + "@example.org";

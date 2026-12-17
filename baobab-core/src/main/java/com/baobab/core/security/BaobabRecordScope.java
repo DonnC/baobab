@@ -11,7 +11,8 @@ import java.util.List;
  * one branch, one school, the user's own clients.
  *
  * <p>Conditions are ordinary filters ({@code EQ}, {@code IN}, ...), and every scope's conditions
- * must hold. They are added to list queries and link pickers, so pages and counts stay right,
+ * must hold. For records that several groups of people see, return one {@link FilterCriterion#anyOf}
+ * condition. They are added to list queries and link pickers, so pages and counts stay right,
  * and checked before a single record is read, changed or deleted. A record outside the scope
  * answers 404, and a save that would move a record out of the scope is refused.</p>
  *

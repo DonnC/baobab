@@ -4,7 +4,6 @@ import com.baobab.core.document.User;
 import com.baobab.core.exception.*;
 import com.baobab.core.job.*;
 import com.baobab.core.security.*;
-import com.baobab.core.service.DocumentService;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -25,14 +24,13 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     private final AuthorizedDocumentWriter writer;
     private final BaobabSecurityService security;
     private final BaobabFieldPolicies policies;
-    private final DocumentService<com.baobab.core.document.BaobabDocument> documents;
     private final TransactionTemplate tx;
     private final JdbcTemplate jdbc;
     public IdentityLifecycleService(BaobabAuthenticationGateway gateway,BaobabIdentityUsers identities,JobManager jobs,
             AuthorizedDocumentWriter writer,BaobabSecurityService security,BaobabFieldPolicies policies,
-            DocumentService<com.baobab.core.document.BaobabDocument> documents,PlatformTransactionManager manager,JdbcTemplate jdbc) {
+            PlatformTransactionManager manager,JdbcTemplate jdbc) {
         this.gateway=gateway; this.identities=identities; this.jobs=jobs; this.writer=writer; this.security=security;
-        this.policies=policies; this.documents=documents; this.tx=new TransactionTemplate(manager); this.jdbc=jdbc;
+        this.policies=policies; this.tx=new TransactionTemplate(manager); this.jdbc=jdbc;
     }
     @Override public BaobabAuthenticationProvider provider() { return gateway.current(); }
     @Override public User register(BaobabRegistrationRequest request) {
@@ -92,7 +90,7 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
             if(!Collections.disjoint(policies.protectedFields("User"),Set.of("email","first_name","last_name","phone","enabled","status")))
                 throw new BaobabPermissionDeniedException("User field policy prevents directory updates");
             var user=identities.upsert(gateway.current().source(),profile);
-            if(!BaobabRecordScopes.matches(writer.conditions("User"),documents.toDocumentMap("User",user)))
+            if(writer.find("User",user.getName()).isEmpty())
                 throw new BaobabPermissionDeniedException("Directory user would be outside your record scope");
             return user;
         });

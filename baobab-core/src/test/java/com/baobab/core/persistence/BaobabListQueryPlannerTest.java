@@ -29,6 +29,21 @@ class BaobabListQueryPlannerTest {
     }
 
     @Test
+    void anyOfTakesAnyNumberOfGroupsAndNoneMatchesNothing() {
+        var definition = new BResourceDefinition("Transfer", "Transfer", "stock", "tabTransfer", true, "UUID",
+                List.of(new BFieldDefinition("a", "sender", "Sender", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true),
+                        new BFieldDefinition("b", "receiver", "Receiver", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));
+        var sender = new FilterCriterion("sender", SqlFilterOperator.EQ, "North");
+        var receiver = new FilterCriterion("receiver", SqlFilterOperator.EQ, "South");
+        var mine = new FilterCriterion("owner", SqlFilterOperator.EQ, "ana");
+
+        var plan = planner.planCountQuery(definition, List.of(FilterCriterion.anyOf(List.of(sender), List.of(receiver), List.of(mine))), "default");
+        assertThat(plan.sql()).endsWith("AND ((1 = 1 AND sender = ?) OR (1 = 1 AND receiver = ?) OR (1 = 1 AND owner = ?))");
+        assertThat(plan.parameters()).containsExactly("default", "North", "South", "ana");
+        assertThat(planner.planCountQuery(definition, List.of(FilterCriterion.anyOf()), "default").sql()).endsWith("AND (1 = 0)");
+    }
+
+    @Test
     void shouldBuildTenantScopedQueryForPhysicalAndJsonbFilters() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",

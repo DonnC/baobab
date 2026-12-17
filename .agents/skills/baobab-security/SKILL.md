@@ -226,7 +226,7 @@ class BranchScope implements BaobabRecordScope {
 }
 ```
 
-All scopes must hold. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+All scopes must hold. For "sent by or received by my branch", return one `FilterCriterion.anyOf(List.of(sentByMe), List.of(receivedByMe))`: all conditions in a group, any one group. Never return an empty group or a null value. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
 
 ## Share one record
 
