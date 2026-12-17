@@ -10,7 +10,7 @@ import { RequestContextService } from '../../core/auth/request-context.service';
 import { DOCUMENTS_CHANGED_CATEGORY, RealtimeService } from '../../core/realtime/realtime.service';
 import { DESK_ROUTE } from '../../utils/constants/routes.const';
 import { AppHomeChoices } from './app-home-blocks';
-import { AppHome, AppHomeLevel, AppHomeService, emptyHome } from './app-home.service';
+import { AppHome, AppHomeLevel, AppHomeService, emptyHome, isWebPage } from './app-home.service';
 
 /** An app's home: shows the nearest copy, keeps its numbers current, and lets people arrange their own. */
 @Component({
@@ -81,9 +81,17 @@ export class AppHomeComponent {
 
   protected readonly href = (target: string): string => this.inDesk(target) ? this.location.prepareExternalUrl(target) : target;
 
-  protected follow({ target, event }: VfPageOpenEvent): void {
+  /** Desk's own pages open in place. A portal is an app of its own, so it opens in a new tab. */
+  protected follow({ target, block, event }: VfPageOpenEvent): void {
     const mouse = event as MouseEvent;
-    if (!this.inDesk(target) || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey) return;
+    if (mouse.ctrlKey || mouse.metaKey || mouse.shiftKey) return;
+    const page = block.settings?.['open'] === 'page' ? block.settings['page'] : null;
+    if (page && !isWebPage(page)) {
+      event.preventDefault();
+      window.open(target, '_blank', 'noopener');
+      return;
+    }
+    if (!this.inDesk(target) && !page) return;
     event.preventDefault();
     void this.router.navigateByUrl(target);
   }

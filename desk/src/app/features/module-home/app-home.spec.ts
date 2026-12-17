@@ -51,11 +51,20 @@ describe('App Home', () => {
     const shortcut = (fieldname: string, settings: object): VfPageBlock => ({ id: fieldname, fieldname, type: 'Shortcut', label: fieldname, settings });
     const answer = TestBed.inject(AppHomeService).dataSource({ blocks: [shortcut('add', { document: 'Task', open: 'new', count: '{} open' }),
       shortcut('all', { document: 'Task' }), shortcut('late', { document: 'Task', count: '{} late' })] } as never);
+    await new Promise(done => setTimeout(done));
     const request = http.expectOne('/api/system/apps/home/data');
     expect(request.request.body.blocks.map((block: VfPageBlock) => block.fieldname)).toEqual(['late']);
     request.flush({ late: { value: 3 } });
     expect(await answer).toEqual({ add: { value: { target: '/desk/app/Task/new' } }, all: { value: { target: '/desk/app/Task' } },
       late: { value: { value: 3, target: '/desk/app/Task' } } });
+  });
+
+  it('a shortcut opens a web page by its route and a portal where the server has it', async () => {
+    const shortcut = (fieldname: string, page: string): VfPageBlock => ({ id: fieldname, fieldname, type: 'Shortcut', settings: { open: 'page', page } });
+    const answer = TestBed.inject(AppHomeService).dataSource({ blocks: [shortcut('summary', '/task/summary'), shortcut('portal', 'task/operations'), shortcut('gone', 'old/portal')] } as never);
+    http.expectOne('/api/system/apps/task/pages').flush({ web_pages: [], portals: [{ id: 'operations', title: 'Operations', url: 'http://localhost:8080/task-portal/' }] });
+    http.expectOne('/api/system/apps/old/pages').flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(await answer).toEqual({ summary: { value: { target: '/task/summary' } }, portal: { value: { target: 'http://localhost:8080/task-portal/' } }, gone: { error: 'Not available.' } });
   });
 
   it('answers the header around it before and after it loads', async () => {

@@ -5,11 +5,13 @@ import type { DocumentField, TableColumnDef, VfLinkDataSource, VfPageBlockType }
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { fieldKind, listFilterFields } from '../../utils/helpers/list-filter.helper';
 import { BaobabLinkDataSourceService } from '../document-view/baobab-link-data-source.service';
+import { AppHomeService } from './app-home.service';
 import { AppsBlockComponent } from './apps-block.component';
 
 const DOCUMENTS = 'desk://documents';
 const FIELDS = 'desk://fields';
 const NUMBERS = 'desk://number-fields';
+const PAGES = 'desk://pages';
 
 const field = (fieldname: string, fieldtype: DocumentField['fieldtype'], label: string, extra: Partial<DocumentField> = {}): DocumentField =>
   ({ id: fieldname, fieldname, fieldtype, label, ...extra });
@@ -34,8 +36,8 @@ const REFRESH = field('refresh_every', 'Select', 'Refresh on a timer', {
 const OPENS = field('target', 'Data', 'Opens', { placeholder: 'The records' });
 
 const TONE = field('tone', 'Select', 'Colour', { options: 'success | Green\nwarning | Orange\ndanger | Red' });
-/** A shortcut that opens a list, rather than a new record or an address. */
-const LISTS = "doc.document && doc.open !== 'new'";
+/** A shortcut that opens a list, rather than a new record, a page or an address. */
+const LISTS = 'doc.document && !doc.open';
 
 /** Blocks of a home: Number, List and Shortcut read a document's records, and Apps shows what the person can open. */
 export const HOME_BLOCKS: VfPageBlockType[] = [
@@ -44,10 +46,11 @@ export const HOME_BLOCKS: VfPageBlockType[] = [
     DOCUMENT, FILTERS, pick('sum', 'Add up', NUMBERS, { ...withDocument, placeholder: 'Count the records' }),
     TONE, OPENS, REFRESH] },
   { type: 'Shortcut', settings: [
-    { ...DOCUMENT, description: 'Leave empty to open a page or web address.' },
-    field('open', 'Select', 'Opens', { ...withDocument, options: 'new | A new record', placeholder: 'The records' }),
+    field('open', 'Select', 'Opens', { options: 'new | A new record\npage | A page or portal\naddress | A web address', placeholder: 'A list of records' }),
+    { ...DOCUMENT, description: '', depends_on: "!doc.open || doc.open === 'new'" },
+    pick('page', 'Page', PAGES, { depends_on: "doc.open === 'page'" }),
     { ...FILTERS, depends_on: LISTS }, field('count', 'Data', 'Count', { depends_on: LISTS, placeholder: '{} open', description: 'Leave empty to show none.' }),
-    { ...TONE, depends_on: `${LISTS} && doc.count` }, { ...OPENS, label: 'Address', depends_on: '!doc.document', placeholder: '/desk/...' }] },
+    { ...TONE, depends_on: `${LISTS} && doc.count` }, { ...OPENS, label: 'Address', depends_on: "doc.open === 'address'", placeholder: 'https://' }] },
   { type: 'List', settings: [
     DOCUMENT, FILTERS, pick('show', 'Second line', FIELDS, withDocument), pick('badge', 'Badge', FIELDS, withDocument),
     pick('order_by', 'Sort by', FIELDS, { ...withDocument, placeholder: 'Newest first' }),
@@ -56,16 +59,17 @@ export const HOME_BLOCKS: VfPageBlockType[] = [
     field('empty', 'Data', 'Text when empty', { placeholder: 'Nothing here.' }), OPENS, REFRESH] }
 ];
 
-/** Offers the documents a person may read, and the fields of the one they chose. Other links search records as on a form. */
+/** Offers the documents a person may read, the fields of the one they chose, and the pages they may open. Other links search records as on a form. */
 @Injectable({ providedIn: 'root' })
 export class AppHomeChoices {
   private readonly cache = inject(SchemaCacheService);
+  private readonly homes = inject(AppHomeService);
   private readonly records = inject(BaobabLinkDataSourceService);
 
   readonly dataSource: VfLinkDataSource = async request => {
     const source = request.config?.data_source;
-    if (![DOCUMENTS, FIELDS, NUMBERS].includes(source)) return this.records.dataSource(request);
-    const found = source === DOCUMENTS ? await this.documents() : await this.fields(String(request.frm.get_value('document') ?? ''), source === NUMBERS);
+    if (![DOCUMENTS, FIELDS, NUMBERS, PAGES].includes(source)) return this.records.dataSource(request);
+    const found = source === DOCUMENTS ? await this.documents() : source === PAGES ? await this.pages() : await this.fields(String(request.frm.get_value('document') ?? ''), source === NUMBERS);
     const query = (request.query ?? '').trim().toLowerCase();
     return found.filter(item => `${item.id} ${item.title}`.toLowerCase().includes(query));
   };
@@ -77,6 +81,15 @@ export class AppHomeChoices {
     return schemas.filter(schema => schema !== null)
       .map(schema => ({ id: schema.resource_name, title: schema.resource_label }))
       .sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  private async pages(): Promise<Array<{ id: string; title: string }>> {
+    const apps = await firstValueFrom(this.cache.getApps());
+    const pages = await Promise.all(apps.map(app => this.homes.pages(app.appId)));
+    return pages.flatMap(({ web_pages, portals }, index) => [
+      ...web_pages.map(page => ({ id: page.route_path, title: page.title })),
+      ...portals.map(portal => ({ id: `${apps[index].appId}/${portal.id}`, title: `${portal.title} (portal)` }))
+    ]);
   }
 
   private async fields(documentType: string, numbers: boolean): Promise<Array<{ id: string; title: string }>> {

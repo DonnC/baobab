@@ -20,7 +20,9 @@ final class HomePageRules {
     private static final List<String> BLOCK_KEYS =
             List.of("id", "fieldname", "type", "label", "description", "width", "options", "settings", "hidden", "depends_on");
     /** Blocks that only show data or plain text. Any other type may hold HTML or scripts. */
-    private static final Set<String> PLAIN_TYPES = Set.of("Heading", "Text", "Number", "List", "Shortcut", "Links", "Apps");
+    private static final Set<String> PLAIN_TYPES = Set.of("Text", "Spacer", "Number", "List", "Shortcut", "Links", "Apps");
+    /** Settings that open in the browser. */
+    private static final Set<String> TARGETS = Set.of("target", "page");
     private static final Pattern FIELDNAME = Pattern.compile("[a-z][a-z0-9_]{0,99}");
     private static final Pattern SAFE_TARGET = Pattern.compile("(?i)(?:https?:|mailto:|tel:|[^:]*(?:[/?#].*)?$).*", Pattern.DOTALL);
 
@@ -96,7 +98,7 @@ final class HomePageRules {
     private static void requireSafeTargets(Object value) {
         if (value instanceof Map<?, ?> map) {
             map.forEach((key, item) -> {
-                if ("target".equals(key) && (!SAFE_TARGET.matcher(text(item).strip()).matches()
+                if (TARGETS.contains(text(key)) && (!SAFE_TARGET.matcher(text(item).strip()).matches()
                         || text(item).chars().anyMatch(Character::isISOControl))) {
                     throw new BaobabValidationException("A link must open a page or a web address: " + item);
                 }

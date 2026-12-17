@@ -7,7 +7,7 @@ An app can open in Desk on its **App Home**: shortcuts, numbers, lists, links, t
 
 ## Arrange it in Desk
 
-Open the app and press **Customize**. Drag blocks, press one to set it up, and save. You can also filter any list and press **Add to home** to keep it as a number, a list or a shortcut.
+Open the app and press **Customize**. Drag blocks, press one to set it up, add another where a group ends, and save. You can also filter any list and press **Add to home** to keep it as a number, a list or a shortcut.
 
 | Who sees it | How to save it | Needs |
 | --- | --- | --- |
@@ -53,7 +53,10 @@ The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in 
 | `sum` | Number | Add up this number field instead of counting records |
 | `show`, `badge` | List | Fields for the second line and the badge |
 | `order_by`, `order`, `limit` | List | Sorting, and up to 20 rows |
-| `open` | Shortcut | `new` opens a new record instead of the list |
+| `open` | Shortcut | `new` opens a new record instead of the list, `page` a web page or portal, `address` the `target` |
+| `page` | Shortcut with `open: page` | A web page's route, such as `/task/operations-overview`, or a portal as `app/portal`, such as `task/operations` |
+| `options`, `style` | Text | The text, outside `settings`, and its style: `heading`, `subheading` or `subtitle` |
+| `size` | Spacer | `small` or `large` |
 | `count` | Shortcut | Shows how many records there are, with `{}` as the number: `{} open` |
 | `tone` | Number, Shortcut | `success`, `warning` or `danger` |
 | `target` | Number, List, Shortcut | What opens when it is pressed. Without it, the records behind the block |

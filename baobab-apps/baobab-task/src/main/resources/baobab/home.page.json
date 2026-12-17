@@ -2,6 +2,9 @@
   "name" : "task-home",
   "title" : "Task",
   "blocks" : [ {
+    "id" : "shortcuts", "fieldname" : "shortcuts", "type" : "Text", "options" : "Shortcuts", "width" : "full",
+    "settings" : { "style" : "subheading" }
+  }, {
     "id" : "new_task", "fieldname" : "new_task", "type" : "Shortcut", "label" : "New task", "width" : "quarter",
     "settings" : { "document" : "Task", "open" : "new" }
   }, {
@@ -13,6 +16,16 @@
   }, {
     "id" : "all_projects", "fieldname" : "all_projects", "type" : "Shortcut", "label" : "Projects", "width" : "quarter",
     "settings" : { "document" : "Project" }
+  }, {
+    "id" : "summary", "fieldname" : "summary", "type" : "Shortcut", "label" : "Task summary", "width" : "quarter",
+    "description" : "A web page of this app",
+    "settings" : { "open" : "page", "page" : "/task/operations-overview" }
+  }, {
+    "id" : "operations", "fieldname" : "operations", "type" : "Shortcut", "label" : "Operations portal", "width" : "quarter",
+    "description" : "Opens in a new tab",
+    "settings" : { "open" : "page", "page" : "task/operations" }
+  }, {
+    "id" : "room", "fieldname" : "room", "type" : "Spacer", "width" : "full", "settings" : { "size" : "small" }
   }, {
     "id" : "my_open", "fieldname" : "my_open", "type" : "Number", "label" : "My open tasks", "width" : "quarter",
     "settings" : {

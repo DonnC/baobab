@@ -361,8 +361,9 @@ export class BaobabHttpService {
   }
 
   /** An app's web pages and portals, for its module page. */
+  /** Silent: asked for every app, and a person may not be allowed to open one of them. */
   getAppPages(appId: string): Observable<BaobabAppPages> {
-    return this.http.get<BaobabAppPages>(this.toUrl(`/api/system/apps/${encodeURIComponent(appId)}/pages`));
+    return this.http.get<BaobabAppPages>(this.toUrl(`/api/system/apps/${encodeURIComponent(appId)}/pages`), { context: silentHttpContext() });
   }
 
   private toUrl(path: string): string {
