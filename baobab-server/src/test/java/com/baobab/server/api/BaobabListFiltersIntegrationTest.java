@@ -108,6 +108,33 @@ class BaobabListFiltersIntegrationTest {
                 .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "2"));
     }
 
+    @Test
+    void oneSearchLooksInSeveralFieldsAndCanLeaveOutTheTotal() throws Exception {
+        list("?order_by=subject&search=" + suffix.toUpperCase() + "&search_in=name,subject", ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(4)))
+                .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "4"));
+        list("?count=false&priority=High&order_by=subject&search=" + suffix, ADMIN)
+                .andExpect(jsonPath("$[*].subject", contains("North two " + suffix, "South one " + suffix)))
+                .andExpect(header().doesNotExist(BaobabDocumentController.TOTAL_COUNT_HEADER));
+        // Wildcards in the text are ordinary characters.
+        list("?search=North%25" + suffix, ADMIN).andExpect(jsonPath("$", hasSize(0)));
+        list("?search=x&search_in=due_date", ADMIN).andExpect(status().isBadRequest());
+
+        String clerk = clerkWithTaskRights();
+        list("?search=" + suffix, clerk).andExpect(jsonPath("$", hasSize(3)));
+        list("?search=High&search_in=priority", clerk).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aSaveWithoutARequiredValueIsRefused() throws Exception {
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON).content("{\"priority\": \"Low\"}"), ADMIN)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Subject is required.")));
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \" \"}"), ADMIN).andExpect(status().isBadRequest());
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"priority\": \"High\"}"), ADMIN).andExpect(status().isOk());
+    }
+
     /** A screen that holds links looks their records up together, by id. */
     @Test
     void findsRecordsByTheirIds() throws Exception {

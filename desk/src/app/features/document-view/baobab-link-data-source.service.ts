@@ -8,8 +8,9 @@ import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/mode
 import { fieldKind } from '../../utils/helpers/list-filter.helper';
 
 const OPTION_LIMIT = 20;
-/** Text fields searched besides the name; each is one request, so a few are enough. */
+/** Text fields searched besides the name; each makes the search slower, so a few are enough. */
 const SEARCHED_TITLE_FIELDS = 3;
+const RECORD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const TITLE_FIELDNAMES = ['label', 'title', 'name', 'subject'];
 
 interface LinkOptionRecord {
@@ -91,18 +92,23 @@ export class BaobabLinkDataSourceService {
     query: string,
     narrowing: Array<[string, string, string]>
   ): Promise<BaobabDocument[]> {
-    const pattern = `%${query}%`;
     const textTitles = schema.fields
       .filter(field => field.fieldname !== 'name' && fieldKind(field.fieldtype) === 'text'
         && this.titleFields(schema).includes(field.fieldname))
       .slice(0, SEARCHED_TITLE_FIELDS)
       .map(field => field.fieldname);
+    const byKey = /\s/.test(query) ? Promise.resolve(null)
+      : firstValueFrom(this.http.getDocument(documentType, query, true)).catch(() => null);
+    // A saved link asks by id, which no title contains.
+    if (RECORD_ID.test(query)) {
+      const saved = await byKey;
+      return saved ? [saved] : [];
+    }
     const [exact, matches] = await Promise.all([
-      /\s/.test(query) ? Promise.resolve(null) : firstValueFrom(this.http.getDocument(documentType, query, true)).catch(() => null),
-      Promise.all(['name', ...textTitles].map(field => this.page(documentType, [...narrowing, [field, 'like', pattern]])))
+      byKey, this.page(documentType, narrowing, { text: query, fields: ['name', ...textTitles] })
     ]);
     const seen = new Set<string>();
-    return [...(exact ? [exact] : []), ...matches.flat()].filter(row => {
+    return [...(exact ? [exact] : []), ...matches].filter(row => {
       const key = String(row['id'] ?? row['name'] ?? '');
       if (!key || seen.has(key)) return false;
       seen.add(key);
@@ -110,9 +116,10 @@ export class BaobabLinkDataSourceService {
     });
   }
 
-  private async page(documentType: string, filters: Array<[string, string, string]>): Promise<BaobabDocument[]> {
+  private async page(documentType: string, filters: Array<[string, string, string]>,
+    search?: { text: string; fields: string[] }): Promise<BaobabDocument[]> {
     try {
-      const result = await firstValueFrom(this.http.getListResult(documentType, { limit: OPTION_LIMIT, offset: 0, filters }));
+      const result = await firstValueFrom(this.http.getListResult(documentType, { limit: OPTION_LIMIT, offset: 0, filters, search, count: false }));
       return result.rows;
     } catch {
       return [];

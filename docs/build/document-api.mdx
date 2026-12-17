@@ -206,6 +206,9 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | --- | --- |
 | `filters` | JSON list of `[field, operator, value]`, all of which must match |
 | any other field name | Equality filter on that field |
+| `search` | Text to find, ignoring case, in the record's name and the text fields its list shows |
+| `search_in` | The fields to search instead, comma-separated, up to 8 |
+| `count` | `false` leaves out the total. On a large table, counting takes as long as the search |
 | `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are newest first |
 
 | Operator | Value |

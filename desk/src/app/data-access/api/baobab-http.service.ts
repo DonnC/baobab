@@ -62,6 +62,10 @@ export interface BaobabListRequest {
   offset: number;
   /** [field, operator, value] triples. */
   filters?: Array<[string, string, string | string[]]>;
+  /** Text to find in any of these fields. */
+  search?: { text: string; fields: string[] };
+  /** `false` leaves out the total, which costs as much as the search on a large table. */
+  count?: boolean;
   orderBy?: string | null;
   order?: 'asc' | 'desc';
 }
@@ -251,6 +255,10 @@ export class BaobabHttpService {
     if (request.filters?.length) {
       params = params.set('filters', JSON.stringify(request.filters));
     }
+    if (request.search) {
+      params = params.set('search', request.search.text).set('search_in', request.search.fields.join(','));
+    }
+    if (request.count === false) params = params.set('count', false);
     if (request.orderBy) {
       params = params.set('order_by', request.orderBy).set('order', request.order ?? 'asc');
     }

@@ -59,6 +59,7 @@ public class BaobabListFilters {
             BFieldType.DATA, BFieldType.TEXT, BFieldType.SELECT, BFieldType.TEXTEDITOR);
 
     private static final Set<String> PERSON_FIELDS = Set.of("owner", "created_by", "modified_by");
+    private static final int MAX_SEARCHED = 8;
     private static final Pattern DAY = Pattern.compile("@today([+-]\\d{1,4})?");
 
     private final BResourceRegistry registry;
@@ -97,6 +98,25 @@ public class BaobabListFilters {
             criteria.add(criterion(fields, triple.get(0).asString(""), triple.get(1).asString(""), triple.get(2)));
         }
         return criteria;
+    }
+
+    /**
+     * Records where any of {@code fieldnames} (comma-separated) contains {@code text}, ignoring case, as one condition.
+     * Without names: the record's name and the text fields its list shows.
+     */
+    public FilterCriterion search(String documentType, String text, String fieldnames) {
+        Fields fields = fields(documentType);
+        List<String> names = fieldnames == null || fieldnames.isBlank()
+                ? java.util.stream.Stream.concat(java.util.stream.Stream.of("name"), fields.definition().fields().stream()
+                        .filter(field -> field.inListView() && TEXT_TYPES.contains(field.fieldtype()) && !fields.hidden().contains(field.fieldname()))
+                        .map(BFieldDefinition::fieldname)).limit(MAX_SEARCHED).toList()
+                : java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
+        if (names.size() > MAX_SEARCHED) {
+            throw new BaobabValidationException("Search at most " + MAX_SEARCHED + " fields.");
+        }
+        JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, names.stream()
+                .map(name -> List.of(criterion(fields, name, "like", pattern))).toList());
     }
 
     /** {@code field = value}, as sent in a plain query parameter. */

@@ -23,7 +23,8 @@ public class BaobabDocumentController {
 
     static final int MAX_LIST_LIMIT = 1000;
     /** List request parameters that are not field filters. */
-    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order", "fields");
+    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order", "fields",
+            "search", "search_in", "count");
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
     private final BaobabDocumentResponseFormatter responseFormatter;
@@ -59,7 +60,10 @@ public class BaobabDocumentController {
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "0") int offset,
             @RequestParam(name = "order_by", required = false) String orderBy,
-            @RequestParam(required = false) String order) {
+            @RequestParam(required = false) String order,
+            @RequestParam(required = false) String search,
+            @RequestParam(name = "search_in", required = false) String searchIn,
+            @RequestParam(defaultValue = "true") boolean count) {
         return withTenant(documentType, "read", () -> {
             List<FilterCriterion> filterCriteria = new ArrayList<>(listFilters.parse(documentType, filters));
             queryParams.forEach((key, value) -> {
@@ -68,13 +72,17 @@ public class BaobabDocumentController {
                 }
                 filterCriteria.add(listFilters.equalTo(documentType, key, value));
             });
+            if (search != null && !search.isBlank()) {
+                filterCriteria.add(listFilters.search(documentType, search, searchIn));
+            }
             ListOrder listOrder = listFilters.order(documentType, orderBy, order);
             filterCriteria.addAll(writer.conditions(documentType, filterCriteria));
             List<?> documents = fields == null ? documentService.getList(
                     documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset)
                     : projection.read(documentType, fields, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
-            java.util.OptionalLong total = documentService.count(documentType, filterCriteria);
+            java.util.OptionalLong total = count ? documentService.count(documentType, filterCriteria)
+                    : java.util.OptionalLong.empty();
             ResponseEntity.BodyBuilder response = ResponseEntity.ok();
             if (total.isPresent()) {
                 response.header(TOTAL_COUNT_HEADER, Long.toString(total.getAsLong()));
