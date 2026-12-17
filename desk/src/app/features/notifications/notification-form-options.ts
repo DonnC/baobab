@@ -1,4 +1,4 @@
-import { VfFormContext } from 'vant-flow';
+import { DocumentField, VfFormContext } from 'vant-flow';
 
 /**
  * What the server offers the notification setup: installed channel types and providers, declared events, document
@@ -13,6 +13,7 @@ export interface NotificationSetupOptions {
 }
 
 export const NOTIFICATION_OPTIONS_PATH = '/api/notifications/options';
+const RECIPIENTS_PATH = '/api/notifications/recipients';
 
 const SYSTEM = 'system';
 
@@ -23,26 +24,23 @@ export interface NotifyRequest {
   subject: string;
   text: string;
   channels: string[];
-  recipients: (string | { kind: string; value: string })[];
+  /** Emails, or `role:Name`. */
+  recipients: string[];
 }
-
-/** People from the Notify dialog: emails, or {@code role:Name}, separated by commas or new lines. */
-export const parseRecipients = (value: string): NotifyRequest['recipients'] =>
-  value.split(/[,;\n]+/).map(entry => entry.trim()).filter(Boolean)
-    .map(entry => entry.toLowerCase().startsWith('role:') ? { kind: 'role', value: entry.slice(5).trim() } : entry);
 
 /** Asks who to tell and what to say about a record; null when cancelled. */
 export async function promptNotify(frm: VfFormContext, documentType: string, name: string, title: string, external: boolean):
     Promise<NotifyRequest | null> {
-  const fields = [
-    { id: 'to', fieldname: 'to', label: 'To', fieldtype: 'Data' as const, mandatory: true },
-    { id: 'subject', fieldname: 'subject', label: 'Subject', fieldtype: 'Data' as const, mandatory: true, default: title },
-    { id: 'message', fieldname: 'message', label: 'Message', fieldtype: 'Text' as const }
+  const fields: DocumentField[] = [
+    { id: 'to', fieldname: 'to', label: 'To', fieldtype: 'MultiSelect', mandatory: true,
+      link_config: { data_source: RECIPIENTS_PATH, mapping: { id: 'id', title: 'title', description: 'description' } } },
+    { id: 'subject', fieldname: 'subject', label: 'Subject', fieldtype: 'Data', mandatory: true, default: title },
+    { id: 'message', fieldname: 'message', label: 'Message', fieldtype: 'Text' }
   ];
-  if (external) fields.push({ id: 'email', fieldname: 'email', label: 'Also email', fieldtype: 'Check' as const } as never);
+  if (external) fields.push({ id: 'email', fieldname: 'email', label: 'Also email', fieldtype: 'Check' });
   const values = await frm.prompt(fields, undefined, 'Notify');
   if (!values) return null;
-  const recipients = parseRecipients(String(values['to'] ?? ''));
+  const recipients = (values['to'] as string[] | undefined) ?? [];
   if (!recipients.length) return null;
   return {
     document_type: documentType,

@@ -147,6 +147,18 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void peopleAndRolesToSendToAreFoundByName() throws Exception {
+        as(get("/api/notifications/recipients").param("q", "developer@"), ADMIN).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(DEVELOPER));
+        String found = as(get("/api/notifications/recipients").param("q", "a").param("limit", "50"), ADMIN).andReturn().getResponse().getContentAsString();
+        List<String> roles = JsonPath.read(found, "$.items[?(@.description == 'Role')].id");
+        assertThat(roles).isNotEmpty().allMatch(id -> id.startsWith("role:"));
+        as(post("/api/notifications").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\":\"Hello\",\"text\":\"Hi\",\"channels\":[\"system\"],\"recipients\":[\"" + roles.getFirst() + "\"]}"), ADMIN)
+                .andExpect(status().isAccepted());
+    }
+
+    @Test
     void anInAppNotificationReachesOnlyItsRecipientsInbox() throws Exception {
         String subject = "Roof job " + suffix();
         NotificationOutcome outcome = system(() -> notifications.notify("job.assigned")
