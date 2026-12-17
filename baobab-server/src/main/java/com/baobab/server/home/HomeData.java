@@ -1,0 +1,201 @@
+package com.baobab.server.home;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.ListQueryPlan;
+import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.core.utils.BaobabUuidUtils;
+import com.baobab.server.api.AuthorizedDocumentWriter;
+import com.baobab.server.api.BaobabDocumentResponseFormatter;
+import com.baobab.server.api.BaobabListFilters;
+import com.baobab.server.api.RecordTitle;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static com.baobab.server.home.HomePageRules.text;
+
+/**
+ * Answers Number and List blocks from what the current user may read: the same permission, record scopes, shares, field
+ * policies and filters as a document list.
+ */
+@Component
+@RequiredArgsConstructor
+@Slf4j
+class HomeData {
+    private static final int MAX_BLOCKS = 60;
+    private static final int MAX_ROWS = 20;
+    private static final int DEFAULT_ROWS = 5;
+    private static final Set<BFieldType> NUMBERS = Set.of(BFieldType.INT, BFieldType.FLOAT, BFieldType.CURRENCY);
+
+    private final BResourceRegistry registry;
+    private final DocumentService<BaobabDocument> documents;
+    private final AuthorizedDocumentWriter access;
+    private final BaobabListFilters filters;
+    private final BaobabDocumentResponseFormatter formatter;
+    private final BaobabFieldPolicies policies;
+    private final BaobabReadableRecords readable;
+    private final BaobabListQueryPlanner planner;
+    private final BaobabDB db;
+    private final JdbcTemplate jdbc;
+
+    Map<String, Map<String, Object>> answer(List<Map<String, Object>> blocks) {
+        if (blocks == null || blocks.size() > MAX_BLOCKS) {
+            throw new BaobabValidationException("Ask for at most " + MAX_BLOCKS + " blocks.");
+        }
+        Map<String, Map<String, Object>> answers = new LinkedHashMap<>();
+        for (Map<String, Object> block : blocks) {
+            if (block.get("settings") instanceof Map<?, ?> settings && !text(settings.get("document")).isBlank()) {
+                answers.put(text(block.get("fieldname")), one(text(block.get("type")), settings));
+            }
+        }
+        return answers;
+    }
+
+    /** One block that cannot be answered does not keep the others from showing. */
+    private Map<String, Object> one(String kind, Map<?, ?> settings) {
+        try {
+            String type = text(settings.get("document"));
+            BResourceDefinition definition = registry.find(type).orElseThrow(() ->
+                    new BaobabValidationException("There is no document type " + type + "."));
+            if (!access.canRead(type)) {
+                throw new BaobabPermissionDeniedException("You do not have access to " + definition.resourceLabel() + ".");
+            }
+            List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filterText(settings.get("filters"))));
+            criteria.addAll(access.conditions(type, criteria));
+            Object value = "List".equals(kind) ? rows(definition, criteria, settings) : number(definition, criteria, settings);
+            return Map.of("value", value);
+        } catch (BaobabPermissionDeniedException | BaobabValidationException refused) {
+            return Map.of("error", refused.getMessage());
+        } catch (RuntimeException failure) {
+            log.warn("A home block could not load; failureType={}", failure.getClass().getSimpleName());
+            return Map.of("error", "Could not load this.");
+        }
+    }
+
+    /** Filters as a list request takes them, or as rows of {@code field}, {@code op} and {@code value}, as people fill in a table. */
+    private static String filterText(Object value) {
+        if (!(value instanceof List<?> filters)) {
+            return value == null ? null : value.toString();
+        }
+        return BaobabJsonUtils.toJson(filters.stream().map(HomeData::triple).toList());
+    }
+
+    private static Object triple(Object filter) {
+        if (!(filter instanceof Map<?, ?> row)) {
+            return filter;
+        }
+        String op = text(row.get("op")).isBlank() ? "=" : text(row.get("op"));
+        Object value = row.get("value") instanceof List<?> list ? list : text(row.get("value")).trim();
+        if (value instanceof String words && "in".equals(op)) {
+            value = java.util.Arrays.stream(words.split(",")).map(String::trim).filter(word -> !word.isEmpty()).toList();
+        } else if (value instanceof String words && "like".equals(op)) {
+            value = "%" + words + "%";
+        }
+        return List.of(text(row.get("field")), op, value);
+    }
+
+    private Object number(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
+        String sum = text(settings.get("sum"));
+        if (sum.isBlank()) {
+            return documents.count(definition.resourceName(), criteria)
+                    .orElseThrow(() -> new BaobabValidationException(definition.resourceLabel() + " cannot be counted."));
+        }
+        BFieldDefinition field = field(definition, sum);
+        if (!NUMBERS.contains(field.fieldtype()) || field.storage() != FieldStorage.PHYSICAL) {
+            throw new BaobabValidationException(field.label() + " cannot be added up.");
+        }
+        ListQueryPlan ids = planner.planIdQuery(definition, criteria, definition.tenantScoped() ? TenantContext.requireTenantId() : null);
+        BigDecimal total = jdbc.queryForObject("SELECT SUM(" + field.fieldname() + ") FROM " + db.table(definition.resourceName())
+                + " WHERE id IN (" + ids.sql() + ")", BigDecimal.class, ids.parameters().toArray());
+        return total == null ? BigDecimal.ZERO : total;
+    }
+
+    private List<Map<String, Object>> rows(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
+        String type = definition.resourceName();
+        int limit = settings.get("limit") == null || text(settings.get("limit")).isBlank() ? DEFAULT_ROWS : limit(text(settings.get("limit")));
+        List<Map<String, Object>> records = documents.getList(type, criteria,
+                        filters.order(type, text(settings.get("order_by")), text(settings.get("order"))), limit, 0).stream()
+                .map(record -> formatter.format(type, documents.toDocumentMap(type, record))).toList();
+        Map<String, String> descriptions = shown(definition, text(settings.get("show")), records);
+        Map<String, String> badges = shown(definition, text(settings.get("badge")), records);
+        return records.stream().map(record -> {
+            String name = text(record.get("name"));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", name);
+            row.put("label", RecordTitle.of(definition, record));
+            if (descriptions.containsKey(name)) row.put("description", descriptions.get(name));
+            if (badges.containsKey(name)) row.put("badge", badges.get(name));
+            return row;
+        }).toList();
+    }
+
+    /** A field's value for each record, by record name; a linked record shows its title when the user may read it. */
+    private Map<String, String> shown(BResourceDefinition definition, String fieldname, List<Map<String, Object>> records) {
+        if (fieldname.isBlank()) {
+            return Map.of();
+        }
+        BFieldDefinition field = field(definition, fieldname);
+        Map<String, String> values = new LinkedHashMap<>();
+        for (Map<String, Object> record : records) {
+            String value = text(record.get(fieldname));
+            if (!value.isBlank()) values.put(text(record.get("name")), value);
+        }
+        if (field.fieldtype() != BFieldType.LINK || field.options() == null || registry.find(field.options()).isEmpty()) {
+            return values;
+        }
+        Map<String, String> titles = titles(field.options(), values.values());
+        values.replaceAll((name, id) -> titles.get(id));
+        values.values().removeIf(Objects::isNull);
+        return values;
+    }
+
+    private Map<String, String> titles(String type, java.util.Collection<String> ids) {
+        if (!access.canRead(type)) {
+            return Map.of();
+        }
+        List<UUID> found = ids.stream().distinct().map(BaobabUuidUtils::toUuid).toList();
+        BResourceDefinition linked = registry.getRequired(type);
+        return readable.of(type).load(found).entrySet().stream()
+                .collect(Collectors.toMap(entry -> entry.getKey().toString(), entry -> text(RecordTitle.of(linked, entry.getValue()))));
+    }
+
+    private BFieldDefinition field(BResourceDefinition definition, String fieldname) {
+        return definition.fields().stream()
+                .filter(field -> field.fieldname().equals(fieldname) && !policies.unreadableFields(definition).contains(fieldname))
+                .findFirst()
+                .orElseThrow(() -> new BaobabValidationException(definition.resourceLabel() + " has no field " + fieldname + " to show."));
+    }
+
+    private static int limit(String value) {
+        try {
+            return Math.clamp(Integer.parseInt(value.trim()), 1, MAX_ROWS);
+        } catch (NumberFormatException exception) {
+            throw new BaobabValidationException("The number of rows must be a whole number.");
+        }
+    }
+}

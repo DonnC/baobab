@@ -66,6 +66,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Desk
 
+- **App Home**: an app's page in Desk can start with numbers, lists, links, text and HTML. An app ships one in `baobab/home.page.json`, a workspace can change it for everyone, and each person can arrange their own. `Baobab.homes()` and `/api/system/apps/{app}/home` do the same for code. [App Home](docs/build/app-home.mdx)
+- Numbers and lists on an App Home stay current as records change. `Baobab.realtime().changed("Task")` says so for records changed with SQL.
+- **Add to home** keeps a filtered list on your home, as a number or a list.
+- List filters understand `@me`, `@today` and `@today-7`, in Desk and in the API.
 - **Shared components**: `@baobab/ui-angular` has the Angular components Desk is built from: page header, dialog, menu, confirmations and messages, status badge, date and time, avatar, empty state and icons. Portals can use them, `baobab portal create` sets them up, and `npm run ui` in `desk/` shows them all. [Use Baobab's components](docs/build/portals.mdx#use-baobabs-components)
 - Desk's buttons and fields use the `bb-` classes of `@baobab/ui`, so portals and Desk match. Controls are 32 pixels high in both.
 - **Notify** on a record finds people and roles as you type. `GET /api/notifications/recipients` does the search, and `POST /api/notifications` takes `role:Name` as a recipient.

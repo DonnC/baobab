@@ -52,6 +52,7 @@
       {"title": "App data", "href": "/build/app-data"},
       {"title": "Custom portals and forms", "href": "/build/portals"},
       {"title": "Authentication and access", "href": "/build/security"},
+      {"title": "App Home", "href": "/build/app-home"},
       {"title": "Sign in with Baobab", "href": "/build/single-sign-on"},
       {"title": "APIs and integrations", "href": "/build/integrations"},
       {"title": "External systems and data", "href": "/build/external-data"}

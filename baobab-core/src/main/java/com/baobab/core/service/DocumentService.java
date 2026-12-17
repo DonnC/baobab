@@ -92,6 +92,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Autowired(required = false)
     org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readableRecords;
 
+    @Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime;
+
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
@@ -227,6 +230,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (lifecycleContext.oldDocument() != null && !java.util.Objects.equals(lifecycleContext.oldDocument().getName(), saved.getName()))
             evictCachedDocument(definition, documentType, (T) lifecycleContext.oldDocument());
         cacheDocument(definition, documentType, saved);
+        announceChange(definition);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_SAVE, startedAt, documentType);
         return saved;
     }
@@ -262,6 +266,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         afterDelete(doc);
         fireHook(documentType, HookEvent.AFTER_DELETE, doc, lifecycleContext);
+        announceChange(definition);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_DELETE, startedAt, documentType);
     }
 
@@ -539,6 +544,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
         }
         throw new BaobabNotFoundException("Whitelisted method", methodName);
+    }
+
+    private void announceChange(BResourceDefinition definition) {
+        if (realtime != null && !definition.readOnly()) {
+            realtime.ifAvailable(service -> service.changed(definition.resourceName()));
+        }
     }
 
     private void fireHook(String documentType, HookEvent event, T doc, HookContext lifecycleContext) {

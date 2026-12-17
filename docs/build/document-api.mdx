@@ -215,6 +215,8 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | `in` | A list of values |
 | `is` | `"set"` or `"not set"` |
 
+In place of a value, `@me` is the signed-in person, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days in date fields.
+
 Fields are the document's own and the system fields `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Each value is converted to the field's type first: dates as `2026-12-31`, date-times in ISO form (a date alone means the start of that day), numbers, `true`/`false`, and links as the target record's id. An unknown field or operator, or a value that does not suit the field, is a 400 that says which.
 
 A field that a [field policy](/build/security) hides from the caller cannot be filtered or sorted by, since that would reveal its values a guess at a time. Child-table fields and paths into linked documents are refused on this route; use an [app command API](/build/integrations) or a report query for those. A list is not an ownership policy: use a record scope.

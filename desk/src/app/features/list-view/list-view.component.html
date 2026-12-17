@@ -87,6 +87,26 @@
           </div>
           }
         </div>
+        @if (viewModel.schema.module !== 'core') {
+        <div class="relative">
+          <button type="button" (click)="toggleHomeMenu()" data-list-popover-trigger="home" [attr.aria-expanded]="homeMenuOpen()"
+            title="Add to home" aria-label="Add to home" class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+            <bb-icon name="home" [size]="16"></bb-icon>
+          </button>
+          @if (homeMenuOpen()) {
+          <form data-list-popover-panel="home" (submit)="$event.preventDefault(); addToHome(homeLabel.value, homeKind.value)"
+            class="absolute right-0 top-10 z-20 w-64 space-y-2 rounded-lg border border-border bg-card p-3 shadow-lg">
+            <p class="text-xs font-semibold text-foreground">Add {{ isFiltered() ? 'these records' : 'this list' }} to my home</p>
+            <input #homeLabel class="bb-input" aria-label="Label" required maxlength="80" [value]="pageTitle()">
+            <select #homeKind class="bb-select" aria-label="Show as">
+              <option value="Number">As a number</option>
+              <option value="List">As a list</option>
+            </select>
+            <button type="submit" class="bb-btn bb-btn-primary w-full justify-center">Add</button>
+          </form>
+          }
+        </div>
+        }
         @if (canImportCurrentDocument()) {
         <a [routerLink]="['/', deskRoute, 'imports', viewModel.documentType]" title="Import records" aria-label="Import records"
           class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">

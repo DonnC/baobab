@@ -178,6 +178,13 @@ export const decodeFilters = (encoded: string | null): ListFilter[] => {
   }
 };
 
+/** `@me` and `@today-7` in words; the server knows who and when. */
+const meaning = (value: string): string => {
+  const days = /^@today([+-]\d{1,4})?$/.exec(value);
+  if (value === '@me') return 'me';
+  return days ? `today${days[1] ? ` ${days[1][0]} ${days[1].slice(1)} days` : ''}` : value;
+};
+
 /** A short label for a filter chip, such as "Status is Open". */
 export const describeFilter = (
   filter: ListFilter,
@@ -189,7 +196,7 @@ export const describeFilter = (
     return `${label} is ${filter.value === 'set' ? 'filled' : 'empty'}`;
   }
   const operator = field ? operatorsFor(field.kind).find(option => option.op === filter.op)?.label ?? filter.op : filter.op;
-  const value = displayValue ?? (Array.isArray(filter.value) ? filter.value.join(', ') : filter.value);
+  const value = displayValue ?? (Array.isArray(filter.value) ? filter.value.join(', ') : meaning(filter.value));
   if (field?.kind === 'check') {
     return `${label}: ${value === '1' ? 'yes' : 'no'}`;
   }

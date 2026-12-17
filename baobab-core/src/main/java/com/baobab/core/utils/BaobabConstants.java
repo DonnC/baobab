@@ -96,13 +96,15 @@ public final class BaobabConstants {
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String SYSTEM_METRIC = "SystemMetric";
         public static final String RECORD_SHARE = "RecordShare";
+        /** Changed copies of an app's home: the workspace's, and each person's. */
+        public static final String APP_HOME = "AppHome";
         public static final String AUTOMATION_RUN = "AutomationRun";
         public static final String AUTOMATION_BOT = "AutomationBot";
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
                 INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
-                AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE);
+                AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);
 
         private Resources() {
         }
@@ -221,6 +223,8 @@ public final class BaobabConstants {
         public static final String USER_NOTIFICATIONS = "/queue/notifications";
         public static final String DOCUMENT_EVENTS = "/topic/documents";
         public static final String TENANT_ACTIVITY_PREFIX = "/topic/tenant/";
+        /** Records of a type were added, changed or deleted: only the type is named, so whoever shows them asks again. */
+        public static final String DOCUMENTS_CHANGED = "documents.changed";
 
         private RealtimeDestinations() {
         }

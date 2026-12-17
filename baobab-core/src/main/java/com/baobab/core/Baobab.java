@@ -279,6 +279,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
     }
 
+    /** An app's home page for the current user, and the numbers and lists on it: {@code Baobab.homes().home("task")}. */
+    public static com.baobab.core.home.BaobabAppHomes homes() {
+        return getInstance(com.baobab.core.home.BaobabAppHomes.class);
+    }
+
     /**
      * The reference of the running request or job, such as {@code 7K4M2Q}, to show to people and search
      * for later; empty outside both.

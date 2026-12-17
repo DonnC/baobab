@@ -45,6 +45,7 @@
         <select aria-label="Value" [value]="filter.value" (change)="setValue(index, $any($event.target).value)"
           class="bb-select">
           <option value="" disabled [selected]="!filter.value">Choose…</option>
+          @if (current.linkTo === 'User') { <option value="@me" [selected]="filter.value === '@me'">Me</option> }
           @for (choice of choicesFor(current); track choice.id) {
           <option [value]="choice.id" [selected]="choice.id === filter.value">{{ choice.title }}</option>
           }
@@ -57,7 +58,7 @@
         </select>
         } @else {
         <input aria-label="Value" [value]="textValue(filter)" (input)="setValue(index, $any($event.target).value)"
-          [type]="current.kind === 'number' ? 'number' : current.kind === 'date' || current.kind === 'datetime' ? 'date' : 'text'"
+          [type]="current.kind === 'number' ? 'number' : (current.kind === 'date' || current.kind === 'datetime') && !textValue(filter).startsWith('@') ? 'date' : 'text'"
           class="bb-input">
         }
       </div>

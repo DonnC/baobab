@@ -57,6 +57,7 @@ const sortDocuments = (left: WorkspaceDocumentSummary, right: WorkspaceDocumentS
   left.label.localeCompare(right.label);
 
 const SYSTEM_DOCUMENT_NAMES = new Set([
+  'AppHome',
   'BackgroundJob',
   'ClientScript',
   'Comment',

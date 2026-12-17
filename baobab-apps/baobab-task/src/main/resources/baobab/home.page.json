@@ -1,0 +1,36 @@
+{
+  "name" : "task-home",
+  "title" : "Task",
+  "blocks" : [ {
+    "id" : "my_open", "fieldname" : "my_open", "type" : "Number", "label" : "My open tasks", "width" : "quarter",
+    "settings" : {
+      "document" : "Task",
+      "filters" : [ { "field" : "assigned_to", "op" : "=", "value" : "@me" }, { "field" : "status", "op" : "!=", "value" : "Done" } ]
+    }
+  }, {
+    "id" : "overdue", "fieldname" : "overdue", "type" : "Number", "label" : "Overdue", "width" : "quarter",
+    "settings" : {
+      "document" : "Task", "tone" : "danger",
+      "filters" : [ { "field" : "due_date", "op" : "<", "value" : "@today" }, { "field" : "status", "op" : "!=", "value" : "Done" } ]
+    }
+  }, {
+    "id" : "blocked", "fieldname" : "blocked", "type" : "Number", "label" : "Blocked", "width" : "quarter",
+    "settings" : { "document" : "Task", "filters" : [ { "field" : "status", "op" : "=", "value" : "Blocked" } ] }
+  }, {
+    "id" : "projects", "fieldname" : "projects", "type" : "Number", "label" : "Active projects", "width" : "quarter",
+    "settings" : { "document" : "Project", "filters" : [ { "field" : "status", "op" : "=", "value" : "Active" } ] }
+  }, {
+    "id" : "due_next", "fieldname" : "due_next", "type" : "List", "label" : "Due next", "width" : "half",
+    "settings" : {
+      "document" : "Task", "show" : "due_date", "badge" : "priority", "order_by" : "due_date", "order" : "asc", "limit" : "5",
+      "filters" : [ { "field" : "due_date", "op" : ">=", "value" : "@today" }, { "field" : "status", "op" : "!=", "value" : "Done" } ],
+      "empty" : "Nothing is due."
+    }
+  }, {
+    "id" : "shortcuts", "fieldname" : "shortcuts", "type" : "Links", "label" : "Shortcuts", "width" : "half",
+    "settings" : { "links" : [
+      { "label" : "New task", "target" : "/desk/app/Task/new" },
+      { "label" : "New timesheet", "target" : "/desk/app/Timesheet/new" }
+    ] }
+  } ]
+}

@@ -34,6 +34,7 @@ baobab-expenses/
     baobab/roles/          X.role.json, optional: roles the app ships (baobab-security)
     baobab/portals.json    Optional
     baobab/portals/<id>/   Staged portal builds
+    baobab/home.page.json  Optional: the app's first page in Desk, numbers, lists and links (docs/build/app-home.mdx)
     baobab/web-pages/      X.webpage.json, optional
     baobab/client-scripts/ X.js, optional: a document's form script; unedited copies update on upgrade (baobab-forms)
     baobab/data/seed/      *.json, optional: records every workspace gets; new keys added on upgrade (docs/build/app-data.mdx)

@@ -43,6 +43,18 @@ public class RealtimeService {
         throw new BaobabValidationException("Realtime dispatch requires a userId, tenantId, or document.");
     }
 
+    /**
+     * Tells open pages that records of this type changed, so they ask for their numbers and lists again. Saving and
+     * deleting through Baobab already does it; call this after changing records with your own SQL. It is sent once the
+     * transaction commits, names only the type, and reaches only people who may read it.
+     */
+    public void changed(String documentType) {
+        if (applicationEventPublisher != null) {
+            TenantContext.current().ifPresent(execution ->
+                    applicationEventPublisher.publishEvent(new DocumentsChangedEvent(execution.tenantId(), documentType)));
+        }
+    }
+
     private void publishUser(RealtimeDispatchRequest request) {
         String destination = defaultUserDestination(request.destination());
         RealtimeMessage message = RealtimeMessage.builder()

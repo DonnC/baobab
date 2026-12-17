@@ -14,11 +14,12 @@ import {
   DEV_MODE_VALUE,
   MODULE_ROUTE
 } from '../../utils/constants/routes.const';
+import { AppHomeComponent } from './app-home.component';
 import { ModuleHomeFacade } from './module-home.facade';
 
 @Component({
   selector: 'app-module-home',
-  imports: [RouterLink, BbIcon, NgTemplateOutlet],
+  imports: [AppHomeComponent, RouterLink, BbIcon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './module-home.component.html'
 })

@@ -53,7 +53,7 @@ export const routes: Routes = [
       { path: `${CORE_DOCUMENTS_ROUTE}/:documentType/:name`, data: { [DEFAULT_DOCUMENT_VIEW_DATA_KEY]: true }, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
       { path: `${CUSTOMIZE_ROUTE}/:documentType`, loadChildren: () => import('./features/document-view/document.routes').then(m => m.CUSTOMIZE_ROUTES) },
       { path: 'new-document', loadChildren: () => import('./features/document-view/document.routes').then(m => m.NEW_DOCUMENT_ROUTES) },
-      { path: `${MODULE_ROUTE}/:appId`, loadComponent: () => import('./features/module-home/module-home.component').then(m => m.ModuleHomeComponent) },
+      { path: `${MODULE_ROUTE}/:appId`, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.MODULE_HOME_ROUTES) },
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: 'authentication/directory', loadComponent: () => import('./features/users/ad-settings.component').then(m => m.AdSettingsComponent) },

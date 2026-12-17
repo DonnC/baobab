@@ -1,0 +1,101 @@
+---
+title: App Home
+description: Give an app a first page in Desk with its numbers, lists and links, and let each person arrange their own.
+---
+
+An app's page in Desk can start with an **App Home**: numbers, lists, links, text and HTML above the app's documents. Everything on it shows only what the signed-in person may read.
+
+## Arrange it in Desk
+
+Open the app and press **Customize**. Drag blocks, press one to set it up, and save. You can also filter any list and press **Add to home** to keep it as a number or a list.
+
+| Who sees it | How to save it | Needs |
+| --- | --- | --- |
+| Only you | **For me** | Access to the app |
+| Everyone in the workspace | **For everyone** | Design rights on the app |
+| Everyone who installs the app | **In the app's files** | Design rights, builder mode, and the app's source in this workspace |
+
+The nearest copy is shown: yours, then the workspace's, then the app's. **Reset** goes back one step. When the page your copy came from changes, Desk offers the newer one and you choose.
+
+HTML blocks, scripts and **Show when** conditions run as code, so writing them needs design rights on the app. Others can keep, move or remove the ones already there.
+
+## Ship one with an app
+
+The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in Desk and save it **In the app's files**, or write it:
+
+```json
+{
+  "name": "task-home",
+  "title": "Task",
+  "blocks": [
+    {
+      "fieldname": "my_open", "type": "Number", "label": "My open tasks", "width": "quarter",
+      "settings": {
+        "document": "Task",
+        "filters": [
+          { "field": "assigned_to", "op": "=", "value": "@me" },
+          { "field": "status", "op": "!=", "value": "Done" }
+        ]
+      }
+    },
+    {
+      "fieldname": "due_next", "type": "List", "label": "Due next", "width": "half",
+      "settings": { "document": "Task", "show": "due_date", "badge": "priority", "order_by": "due_date", "order": "asc", "limit": "5" }
+    }
+  ]
+}
+```
+
+| Setting | For | Meaning |
+| --- | --- | --- |
+| `document` | Number, List | The document type to count or list. Leave it out to fill the block from a script |
+| `filters` | Number, List | Rows of `field`, `op` and `value`, with the [operators of lists](/build/document-api) |
+| `sum` | Number | Add up this number field instead of counting records |
+| `show`, `badge` | List | Fields for the second line and the badge |
+| `order_by`, `order`, `limit` | List | Sorting, and up to 20 rows |
+| `tone` | Number | `success`, `warning` or `danger` |
+| `target` | Number, List | What opens when it is pressed. Without it, the records behind the block |
+| `refresh_every` | Blocks filled by a script | Seconds between refreshes |
+
+`@me` is the person looking at the page, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days. They work in every list filter.
+
+## Scripts
+
+A home has the same `frm` as a form, where each block is a field. Use it for values that do not come from a document:
+
+```js
+frm.on('refresh', async () => {
+  const rate = await frm.cache('usd-rate', () => frm.call({ method: '/api/rates/usd', type: 'GET' }), { minutes: 10 });
+  if (rate.success) frm.set_value('rate', rate.message);
+});
+```
+
+With `refresh_every`, the block also gets a `rate_refresh` event on each refresh.
+
+## Numbers that stay current
+
+When records are saved or deleted, the server tells open pages which document type changed, and nothing else. The page then asks again for the blocks that use that type, with the person's own permissions. Many changes at once lead to one refresh, and hidden tabs wait until they are seen.
+
+Code that changes records with its own SQL says so itself:
+
+```java
+Baobab.realtime().changed("Task");
+```
+
+With several servers, people see changes made through the server they are connected to. Others show when the page is opened again.
+
+## Java and REST
+
+`Baobab.homes()` does the same for an app's own code, as the current user:
+
+```java
+var home = Baobab.homes().home("task");
+var answers = Baobab.homes().data(blocks);
+```
+
+| Request | Does |
+| --- | --- |
+| `GET /api/system/apps/{app}/home` | The home the person sees, whose copy it is, and what they may change |
+| `PUT /api/system/apps/{app}/home?level=USER` | Saves a copy. `level` is `USER`, `SITE` or `APP` |
+| `DELETE /api/system/apps/{app}/home?level=USER` | Goes back to the copy below |
+| `POST /api/system/apps/home/data` | Answers `{"blocks": [...]}` by `fieldname`, each with a `value` or an `error` |

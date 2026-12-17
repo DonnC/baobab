@@ -31,6 +31,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
     private static final String DATA_DIRECTORY = "src/main/resources/baobab/data";
     private static final String DEPLOYED_DATA_PREFIX = "baobab/data/";
+    private static final String HOME_FILE = "src/main/resources/baobab/home.page.json";
+    private static final String DEPLOYED_HOME_FILE = "baobab/home.page.json";
     private static final String ROLE_DIRECTORY = "src/main/resources/baobab/roles";
     private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
@@ -91,6 +93,22 @@ public class WorkspaceAppResourceLoader {
                 .map(this::readJson)
                 .sorted(Comparator.comparing(schema -> schema.path("route_path").asString("")))
                 .toList();
+    }
+
+    /** The home page an installed app ships as {@code baobab/home.page.json}. */
+    public java.util.Optional<JsonNode> loadAppHome(String appId) {
+        return installedAppModules().stream()
+                .filter(module -> module.manifest().appId().equals(appId))
+                .flatMap(module -> Stream.of(module.moduleDir().resolve(HOME_FILE), module.moduleDir().resolve(DEPLOYED_HOME_FILE)))
+                .filter(Files::isRegularFile)
+                .findFirst()
+                .map(this::readJson);
+    }
+
+    /** Where an app kept as source here has its home page, whether or not it has one yet. */
+    public java.util.Optional<Path> appHomeSource(String appId) {
+        return findConfiguredAppModule(appId).map(ConfiguredAppModule::moduleDir)
+                .filter(WorkspaceAppResourceLoader::hasSource).map(module -> module.resolve(HOME_FILE));
     }
 
     /** The roles each installed app ships, as {@code baobab/roles/*.role.json}, with the app they came from. */
