@@ -115,7 +115,7 @@ def _walk(page, desk: str, step, expect, record: tuple[str, str], bot: str) -> N
     expect(page.locator("tbody").get_by_text(bot).first).to_be_visible(timeout=30_000)
     step("the Automation page lists runs", "desk-automation-runs.png")
 
-    page.get_by_role("button", name="bots", exact=True).click()
+    page.get_by_role("tab", name="bots", exact=True).click()
     page.get_by_role("button", name="Add external bot").click()
     expect(page.get_by_text("Publish bot")).to_be_visible()
     step("operators can add an external bot", "desk-add-external-bot.png")

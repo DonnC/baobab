@@ -63,6 +63,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Timeline** shows what a person did, or what happened to a record: a map of steps over time, **Play** to go through them, and filters for changes, refusals and failures. Open it from **Activity**, from a user or record, or with **Replay from here** on an event.
 - **Short error codes**: an error shows a code such as `BB-90`, and a reference to copy when people cannot fix it themselves: `BB-90 · 7K4M2Q`. Type or paste either in Desk's search. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
 - Desk and the Task portal test with Vitest instead of Karma and Jasmine, so their unit tests need no browser.
+- **Keyboard use**: record and account menus, tabs and search work with the arrow keys, Enter and Escape, and screen readers announce them. Confirmations take focus and give it back.
 - Desk and the Task portal run without zone.js: Angular updates only what changed, and there is less to download.
 - Activity shows who changed a document's design and what: its fields, naming and settings, such as **Track views**.
 - The demo developer of a local clone keeps its password when its API credentials are replaced.

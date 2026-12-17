@@ -35,7 +35,7 @@
           }
         </div>
         <div class="relative">
-          <button type="button" (click)="toggleColumnMenu()" data-list-popover-trigger="columns"
+          <button type="button" (click)="toggleColumnMenu()" data-list-popover-trigger="columns" [attr.aria-expanded]="columnMenuOpen()"
             title="Columns" aria-label="Columns" class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
             <app-icon name="columns" [size]="16"></app-icon>
           </button>
@@ -62,7 +62,7 @@
           }
         </div>
         <div class="relative">
-          <button type="button" (click)="toggleExportMenu()" data-list-popover-trigger="export"
+          <button type="button" (click)="toggleExportMenu()" data-list-popover-trigger="export" [attr.aria-expanded]="exportMenuOpen()"
             title="Export CSV" aria-label="Export CSV" class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
             <app-icon name="download" [size]="16"></app-icon>
           </button>

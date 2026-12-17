@@ -32,10 +32,12 @@
       }
     </div>
   </div>
-  <nav aria-label="Automation views" class="flex shrink-0 items-center gap-1 border-b border-border bg-card px-4 py-2">
-    @for (view of ['runs','bots','workers']; track view) { <button type="button" (click)="tab.set($any(view))" [attr.aria-pressed]="tab() === view" [class.bg-accent]="tab() === view" class="rounded-md px-4 py-2 text-xs capitalize">{{ view }}</button> }
+  <div class="flex shrink-0 items-center gap-1 border-b border-border bg-card px-4 py-2">
+    <div ngTabs><div ngTabList aria-label="Automation views" class="flex gap-1" [selectedTab]="tab()" (selectedTabChange)="tab.set($any($event))">
+    @for (view of ['runs','bots','workers']; track view) { <button type="button" ngTab [value]="view" [class.bg-accent]="tab() === view" class="rounded-md px-4 py-2 text-xs capitalize">{{ view }}</button> }
+    </div></div>
     <p class="ml-auto hidden text-[10px] text-muted-foreground md:block">{{ overview()?.bots?.length ?? 0 }} workflows / {{ overview()?.nativeImplementations ?? 0 }} in-app handlers</p>
-  </nav>
+  </div>
   @if (tab() !== 'runs') {
     <div class="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
       @if (tab() === 'bots') {

@@ -48,7 +48,7 @@ describe('Automation management', () => {
     const { fixture, api } = setup();
     await loaded(fixture);
     fixture.detectChanges();
-    const bots = [...fixture.nativeElement.querySelectorAll('nav button')].find((b: any) => b.textContent.trim() === 'bots') as HTMLButtonElement;
+    const bots = [...fixture.nativeElement.querySelectorAll('[role=tab]')].find((b: any) => b.textContent.trim() === 'bots') as HTMLButtonElement;
     bots.click();
     fixture.detectChanges();
     (fixture.nativeElement.querySelector('[aria-label="Add external bot"]') as HTMLButtonElement).click();

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 
 import { OverlayManagerService } from './overlay-manager.service';
 
@@ -7,29 +7,18 @@ import { OverlayManagerService } from './overlay-manager.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (overlay.confirmState(); as confirmState) {
-      <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">
-        <section class="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
-          <h2 class="text-base font-semibold text-foreground">{{ confirmState.title }}</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{{ confirmState.message }}</p>
-          <div class="mt-5 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              class="rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-              (click)="overlay.resolveConfirm(false)">
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="rounded-md bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
-              (click)="overlay.resolveConfirm(true)">
-              Confirm
-            </button>
-          </div>
-        </section>
-      </div>
+      <dialog #dialog aria-labelledby="confirm-title" aria-describedby="confirm-message" (close)="overlay.resolveConfirm(dialog.returnValue === 'confirm')"
+        class="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-border bg-card p-5 text-foreground shadow-xl backdrop:bg-slate-950/35">
+        <h2 id="confirm-title" class="text-base font-semibold">{{ confirmState.title }}</h2>
+        <p id="confirm-message" class="mt-2 text-sm leading-relaxed text-muted-foreground">{{ confirmState.message }}</p>
+        <form method="dialog" class="mt-5 flex items-center justify-end gap-2">
+          <button value="" class="rounded-md border border-border px-3 py-2 text-xs font-medium transition-colors hover:bg-accent">Cancel</button>
+          <button value="confirm" class="rounded-md bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700">Confirm</button>
+        </form>
+      </dialog>
     }
 
-    <div class="pointer-events-none fixed right-4 top-4 z-50 flex w-80 flex-col gap-3">
+    <div aria-live="polite" class="pointer-events-none fixed right-4 top-4 z-50 flex w-80 flex-col gap-3">
       @for (toast of overlay.toasts(); track toast.id) {
         <article
           class="pointer-events-auto rounded-lg border bg-card p-4 shadow-xs"
@@ -52,6 +41,7 @@ import { OverlayManagerService } from './overlay-manager.service';
             </div>
             <button
               type="button"
+              aria-label="Dismiss"
               class="text-muted-foreground transition hover:text-slate-700"
               (click)="overlay.dismiss(toast.id)">
               ×
@@ -65,6 +55,11 @@ import { OverlayManagerService } from './overlay-manager.service';
 export class OverlayOutletComponent {
   protected readonly overlay = inject(OverlayManagerService);
   protected readonly copied = signal('');
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
+
+  constructor() {
+    effect(() => this.dialog()?.nativeElement.showModal());
+  }
 
   /** What to tell support: the code, and for an error people cannot fix its reference. */
   protected support(toast: { code?: string; reference?: string }): string {

@@ -1,3 +1,4 @@
+import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -57,33 +58,35 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IconComponent, Datetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [Tab, TabList, TabPanel, Tabs, RouterLink, IconComponent, Datetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
     } @else {
-      <aside class="flex h-full w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-card">
+      <aside ngTabs class="flex h-full w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-card">
         <div class="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
-            <button type="button" (click)="activeTab.set('trail')"
+          <div ngTabList class="flex items-center gap-3" aria-label="Activity and comments" [selectedTab]="activeTab()" (selectedTabChange)="activeTab.set($any($event))">
+            <button type="button" ngTab value="trail"
               [class]="activeTab() === 'trail'
                 ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Activity
             </button>
-            <button type="button" (click)="activeTab.set('comments')"
+            <button type="button" ngTab value="comments"
               [class]="activeTab() === 'comments'
                 ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Comments@if (comments().length > 0) { <span class="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{{ comments().length }}</span> }
             </button>
             @if (automation.access().read) {
-            <button type="button" (click)="activeTab.set('automation')" title="Bot runs on this record" aria-label="Bot runs"
+            <button type="button" ngTab value="automation" title="Bot runs on this record" aria-label="Bot runs"
               [class]="activeTab() === 'automation'
                 ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               <app-icon name="bot" [size]="14"></app-icon>
             </button>
             }
+          </div>
             @if (timeline(); as params) {
             <a [routerLink]="timelineLink" [queryParams]="params" title="Timeline" aria-label="Timeline"
               class="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -97,6 +100,7 @@ interface VersionRecord {
             </button>
         </div>
 
+        <div ngTabPanel [value]="activeTab()" class="flex min-h-0 flex-1 flex-col">
         @if (activeTab() === 'trail') {
           <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
@@ -238,6 +242,7 @@ interface VersionRecord {
             }
           </div>
         }
+        </div>
       </aside>
     }
   `

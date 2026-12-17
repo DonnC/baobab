@@ -116,76 +116,14 @@
       }
 
       @if (viewModel.documentName && !viewModel.builderMode && !readonly() && !sharedOnly() && runnableActions().length) {
-      <div class="relative">
-        <button type="button" (click)="actionsMenuOpen.set(!actionsMenuOpen())" [disabled]="!!runningAction()"
-          title="Actions" aria-label="Actions" [attr.aria-expanded]="actionsMenuOpen()"
-          class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50">
-          <app-icon [name]="runningAction() ? 'loader' : 'zap'" [size]="16" [class.animate-spin]="!!runningAction()"></app-icon>
-        </button>
-        @if (actionsMenuOpen()) {
-        <div class="absolute right-0 top-10 z-20 min-w-44 rounded-lg border border-border bg-card p-2 shadow-lg" role="menu">
-          @for (action of runnableActions(); track action.method) {
-          <button type="button" role="menuitem" (click)="runAction(action)"
-            class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
-            <app-icon name="play" [size]="13"></app-icon>
-            {{ actionLabel(action) }}
-          </button>
-          }
-        </div>
-        }
-      </div>
+      <app-menu label="Actions" [choices]="actionChoices()" [disabled]="!!runningAction()">
+        <app-icon [name]="runningAction() ? 'loader' : 'zap'" [size]="16" [class.animate-spin]="!!runningAction()"></app-icon>
+      </app-menu>
       }
 
-      <div class="relative">
-        <button type="button" (click)="toggleOptionsMenu()" title="Options"
-          class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-          <app-icon name="more-horizontal" [size]="16"></app-icon>
-        </button>
-        @if (optionsMenuOpen()) {
-        <div class="absolute right-0 top-10 z-20 w-44 rounded-lg border border-border bg-card p-2 shadow-lg">
-          @if (canCreateNewRecord()) {
-          <button type="button" (click)="createNewRecord()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
-            <app-icon name="plus" [size]="14"></app-icon>
-            New Record
-          </button>
-          }
-          @if (viewModel.documentName && canCreateNewRecord()) {
-          <button type="button" (click)="copyCurrentRecord()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
-            <app-icon name="layers" [size]="14"></app-icon>
-            Copy
-          </button>
-          }
-          @if (!isSingle()) {
-          <a [routerLink]="listRouteLink()" (click)="optionsMenuOpen.set(false)"
-            class="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-foreground transition-colors hover:bg-accent">
-            <app-icon name="list" [size]="14"></app-icon>
-            Open List
-          </a>
-          }
-          @if (viewModel.documentName && notifyAccess().send && !isSingle()) {
-          <button type="button" (click)="notifyAboutRecord()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
-            <app-icon name="bell" [size]="14"></app-icon>
-            Notify
-          </button>
-          }
-          <button type="button" (click)="copyRecordLink()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent">
-            <app-icon name="arrow-right" [size]="14"></app-icon>
-            Copy Link
-          </button>
-          @if (viewModel.documentName && !readonly() && !isSingle() && viewModel.access?.delete !== false) {
-          <button type="button" (click)="deleteCurrentRecord()"
-            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-destructive transition-colors hover:bg-destructive-muted">
-            <app-icon name="trash" [size]="14"></app-icon>
-            Delete
-          </button>
-          }
-        </div>
-        }
-      </div>
+      <app-menu label="Options" [choices]="optionChoices()">
+        <app-icon name="more-horizontal" [size]="16"></app-icon>
+      </app-menu>
 
       @if (viewModel.builderMode) {
       <button (click)="saveAuthoring()" [disabled]="saving()" title="Save Document"

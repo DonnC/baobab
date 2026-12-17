@@ -1,3 +1,4 @@
+import { Tab, TabList, Tabs } from '@angular/aria/tabs';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe, JsonPipe } from '@angular/common';
 import { form, FormField, FormRoot } from '@angular/forms/signals';
@@ -7,7 +8,7 @@ import { AutomationDefinition, AutomationOverview, AutomationRun, AutomationServ
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
-  selector: 'app-automation', imports: [DatePipe, JsonPipe, FormField, FormRoot, IconComponent],
+  selector: 'app-automation', imports: [Tab, TabList, Tabs, DatePipe, JsonPipe, FormField, FormRoot, IconComponent],
   templateUrl: './automation.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`@media (max-height: 700px) {
     .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -54,6 +54,7 @@ import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-m
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
 import { promptNotify } from '../notifications/notification-form-options';
+import { MenuChoice, MenuComponent } from '../../shared/ui/menu/menu.component';
 import { BrokenPartComponent } from '../../shared/ui/broken-part/broken-part.component';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
@@ -90,6 +91,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
   imports: [
     BrokenPartComponent,
+    MenuComponent,
     FormField,
     FormRoot,
     RouterLink,
@@ -168,7 +170,6 @@ export class DocumentViewComponent {
     ),
     { initialValue: [] as BaobabDocumentAction[] }
   );
-  protected readonly actionsMenuOpen = signal(false);
 
   /** Who may set a user's password: anyone who may edit users. */
   private readonly canEditUsers = toSignal(
@@ -300,7 +301,6 @@ export class DocumentViewComponent {
     this.route.queryParamMap.pipe(map(query => query.get('panel') === 'comments' ? 'comments' as const : null)), { initialValue: null });
   protected readonly activityCollapsed = linkedSignal(() => this.requestedPanel() === null);
   protected readonly versionFormFallback = signal(false);
-  protected readonly optionsMenuOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
   private readonly fieldIds = new Map<string, string>();
   protected readonly attachmentDraftId = signal<string | null>(null);
@@ -544,7 +544,6 @@ export class DocumentViewComponent {
   protected runAction(action: BaobabDocumentAction): void {
     const current = this.vm();
     if (!current?.documentName || this.runningAction()) return;
-    this.actionsMenuOpen.set(false);
     this.runningAction.set(action.method);
     this.http.callMethod(current.documentType, current.documentName, action.method, {}).subscribe({
       next: result => {
@@ -560,15 +559,29 @@ export class DocumentViewComponent {
     });
   }
 
-  protected toggleOptionsMenu(): void {
-    this.optionsMenuOpen.update(current => !current);
-  }
+  protected readonly actionChoices = computed<MenuChoice[]>(() => (this.runnableActions() ?? []).map(action =>
+    ({ label: this.actionLabel(action), icon: 'play', run: () => this.runAction(action) })));
+
+  protected readonly optionChoices = computed<MenuChoice[]>(() => {
+    const current = this.vm();
+    const saved = !!current?.documentName;
+    const create = this.canCreateNewRecord();
+    const single = this.isSingle();
+    return [
+      { label: 'New Record', icon: 'plus', show: create, run: () => this.createNewRecord() },
+      { label: 'Copy', icon: 'layers', show: saved && create, run: () => this.copyCurrentRecord() },
+      { label: 'Open List', icon: 'list', show: !single, run: () => this.router.navigate(this.listRouteLink()) },
+      { label: 'Notify', icon: 'bell', show: saved && !single && this.notifyAccess().send, run: () => this.notifyAboutRecord() },
+      { label: 'Copy Link', icon: 'arrow-right', run: () => this.copyRecordLink() },
+      { label: 'Delete', icon: 'trash', danger: true, show: saved && !single && !this.readonly() && current?.access?.delete !== false,
+        run: () => this.deleteCurrentRecord() }
+    ];
+  });
 
   /** Whether this user may send notifications, and beyond the inbox; loaded once per view. */
   protected readonly notifyAccess = signal<{ send: boolean; external: boolean }>({ send: false, external: false });
 
   protected async notifyAboutRecord(): Promise<void> {
-    this.optionsMenuOpen.set(false);
     const frm = this.nativeForm();
     const current = this.vm();
     if (!frm || !current?.documentName) return;
@@ -584,7 +597,6 @@ export class DocumentViewComponent {
   }
 
   protected copyRecordLink(): void {
-    this.optionsMenuOpen.set(false);
     void navigator.clipboard?.writeText(globalThis.location.href);
     this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
   }
@@ -602,7 +614,6 @@ export class DocumentViewComponent {
     if (!current) {
       return;
     }
-    this.optionsMenuOpen.set(false);
     this.documentDraftState.clearDraft(current.documentType);
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
@@ -614,7 +625,6 @@ export class DocumentViewComponent {
     }
 
     const copyPayload = this.sanitizedCopyPayload(current.record);
-    this.optionsMenuOpen.set(false);
     this.documentDraftState.setCopyDraft(current.documentType, copyPayload);
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
@@ -626,7 +636,6 @@ export class DocumentViewComponent {
       return;
     }
 
-    this.optionsMenuOpen.set(false);
     this.overlay.confirm(`Delete ${current.resourceLabel} "${documentName}"?`).subscribe(confirmed => {
       if (!confirmed) {
         return;

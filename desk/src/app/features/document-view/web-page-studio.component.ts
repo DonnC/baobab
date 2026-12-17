@@ -1,3 +1,4 @@
+import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { disabled, form, FormField } from '@angular/forms/signals';
 import { Router } from '@angular/router';
@@ -20,7 +21,7 @@ interface WebPageModuleOption {
 
 @Component({
   selector: 'app-web-page-studio',
-  imports: [FormField, EditorComponent, IconComponent],
+  imports: [Tab, TabList, TabPanel, Tabs, FormField, EditorComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './web-page-studio.component.html',
   styles: [`

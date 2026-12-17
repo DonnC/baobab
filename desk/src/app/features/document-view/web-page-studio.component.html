@@ -63,23 +63,14 @@
     </aside>
     }
 
-    <div class="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden bg-zinc-950">
+    <div ngTabs class="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden bg-zinc-950">
       <div class="flex shrink-0 items-center gap-2 border-b border-white/10 bg-zinc-900 px-4 py-3">
-        <button type="button" (click)="selectTab('template')"
-          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-          [class.bg-zinc-800]="activeTab() === 'template'" [class.text-white]="activeTab() === 'template'" [class.text-zinc-400]="activeTab() !== 'template'">
-          Template
-        </button>
-        <button type="button" (click)="selectTab('script')"
-          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-          [class.bg-zinc-800]="activeTab() === 'script'" [class.text-white]="activeTab() === 'script'" [class.text-zinc-400]="activeTab() !== 'script'">
-          Script
-        </button>
-        <button type="button" (click)="selectTab('styles')"
-          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-          [class.bg-zinc-800]="activeTab() === 'styles'" [class.text-white]="activeTab() === 'styles'" [class.text-zinc-400]="activeTab() !== 'styles'">
-          Styles
-        </button>
+        <div ngTabList class="flex gap-2" aria-label="Source" [selectedTab]="activeTab()" (selectedTabChange)="selectTab($any($event))">
+          @for (tab of ['template', 'script', 'styles']; track tab) {
+          <button type="button" ngTab [value]="tab" class="rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors"
+            [class]="activeTab() === tab ? 'bg-zinc-800 text-white' : 'text-zinc-400'">{{ tab }}</button>
+          }
+        </div>
         <div class="flex-1"></div>
         <button type="button" (click)="formatCurrentSource()"
           class="rounded-md border border-zinc-700 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white">
@@ -90,7 +81,7 @@
         </span>
       </div>
 
-      <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div ngTabPanel [value]="activeTab()" class="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         <ngx-monaco-editor class="absolute inset-0 block h-full w-full" [options]="monacoOptions()" [formField]="source()"
           (onInit)="onEditorInit($event)">
         </ngx-monaco-editor>
