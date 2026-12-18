@@ -1,9 +1,10 @@
-package com.baobab.server.config;
+package com.baobab.core.module;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
+/** The workspace's {@code .baobab/installed-apps.json}: which apps are installed and on, in install order. */
 public record InstalledAppsState(
         @JsonProperty("version") int version,
         @JsonProperty("apps") List<InstalledAppEntry> apps) {

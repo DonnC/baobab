@@ -5,6 +5,7 @@ import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
@@ -30,14 +31,24 @@ public class PortalRegistry implements RequestMatcher {
         this(loader, mapper, null);
     }
 
-    @Autowired
     public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper, BaobabWorkspaceLocator locator) {
+        this(loader, mapper, locator, null);
+    }
+
+    /**
+     * {@code deskPath} serves a built Desk from a folder of the workspace, as {@code baobab up} does in a clone;
+     * a packaged runtime serves its own {@code runtime/desk}.
+     */
+    @Autowired
+    public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper, BaobabWorkspaceLocator locator,
+                          @Value("${baobab.runtime.desk-path:}") String deskPath) {
         List<Portal> discovered = new ArrayList<>();
         if (locator != null) {
             Path workspace = locator.workspaceRoot();
-            Path desk = workspace.resolve("runtime/desk");
-            if (Files.isRegularFile(workspace.resolve(".baobab/production-runtime.json"))
-                    && Files.isRegularFile(desk.resolve("index.html"))) {
+            boolean packaged = Files.isRegularFile(workspace.resolve(".baobab/production-runtime.json"));
+            Path desk = deskPath != null && !deskPath.isBlank() ? workspace.resolve(deskPath).normalize()
+                    : workspace.resolve("runtime/desk");
+            if ((packaged || deskPath != null && !deskPath.isBlank()) && Files.isRegularFile(desk.resolve("index.html"))) {
                 try {
                     Path realRoot = desk.toRealPath();
                     if (!realRoot.startsWith(workspace.toRealPath())) {

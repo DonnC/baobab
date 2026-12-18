@@ -51,6 +51,7 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
         existing.ifPresent(current -> {
             installedApp.setId(current.getId());
             installedApp.setName(current.getName());
+            installedApp.setVersion(current.getVersion()); // Saves are refused without the version they replace.
         });
         documentService.hydrateDocument(INSTALLED_APP_DOCUMENT, installedApp, nextState);
         if (existing.isPresent()) {

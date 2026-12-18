@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.module.InstalledAppsState;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;

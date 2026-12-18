@@ -50,6 +50,12 @@ At startup Baobab brings every document's table and every installed app's change
 
 [Activity and security audit](/build/activity-audit) explains what is recorded.
 
+### Desk
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `baobab.runtime.desk-path` | none | Serves a built Desk from this folder of the workspace at `/desk-ui`. A packaged runtime serves its own `runtime/desk` without it. |
+
 ## Nginx
 
 Add these locations inside your existing `server` block. Keep its listener, hostname and other application routes.

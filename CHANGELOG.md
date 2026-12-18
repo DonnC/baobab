@@ -6,6 +6,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- A new `baobab` command written in Java is on its way, in `baobab-cli` and run with `baobab-cli/bin/baobab`. It has `up` (builds only what changed; `--watch` rebuilds and restarts on changes; `--desk-dev` for working on Desk itself), `down`, `status`, `logs`, `doctor` and `app list`. Without `--desk-dev`, Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`, so Node.js is only needed to build it. The Python command keeps working meanwhile.
+- `baobab.runtime.desk-path` serves a built Desk from a folder of the workspace.
+- Fixed: a server whose installed app had changed, such as a new version or author, could fail to start with "InstalledApp was changed since it was loaded".
 - `baobab app create` asks for the author's name and email, suggesting your git ones, and stores them in `baobab-app.json` as `author` and `author_email`. Installed App shows both. `baobab release app` refuses an app without an author.
 - **Breaking: `baobab portal` commands take named options.** `baobab portal create --app task --name customer --path /customer` replaces the bare values, and every portal command asks for what you leave out.
 - Automation checks permissions instead of role names: `read` on Automation Run to see runs, and its new `operate` action to start and control them. Any role can hold them. Automation Viewer and Automation Operator keep what they could do.

@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.module.InstalledAppsState;
 import com.baobab.core.module.BaobabAppManifest;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;

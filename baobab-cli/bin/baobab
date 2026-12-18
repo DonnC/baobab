@@ -1,0 +1,16 @@
+#!/bin/sh
+# The Java baobab command, run from a Baobab clone. Builds itself the first time and after its sources change.
+set -e
+cli=$(cd "$(dirname "$0")/.." && pwd)
+root=$(dirname "$cli")
+jar="$cli/target/baobab-cli.jar"
+if [ -n "$JAVA_HOME" ]; then java="$JAVA_HOME/bin/java"; else java=java; fi
+if ! "$java" -version 2>&1 | grep -Eq 'version "(2[5-9]|[3-9][0-9])'; then
+  echo "Baobab needs Java 25 or later. Set JAVA_HOME to a JDK 25." >&2
+  exit 1
+fi
+if [ ! -f "$jar" ] || [ -n "$(find "$cli/src/main" "$cli/pom.xml" "$root/baobab-core/src/main" -newer "$jar" -type f -print -quit)" ]; then
+  echo "Building the baobab command..." >&2
+  (cd "$root" && JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(command -v "$java")")")}" ./mvnw -q -B -Dmaven.test.skip=true install -pl baobab-cli -am) >&2
+fi
+exec "$java" -jar "$jar" "$@"
