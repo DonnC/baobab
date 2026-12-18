@@ -140,4 +140,43 @@ class WorkspaceAndBuildsTest {
         assertThat(LocalServer.backend(workspace).running()).isEmpty();
         assertThat(root.resolve(".baobab/state/engine.json")).doesNotExist();
     }
+
+    @Test
+    void aChangedPortalIsBuiltBeforeItsAppWhichIsRebuiltToPackageIt() throws IOException {
+        Workspace workspace = newClone();
+        installApp("shop", true);
+        Path app = root.resolve("baobab-apps/baobab-shop");
+        Files.createDirectories(app.resolve("portals/customer/src"));
+        Files.writeString(app.resolve("portals/customer/angular.json"), "{}");
+        Files.createDirectories(app.resolve("src/main/resources/baobab"));
+        Files.writeString(app.resolve("src/main/resources/baobab/portals.json"), """
+                {"version": 1, "portals": [{"id": "customer", "prefix": "/customer", "source": "portals/customer", "metadata": {}}]}
+                """);
+        Builds builds = new Builds(workspace);
+
+        assertThat(builds.parts(false)).containsKeys("portal:baobab-shop/customer", "app:baobab-shop");
+        assertThat(builds.withApps(List.of("portal:baobab-shop/customer"))).containsExactly("portal:baobab-shop/customer", "app:baobab-shop");
+        assertThat(builds.withApps(List.of("framework"))).containsExactly("framework", "app:baobab-shop");
+    }
+
+    @Test
+    void aPortalBuildIsStagedWithoutSourceMapsAndWithoutOlderFiles() throws IOException {
+        Path app = Files.createDirectories(root.resolve("app"));
+        Portals.Portal portal = new Portals.Portal(app, "customer", "/customer", app.resolve("portals/customer"));
+        Path build = Files.createDirectories(root.resolve("build/browser"));
+        Files.writeString(build.resolve("index.html"), "<html><head><base href=\"/customer/\"></head></html>");
+        Files.writeString(build.resolve("main-1.js"), "1");
+        Files.createDirectories(portal.staged());
+        Files.writeString(portal.staged().resolve("main-0.js"), "old");
+
+        Portals.stage(portal, build);
+        assertThat(portal.staged().resolve("main-1.js")).exists();
+        assertThat(portal.staged().resolve("main-0.js")).doesNotExist();
+
+        Files.writeString(build.resolve("main-1.js.map"), "{}");
+        assertThatThrownBy(() -> Portals.stage(portal, build)).hasMessageContaining("source maps");
+        Files.delete(build.resolve("main-1.js.map"));
+        Files.writeString(build.resolve("index.html"), "<base href=\"/other/\">");
+        assertThatThrownBy(() -> Portals.stage(portal, build)).hasMessageContaining("not built for /customer/");
+    }
 }

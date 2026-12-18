@@ -22,7 +22,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
- * Builds what changed since it was last built: the framework, each loaded app, and Desk. A part counts as changed
+ * Builds what changed since it was last built: the framework, each loaded app and its Angular portals, and Desk. A part counts as changed
  * when the list of its source files or their times differ from the last successful build.
  */
 final class Builds {
@@ -54,15 +54,20 @@ final class Builds {
         return workspace.root().resolve(deskOutput()).resolve("browser/index.html");
     }
 
-    /** The parts to build and their source files, keyed by part: the framework, `app:<artifact>`, and Desk. */
+    /** The parts to build and their source files: the framework, `portal:<artifact>/<id>`, `app:<artifact>`, and Desk. */
     Map<String, List<Path>> parts(boolean desk) {
         Map<String, List<Path>> parts = new LinkedHashMap<>();
         parts.put(FRAMEWORK, FRAMEWORK_SOURCES.stream().map(workspace.root()::resolve).toList());
         for (InstalledAppEntry app : workspace.loadedApps()) {
             Path module = workspace.apps().resolve(app.artifactId());
-            if (Files.isRegularFile(module.resolve("pom.xml"))) {
-                parts.put("app:" + app.artifactId(), List.of(module.resolve("pom.xml"), module.resolve("src/main")));
+            if (!Files.isRegularFile(module.resolve("pom.xml"))) continue;
+            for (Portals.Portal portal : Portals.of(module)) {
+                if (!portal.angular()) continue;
+                List<Path> sources = new ArrayList<>(List.of(portal.source()));
+                if (portal.usesUiComponents()) sources.add(workspace.root().resolve(Portals.UI_COMPONENTS).resolve("src"));
+                parts.put("portal:" + app.artifactId() + "/" + portal.id(), sources);
             }
+            parts.put("app:" + app.artifactId(), List.of(module.resolve("pom.xml"), module.resolve("src/main")));
         }
         if (desk) {
             parts.put(DESK, DESK_SOURCES.stream().map(workspace.root().resolve("desk")::resolve).toList());
@@ -113,13 +118,19 @@ final class Builds {
         return withApps(changed);
     }
 
-    /** Apps compile against the framework, so a framework change rebuilds them too. Framework first, Desk last. */
+    /**
+     * Apps compile against the framework, so a framework change rebuilds them too, and an app packages its portals,
+     * so a portal change rebuilds its app. Framework first, then each app's portals before the app, Desk last.
+     */
     List<String> withApps(List<String> changed) {
         List<String> ordered = new ArrayList<>();
         boolean framework = changed.contains(FRAMEWORK);
         if (framework) ordered.add(FRAMEWORK);
-        parts(false).keySet().stream().filter(part -> part.startsWith("app:") && (framework || changed.contains(part)))
-                .forEach(ordered::add);
+        for (String part : parts(false).keySet()) {
+            if (part.startsWith("portal:") && changed.contains(part)) ordered.add(part);
+            if (part.startsWith("app:") && (framework || changed.contains(part)
+                    || changed.stream().anyMatch(other -> other.startsWith("portal:" + part.substring(4) + "/")))) ordered.add(part);
+        }
         if (changed.contains(DESK)) ordered.add(DESK);
         return ordered;
     }
@@ -127,6 +138,7 @@ final class Builds {
     private boolean output(String part) {
         if (part.equals(FRAMEWORK)) return workspace.serverJar() != null;
         if (part.equals(DESK)) return Files.isRegularFile(deskIndex());
+        if (part.startsWith("portal:")) return Files.isRegularFile(portal(part).staged().resolve("index.html"));
         return Files.isDirectory(workspace.apps().resolve(part.substring(4)).resolve("target/classes"));
     }
 
@@ -139,26 +151,34 @@ final class Builds {
             // A new log is appended to.
         }
         Map<String, List<Path>> sources = parts(parts.contains(DESK));
-        // The server build packages vant-flow's skill from Desk's packages, so they come first.
-        if (parts.contains(FRAMEWORK) || parts.contains(DESK)) installDeskPackages(log);
+        // The server build packages vant-flow's skill from Desk's packages, and portals compile shared components
+        // with Desk's compiler, so Desk's packages come first.
+        if (parts.contains(FRAMEWORK) || parts.contains(DESK) || parts.stream().anyMatch(part -> part.startsWith("portal:"))) installDeskPackages(log);
         for (String part : parts) {
             Map<Path, Long> before = snapshot(sources.getOrDefault(part, List.of()));
             Terminal.say(switch (part) {
                 case FRAMEWORK -> "Building the framework...";
                 case DESK -> "Building Desk...";
-                default -> "Building " + part.substring(4) + "...";
+                default -> part.startsWith("portal:") ? "Building the " + part.substring(7) + " portal..." : "Building " + part.substring(4) + "...";
             });
             int exit = switch (part) {
                 case FRAMEWORK -> Shell.run(maven("-pl", "baobab-server", "-am", "install"), workspace.root(), log);
                 case DESK -> buildDesk(log);
-                default -> buildApp(part.substring(4), log);
+                default -> part.startsWith("portal:") ? Portals.build(workspace, portal(part), log) : buildApp(part.substring(4), log);
             };
             if (exit != 0) {
-                throw new BaobabConfigurationException("The build of " + part.replace("app:", "") + " failed:\n"
+                throw new BaobabConfigurationException("The build of " + part.replaceFirst("^(app|portal):", "") + " failed:\n"
                         + String.join("\n", errors(log)) + "\nFull log: " + log);
             }
             remember(part, fingerprint(before));
         }
+    }
+
+    /** The portal a `portal:<artifact>/<id>` part names. */
+    private Portals.Portal portal(String part) {
+        String[] names = part.substring(7).split("/", 2);
+        return Portals.of(workspace.apps().resolve(names[0])).stream().filter(portal -> portal.id().equals(names[1])).findFirst()
+                .orElseThrow(() -> new BaobabConfigurationException("Portal " + part.substring(7) + " is no longer listed."));
     }
 
     private List<String> maven(String... goals) {

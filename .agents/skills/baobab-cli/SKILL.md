@@ -11,7 +11,7 @@ First run in a clone: `python baobab.py up`, which installs the `baobab` command
 
 Most commands prompt for missing values, so pass flags when running unattended. Stop the stack before rebuilding.
 
-A Java `baobab` command is replacing this one; until it is done, run it as `baobab-cli/bin/baobab` (Java 25). It has `up [--watch] [--desk-dev] [--timeout SECONDS]` (builds only what changed, without tests; Desk at `http://127.0.0.1:8080/desk-ui/login`, or the Angular dev server on 4200 with `--desk-dev`), `down`, `status` (exit 3 when not running or not ready), `logs [-n LINES] [-f] [--desk]` and `doctor`. Both commands read the same state, so either can stop what the other started.
+A Java `baobab` command is replacing this one; until it is done, run it as `baobab-cli/bin/baobab` (Java 25). It has `up [--watch] [--desk-dev] [--timeout SECONDS]` (builds only what changed, without tests, including each app's Angular portals listed in `baobab/portals.json`, which are staged into the app before it is packaged; Desk at `http://127.0.0.1:8080/desk-ui/login`, or the Angular dev server on 4200 with `--desk-dev`), `down`, `status` (exit 3 when not running or not ready), `logs [-n LINES] [-f] [--desk]` and `doctor`. Both commands read the same state, so either can stop what the other started.
 
 Its other commands:
 
