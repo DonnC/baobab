@@ -21,7 +21,7 @@ import static com.baobab.server.ai.tools.AiSchemas.*;
 @Configuration
 public class MetadataTools {
     private static final List<String> LAYOUT_KEYS = List.of("mandatory", "reqd", "read_only", "hidden", "depends_on",
-            "mandatory_depends_on", "read_only_depends_on", "regex", "unique", "default", "in_list_view", "description");
+            "mandatory_depends_on", "read_only_depends_on", "regex", "unique", "default", "in_list_view", "fetch_from", "description");
 
     @Bean
     BaobabAiTool listDocumentTypesTool(BaobabSecurityService security, BResourceRegistry registry) {

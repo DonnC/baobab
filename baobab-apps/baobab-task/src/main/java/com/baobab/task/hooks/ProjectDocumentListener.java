@@ -6,11 +6,8 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabDocumentListener;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.task.document.Project;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-
-@Slf4j
 @Component
 public class ProjectDocumentListener implements BaobabDocumentListener<Project> {
 
@@ -36,9 +33,7 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
 
     @Override
     public void onBeforeSave(HookContext context) {
-        log.info("Project before-save {}", context);
         Project project = context.doc(Project.class);
-
         if (project == null) {
             return;
         }
@@ -68,8 +63,6 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
         if (context.hasChanged("status") && "Active".equalsIgnoreCase(project.getStatus())) {
             context.sharedState().put("project.activatedNow", true);
         }
-
-        log.info("Project before-save completed {}", context);
     }
 
     private static String taskName(String taskId) {
@@ -82,8 +75,6 @@ public class ProjectDocumentListener implements BaobabDocumentListener<Project> 
 
     @Override
     public void onAfterSave(HookContext context) {
-        log.info("Project after-save {}", context);
-
         Project project = context.doc(Project.class);
         if (project == null) {
             return;

@@ -42,7 +42,11 @@ class AiGuardTest {
 
     @Test
     void callsWithTheSameInputHaveTheSameSignature() {
-        assertThat(AiGuard.signature("t", Map.of("a", 1, "b", 2))).isEqualTo(AiGuard.signature("t", Map.of("b", 2, "a", 1)));
-        assertThat(AiGuard.signature("t", Map.of("a", 1))).isNotEqualTo(AiGuard.signature("t", Map.of("a", 2)));
+        assertThat(AiGuard.signature(call("{\"a\":1,\"b\":2}"))).isEqualTo(AiGuard.signature(call("{ \"b\": 2, \"a\": 1 }")));
+        assertThat(AiGuard.signature(call("{\"a\":1}"))).isNotEqualTo(AiGuard.signature(call("{\"a\":2}")));
+    }
+
+    private static org.springframework.ai.chat.messages.AssistantMessage.ToolCall call(String input) {
+        return new org.springframework.ai.chat.messages.AssistantMessage.ToolCall("c1", "function", "t", input);
     }
 }

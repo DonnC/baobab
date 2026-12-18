@@ -81,6 +81,7 @@ Requirements and warnings:
 
 - `tenant_scoped`: keep `true` unless a document is deliberately shared by all tenants.
 - `track_changes`: writes `Version` history on update. Off by default, so do not assume history exists.
+- `track_views`: records who opens a record (`document.viewed`). Off by default; `baobab.audit.track-views` lists types an app does not own.
 - `user_cannot_create`: for documents only code creates.
 - `single`: one record per workspace, named after the document type (settings, for example). Reading
   `GET /api/document/<Type>/<Type>` returns the saved record or an unsaved one with defaults; `PUT` to the same path
@@ -155,6 +156,8 @@ Pattern tokens: `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, `{#####}` (the number of `#` s
 { "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
 ```
 
+`fetch_from` fills a field from a link in the same record or row, in the form and on save: `"fetch_from": "task.project"`. A value given explicitly is kept, and only what the user may read is copied. Use it instead of a client script or hook. Put it in both `vant_schema` and `extracted_schema`.
+
 Generated Java:
 
 ```java
@@ -196,7 +199,11 @@ Rules:
 - Raw `<sql>`, custom changes, drops, renames and type changes are refused by `baobab app update` and `release upgrade`. There is no `--force`.
 - A field disappearing from a form is not a reason to drop its column. Leave columns in place.
 - To change a value or a type, add a new field and move data with a job through the document service.
-- A new required field needs a default or to be optional, because existing rows must survive unchanged.
+- Definitions own document tables, columns, link foreign keys and the `fidx_`/`fuq_` indexes. Migrations own other indexes, constraints and tables that are not documents. A column no field describes is set aside as `__del_…`.
+- Defaults fill new records only. `required` is checked on every save, after hooks, also in table rows; a record whose field was already empty still saves. Fields that are hidden or conditional in the form, or that its script hides or makes optional, are checked by the form only; use a hook for those.
+- To rename, retype or split a field on a live system: add the new one, fill it with a job, switch code over, then keep the old one hidden and read-only. A release that removes or retypes a field is refused.
+- A field made unique while records share a value gets its index only once they are fixed; `kind` `UNIQUE_WAITING` below.
+- Check with `baobab document drift [TYPE]`, `GET /api/system/schema?document=TYPE` (design rights) or `Baobab.schema().differences("Task")` (checks no permissions). Guide: docs/build/schema-changes.mdx.
 
 ```xml
 <changeSet id="20261105120000-expense-add-currency" author="your-name">

@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 
 /** Provider-neutral identity. Metadata is public application data, never credentials. */
 public record BaobabAuthenticatedUser(String id, String username, String email, String displayName,
-                                      String tenantId, Set<String> roles, Map<String, Object> metadata) implements java.security.Principal {
+                                      String tenantId, Set<String> roles, Map<String, Object> metadata) implements java.security.Principal, java.io.Serializable {
     public BaobabAuthenticatedUser {
         if (id == null || id.isBlank() || username == null || username.isBlank()
                 || tenantId == null || tenantId.isBlank()) {

@@ -63,7 +63,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
   $BASE/api/document/Task/TSK-2026-00001
 ```
 
-If someone saved the record since, the response is `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and apply the edit again. A body without `version` skips this comparison, so always send it when a person edited the record. Desk forms do, and offer to load the latest version when a save is refused.
+If someone saved the record since, the response is `409 Conflict` (`BB-32`) and nothing changes; reload and apply the edit again. A body without `version` skips this comparison, so always send it when a person edited the record. Desk forms do, and offer to load the latest version when a save is refused.
 
 The same protection covers Java code. Saving a document that another transaction changed after you loaded it throws `BaobabConflictException` and changes nothing, so load a record in the transaction that saves it. Set its version to `null` only to overwrite whatever is stored.
 
@@ -75,14 +75,14 @@ For a named business action on one record, annotate a method in the document's s
 
 ```java
 @BaobabMethod
-public Map<String, Object> activateFromDesk(Project project, Map<String, Object> args) {
+public Map<String, Object> activate(Project project, Map<String, Object> args) {
     // Check the current state, apply the transition, save through the lifecycle.
     return Map.of("name", project.getName(), "status", project.getStatus());
 }
 ```
 
 ```http
-POST /api/document/Project/Office%20refit/method/activateFromDesk
+POST /api/document/Project/Office%20refit/method/activate
 {"comment": "Approved in weekly review"}
 ```
 
@@ -113,6 +113,86 @@ The controller delegates through `GenericDocumentService`; typed service registr
 
 The service save has a Spring transaction boundary. Attachment rebinding and response formatting are additional controller work; do not describe the entire HTTP path as one indivisible transaction merely because `save` is transactional.
 
+## Errors
+
+Every error has the same body, Spring's `ProblemDetail` (RFC 9457, `application/problem+json`):
+
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Task TASK-1 changed since it was loaded.",
+  "instance": "/api/document/Task/TASK-1",
+  "code": "BB-32",
+  "reason": "CHANGED",
+  "reference": "7K4M2Q",
+  "timestamp": "2026-12-16T08:00:00Z"
+}
+```
+
+Show `detail` to people and act on `code`. Show `reference` too when people cannot fix the problem themselves: it [finds what happened](/build/exception-logs#trace-a-reference). An app's endpoints answer the same way when they throw a Baobab exception, or Spring's `ErrorResponseException`.
+
+### Error codes
+
+A code is short enough to read out. The first digit is the area: 1 signing in, 2 permission, 3 records, 4 files, 5 background work, 6 the assistant, 9 the server.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `BB-10` | 401 | The username or password is not right. |
+| `BB-11` | 401 | Nobody is signed in, or the session ended. |
+| `BB-12` | 429 | Too many attempts in a short time. |
+| `BB-13` | 503 | Signing in does not work right now. |
+| `BB-14` | 403 | A new password is needed first. |
+| `BB-15` | 401 | Signing in needs one more step. |
+| `BB-20` | 403 | You do not have permission for this. |
+| `BB-21` | 403 | The page is out of date. |
+| `BB-22` | 501 | This is not available here. |
+| `BB-30` | 400 | Something is missing or not filled in correctly. |
+| `BB-31` | 404 | It does not exist, or you may not see it. |
+| `BB-32` | 409 | Someone else changed the record first. |
+| `BB-33` | 409 | Another record already has this value. |
+| `BB-34` | 409 | It is linked to other records. |
+| `BB-40` | 413 | The file is too large. |
+| `BB-50` | 500 | A background job failed. |
+| `BB-51` | 500 | A background job took too long. |
+| `BB-52` | 502 | A message was not sent. |
+| `BB-60` | 409 | The assistant is off or not set up. |
+| `BB-61` | 502 | The assistant could not answer. |
+| `BB-62` | 429 | The assistant's limit is used up. |
+| `BB-90` | 500 | Something went wrong on the server. |
+| `BB-91` | 500 | The database refused or did not answer. |
+| `BB-92` | 500 | The server is not set up for this. |
+| `BB-93` | 500 | A step of an app failed. |
+| `BB-94` | 503 | Baobab is being updated. |
+
+`reason` in the body says the same in words, such as `CHANGED`, for code that reads better with a name. A code never gets another meaning. A signed-in caller gets the whole list, apps included, from `GET /api/error-codes`. Typing a code in Desk's search shows what it means, what to do and, with access to the logs, the latest times it happened.
+
+### Codes of your app
+
+Give the rules of your app their own codes, with a prefix no other app uses:
+
+```java
+@Component
+public class LoanErrors implements ErrorCodeCatalog {
+
+    public static final ErrorCode OVER_LIMIT = new ErrorCode("LOAN-10", "OVER_LIMIT", 400,
+            "The amount is above the customer's limit.", "Lower the amount, or ask for a higher limit.");
+
+    @Override
+    public List<ErrorCode> codes() {
+        return List.of(OVER_LIMIT);
+    }
+}
+```
+
+Throw it with a message for this case:
+
+```java
+throw LoanErrors.OVER_LIMIT.failure("Loans for " + customer + " stop at " + limit + ".");
+```
+
+A code is two to six capital letters, a dash and two digits. The server does not start when two apps share a prefix, or an app uses `BB`.
+
 ## Lists: filters, sort and total
 
 `limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself.
@@ -126,6 +206,9 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | --- | --- |
 | `filters` | JSON list of `[field, operator, value]`, all of which must match |
 | any other field name | Equality filter on that field |
+| `search` | Text to find, ignoring case, in the record's name and the text fields its list shows |
+| `search_in` | The fields to search instead, comma-separated, up to 8 |
+| `count` | `false` leaves out the total. On a large table, counting takes as long as the search |
 | `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are newest first |
 
 | Operator | Value |
@@ -134,6 +217,8 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | `like` | Text with `%` as a wildcard; ignores case |
 | `in` | A list of values |
 | `is` | `"set"` or `"not set"` |
+
+In place of a value, `@me` is the signed-in person, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days in date fields.
 
 Fields are the document's own and the system fields `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Each value is converted to the field's type first: dates as `2026-12-31`, date-times in ISO form (a date alone means the start of that day), numbers, `true`/`false`, and links as the target record's id. An unknown field or operator, or a value that does not suit the field, is a 400 that says which.
 

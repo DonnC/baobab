@@ -1,8 +1,9 @@
-import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams, HttpResourceRequest } from '@angular/common/http';
 import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../features/notifications/notification-form-options';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
+import { totalCount } from './page-resource';
 import { HANDLES_RECORD_CONFLICT, silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
   BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
@@ -61,6 +62,10 @@ export interface BaobabListRequest {
   offset: number;
   /** [field, operator, value] triples. */
   filters?: Array<[string, string, string | string[]]>;
+  /** Text to find in any of these fields. */
+  search?: { text: string; fields: string[] };
+  /** `false` leaves out the total, which costs as much as the search on a large table. */
+  count?: boolean;
   orderBy?: string | null;
   order?: 'asc' | 'desc';
 }
@@ -148,6 +153,12 @@ export class BaobabHttpService {
     );
   }
 
+  /** Where the database differs from a document's design. */
+  getSchemaDifferences(documentType: string): Observable<{ differences: { field?: string; kind: string; detail: string; needs_action: boolean }[] }> {
+    return this.http.get<{ differences: { field?: string; kind: string; detail: string; needs_action: boolean }[] }>(
+      this.toUrl('/api/system/schema'), { params: { document: documentType }, context: silentHttpContext() });
+  }
+
   deleteDocumentDefinition(documentType: string): Observable<void> {
     return this.http.delete<void>(this.toUrl(buildDocumentDefinitionPath(documentType)));
   }
@@ -232,23 +243,31 @@ export class BaobabHttpService {
    * every page when the document's storage can count them.
    */
   getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
+    const { url, params, context } = this.listRequest(documentType, request);
+    return this.http.get<BaobabDocument[]>(url, { params, context, observe: 'response' })
+      .pipe(map(response => ({ rows: response.body ?? [], total: totalCount(response.headers) })));
+  }
+
+  /** The request behind {@link getListResult}, for pages that load through `pageResource`. */
+  listRequest(documentType: string, request: BaobabListRequest) {
     let params = new HttpParams().set('limit', request.limit).set('offset', request.offset);
     if (request.fields?.length) params = params.set('fields', request.fields.join(','));
     if (request.filters?.length) {
       params = params.set('filters', JSON.stringify(request.filters));
     }
+    if (request.search) {
+      params = params.set('search', request.search.text).set('search_in', request.search.fields.join(','));
+    }
+    if (request.count === false) params = params.set('count', false);
     if (request.orderBy) {
       params = params.set('order_by', request.orderBy).set('order', request.order ?? 'asc');
     }
-    return this.http
-      .get<BaobabDocument[]>(this.toUrl(buildDocumentCollectionPath(documentType)), { params, observe: 'response', context: silentHttpContext() })
-      .pipe(
-        map(response => {
-          const header = response.headers.get('X-Total-Count');
-          const total = header === null ? Number.NaN : Number(header);
-          return { rows: response.body ?? [], total: Number.isFinite(total) ? total : null };
-        })
-      );
+    return { url: this.toUrl(buildDocumentCollectionPath(documentType)), params, context: silentHttpContext() } satisfies HttpResourceRequest;
+  }
+
+  /** The request for one record, for pages that load through `pageResource`. */
+  documentRequest(documentType: string, name: string): HttpResourceRequest {
+    return { url: this.toUrl(buildDocumentItemPath(documentType, name)), context: silentHttpContext() };
   }
 
   getDocument(documentType: string, name: string, silent = false): Observable<BaobabDocument> {
@@ -356,8 +375,9 @@ export class BaobabHttpService {
   }
 
   /** An app's web pages and portals, for its module page. */
+  /** Silent: asked for every app, and a person may not be allowed to open one of them. */
   getAppPages(appId: string): Observable<BaobabAppPages> {
-    return this.http.get<BaobabAppPages>(this.toUrl(`/api/system/apps/${encodeURIComponent(appId)}/pages`));
+    return this.http.get<BaobabAppPages>(this.toUrl(`/api/system/apps/${encodeURIComponent(appId)}/pages`), { context: silentHttpContext() });
   }
 
   private toUrl(path: string): string {

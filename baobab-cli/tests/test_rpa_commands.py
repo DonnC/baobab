@@ -30,7 +30,7 @@ class RpaCommandsTest(unittest.TestCase):
 
     def test_a_refused_request_shows_the_server_message_without_a_traceback(self):
         client = mock.Mock()
-        client.update_data.side_effect = refused(409, {"message": "Run data changed or execution is not at a safe boundary"})
+        client.update_data.side_effect = refused(409, {"detail": "Run data changed or execution is not at a safe boundary"})
         result = self.invoke(client, "data", "r1", "--revision", "7", "--data", "{}")
         self.assertEqual(result.exit_code, 1)
         self.assertIn("Baobab refused the request (409): Run data changed", result.output)
@@ -38,7 +38,7 @@ class RpaCommandsTest(unittest.TestCase):
 
     def test_server_codes_are_shown_with_the_message(self):
         client = mock.Mock()
-        client.start.side_effect = refused(400, {"code": "UNKNOWN_WORKFLOW", "message": "Exactly one registered workflow is required"})
+        client.start.side_effect = refused(400, {"code": "UNKNOWN_WORKFLOW", "detail": "Exactly one registered workflow is required"})
         with self.subTest("start"), mock.patch("pathlib.Path.is_file", return_value=True), \
                 mock.patch("pathlib.Path.read_text", return_value='{"name": "w", "version": "1"}'):
             result = self.invoke(client, "start", "rpa.json", "--key", "k1")

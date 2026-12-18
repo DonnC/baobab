@@ -7,12 +7,10 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest, firstValueFrom, map } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { ShellStateService } from '../shell/shell-state.service';
-import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { canCustomizeDocument } from '../../utils/helpers/workspace-catalog.helper';
 
@@ -20,7 +18,7 @@ interface Provider { canManageAuthentication: boolean; source: string; capabilit
 const USERS_API = '/api/users';
 
 @Component({
-  selector: 'app-users', imports: [RouterLink, IconComponent, DatePipe, UserApiCredentialsComponent, ActivityPanelComponent, SetPasswordDialogComponent],
+  selector: 'app-users', imports: [RouterLink, BbIcon, DatePipe, UserApiCredentialsComponent, ActivityPanelComponent, SetPasswordDialogComponent],
   templateUrl: './users.component.html', changeDetection: ChangeDetectionStrategy.OnPush,
   host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}
 })
@@ -33,7 +31,7 @@ export class UsersComponent {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly overlays = inject(OverlayManagerService);
+  private readonly overlays = inject(BbOverlay);
   private readonly destroy = inject(DestroyRef);
   readonly name = signal('');
   readonly query = signal('');
@@ -108,7 +106,7 @@ export class UsersComponent {
     const ids = [...new Set(rows.map(row => this.text(row,'primary_role')).filter(id => /^[0-9a-f-]{36}$/i.test(id)))];
     if (!ids.length) return;
     try {
-      const roles = await firstValueFrom(this.http.get<BaobabDocument[]>('/api/document/Role', {params: {limit: ids.length, fields: JSON.stringify(['id','name']), filters: JSON.stringify([['id','in',ids]])}, context: silentHttpContext()}));
+      const { rows: roles } = await firstValueFrom(this.api.getListResult('Role', {limit: ids.length, offset: 0, fields: ['id','name'], filters: [['id','in',ids]]}));
       if (revision === this.revision) this.roleNames.set(Object.fromEntries(roles.map(role => [String(role['id']),String(role['name'] ?? '')])));
     } catch { if (revision === this.revision) this.roleNames.set({}); }
   }
@@ -131,5 +129,5 @@ export class UsersComponent {
     if (this.saving()) return; this.saving.set(true); this.error.set('');
     try { await work(); } catch (error: unknown) { this.error.set(this.message(error)); } finally { this.saving.set(false); }
   }
-  private message(error: unknown): string { const e = error as {status?:number; error?:{message?:string}}; return e.status === 403 ? 'You do not have permission for this user action.' : e.error?.message || 'Could not complete the user action. Try again.'; }
+  private message(error: unknown): string { const e = error as {status?:number; error?:{detail?:string}}; return e.status === 403 ? 'You do not have permission for this user action.' : e.error?.detail || 'Could not complete the user action. Try again.'; }
 }

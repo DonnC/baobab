@@ -1,13 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import {
   APP_ROUTE,
   DESK_ROUTE,
@@ -15,11 +14,12 @@ import {
   DEV_MODE_VALUE,
   MODULE_ROUTE
 } from '../../utils/constants/routes.const';
+import { AppHomeComponent } from './app-home.component';
 import { ModuleHomeFacade } from './module-home.facade';
 
 @Component({
   selector: 'app-module-home',
-  imports: [RouterLink, IconComponent, NgTemplateOutlet],
+  imports: [AppHomeComponent, RouterLink, BbIcon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './module-home.component.html'
 })
@@ -28,7 +28,7 @@ export class ModuleHomeComponent {
   private readonly facade = inject(ModuleHomeFacade);
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly refreshTick = signal(0);
 
   protected readonly vm = toSignal(
@@ -76,6 +76,14 @@ export class ModuleHomeComponent {
   protected readonly appRoute = APP_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
   protected readonly pageTitle = computed(() => this.vm()?.appLabel ?? 'Module');
+  /** The app's documents have an address of their own, so its home stays as it was designed. */
+  protected readonly documentsView = toSignal(this.route.queryParamMap.pipe(map(params => params.get('view') === 'documents')), { initialValue: false });
+  private readonly home = viewChild(AppHomeComponent);
+  /** An app without a home shows its documents. */
+  protected readonly showDocuments = computed(() => {
+    const home = this.home();
+    return !!home?.settled() && !home.editing() && (this.documentsView() || !home.filled());
+  });
   protected readonly currentAppId = toSignal(
     this.route.paramMap.pipe(map(p => p.get('appId') ?? '')),
     { initialValue: '' }

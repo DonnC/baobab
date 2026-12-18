@@ -45,6 +45,14 @@ public class BrandingService extends DocumentService<Branding> {
         image(branding.getLogo(), "Logo");
         image(branding.getLogoDark(), "Logo on Dark");
         image(branding.getFavicon(), "Favicon");
+        branding.setSignInHeading(trimmed(branding.getSignInHeading()));
+        branding.setTermsUrl(link(branding.getTermsUrl(), "Terms Link"));
+        branding.setPrivacyUrl(link(branding.getPrivacyUrl(), "Privacy Link"));
+        image(branding.getSignInBackground(), "Background");
+        String css = branding.getSignInCss();
+        if (css != null && css.contains("<")) {
+            throw new BaobabValidationException("Styles must be CSS only.");
+        }
     }
 
     /** Site settings with the workspace's Branding record over them. */
@@ -60,10 +68,23 @@ public class BrandingService extends DocumentService<Branding> {
                 first(publicUrl(branding.getLogoDark()), site.getLogoDarkUrl()),
                 first(publicUrl(branding.getFavicon()), site.getFaviconUrl()),
                 first(branding.getSupportUrl(), site.getSupportUrl()),
-                branding.getShowPoweredBy() == null ? site.isShowPoweredBy() : branding.getShowPoweredBy()));
+                branding.getShowPoweredBy() == null ? site.isShowPoweredBy() : branding.getShowPoweredBy(),
+                trimmed(branding.getSignInHeading()),
+                trimmed(branding.getSignInMessage()),
+                publicUrl(branding.getSignInBackground()),
+                branding.getTermsUrl(),
+                branding.getPrivacyUrl()));
     }
 
-    private void image(Object value, String label) {
+    /** The workspace's own styles for the sign-in page, or an empty text. */
+    public String signInStyles(String workspace) {
+        return TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME))
+                .filter(saved -> !Boolean.FALSE.equals(saved.getEnabled()))
+                .map(Branding::getSignInCss).filter(css -> !css.contains("<")).orElse("");
+    }
+
+    /** Refuses anything but a public image, as pages shown before sign-in need. */
+    public void image(Object value, String label) {
         UUID fileId = BaobabFileService.fileIdOf(value).orElse(null);
         if (value != null && !(value instanceof String text && text.isBlank()) && fileId == null) {
             throw new BaobabValidationException(label + " must be an uploaded image.");
@@ -80,7 +101,8 @@ public class BrandingService extends DocumentService<Branding> {
         }
     }
 
-    private String publicUrl(Object value) {
+    /** Where the browser loads a public image from, or null. */
+    public String publicUrl(Object value) {
         UUID fileId = BaobabFileService.fileIdOf(value).orElse(null);
         if (fileId == null) return null;
         try {

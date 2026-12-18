@@ -58,7 +58,9 @@ const mapField = (field: LooseField): BaobabExtractedFieldContract | null => {
     in_list_view: toBoolean(field['in_list_view']),
     unique: toBoolean(field['unique']),
     virtual: toBoolean(field['virtual']),
-    options: toNullableString(field['options'])
+    options: toNullableString(field['options']),
+    fetch_from: toNullableString(field['fetch_from']),
+    no_copy: toBoolean(field['no_copy'])
   };
 };
 

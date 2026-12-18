@@ -14,5 +14,18 @@ public record BaobabExtractedFieldContract(
         @JsonProperty("in_list_view") boolean inListView,
         @JsonProperty("unique") boolean unique,
         @JsonProperty("virtual") boolean virtual,
-        @JsonProperty("options") String options) {
+        @JsonProperty("options") String options,
+        @JsonProperty("fetch_from") String fetchFrom,
+        @JsonProperty("no_copy") boolean noCopy) {
+
+    public BaobabExtractedFieldContract(String fieldId, String fieldname, String label, String fieldtype, boolean required,
+            Object defaultValue, boolean indexed, boolean inListView, boolean unique, boolean virtual, String options) {
+        this(fieldId, fieldname, label, fieldtype, required, defaultValue, indexed, inListView, unique, virtual, options, null, false);
+    }
+
+    /** The same field, not required. */
+    public BaobabExtractedFieldContract optional() {
+        return new BaobabExtractedFieldContract(fieldId, fieldname, label, fieldtype, false, defaultValue, indexed, inListView,
+                unique, virtual, options, fetchFrom, noCopy);
+    }
 }

@@ -78,17 +78,30 @@ public class BaobabDocumentAuthoringService {
         this.sourceWrites = sourceWrites == null ? com.baobab.core.generator.BaobabSourceWrites.NONE : sourceWrites;
     }
 
-    public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {
+    /** The design as {@link #save} would keep it, or why it is refused. Changes nothing. */
+    public BaobabDocumentAuthoringRecord check(String documentType, BaobabDocumentAuthoringRequest request) {
+        LayoutRules.requireValid(request.vantSchema());
+        if (resourceRegistry.find(documentType).isEmpty()) {
+            LayoutRules.requireUsableName(documentType);
+        }
         BaobabDocumentAuthoringRecord record = buildRecord(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
         requireNoCustomPrefix(definition);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
         com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
-        boolean single = definition.single() && !definition.virtualDocument() && definition.persistenceAdapter() == null;
+        com.baobab.core.metadata.FetchFrom.requireValid(definition, resourceRegistry);
+        com.baobab.core.naming.NamingService.requireValid(definition);
         if (definition.single() && record.extractedSchema().isChildTable()) {
             throw new BaobabValidationException("A child table cannot be a single document.");
         }
+        return record;
+    }
+
+    public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {
+        BaobabDocumentAuthoringRecord record = check(documentType, request);
+        BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
+        boolean single = definition.single() && !definition.virtualDocument() && definition.persistenceAdapter() == null;
         if (single && resourceRegistry.find(documentType).filter(existing -> !existing.single()).isPresent()) {
             baobabDB.adoptSingleRecord(definition);   // refuses before anything changes when there are several records
         }
@@ -118,6 +131,7 @@ public class BaobabDocumentAuthoringService {
         BResourceDefinition effective = effectiveDefinition(record);
         com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(effective);
         com.baobab.core.metadata.FieldDefaults.requireValidDefaults(effective);
+        com.baobab.core.metadata.FetchFrom.requireValid(effective, resourceRegistry);
         resourceRegistry.register(effective);
         syncRuntimeSchema(effective);
         securityBootstrapper.ensureDeveloperPermissions(effective);

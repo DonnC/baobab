@@ -2,7 +2,6 @@ package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabAuthenticationProvider;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,7 +12,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.authentication.BadCredentialsException;
 import java.time.Clock;
-import java.time.Duration;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.core.env.Environment;
 
@@ -47,15 +45,8 @@ public class BaobabAuthenticationConfiguration {
                 var local = localCredentials.getIfAvailable();
                 if (local != null) {
                     String tenant = String.valueOf(((java.util.Map<?, ?>) authentication.getDetails()).get("tenantId"));
-                    try {
-                        var identity = local.authenticate(tenant, authentication.getName(), String.valueOf(authentication.getCredentials()));
-                        return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
-                    } catch (org.springframework.security.core.AuthenticationException failure) {
-                        // A clone's demo developer has no local password; every other account must match one.
-                        if (!demo || !com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL.equals(authentication.getName())) {
-                            throw failure;
-                        }
-                    }
+                    var identity = local.authenticate(tenant, authentication.getName(), String.valueOf(authentication.getCredentials()));
+                    return org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(identity, null, java.util.List.of());
                 }
                 var security = securityServices.getIfAvailable();
                 if (!demo || security == null || !com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL.equals(authentication.getName()))
@@ -87,15 +78,16 @@ public class BaobabAuthenticationConfiguration {
     @org.springframework.core.annotation.Order(230)
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="baobab.security.authentication.local.enabled", havingValue="true")
     public org.springframework.boot.ApplicationRunner localCredentialBootstrap(LocalBaobabCredentials credentials, Environment environment,
-            com.baobab.server.config.BaobabWorkspaceLocator workspace) {
+            com.baobab.server.config.BaobabWorkspaceLocator workspace, com.baobab.server.config.BaobabSecurityBootstrapper security) {
         return args -> {
+            boolean demo = environment.getProperty("baobab.security.seed-demo-users", Boolean.class, false);
+            // A password of its own, so new API credentials never change how the demo developer signs in.
+            if (demo) security.seededTenants().forEach(credentials::provisionDemoDeveloper);
             String file = environment.getProperty("baobab.security.authentication.local.bootstrap-file");
             credentials.bootstrap("default", file == null || file.isBlank() ? null : java.nio.file.Path.of(file));
             // Accounts the installer did not give a password get a random one, changed at first sign-in.
             if (environment.getProperty("baobab.security.authentication.local.initial-passwords", Boolean.class, true)) {
                 String configured = environment.getProperty("baobab.security.authentication.local.initial-passwords-file");
-                // A local demo developer already signs in with its documented example secret.
-                boolean demo = environment.getProperty("baobab.security.seed-demo-users", Boolean.class, false);
                 var accounts = demo ? java.util.List.of(com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL)
                         : java.util.List.of(com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL, com.baobab.core.security.BaobabSecurityService.DEVELOPER_EMAIL);
                 credentials.provisionInitialPasswords("default", configured != null && !configured.isBlank() ? java.nio.file.Path.of(configured)
@@ -103,28 +95,15 @@ public class BaobabAuthenticationConfiguration {
             }
         };
     }
-    @Bean @ConditionalOnMissingBean(BaobabSessionStore.class)
-    public BaobabSessionStore baobabSessionStore(Clock clock,
-            @Value("${baobab.security.sessions.ttl-seconds:900}") long ttl,
-            @Value("${baobab.security.sessions.max-lifetime-seconds:43200}") long maxLifetime,
-            @Value("${baobab.security.sessions.capacity:10000}") int capacity,
-            Environment environment, ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> templates, ObjectMapper mapper) {
-        if (jdbcStorage(environment.getProperty("baobab.security.sessions.storage", "memory"))) {
-            return new JdbcBaobabSessionStore(templates.getObject(), mapper, clock, Duration.ofSeconds(ttl),
-                    Duration.ofSeconds(maxLifetime), capacity);
-        }
-        return new BaobabSessionStore(clock, Duration.ofSeconds(ttl), Duration.ofSeconds(maxLifetime), capacity);
-    }
     @Bean @ConditionalOnMissingBean(LoginRateLimiter.class)
     public LoginRateLimiter loginRateLimiter(Clock clock, Environment environment,
             ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> templates) {
-        String storage = environment.getProperty("baobab.security.login-rate-limit.storage",
-                environment.getProperty("baobab.security.sessions.storage", "memory"));
+        String storage = environment.getProperty("baobab.security.login-rate-limit.storage", "jdbc");
         return new LoginRateLimiter(clock,
                 environment.getProperty("baobab.security.login-rate-limit.account-attempts", Integer.class, 10),
                 environment.getProperty("baobab.security.login-rate-limit.address-attempts", Integer.class, 60),
                 environment.getProperty("baobab.security.login-rate-limit.window-seconds", Long.class, 60L),
-                jdbcStorage(storage) ? new SharedAuthenticationDatabase(templates.getObject()) : null);
+                jdbcStorage(storage) && templates.getIfAvailable() != null ? new SharedAuthenticationDatabase(templates.getObject()) : null);
     }
     private boolean jdbcStorage(String storage) {
         if (!java.util.Set.of("memory", "jdbc").contains(storage)) throw new IllegalArgumentException("Authentication storage must be memory or jdbc");

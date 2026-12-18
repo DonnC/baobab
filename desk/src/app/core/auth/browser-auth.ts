@@ -6,7 +6,6 @@ import { RequestContextService } from './request-context.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { silentHttpContext } from '../interceptors/http-context-tokens';
 import { BrandingService } from '../branding/branding.service';
-import { clearVfLinkCaches } from 'vant-flow';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { DocumentDraftStateService } from '../../features/document-view/document-draft-state.service';
 
@@ -75,6 +74,13 @@ export class BrowserAuth {
     if (response?.user) this.start(response.user);
   }
 
+  /** Whether the user signed in to other applications with this account; a page outside Desk lists them. */
+  async usesApps(): Promise<boolean> {
+    const apps = await firstValueFrom(this.http.get<unknown[]>('/api/connected-apps/mine', { context: silentHttpContext() }))
+      .catch(() => []);
+    return apps.length > 0;
+  }
+
   async logout(): Promise<void> {
     try {
       if (this.hasSession()) await firstValueFrom(this.http.post('/api/auth/logout', {}, { context: silentHttpContext() }));
@@ -87,7 +93,6 @@ export class BrowserAuth {
   /** Ends the browser session and forgets what it loaded: cached forms, documents, drafts and Link search results. */
   clear(): void {
     this.identity.set(null);
-    clearVfLinkCaches();
     this.schemas.clearAll();
     this.drafts.clearAll();
     this.context.endBrowserSession();

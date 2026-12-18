@@ -53,6 +53,11 @@ public abstract class BaobabDocument implements Document {
     @JsonIgnore
     private transient String resourceType;
 
+    /** Fields the caller sent empty on purpose, so a save does not fill them from a linked record. */
+    @JsonIgnore
+    @ToString.Exclude
+    private transient java.util.Set<String> leftEmpty = java.util.Set.of();
+
     @Override
     public Map<String, Object> getData() {
         return additionalData;

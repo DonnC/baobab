@@ -87,11 +87,13 @@ To restore, replacing what is there:
 
 ```bash
 docker compose stop baobab
-docker compose exec -T db pg_restore -U baobab -d baobab --clean --if-exists < baobab.dump
+docker compose exec -T db pg_restore -U baobab -d baobab --clean --if-exists --single-transaction < baobab.dump
 docker compose run --rm --no-deps --user root -v ./baobab-data:/restore:ro --entrypoint sh baobab \
   -c 'cp -R /restore/. .baobab/ && chown -R 10001:10001 .baobab'
 docker compose start baobab
 ```
+
+The database is replaced completely or not at all. Start Baobab only when every command has succeeded, so it never runs with a new database and old files or keys. A failed command can be run again.
 
 `docker compose down` keeps the data. `docker compose down --volumes` deletes it.
 

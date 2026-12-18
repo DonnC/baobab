@@ -1,31 +1,38 @@
-import { initials } from '../../../utils/helpers/initials.helper';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import { Combobox, ComboboxPopup, ComboboxWidget } from '@angular/aria/combobox';
+import { Listbox, Option } from '@angular/aria/listbox';
+import { findErrorCode, findReference } from '../../../utils/helpers/reference.helper';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import { BbDatetime, BbIcon, BbMenu, BbOverlay, initials, MenuChoice } from '@baobab/ui-angular';
 import { BrowserAuth } from '../../../core/auth/browser-auth';
-import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 
 import { RequestContext, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { Datetime } from '../../../shared/ui/datetime/datetime';
-import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, TRACE_ROUTE } from '../../../utils/constants/routes.const';
 import { AssistantService } from '../../assistant/assistant.service';
 import { InboxItem, NotificationInboxService } from '../../../core/notifications/notification-inbox.service';
 import { NotificationPreferencesService, cellState } from '../../../core/notifications/notification-preferences';
 
 type NotificationTab = 'all' | 'unread';
 
+interface SearchResult {
+  label: string;
+  type: string;
+  meta: string;
+  route: string[];
+  params?: Record<string, string>;
+}
+
 @Component({
   selector: 'app-topbar',
-  imports: [Datetime, IconComponent],
+  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, BbDatetime, BbIcon, BbMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './topbar.component.html'
 })
 export class TopbarComponent {
   private readonly router = inject(Router);
   private readonly auth = inject(BrowserAuth);
-  private readonly overlays = inject(OverlayManagerService);
+  private readonly overlays = inject(BbOverlay);
   protected async changePassword(): Promise<void> {
-    this.accountOpen.set(false);
     await this.router.navigate(['/change-password'], { queryParams: { returnUrl: this.router.url } });
   }
   protected async signOut(): Promise<void> {
@@ -42,6 +49,7 @@ export class TopbarComponent {
     return !!status && status.site_enabled && (status.can_use || status.can_configure);
   });
   constructor() {
+    effect(() => this.searchDialog()?.nativeElement.showModal());
     void this.assistant.loadStatus();
     this.inbox.ensureLoaded();
   }
@@ -55,9 +63,10 @@ export class TopbarComponent {
   readonly toggleSidebar = output<void>();
 
   protected readonly trayOpen = signal(false);
-  protected readonly accountOpen = signal(false);
+  protected readonly usesApps = signal(false);
   protected readonly searchOpen = signal(false);
   protected readonly searchQuery = signal('');
+  private readonly searchDialog = viewChild<ElementRef<HTMLDialogElement>>('searchDialog');
   protected readonly activeTab = signal<NotificationTab>('all');
   protected readonly preferences = inject(NotificationPreferencesService);
   protected readonly settingsOpen = signal(false);
@@ -69,10 +78,13 @@ export class TopbarComponent {
     { name: '', label: 'Everything', mandatory: false },
     ...(this.preferences.preferences()?.events ?? [])
   ]);
-  protected readonly searchResults = computed(() => {
+  protected readonly searchResults = computed((): SearchResult[] => {
     const query = this.searchQuery().trim().toLowerCase();
+    const reference = findReference(query) ?? findErrorCode(query);
+    const traced: SearchResult[] = !reference ? [] :
+      [{ label: reference, type: 'Trace', meta: 'Exceptions and activity', route: ['/', DESK_ROUTE, TRACE_ROUTE], params: { ref: reference } }];
     const catalog = this.catalog();
-    const records = [
+    const records: SearchResult[] = [
       { label: 'Workspace', type: 'Action', meta: 'Desk home', route: ['/', DESK_ROUTE, DEV_ROUTE] },
       ...(catalog?.appSections ?? []).map(section => ({
         label: section.appLabel,
@@ -92,9 +104,8 @@ export class TopbarComponent {
       return records.slice(0, 6);
     }
 
-    return records
-      .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))
-      .slice(0, 8);
+    return [...traced, ...records
+      .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))].slice(0, 8);
   });
   protected readonly filteredNotifications = computed(() =>
     this.activeTab() === 'unread' ? this.inbox.items().filter(item => !item.read) : this.inbox.items());
@@ -104,15 +115,20 @@ export class TopbarComponent {
   }
 
   protected toggleTray(): void {
-    this.accountOpen.set(false);
     this.settingsOpen.set(false);
     this.trayOpen.update(current => !current);
     if (this.trayOpen()) void this.inbox.load();
   }
 
-  protected toggleAccount(): void {
+  protected readonly accountChoices = computed<MenuChoice[]>(() => [
+    { label: 'Change password', icon: 'key-round', run: () => this.changePassword() },
+    { label: 'Apps you signed in to', icon: 'log-in', show: this.usesApps(), run: () => globalThis.location.assign('/sso/apps') },
+    { label: 'Sign out', icon: 'log-out', run: () => this.signOut() }
+  ]);
+
+  protected accountOpened(): void {
     this.trayOpen.set(false);
-    this.accountOpen.update(current => !current);
+    void this.auth.usesApps().then(uses => this.usesApps.set(uses));
   }
 
   protected openSearch(): void {
@@ -120,13 +136,15 @@ export class TopbarComponent {
   }
 
   protected closeSearch(): void {
+    this.searchDialog()?.nativeElement.close();
     this.searchOpen.set(false);
     this.searchQuery.set('');
   }
 
-  protected navigateTo(route: string[]): void {
+  protected openResult(result?: SearchResult): void {
+    if (!result) return;
     this.closeSearch();
-    void this.router.navigate(route);
+    void this.router.navigate(result.route, { queryParams: result.params });
   }
 
   protected open(item: InboxItem): void {
@@ -182,7 +200,6 @@ export class TopbarComponent {
     if (event.key === 'Escape') {
       if (this.searchOpen()) this.closeSearch();
       this.trayOpen.set(false);
-      this.accountOpen.set(false);
     }
   }
 
@@ -195,7 +212,6 @@ export class TopbarComponent {
 
     if (!this.host.nativeElement.contains(target)) {
       this.trayOpen.set(false);
-      this.accountOpen.set(false);
       return;
     }
 
@@ -205,6 +221,5 @@ export class TopbarComponent {
     }
 
     this.trayOpen.set(false);
-    this.accountOpen.set(false);
   }
 }

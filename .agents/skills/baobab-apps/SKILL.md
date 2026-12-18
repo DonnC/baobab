@@ -14,10 +14,11 @@ Stop the stack first, then pass every value so nothing prompts:
 ```bash
 baobab down
 baobab app create --name expenses --description "Employee expense requests" \
-  --module-path com.example.expenses --label Expenses --notes ""
+  --module-path com.example.expenses --label Expenses --notes "" \
+  --author "Ada Lovelace" --email ada@example.com
 ```
 
-This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`.
+This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`. The author and email default to git's `user.name` and `user.email`; both are required, and Installed App shows them.
 
 For native automation, append `--rpa java`: an ordinary app with separate workflow configuration and step. For independent projects use `baobab rpa create --name NAME --directory PATH --language java|python`; these never enter the installed-app registry. Independent Python scaffolds include a pinned SDK under their own `sdk/`; Java depends only on `com.baobab:baobab-rpa-sdk`. Workflow versions derive from one app manifest or external descriptor. Operator-approved `baobab rpa register` enrolls external workers. Optional examples: `java-rpa-playwright` (native app) and `python-rpa-selenium` (standalone source). Enable the experimental engine explicitly. SDK artifacts are local preview builds, not promised public packages.
 
@@ -34,6 +35,7 @@ baobab-expenses/
     baobab/roles/          X.role.json, optional: roles the app ships (baobab-security)
     baobab/portals.json    Optional
     baobab/portals/<id>/   Staged portal builds
+    baobab/home.page.json  Optional: the app's first page in Desk (see App Home below)
     baobab/web-pages/      X.webpage.json, optional
     baobab/client-scripts/ X.js, optional: a document's form script; unedited copies update on upgrade (baobab-forms)
     baobab/data/seed/      *.json, optional: records every workspace gets; new keys added on upgrade (docs/build/app-data.mdx)
@@ -68,7 +70,8 @@ While changing code, run `baobab dev`: it rebuilds and restarts the backend when
   "dependencies": ["baobab-core"],
   "installed": false,
   "enabled": false,
-  "author": "",
+  "author": "Ada Lovelace",
+  "author_email": "ada@example.com",
   "description": "Employee expense requests"
 }
 ```
@@ -90,7 +93,7 @@ Bump `version` for each release; it is what dependency constraints compare.
 | Recurring and heavy work | `@BaobabJob` methods | `baobab-background-work` |
 | Custom frontends | `portals/<id>/` | `baobab-portals` |
 
-Look at `baobab-apps/baobab-task` for a working example of each, including `TaskPortalController`, `TaskPortalReadModel`, `TaskHooks`, `TaskDocumentListener` and the shipped `project-lead.role.json`.
+`baobab-apps/baobab-task` has a working example of each; the table in its README says where. Its portal shows routes, a session service, `resource`, Signal Forms and `@baobab/ui-angular`.
 
 ## Repositories
 
@@ -175,3 +178,17 @@ Stop the stack before these. Uninstall and delete remove everything the app left
 ## Scale
 
 Apps share a JVM, database connections and host resources. Many apps are fine at startup, because unchanged schema work is skipped, but they do not scale or fail independently. Budget connections, startup work and background activity together.
+
+## App Home
+
+`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script" }`. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
+
+```json
+{ "fieldname": "late", "type": "Number", "label": "Overdue", "width": "quarter",
+  "settings": { "document": "Task", "tone": "danger", "filters": [{ "field": "due_date", "op": "<", "value": "@today" }] } }
+```
+
+- `Shortcut`: `document` opens its list (with `filters`), `"open": "new"` a new record, `"open": "page"` with `page` a web page route or `app/portal`, `"open": "address"` the `target`. `"count": "{} open"` shows how many.
+- Numbers and lists read only what the person may see and refresh when records change. After your own SQL call `Baobab.realtime().changed("Task")`.
+- Other values come from a script: `frm.set_value('rate', ...)`, with `frm.cache` for slow answers. Put rules in Java endpoints.
+- `Baobab.homes()` and `/api/system/apps/{app}/home` do the same for code. Desk's own first page has the id `desk`.

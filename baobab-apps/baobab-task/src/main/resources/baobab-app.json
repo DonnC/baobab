@@ -11,6 +11,7 @@
   ],
   "installed": false,
   "enabled": false,
-  "author": "Baobab contributors",
+  "author": "DonnC Lab",
+  "author_email": "donnclab@gmail.com",
   "description": "Reference app: projects, tasks, subtasks and timesheets, with the Task Operations portal."
 }

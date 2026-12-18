@@ -52,7 +52,7 @@
     "label" : "Start Date",
     "fieldtype" : "date",
     "storage" : "physical",
-    "required" : true,
+    "required" : false,
     "indexed" : true,
     "in_list_view" : true
   }, {

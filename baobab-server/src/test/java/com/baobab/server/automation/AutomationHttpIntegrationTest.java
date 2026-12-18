@@ -3,6 +3,7 @@ package com.baobab.server.automation;
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.config.BaobabSecurityBootstrapper;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +32,8 @@ class AutomationHttpIntegrationTest {
         @Bean BaobabAuthenticationProvider testIdentity() { return request -> {
             if (!"synthetic-password".equals(request.password())) throw new BadCredentialsException("Wrong test password");
             return new BaobabAuthenticatedUser(request.username(), request.username(), request.username(), "Synthetic", request.tenantId(),
-                request.username().equals("operator") ? Set.of("Developer") : request.username().equals("viewer") ? Set.of("Automation Viewer")
+                request.username().equals("operator") ? Set.of("Automation Operator") : request.username().equals("viewer") ? Set.of("Automation Viewer")
+                    : request.username().equals("supervisor") ? Set.of("Night Shift")
                     : request.username().equals("admin") ? Set.of("System Manager") : Set.of(), Map.of());
         }; }
         @Bean AutomationDefinition workflow() { return new AutomationDefinition("real-http", "1", "native", Map.of(
@@ -55,6 +57,14 @@ class AutomationHttpIntegrationTest {
     }
     @Autowired FakeQueue queue;
 
+    /** The roles the framework ships, in this test's own workspace. */
+    @org.junit.jupiter.api.BeforeEach void roles() {
+        security.ensureRole("tenant-a", "Automation Operator", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of("operate"))));
+        security.ensureRole("tenant-a", "Automation Viewer", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of())));
+    }
+
     @Test void messagesFromAnIngressAdapterStartOneRunPerBusinessKey() throws Exception {
         assertThat(queue.submitter).as("the framework started the adapter").isNotNull();
         String first = queue.submitter.submit("tenant-a", "operator", "real-http", null, "message-42", Map.of("from", "queue"), RunOrigin.NONE);
@@ -69,6 +79,22 @@ class AutomationHttpIntegrationTest {
         assertThat(mapper.readTree(body)).hasSize(1);
         assertThat(body).contains("\"actor\":\"operator\"");
     }
+    /** Roles are the administrator's own: what counts is the permission, not what the role is called. */
+    @Test void anyRoleGivenTheOperateActionControlsRuns() throws Exception {
+        var submission = Map.of("workflow", "real-http", "version", "1", "instanceKey", "night-shift", "input", Map.of());
+        security.ensureRole("tenant-a", "Night Shift", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of())));
+        assertThat(request("POST", "/api/automation/runs", login("supervisor"), submission).statusCode()).isEqualTo(403);
+        security.ensureRole("tenant-a", "Night Shift", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of("operate"))));
+        permissions.invalidateAll();
+        var started = request("POST", "/api/automation/runs", login("supervisor"), submission);
+        assertThat(started.statusCode()).withFailMessage(started.body()).isEqualTo(200);
+        assertThat(documents.declaredActions("AutomationRun")).contains("operate");
+    }
+    @Autowired BaobabSecurityBootstrapper security;
+    @Autowired BaobabPermissionCache permissions;
+    @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
     String url() { return "http://127.0.0.1:" + port; }
     HttpResponse<String> request(String method, String path, String token, Object body) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(url() + path)).header("X-Baobab-Tenant", "tenant-a")

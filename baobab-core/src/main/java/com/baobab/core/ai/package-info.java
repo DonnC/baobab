@@ -2,10 +2,13 @@
  * Extension points of the Baobab assistant.
  *
  * <ul>
- *   <li>{@link com.baobab.core.ai.BaobabAiProvider}: talks to one model API. Baobab ships Anthropic and
- *       OpenAI-compatible providers; an app adds another by registering a Spring bean.</li>
- *   <li>{@link com.baobab.core.ai.BaobabAiTool}: something the assistant can do. Built-in tools read knowledge,
- *       metadata and records; an app adds its own tools as Spring beans and they are offered automatically.</li>
+ *   <li>{@link com.baobab.core.ai.BaobabAi}: the workspace's model for an app's own features, as Spring AI's
+ *       {@code ChatClient}.</li>
+ *   <li>{@link com.baobab.core.ai.BaobabAiTools}: a bean whose Spring AI {@code @Tool} methods the assistant may
+ *       use. {@link com.baobab.core.ai.BaobabAiTool} is the interface for a tool that words its own question or is
+ *       offered only to some users.</li>
+ *   <li>{@link com.baobab.core.ai.BaobabAiProvider}: turns the settings in AI Settings into a Spring AI
+ *       {@code ChatModel}. Baobab ships Anthropic and OpenAI-compatible providers; an app adds another as a bean.</li>
  * </ul>
  *
  * <p>The assistant always acts as the signed-in user. A tool that touches data declares an

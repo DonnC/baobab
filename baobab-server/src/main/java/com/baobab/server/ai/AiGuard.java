@@ -5,6 +5,8 @@ import com.baobab.core.audit.AuditEventRequest;
 import com.baobab.core.audit.AuditOutcome;
 import com.baobab.core.audit.AuditRecorder;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -84,8 +86,13 @@ public class AiGuard {
     }
 
     /** The identity of a call, for spotting repeats: the tool and its input. */
-    static String signature(String tool, Map<String, Object> input) {
-        return tool + " " + new TreeMap<>(input == null ? Map.of() : input);
+    static String signature(ToolCall call) {
+        String input = call.arguments() == null ? "" : call.arguments();
+        try {
+            return call.name() + " " + new TreeMap<>(Objects.requireNonNullElse(BaobabJsonUtils.toMap(input), Map.of()));
+        } catch (RuntimeException notJson) {
+            return call.name() + " " + input;
+        }
     }
 
     /** Records a security audit event about {@code conversation}. Never throws. */

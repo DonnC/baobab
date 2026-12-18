@@ -58,6 +58,9 @@ public class BaobabVantSchemaSynthesizer {
         metadata.put("track_changes", definition.trackChanges());
         metadata.put("user_cannot_create", definition.userCannotCreate());
         metadata.put("virtual_document", definition.virtualDocument());
+        if (definition.trackViews()) {
+            metadata.put("track_views", true);
+        }
         if (definition.single()) {
             metadata.put("single", true);
         }
@@ -124,6 +127,12 @@ public class BaobabVantSchemaSynthesizer {
                 && field.fieldtype() != BFieldType.LINK
                 && field.fieldtype() != BFieldType.TABLE) {
             target.put("virtual", true);
+        }
+        if (hasText(field.fetchFrom())) {
+            target.put("fetch_from", field.fetchFrom());
+        }
+        if (field.noCopy()) {
+            target.put("no_copy", true);
         }
         if (field.indexed()) {
             target.put("indexed", true);

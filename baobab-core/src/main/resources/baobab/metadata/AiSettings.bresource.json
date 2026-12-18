@@ -31,7 +31,7 @@
       "default_value": "anthropic",
       "indexed": false,
       "in_list_view": false,
-      "options": "anthropic\nopenai-compatible"
+      "options": null
     },
     {
       "field_id": "ai-settings-model",

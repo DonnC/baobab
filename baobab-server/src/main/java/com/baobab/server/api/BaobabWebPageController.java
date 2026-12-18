@@ -53,17 +53,17 @@ public class BaobabWebPageController {
                 .findFirst()
                 .orElse(null);
         if (page == null) {
-            return ResponseEntity.notFound().build();
+            throw new com.baobab.core.exception.BaobabNotFoundException("Page", normalizedPath);
         }
 
         Map<String, Object> fields = documentService.toDocumentMap(BaobabConstants.Resources.WEB_PAGE, page);
         boolean isPublic = Boolean.TRUE.equals(fields.get("is_public"));
         String module = String.valueOf(fields.getOrDefault("module", ""));
         if (publicOnly && !isPublic) {
-            return ResponseEntity.status(403).build();
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to open this page");
         }
         if (!publicOnly && !securityService.hasModuleAccess(module) && !securityService.hasDocumentReadAccess(BaobabConstants.Resources.WEB_PAGE)) {
-            return ResponseEntity.status(403).build();
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to open this page");
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();

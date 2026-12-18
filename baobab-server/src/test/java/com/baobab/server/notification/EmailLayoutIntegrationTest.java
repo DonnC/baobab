@@ -1,6 +1,6 @@
 package com.baobab.server.notification;
 
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.notification.ChannelMessage;
 import com.baobab.core.notification.NotificationStatus;
@@ -66,7 +66,7 @@ class EmailLayoutIntegrationTest {
     @Autowired private EmailLayoutService layouts;
     @Autowired private NotificationService notifications;
     @Autowired private NotificationChannelService channelRecords;
-    @Autowired private BaobabCacheManager cache;
+    @Autowired private BaobabCaches cache;
 
     @TestConfiguration
     static class Mail {
@@ -85,7 +85,7 @@ class EmailLayoutIntegrationTest {
     void reset() {
         MAIL.clear();
         system(() -> {
-            cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear();
             return null;
         });
     }

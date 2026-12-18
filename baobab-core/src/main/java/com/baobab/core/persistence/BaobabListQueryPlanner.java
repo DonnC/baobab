@@ -207,7 +207,7 @@ public class BaobabListQueryPlanner {
                 group.forEach(condition -> appendFilter(conditions, parameters, definition, condition, tenantId));
                 groups.add(conditions.append(")").toString());
             }
-            sql.append(" AND (").append(String.join(" OR ", groups)).append(")");
+            sql.append(" AND (").append(groups.isEmpty() ? "1 = 0" : String.join(" OR ", groups)).append(")");
             return;
         }
         if (filter.operator() == SqlFilterOperator.IN_RECORDS) {

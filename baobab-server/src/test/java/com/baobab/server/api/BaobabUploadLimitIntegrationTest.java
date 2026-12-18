@@ -3,15 +3,13 @@ package com.baobab.server.api;
 import com.baobab.server.BaobabServerApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.ProblemDetail;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,50 +17,50 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Runs against a real port: the servlet container, not the controller, refuses a file that is too large. */
 @SpringBootTest(classes = BaobabServerApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class BaobabUploadLimitIntegrationTest {
 
-    @Autowired private TestRestTemplate rest;
+    @Autowired private RestTestClient rest;
 
     @Test
     void aFileWithinTheDefaultLimitIsStored() {
-        ResponseEntity<String> response = rest.postForEntity("/api/core/files/upload", file(19), String.class);
-
-        assertThat(response.getStatusCode().is2xxSuccessful()).as(response.getBody()).isTrue();
+        upload(file(19)).expectStatus().is2xxSuccessful();
     }
 
     @Test
     void aFileOverTheLimitIsRefusedWithTheLimit() {
-        ResponseEntity<BaobabErrorResponse> response = rest.postForEntity("/api/core/files/upload", file(21),
-                BaobabErrorResponse.class);
+        ProblemDetail problem = upload(file(21)).expectStatus().isEqualTo(413)
+                .expectBody(ProblemDetail.class).returnResult().getResponseBody();
 
-        assertThat(response.getStatusCode().value()).isEqualTo(413);
-        assertThat(response.getBody().code()).isEqualTo("ERR-HTTP-413");
-        assertThat(response.getBody().message()).contains("at most 20 MB");
+        assertThat(problem.getProperties()).containsEntry("code", "BB-40");
+        assertThat(problem.getDetail()).contains("at most 20 MB");
     }
 
     @Test
     void aMissingParameterIsNamed() {
-        HttpEntity<LinkedMultiValueMap<String, Object>> upload = file(1);
-        upload.getBody().remove("documentType");
+        LinkedMultiValueMap<String, Object> form = file(1);
+        form.remove("documentType");
 
-        ResponseEntity<BaobabErrorResponse> response = rest.postForEntity("/api/core/files/upload", upload,
-                BaobabErrorResponse.class);
+        ProblemDetail problem = upload(form).expectStatus().isBadRequest()
+                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody(ProblemDetail.class).returnResult().getResponseBody();
 
-        assertThat(response.getStatusCode().value()).isEqualTo(400);
-        assertThat(response.getBody().message()).contains("documentType");
+        assertThat(problem.getDetail()).contains("documentType");
+        assertThat(problem.getInstance()).hasToString("/api/core/files/upload");
     }
 
-    private static HttpEntity<LinkedMultiValueMap<String, Object>> file(int megabytes) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Baobab-Tenant", "tenant-alpha");
-        headers.set("X-Baobab-Actor", "developer@baobab.local");
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+    private RestTestClient.ResponseSpec upload(LinkedMultiValueMap<String, Object> form) {
+        return rest.post().uri("/api/core/files/upload")
+                .header("X-Baobab-Tenant", "tenant-alpha").header("X-Baobab-Actor", "developer@baobab.local")
+                .contentType(MediaType.MULTIPART_FORM_DATA).body(form).exchange();
+    }
+
+    private static LinkedMultiValueMap<String, Object> file(int megabytes) {
         LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("documentType", "File");
         form.add("file", new ByteArrayResource(new byte[megabytes * 1024 * 1024]) {
             @Override public String getFilename() { return "large.bin"; }
         });
-        return new HttpEntity<>(form, headers);
+        return form;
     }
 }

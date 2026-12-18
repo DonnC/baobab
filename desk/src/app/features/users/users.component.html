@@ -2,19 +2,19 @@
 <section class="mx-auto w-full max-w-[1440px] flex-1 overflow-auto p-5 md:p-8">
   <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
     <div>
-      @if (name()) { <a [routerLink]="listLink" class="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground"><app-icon name="chevron-left" [size]="14" />Users</a> }
+      @if (name()) { <a [routerLink]="listLink" class="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground"><bb-icon name="chevron-left" [size]="14" />Users</a> }
       @else { <p class="mb-1 text-sm text-muted-foreground">Access management</p> }
       <h1 class="text-2xl font-semibold tracking-tight">{{ name() ? display(record() || {}) : 'Users' }}</h1>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      @if (!name() && provider()?.canManageAuthentication) { <a [routerLink]="authenticationLink" class="rounded-lg border border-border bg-card px-4 py-2 text-sm">Authentication settings</a> }
-      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="rounded-lg border border-border bg-card p-2.5"><app-icon name="file-text" [size]="16" /></a>
-      @if (!name() && canCustomize()) { <a [routerLink]="customizeLink" data-testid="customize-form" title="Customize form" aria-label="Customize form" class="rounded-lg border border-border bg-card p-2.5"><app-icon name="wrench" [size]="16" /></a> }
-      <button type="button" aria-label="Refresh users" title="Refresh users" (click)="refresh()" [disabled]="busy() || saving()" class="rounded-lg border border-border bg-card p-2.5 disabled:opacity-50"><app-icon name="refresh-cw" [size]="16" /></button>
-      @if (!name() && provider()?.canSync && supports('SYNC')) { <button type="button" (click)="synchronize()" [disabled]="saving()" class="rounded-lg border border-border bg-card px-4 py-2 text-sm">Sync users</button> }
-      @if (!name() && provider()?.canCreate) { <a [routerLink]="addLink" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white">Add user</a> }
-      @if (name() && record()) { <button type="button" (click)="activityOpen.set(!activityOpen())" [attr.aria-expanded]="activityOpen()" class="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"><app-icon name="activity" [size]="16" />Activity</button> }
-      @if (name() && provider()?.canWrite && record()) { <a [routerLink]="defaultFormLink()" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white">Edit profile & roles</a> }
+      @if (!name() && provider()?.canManageAuthentication) { <a [routerLink]="authenticationLink" class="bb-btn">Authentication settings</a> }
+      <a [routerLink]="name() ? defaultFormLink() : defaultLink" title="Default document view" aria-label="Default document view" class="bb-btn bb-btn-icon"><bb-icon name="file-text" [size]="16" /></a>
+      @if (!name() && canCustomize()) { <a [routerLink]="customizeLink" data-testid="customize-form" title="Customize form" aria-label="Customize form" class="bb-btn bb-btn-icon"><bb-icon name="wrench" [size]="16" /></a> }
+      <button type="button" aria-label="Refresh users" title="Refresh users" (click)="refresh()" [disabled]="busy() || saving()" class="bb-btn bb-btn-icon"><bb-icon name="refresh-cw" [size]="16" /></button>
+      @if (!name() && provider()?.canSync && supports('SYNC')) { <button type="button" (click)="synchronize()" [disabled]="saving()" class="bb-btn">Sync users</button> }
+      @if (!name() && provider()?.canCreate) { <a [routerLink]="addLink" class="bb-btn bb-btn-primary">Add user</a> }
+      @if (name() && record()) { <button type="button" (click)="activityOpen.set(!activityOpen())" [attr.aria-expanded]="activityOpen()" class="bb-btn"><bb-icon name="activity" [size]="16" />Activity</button> }
+      @if (name() && provider()?.canWrite && record()) { <a [routerLink]="defaultFormLink()" class="bb-btn bb-btn-primary">Edit profile & roles</a> }
     </div>
   </header>
   @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{{ error() }}</p> }
@@ -22,10 +22,10 @@
   @if (!name()) {
     <div class="overflow-hidden rounded-xl border border-border bg-card">
       <form (submit)="$event.preventDefault(); search(queryInput.value,statusInput.value,apiInput.value)" class="flex flex-wrap items-center gap-3 border-b border-border p-4">
-        <input #queryInput type="search" aria-label="Search users by email" placeholder="Search email" [value]="query()" class="min-w-56 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-        <select #statusInput aria-label="User status" [value]="status()" class="rounded-lg border border-border bg-background px-3 py-2 text-sm"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Invited</option><option>Locked</option></select>
-        <select #apiInput aria-label="API access" [value]="apiFilter()" class="rounded-lg border border-border bg-background px-3 py-2 text-sm"><option value="">All API access</option><option value="true">API enabled</option><option value="false">API disabled</option></select>
-        <button type="submit" [disabled]="busy()" class="rounded-lg border border-border px-4 py-2 text-sm">Apply</button>
+        <input #queryInput type="search" aria-label="Search users by email" placeholder="Search email" [value]="query()" class="bb-input min-w-56 flex-1" />
+        <select #statusInput aria-label="User status" [value]="status()" class="bb-select w-auto"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Invited</option><option>Locked</option></select>
+        <select #apiInput aria-label="API access" [value]="apiFilter()" class="bb-select w-auto"><option value="">All API access</option><option value="true">API enabled</option><option value="false">API disabled</option></select>
+        <button type="submit" [disabled]="busy()" class="bb-btn">Apply</button>
       </form>
       <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="border-b border-border bg-muted/30 text-xs text-muted-foreground"><tr><th class="px-5 py-3 font-medium">User</th><th class="px-5 py-3 font-medium">Email</th><th class="px-5 py-3 font-medium">Status</th><th class="px-5 py-3 font-medium">Primary role</th><th class="px-5 py-3 font-medium">API access</th></tr></thead>
         <tbody>@for (row of rows(); track row['id']) { <tr class="border-b border-border last:border-0 hover:bg-accent/40"><td class="px-5 py-4"><a [routerLink]="recordLink(row)" class="font-medium hover:text-brand">{{ display(row) }}</a></td><td class="px-5 py-4 text-muted-foreground">{{ text(row,'email') }}</td><td class="px-5 py-4"><span class="rounded-full bg-muted px-2.5 py-1 text-xs">{{ text(row,'status') || '—' }}</span></td><td class="px-5 py-4">{{ roleName(row) }}</td><td class="px-5 py-4">{{ row['client_auth_enabled'] ? 'Enabled' : 'Disabled' }}</td></tr> }

@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, i
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
+import { BbIcon } from '@baobab/ui-angular';
 
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { RecordShare, RecordSharingService, ShareAccess, ShareRecipient } from './record-sharing.service';
 import { endOfDay, today } from './share-end-date';
 
@@ -15,7 +15,7 @@ const SEARCH_DELAY = 200;
  */
 @Component({
   selector: 'app-record-share',
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './record-share.component.html'
 })

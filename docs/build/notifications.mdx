@@ -378,6 +378,8 @@ baobab notify test "Mailtrap" --to you@example.org
 baobab notify send --to ann@example.org --to phone:+26377123 --channel system --channel sms --subject "Stock is low"
 ```
 
+`GET /api/notifications/recipients?q=ann` finds the people and roles someone who may send can choose. Each `id` can be sent as a recipient.
+
 `GET /api/notifications/options` lists the installed channel types with their providers, the declared events, and the document types a rule can watch.
 
 | Permission on Notification | Allows |

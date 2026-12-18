@@ -1,3 +1,6 @@
+/** One sign-in on its way: what the answer must match. No credential is kept in the browser's storage. */
+const SIGN_IN = 'baobab.sign-in';
+
 /** Framework-owned transport; no Angular dependency and no browser-persisted credentials. */
 export class BaobabApiError extends Error {
   constructor(status, details) {
@@ -12,6 +15,7 @@ export class BaobabApi {
   #token = null;
   #expiresAt = 0;
   #identity = null;
+  #single = false;
 
   constructor(tenant, baseUrl = typeof document === 'undefined' ? '' :
       (document.querySelector('meta[name="baobab-base-path"]')?.getAttribute('content') ?? '')) {
@@ -39,8 +43,46 @@ export class BaobabApi {
     return result.user;
   }
 
+  /**
+   * Sends the browser to Baobab's own sign-in page. It comes back to `redirectUri`, where `finishSignIn` completes it.
+   * `clientId` is a Connected App of type Browser or mobile that lists that address.
+   */
+  async signInWithBaobab({ clientId, scope = 'openid profile email api', redirectUri = location.origin + location.pathname }) {
+    const verifier = random(), state = random();
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    sessionStorage.setItem(SIGN_IN, JSON.stringify({ verifier, state, clientId, redirectUri, tenant: this.tenant }));
+    location.assign(this.baseUrl.replace(/\/$/, '') + '/oauth2/authorize' + query({ response_type: 'code', client_id: clientId,
+      redirect_uri: redirectUri, scope, state, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 'S256' }));
+  }
+
+  /** Call when the portal opens: the user when it was opened by a finished sign-in, otherwise null. */
+  async finishSignIn() {
+    const answer = new URLSearchParams(location.search);
+    const started = JSON.parse(sessionStorage.getItem(SIGN_IN) ?? 'null');
+    if (!started || answer.get('state') !== started.state) return null;
+    sessionStorage.removeItem(SIGN_IN);
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    if (answer.has('error')) {
+      if (answer.get('error') === 'access_denied') return null;
+      throw new Error(answer.get('error_description') ?? answer.get('error'));
+    }
+    const response = await fetch(this.baseUrl.replace(/\/$/, '') + '/oauth2/token', { method: 'POST', credentials: 'omit',
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: answer.get('code') ?? '', client_id: started.clientId,
+        redirect_uri: started.redirectUri, code_verifier: started.verifier }) });
+    const tokens = await response.json().catch(() => ({}));
+    if (!response.ok || !tokens.access_token) throw new BaobabApiError(response.status, tokens);
+    this.clearSession();
+    this.tenant = started.tenant;
+    this.#token = tokens.access_token;
+    this.#expiresAt = Date.now() + tokens.expires_in * 1000;
+    this.#single = true;
+    this.#identity = await this.request('/api/auth/me');
+    return this.#identity;
+  }
+
+  /** Forgets this portal's sign-in. After `signInWithBaobab` the person stays signed in to Baobab itself. */
   async logout() {
-    try { if (this.#token) await this.request('/api/auth/logout', { method: 'POST' }); }
+    try { if (this.#token && !this.#single) await this.request('/api/auth/logout', { method: 'POST' }); }
     finally { this.clearSession(); }
   }
 
@@ -48,6 +90,7 @@ export class BaobabApi {
     this.#token = null;
     this.#expiresAt = 0;
     this.#identity = null;
+    this.#single = false;
   }
 
   async request(path, options = {}) {
@@ -67,7 +110,7 @@ export class BaobabApi {
     if (!response.ok) {
       if (response.status === 401) this.clearSession();
       let details;
-      try { details = await response.json(); } catch { details = { message: response.statusText }; }
+      try { details = await response.json(); } catch { details = { detail: response.statusText }; }
       throw new BaobabApiError(response.status, details);
     }
     if (response.status === 204) return undefined;
@@ -157,4 +200,12 @@ function query(values) {
   for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   const text = params.toString();
   return text ? `?${text}` : '';
+}
+
+function random() {
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }

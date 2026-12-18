@@ -148,13 +148,13 @@ public class AiController {
                     events.error(failure.getErrorCode(), failure.getMessage());
                 } catch (RuntimeException failure) {
                     log.error("Assistant request failed", failure);
-                    events.error("ERR-AI-FAILED", "The assistant could not answer. Try again in a moment.");
+                    events.error(com.baobab.core.exception.BaobabErrors.ASSISTANT_FAILED.code(), "The assistant could not answer. Try again in a moment.");
                 } finally {
                     emitter.complete();
                 }
             }));
         } catch (RejectedExecutionException busy) {
-            events.error("ERR-AI-BUSY", "The assistant is busy. Try again in a moment.");
+            events.error(com.baobab.core.exception.BaobabErrors.ASSISTANT_FAILED.code(), "The assistant is busy. Try again in a moment.");
             emitter.complete();
         }
         return emitter;
@@ -170,7 +170,7 @@ public class AiController {
         }
         for (Map<String, Object> activity : AiTranscript.list(content, "activity")) shown.add(Map.of("role", "activity", "summary", activity.getOrDefault("summary", "")));
         for (Map<String, Object> approval : AiTranscript.list(content, "approvals")) {
-            Map<String, Object> entry = new LinkedHashMap<>(AiAssistant.publicEntry(approval));
+            Map<String, Object> entry = new LinkedHashMap<>(approval);
             entry.put("role", "approval");
             shown.add(entry);
         }
@@ -223,9 +223,7 @@ public class AiController {
         public void activity(String tool, String summary) { send("activity", Map.of("tool", tool, "summary", Objects.toString(summary, tool))); }
         public void approval(Map<String, Object> approval) { send("approval", approval); }
         public void redact(String text) { send("redact", Map.of("text", text)); }
-        public void proposal(String id, Map<String, Object> values, Map<String, String> labels, String reason) {
-            send("proposal", Map.of("id", id, "values", values, "labels", labels, "reason", Objects.toString(reason, "")));
-        }
+        public void proposal(Map<String, Object> proposal) { send("proposal", proposal); }
         public void done(Map<String, Object> usage, boolean waiting) { send("done", Map.of("usage", usage, "waiting", waiting)); }
         public void error(String code, String message) { send("error", Map.of("code", code, "message", Objects.toString(message, ""))); }
     }

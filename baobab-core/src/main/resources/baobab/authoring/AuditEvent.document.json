@@ -49,6 +49,14 @@
               "label": "Source",
               "read_only": true,
               "in_list_view": false
+            },
+            {
+              "id": "audit-event-label",
+              "fieldname": "label",
+              "fieldtype": "Data",
+              "label": "Label",
+              "read_only": true,
+              "in_list_view": false
             }
           ]
         },
@@ -104,6 +112,14 @@
               "fieldname": "actor_kind",
               "fieldtype": "Data",
               "label": "Actor Kind",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
+              "id": "audit-event-session-ref",
+              "fieldname": "session_ref",
+              "fieldtype": "Data",
+              "label": "Session",
               "read_only": true,
               "in_list_view": false
             }

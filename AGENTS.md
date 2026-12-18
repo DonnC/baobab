@@ -7,6 +7,9 @@ Business rules belong in apps under `baobab-apps/`, not in the framework. See [C
 ## Shared framework conventions
 
 - Reuse first. Before adding code, a field, a screen, an endpoint or a mechanism, find what Baobab and vant-flow already offer and use or extend it: vant field types and properties (Select, MultiSelect, Code, Text Editor, `placeholder`, `depends_on`), shipped client scripts (`baobab/client-scripts/`), shipped records, the notification event and channel SPIs, background jobs, `BaobabJsonUtils`, existing guards. Do not build parallel logic in Desk Angular for what a document, form property or client script can do. Core shipped items are editable only in contributor mode. A new avenue needs a stated reason why the existing one cannot serve. (2026-12-11)
+- A change is finished when everything that describes it is: the page in `docs/`, the skill in `.agents/skills/` (the docs
+  site serves both over MCP) and `CHANGELOG.md`. Search them for statements the change makes untrue, not only for a place
+  to add the new ones. `baobab-cli/tests/test_docs_current.py` finds commands and APIs no skill mentions. (2026-12-17)
 - Baobab is open to app developers: whatever the framework or Desk can do, a custom app must be able to do through the
   same flow and rules. Ship each feature with its Java API in `baobab-core` (usually on `Baobab`) and REST, documented. (2026-12-15)
 - Search for existing constants and shared logic before adding literals or helpers. Reuse or extend their owning definition; create a new one only when absent or when the domain context differs. Job states and field keys live in `BaobabConstants.JOB_STATUS_*` and `BaobabConstants.JobFields`.

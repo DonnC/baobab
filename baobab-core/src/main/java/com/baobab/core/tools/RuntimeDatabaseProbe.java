@@ -18,7 +18,8 @@ import java.util.TreeMap;
 /** Offline read-only H2 evidence for local app-install rehearsals, not a migration engine. */
 public final class RuntimeDatabaseProbe {
     private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
-    private static final Set<String> VOLATILE = Set.of("baobab_auth_sessions", "baobab_auth_rate_limits",
+    private static final Set<String> VOLATILE = Set.of("spring_session", "spring_session_attributes",
+            "oauth2_authorization", "baobab_signing_keys", "baobab_auth_rate_limits",
             "baobab_auth_lock", "databasechangeloglock", "baobab_permission_generation", "baobab_applied_changelog");
     private RuntimeDatabaseProbe() {}
 

@@ -1,6 +1,6 @@
 package com.baobab.server.notification;
 
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.DeskLinks;
 import com.baobab.core.notification.NotificationOutcome;
@@ -61,14 +61,14 @@ class NotificationRulesIntegrationTest {
     @Autowired private NotificationRules rules;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BaobabDB db;
-    @Autowired private BaobabCacheManager cache;
+    @Autowired private BaobabCaches cache;
     @Autowired private com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
     @Autowired private BaobabExceptionLogger exceptionLogger;
 
     @BeforeEach
     void clearCache() {
         system(() -> {
-            cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear();
             return null;
         });
     }

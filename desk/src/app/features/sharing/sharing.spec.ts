@@ -67,7 +67,7 @@ describe('Sharing', () => {
       select.value = 'Edit';
       select.dispatchEvent(new Event('change'));
       const change = http.expectOne({ method: 'POST', url: RECORD });
-      expect(change.request.body).toEqual(jasmine.objectContaining({ access: 'Edit', expiresAt: '2099-01-31T21:59:59Z' }));
+      expect(change.request.body).toEqual(expect.objectContaining({ access: 'Edit', expiresAt: '2099-01-31T21:59:59Z' }));
       change.flush(share({ access: 'Edit' }));
       http.expectOne(RECORD).flush([share({ access: 'Edit' })]);
       fixture.detectChanges();
@@ -91,7 +91,7 @@ describe('Sharing', () => {
   it('lists what others shared, opening the record', () => {
     const fixture = TestBed.createComponent(SharedWithMeComponent);
     http.expectOne(request => request.url === '/api/shares').flush([{ documentType: 'Task', documentLabel: 'Task', name: 'TSK-1', title: 'Fix the gate',
-      access: 'Edit', expiresAt: null, sharedBy: 'ann@example.org', sharedAt: '2026-12-01T08:00:00Z' }]);
+        access: 'Edit', expiresAt: null, sharedBy: 'ann@example.org', sharedAt: '2026-12-01T08:00:00Z' }]);
     fixture.detectChanges();
     const link = fixture.nativeElement.querySelector('a');
     expect(link.getAttribute('href')).toBe('/desk/app/Task/TSK-1');

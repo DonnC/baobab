@@ -10,5 +10,5 @@ export const EDITABLE_CORE_DOCUMENTS = new Set<string>(['ClientScript']);
 export const SERVER_MANAGED_DOCUMENTS = new Set<string>([
   'BackgroundJob', 'ExceptionLog', 'Version', 'SystemMetric', 'AuditEvent',
   'InstalledApp', 'InstalledAppEvent', 'WorkflowAction', 'AutomationRun', 'AutomationBot',
-  'AiConversation', 'AiMessage', 'Notification', 'NotificationDelivery', 'NotificationPreference', 'UserNotification'
+  'AiConversation', 'AiMessage', 'Notification', 'NotificationDelivery', 'NotificationPreference', 'UserNotification', 'AppHome'
 ]);

@@ -1,0 +1,6 @@
+/* Wide screens: the form on the right, the background picture beside it. */
+@media (min-width: 900px) {
+  body { place-items: stretch end; padding: 0; }
+  main { max-width: 480px; border: 0; border-radius: 0; padding: 48px;
+         display: flex; flex-direction: column; justify-content: center; }
+}

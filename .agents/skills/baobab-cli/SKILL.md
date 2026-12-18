@@ -45,7 +45,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | Command | Where | Purpose |
 | --- | --- | --- |
 | `baobab app list [--target PATH]` | Both | Installed apps |
-| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--depends-on` (repeatable), optional `--rpa java` |
+| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--author`, `--email`, `--depends-on` (repeatable), optional `--rpa java` |
 | `baobab app install SOURCE` | Both | A git URL, local folder or release ZIP |
 | `baobab app update RELEASE.zip` | Server | A newer release of an installed app, including migrations and portals |
 | `baobab app sample-data NAME` | Both | Load the app's sample records once per workspace at the next start; `--yes` |
@@ -64,16 +64,16 @@ Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
 
 | Command | Purpose |
 | --- | --- |
-| `baobab portal create OWNER NAME PREFIX [--no-install]` | New Angular portal |
-| `baobab portal register OWNER NAME PREFIX SOURCE` | Register an existing workspace |
-| `baobab portal configure OWNER NAME` | Add the SDK and Tailwind to an Angular portal; keeps source |
-| `baobab portal install OWNER NAME [--update-lock]` | Install its locked dependencies |
-| `baobab portal dev OWNER NAME [--port 4300] [--backend URL]` | Hot-reload server |
-| `baobab portal build OWNER NAME` | Build Angular and stage assets |
-| `baobab portal stage OWNER NAME DIRECTORY` | Stage any built SPA |
-| `baobab portal test OWNER NAME` | Angular unit tests |
-| `baobab portal format OWNER NAME` | The workspace's format script |
-| `baobab portal e2e OWNER NAME [--timeout N]` | Runs the portal's own `e2e` npm script in a real browser on an owned H2 server; the script creates the records it needs |
+| `baobab portal create [--app APP] [--name NAME] [--path /PATH] [--no-install]` | New Angular portal; asks for what is left out |
+| `baobab portal register --app APP --name NAME --path /PATH --source FOLDER` | Register an existing workspace |
+| `baobab portal configure --app APP --name NAME` | Add the SDK and Tailwind to an Angular portal; keeps source |
+| `baobab portal install --app APP --name NAME [--update-lock]` | Install its locked dependencies |
+| `baobab portal dev --app APP --name NAME [--port 4300] [--backend URL]` | Hot-reload server |
+| `baobab portal build --app APP --name NAME` | Build Angular and stage assets |
+| `baobab portal stage --app APP --name NAME --directory FOLDER` | Stage any built SPA |
+| `baobab portal test --app APP --name NAME` | Angular unit tests |
+| `baobab portal format --app APP --name NAME` | The workspace's format script |
+| `baobab portal e2e --app APP --name NAME [--timeout N]` | Runs the portal's own `e2e` npm script in a real browser on an owned H2 server; the script creates the records it needs |
 | `baobab portal sdk-test` | Test the shared SDK |
 
 ## Releases
@@ -155,6 +155,12 @@ Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into p
 | `BAOBAB_UPGRADE_RECOVERY_PASSWORD` | Recovery password |
 
 Avoid passing passwords as arguments, since they end up in shell history and process lists.
+
+## Form layouts
+
+`baobab document export TYPE [--output FILE]` gets a layout; `baobab document apply FILE [--check]` validates and saves it like the form builder (builder mode, `BAOBAB_TOKEN` with design rights). Run `--check` first: it lists fields added, removed and changed.
+
+`baobab document drift [TYPE] [--json]` compares the database with the definitions, changes nothing, and exits 1 when something needs doing.
 
 ## Main-record imports
 

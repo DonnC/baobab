@@ -27,9 +27,13 @@ def scaffold_app(
     label: str | None = None,
     depends_on: list[str] = (),
     rpa: str | None = None,
+    *,
+    author: str,
+    author_email: str,
 ) -> ScaffoldedApp:
     if rpa not in (None, 'java'):
         raise ValueError('Native app RPA template must be java. Use baobab rpa create for standalone Python/Java projects.')
+    author, author_email = check_author(author, author_email)
     slug = slugify(name)
     artifact_id = f"baobab-{slug}"
     package_name = normalize_module_path(module_path)
@@ -55,7 +59,8 @@ def scaffold_app(
             "dependencies": ["baobab-core", *(f"{app['app_id']} >={app['version']}" for app in required)],
             "installed": True,
             "enabled": True,
-            "author": git_author(),
+            "author": author,
+            "author_email": author_email,
             "description": description.strip(),
             "notes": notes.strip(),
         },
@@ -91,13 +96,28 @@ def scaffold_app(
     )
 
 
-def git_author() -> str:
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+NO_AUTHOR = {"", "unknown"}
+
+
+def check_author(author: str | None, email: str | None, email_required: bool = True) -> tuple[str, str]:
+    """Every app has an owner: a name, and an email to reach them (apps made before it was asked for may lack one)."""
+    author, email = (author or "").strip(), (email or "").strip()
+    if author.lower() in NO_AUTHOR:
+        raise ValueError("The app needs an author: pass --author.")
+    if (email or email_required) and not EMAIL.match(email):
+        raise ValueError(f"The author email is not valid: {email or 'empty'}. Pass --email.")
+    return author, email
+
+
+def git_config(key: str) -> str:
+    """A default from git, such as user.name or user.email; empty when git has none."""
     import subprocess
     try:
-        completed = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        completed = subprocess.run(["git", "config", key], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
-        return "Unknown"
-    return completed.stdout.strip() or "Unknown"
+        return ""
+    return completed.stdout.strip()
 
 
 def init_git_repository(module_dir: Path) -> bool:

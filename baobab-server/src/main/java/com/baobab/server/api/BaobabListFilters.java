@@ -10,17 +10,25 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.FilterValues;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Turns a list request's filters and sort into checked criteria. Every field must be one of the document's
@@ -30,11 +38,15 @@ import java.util.Set;
  * <p>{@code filters} is a JSON array of {@code [field, operator, value]} triples. Operators: {@code =},
  * {@code !=}, {@code >}, {@code >=}, {@code <}, {@code <=}, {@code like} (ignores case; {@code %} matches
  * anything), {@code in} (a list of values), and {@code is} with {@code "set"} or {@code "not set"}.</p>
+ *
+ * <p>{@code @me} stands for the signed-in person in a link to User, and in owner, created_by and modified_by.
+ * {@code @today}, {@code @today+7} and {@code @today-30} stand for a day in a date field.</p>
  */
 @Component
 public class BaobabListFilters {
 
     private static final Map<String, BFieldType> SYSTEM_FIELDS = Map.of(
+            "id", BFieldType.LINK,
             "name", BFieldType.DATA,
             "owner", BFieldType.DATA,
             "created_by", BFieldType.DATA,
@@ -46,11 +58,18 @@ public class BaobabListFilters {
     private static final Set<BFieldType> TEXT_TYPES = Set.of(
             BFieldType.DATA, BFieldType.TEXT, BFieldType.SELECT, BFieldType.TEXTEDITOR);
 
+    private static final Set<String> PERSON_FIELDS = Set.of("owner", "created_by", "modified_by");
+    private static final int MAX_SEARCHED = 8;
+    private static final Pattern DAY = Pattern.compile("@today([+-]\\d{1,4})?");
+
     private final BResourceRegistry registry;
     private final BaobabFieldPolicies fieldPolicies;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<DocumentService<BaobabDocument>> documents;
 
-    public BaobabListFilters(BResourceRegistry registry, BaobabFieldPolicies fieldPolicies, ObjectMapper objectMapper) {
+    public BaobabListFilters(BResourceRegistry registry, BaobabFieldPolicies fieldPolicies, ObjectMapper objectMapper,
+            ObjectProvider<DocumentService<BaobabDocument>> documents) {
+        this.documents = documents;
         this.registry = registry;
         this.fieldPolicies = fieldPolicies;
         this.objectMapper = objectMapper;
@@ -79,6 +98,25 @@ public class BaobabListFilters {
             criteria.add(criterion(fields, triple.get(0).asString(""), triple.get(1).asString(""), triple.get(2)));
         }
         return criteria;
+    }
+
+    /**
+     * Records where any of {@code fieldnames} (comma-separated) contains {@code text}, ignoring case, as one condition.
+     * Without names: the record's name and the text fields its list shows.
+     */
+    public FilterCriterion search(String documentType, String text, String fieldnames) {
+        Fields fields = fields(documentType);
+        List<String> names = fieldnames == null || fieldnames.isBlank()
+                ? java.util.stream.Stream.concat(java.util.stream.Stream.of("name"), fields.definition().fields().stream()
+                        .filter(field -> field.inListView() && TEXT_TYPES.contains(field.fieldtype()) && !fields.hidden().contains(field.fieldname()))
+                        .map(BFieldDefinition::fieldname)).limit(MAX_SEARCHED).toList()
+                : java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
+        if (names.size() > MAX_SEARCHED) {
+            throw new BaobabValidationException("Search at most " + MAX_SEARCHED + " fields.");
+        }
+        JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, names.stream()
+                .map(name -> List.of(criterion(fields, name, "like", pattern))).toList());
     }
 
     /** {@code field = value}, as sent in a plain query parameter. */
@@ -163,11 +201,29 @@ public class BaobabListFilters {
         };
     }
 
-    private static String scalar(BFieldDefinition field, JsonNode value) {
+    private String scalar(BFieldDefinition field, JsonNode value) {
         if (value == null || !value.isValueNode() || value.isNull()) {
             throw new BaobabValidationException("Give a single value to filter " + field.label() + " by.");
         }
-        return value.asString("");
+        return meaning(field, value.asString(""));
+    }
+
+    /** The person or day a word such as {@code @me} stands for, in the fields where it can mean one. */
+    private String meaning(BFieldDefinition field, String value) {
+        if ("@me".equals(value) && (PERSON_FIELDS.contains(field.fieldname()) && field.storage() == FieldStorage.SYSTEM)) {
+            return TenantContext.requireCurrent().userId();
+        }
+        if ("@me".equals(value) && field.fieldtype() == BFieldType.LINK && BaobabConstants.Resources.USER.equals(field.options())) {
+            return documents.getObject().getList(BaobabConstants.Resources.USER, List.of(new FilterCriterion("email",
+                            SqlFilterOperator.EQ, TenantContext.requireCurrent().userId())), 1, 0).stream()
+                    .map(user -> user.getId().toString()).findFirst()
+                    .orElseThrow(() -> new BaobabValidationException("Only a signed-in user can filter by @me."));
+        }
+        Matcher day = field.fieldtype() == BFieldType.DATE || field.fieldtype() == BFieldType.DATETIME ? DAY.matcher(value) : null;
+        if (day != null && day.matches()) {
+            return LocalDate.now().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
+        }
+        return value;
     }
 
     private Fields fields(String documentType) {

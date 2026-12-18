@@ -13,7 +13,7 @@ class RpaScaffoldTest(unittest.TestCase):
     def test_native_java_app_uses_manifest_version_once(self):
         with tempfile.TemporaryDirectory() as temp:
             workspace=build_workspace(Path(temp))
-            app=scaffold_app(workspace,'Example Bot','Synthetic automation','com.example.bot',rpa='java')
+            app=scaffold_app(workspace,'Example Bot','Synthetic automation','com.example.bot',rpa='java', author='Ada Lovelace', author_email='ada@example.com')
             source=app.module_dir/'src/main/java/com/example/bot/automation/BotConfiguration.java'
             self.assertIn('WorkflowIdentity.forApp',source.read_text())
             self.assertIn('identity.version()',source.read_text())
@@ -52,7 +52,7 @@ class RpaScaffoldTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             workspace=build_workspace(Path(temp))
             for language in ('python','external','imaginary'):
-                with self.assertRaises(ValueError): scaffold_app(workspace,'Invalid','test','com.example.invalid',rpa=language)
+                with self.assertRaises(ValueError): scaffold_app(workspace,'Invalid','test','com.example.invalid',rpa=language, author='Ada Lovelace', author_email='ada@example.com')
             self.assertFalse((workspace.apps_dir/'baobab-invalid').exists())
             with self.assertRaises(ValueError): scaffold_external(Path(temp)/'invalid','Invalid','imaginary')
             self.assertFalse((Path(temp)/'invalid').exists())

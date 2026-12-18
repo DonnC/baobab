@@ -99,7 +99,6 @@ def run_upgrade_test(workspace, baseline_package, candidate_package, app_package
             'baobab.scheduling.enabled=false', 'baobab.files.root-path=' + runtime.files_dir.as_posix(),
             'baobab.security.authentication.local.enabled=true',
             'baobab.security.authentication.local.bootstrap-file=' + bootstrap.as_posix(),
-            'baobab.security.sessions.storage=jdbc', 'baobab.security.login-rate-limit.storage=jdbc',
             'spring.datasource.url=' + source.url, 'spring.datasource.username=baobab_test',
             'spring.datasource.password=${BAOBAB_UPGRADE_TEST_PASSWORD}',
             'spring.datasource.driver-class-name=org.postgresql.Driver',

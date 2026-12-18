@@ -2,8 +2,6 @@ package com.baobab.server.config;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import com.baobab.core.controller.ControllerRegistry;
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.InMemoryBaobabCacheManager;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.hooks.AsyncHookDispatcher;
@@ -102,13 +100,6 @@ public class BaobabCoreConfiguration {
     @Bean
     public HookManager hookManager(ObjectProvider<AsyncHookDispatcher> asyncHookDispatcher, BaobabMetrics baobabMetrics) {
         return new HookManager(asyncHookDispatcher.getIfAvailable(), baobabMetrics);
-    }
-
-    @Bean
-    public BaobabCacheManager baobabCacheManager(
-            @Value("${baobab.cache.max-entries:" + InMemoryBaobabCacheManager.DEFAULT_MAX_ENTRIES + "}") int maxEntries,
-            @Value("${baobab.cache.max-size-mb:" + InMemoryBaobabCacheManager.DEFAULT_MAX_SIZE_MB + "}") int maxSizeMb) {
-        return new InMemoryBaobabCacheManager(maxEntries, maxSizeMb * 1024L * 1024L);
     }
 
     @Bean
@@ -297,6 +288,12 @@ public class BaobabCoreConfiguration {
             BaobabMigrationService migrationService,
             BResourceRegistry resourceRegistry) {
         return new BaobabGeneratorService(freemarkerConfig, migrationService, resourceRegistry);
+    }
+
+    @Bean
+    public com.baobab.core.generator.BaobabSchema baobabSchema(BResourceRegistry resourceRegistry,
+            BaobabGeneratorService generatorService, BaobabMigrationService migrationService) {
+        return new com.baobab.core.generator.BaobabSchema(resourceRegistry, generatorService, migrationService);
     }
 
     private BaobabSqlDialect resolveSqlDialect(DataSource dataSource) {

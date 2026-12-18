@@ -11,13 +11,13 @@ const status = (modules: Record<string, boolean>, documents: Record<string, bool
 
 describe('Workspace builder check', () => {
   it('treats a plain user who can read and write records as not a builder', () => {
-    expect(isWorkspaceBuilder(status({ core: false, task: false }, { Task: false, ClientScript: false }))).toBeFalse();
+    expect(isWorkspaceBuilder(status({ core: false, task: false }, { Task: false, ClientScript: false }))).toBe(false);
   });
   it('treats anyone who can design a module or a document as a builder', () => {
-    expect(isWorkspaceBuilder(status({ core: true }, {}))).toBeTrue();
-    expect(isWorkspaceBuilder(status({ core: false }, { Task: true }))).toBeTrue();
+    expect(isWorkspaceBuilder(status({ core: true }, {}))).toBe(true);
+    expect(isWorkspaceBuilder(status({ core: false }, { Task: true }))).toBe(true);
   });
   it('hides builder tools before the status has loaded', () => {
-    expect(isWorkspaceBuilder(null)).toBeFalse();
+    expect(isWorkspaceBuilder(null)).toBe(false);
   });
 });

@@ -35,6 +35,7 @@ import java.util.UUID;
  */
 @Configuration
 @ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "true")
+@com.baobab.core.controller.BaobabActions(document = AutomationDocuments.RUN, value = AutomationAuthorization.OPERATE)
 public class AutomationDocuments {
     static final String RUN = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_RUN;
     static final String BOT = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_BOT;
@@ -54,19 +55,28 @@ public class AutomationDocuments {
     }
 
     /**
-     * After the framework seeds security (225): the automation roles, able to read runs and bots. What each may do
-     * beyond reading is decided by the automation API; administrators can change these rules in Desk.
+     * After the framework seeds security (225): two roles to start from. Reading runs and bots is their ordinary read
+     * permission; everything that changes a run needs the {@code operate} action. Administrators can change these rules
+     * in Desk, or give the same permissions to roles of their own.
      */
     @Bean @Order(230)
     ApplicationRunner automationRoles(com.baobab.server.config.BaobabSecurityBootstrapper security) {
         return ignored -> {
             for (String tenant : security.seededTenants()) {
-                security.ensureReadRole(tenant, "Automation Operator", "Start, pause, resume, stop and reconcile automation runs.",
-                        "core", List.of(RUN, BOT));
-                security.ensureReadRole(tenant, "Automation Viewer", "See automation runs and bots, without their data.",
-                        "core", List.of(RUN, BOT));
+                security.ensureRole(tenant, "Automation Operator", "Start, pause, resume, stop and reconcile automation runs.",
+                        List.of(module(), read(RUN, Set.of(AutomationAuthorization.OPERATE)), read(BOT, Set.of())));
+                security.ensureRole(tenant, "Automation Viewer", "See automation runs and bots, without their data.",
+                        List.of(module(), read(RUN, Set.of()), read(BOT, Set.of())));
             }
         };
+    }
+
+    private static com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant module() {
+        return new com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant("core", null, false, false, false, false, false, Set.of());
+    }
+
+    private static com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant read(String document, Set<String> actions) {
+        return new com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant("core", document, true, false, false, false, false, actions);
     }
 
     @Bean DocumentPersistenceAdapter automationRunDocuments(JdbcAutomationStore store, ObjectMapper mapper) {

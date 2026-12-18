@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { form, FormField, FormRoot } from '@angular/forms/signals';
+import { mismatch, newPassword } from '../../core/auth/new-password';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
-import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent } from 'vant-flow';
+import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
+import { BbBrokenPart, BbDatetime, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
 
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
@@ -12,10 +14,8 @@ import {
   isRecordConflict
 } from '../../core/errors/record-conflict';
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
+import { renameNamingFields } from '../../utils/helpers/naming-rule.helper';
+import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 function createAttachmentDraftId(): string {
   const runtimeCrypto = globalThis.crypto as Crypto | undefined;
   if (typeof runtimeCrypto?.randomUUID === 'function') {
@@ -57,11 +57,13 @@ import { RecordShareComponent } from '../sharing/record-share.component';
 import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
+import { LinkedFieldsService } from './linked-fields.service';
 import { BaobabMediaService } from './baobab-media.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentDraftStateService } from './document-draft-state.service';
 import { DocumentViewFacade } from './document-view.facade';
+import { SchemaNoticeComponent } from './schema-notice.component';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -74,7 +76,6 @@ import {
   formatVersionChangeValue,
   normalizeVersionChangesPayload
 } from '../../utils/helpers/version-changes.helper';
-import { Datetime } from '../../shared/ui/datetime/datetime';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
@@ -84,20 +85,26 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
   imports: [
-    FormsModule,
+    BbBrokenPart,
+    BbMenu,
+    FormField,
+    FormRoot,
     RouterLink,
-    IconComponent,
-    StatusBadgeComponent,
+    BbIcon,
+    NamingRuleComponent,
+    BbStatusBadge,
     VantWrapperComponent,
+    SchemaNoticeComponent,
     ClientScriptStudioComponent,
     WebPageStudioComponent,
     ActivityPanelComponent,
     AssistantRecordPanelComponent,
     UserApiCredentialsComponent,
     RecordShareComponent,
-    Datetime,
-    EmptyStateComponent
+    BbDatetime,
+    BbEmptyState
   ],
+  providers: [LinkedFieldsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-view.component.html'
 })
@@ -106,7 +113,7 @@ export class DocumentViewComponent {
   private readonly router = inject(Router);
   private readonly facade = inject(DocumentViewFacade);
   private readonly http = inject(BaobabHttpService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly secretsService = inject(BaobabSecretsService);
   private readonly branding = inject(BrandingService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
@@ -114,6 +121,7 @@ export class DocumentViewComponent {
   private readonly schemaCache = inject(SchemaCacheService);
   private readonly mediaService = inject(BaobabMediaService);
   private readonly linkDataSourceService = inject(BaobabLinkDataSourceService);
+  private readonly linkedFields = inject(LinkedFieldsService);
   private readonly documentDraftState = inject(DocumentDraftStateService);
 
   private readonly routeState$ = combineLatest([
@@ -158,7 +166,6 @@ export class DocumentViewComponent {
     ),
     { initialValue: [] as BaobabDocumentAction[] }
   );
-  protected readonly actionsMenuOpen = signal(false);
 
   /** Who may set a user's password: anyone who may edit users. */
   private readonly canEditUsers = toSignal(
@@ -170,10 +177,10 @@ export class DocumentViewComponent {
   private readonly canCreateType = computed(() => this.documentPermissions()[this.vm()?.documentType ?? '']?.create !== false);
   protected readonly passwordOpen = signal(false);
   protected readonly passwordVisible = signal(false);
-  protected readonly passwordValue = signal('');
-  protected readonly passwordConfirm = signal('');
-  protected readonly passwordMismatch = computed(() => !!this.passwordConfirm() && this.passwordValue() !== this.passwordConfirm());
-  protected readonly passwordSaving = signal(false);
+  private readonly passwords = signal({ password: '', confirm: '' });
+  protected readonly passwordForm = form(this.passwords, path => newPassword(path.password, path.confirm),
+    { name: 'user-password', submission: { action: () => this.savePassword() } });
+  protected readonly passwordMismatch = mismatch;
 
   protected canManageUserCredentials(): boolean {
     const current = this.vm();
@@ -220,26 +227,21 @@ export class DocumentViewComponent {
 
   protected togglePasswordForm(): void {
     const open = !this.passwordOpen();
-    this.passwordValue.set(''); this.passwordConfirm.set(''); this.passwordVisible.set(false);
+    this.passwordForm().reset({ password: '', confirm: '' }); this.passwordVisible.set(false);
     this.passwordOpen.set(open);
   }
 
-  protected savePassword(): void {
+  private async savePassword(): Promise<void> {
     const email = String(this.vm()?.record?.['email'] ?? '');
-    const password = this.passwordValue();
-    if (!email || !password || this.passwordSaving()) return;
-    if (password !== this.passwordConfirm()) { this.overlay.showError('Password not set', 'Passwords do not match.'); return; }
-    this.passwordSaving.set(true);
-    this.http.setUserPassword(email, password).subscribe({
-      next: () => {
-        this.passwordSaving.set(false);
-        this.passwordValue.set('');
-        this.passwordConfirm.set('');
-        this.passwordOpen.set(false);
-        this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
-      },
-      error: () => this.passwordSaving.set(false)
-    });
+    if (!email) return;
+    try {
+      await firstValueFrom(this.http.setUserPassword(email, this.passwords().password));
+    } catch {
+      return; // The request interceptor already said why.
+    }
+    this.passwordForm().reset({ password: '', confirm: '' });
+    this.passwordOpen.set(false);
+    this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
   }
   protected readonly runningAction = signal<string | null>(null);
   protected readonly clientScriptTarget = toSignal(
@@ -295,8 +297,8 @@ export class DocumentViewComponent {
     this.route.queryParamMap.pipe(map(query => query.get('panel') === 'comments' ? 'comments' as const : null)), { initialValue: null });
   protected readonly activityCollapsed = linkedSignal(() => this.requestedPanel() === null);
   protected readonly versionFormFallback = signal(false);
-  protected readonly optionsMenuOpen = signal(false);
   protected readonly draftSchema = signal<DocumentDefinition | null>(null);
+  private readonly fieldIds = new Map<string, string>();
   protected readonly attachmentDraftId = signal<string | null>(null);
   private readonly attachmentContextKey = signal<string | null>(null);
   protected readonly saving = signal(false);
@@ -311,8 +313,10 @@ export class DocumentViewComponent {
   protected readonly builderQuery = { [DEV_MODE_QUERY_PARAM]: DEV_MODE_VALUE };
   protected readonly activeSchema = computed(() => this.draftSchema() ?? this.vm()?.schemaDocument ?? null);
   protected readonly formInitialData = computed(() => this.initialDraftRecord() ?? this.vm()?.record ?? null);
+  /** What was typed into a form that failed, so trying it again does not lose it. */
+  private readonly rescuedValues = signal<Record<string, unknown> | null>(null);
   protected readonly normalizedFormInitialData = computed(() =>
-    normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
+    this.rescuedValues() ?? normalizeDocumentRecordForForm(this.formInitialData() as Record<string, unknown> | null)
   );
   protected readonly isClientScriptDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'ClientScript' && !this.vm()?.builderMode);
   protected readonly isWebPageDesk = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'WebPage' && !this.vm()?.builderMode);
@@ -336,13 +340,27 @@ export class DocumentViewComponent {
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
   });
-  protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
+  /** The design as it is saved: record names keep using a field that was renamed. The builder keeps its own copy, as a new one would interrupt typing. */
+  private readonly savedSchema = computed(() => {
     const schema = this.activeSchema();
+    if (!schema) return null;
+    const { autoname, fields } = extractBaobabContract(schema);
+    const renamed = renameNamingFields(autoname ?? '', name => fields.some(field => field.fieldname === name)
+      ? name : fields.find(field => field.field_id === this.fieldIds.get(name))?.fieldname || name);
+    return renamed === (autoname ?? '') ? schema : updateSchemaDocumentMetadata(schema, { autoname: renamed });
+  });
+  protected readonly activeContract = computed<BaobabExtractedSchemaContract | null>(() => {
+    const schema = this.savedSchema();
     return schema ? extractBaobabContract(schema) : null;
   });
   protected readonly builderMetadata = computed(() =>
-    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices())
+    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices(), this.linkedFields.fields())
   );
+  private readonly loadLinkedFields = effect(() => {
+    if (this.vm()?.builderMode) {
+      this.linkedFields.load((this.activeContract()?.fields ?? []).filter(field => field.fieldtype === 'Link').map(field => field.options ?? ''));
+    }
+  });
   protected readonly mediaHandler = computed(() => {
     const current = this.vm();
     if (!current || current.builderMode || this.readonly()) {
@@ -360,12 +378,20 @@ export class DocumentViewComponent {
     return !current || current.builderMode || this.readonly() ? null : this.secretsService.createSecretHandler(current.documentType);
   });
   protected readonly authoringAutoname = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
+    const schema = this.savedSchema() as Record<string, unknown> | null;
     return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
   });
+  /** Fields whose value can be in a name. */
+  protected readonly namingFields = computed(() => (this.activeContract()?.fields ?? [])
+    .filter(field => field.fieldname && !/table|secret|password|attach|signature|html|json/i.test(field.fieldtype))
+    .map(field => ({ value: field.fieldname, label: field.label })));
   protected readonly authoringTrackChanges = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     return Boolean(schema?.['track_changes']);
+  });
+  protected readonly authoringTrackViews = computed(() => {
+    const schema = this.activeSchema() as (Record<string, unknown> & { metadata?: Record<string, unknown> }) | null;
+    return Boolean(schema?.['track_views'] ?? schema?.metadata?.['track_views']);
   });
   protected readonly authoringReadonlyAfterSave = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
@@ -457,6 +483,10 @@ export class DocumentViewComponent {
       const requested = this.assistantConversation();
       untracked(() => this.assistantOpen.set(!!name && !!requested));
     });
+    effect(() => {
+      this.documentDraftState.pasted();
+      untracked(() => this.fillFromPaste());
+    });
     // On its own, so other form state changing cannot bring back the version from before a save.
     effect(() => { this.loadedVersion = this.vm()?.record?.['version']; });
     effect(() => {
@@ -466,6 +496,7 @@ export class DocumentViewComponent {
       }
 
       this.draftSchema.set(current.schemaDocument);
+      this.fieldIds.clear();
       const contextKey = `${current.documentType}:${current.documentName ?? 'new'}`;
       if (this.attachmentContextKey() !== contextKey) {
         this.attachmentContextKey.set(contextKey);
@@ -480,7 +511,8 @@ export class DocumentViewComponent {
       if (this.newRecordContextKey() !== draftContextKey) {
         this.newRecordContextKey.set(draftContextKey);
         if (!current.documentName) {
-          this.initialDraftRecord.set(this.documentDraftState.consumeDraft(current.documentType));
+          const draft = this.documentDraftState.consumeDraft(current.documentType);
+          this.initialDraftRecord.set(draft && copyableValues(current.schemaDocument, draft));
         } else {
           this.initialDraftRecord.set(null);
         }
@@ -491,6 +523,7 @@ export class DocumentViewComponent {
       );
       this.savedFormFingerprint.set(fingerprint);
       this.currentFormFingerprint.set(fingerprint);
+      this.rescuedValues.set(null);
       this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata());
     });
   }
@@ -512,7 +545,6 @@ export class DocumentViewComponent {
   protected runAction(action: BaobabDocumentAction): void {
     const current = this.vm();
     if (!current?.documentName || this.runningAction()) return;
-    this.actionsMenuOpen.set(false);
     this.runningAction.set(action.method);
     this.http.callMethod(current.documentType, current.documentName, action.method, {}).subscribe({
       next: result => {
@@ -528,15 +560,30 @@ export class DocumentViewComponent {
     });
   }
 
-  protected toggleOptionsMenu(): void {
-    this.optionsMenuOpen.update(current => !current);
-  }
+  protected readonly actionChoices = computed<MenuChoice[]>(() => (this.runnableActions() ?? []).map(action =>
+    ({ label: this.actionLabel(action), icon: 'play', run: () => this.runAction(action) })));
+
+  protected readonly optionChoices = computed<MenuChoice[]>(() => {
+    const current = this.vm();
+    const saved = !!current?.documentName;
+    const create = this.canCreateNewRecord();
+    const single = this.isSingle();
+    return [
+      { label: 'New Record', icon: 'plus', show: create, run: () => this.createNewRecord() },
+      { label: 'Duplicate', icon: 'layers', show: saved && create, run: () => this.duplicateRecord() },
+      { label: 'Copy', icon: 'copy', show: saved && !single, run: () => this.copyRecord() },
+      { label: 'Open List', icon: 'list', show: !single, run: () => this.router.navigate(this.listRouteLink()) },
+      { label: 'Notify', icon: 'bell', show: saved && !single && this.notifyAccess().send, run: () => this.notifyAboutRecord() },
+      { label: 'Copy Link', icon: 'arrow-right', run: () => this.copyRecordLink() },
+      { label: 'Delete', icon: 'trash', danger: true, show: saved && !single && !this.readonly() && current?.access?.delete !== false,
+        run: () => this.deleteCurrentRecord() }
+    ];
+  });
 
   /** Whether this user may send notifications, and beyond the inbox; loaded once per view. */
   protected readonly notifyAccess = signal<{ send: boolean; external: boolean }>({ send: false, external: false });
 
   protected async notifyAboutRecord(): Promise<void> {
-    this.optionsMenuOpen.set(false);
     const frm = this.nativeForm();
     const current = this.vm();
     if (!frm || !current?.documentName) return;
@@ -552,7 +599,6 @@ export class DocumentViewComponent {
   }
 
   protected copyRecordLink(): void {
-    this.optionsMenuOpen.set(false);
     void navigator.clipboard?.writeText(globalThis.location.href);
     this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
   }
@@ -570,20 +616,24 @@ export class DocumentViewComponent {
     if (!current) {
       return;
     }
-    this.optionsMenuOpen.set(false);
     this.documentDraftState.clearDraft(current.documentType);
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
 
-  protected copyCurrentRecord(): void {
+  protected async copyRecord(): Promise<void> {
+    const current = this.vm();
+    if (!current?.record) return;
+    await copyRecord(current.schemaDocument, current.documentType, current.record);
+    this.overlay.showSuccess('Copied', 'Paste it on any Desk page to fill a new one.');
+  }
+
+  protected duplicateRecord(): void {
     const current = this.vm();
     if (!current?.record) {
       return;
     }
 
-    const copyPayload = this.sanitizedCopyPayload(current.record);
-    this.optionsMenuOpen.set(false);
-    this.documentDraftState.setCopyDraft(current.documentType, copyPayload);
+    this.documentDraftState.setCopyDraft(current.documentType, current.record);
     this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
   }
 
@@ -594,8 +644,7 @@ export class DocumentViewComponent {
       return;
     }
 
-    this.optionsMenuOpen.set(false);
-    this.overlay.confirm(`Delete ${current.resourceLabel} "${documentName}"?`).subscribe(confirmed => {
+    this.overlay.confirm(`Delete ${current.resourceLabel} "${current.record?.['name'] ?? documentName}"?`).subscribe(confirmed => {
       if (!confirmed) {
         return;
       }
@@ -611,6 +660,7 @@ export class DocumentViewComponent {
   }
 
   protected onSchemaChange(document: DocumentDefinition): void {
+    this.activeContract()?.fields.forEach(field => field.fieldname && this.fieldIds.set(field.fieldname, field.field_id));
     this.draftSchema.set(document);
   }
 
@@ -628,6 +678,11 @@ export class DocumentViewComponent {
       return;
     }
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_changes: value }));
+  }
+
+  protected updateTrackViews(value: boolean): void {
+    const schema = this.activeSchema();
+    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_views: value }));
   }
 
   protected updateReadonlyAfterSave(value: boolean): void {
@@ -729,9 +784,15 @@ export class DocumentViewComponent {
     );
   }
 
+  protected rescueFormValues(): void {
+    this.rescuedValues.set(this.hasUnsavedChanges() ? { ...this.formValues } : null);
+  }
+
+  protected readonly designSaves = signal(0);
+
   protected saveAuthoring(): void {
     const current = this.vm();
-    const schema = this.activeSchema();
+    const schema = this.savedSchema();
     const contract = this.activeContract();
     if (!current || !schema || !contract) {
       return;
@@ -747,6 +808,7 @@ export class DocumentViewComponent {
     this.facade.saveAuthoring(current.documentType, request).subscribe({
       next: () => {
         this.facade.invalidate(current.documentType);
+        this.designSaves.update(count => count + 1);
         this.saving.set(false);
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
         this.overlay.showSuccess('Authoring Saved', 'The runtime schema was refreshed.');
@@ -848,30 +910,13 @@ export class DocumentViewComponent {
     return value === null || value === undefined || value === '' ? null : String(value);
   }
 
-  private sanitizedCopyPayload(record: BaobabDocument): Record<string, unknown> {
-    const excludedKeys = new Set([
-      'id',
-      'name',
-      'docstatus',
-      'created_at',
-      'created_by',
-      'modified_at',
-      'modified_by',
-      'creation',
-      'owner'
-    ]);
-
-    return Object.fromEntries(
-      Object.entries(record).filter(([key, value]) => {
-        if (excludedKeys.has(key)) {
-          return false;
-        }
-        if (value === undefined) {
-          return false;
-        }
-        return true;
-      })
-    );
+  /** A paste into a new form that is already open keeps what was typed in the other fields. */
+  private fillFromPaste(): void {
+    const current = this.vm();
+    const form = this.nativeForm();
+    const draft = current && !current.documentName && form ? this.documentDraftState.consumeDraft(current.documentType) : null;
+    if (!draft) return;
+    Object.entries(copyableValues(current!.schemaDocument, draft)).forEach(([field, value]) => form!.set_value(field, value));
   }
 
   private versionChangesPayload(): unknown {

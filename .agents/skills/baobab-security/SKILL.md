@@ -72,7 +72,7 @@ return request -> {
 };
 ```
 
-Login answers 401 with `{"message", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
+Login answers 401 with `{"detail", "code", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
 
 ## External tokens
 
@@ -105,28 +105,15 @@ Content-Type: application/json
 
 Returns `accessToken`, `tokenType: "Bearer"`, `expiresAt`, `user`. Send `Authorization: Bearer <token>` and the same tenant header afterwards. `GET /api/auth/me` returns the user; `POST /api/auth/logout` revokes.
 
-Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS. A state-changing request using only the cookie must send `X-Baobab-Tenant` and must not be cross-site (decided by `Sec-Fetch-Site`, else `Origin`). Otherwise 403.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. A state-changing request with only the cookie must repeat the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, else 403 `BB-21`. Angular does this by itself; the portal SDK sends a token instead.
 
 ## Sessions and limits
 
-Idle timeout is 15 minutes, and the maximum is 12 hours. Disabling a user ends sessions on their next request. By default sessions are in memory (10,000), so a restart signs everyone out. With more than one server, use the database:
+Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
 
-```yaml
-baobab:
-  security:
-    sessions:
-      storage: jdbc
-      ttl-seconds: 900
-      max-lifetime-seconds: 43200
-      capacity: 10000
-    login-rate-limit:
-      storage: jdbc
-      account-attempts: 10
-      address-attempts: 60
-      window-seconds: 60
-```
+## Other applications signing people in through Baobab
 
-Servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. `X-Forwarded-For` is not trusted until you configure a proxy boundary.
+Baobab is an OpenID Connect provider (`baobab.security.sso.enabled=false` turns it off; set `baobab.security.sso.issuer` in production). An administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. **Connect** on its form, `GET /api/connected-apps/{name}/setup` and `Baobab.connectedApps().setup(name)` give the values, ready examples and what is missing. `Baobab.connectedApps()` also makes secrets and withdraws access. See `docs/build/single-sign-on.mdx`.
 
 ## Passwords
 
@@ -137,7 +124,7 @@ Servers must share the datasource and have synchronized clocks. Too many attempt
 | `POST /api/auth/password` | The user | `{"current_password", "new_password"}` |
 | `PUT /api/auth/users/{email}/password` | Anyone who may edit `User` | `{"password"}` |
 
-Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. Changing a password does not end open sessions.
+Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. A new password ends the user's other sessions.
 
 ## Machine clients
 
@@ -196,7 +183,7 @@ public Map<String, Object> approve(PurchaseOrder order, Map<String, Object> args
 - Roles hold actions in the rule's `actions` field, one per line. The Desk grid shows an Actions column for documents that declare any. Granting an action also grants `read`.
 - Desk shows a record's Actions menu with only the actions the user holds. `GET /api/core/document/{document}/actions` lists them with `allowed`.
 - System Manager and Developer hold every action (`*`).
-- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")` so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
+- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")`, or on any bean with `@BaobabActions(document = "StockVoid", value = "void_head_office")` when the document has no service, so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
 
 Do not write `if (user.hasRole("Approver"))`. Role names are data that administrators rename and split. A check like that also cannot be granted to a second role.
 
@@ -239,7 +226,7 @@ class BranchScope implements BaobabRecordScope {
 }
 ```
 
-All scopes must hold. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+All scopes must hold. For "sent by or received by my branch", return one `FilterCriterion.anyOf(List.of(sentByMe), List.of(receivedByMe))`: all conditions in a group, any one group. Never return an empty group or a null value. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
 
 ## Share one record
 

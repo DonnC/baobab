@@ -1,17 +1,18 @@
 # @baobab/ui
 
-Baobab's shared look: the design tokens, a few plain CSS components and Tailwind presets that Desk and app portals use, so
+Baobab's shared look: the design tokens, a few plain CSS components and a Tailwind theme that Desk and app portals use, so
 everything an organisation runs on Baobab looks like one product.
 
 | File | Use it for |
 | --- | --- |
 | `tokens.css` | Colours, type, radii, spacing and shadows as CSS variables. Import it first, everywhere. |
 | `components.css` | `bb-btn`, `bb-input`, `bb-card`, `bb-badge`, `bb-table` and friends, for portals in any framework or none. |
-| `tailwind-preset.cjs` | Tailwind 3: `presets: [require('@baobab/ui/tailwind-preset.cjs')]`. |
-| `tailwind-theme.css` | Tailwind 4: `@import "@baobab/ui/tailwind-theme.css";` after `tailwindcss` and the tokens. |
+| `tailwind-theme.css` | Tailwind CSS 4: `@import "@baobab/ui/tailwind-theme.css";` after `tailwindcss` and the tokens. |
 | `vant-flow.css` | Vant Flow forms in Baobab's colours, font and corners. Import after `tokens.css` wherever Vant forms render. |
 
 Colours are RGB channels, so `rgb(var(--bb-brand) / 0.1)` and Tailwind's `bg-brand/10` both work.
+
+Angular portals also have [components](../../../desk/projects/ui-angular/README.md): menus, dialogs, messages, badges and more.
 
 ## Theming
 

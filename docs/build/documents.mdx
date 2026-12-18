@@ -32,6 +32,8 @@ Use these values for an Expenses app:
 | Java dotted module path | `com.example.expenses` |
 | General notes | Leave blank |
 | App label | `Expenses` |
+| Author | Your name (suggested from git) |
+| Author email | Your email (suggested from git) |
 
 The CLI creates and registers `baobab-apps/baobab-expenses`:
 
@@ -47,7 +49,7 @@ baobab-expenses/
   src/test/java/com/example/expenses/
 ```
 
-`baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+`baobab-app.json` declares the app identity, its author, Java package, version and dependencies. Every app has an author, and `baobab release app` refuses one without. Apps made before the email was asked for may add `author_email` later. Source code belongs in your app repository; installed-app state belongs to the local workspace.
 
 Load the new app with `baobab up --no-setup`, whether or not Baobab is running: it builds the app and restarts the backend. `baobab dev` does this by itself.
 
@@ -84,9 +86,25 @@ Metadata can distinguish physical columns from JSON payload fields. Choose stora
 
 For example, Task's `Project` definition stores `project_name` as an indexed physical field and `description` in the JSON payload. It names records from `project_name` and enables change tracking. The corresponding `ProjectService` is the extension point for server-side business rules.
 
-You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, naming rule and options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
+You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, choose how its records are named and set its options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
 
-Or write the metadata yourself. This is a complete first document for an app with `app_id` `library`; save it as `src/main/resources/baobab/metadata/Book.bresource.json` in the app, then run `baobab up`:
+### Apply a layout from the command line
+
+Scripts and AI tools can change a form without Desk:
+
+```bash
+baobab document export Task --output Task.document.json
+baobab document apply Task.document.json --check
+baobab document apply Task.document.json
+```
+
+`apply` saves the layout as the form builder does, with the same checks, and lists the fields it adds, removes or changes. The document type comes from `name` in the file; a type that does not exist yet is created in the app named in `module`. `--check` saves nothing.
+
+The server must run in builder mode, and the access token in `BAOBAB_TOKEN` must belong to someone who may design the document. The request behind it is `PUT /api/core/document/{type}/authoring` with `{"vant_schema": {...}}`, and `?check=true` to only check it.
+
+### Write the metadata yourself
+
+You can also start from the metadata. This is a complete first document for an app with `app_id` `library`; save it as `src/main/resources/baobab/metadata/Book.bresource.json` in the app, then run `baobab up`:
 
 ```json
 {
@@ -105,13 +123,15 @@ Or write the metadata yourself. This is a complete first document for an app wit
 }
 ```
 
-`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
+`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, `autoincrement` a number, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series: `BOOK-2026-0001`. A pattern takes `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, a counter with one `#` per digit and fields, such as `{branch}`. The document must have every field its names use. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
 
 Add `"single": true` (the builder's **Single** switch) for a document that holds one record per workspace, such as your app's settings. The record is named after the document type. Until it is first saved, reading it returns the default values, and the first save creates it. It cannot be created twice, renamed or deleted. Desk opens its form directly, without a list. Read it in code with `Baobab.single(LibrarySettings.class)`, or over REST at `GET /api/document/LibrarySettings/LibrarySettings`, and save it with `PUT` to the same path. Turning **Single** on for a document that already has one record keeps that record. While a workspace holds more than one, the change is refused. A child table cannot be single.
 
-`indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the server log names the field, and the index is added once the duplicates are fixed.
+`indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the form builder says that the index waits, and it is added once the duplicates are fixed. See [change documents that hold data](/build/schema-changes#unique-fields-that-wait).
 
-A field's default fills new records. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's.
+`required: true` (the builder's **Mandatory / Required** switch) refuses a save without a value, from forms, REST, imports and code alike, after hooks have run, so a hook may fill it. Columns of child tables count too. A record whose field was already empty can still be saved. The server leaves the check to the form when the field, its section or its step is hidden or has a condition, or when the form script hides the field or makes it optional; check those in a [hook](/build/lifecycle).
+
+A field's default fills new records; existing ones stay as they are. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's.
 
 <Tabs>
   <TabItem label="1. Create the document" value="create">
@@ -127,6 +147,32 @@ To open the builder for an existing document, hover its row under **Documents** 
 <Image zoom src="/assets/screens/desk-documents.png" alt="The Documents page in Desk" caption="Documents lists every document type, grouped by app." />
 
 Use [Vant authoring](/build/scripts) for the form layout and [document generation](/build/generation) for the metadata, Java and schema path. Keep mandatory rules in the [document lifecycle](/build/lifecycle).
+
+### Copy records and forms
+
+In a record's **Options** menu, **Duplicate** opens a new form filled from it. **Copy** puts the record on the clipboard: paste it on any Desk page, also of another site, to fill a new form. Nothing is saved until you press **Save**.
+
+The new form takes what fits. It leaves out the record's name and owner, unique fields, passwords, and fields marked `"no_copy": true` (the builder's **No Copy** switch), such as an approval or a payment reference. Table rows follow the same rules.
+
+In code, `Baobab.copyValues(record)` returns those values:
+
+```java
+Map<String, Object> values = Baobab.copyValues(task);
+values.put("subject", "Follow up: " + values.get("subject"));
+Baobab.create("Task", values);
+```
+
+To start a document from another one's layout, choose **Copy form** in its builder and paste it in the new document's builder.
+
+### Highlight text in a field
+
+`"text_highlights": ["placeholder"]` on a Data, Text or Text Editor field of the form marks `{{ doc.name }}` as people type, as in Notification Templates. The builder's switch is **Highlight {{ }}**. Mark something else with a pattern and a tone (`primary`, `success`, `warning`, `danger` or `neutral`):
+
+```json
+"text_highlights": ["placeholder", { "pattern": "INV-\\d+", "tone": "warning" }]
+```
+
+A form script can set it too, with `frm.set_df_property('body', 'text_highlights', [...])`. It only changes how the text looks.
 
 ## Build and package
 

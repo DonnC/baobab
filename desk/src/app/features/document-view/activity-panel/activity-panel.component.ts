@@ -1,16 +1,15 @@
+import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { RealtimeService, VERSION_RECORDED_CATEGORY } from '../../../core/realtime/realtime.service';
-import { APP_ROUTE, DESK_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, DESK_ROUTE, TIMELINE_ROUTE } from '../../../utils/constants/routes.const';
 import { encodeFilters } from '../../../utils/helpers/list-filter.helper';
 import { finalize, forkJoin } from 'rxjs';
+import { BbDatetime, BbIcon, BbOverlay, initials } from '@baobab/ui-angular';
 
 import { RequestContextService } from '../../../core/auth/request-context.service';
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
-import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { Datetime } from '../../../shared/ui/datetime/datetime';
-import { OverlayManagerService } from '../../../shared/ui/dialog/overlay-manager.service';
 import { buildFileContentPath } from '../../../utils/constants/api-endpoints.const';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../../utils/constants/document-fields.const';
 import {
@@ -19,7 +18,6 @@ import {
   formatVersionChangeValue,
   normalizeVersionChangesPayload
 } from '../../../utils/helpers/version-changes.helper';
-import { initials } from '../../../utils/helpers/initials.helper';
 import { ActivityItem } from '../document-view.facade';
 import { AutomationService } from '../../automation/automation.service';
 import { AuditService } from '../../audit/audit.service';
@@ -57,52 +55,61 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IconComponent, Datetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, BbDatetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
-      <div class="h-full w-3 flex-shrink-0 border-l border-border bg-card"></div>
+      <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
     } @else {
-      <aside class="flex h-full w-80 flex-shrink-0 flex-col overflow-hidden border-l border-border bg-card">
-        <div class="flex flex-shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
-            <button type="button" (click)="activeTab.set('trail')"
+      <aside ngTabs class="flex h-full w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-card">
+        <div class="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
+          <div ngTabList class="flex items-center gap-3" aria-label="Activity and comments" [selectedTab]="activeTab()" (selectedTabChange)="activeTab.set($any($event))">
+            <button type="button" ngTab value="trail"
               [class]="activeTab() === 'trail'
-                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
-                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+                ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Activity
             </button>
-            <button type="button" (click)="activeTab.set('comments')"
+            <button type="button" ngTab value="comments"
               [class]="activeTab() === 'comments'
-                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
-                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+                ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Comments@if (comments().length > 0) { <span class="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{{ comments().length }}</span> }
             </button>
             @if (automation.access().read) {
-            <button type="button" (click)="activeTab.set('automation')" title="Bot runs on this record" aria-label="Bot runs"
+            <button type="button" ngTab value="automation" title="Bot runs on this record" aria-label="Bot runs"
               [class]="activeTab() === 'automation'
-                ? 'flex items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs font-medium text-foreground'
-                : 'flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              <app-icon name="bot" [size]="14"></app-icon>
+                ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
+                : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
+              <bb-icon name="bot" [size]="14"></bb-icon>
             </button>
             }
-            <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()"
-              class="ml-auto flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          </div>
+            @if (timeline(); as params) {
+            <a [routerLink]="timelineLink" [queryParams]="params" title="Timeline" aria-label="Timeline"
+              class="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+              <bb-icon name="play" [size]="14"></bb-icon>
+            </a>
+            }
+            <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()" [class.ml-auto]="!timeline()"
+              class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               title="Refresh">
-              <app-icon name="refresh-cw" [size]="14"></app-icon>
+              <bb-icon name="refresh-cw" [size]="14"></bb-icon>
             </button>
         </div>
 
+        <div ngTabPanel [value]="activeTab()" class="flex min-h-0 flex-1 flex-col">
         @if (activeTab() === 'trail') {
           <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
                 <article class="px-4 py-3">
                   <div class="flex items-start gap-2.5">
-                    <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                      @if (item.actor) { {{ initials(item.actor) }} } @else { <app-icon name="plus" [size]="12"></app-icon> }
+                    <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
+                      @if (item.actor) { {{ initials(item.actor) }} } @else { <bb-icon name="plus" [size]="12"></bb-icon> }
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
                         <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
-                        <span class="text-[10px] text-muted-foreground">&middot; <app-datetime [value]="item.timestamp" /></span>
+                        <span class="text-[10px] text-muted-foreground">&middot; <bb-datetime [value]="item.timestamp" /></span>
                       </div>
                       @if (item.detail) {
                       <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
@@ -114,7 +121,7 @@ interface VersionRecord {
                         <div class="overflow-hidden rounded-md border border-border/70 bg-[#0f172a]">
                           <div class="flex items-center justify-between border-b border-white/10 px-2 py-1.5">
                             <span class="font-semibold tracking-wide text-slate-300">{{ fieldLabel(change.field) }}</span>
-                            <span class="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">code diff</span>
+                            <span class="rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">code diff</span>
                           </div>
                           <div class="max-h-72 overflow-auto py-1 font-mono text-[10px] leading-4">
                             @for (line of change.codeDiff; track $index) {
@@ -172,21 +179,21 @@ interface VersionRecord {
             <div class="space-y-3">
               @for (comment of comments(); track comment.id) {
                 <div class="flex gap-2.5">
-                  <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
+                  <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
                     {{ initials(comment.createdBy) }}
                   </div>
                   <div class="flex-1">
                     <div class="mb-1 flex items-baseline gap-2">
                       <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
-                      <span class="text-[10px] text-muted-foreground"><app-datetime [value]="comment.createdAt" /></span>
+                      <span class="text-[10px] text-muted-foreground"><bb-datetime [value]="comment.createdAt" /></span>
                     </div>
                     <app-mention-text class="block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground" [text]="comment.content" />
                     @if (comment.attachments.length > 0) {
                     <div class="mt-2 flex flex-wrap gap-2">
                       @for (attachment of comment.attachments; track attachment.id) {
                       <a [href]="attachment.href" target="_blank"
-                        class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-accent">
-                        <app-icon name="paperclip" [size]="12"></app-icon>
+                        class="bb-btn">
+                        <bb-icon name="paperclip" [size]="12"></bb-icon>
                         {{ attachment.label }}
                       </a>
                       }
@@ -209,7 +216,7 @@ interface VersionRecord {
                   <div class="flex flex-wrap gap-2">
                     @for (file of pendingFiles(); track file.name + file.size) {
                     <span class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
-                      <app-icon name="paperclip" [size]="12"></app-icon>
+                      <bb-icon name="paperclip" [size]="12"></bb-icon>
                       {{ file.name }}
                     </span>
                     }
@@ -218,13 +225,13 @@ interface VersionRecord {
                 }
                 <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
                   <label title="Attach files to this comment"
-                    class="flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <app-icon name="paperclip" [size]="14"></app-icon>
+                    class="flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <bb-icon name="paperclip" [size]="14"></bb-icon>
                     <span>Attach</span>
                     <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
                   </label>
                   <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment(composer.stored())"
-                    class="rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+                    class="rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
                     {{ submitting() ? 'Posting...' : 'Post comment' }}
                   </button>
                 </div>
@@ -232,6 +239,7 @@ interface VersionRecord {
             }
           </div>
         }
+        </div>
       </aside>
     }
   `
@@ -250,8 +258,16 @@ export class ActivityPanelComponent {
       {field:'ref_id',op:'=',value:this.documentId() ?? this.documentName() ?? ''}
     ]), sort:'-created_at'
   }));
+  protected readonly timelineLink = ['/', DESK_ROUTE, TIMELINE_ROUTE];
+  private readonly replay = toSignal(this.audit.replay(), { initialValue: false });
+  /** A user's timeline is what they did; any other record's is what happened to it. */
+  protected readonly timeline = computed(() => {
+    const type = this.documentType(), id = this.documentId();
+    if (!this.replay() || !type || !id) return null;
+    return type === 'User' ? { person: this.documentName() ?? id } : { type, id, name: this.documentName() ?? id };
+  });
   private readonly context = inject(RequestContextService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   protected readonly automation = inject(AutomationService);
   protected readonly automationRefresh = signal(0);
   private readonly loadedKey = signal<string | null>(null);

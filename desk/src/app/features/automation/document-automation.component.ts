@@ -1,22 +1,21 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
+import { BbDatetime, BbIcon } from '@baobab/ui-angular';
 import { AutomationBot, AutomationService, AutomationSummary, runStateClass } from './automation.service';
 
 /** The bot runs about one document, shown beside its form, with pause, resume and stop for operators. */
 @Component({
   selector: 'app-document-automation',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent, Datetime, RouterLink],
+  imports: [BbIcon, BbDatetime, RouterLink],
   template: `
     @if (bots().length) {
       <div class="flex flex-wrap gap-1.5 border-b border-border px-4 py-2.5">
         @for (bot of bots(); track bot.name) {
           <button type="button" [disabled]="busy()" (click)="start(bot)" [title]="bot.description || ('Run ' + (bot.title || bot.name) + ' on this record')"
-            class="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-accent disabled:opacity-40">
-            <app-icon name="play" [size]="11" class="text-brand"></app-icon>{{ bot.title || bot.name }}</button>
+            class="bb-btn">
+            <bb-icon name="play" [size]="11" class="text-brand"></bb-icon>{{ bot.title || bot.name }}</button>
         }
       </div>
     }
@@ -24,33 +23,33 @@ import { AutomationBot, AutomationService, AutomationSummary, runStateClass } fr
       @for (run of runs(); track run.id) {
         <article class="px-4 py-3">
           <div class="flex items-start gap-2.5">
-            <app-icon name="bot" [size]="16" class="mt-0.5 text-brand"></app-icon>
+            <bb-icon name="bot" [size]="16" class="mt-0.5 text-brand"></bb-icon>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] font-semibold text-foreground">{{ run.workflow }}</span>
-                <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" [class]="stateClass(run.state)">{{ run.state }}</span>
+                <span class="rounded-md px-1.5 py-0.5 text-[10px] font-medium" [class]="stateClass(run.state)">{{ run.state }}</span>
               </div>
-              <p class="mt-1 text-[10px] text-muted-foreground">Step {{ run.node }} &middot; <app-datetime [value]="run.updatedAt" /></p>
+              <p class="mt-1 text-[10px] text-muted-foreground">Step {{ run.node }} &middot; <bb-datetime [value]="run.updatedAt" /></p>
               @if (run.reason) { <p class="mt-1 text-xs text-warning">{{ run.reason }}</p> }
             </div>
             <div class="flex items-center gap-0.5">
               @if (api.access().operate && !terminal(run.state)) {
                 @if (run.state === 'PAUSED') {
                   <button type="button" title="Resume" aria-label="Resume run" [disabled]="busy()" (click)="control(run, 'RUN')"
-                    class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
-                    <app-icon name="play" [size]="12"></app-icon></button>
+                    class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
+                    <bb-icon name="play" [size]="12"></bb-icon></button>
                 } @else {
                   <button type="button" title="Pause" aria-label="Pause run" [disabled]="busy()" (click)="control(run, 'PAUSE')"
-                    class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
-                    <app-icon name="pause" [size]="12"></app-icon></button>
+                    class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40">
+                    <bb-icon name="pause" [size]="12"></bb-icon></button>
                 }
                 <button type="button" title="Stop" aria-label="Stop run" [disabled]="busy()" (click)="control(run, 'STOP')"
-                  class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-40">
-                  <app-icon name="square" [size]="12"></app-icon></button>
+                  class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-40">
+                  <bb-icon name="square" [size]="12"></bb-icon></button>
               }
               <a [routerLink]="['/desk/automation']" [queryParams]="{ run: run.id }" title="Open run" aria-label="Open run"
-                class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
-                <app-icon name="external-link" [size]="12"></app-icon></a>
+                class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                <bb-icon name="external-link" [size]="12"></bb-icon></a>
             </div>
           </div>
         </article>
@@ -92,7 +91,7 @@ export class DocumentAutomationComponent {
     this.api.action(run.id, `control/${control}`).pipe(finalize(() => this.busy.set(false))).subscribe({
       next: updated => this.runs.update(current => current.map(item =>
         item.id === run.id ? { ...item, state: updated.state, node: updated.node, reason: updated.reason } : item)),
-      error: failure => this.error.set(failure?.error?.message ?? 'The run could not be changed.')
+      error: failure => this.error.set(failure?.error?.detail ?? 'The run could not be changed.')
     });
   }
 
@@ -103,7 +102,7 @@ export class DocumentAutomationComponent {
     this.error.set(null);
     this.api.startFor(bot.name, type, name).pipe(finalize(() => this.busy.set(false))).subscribe({
       next: () => this.load(type, name),
-      error: failure => this.error.set(failure?.error?.message ?? 'The bot could not be started.')
+      error: failure => this.error.set(failure?.error?.detail ?? 'The bot could not be started.')
     });
   }
 

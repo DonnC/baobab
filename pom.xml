@@ -39,9 +39,22 @@
         <liquibase.version>5.0.5</liquibase.version>
         <!-- The version Spring Boot's OpenTelemetry starter uses, so that an app can add the starter as it is. -->
         <okhttp.version>5.5.1</okhttp.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
         <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <build>
         <pluginManagement>

@@ -32,6 +32,18 @@ public class BaobabAiProperties {
      * or its parent when that holds {@code .agents/skills}.
      */
     private String sourceRoot;
+    private final Mcp mcp = new Mcp();
+
+    /** What AI clients outside Baobab may do at {@code /mcp}, when {@code spring.ai.mcp.server.enabled} is true. */
+    @Getter
+    @Setter
+    public static class Mcp {
+        /**
+         * Offers the tools that change data and run SQL too. Baobab cannot ask the user there, so the client has to;
+         * off unless a deployment trusts its clients to.
+         */
+        private boolean allowChanges;
+    }
 
     @Override
     public String toString() {

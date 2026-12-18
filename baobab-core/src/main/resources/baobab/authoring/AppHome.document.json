@@ -1,0 +1,86 @@
+{
+  "name": "AppHome",
+  "module": "core",
+  "description": "Changed copies of an app's home",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "App Home",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabAppHome",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "app_home_main",
+      "label": "App Home",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "app_home_main_0",
+          "fields": [
+            {
+              "id": "app-home-app",
+              "fieldname": "app_id",
+              "fieldtype": "Data",
+              "label": "App",
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "app_home_main_1",
+          "fields": [
+            {
+              "id": "app-home-user",
+              "fieldname": "for_user",
+              "fieldtype": "Data",
+              "label": "User",
+              "in_list_view": true,
+              "description": "Empty: everyone's copy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "app_home_content",
+      "label": "",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "app_home_content_0",
+          "fields": [
+            {
+              "id": "app-home-page",
+              "fieldname": "page",
+              "fieldtype": "Code",
+              "label": "Page",
+              "options": "json"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

@@ -237,6 +237,26 @@
       "indexed": false,
       "required": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "audit-event-label",
+      "fieldname": "label",
+      "label": "Label",
+      "fieldtype": "data",
+      "storage": "physical",
+      "indexed": false,
+      "required": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "audit-event-session-ref",
+      "fieldname": "session_ref",
+      "label": "Session",
+      "fieldtype": "data",
+      "storage": "physical",
+      "indexed": true,
+      "required": false,
+      "in_list_view": false
     }
   ]
 }

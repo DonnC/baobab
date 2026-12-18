@@ -34,8 +34,8 @@ def check_import_desk(workspace):
         try:
             page.goto("http://127.0.0.1:4200/login")
             page.locator("#login-tenant").fill("default")
-            page.locator("input[name=email]").fill("developer@baobab.local")
-            page.locator("input[name=password]").fill("developer-secret")
+            page.locator("#login-username").fill("developer@baobab.local")
+            page.locator("#login-password").fill("developer-secret")
             page.get_by_role("button", name="Sign in", exact=True).click()
             page.wait_for_url("**/desk/**", timeout=30000)
             page.goto("http://127.0.0.1:4200/desk/imports/Project")

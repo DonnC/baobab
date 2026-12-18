@@ -53,14 +53,14 @@ class BaobabSingleDocumentIntegrationTest {
     @Autowired private BaobabDB database;
     @Autowired private BResourceRegistry registry;
     @Autowired private com.baobab.core.service.GenericDocumentService documents;
-    @Autowired private com.baobab.core.cache.BaobabCacheManager cache;
+    @Autowired private com.baobab.core.cache.BaobabCaches cache;
 
     @BeforeEach
     void setUp() throws Exception {
         doNothing().when(generatorService).generate(any(), anyString(), anyString());
         // The tests change rows with SQL, which the document cache does not see.
         TenantContext.runAs(TenantContext.system(TENANT),
-                () -> cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear());
+                () -> cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear());
     }
 
     @Test
@@ -92,7 +92,7 @@ class BaobabSingleDocumentIntegrationTest {
                 .andExpect(status().isConflict());
         as(delete("/api/document/ShopSettings/ShopSettings"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("cannot be deleted")));
+                .andExpect(jsonPath("$.detail", containsString("cannot be deleted")));
         assertThat(rows()).isEqualTo(1);
 
         // What Baobab.single("ShopSettings") returns; the static facade follows whichever test context started last.
@@ -112,7 +112,7 @@ class BaobabSingleDocumentIntegrationTest {
 
         design(true, false)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("at most one record")));
+                .andExpect(jsonPath("$.detail", containsString("at most one record")));
         assertThat(registry.getRequired("ShopSettings").single()).isFalse();
 
         jdbc.update("DELETE FROM " + TABLE + " WHERE shop_name = 'B'");
@@ -127,7 +127,7 @@ class BaobabSingleDocumentIntegrationTest {
     void aChildTableCannotBeSingle() throws Exception {
         design(true, true)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("child table")));
+                .andExpect(jsonPath("$.detail", containsString("child table")));
     }
 
     @Test

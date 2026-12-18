@@ -7,6 +7,8 @@ import { RealtimeMessage } from '../../data-access/models/baobab-api.models';
 import { WS_BASE_PATH } from '../../utils/constants/api-endpoints.const';
 
 export const VERSION_RECORDED_CATEGORY = 'document.version.recorded';
+/** Records of a type changed; the message names only the type. */
+export const DOCUMENTS_CHANGED_CATEGORY = 'documents.changed';
 
 const USER_NOTIFICATIONS_DESTINATION = '/user/queue/notifications';
 const tenantDocumentsDestination = (tenantId: string): string => `/topic/tenant/${tenantId}/documents`;

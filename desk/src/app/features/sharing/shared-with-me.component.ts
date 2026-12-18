@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { BbEmptyState, BbIcon } from '@baobab/ui-angular';
 
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { RecordSharingService, SharedRecord } from './record-sharing.service';
 
@@ -12,7 +11,7 @@ const PAGE_SIZE = 50;
 /** Records other people shared with the signed-in user or a role they hold. */
 @Component({
   selector: 'app-shared-with-me',
-  imports: [DatePipe, RouterLink, IconComponent, EmptyStateComponent],
+  imports: [DatePipe, RouterLink, BbIcon, BbEmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex-1 overflow-y-auto">
@@ -33,18 +32,18 @@ const PAGE_SIZE = 50;
                     @if (record.expiresAt) {
                       <span class="text-xs text-muted-foreground">Until {{ record.expiresAt | date: 'mediumDate' }}</span>
                     }
-                    <app-icon [name]="record.access === 'Edit' ? 'pencil' : 'eye'" [size]="14" class="text-muted-foreground"
-                      [attr.title]="record.access === 'Edit' ? 'You can edit' : 'You can view'"></app-icon>
+                    <bb-icon [name]="record.access === 'Edit' ? 'pencil' : 'eye'" [size]="14" class="text-muted-foreground"
+                      [attr.title]="record.access === 'Edit' ? 'You can edit' : 'You can view'"></bb-icon>
                   </a>
                 </li>
               }
             </ul>
             @if (more()) {
               <button type="button" (click)="load()" [disabled]="loading()"
-                class="mt-4 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50">Show more</button>
+                class="bb-btn mt-4">Show more</button>
             }
           } @else {
-            <app-empty-state title="Nothing shared with you yet" message="Records people share with you appear here."></app-empty-state>
+            <bb-empty-state title="Nothing shared with you yet" message="Records people share with you appear here."></bb-empty-state>
           }
         }
       </div>

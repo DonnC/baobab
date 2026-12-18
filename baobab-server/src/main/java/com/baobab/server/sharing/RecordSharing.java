@@ -225,7 +225,7 @@ public class RecordSharing implements BaobabRecordSharing {
         String text = query == null ? "" : query.trim();
         List<RecipientOption> options = new ArrayList<>(people.search(text, size).stream()
                 .map(user -> new RecipientOption(RecordShare.USER, user.getId().toString(), People.label(user), People.email(user))).toList());
-        for (BaobabDocument role : matching(BaobabConstants.Resources.ROLE, "role_name", text, size)) {
+        for (BaobabDocument role : people.roles(text, size)) {
             options.add(new RecipientOption(RecordShare.ROLE, role.getId().toString(), nameOf(RecordShare.ROLE, role), RecordShare.ROLE));
         }
         return options;
@@ -297,11 +297,6 @@ public class RecordSharing implements BaobabRecordSharing {
                         .or(() -> documents.getList(BaobabConstants.Resources.ROLE, List.of(equal("role_name", key)), 1, 0).stream().findFirst())
                 : people.active(key);
         return found.orElseThrow(() -> new BaobabValidationException("No active " + kind.toLowerCase() + " \"" + key + "\"."));
-    }
-
-    private List<BaobabDocument> matching(String type, String field, String text, int limit) {
-        return documents.getList(type, text.isEmpty() ? List.of()
-                : List.of(new FilterCriterion(field, SqlFilterOperator.ILIKE, "%" + text + "%")), ListOrder.ascending(field), limit, 0);
     }
 
     private Optional<RecordShare> find(String name) {

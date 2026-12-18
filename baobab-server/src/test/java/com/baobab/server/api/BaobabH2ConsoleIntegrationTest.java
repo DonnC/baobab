@@ -3,33 +3,26 @@ package com.baobab.server.api;
 import com.baobab.server.BaobabServerApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = BaobabServerApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class BaobabH2ConsoleIntegrationTest {
 
-    @LocalServerPort
-    private int port;
-
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient rest;
 
     @Test
     void shouldExposeH2ConsoleForLocalDevelopment() {
-        ResponseEntity<String> response = restTemplate.getForEntity("http://localhost:" + port + "/h2-console/", String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getHeaders().getFirst("X-Frame-Options")).isEqualTo("SAMEORIGIN");
-        assertThat(response.getBody()).contains("H2 Console");
+        rest.get().uri("/h2-console/").exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Frame-Options", "SAMEORIGIN")
+                .expectBody(String.class).value(page -> assertThat(page).contains("H2 Console"));
     }
 }

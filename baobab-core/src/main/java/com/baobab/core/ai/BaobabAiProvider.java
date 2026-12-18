@@ -1,36 +1,41 @@
 package com.baobab.core.ai;
 
+import org.springframework.ai.chat.model.ChatModel;
+
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
- * A model API the assistant can use, registered as a Spring bean. Implementations translate the provider-neutral
- * {@link BaobabAiRequest} to their API, stream text back through {@code onText}, and return the complete reply.
+ * A model provider administrators can choose in AI Settings: any Spring AI {@link ChatModel}, built from the
+ * workspace's connection. Implement it as a Spring bean; Baobab ships Anthropic and OpenAI-compatible providers.
  *
- * <p>Providers hold no state between calls: settings, including the API key, arrive with every request. They must
- * not log message content or the key, and should wrap SDK failures in
- * {@link com.baobab.core.exception.BaobabAiException} with the matching reason.</p>
+ * <pre>{@code
+ * @Component
+ * class MistralProvider implements BaobabAiProvider {
+ *     public String id() { return "mistral"; }
+ *     public String label() { return "Mistral"; }
+ *     public List<BaobabAiModel> models(BaobabAiConnection connection) { ... }
+ *     public ChatModel chatModel(BaobabAiConnection connection, BaobabAiModelOptions options) {
+ *         return MistralAiChatModel.builder()...build();
+ *     }
+ * }
+ * }</pre>
  */
 public interface BaobabAiProvider {
 
-    /** Stable id stored in AI Settings, such as {@code anthropic} or {@code openai-compatible}. */
+    /** The stable name stored in AI Settings, such as {@code anthropic}. */
     String id();
 
-    /** Human label for Desk. */
     String label();
 
-    /** Whether this provider needs an API key (a local model server usually does not). */
+    /** Local servers such as Ollama need no key. */
     default boolean requiresApiKey() { return true; }
 
-    /** Models the key can use, newest or most capable first when the API says so. */
+    /** The models this connection can use; also how AI Settings checks that the key and address work. */
     List<BaobabAiModel> models(BaobabAiConnection connection);
 
-    /**
-     * Sends one request and streams the reply. Called again by the assistant after it has run the tools the reply
-     * asked for, with their results appended to {@link BaobabAiRequest#messages()}.
-     *
-     * @param onText receives text as it is generated; may be called many times
-     * @return the whole reply: text and tool calls in order, why it stopped, and token usage
-     */
-    BaobabAiResponse send(BaobabAiRequest request, Consumer<String> onText);
+    /** A model whose default options are {@code options}. Baobab keeps and reuses it, so it must be safe to share. */
+    ChatModel chatModel(BaobabAiConnection connection, BaobabAiModelOptions options);
+
+    /** Says what went wrong in words a user can act on. Never include the key. */
+    default RuntimeException explain(RuntimeException failure) { return failure; }
 }

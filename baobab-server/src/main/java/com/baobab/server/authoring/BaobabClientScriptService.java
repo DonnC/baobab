@@ -1,7 +1,6 @@
 package com.baobab.server.authoring;
 
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.BaobabCacheRegion;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.ClientScript;
 import com.baobab.core.document.GenericDocument;
@@ -13,9 +12,9 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import org.springframework.cache.Cache;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,22 +22,21 @@ import java.util.Optional;
 @Service
 public class BaobabClientScriptService {
 
-    private static final Duration CLIENT_SCRIPT_CACHE_TTL = Duration.ofMinutes(5);
 
     private final BaobabDB baobabDB;
     private final DocumentService<BaobabDocument> documentService;
     private final BResourceRegistry resourceRegistry;
-    private final BaobabCacheRegion clientScriptCache;
+    private final Cache clientScriptCache;
 
     public BaobabClientScriptService(
             BaobabDB baobabDB,
             DocumentService<BaobabDocument> documentService,
             BResourceRegistry resourceRegistry,
-            BaobabCacheManager cacheManager) {
+            BaobabCaches caches) {
         this.baobabDB = baobabDB;
         this.documentService = documentService;
         this.resourceRegistry = resourceRegistry;
-        this.clientScriptCache = cacheManager.region(BaobabConstants.CacheRegions.CLIENT_SCRIPTS);
+        this.clientScriptCache = caches.workspace(BaobabConstants.CacheRegions.CLIENT_SCRIPTS);
     }
 
     public BaobabClientScriptDefinition save(String documentType, BaobabClientScriptDefinition definition) {
@@ -62,15 +60,15 @@ public class BaobabClientScriptService {
                     saved.version(),
                     definition.metadata());
         }
-        clientScriptCache.put(cacheKey(documentType), saved, CLIENT_SCRIPT_CACHE_TTL);
+        clientScriptCache.put(cacheKey(documentType), saved);
         return saved;
     }
 
     public Optional<BaobabClientScriptDefinition> find(String documentType) {
-        return clientScriptCache.get(cacheKey(documentType), BaobabClientScriptDefinition.class)
+        return Optional.ofNullable(clientScriptCache.get(cacheKey(documentType), BaobabClientScriptDefinition.class))
                 .or(() -> findDocument(documentType).map(document -> {
                     BaobabClientScriptDefinition definition = toDefinition(document);
-                    clientScriptCache.put(cacheKey(documentType), definition, CLIENT_SCRIPT_CACHE_TTL);
+                    clientScriptCache.put(cacheKey(documentType), definition);
                     return definition;
                 }));
     }

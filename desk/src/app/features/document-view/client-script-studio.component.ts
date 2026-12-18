@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { form, FormField } from '@angular/forms/signals';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import type { editor } from 'monaco-editor';
@@ -12,12 +12,11 @@ import {
 } from 'vant-flow';
 import { composeForm } from 'vant-flow';
 import { VF_BAOBAB_SCRIPT_NAMESPACE } from 'vant-flow/baobab';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabDocumentRuntimeDescriptor, WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 
 interface ClientScriptSnippetGroup {
@@ -124,7 +123,7 @@ const buildFieldExplorer = (
 
 @Component({
   selector: 'app-client-script-studio',
-  imports: [FormsModule, EditorComponent, IconComponent, VantWrapperComponent],
+  imports: [FormField, EditorComponent, BbIcon, VantWrapperComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-script-studio.component.html',
   styles: [`
@@ -149,7 +148,7 @@ const buildFieldExplorer = (
 export class ClientScriptStudioComponent {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly destroyRef = inject(DestroyRef);
   private editorInstance: {
     focus: () => void;
@@ -181,6 +180,9 @@ export class ClientScriptStudioComponent {
   protected readonly enabled = signal(true);
   protected readonly version = signal('');
   protected readonly script = signal('');
+  protected readonly fields = {
+    selectedDocumentType: form(this.selectedDocumentType), version: form(this.version), enabled: form(this.enabled), script: form(this.script)
+  };
   protected readonly saving = signal(false);
   protected readonly previewing = signal(false);
   protected readonly fieldExplorerCollapsed = signal(false);

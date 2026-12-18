@@ -114,7 +114,7 @@ public class JobWorker {
     private void execute(BackgroundJobQueue.Claim claim) {
         // A job resolves its owner's permissions itself; it never inherits those of whoever dispatched it.
         try { BaobabExecution.current().withPermissions(null).run(() -> queue.execute(claim, job -> {
-            var auditContext=com.baobab.core.audit.AuditExecutionContext.create(null,null,null,null,null);
+            var auditContext=com.baobab.core.audit.AuditExecutionContext.job();
             BaobabExecution.current().withAudit(auditContext).run(() -> {
                 auditContext.operationId=job.getName();auditContext.initiator=job.getOwner();
                 if(audit!=null && auditPolicies.stream().allMatch(policy->policy.captureDocument(Resources.BACKGROUND_JOB))
@@ -194,7 +194,8 @@ public class JobWorker {
                     .to(com.baobab.core.notification.Recipient.user(owner))
                     .document(BaobabConstants.Resources.BACKGROUND_JOB, job.getName())
                     .data("label", label != null ? label.toString() : job.getMethodName())
-                    .data("error", failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage())
+                    .data("error", (failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage())
+                            + com.baobab.core.audit.BaobabReference.current().map(reference -> " (" + reference + ")").orElse(""))
                     .source("system")
                     .key("job-failed:" + job.getName())
                     .send();

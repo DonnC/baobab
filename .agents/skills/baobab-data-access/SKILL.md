@@ -19,6 +19,8 @@ Raw SQL is faster because it skips work. Compare guarantees as well as time.
 
 ## Another app's documents
 
+To start a record from another one, pass `Baobab.copyValues(record)` to `Baobab.create(type, values)`.
+
 When an app works with documents it does not own, use the generic facade instead of depending on that app's classes: `Baobab.get(type, nameOrId)`, `Baobab.list(type, Map.of("field", value), limit)` and `Baobab.create(type, values)`. They act as the current user (READ, READ with record scopes, CREATE), and create runs the document's own service and hooks. Read fields with `document.fieldValue("field")`, which works whether or not the type has a generated class. Check `Baobab.meta().find(type)` first when the other app may not be installed.
 
 ## REST API
@@ -57,7 +59,9 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 - `limit` defaults to 20 and is capped at 1000; page with `offset`.
 - The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. Virtual documents whose storage cannot count leave it out.
 - `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
+- Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.
+- `search=text` finds records whose name or listed text fields contain it; `search_in=name,subject` picks the fields. Add `count=false` when the total is not shown: counting costs as much as the search.
 - `order_by=field` with `order=asc|desc` sorts; ties and the default are newest first.
 - Fields are the document's own plus `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Values must suit the field's type (dates as `2026-12-31`, links as the target's id). Anything else is a 400 with the reason, never a database error.
 - A field a field policy hides from the caller cannot be filtered or sorted by.
@@ -70,7 +74,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 
 ### Edit conflicts
 
-Send back the `version` you loaded. A newer save answers `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and retry. Without `version` the save overwrites.
+Send back the `version` you loaded. A newer save answers `409 Conflict` (`BB-32`) and nothing changes; reload and retry. Without `version` the save overwrites.
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
@@ -79,7 +83,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
 
 ### Errors
 
-The body has a status, message and code. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
+The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code`, `reference` (finds the log entry) and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `BB-11`, `BB-30`, `BB-31`, `BB-32`.
 
 ### Form metadata
 
@@ -212,7 +216,9 @@ BaobabExecution context = BaobabExecution.capture();
 executor.execute(() -> context.run(this::work));
 ```
 
-The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size-mb`.
+The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size`, and `baobab.cache.ttl` sets the lag.
+
+Apps cache their own results with Spring: `@Cacheable("rates")` keeps entries apart by workspace. Add `cacheManager = "cacheManager"` to share them. `Baobab.cache().workspace(name)` and `.shared(name)` return Spring `Cache` objects.
 
 ## Performance
 

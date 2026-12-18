@@ -1,10 +1,17 @@
 package com.baobab.server.ai;
 
-import com.baobab.core.ai.BaobabAiMessage;
-import com.baobab.core.utils.BaobabJsonUtils;
+import org.springframework.ai.chat.messages.AbstractMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.part.MessagePart;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
+import org.springframework.ai.chat.messages.part.TextPart;
+import org.springframework.ai.chat.messages.part.ToolCallPart;
+import org.springframework.ai.chat.messages.part.ToolResultPart;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * What of a conversation the model sees on each request. A conversation is stored whole, but a request carries only:
@@ -24,12 +31,12 @@ final class AiMemory {
     static final int BUDGET = 120_000;
 
     /** One stored message: {@code question} marks the start of a user's turn. */
-    record Entry(boolean question, BaobabAiMessage message) {}
+    record Entry(boolean question, Message message) {}
 
     private AiMemory() {
     }
 
-    static List<BaobabAiMessage> window(List<Entry> history) {
+    static List<Message> window(List<Entry> history) {
         int start = Math.max(0, history.size() - MESSAGES);
         while (start > 0 && !history.get(start).question()) start--;
         List<Entry> kept = new ArrayList<>(history.subList(start, history.size()));
@@ -39,9 +46,9 @@ final class AiMemory {
         for (int i = kept.size() - 1; i >= 0; i--) {
             if (kept.get(i).question() && ++questions == RECENT_QUESTIONS) { recentFrom = i; break; }
         }
-        List<BaobabAiMessage> messages = new ArrayList<>();
+        List<Message> messages = new ArrayList<>();
         for (int i = 0; i < kept.size(); i++) {
-            BaobabAiMessage message = kept.get(i).message();
+            Message message = kept.get(i).message();
             messages.add(i < recentFrom ? shortenResults(message) : message);
         }
 
@@ -57,26 +64,28 @@ final class AiMemory {
         return messages.subList(drop, messages.size());
     }
 
-    private static BaobabAiMessage shortenResults(BaobabAiMessage message) {
-        List<BaobabAiMessage.Part> parts = new ArrayList<>();
-        for (BaobabAiMessage.Part part : message.parts()) {
-            if (part instanceof BaobabAiMessage.ToolResult result && result.content() != null && result.content().length() > OLD_RESULT) {
-                parts.add(new BaobabAiMessage.ToolResult(result.callId(), result.content().substring(0, OLD_RESULT)
-                        + "… [earlier result shortened; run the tool again if you need it]", result.error()));
-            } else {
-                parts.add(part);
-            }
-        }
-        return new BaobabAiMessage(message.role(), parts);
+    private static Message shortenResults(Message message) {
+        if (!(message instanceof ToolResponseMessage results)) return message;
+        return ToolResponseMessage.builder().results(results.getResults().stream().map(AiMemory::shorten).toList()).build();
     }
 
-    static int size(BaobabAiMessage message) {
+    private static ToolResultPart shorten(ToolResultPart result) {
+        String text = result.toToolResponse().responseData();
+        return text == null || text.length() <= OLD_RESULT ? result : AiToolbox.result(result.id(), result.name(),
+                text.substring(0, OLD_RESULT) + "… [earlier result shortened; run the tool again if you need it]", result.isError());
+    }
+
+    static int size(Message message) {
         int size = 0;
-        for (BaobabAiMessage.Part part : message.parts()) {
-            if (part instanceof BaobabAiMessage.Text text) size += text.text() == null ? 0 : text.text().length();
-            else if (part instanceof BaobabAiMessage.ToolResult result) size += result.content() == null ? 0 : result.content().length();
-            else if (part instanceof BaobabAiMessage.ToolCall call) size += BaobabJsonUtils.toJson(call.input()).length();
-            else if (part instanceof BaobabAiMessage.ProviderState state) size += state.json() == null ? 0 : state.json().length();
+        for (MessagePart part : ((AbstractMessage) message).getParts()) {
+            size += switch (part) {
+                case TextPart text -> text.text().length();
+                case ToolResultPart result -> Objects.toString(result.toToolResponse().responseData(), "").length();
+                case ToolCallPart call -> Objects.toString(call.toolCall().arguments(), "").length();
+                case ReasoningPart thought -> Objects.toString(thought.text(), "").length()
+                        + (thought.payload() == null ? 0 : thought.payload().data().length());
+                default -> 0;
+            };
         }
         return size;
     }

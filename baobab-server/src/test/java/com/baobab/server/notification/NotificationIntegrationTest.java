@@ -1,6 +1,6 @@
 package com.baobab.server.notification;
 
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.notification.NotificationOutcome;
 import com.baobab.core.notification.NotificationStatus;
@@ -84,7 +84,7 @@ class NotificationIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
-    @Autowired private BaobabCacheManager cache;
+    @Autowired private BaobabCaches cache;
 
     @TestConfiguration
     static class Mail {
@@ -141,9 +141,21 @@ class NotificationIntegrationTest {
         HOOKS.clear();
         HOOK_STATUS.set(200);
         system(() -> {
-            cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear();
             return null;
         });
+    }
+
+    @Test
+    void peopleAndRolesToSendToAreFoundByName() throws Exception {
+        as(get("/api/notifications/recipients").param("q", "developer@"), ADMIN).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(DEVELOPER));
+        String found = as(get("/api/notifications/recipients").param("q", "a").param("limit", "50"), ADMIN).andReturn().getResponse().getContentAsString();
+        List<String> roles = JsonPath.read(found, "$.items[?(@.description == 'Role')].id");
+        assertThat(roles).isNotEmpty().allMatch(id -> id.startsWith("role:"));
+        as(post("/api/notifications").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\":\"Hello\",\"text\":\"Hi\",\"channels\":[\"system\"],\"recipients\":[\"" + roles.getFirst() + "\"]}"), ADMIN)
+                .andExpect(status().isAccepted());
     }
 
     @Test
@@ -321,7 +333,7 @@ class NotificationIntegrationTest {
         }
         assertThat(status).isEqualTo(NotificationStatus.SENT);
         system(() -> {
-            cache.region(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            cache.workspace(BaobabConstants.CacheRegions.DOCUMENTS).clear();
             return null;
         });
         assertThat(system(() -> notifications.outcome(failing.notification())).status()).isEqualTo(NotificationStatus.SENT);

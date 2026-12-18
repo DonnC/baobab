@@ -1,6 +1,9 @@
 package com.baobab.server.api;
 
 import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.generator.BaobabSchema;
+import com.baobab.core.generator.SchemaDifference;
+import com.baobab.core.generator.SchemaDifference.Kind;
 import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
@@ -27,10 +30,12 @@ import java.util.Locale;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,6 +54,7 @@ class BaobabUniqueFieldIntegrationTest {
     @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private BaobabSchema schema;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -65,7 +71,7 @@ class BaobabUniqueFieldIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         create("tenant-alpha", "{\"badge_code\": \"A-1\", \"holder\": \"Tendai\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("Badge Code must be unique")));
+                .andExpect(jsonPath("$.detail", containsString("Badge Code must be unique")));
 
         // Another tenant has its own values, and blank is no value at all.
         create("default", "{\"badge_code\": \"A-1\"}").andExpect(status().isCreated());
@@ -91,19 +97,61 @@ class BaobabUniqueFieldIntegrationTest {
         design(true);
         assertThat(indexes()).doesNotContain("fuq_badgecard_badge_code");
         create("tenant-alpha", "{\"badge_code\": \"B-7\"}").andExpect(status().isBadRequest());
+        as("tenant-alpha", get("/api/system/schema").param("document", "BadgeCard")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.checked").value(1))
+                .andExpect(jsonPath("$.differences.length()").value(1))
+                .andExpect(jsonPath("$.differences[0].field").value("badge_code"))
+                .andExpect(jsonPath("$.differences[0].kind").value("UNIQUE_WAITING"));
 
         clear();
         design(true);
         assertThat(indexes()).contains("fuq_badgecard_badge_code");
+        assertThat(schema.differences("BadgeCard")).isEmpty();
 
         design(false);
         assertThat(indexes()).doesNotContain("fuq_badgecard_badge_code");
     }
 
-    private void clear() {
+    @Test
+    void aChangedDatabaseIsComparedWithItsDefinitions() throws Exception {
+        design(true);
+        clear();
+        // A database that only Baobab touched matches, whatever its documents.
+        assertThat(schema.differences()).filteredOn(SchemaDifference::needsAction).filteredOn(found -> found.document() != null).isEmpty();
+
+        jdbc.execute("DROP INDEX fidx_badgecard_holder");
+        jdbc.execute("ALTER TABLE " + table(TABLE) + " DROP COLUMN holder");
+        jdbc.execute("ALTER TABLE " + table(TABLE) + " ADD COLUMN extra integer");
+        jdbc.execute("ALTER TABLE " + table(TABLE) + " ADD COLUMN __del_1_old integer");
+        jdbc.execute("DROP INDEX fuq_badgecard_badge_code");
+        jdbc.execute("CREATE TABLE " + table("tabForgotten") + " (id integer)");
+        try {
+            assertThat(schema.differences("BadgeCard")).extracting(SchemaDifference::field, SchemaDifference::kind).containsExactlyInAnyOrder(
+                    tuple("holder", Kind.MISSING_COLUMN), tuple("extra", Kind.UNKNOWN_COLUMN),
+                    tuple("badge_code", Kind.MISSING_INDEX), tuple("__del_1_old", Kind.KEPT_COLUMN));
+            assertThat(schema.differences()).filteredOn(found -> found.document() == null)
+                    .extracting(found -> found.table().toLowerCase(Locale.ROOT)).contains("tabforgotten").doesNotContain("tabnamingsequence");
+            mvc.perform(get("/api/system/schema").header("X-Baobab-Tenant", "tenant-alpha").header("X-Baobab-Actor", "nobody@baobab.local"))
+                    .andExpect(status().is4xxClientError());
+        } finally {
+            jdbc.execute("DROP TABLE " + table("tabForgotten"));
+            jdbc.execute("ALTER TABLE " + table(TABLE) + " DROP COLUMN extra");
+            jdbc.execute("ALTER TABLE " + table(TABLE) + " DROP COLUMN __del_1_old");
+            jdbc.execute("ALTER TABLE " + table(TABLE) + " ADD COLUMN holder varchar(255)");
+            jdbc.execute("CREATE INDEX fidx_badgecard_holder ON " + table(TABLE) + " (tenant_id, holder)");
+            jdbc.execute("CREATE UNIQUE INDEX fuq_badgecard_badge_code ON " + table(TABLE) + " (tenant_id, badge_code)");
+        }
+        assertThat(schema.differences("BadgeCard")).isEmpty();
+    }
+
+    private String table(String name) {
         BaobabSqlDialect dialect = jdbc.execute((ConnectionCallback<BaobabSqlDialect>) connection ->
                 BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName()));
-        jdbc.update("DELETE FROM " + dialect.tableName(TABLE));
+        return dialect.tableName(name);
+    }
+
+    private void clear() {
+        jdbc.update("DELETE FROM " + table(TABLE));
     }
 
     private ResultActions create(String tenant, String body) throws Exception {

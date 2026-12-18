@@ -1,0 +1,71 @@
+package com.baobab.server.ai;
+
+import com.baobab.core.ai.BaobabAiApproval;
+import com.baobab.core.ai.BaobabAiExecution;
+import com.baobab.core.ai.BaobabAiToolContext;
+import com.baobab.core.exception.BaobabAiException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.ai.tools.FormTools;
+import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.part.ToolResultPart;
+import org.springframework.ai.mcp.McpToolUtils;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The assistant's tools for AI clients outside Baobab, at {@code /mcp}. Spring AI speaks the protocol; a call runs as
+ * the user whose token or API credentials came with it, with the same checks and audit as in Desk.
+ */
+@Configuration
+@ConditionalOnProperty(name = "spring.ai.mcp.server.enabled", havingValue = "true")
+class AiMcpServer {
+    private static final String CONVERSATION = "mcp";
+    /** A client outside Desk has no form open and no source to work on. */
+    private static final BaobabAiToolContext NOWHERE = new BaobabAiToolContext(CONVERSATION, null, null, false);
+
+    @Bean
+    List<SyncToolSpecification> assistantToolsForMcp(AiToolbox toolbox, BaobabAiProperties site, BaobabSecurityService security) {
+        return toolbox.own().stream().filter(tool -> !FormTools.NAME.equals(AiToolbox.name(tool)))
+                .map(tool -> McpToolUtils.toStatelessSyncToolSpecification(new Guarded(tool, toolbox, site, security), null)).toList();
+    }
+
+    private record Guarded(ToolCallback tool, AiToolbox toolbox, BaobabAiProperties site, BaobabSecurityService security)
+            implements ToolCallback {
+
+        @Override
+        public ToolDefinition getToolDefinition() { return tool.getToolDefinition(); }
+
+        @Override
+        public String call(String input) {
+            if (!site.isEnabled()) throw new BaobabAiException(BaobabAiException.Reason.DISABLED, "The assistant is turned off on this site.");
+            if (!security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE")) {
+                throw new BaobabPermissionDeniedException("Not permitted to use the assistant");
+            }
+            ToolCall call = new ToolCall(UUID.randomUUID().toString(), "function", AiToolbox.name(tool), input);
+            AiToolbox.Request request = toolbox.prepare(call.id(), call, toolbox.usable(NOWHERE), NOWHERE);
+            if (request.refusal() == null && !site.getMcp().isAllowChanges() && changes(request.approval().kind())) {
+                request = new AiToolbox.Request(call.id(), call, tool, Map.of(), request.approval(),
+                        BaobabAiExecution.denied("change data or run SQL from here; an administrator can allow it"));
+            }
+            ToolResultPart result = toolbox.run(request, "asked_by_client", NOWHERE, CONVERSATION);
+            String text = result.toToolResponse().responseData();
+            if (result.isError()) throw new BaobabValidationException(text);
+            return text;
+        }
+
+        private static boolean changes(BaobabAiApproval.Kind kind) {
+            return kind != BaobabAiApproval.Kind.NONE && kind != BaobabAiApproval.Kind.READ;
+        }
+    }
+}

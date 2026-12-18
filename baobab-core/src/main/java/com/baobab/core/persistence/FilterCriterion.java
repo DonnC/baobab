@@ -1,5 +1,6 @@
 package com.baobab.core.persistence;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -15,9 +16,10 @@ public record FilterCriterion(String field, SqlFilterOperator operator, Object v
         }
     }
 
-    /** Holds when every condition of at least one group holds; an empty group always holds. */
-    public static FilterCriterion anyOf(List<FilterCriterion> first, List<FilterCriterion> second) {
-        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, List.of(List.copyOf(first), List.copyOf(second)));
+    /** Holds when every condition of at least one group holds. An empty group always holds; no groups match nothing. */
+    @SafeVarargs
+    public static FilterCriterion anyOf(List<FilterCriterion>... groups) {
+        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, Arrays.stream(groups).map(List::copyOf).toList());
     }
 
     /** The groups of an {@link SqlFilterOperator#ANY_OF} condition. */

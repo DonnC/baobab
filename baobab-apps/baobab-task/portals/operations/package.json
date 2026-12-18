@@ -13,6 +13,8 @@
   },
   "private": true,
   "dependencies": {
+    "@angular/aria": "^22.3.4",
+    "@angular/cdk": "^22.3.3",
     "@angular/common": "^22.3.3",
     "@angular/compiler": "^22.3.3",
     "@angular/core": "^22.3.3",
@@ -21,27 +23,21 @@
     "@angular/router": "^22.3.3",
     "@baobab/portal-sdk": "file:../../../../sdk/typescript/portal",
     "@baobab/ui": "file:../../../../sdk/typescript/ui",
+    "@baobab/ui-angular": "file:../../../../desk/projects/ui-angular",
     "rxjs": "~7.8.0",
-    "tslib": "^2.9.1",
-    "zone.js": "~0.16.4"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@angular/build": "^22.3.1",
     "@angular/cli": "^22.3.1",
     "@angular/compiler-cli": "^22.3.3",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/jasmine": "~5.1.0",
-    "istanbul-lib-instrument": "^6.0.3",
-    "jasmine-core": "~5.13.0",
-    "karma": "~6.4.0",
-    "karma-chrome-launcher": "~3.2.0",
-    "karma-coverage": "~2.2.0",
-    "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.3.0",
+    "jsdom": "^31.3.0",
     "playwright": "1.65.1",
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
-    "typescript": "~6.0.0"
+    "typescript": "~6.0.0",
+    "vitest": "^5.1.2"
   }
 }

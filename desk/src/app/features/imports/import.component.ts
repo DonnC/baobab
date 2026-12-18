@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, computed, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FormsModule } from '@angular/forms';
 import { firstValueFrom, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
+import { BbOverlay } from '@baobab/ui-angular';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 
 interface Field { fieldname: string; label: string; required: boolean; fieldtype: string; options?: string; default?: unknown; }
@@ -13,7 +12,7 @@ interface Row { row_number: number; state: string; error_message?: string; resul
 
 @Component({
   selector: 'app-import',
-  imports: [FormsModule, RouterLink],
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './import.component.html',
   host: {class: 'flex min-h-0 flex-1 flex-col overflow-auto'}
@@ -23,7 +22,7 @@ export class ImportComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly notifiedErrors = new Set<string>();
   readonly document = this.route.snapshot.paramMap.get('documentType')!;
   readonly mode = signal('Insert');
@@ -153,7 +152,7 @@ export class ImportComponent {
   }
   private async act(work:()=>Promise<void>) {
     this.busy.set(true);this.error.set('');
-    try {await work();} catch(e:any) {this.showError(e?.error?.message ?? e?.message ?? 'Could not complete this operation.');}
+    try {await work();} catch(e:any) {this.showError(e?.error?.detail ?? e?.message ?? 'Could not complete this operation.');}
     finally {this.busy.set(false);}
   }
 }

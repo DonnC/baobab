@@ -1,0 +1,11 @@
+{
+  "name" : "testapp-home",
+  "title" : "Test app",
+  "blocks" : [ {
+    "id" : "open", "fieldname" : "open", "type" : "Number", "label" : "Open tasks", "width" : "quarter",
+    "settings" : { "document" : "Task", "filters" : [ [ "status", "=", "Open" ] ] }
+  }, {
+    "id" : "note", "fieldname" : "note", "type" : "Html", "options" : "<b>Shipped</b>", "depends_on" : "doc.open > 0"
+  } ],
+  "client_script" : "frm.set_intro('Shipped')"
+}

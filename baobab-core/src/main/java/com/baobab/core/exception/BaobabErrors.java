@@ -1,0 +1,67 @@
+package com.baobab.core.exception;
+
+import java.util.List;
+
+/** Baobab's own error codes. The first digit is the area. A code is never given another meaning. */
+public final class BaobabErrors {
+    public static final String PREFIX = "BB";
+
+    public static final ErrorCode WRONG_SIGN_IN = of(10, "WRONG_SIGN_IN", 401, "The username or password is not right.", "Check both and try again, or ask for a new password.");
+    public static final ErrorCode SIGNED_OUT = of(11, "SIGNED_OUT", 401, "Nobody is signed in, or the session ended.", "Sign in again.");
+    public static final ErrorCode TOO_MANY = of(12, "TOO_MANY", 429, "Too many attempts in a short time.", "Wait a few minutes and try again.");
+    public static final ErrorCode SIGN_IN_DOWN = of(13, "SIGN_IN_DOWN", 503, "Signing in does not work right now.", "Try again later. If it goes on, tell support.");
+    public static final ErrorCode NEW_PASSWORD = of(14, "NEW_PASSWORD", 403, "A new password is needed first.", "Choose a new password to continue.");
+    public static final ErrorCode NEXT_STEP = of(15, "NEXT_STEP", 401, "Signing in needs one more step.", "Enter the code you were sent.");
+
+    public static final ErrorCode NOT_ALLOWED = of(20, "NOT_ALLOWED", 403, "You do not have permission for this.", "Ask an administrator for access.");
+    public static final ErrorCode STALE_PAGE = of(21, "STALE_PAGE", 403, "The page is out of date.", "Reload the page and try again.");
+    public static final ErrorCode NOT_OFFERED = of(22, "NOT_OFFERED", 501, "This is not available here.", "Another system may look after it. Ask an administrator.");
+
+    public static final ErrorCode INVALID = of(30, "INVALID", 400, "Something is missing or not filled in correctly.", "Correct what the message names and save again.");
+    public static final ErrorCode NOT_FOUND = of(31, "NOT_FOUND", 404, "It does not exist, or you may not see it.", "Check the name or link.");
+    public static final ErrorCode CHANGED = of(32, "CHANGED", 409, "Someone else changed the record first.", "Load the latest version and make your change again.");
+    public static final ErrorCode ALREADY_EXISTS = of(33, "ALREADY_EXISTS", 409, "Another record already has this value.", "Use another value, or open the existing record.");
+    public static final ErrorCode IN_USE = of(34, "IN_USE", 409, "It is linked to other records.", "Remove or change the records that use it first.");
+
+    public static final ErrorCode FILE_TOO_LARGE = of(40, "FILE_TOO_LARGE", 413, "The file is too large.", "Use a smaller file.");
+
+    public static final ErrorCode JOB_FAILED = of(50, "JOB_FAILED", 500, "A background job failed.", "Open Background Jobs to see why and start it again.");
+    public static final ErrorCode JOB_TIMED_OUT = of(51, "JOB_TIMED_OUT", 500, "A background job took too long.", "Start it again, or give it more time.");
+    public static final ErrorCode NOT_SENT = of(52, "NOT_SENT", 502, "A message was not sent.", "Check the address and the notification channel.");
+
+    public static final ErrorCode ASSISTANT_OFF = of(60, "ASSISTANT_OFF", 409, "The assistant is off or not set up.", "An administrator sets it up in AI Settings.");
+    public static final ErrorCode ASSISTANT_FAILED = of(61, "ASSISTANT_FAILED", 502, "The assistant could not answer.", "Try again in a moment.");
+    public static final ErrorCode ASSISTANT_LIMIT = of(62, "ASSISTANT_LIMIT", 429, "The assistant's limit is used up.", "Try again later, or ask for a higher limit.");
+
+    public static final ErrorCode UNEXPECTED = of(90, "UNEXPECTED", 500, "Something went wrong on the server.", "Try again. If it goes on, give support the code and the reference next to it.");
+    public static final ErrorCode DATABASE = of(91, "DATABASE", 500, "The database refused or did not answer.", "Try again. If it goes on, give support the code and the reference next to it.");
+    public static final ErrorCode SETUP = of(92, "SETUP", 500, "The server is not set up for this.", "Tell an administrator.");
+    public static final ErrorCode APP_STEP = of(93, "APP_STEP", 500, "A step of an app failed.", "Give support the code and the reference next to it.");
+
+    public static final ErrorCode UPDATING = of(94, "UPDATING", 503, "Baobab is being updated.", "Wait a moment and try again.");
+
+    public static final List<ErrorCode> ALL = List.of(WRONG_SIGN_IN, SIGNED_OUT, TOO_MANY, SIGN_IN_DOWN, NEW_PASSWORD, NEXT_STEP,
+            NOT_ALLOWED, STALE_PAGE, NOT_OFFERED, INVALID, NOT_FOUND, CHANGED, ALREADY_EXISTS, IN_USE, FILE_TOO_LARGE,
+            JOB_FAILED, JOB_TIMED_OUT, NOT_SENT, ASSISTANT_OFF, ASSISTANT_FAILED, ASSISTANT_LIMIT, UNEXPECTED, DATABASE, SETUP, APP_STEP, UPDATING);
+
+    private BaobabErrors() {
+    }
+
+    /** The code for a refusal that has only an HTTP status, such as Spring's own. */
+    public static ErrorCode ofStatus(int status) {
+        return switch (status) {
+            case 401 -> SIGNED_OUT;
+            case 403 -> NOT_ALLOWED;
+            case 404 -> NOT_FOUND;
+            case 409 -> CHANGED;
+            case 413 -> FILE_TOO_LARGE;
+            case 429 -> TOO_MANY;
+            case 501 -> NOT_OFFERED;
+            default -> status >= 500 ? UNEXPECTED : INVALID;
+        };
+    }
+
+    private static ErrorCode of(int number, String reason, int status, String meaning, String advice) {
+        return new ErrorCode(PREFIX + "-" + number, reason, status, meaning, advice);
+    }
+}

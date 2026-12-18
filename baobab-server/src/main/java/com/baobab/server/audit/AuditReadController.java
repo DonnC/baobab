@@ -45,7 +45,8 @@ public class AuditReadController {
 
     @GetMapping("/access")
     public Map<String,Boolean> access() {
-        return Map.of("read",security.hasDocumentPermission(BaobabConstants.Resources.AUDIT_EVENT,"READ"),
+        return Map.of("replay",security.hasDocumentPermission(BaobabConstants.Resources.AUDIT_EVENT,AuditFields.REPLAY),
+                "read",security.hasDocumentPermission(BaobabConstants.Resources.AUDIT_EVENT,"READ"),
                 "installation",security.hasDocumentPermission(BaobabConstants.Resources.AUDIT_EVENT,AuditFields.READ_INSTALLATION));
     }
     @GetMapping("/installation/{name}")

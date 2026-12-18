@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
+import { BbIcon } from '@baobab/ui-angular';
 
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { Mention, insertAtMention, mentionLabel, mentionQuery, storeMentions } from '../../utils/helpers/mention.helper';
 import { RecordSharingService } from '../sharing/record-sharing.service';
 import { MentionChoice, MentionsService } from './mentions.service';
@@ -18,7 +18,7 @@ const fits = (option: MentionChoice, term: string): boolean =>
  */
 @Component({
   selector: 'app-mention-input',
-  imports: [IconComponent],
+  imports: [BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   templateUrl: './mention-input.component.html'

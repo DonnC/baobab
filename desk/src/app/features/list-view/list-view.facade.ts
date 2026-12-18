@@ -52,10 +52,10 @@ export class ListViewFacade {
         order: order?.direction
       }).pipe(
         map(result => ({ schema, authoring, result: { ...result, error: null as string | null } })),
-        catchError((error: { error?: { message?: string } }) => of({
+        catchError((error: { error?: { detail?: string } }) => of({
           schema,
           authoring,
-          result: { rows: [] as BaobabDocument[], total: null, error: error?.error?.message ?? 'The list could not be loaded.' }
+          result: { rows: [] as BaobabDocument[], total: null, error: error?.error?.detail ?? 'The list could not be loaded.' }
         }))
       )),
       switchMap(({ schema, authoring, result }) => {

@@ -35,5 +35,12 @@ public class BaobabAiException extends BaobabException {
     public Reason getReason() { return reason; }
     @Override public int getStatusCode() { return reason.status; }
     @Override public String getStatusReason() { return reason.name(); }
-    @Override public String getErrorCode() { return "ERR-AI-" + reason.name(); }
+    @Override public ErrorCode code() {
+        return switch (reason) {
+            case DISABLED, NOT_CONFIGURED, PROVIDER_AUTHENTICATION -> BaobabErrors.ASSISTANT_OFF;
+            case LIMIT_REACHED -> BaobabErrors.ASSISTANT_LIMIT;
+            case PROVIDER_RATE_LIMITED, PROVIDER_FAILED, REFUSED, TOOL_FAILED -> BaobabErrors.ASSISTANT_FAILED;
+        };
+    }
+    @Override public String getErrorReason() { return reason.name(); }
 }

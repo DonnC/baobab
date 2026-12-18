@@ -51,6 +51,6 @@ class BaobabRuntimeModeControllerTest {
                                 }
                                 """))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-002"));
+                .andExpect(jsonPath("$.code").value("BB-20"));
     }
 }

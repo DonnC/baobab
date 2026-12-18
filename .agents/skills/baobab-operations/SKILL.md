@@ -105,8 +105,9 @@ Useful settings:
 | Property | Purpose |
 | --- | --- |
 | `baobab.schema.skip-unchanged` | `false` runs every changelog on each start, for diagnosis |
-| `baobab.security.sessions.storage=jdbc` | Required with several servers |
-| `baobab.security.login-rate-limit.storage=jdbc` | Required with several servers |
+| `spring.session.timeout` | Idle session length (15m) |
+| `baobab.security.sessions.max-lifetime` | Longest session (12h) |
+| `baobab.security.sso.issuer` | The server's public address, for applications that sign people in through Baobab |
 | `baobab.realtime.allowed-origins` | Extra WebSocket origins |
 | `baobab.scheduling.enabled=false` | Stops jobs on this server |
 | `baobab.files.root-path` | Upload location |
@@ -236,7 +237,7 @@ The guard does not check triggers, views, grants, performance or business correc
 ```bash
 baobab stop
 baobab backup create
-baobab backup restore /path/snapshot-UUID --target /new/recovery/runtime
+baobab backup restore /path/snapshot-UUID --target /new/recovery/runtime   # after a failure: delete the folder, empty the database, run again
 ```
 
 A snapshot covers the runtime, database, configuration and files. For PostgreSQL also pass `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped.

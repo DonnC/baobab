@@ -1,6 +1,8 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabHookInvocationException;
+import com.baobab.core.exception.ErrorCode;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +15,7 @@ import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -53,6 +56,29 @@ class BaobabHookProcessorTest {
         hookManager.fire("Task", HookEvent.BEFORE_SAVE, new HookedDocument(), null);
 
         assertThat(hooks.seen).containsExactly("first", "second");
+    }
+
+    @Test
+    void aRefusalReachesTheCallerAsItWasThrownAndAnyOtherFailureIsWrapped() {
+        HookManager hookManager = new HookManager();
+        RefusingHooks hooks = new RefusingHooks();
+        new BaobabHookProcessor(provider(hookManager)).postProcessAfterInitialization(hooks, "refusingHooks");
+
+        hooks.failure = new ErrorCode("LOAN-10", "OVER_LIMIT", 400, "Over the limit.", "Lower it.").failure("Stop at 500.");
+        assertThatThrownBy(() -> hookManager.fire("Task", HookEvent.BEFORE_SAVE, new HookedDocument(), null)).isSameAs(hooks.failure);
+
+        hooks.failure = new IllegalStateException("broken");
+        assertThatThrownBy(() -> hookManager.fire("Task", HookEvent.BEFORE_SAVE, new HookedDocument(), null))
+                .isInstanceOf(BaobabHookInvocationException.class);
+    }
+
+    private static final class RefusingHooks {
+        private RuntimeException failure;
+
+        @BaobabHook(resource = "Task", event = HookEvent.BEFORE_SAVE)
+        public void refuse(HookContext context) {
+            throw failure;
+        }
     }
 
     private static final class AnnotatedHooks {

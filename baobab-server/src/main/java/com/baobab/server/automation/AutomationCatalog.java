@@ -2,10 +2,10 @@ package com.baobab.server.automation;
 
 import tools.jackson.core.JacksonException;
 import com.baobab.core.automation.*;
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.BaobabCacheRegion;
-import com.baobab.core.cache.CacheScope;
-import com.baobab.core.cache.InMemoryBaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
+import com.baobab.core.utils.BaobabConstants;
+import org.springframework.cache.Cache;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import com.baobab.core.security.TenantContext;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -26,8 +26,7 @@ public class AutomationCatalog {
     private final ObjectProvider<AutomationDefinition> nativeDefinitions;
     private final ObjectProvider<AutomationWorkerGrant> nativeGrants;
     /** Workers check their grants on every claim, heartbeat and checkpoint; reading registrations each time is wasted work. */
-    private final BaobabCacheRegion cache;
-    static final java.time.Duration CACHE_TTL = java.time.Duration.ofSeconds(10);
+    private final Cache cache;
     private static final String REGISTRATIONS = "registrations";
     private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
 
@@ -35,12 +34,13 @@ public class AutomationCatalog {
     public long generation() { return generation.get(); }
 
     public AutomationCatalog(JdbcAutomationStore store, JdbcTemplate jdbc, ObjectMapper mapper, ObjectProvider<AutomationDefinition> definitions,
-            ObjectProvider<AutomationWorkerGrant> grants, ObjectProvider<BaobabCacheManager> caches) {
+            ObjectProvider<AutomationWorkerGrant> grants, ObjectProvider<BaobabCaches> caches) {
         // The store owns the automation tables; requiring it makes sure they exist first.
         java.util.Objects.requireNonNull(store);
         this.jdbc=jdbc; this.mapper=mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
         this.nativeDefinitions=definitions; this.nativeGrants=grants;
-        this.cache=caches.getIfAvailable(InMemoryBaobabCacheManager::new).region("automation-catalog", CacheScope.TENANT);
+        this.cache=caches.getIfAvailable(() -> new BaobabCaches(new ConcurrentMapCacheManager()))
+            .workspace(BaobabConstants.CacheRegions.AUTOMATION_CATALOG);
     }
     public List<AutomationDefinition> definitions() {
         var all = new ArrayList<>(nativeDefinitions.orderedStream().toList());
@@ -57,10 +57,10 @@ public class AutomationCatalog {
     @SuppressWarnings("unchecked")
     public List<Registration> registrations() {
         var cached = cache.get(REGISTRATIONS);
-        if (cached.isPresent()) return (List<Registration>) cached.get();
+        if (cached != null) return (List<Registration>) cached.get();
         List<Registration> loaded = List.copyOf(jdbc.query("SELECT definition,principal,runtime FROM baobab_automation_external WHERE tenant=? ORDER BY workflow,version",
             (rs,n) -> new Registration(decode(rs.getString(1)),rs.getString(2),rs.getString(3)),TenantContext.requireTenantId()));
-        cache.put(REGISTRATIONS, loaded, CACHE_TTL);
+        cache.put(REGISTRATIONS, loaded);
         return loaded;
     }
     @Transactional public Registration register(Registration request, AutomationEngine engine) {

@@ -1,0 +1,157 @@
+{
+  "name": "ConnectedApp",
+  "module": "core",
+  "description": "An application people sign in to with their Baobab account.",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "metadata": {
+    "resource_label": "Connected App",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabConnectedApp",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "connected_app_main",
+      "label": "Application",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "connected_app_left",
+          "fields": [
+            {
+              "id": "connected-app-app-name",
+              "fieldname": "app_name",
+              "fieldtype": "Data",
+              "label": "Name",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "connected-app-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": true,
+              "in_list_view": true
+            },
+            {
+              "id": "connected-app-app-type",
+              "fieldname": "app_type",
+              "fieldtype": "Select",
+              "label": "Type",
+              "options": "Server\nBrowser or mobile",
+              "default": "Server",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "A server app keeps a secret. A browser or mobile app cannot."
+            },
+            {
+              "id": "connected-app-client-id",
+              "fieldname": "client_id",
+              "fieldtype": "Data",
+              "label": "Client ID",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "connected_app_right",
+          "fields": [
+            {
+              "id": "connected-app-redirect-uris",
+              "fieldname": "redirect_uris",
+              "fieldtype": "Text",
+              "label": "Return Addresses",
+              "mandatory": true,
+              "placeholder": "https://portal.example.com/login/callback",
+              "description": "Where people go after signing in, one per line."
+            },
+            {
+              "id": "connected-app-logout-uris",
+              "fieldname": "logout_uris",
+              "fieldtype": "Text",
+              "label": "Sign-out Addresses",
+              "description": "Where people may go after signing out, one per line."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "connected_app_access",
+      "label": "Access",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "connected_app_access_left",
+          "fields": [
+            {
+              "id": "connected-app-scopes",
+              "fieldname": "scopes",
+              "fieldtype": "MultiSelect",
+              "label": "May See",
+              "options": "profile | Name\nemail | Email address\nroles | Roles\napi | Everything the person can, through the API",
+              "default": "profile\nemail"
+            },
+            {
+              "id": "connected-app-role",
+              "fieldname": "role",
+              "fieldtype": "Link",
+              "label": "Only for Role",
+              "options": "Role"
+            }
+          ]
+        },
+        {
+          "id": "connected_app_access_right",
+          "fields": [
+            {
+              "id": "connected-app-ask-consent",
+              "fieldname": "ask_consent",
+              "fieldtype": "Check",
+              "label": "Ask People First",
+              "default": true,
+              "description": "Off for apps of your own organisation."
+            },
+            {
+              "id": "connected-app-logo",
+              "fieldname": "logo",
+              "fieldtype": "Attach",
+              "label": "Logo",
+              "options": ".png,.jpg,.jpeg,.webp | 1MB",
+              "attach_config": {
+                "is_private": false
+              }
+            },
+            {
+              "id": "connected-app-client-secret-hash",
+              "fieldname": "client_secret_hash",
+              "fieldtype": "Text",
+              "label": "Secret",
+              "hidden": true,
+              "read_only": true,
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

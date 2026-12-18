@@ -72,6 +72,9 @@ export interface BaobabFieldDefinition {
   indexed?: boolean;
   in_list_view?: boolean;
   options?: string | null;
+  fetch_from?: string | null;
+  unique?: boolean;
+  no_copy?: boolean;
 }
 
 export interface BaobabResourceDefinition {
@@ -103,6 +106,8 @@ export interface BaobabExtractedFieldContract {
   unique: boolean;
   virtual: boolean;
   options?: string | null;
+  fetch_from?: string | null;
+  no_copy?: boolean;
 }
 
 export interface BaobabExtractedSchemaContract {
@@ -244,15 +249,6 @@ export interface BaobabWebPageRuntime {
   script?: string | null;
   styles?: string | null;
   metadata?: Record<string, unknown> | null;
-}
-
-export interface BaobabErrorResponse {
-  timestamp: string;
-  status: number;
-  error: string;
-  message: string;
-  path: string;
-  code: string;
 }
 
 export type BaobabDocument = Record<string, unknown>;

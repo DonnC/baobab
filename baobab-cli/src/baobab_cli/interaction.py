@@ -29,6 +29,30 @@ def confirm(question: str, default: bool = False) -> bool:
     return typer.confirm(question, default=default) if interactive() else default
 
 
+def choose(question: str, choices: dict[str, str], option: str) -> str:
+    """Pick one of the known values, given with their labels; the only one there is needs no question."""
+    if len(choices) == 1:
+        return next(iter(choices))
+    from baobab_cli.errors import fail
+    if not choices:
+        raise fail(f'{question}: there is nothing to choose from.')
+    values = list(choices)
+    if not interactive():
+        raise fail(f'{question} is required. No terminal is attached, so pass {option}: {", ".join(values)}.')
+    for number, value in enumerate(values, 1):
+        typer.echo(f'  {number}. {choices[value]}')
+
+    def picked(answer: str) -> str:
+        answer = str(answer).strip()
+        if answer in choices:
+            return answer
+        if answer.isdecimal() and 1 <= int(answer) <= len(values):
+            return values[int(answer) - 1]
+        raise typer.BadParameter(f'enter a number from 1 to {len(values)}.')
+
+    return typer.prompt(question, value_proc=picked)
+
+
 def prompt(question: str, default=_UNSET, option: str | None = None, **options):
     """Ask for a value; without a terminal use the default, or stop and say which option supplies it."""
     if interactive():

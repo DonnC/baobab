@@ -3,10 +3,10 @@ import { BrandingService } from '../../core/branding/branding.service';
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 
 import { RequestContextService } from '../../core/auth/request-context.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 import { BAOBAB_SCRIPT_WINDOW_KEY, DEFAULT_SCRIPT_DATE_LOCALE } from '../../utils/constants/script-bridge.const';
 import { APP_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 
@@ -31,7 +31,7 @@ interface ScriptListOptions {
 export class BaobabScriptBridgeService {
   private readonly branding = inject(BrandingService);
   private readonly http = inject(BaobabHttpService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly router = inject(Router);
   private readonly context = inject(RequestContextService);
 

@@ -1,34 +1,40 @@
 package com.baobab.task.service;
 
+import com.baobab.core.controller.BaobabMethod;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
-import com.baobab.core.realtime.RealtimeDispatchRequest;
-import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.service.DocumentService;
-import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.SubTaskItem;
 import com.baobab.task.document.Task;
-import org.springframework.stereotype.Service;
-
-import java.time.LocalDate;
-import java.util.LinkedHashMap;
+import com.baobab.task.hooks.TaskErrors;
 import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 public class TaskService extends DocumentService<Task> {
 
-    private final RealtimeService realtimeService;
-
-    public TaskService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, RealtimeService realtimeService) {
+    public TaskService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
         super(baobabDB, resourceRegistry, Task.class);
-        this.realtimeService = realtimeService;
     }
 
+    /** The Complete action in Desk. The assistant may offer it too, and always asks first. */
+    @BaobabMethod(assistant = true)
+    public Map<String, Object> complete(Task task, Map<String, Object> args) {
+        if ("Done".equals(task.getStatus())) {
+            throw TaskErrors.ALREADY_DONE.failure("This task is already done.");
+        }
+        task.setStatus("Done");
+        if (args.get("completion_artifact_url") instanceof String url && StringUtils.hasText(url)) {
+            task.setCompletionArtifactUrl(url.trim());
+        }
+        Task saved = save(task);
+        return Map.of("name", saved.getName(), "status", saved.getStatus(), "message", "The task is done.");
+    }
+
+    /** The first task of a project, with its usual checklist. */
     public Task createPrimaryTask(Project project, String actor) {
-        UUID assignedUserId = BaobabUuidUtils.parseUuid(actor).orElse(null);
         Task task = new Task();
         task.setSubject(project.getProjectName() + " kickoff and delivery plan");
         task.setProject(project.getId());
@@ -36,47 +42,19 @@ public class TaskService extends DocumentService<Task> {
         task.setStatus("Open");
         task.setPriority("High");
         task.setDescription("Coordinate kickoff, milestones, and execution for " + project.getProjectName() + ".");
-        task.setAssignedTo(assignedUserId);
-        SubTaskItem kickoffAgenda = new SubTaskItem();
-        kickoffAgenda.setTitle("Confirm kickoff agenda");
-        kickoffAgenda.setAssignedTo(assignedUserId);
-        kickoffAgenda.setStatus("Todo");
-        kickoffAgenda.setNotes("Share agenda with stakeholders before kickoff.");
-        task.getSubTaskItems().add(kickoffAgenda);
-
-        SubTaskItem milestoneBreakdown = new SubTaskItem();
-        milestoneBreakdown.setTitle("Break work into deliverable milestones");
-        milestoneBreakdown.setAssignedTo(assignedUserId);
-        milestoneBreakdown.setStatus("Todo");
-        task.getSubTaskItems().add(milestoneBreakdown);
-
-        task.addComment("Comment", "Task created as the primary execution lane for project " + project.getProjectName() + ".", actor);
+        task.getSubTaskItems().add(step("Confirm kickoff agenda", "Share agenda with stakeholders before kickoff."));
+        task.getSubTaskItems().add(step("Break work into deliverable milestones", null));
+        task.addComment("Comment", "Created when project " + project.getProjectName() + " was activated.", actor);
         return save(task);
     }
 
-    public Task complete(Task task, String completionArtifactUrl) {
-        task.setStatus("Done");
-        if (task.getDueDate() == null) {
-            task.setDueDate(LocalDate.now());
+    private static SubTaskItem step(String title, String notes) {
+        SubTaskItem step = new SubTaskItem();
+        step.setTitle(title);
+        step.setStatus("Todo");
+        if (notes != null) {
+            step.setNotes(notes);
         }
-        task.setCompletionArtifactUrl(completionArtifactUrl);
-        Task saved = save(task);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("project", saved.getProject());
-        payload.put("status", saved.getStatus());
-        realtimeService.publish(RealtimeDispatchRequest.builder()
-                .document(saved)
-                .category("task.completed")
-                .title("Task completed")
-                .message("Task " + saved.getSubject() + " was completed.")
-                .actionUrl("/desk/task/" + saved.getName())
-                .payload(payload)
-                .build());
-        return saved;
+        return step;
     }
-
-    public Optional<Task> getTaskWorkspace(String key) {
-        return getDocument("Task", key);
-    }
-
 }

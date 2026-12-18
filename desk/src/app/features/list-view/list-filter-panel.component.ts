@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
+import { BbIcon } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { DOCUMENT_TYPE_API_PREFIX } from '../../utils/constants/api-endpoints.const';
 import {
   ListFilter,
@@ -19,7 +19,7 @@ export interface LinkChoice {
 /** Edits a list's filters as rows of field, condition and value; applies them all at once. */
 @Component({
   selector: 'app-list-filter-panel',
-  imports: [IconComponent],
+  imports: [BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-filter-panel.component.html'
 })

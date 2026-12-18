@@ -22,7 +22,8 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml"]
 POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml"]
 PYPROJECT = ["baobab-cli/pyproject.toml", "sdk/python/rpa/pyproject.toml"]
-PACKAGE_JSON = ["desk/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json"]
+PACKAGE_JSON = ["desk/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json",
+                "desk/projects/ui-angular/package.json"]
 PY_INIT = "baobab-cli/src/baobab_cli/__init__.py"
 
 

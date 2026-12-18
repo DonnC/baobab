@@ -47,9 +47,9 @@ describe('The mention box', () => {
   const record: MentionChoice = { kind: 'record', ...task, detail: 'Fix the pump', canOpen: true };
 
   function setup(canShare = true) {
-    jasmine.clock().install().mockDate();
-    const mentions = { search: jasmine.createSpy().and.returnValue(of([closed, type])), records: jasmine.createSpy().and.returnValue(of([record])) };
-    const sharing = { share: jasmine.createSpy().and.returnValue(of({})) };
+    vi.useFakeTimers();
+    const mentions = { search: vi.fn().mockReturnValue(of([closed, type])), records: vi.fn().mockReturnValue(of([record])) };
+    const sharing = { share: vi.fn().mockReturnValue(of({})) };
     TestBed.configureTestingModule({ providers: [{ provide: MentionsService, useValue: mentions }, { provide: RecordSharingService, useValue: sharing }] });
     const fixture = TestBed.createComponent(MentionInputComponent);
     fixture.componentRef.setInput('documentType', 'Task');
@@ -57,13 +57,13 @@ describe('The mention box', () => {
     fixture.componentRef.setInput('canShare', canShare);
     fixture.detectChanges();
     const box: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea');
-    const settle = () => { jasmine.clock().tick(250); fixture.detectChanges(); };
+    const settle = () => { vi.advanceTimersByTime(250); fixture.detectChanges(); };
     const type_ = (text: string) => { box.value = text; box.setSelectionRange(text.length, text.length); box.dispatchEvent(new Event('input')); settle(); };
     const press = (key: string) => { box.dispatchEvent(new KeyboardEvent('keydown', { key })); settle(); };
     return { fixture, box, type: type_, press, mentions, sharing };
   }
 
-  afterEach(() => jasmine.clock().uninstall());
+  afterEach(() => vi.useRealTimers());
 
   it('says who cannot open the record, and shares it with them', () => {
     const { fixture, box, type: write, press, sharing } = setup();
@@ -93,7 +93,10 @@ describe('The mention box', () => {
     press('Enter');
     expect(box.value).toBe('See @Task: ');
     // Enter before the search returns takes nothing from the earlier list.
-    box.value = 'See @Task: zzz'; box.setSelectionRange(14, 14); box.dispatchEvent(new Event('input')); fixture.detectChanges();
+    box.value = 'See @Task: zzz';
+    box.setSelectionRange(14, 14);
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('li').length).toBe(0);
     write('See @Task: pump');
     expect(mentions.records).toHaveBeenCalledWith('Task', 'pump');

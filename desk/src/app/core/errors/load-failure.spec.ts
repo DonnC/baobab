@@ -1,18 +1,20 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { BbEmptyState } from '@baobab/ui-angular';
 
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
 import { loadFailure } from './load-failure';
 
 describe('A failed load', () => {
   it('offers another try only when it may help', () => {
-    for (const status of [0, 500, 503]) expect(loadFailure(new HttpErrorResponse({ status })).retry).withContext(`${status}`).toBeTrue();
-    for (const status of [403, 404]) expect(loadFailure(new HttpErrorResponse({ status })).retry).withContext(`${status}`).toBeFalse();
-    expect(loadFailure(new TypeError('x')).retry).toBeTrue();
+    for (const status of [0, 500, 503])
+      expect(loadFailure(new HttpErrorResponse({ status })).retry, `${status}`).toBe(true);
+    for (const status of [403, 404])
+      expect(loadFailure(new HttpErrorResponse({ status })).retry, `${status}`).toBe(false);
+    expect(loadFailure(new TypeError('x')).retry).toBe(true);
   });
 
   it('shows a button only when there is something to do', () => {
-    const fixture = TestBed.createComponent(EmptyStateComponent);
+    const fixture = TestBed.createComponent(BbEmptyState);
     fixture.componentRef.setInput('title', 'This record can\'t be opened');
     fixture.componentRef.setInput('message', 'Something went wrong.');
     fixture.detectChanges();

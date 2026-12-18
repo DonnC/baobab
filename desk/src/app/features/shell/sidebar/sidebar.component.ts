@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { AutomationService } from '../../automation/automation.service';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { BbIcon } from '@baobab/ui-angular';
 import { BrandingService } from '../../../core/branding/branding.service';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE } from '../../../utils/constants/routes.const';
 import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
@@ -18,7 +18,7 @@ function readCollapsedGroups(): ReadonlySet<string> {
 
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, RouterLinkActive, IconComponent],
+  imports: [RouterLink, RouterLinkActive, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sidebar.component.html'
 })
@@ -53,7 +53,8 @@ export class SidebarComponent {
       links: [
         { label: 'Users', documentType: 'User', icon: 'users' },
         { label: 'Roles', documentType: 'Role', icon: 'shield-check' },
-        { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' }
+        { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' },
+        { label: 'Connected Apps', documentType: 'ConnectedApp', icon: 'log-in' }
       ]
     },
     {

@@ -240,6 +240,24 @@ public class BaobabMigrationService {
         }
     }
 
+    /** The tables in the database that are named like a document's, as the database writes them. */
+    Set<String> getDocumentTables() {
+        try (Connection connection = dataSource.getConnection()) {
+            Set<String> tables = new HashSet<>();
+            try (ResultSet resultSet = connection.getMetaData().getTables(null, connection.getSchema(), null, new String[]{"TABLE", "BASE TABLE"})) {
+                while (resultSet.next()) {
+                    String name = resultSet.getString("TABLE_NAME");
+                    if (name.toLowerCase(Locale.ROOT).startsWith("tab")) {
+                        tables.add(name);
+                    }
+                }
+            }
+            return tables;
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to list tables", exception);
+        }
+    }
+
     public List<String> getExistingColumns(String tableName) {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();

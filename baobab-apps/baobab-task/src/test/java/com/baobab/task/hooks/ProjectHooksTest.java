@@ -73,7 +73,7 @@ class ProjectHooksTest {
                 && "project.saved".equals(request.category())
                 && "Project updated".equals(request.title())
                 && "Project Claims automation was saved.".equals(request.message())
-                && "/desk/project/PRJ-001".equals(request.actionUrl())
+                && "/desk/app/Project/PRJ-001".equals(request.actionUrl())
                 && "Active".equals(request.payload().get("status"))
                 && !request.payload().containsKey("task")));
     }

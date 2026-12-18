@@ -82,7 +82,7 @@ class GitInstallTest(unittest.TestCase):
     def test_scaffolded_app_is_its_own_repository(self):
         with tempfile.TemporaryDirectory() as temp:
             workspace = build_workspace(Path(temp))
-            created = scaffold_app(workspace, 'Expenses', 'test', 'com.example.expenses')
+            created = scaffold_app(workspace, 'Expenses', 'test', 'com.example.expenses', author='Ada Lovelace', author_email='ada@example.com')
             self.assertTrue((created.module_dir / '.git').is_dir())
             self.assertIn('target/', (created.module_dir / '.gitignore').read_text())
 

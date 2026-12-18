@@ -46,7 +46,7 @@ For HTTP, prefer Spring's `RestTestClient` (`@AutoConfigureRestTestClient` besid
 
 Generated code is rewritten, so do not test its internals.
 
-For portals: `baobab portal test OWNER NAME`, `baobab portal e2e OWNER NAME`, `baobab portal sdk-test`.
+For portals: `baobab portal test --app APP --name NAME`, `baobab portal e2e --app APP --name NAME`, `baobab portal sdk-test`.
 
 For packaging: `baobab release verify --target PATH --portal APP/PORTAL` tests deployed artifacts on a separate database, never production records. `baobab test upgrade` runs prepare, rehearse, apply, accept and restore on an owned PostgreSQL 16 container, including damaging changes that must be refused. It needs Docker.
 
@@ -78,7 +78,7 @@ baobab logs --lines 200
 curl --fail http://127.0.0.1:8081/baobab/actuator/health/readiness
 ```
 
-Then Desk: **Exception Log** for server errors, **Background Job** for job failures, **System Metric** for timings.
+Then Desk: type an error's code (`BB-90`) or paste its reference (`7K4M2Q`, `ISS-…`) into search to explain and trace it, or `GET /api/trace?reference=`; **Exception Log** for server errors, **Background Job** for job failures, **System Metric** for timings.
 
 | Symptom | Check |
 | --- | --- |

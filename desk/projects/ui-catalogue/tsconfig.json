@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/ui-catalogue",
+    "types": []
+  },
+  "files": [
+    "src/main.ts"
+  ],
+  "references": []
+}

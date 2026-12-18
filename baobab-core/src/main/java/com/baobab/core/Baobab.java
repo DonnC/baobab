@@ -8,7 +8,7 @@ import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -102,8 +102,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(HookManager.class);
     }
 
-    public static BaobabCacheManager cache() {
-        return getInstance(BaobabCacheManager.class);
+    public static BaobabCaches cache() {
+        return getInstance(BaobabCaches.class);
     }
 
     public static BaobabMetrics metrics() {
@@ -238,7 +238,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
             throw new IllegalStateException("Cannot create a " + documentType, failure);
         }
         document.setResourceType(documentType);
-        return service.insert(documentType, service.hydrateDocument(documentType, document, values));
+        return service.insert(documentType, service.applyInput(documentType, document, values));
+    }
+
+    /**
+     * The values a new record may take from this one, as Desk's Duplicate does: without its id, name and owner,
+     * fields marked {@code no_copy}, unique fields and passwords. Change what differs and pass them to {@link #create}.
+     */
+    public static Map<String, @Nullable Object> copyValues(BaobabDocument record) {
+        return com.baobab.core.service.DocumentCopy.values(meta(), record);
     }
 
     @SuppressWarnings("unchecked")
@@ -266,9 +274,50 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
     }
 
+    /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */
+    public static com.baobab.core.security.BaobabConnectedApps connectedApps() {
+        return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
+    }
+
+    /** An app's home page for the current user, and the numbers and lists on it: {@code Baobab.homes().home("task")}. */
+    public static com.baobab.core.home.BaobabAppHomes homes() {
+        return getInstance(com.baobab.core.home.BaobabAppHomes.class);
+    }
+
+    /**
+     * The reference of the running request or job, such as {@code 7K4M2Q}, to show to people and search
+     * for later; empty outside both.
+     */
+    public static Optional<String> reference() {
+        return com.baobab.core.audit.BaobabReference.current();
+    }
+
+    /**
+     * What people did and what happened to records. An app records its own steps and asks where a record is:
+     * {@code Baobab.activity().record("loan.submitted", loan)}, {@code Baobab.activity().latest(loan, "loan.*")}.
+     */
+    public static com.baobab.core.audit.BaobabActivity activity() {
+        return getInstance(com.baobab.core.audit.BaobabActivity.class);
+    }
+
+    /** The exceptions and activity behind a reference, as the current user may read them. */
+    public static com.baobab.core.audit.BaobabTrace trace(String reference) {
+        return getInstance(com.baobab.core.audit.BaobabTraces.class).find(reference);
+    }
+
+    /** The workspace's model for an app's own features: {@code Baobab.ai().client().prompt().user(text).call().content()}. */
+    public static com.baobab.core.ai.BaobabAi ai() {
+        return getInstance(com.baobab.core.ai.BaobabAi.class);
+    }
+
     /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
     public static com.baobab.core.mention.BaobabMentions mentions() {
         return getInstance(com.baobab.core.mention.BaobabMentions.class);
+    }
+
+    /** Where the database differs from the document definitions: {@code Baobab.schema().differences("Task")}. */
+    public static com.baobab.core.generator.BaobabSchema schema() {
+        return getInstance(com.baobab.core.generator.BaobabSchema.class);
     }
 
     /** Throws {@link BaobabPermissionDeniedException} (403) unless the current user may perform {@code action}. */

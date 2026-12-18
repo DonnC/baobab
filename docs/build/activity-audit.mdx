@@ -10,7 +10,7 @@ trusted app code can record additional business events. Retention and archival b
 
 1. Open **Activity** under Operations. Use **Sign-ins**, **Sign-outs**, **Denied**, **Failed**, **Record changes** or **Jobs** for common investigations. Search fields use exact matches; combine them with outcome, category and date.
 2. Open an event for its identity, target, request context and bounded additional details.
-3. Select a request ID to find correlated events. An operation ID connects background work across execution chunks.
+3. Select a reference to [trace it](/build/exception-logs#trace-a-reference): everything recorded for the same request. An operation ID connects background work across execution chunks.
 4. Readers granted the separate `AuditEvent.read_installation` action can open **Installation security** for
    unauthenticated attempts. Claimed actor/tenant headers never establish identity or membership.
 
@@ -26,6 +26,43 @@ inaccessible targets may no longer open, while the captured evidence remains.
 ![Standard Audit Event list](/assets/screens/desk-audit-default-list.png)
 
 ![Read-only audit form with native record navigation](/assets/screens/desk-audit-default-form.png)
+
+## Replay what happened
+
+**Timeline** puts the recorded steps of a person, or of one record, in order. Use it to look into a complaint, an audit finding or a suspected misuse.
+
+Open it from:
+
+- **Activity**, with **Timeline**.
+- An event in Activity, with **Replay from here**: the hour after it, for the person behind it.
+- The play button in a record's Activity panel. On a user, it shows what they did.
+
+Choose the person and the time. Each record is a row on the map, and each step a mark on it. **Play** goes through them; the arrows take one step at a time. Show only **Changes**, **Denied** or **Failed**, or only one session. A step shows who, when and where from, and the values before and after.
+
+What to know when you rely on it:
+
+- Changing a document's design is recorded with what changed: its fields, naming and settings, such as **Track Views**.
+- It shows recorded steps, not the screen. Reading a record is recorded only for document types with **Track Views**, or listed in `baobab.audit.track-views`. Both are off by default.
+- Values before and after need **Track changes** on the document type.
+- Steps recorded outside a sign-in session, such as calls with a token, are grouped by time: a break of 30 minutes starts a new group, marked as estimated.
+- A failed sign-in proves nobody's identity, so it is not in anyone's timeline. Find it under **Installation security**.
+- It covers up to 31 days and 500 steps at a time.
+
+It needs the `replay` action on Audit Event, besides read access. Field policies and record scopes apply: a hidden field stays hidden, and without access to a type's history its values are left out. Opening a timeline is recorded, with who looked and at whom.
+
+```http
+GET /api/activity/timeline?person=amy@example.com&from=2026-12-16T08:00:00Z&to=2026-12-16T17:00:00Z
+GET /api/activity/timeline?document_type=Loan&document_id=<id>
+GET /api/activity/timeline.csv?person=amy@example.com
+```
+
+App code has the same, for the current user:
+
+```java
+ActivityTimeline day = Baobab.activity().timeline(ActivityQuery.person("amy@example.com", from, to));
+```
+
+Activity is written just after a change is saved, so a server that stops at that moment can lose the last events. Where that is not acceptable, set `baobab.audit.with-transaction=true`: the change and its activity are saved together or not at all, and each save takes a little longer.
 
 ## What each record means
 
@@ -109,29 +146,33 @@ Baobab.mentions().tell(application, before, note);       // tells those newly me
 
 Use `Mention.plain(text)` where people read the text outside Desk, such as a report. `document.addComment(...)` stores a comment with the document without checking its mentions or telling anyone.
 
-## Record custom events
+## Record your own events
 
-Inject `com.baobab.core.audit.AuditRecorder` into trusted app code:
-
-```java
-String event = audit.record("shipping.dispatched", "Shipment", shipment.getId().toString());
-```
-
-Optional details and controls use the builder:
+Record a step of your business whenever it happens, from a service, a hook or a job:
 
 ```java
-String event = audit.record(AuditEventRequest.builder()
-    .action("shipping.dispatched")
-    .category(AuditCategory.APPLICATION)
-    .outcome(AuditOutcome.COMPLETED)
-    .referenceType("Shipment")
-    .referenceId(shipment.getId().toString())
-    .referenceName(shipment.getName())
-    .source("shipping")
-    .operationId(dispatchId)
-    .details(Map.of("parcel_count", 3))
-    .build());
+Baobab.activity().record("loan.submitted", loan);
+
+Baobab.activity().event("loan.approved").about(loan)
+        .label("Approved by the branch manager")
+        .detail("amount", 12000)
+        .record();
 ```
+
+Name it after your app and what happened. The label is what people read. It shows in Activity and in the timelines of the person and the record, with who did it and from where filled in. Use `.denied(reason)` for a step that was refused and `.failed(reason)` for one that did not work.
+
+Ask where a record is, or how it got there:
+
+```java
+Optional<ActivityStep> now = Baobab.activity().latest(loan, "loan.*");
+List<ActivityStep> steps = Baobab.activity().history(loan, "loan.*", 20);   // newest first
+```
+
+These two read for the app, whatever the current user may see; check before you show the result. Keep the status your rules depend on in a field of the document itself: events are written after the change is saved, and a deployment may remove old ones.
+
+`record()` waits for your transaction: nothing is recorded when it rolls back. `recordNow()` saves the event in the same transaction, and fails it when the event cannot be saved.
+
+`AuditRecorder` with `AuditEventRequest.builder()` is the layer beneath, for a category, time or outcome of your own. Its `record(...)` returns an ID.
 
 The returned ID identifies a submission; it does not confirm persistence. Record a completed action after
 its local work succeeds. If synchronous evidence is required, explicitly use `audit.recordSync(...)` with
@@ -160,7 +201,7 @@ API for authorized consumers. Avoid loading the full ledger into memory.
 
 `X-Baobab-Request-Id` preserves the existing caller-correlation response behaviour, with bounded sanitization.
 `X-Baobab-Audit-Id` is always generated by the server for captured requests and matches the event's
-`request_id`. A supplied request ID is stored separately as `external_request_id`. Neither ID authenticates
+`request_id`, the [reference](/build/exception-logs#trace-a-reference) people see. A refused request's event carries its error code in `reason_code`. A supplied request ID is stored separately as `external_request_id`. Neither ID authenticates
 an actor. Each event also carries a server `instance`: a UUID generated once per JVM by default.
 Set `baobab.audit.instance` to a deployment-managed instance label when stable infrastructure correlation is
 needed; labels are bounded to 140 characters. When a refusal occurs before MVC route matching, the stored route falls back to `/api/**` rather than

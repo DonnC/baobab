@@ -2,14 +2,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed,
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { BbDatetime, BbEmptyState, BbIcon, BbOverlay, BbStatusBadge, IconName } from '@baobab/ui-angular';
 
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
-import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
-import { IconName } from '../../shared/ui/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge.component';
 import { ListViewColumn } from '../../utils/helpers/list-view.helper';
 import { buildCellDisplay, isExportableListField, readCellValue } from '../../utils/helpers/list-view.helper';
 import {
@@ -29,6 +24,7 @@ import { LinkChoice, ListFilterPanelComponent } from './list-filter-panel.compon
 import { canCustomizeDocument, canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DEFAULT_DOCUMENT_VIEW_DATA_KEY, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
+import { AppHomeService } from '../module-home/app-home.service';
 import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './file-browser.component';
 import { ListViewFacade } from './list-view.facade';
@@ -38,7 +34,7 @@ const EXPORT_LIMIT = 1000;
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, StatusBadgeComponent, IconComponent, FileBrowserComponent, Datetime, ListFilterPanelComponent, EmptyStateComponent],
+  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -49,12 +45,14 @@ export class ListViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly facade = inject(ListViewFacade);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
   private readonly shellState = inject(ShellStateService);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly http = inject(BaobabHttpService);
+  private readonly homes = inject(AppHomeService);
   private readonly refreshKey = signal(0);
   protected readonly exportMenuOpen = signal(false);
+  protected readonly homeMenuOpen = signal(false);
   protected readonly columnMenuOpen = signal(false);
   protected readonly filterPanelOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);
@@ -281,6 +279,7 @@ export class ListViewComponent {
   protected toggleFilterPanel(): void {
     this.filterPanelOpen.update(current => !current);
     this.exportMenuOpen.set(false);
+    this.homeMenuOpen.set(false);
     this.columnMenuOpen.set(false);
   }
 
@@ -306,7 +305,31 @@ export class ListViewComponent {
     this.refreshKey.update(current => current + 1);
   }
 
+  protected toggleHomeMenu(): void {
+    const open = !this.homeMenuOpen();
+    this.closePopovers();
+    this.homeMenuOpen.set(open);
+  }
+
+  /** The list as it is filtered and sorted now, as a block on the person's own home of this app. */
+  protected async addToHome(label: string, type: string): Promise<void> {
+    const current = this.vm();
+    if (!current || !label.trim()) {
+      return;
+    }
+    const filters = withSearch(current.schema, this.filters(), this.search()).map(({ field, op, value }) =>
+      ({ field, op, value: Array.isArray(value) ? value.join(', ') : value }));
+    const order = this.order();
+    const sort = type === 'List' && order ? { order_by: order.field, order: order.direction } : {};
+    this.homeMenuOpen.set(false);
+    await this.homes.add(current.schema.module, {
+      type, label: label.trim(), settings: { document: current.documentType, ...(filters.length ? { filters } : {}), ...sort, ...(type === 'Shortcut' && filters.length ? { count: '{}' } : {}) }
+    });
+    this.overlay.showSuccess('Added to home', `${label.trim()} is on your ${this.shellState.moduleLabel(current.schema.module)} home.`);
+  }
+
   protected toggleExportMenu(): void {
+    this.homeMenuOpen.set(false);
     this.exportMenuOpen.update(current => !current);
     this.columnMenuOpen.set(false);
     this.filterPanelOpen.set(false);
@@ -315,6 +338,7 @@ export class ListViewComponent {
   protected toggleColumnMenu(): void {
     this.columnMenuOpen.update(current => !current);
     this.exportMenuOpen.set(false);
+    this.homeMenuOpen.set(false);
     this.filterPanelOpen.set(false);
   }
 
@@ -340,6 +364,7 @@ export class ListViewComponent {
 
   private closePopovers(): void {
     this.exportMenuOpen.set(false);
+    this.homeMenuOpen.set(false);
     this.columnMenuOpen.set(false);
     this.filterPanelOpen.set(false);
   }
@@ -420,6 +445,7 @@ export class ListViewComponent {
       return;
     }
     this.exportMenuOpen.set(false);
+    this.homeMenuOpen.set(false);
     const result = await firstValueFrom(this.http.getListResult(current.documentType, {
       limit: EXPORT_LIMIT,
       offset: 0,

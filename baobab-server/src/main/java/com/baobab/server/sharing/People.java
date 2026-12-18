@@ -41,6 +41,13 @@ public class People {
         return found.values().stream().limit(limit).toList();
     }
 
+    /** Roles whose name contains {@code query}. */
+    public List<BaobabDocument> roles(String query, int limit) {
+        String text = query == null ? "" : query.trim();
+        return documents.getList(BaobabConstants.Resources.ROLE, text.isEmpty() ? List.of()
+                : List.of(new FilterCriterion("role_name", SqlFilterOperator.ILIKE, "%" + text + "%")), ListOrder.ascending("role_name"), limit, 0);
+    }
+
     /** An active user by id or email. */
     public Optional<BaobabDocument> active(String idOrEmail) {
         return documents.getDocument(BaobabConstants.Resources.USER, idOrEmail)

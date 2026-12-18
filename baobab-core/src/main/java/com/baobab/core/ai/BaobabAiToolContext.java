@@ -1,5 +1,8 @@
 package com.baobab.core.ai;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.model.ToolContext;
+
 /**
  * Where a tool call happens.
  *
@@ -17,4 +20,12 @@ public record BaobabAiToolContext(String conversation, String documentType, Stri
 
     /** A chat beside a form, saved or new, whose fields the assistant may suggest values for. */
     public boolean formChat() { return documentType != null; }
+
+    /** Where Spring AI's {@link ToolContext} carries this, for {@code @Tool} methods that take one. */
+    public static final String KEY = "baobab";
+
+    public static BaobabAiToolContext from(@Nullable ToolContext context) {
+        return context != null && context.getContext().get(KEY) instanceof BaobabAiToolContext chat
+                ? chat : new BaobabAiToolContext(null, null, null, false);
+    }
 }

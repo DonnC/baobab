@@ -89,19 +89,22 @@ public final class BaobabConstants {
         public static final String USER_NOTIFICATION = "UserNotification";
         public static final String NOTIFICATION_TEMPLATE = "NotificationTemplate";
         public static final String NOTIFICATION_RULE = "NotificationRule";
+        public static final String CONNECTED_APP = "ConnectedApp";
         public static final String EMAIL_LAYOUT = "EmailLayout";
         public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String SYSTEM_METRIC = "SystemMetric";
         public static final String RECORD_SHARE = "RecordShare";
+        /** Changed copies of an app's home: the workspace's, and each person's. */
+        public static final String APP_HOME = "AppHome";
         public static final String AUTOMATION_RUN = "AutomationRun";
         public static final String AUTOMATION_BOT = "AutomationBot";
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
                 INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
-                AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE);
+                AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);
 
         private Resources() {
         }
@@ -116,6 +119,7 @@ public final class BaobabConstants {
         public static final String APP_VERSION = "app_version";
         public static final String MANIFEST_VERSION = "manifest_version";
         public static final String AUTHOR = "author";
+        public static final String AUTHOR_EMAIL = "author_email";
         public static final String DESCRIPTION = "description";
         public static final String ENABLED = "enabled";
         public static final String INSTALLED = "installed";
@@ -171,8 +175,10 @@ public final class BaobabConstants {
         public static final String METADATA_SCHEMA = "metadata.schema";
         /** A document's authoring record (global). */
         public static final String METADATA_AUTHORING = "metadata.authoring";
-        /** A document's form runtime, built per tenant; a design change evicts it in every tenant. */
+        /** A document's form runtime, built per tenant; a design change clears it. */
         public static final String METADATA_FORM_RUNTIME = "metadata.form-runtime";
+        /** The bots registered from outside; short-lived, as workers on every server read it. */
+        public static final String AUTOMATION_CATALOG = "automation-catalog";
 
         private CacheRegions() {
         }
@@ -218,6 +224,8 @@ public final class BaobabConstants {
         public static final String USER_NOTIFICATIONS = "/queue/notifications";
         public static final String DOCUMENT_EVENTS = "/topic/documents";
         public static final String TENANT_ACTIVITY_PREFIX = "/topic/tenant/";
+        /** Records of a type were added, changed or deleted: only the type is named, so whoever shows them asks again. */
+        public static final String DOCUMENTS_CHANGED = "documents.changed";
 
         private RealtimeDestinations() {
         }

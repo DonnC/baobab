@@ -14,6 +14,22 @@ spring:
     console:
       enabled: false
       path: /h2-console
+  ai:
+    mcp:
+      server:
+        # true offers the assistant's tools to other AI clients at /mcp, to callers who sign in.
+        enabled: false
+        name: baobab
+        # One request, one answer: each runs as whoever sent it, and any server of a cluster can take it.
+        protocol: stateless
+        # The assistant's tools are offered through its own checks, never as bare beans.
+        tool-callback-converter: false
+  session:
+    # How long a session lasts without use. baobab.security.sessions.max-lifetime ends it however busy it is.
+    timeout: 15m
+    jdbc:
+      # Baobab creates the tables itself.
+      initialize-schema: never
   servlet:
     multipart:
       max-file-size: 20MB

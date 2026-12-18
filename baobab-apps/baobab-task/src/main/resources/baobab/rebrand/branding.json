@@ -1,0 +1,10 @@
+{
+  "product_name": "Northwind",
+  "brand_color": "#c2541f",
+  "sidebar_color": "#16324f",
+  "support_url": "https://example.com/help",
+  "sign_in_heading": "Good to see you",
+  "sign_in_message": "Use your Northwind staff account",
+  "terms_url": "https://example.com/terms",
+  "privacy_url": "https://example.com/privacy"
+}

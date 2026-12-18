@@ -46,6 +46,15 @@ class LocalBaobabCredentialsTest {
                 .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_auth_credentials", Integer.class)).isEqualTo(2);
     }
+    @Test void theDemoDeveloperGetsAPasswordOnceAndKeepsAChosenOne() {
+        var store = store();
+        store.provisionDemoDeveloper("default");
+        String sql = "SELECT password_hash FROM baobab_auth_credentials WHERE user_name = ?";
+        assertThat(encoder.matches("developer-secret", jdbc.queryForObject(sql, String.class, BaobabSecurityService.DEVELOPER_EMAIL))).isTrue();
+        store.changePassword("default", BaobabSecurityService.DEVELOPER_EMAIL, "developer-secret", "my-own-password-1");
+        store.provisionDemoDeveloper("default");
+        assertThat(encoder.matches("my-own-password-1", jdbc.queryForObject(sql, String.class, BaobabSecurityService.DEVELOPER_EMAIL))).isTrue();
+    }
     @Test void passwordsAreTenantBoundAndDisabledUsersCannotLogin() throws Exception {
         var store = store(); store.bootstrap("default", bootstrap("admin-password-123")); active(true);
         assertThatThrownBy(() -> store.authenticate("another", BaobabSecurityService.ADMIN_EMAIL, "admin-password-123"))

@@ -10,7 +10,6 @@ import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.UUID;
 
 @Slf4j
 public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
@@ -37,10 +36,7 @@ public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
 
         String requestId = com.baobab.core.audit.AuditExecutionContext.current().map(context->context.requestId)
-                .orElse(request.getHeader(BaobabConstants.HEADER_REQUEST_ID));
-        if (requestId == null || requestId.isBlank()) {
-            requestId = UUID.randomUUID().toString();
-        }
+                .orElseGet(com.baobab.core.audit.BaobabReference::next);
         String responseId=com.baobab.core.audit.AuditExecutionContext.current()
                 .map(context->context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId).orElse(requestId);
         response.setHeader(BaobabConstants.HEADER_REQUEST_ID, responseId);

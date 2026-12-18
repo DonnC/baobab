@@ -5,7 +5,8 @@ import { BaobabFieldDefinition, BaobabResourceDefinition } from '../../data-acce
 const DEFAULT_LINK_MAPPING = {
   id: 'id',
   title: 'title',
-  description: 'description'
+  description: 'description',
+  record: 'record'
 };
 
 const INTERNAL_CHILD_FIELDS = new Set(['parent', 'parenttype', 'parentfield', 'idx']);
@@ -51,7 +52,10 @@ const toTableField = (field: BaobabFieldDefinition): TableColumnDef => ({
   default: field.default_value,
   indexed: field.indexed,
   in_list_view: field.in_list_view,
-  options: field.options ?? undefined
+  options: field.options ?? undefined,
+  fetch_from: field.fetch_from ?? undefined,
+  unique: field.unique,
+  no_copy: field.no_copy
 }) as TableColumnDef;
 
 const buildLinkConfig = (targetDocument: string, existing?: DocumentField['link_config']) => ({
@@ -190,7 +194,7 @@ export const applyBaobabRuntimeHints = (
 
 export const updateSchemaDocumentMetadata = (
   schema: DocumentDefinition,
-  patch: Partial<Record<'autoname' | 'track_changes' | 'is_child_table' | 'readonly_after_save' | 'user_cannot_create' | 'single', unknown>>
+  patch: Partial<Record<'autoname' | 'track_changes' | 'track_views' | 'is_child_table' | 'readonly_after_save' | 'user_cannot_create' | 'single', unknown>>
 ): DocumentDefinition => {
   const cloned = structuredClone(schema) as DocumentDefinition & Record<string, unknown> & {
     metadata?: Record<string, unknown>;

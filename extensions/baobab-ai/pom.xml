@@ -13,7 +13,7 @@
 
     <artifactId>baobab-ai</artifactId>
     <name>baobab-ai</name>
-    <description>Model providers for the Baobab assistant: Anthropic (official Java SDK) and OpenAI-compatible servers.</description>
+    <description>Model providers for the Baobab assistant: Spring AI's Anthropic and OpenAI models.</description>
 
     <dependencies>
         <dependency>
@@ -22,9 +22,8 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.anthropic</groupId>
-            <artifactId>anthropic-java</artifactId>
-            <version>3.22.0</version>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-anthropic</artifactId>
             <exclusions>
                 <exclusion>
                     <groupId>com.squareup.okhttp3</groupId>
@@ -33,7 +32,17 @@
             </exclusions>
         </dependency>
         <dependency>
-            <!-- The SDK's HTTP client, as OkHttp 5 names it. -->
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.squareup.okhttp3</groupId>
+                    <artifactId>okhttp</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- Both models' HTTP client, as OkHttp 5 names it. -->
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>okhttp-jvm</artifactId>
             <version>${okhttp.version}</version>

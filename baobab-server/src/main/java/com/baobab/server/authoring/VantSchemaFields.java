@@ -2,8 +2,10 @@ package com.baobab.server.authoring;
 
 import tools.jackson.databind.JsonNode;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -31,6 +33,34 @@ public final class VantSchemaFields {
             return;
         }
         forEachSectionField(schema.path("sections"), visitor);
+    }
+
+    /** Fields whose required mark depends on the form: hidden ones, and those with a condition on them, their section or step. */
+    public static Set<String> conditionalFields(JsonNode schema) {
+        Set<String> names = new HashSet<>();
+        if (schema == null) {
+            return names;
+        }
+        for (JsonNode step : schema.path("steps")) {
+            collectHideable(step.path("sections"), hideable(step), names);
+        }
+        collectHideable(schema.path("sections"), false, names);
+        return names;
+    }
+
+    private static void collectHideable(JsonNode sections, boolean hidden, Set<String> names) {
+        for (JsonNode section : sections) {
+            boolean all = hidden || hideable(section);
+            forEachColumnField(section.path("columns"), field -> {
+                if ((all || hideable(field) || text(field, "mandatory_depends_on") != null) && text(field, "fieldname") != null) {
+                    names.add(text(field, "fieldname"));
+                }
+            });
+        }
+    }
+
+    private static boolean hideable(JsonNode node) {
+        return text(node, "depends_on") != null || node.path("hidden").asBoolean(false);
     }
 
     /** Field nodes keyed by fieldname; fields without a name are left out. */

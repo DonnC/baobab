@@ -143,7 +143,7 @@ public class AuthorizedDocumentWriter {
             if (key != null || single) { accepted.remove("id"); accepted.remove("name"); }
             secretFields.resolve(type, accepted, create ? Map.of() : documents.toDocumentMap(type, doc));
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
-            documents.hydrateDocument(type, doc, normalized);
+            documents.applyInput(type, doc, normalized);
             BaobabDocument saved = create ? documents.insert(type, doc) : documents.save(doc);
             if (!access.within(type, create ? BaobabRecordAccess.DIRECT : BaobabRecordAccess.WRITE, saved))
                 throw new BaobabPermissionDeniedException("This " + type + " would be outside the records you may work with.");

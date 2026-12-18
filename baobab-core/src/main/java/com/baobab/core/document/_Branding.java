@@ -18,6 +18,18 @@ public abstract class _Branding extends BaobabDocument {
     private String sidebarColor;
     private String supportUrl;
     private Boolean showPoweredBy;
+    private String signInHeading;
+    private String termsUrl;
+    private String privacyUrl;
+
+    public String getSignInMessage() { return readDataValue("sign_in_message", String.class); }
+    public void setSignInMessage(String value) { putDataValue("sign_in_message", value); }
+
+    public Object getSignInBackground() { return getData().get("sign_in_background"); }
+    public void setSignInBackground(Object value) { putDataValue("sign_in_background", value); }
+
+    public String getSignInCss() { return readDataValue("sign_in_css", String.class); }
+    public void setSignInCss(String value) { putDataValue("sign_in_css", value); }
 
     public Object getLogo() { return getData().get("logo"); }
     public void setLogo(Object value) { putDataValue("logo", value); }

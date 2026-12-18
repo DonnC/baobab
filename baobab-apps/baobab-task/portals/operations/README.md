@@ -1,4 +1,4 @@
-# Task Operations: an Angular portal shipped with an app
+# Task operations: an Angular portal shipped with an app
 
 A separate Angular and Tailwind application that the Task app ships and Baobab's server hosts at `/task-portal/`. It reads and writes the same Task records as Desk, under the same accounts and permissions. Deploying it needs no extra Node or Angular process.
 
@@ -23,10 +23,10 @@ baobab up --no-setup
 
 The portal is a quick look, not a second Desk: it shows a few records and links to Desk for the rest.
 
-- **Overview**: totals for all of the workspace's tasks, the next unfinished work and recent projects.
+- **Overview**: totals for all the tasks you may read, what is next and recent projects.
 - **Tasks**: the first 8 matching tasks, with search and status and project filters; **See all in Desk** opens the same filter in Desk.
 - **Projects**: the 6 most recent, each opening its tasks.
-- **Task details**: change status, priority and the handover note, or create a task and find it in Desk.
+- **A task**: change its status, priority and description, or create one and find it in Desk. Its address can be shared: `/task-portal/tasks?task=TSK-2026-00001`.
 - **Build your own**: the three commands that create, develop and build a portal like this one.
 
 ## How it works
@@ -39,16 +39,25 @@ The portal is a quick look, not a second Desk: it shows a few records and links 
 | Permission hints | `/api/system/status` | Hides create and edit actions from read-only accounts. The server still enforces every rule. |
 | Hosting | `/task-portal/` | Compiled assets are public; the APIs behind them are not. |
 
-The portal has its own `package.json` and lockfile, independent of Desk, and uses the SDK from `sdk/typescript/portal`. Source is in `src/`. The read model and its controller live in the Task app's Java module, and `src/main/resources/baobab/portals.json` registers the prefix.
+The portal has its own `package.json` and lockfile, independent of Desk, and uses the SDK from `sdk/typescript/portal` and the components from `desk/projects/ui-angular`. The read model and its controller live in the Task app's Java module, and `src/main/resources/baobab/portals.json` registers the prefix.
+
+| In `src/app` | Holds |
+| --- | --- |
+| `app.routes.ts` | The pages. Each is downloaded when first opened, and all but sign-in need a session. |
+| `core/session.ts` | Who is signed in, what they may do, and every request made as them. |
+| `core/tasks.ts` | The task and project requests. A save sends the version it read, so nobody's newer change is overwritten. |
+| `shell`, `overview`, `tasks`, `projects`, `build`, `sign-in` | One folder for each page. |
+
+Pages load their data with Angular's `resource` and use Signal Forms. The look comes from Baobab's components and colours with Tailwind utilities; the portal has no styles of its own.
 
 ## Develop, test and ship
 
 ```bash
-baobab portal install task operations   # npm ci with the portal's own lockfile
-baobab portal dev task operations       # live reload on port 4300, API proxied to 8080
-baobab portal test task operations      # unit tests in a headless browser
-baobab portal e2e task operations       # a real browser against a fresh in-memory server
-baobab portal build task operations     # production build, staged for the app
+baobab portal install --app task --name operations      # npm ci with the portal's own lockfile
+baobab portal dev --app task --name operations          # live reload on port 4300, API proxied to 8080
+baobab portal test --app task --name operations         # unit tests
+baobab portal e2e --app task --name operations          # a real browser against a fresh in-memory server
+baobab portal build --app task --name operations        # production build, staged for the app
 baobab release app task --output task-release.zip
 ```
 

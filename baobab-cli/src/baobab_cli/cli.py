@@ -15,6 +15,7 @@ from baobab_cli.commands import rpa as rpa_commands
 from baobab_cli.commands import auth as auth_commands
 from baobab_cli.commands import data_import as import_commands
 from baobab_cli.commands import notify as notify_commands
+from baobab_cli.commands import document as document_commands
 
 app = typer.Typer(help="Develop in a Baobab clone (up, down, setup) or operate a packaged runtime (start, stop, restart).")
 
@@ -42,5 +43,6 @@ app.add_typer(rpa_commands.app, name="rpa")
 
 app.add_typer(import_commands.app, name="import")
 app.add_typer(notify_commands.app, name="notify")
+app.add_typer(document_commands.app, name="document")
 
 app.add_typer(auth_commands.app, name="auth")

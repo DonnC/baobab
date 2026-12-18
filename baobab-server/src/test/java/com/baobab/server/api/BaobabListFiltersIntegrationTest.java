@@ -109,13 +109,52 @@ class BaobabListFiltersIntegrationTest {
     }
 
     @Test
+    void oneSearchLooksInSeveralFieldsAndCanLeaveOutTheTotal() throws Exception {
+        list("?order_by=subject&search=" + suffix.toUpperCase() + "&search_in=name,subject", ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(4)))
+                .andExpect(header().string(BaobabDocumentController.TOTAL_COUNT_HEADER, "4"));
+        list("?count=false&priority=High&order_by=subject&search=" + suffix, ADMIN)
+                .andExpect(jsonPath("$[*].subject", contains("North two " + suffix, "South one " + suffix)))
+                .andExpect(header().doesNotExist(BaobabDocumentController.TOTAL_COUNT_HEADER));
+        // Wildcards in the text are ordinary characters.
+        list("?search=North%25" + suffix, ADMIN).andExpect(jsonPath("$", hasSize(0)));
+        list("?search=x&search_in=due_date", ADMIN).andExpect(status().isBadRequest());
+
+        String clerk = clerkWithTaskRights();
+        list("?search=" + suffix, clerk).andExpect(jsonPath("$", hasSize(3)));
+        list("?search=High&search_in=priority", clerk).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aSaveWithoutARequiredValueIsRefused() throws Exception {
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON).content("{\"priority\": \"Low\"}"), ADMIN)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Subject is required.")));
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \" \"}"), ADMIN).andExpect(status().isBadRequest());
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"priority\": \"High\"}"), ADMIN).andExpect(status().isOk());
+    }
+
+    /** A screen that holds links looks their records up together, by id. */
+    @Test
+    void findsRecordsByTheirIds() throws Exception {
+        String found = list("?filters=" + filters("[\"subject\",\"=\",\"North one " + suffix + "\"]"), ADMIN)
+                .andReturn().getResponse().getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(found, "$[0].id");
+        list("?filters=" + filters("[\"id\",\"in\",[\"" + id + "\",\"" + java.util.UUID.randomUUID() + "\"]]"), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].subject", contains("North one " + suffix)));
+        list("?filters=" + filters("[\"id\",\"=\",\"not-an-id\"]"), ADMIN).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void refusesFiltersThatDoNotFitTheDocument() throws Exception {
         list("?filters=" + filters("[\"due_date\",\">\",\"next week\"]"), ADMIN)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("not a valid value for")));
+                .andExpect(jsonPath("$.detail", containsString("not a valid value for")));
         list("?filters=" + filters("[\"salary\",\"=\",\"1\"]"), ADMIN)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("has no field salary")));
+                .andExpect(jsonPath("$.detail", containsString("has no field salary")));
         list("?filters=" + filters("[\"subject\",\"~\",\"x\"]"), ADMIN).andExpect(status().isBadRequest());
         list("?filters=" + filters("[\"due_date\",\"like\",\"2026%\"]"), ADMIN).andExpect(status().isBadRequest());
         list("?filters=not-json", ADMIN).andExpect(status().isBadRequest());

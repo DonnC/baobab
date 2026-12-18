@@ -30,16 +30,14 @@ Failures of both are recorded in `ExceptionLog` with source `hook` or `job`.
 Mark a hook `mode = HookExecutionMode.ASYNC` (see [Write hooks](/build/lifecycle#write-hooks)). It runs on the shared Baobab executor after the save commits, so it cannot veto the save and does not run if the save rolls back.
 
 ```java
-@BaobabHook(resource = "Task", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
-public void notifyAssignee(Task task, HookContext context) {
-    if (context.hasChanged("assigned_to") && task.getAssignedTo() != null) {
-        realtimeService.publish(RealtimeDispatchRequest.builder()
-                .userId(task.getAssignedTo().toString())
-                .category("task.assigned")
-                .title("New task")
-                .message(task.getSubject())
-                .build());
-    }
+@BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
+public void publishProjectActivity(Project project, HookContext context) {
+    realtimeService.publish(RealtimeDispatchRequest.builder()
+            .document(project)
+            .category("project.saved")
+            .title("Project updated")
+            .message("Project " + project.getProjectName() + " was saved.")
+            .build());
 }
 ```
 

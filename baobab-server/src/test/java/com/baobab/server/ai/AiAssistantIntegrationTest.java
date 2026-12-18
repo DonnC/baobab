@@ -1,11 +1,26 @@
 package com.baobab.server.ai;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.ai.*;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AbstractMessage;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.part.*;
+import org.springframework.ai.chat.metadata.*;
+import org.springframework.ai.chat.model.*;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.DefaultToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,10 +36,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import reactor.core.publisher.Flux;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -51,6 +67,7 @@ class AiAssistantIntegrationTest {
 
     @TestConfiguration
     static class Fake {
+        @Bean LeaveTools leaveTools() { return new LeaveTools(); }
         @Bean FakeProvider fakeProvider() { return new FakeProvider(); }
         @Bean BaobabAiAgent claimsAgent() {
             return new BaobabAiAgent() {
@@ -62,33 +79,80 @@ class AiAssistantIntegrationTest {
         }
     }
 
-    /** Replies from a script, one step per call, and remembers what it was sent. */
-    static class FakeProvider implements BaobabAiProvider {
-        final Deque<Function<BaobabAiRequest, BaobabAiResponse>> script = new ConcurrentLinkedDeque<>();
-        final List<BaobabAiRequest> requests = new CopyOnWriteArrayList<>();
-        public String id() { return "fake"; }
-        public String label() { return "Fake"; }
-        public List<BaobabAiModel> models(BaobabAiConnection connection) { return List.of(new BaobabAiModel("fake-1", "Fake 1")); }
-        public BaobabAiResponse send(BaobabAiRequest request, Consumer<String> onText) {
-            requests.add(request);
-            BaobabAiResponse response = Objects.requireNonNull(script.poll(), "no scripted reply left").apply(request);
-            response.parts().stream().filter(BaobabAiMessage.Text.class::isInstance).forEach(p -> onText.accept(((BaobabAiMessage.Text) p).text()));
-            return response;
+    @BaobabAiTools
+    static class LeaveTools {
+        static final List<String> BOOKED = new CopyOnWriteArrayList<>();
+        @Tool(description = "Days of leave left.") int leaveBalance(String employee) { return 12; }
+        @Tool(description = "Book leave.", requiresConfirmation = true) String bookLeave(String employee, int days) {
+            BOOKED.add(employee + ":" + days + ":" + BaobabAiExecution.isActive() + ":" + TenantContext.requireCurrent().userId());
+            return "Booked";
         }
     }
 
-    static BaobabAiResponse text(String text) {
-        return new BaobabAiResponse(List.of(new BaobabAiMessage.Text(text)), BaobabAiResponse.StopReason.END, new BaobabAiUsage(100, 20, 80));
+    /** What the model was sent for one step. */
+    record Sent(Prompt prompt) {
+        private List<String> system() {
+            return prompt.getInstructions().stream().filter(SystemMessage.class::isInstance).map(Message::getText).toList();
+        }
+        String instructions() { return system().get(0); }
+        String turnContext() { return system().get(1); }
+        List<String> tools() {
+            return ((ToolCallingChatOptions) prompt.getOptions()).getToolCallbacks().stream().map(tool -> tool.getToolDefinition().name()).toList();
+        }
+        List<MessagePart> parts() {
+            return prompt.getInstructions().stream().flatMap(message -> ((AbstractMessage) message).getParts().stream()).toList();
+        }
+        List<Result> results() {
+            return ((AbstractMessage) prompt.getInstructions().getLast()).getParts().stream().filter(ToolResultPart.class::isInstance)
+                    .map(part -> new Result(((ToolResultPart) part).toToolResponse().responseData(), ((ToolResultPart) part).isError())).toList();
+        }
     }
 
-    static BaobabAiResponse call(String id, String tool, Map<String, Object> input) {
-        return new BaobabAiResponse(List.of(new BaobabAiMessage.ToolCall(id, tool, input)), BaobabAiResponse.StopReason.TOOL_USE, new BaobabAiUsage(50, 10, 0));
+    record Result(String content, boolean error) {}
+
+    /** Replies from a script, one step per call, and remembers what it was sent. */
+    static class FakeProvider implements BaobabAiProvider {
+        final Deque<Function<Sent, ChatResponse>> script = new ConcurrentLinkedDeque<>();
+        final List<Sent> requests = new CopyOnWriteArrayList<>();
+        public String id() { return "fake"; }
+        public String label() { return "Fake"; }
+        public List<BaobabAiModel> models(BaobabAiConnection connection) { return List.of(new BaobabAiModel("fake-1", "Fake 1")); }
+        public ChatModel chatModel(BaobabAiConnection connection, BaobabAiModelOptions options) {
+            return new ChatModel() {
+                public ChatOptions getOptions() { return DefaultToolCallingChatOptions.builder().model(options.model()).build(); }
+                public ChatResponse call(Prompt prompt) {
+                    Sent sent = new Sent(prompt);
+                    requests.add(sent);
+                    return Objects.requireNonNull(script.poll(), "no scripted reply left").apply(sent);
+                }
+                // Real models answer on a thread of their own.
+                public Flux<ChatResponse> stream(Prompt prompt) {
+                    return Flux.defer(() -> Flux.just(call(prompt))).subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
+                }
+            };
+        }
     }
 
-    static List<BaobabAiMessage.ToolResult> results(BaobabAiRequest request) {
-        BaobabAiMessage last = request.messages().get(request.messages().size() - 1);
-        return last.parts().stream().filter(BaobabAiMessage.ToolResult.class::isInstance).map(BaobabAiMessage.ToolResult.class::cast).toList();
+    static ChatResponse text(String text) { return reply("STOP", List.of(TextPart.of(text)), new DefaultUsage(100, 20, 120, null, 80L, null)); }
+
+    static ChatResponse call(String id, String tool, Map<String, Object> input) { return reply("TOOL_CALLS", List.of(toolCall(id, tool, input)), new DefaultUsage(50, 10)); }
+
+    static MessagePart toolCall(String id, String tool, Map<String, Object> input) {
+        return new ToolCallPart(new AssistantMessage.ToolCall(id, "function", tool, com.baobab.core.utils.BaobabJsonUtils.toJson(input)), null, Map.of());
     }
+
+    static ChatResponse reply(String finish, List<MessagePart> parts, Usage usage) {
+        FinishReasonCategory category = switch (finish) {
+            case "LENGTH" -> FinishReasonCategory.TRUNCATED;
+            case "TOOL_CALLS" -> FinishReasonCategory.TOOL_CALL;
+            default -> FinishReasonCategory.COMPLETED;
+        };
+        return new ChatResponse(List.of(new Generation(AssistantMessage.builder().parts(parts).build(),
+                ChatGenerationMetadata.builder().finishReason(finish).finishReasonCategory(category).build())),
+                ChatResponseMetadata.builder().usage(usage).build());
+    }
+
+    static List<Result> results(Sent request) { return request.results(); }
 
     @BeforeEach
     void enable() throws Exception {
@@ -108,9 +172,9 @@ class AiAssistantIntegrationTest {
         assertThat(events.get("activity")).anyMatch(e -> e.contains("search_knowledge"));
         assertThat(textOf(events)).contains("Turn on section navigation.");
         assertThat(events.get("done")).singleElement().asString().contains("\"waiting\":false");
-        BaobabAiRequest first = fake.requests.get(0);
+        Sent first = fake.requests.get(0);
         assertThat(first.instructions()).contains("You are the assistant inside Baobab Desk").contains("# Knowledge index");
-        assertThat(first.tools()).extracting(BaobabAiToolSpec::name).contains("search_knowledge", "search_records", "update_record")
+        assertThat(first.tools()).contains("search_knowledge", "search_records", "update_record")
                 .contains("run_sql_query") // administrators hold every action, run_sql included
                 .doesNotContain("propose_field_values");
         assertThat(first.turnContext()).contains("Workspace: default");
@@ -160,15 +224,55 @@ class AiAssistantIntegrationTest {
                 org.hamcrest.Matchers.containsString("Assistant denied task"))));
     }
 
+    @Test
+    void severalQuestionsInOneReplyRunTogetherOnceAllAreAnswered() throws Exception {
+        LeaveTools.BOOKED.clear();
+        fake.script.add(request -> reply("TOOL_CALLS", List.of(toolCall("b1", "bookLeave", Map.of("employee", "Ama", "days", 2)),
+                toolCall("b2", "leaveBalance", Map.of("employee", "Ama")),
+                toolCall("b3", "bookLeave", Map.of("employee", "Kofi", "days", 3))), new DefaultUsage(50, 10)));
+        Map<String, List<String>> asked = chat(null, "Book leave for both.");
+        assertThat(asked.get("approval")).hasSize(2).first().asString().contains("\"summary\":\"Book leave\"").contains("\"after\":\"Ama\"");
+        String id = conversationId(asked);
+
+        Map<String, List<String>> first = decide(id, "b1", "allow");
+        assertThat(first.get("done")).singleElement().asString().contains("\"waiting\":true");
+        assertThat(LeaveTools.BOOKED).isEmpty();
+
+        fake.script.add(request -> text("Done."));
+        assertThat(textOf(decide(id, "b3", "deny"))).isEqualTo("Done.");
+        assertThat(LeaveTools.BOOKED).containsExactly("Ama:2:true:" + ADMIN);
+        assertThat(fake.requests.getLast().results()).extracting(Result::content).containsExactly("\"Booked\"", "12", AiAssistant.DENIED);
+    }
+
+    @Test
+    void aNewQuestionLeavesWaitingCallsUnrun() throws Exception {
+        LeaveTools.BOOKED.clear();
+        fake.script.add(request -> call("b1", "bookLeave", Map.of("employee", "Ama", "days", 2)));
+        String id = conversationId(chat(null, "Book leave."));
+        fake.script.add(request -> text("Sure."));
+        chat(id, "Never mind. What day is it?");
+        assertThat(LeaveTools.BOOKED).isEmpty();
+        assertThat(fake.requests.getLast().parts()).anySatisfy(part -> assertThat(part).isInstanceOfSatisfying(ToolResultPart.class,
+                result -> assertThat(result.toToolResponse().responseData()).isEqualTo(AiAssistant.MOVED_ON)));
+    }
+
+    @Test
+    void appsUseTheWorkspacesModelWithinItsLimits() {
+        record Triage(String team, int urgency) {}
+        fake.script.add(request -> text("{\"team\":\"Billing\",\"urgency\":4}"));
+        Triage triage = TenantContext.callAs(new TenantExecution(WORKSPACE, ADMIN, Set.of(), false), () -> Baobab.ai().client().prompt().user("Which team?").call().entity(Triage.class));
+        assertThat(triage).isEqualTo(new Triage("Billing", 4));
+    }
+
     // ---- Guardrails ----
 
     @Test
     void frameworkRecordsAreNeverChangedAndTheAttemptIsAudited() throws Exception {
-        fake.script.add(request -> new BaobabAiResponse(List.of(
-                new BaobabAiMessage.ToolCall("c1", "update_record", Map.of("document_type", "Role", "name", "System Manager", "values", Map.of("description", "x"))),
-                new BaobabAiMessage.ToolCall("c2", "delete_record", Map.of("document_type", "AuditEvent", "name", "anything")),
-                new BaobabAiMessage.ToolCall("c3", "run_document_method", Map.of("document_type", "Project", "name", "P-1", "method", "activate"))),
-                BaobabAiResponse.StopReason.TOOL_USE, new BaobabAiUsage(50, 10, 0)));
+        fake.script.add(request -> reply("TOOL_CALLS", List.of(
+                toolCall("c1", "update_record", Map.of("document_type", "Role", "name", "System Manager", "values", Map.of("description", "x"))),
+                toolCall("c2", "delete_record", Map.of("document_type", "AuditEvent", "name", "anything")),
+                toolCall("c3", "run_document_method", Map.of("document_type", "Project", "name", "P-1", "method", "activate"))),
+                new DefaultUsage(50, 10)));
         fake.script.add(request -> text("I cannot do that."));
 
         Map<String, List<String>> events = chat(null, "Change the admin role, clear the audit log and activate P-1.");
@@ -258,9 +362,9 @@ class AiAssistantIntegrationTest {
         Map<String, List<String>> events = stream(post("/api/ai/chat").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"message\":\"Hi\",\"agent\":\"claims\"}"));
         assertThat(textOf(events)).isEqualTo("Claim C-1.");
-        BaobabAiRequest request = fake.requests.get(0);
+        Sent request = fake.requests.get(0);
         assertThat(request.turnContext()).contains("<agent_guidance>\nQuote the claim number in every answer.\n</agent_guidance>");
-        assertThat(request.tools()).extracting(BaobabAiToolSpec::name).contains("search_records").doesNotContain("run_sql_query");
+        assertThat(request.tools()).contains("search_records").doesNotContain("run_sql_query");
         assertThat(request.turnContext()).doesNotContain("run_sql_query");
 
         // Continuing the chat keeps its agent.
@@ -279,9 +383,9 @@ class AiAssistantIntegrationTest {
         fake.script.add(request -> text("Suggested a subject."));
         Map<String, List<String>> events = stream(post("/api/ai/chat").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"message\":\"Suggest a subject\",\"document_type\":\"Task\",\"draft\":{\"description\":\"Supplier late\",\"_secret\":\"x\",\"nope\":\"y\"}}"));
-        BaobabAiRequest first = fake.requests.get(0);
+        Sent first = fake.requests.get(0);
         assertThat(first.turnContext()).contains("filling in a new Task").contains("Supplier late").doesNotContain("_secret").doesNotContain("nope");
-        assertThat(first.tools()).extracting(BaobabAiToolSpec::name).contains("propose_field_values");
+        assertThat(first.tools()).contains("propose_field_values");
         assertThat(events.get("proposal")).singleElement().asString().contains("Call the supplier");
         String id = conversationId(events);
         as(get("/api/ai/conversations/" + id), ADMIN).andExpect(jsonPath("$.mode").value("draft"));
@@ -336,21 +440,21 @@ class AiAssistantIntegrationTest {
 
     @Test
     void callsFromACutOffReplyNeverRunAndProviderStateIsSentBack() throws Exception {
-        BaobabAiMessage.ProviderState state = new BaobabAiMessage.ProviderState("fake", "{\"signature\":\"s1\"}");
-        fake.script.add(request -> new BaobabAiResponse(List.of(state,
-                new BaobabAiMessage.ToolCall("c1", "update_record", Map.of("document_type", "Role"))),
-                BaobabAiResponse.StopReason.MAX_TOKENS, new BaobabAiUsage(50, 10, 0)));
+        MessagePart state = new ReasoningPart("Think.", null, new OpaquePayload("fake", "signature", "s1"), Map.of());
+        fake.script.add(request -> reply("LENGTH", List.of(state,
+                toolCall("c1", "update_record", Map.of("document_type", "Role"))),
+                new DefaultUsage(50, 10)));
         fake.script.add(request -> text("Done."));
 
         Map<String, List<String>> events = chat(null, "Change a role.");
 
         assertThat(events).doesNotContainKey("approval");
         assertThat(textOf(events)).contains("Done.");
-        BaobabAiRequest retry = fake.requests.get(1);
-        assertThat(retry.messages()).anySatisfy(message -> assertThat(message.parts()).contains(state));
+        Sent retry = fake.requests.get(1);
+        assertThat(retry.parts()).contains(state);
         assertThat(results(retry)).singleElement().satisfies(result -> {
             assertThat(result.error()).isTrue();
-            assertThat(result.content()).isEqualTo(AiAssistant.CUT_OFF);
+            assertThat(result.content()).isEqualTo(AiAnswer.CUT_OFF);
         });
     }
 
@@ -358,7 +462,7 @@ class AiAssistantIntegrationTest {
     void nothingRunsWhileTheAssistantIsOff() throws Exception {
         settings(false);
         Map<String, List<String>> events = chat(null, "Hi");
-        assertThat(events.get("error")).singleElement().asString().contains("ERR-AI-DISABLED");
+        assertThat(events.get("error")).singleElement().asString().contains("BB-60");
         assertThat(fake.requests).isEmpty();
         as(get("/api/ai/status"), ADMIN).andExpect(jsonPath("$.enabled").value(false))
                 .andExpect(jsonPath("$.configured").value(true)).andExpect(jsonPath("$.key_from_server").value(true));

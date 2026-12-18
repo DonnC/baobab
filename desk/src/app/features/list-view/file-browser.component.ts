@@ -2,13 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { finalize } from 'rxjs';
+import { BbDatetime, BbIcon, BbOverlay } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument } from '../../data-access/models/baobab-api.models';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
-import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { Datetime } from '../../shared/ui/datetime/datetime';
-import { OverlayManagerService } from '../../shared/ui/dialog/overlay-manager.service';
 
 interface FolderNode {
   path: string;
@@ -38,13 +36,13 @@ type FileViewMode = 'list' | 'grid';
 @Component({
   selector: 'app-file-browser',
   host: { class: 'flex min-h-0 flex-1' },
-  imports: [RouterLink, IconComponent, Datetime],
+  imports: [RouterLink, BbIcon, BbDatetime],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './file-browser.component.html'
 })
 export class FileBrowserComponent {
   private readonly http = inject(BaobabHttpService);
-  private readonly overlay = inject(OverlayManagerService);
+  private readonly overlay = inject(BbOverlay);
 
   readonly rows = input<BaobabDocument[]>([]);
   readonly documentType = input.required<string>();

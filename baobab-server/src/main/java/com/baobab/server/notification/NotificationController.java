@@ -1,6 +1,7 @@
 package com.baobab.server.notification;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.document.UserNotification;
 import com.baobab.core.exception.BaobabNotFoundException;
@@ -16,6 +17,7 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.sharing.People;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,6 +44,7 @@ import java.util.Map;
 @RequestMapping("/api/notifications")
 public class NotificationController {
     private static final int MAX_INBOX_PAGE = 100;
+    private static final String ROLE_PREFIX = Recipient.ROLE + ":";
 
     private final NotificationService notifications;
     private final NotificationDispatcher dispatcher;
@@ -54,12 +57,14 @@ public class NotificationController {
     private final com.baobab.core.metadata.BResourceRegistry registry;
     private final NotificationPreferenceService preferences;
     private final NotificationRuleService rules;
+    private final People people;
 
     public NotificationController(NotificationService notifications, NotificationDispatcher dispatcher, UserNotificationService inbox,
                                   NotificationChannelService channelRecords, NotificationChannels channels,
                                   NotificationRateLimiter rateLimiter, BaobabSecurityService security,
                                   NotificationEvents events, com.baobab.core.metadata.BResourceRegistry registry,
-                                  NotificationPreferenceService preferences, NotificationRuleService rules) {
+                                  NotificationPreferenceService preferences, NotificationRuleService rules, People people) {
+        this.people = people;
         this.preferences = preferences;
         this.rules = rules;
         this.events = events;
@@ -303,6 +308,24 @@ public class NotificationController {
         return options;
     }
 
+    /**
+     * People and roles to send to, for a field that searches as you type. Each {@code id} can be sent as a recipient:
+     * an email, or {@code role:} and the role's name.
+     */
+    @GetMapping("/recipients")
+    public Map<String, Object> recipients(@RequestParam(name = "q", required = false) String query, @RequestParam(defaultValue = "20") int limit) {
+        require(NotificationDocumentService.SEND, "send notifications");
+        int size = Math.max(1, Math.min(limit, 50));
+        List<Map<String, String>> items = new ArrayList<>();
+        for (BaobabDocument user : people.search(query, size))
+            items.add(Map.of("id", People.email(user), "title", People.label(user), "description", People.email(user)));
+        for (BaobabDocument role : people.roles(query, size)) {
+            String name = String.valueOf(role.fieldValue("role_name"));
+            items.add(Map.of("id", ROLE_PREFIX + name, "title", name, "description", "Role"));
+        }
+        return Map.of("items", items);
+    }
+
     /** The installed channel types and their providers. */
     @GetMapping("/channel-types")
     public List<String> channelTypes() {
@@ -344,6 +367,11 @@ public class NotificationController {
         return view;
     }
 
+    /** {@code role:Stock Manager}, or a user's email. */
+    private static Recipient recipient(String text) {
+        return text.startsWith(ROLE_PREFIX) ? Recipient.role(text.substring(ROLE_PREFIX.length()).trim()) : Recipient.user(text);
+    }
+
     @SuppressWarnings("unchecked")
     private static NotificationRequest request(Map<String, Object> body) {
         List<Recipient> recipients = new ArrayList<>();
@@ -351,7 +379,7 @@ public class NotificationController {
         if (who instanceof List<?> list) {
             for (Object entry : list) {
                 if (entry instanceof Map<?, ?> map) recipients.add(new Recipient(text(map.get("kind")), text(map.get("value"))));
-                else if (entry != null) recipients.add(Recipient.user(entry.toString()));
+                else if (entry != null) recipients.add(recipient(entry.toString().trim()));
             }
         }
         List<String> channelTypes = new ArrayList<>();

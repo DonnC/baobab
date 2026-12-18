@@ -100,7 +100,7 @@ class BaobabDocumentControllerTest {
         String name = createListedTask("Versioned task", "");
         String first = mockMvc.perform(put("/api/document/Task/{name}", name)
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
-                .contentType("application/json").content("{\"status\":\"Working\",\"version\":0}"))
+                .contentType("application/json").content("{\"status\":\"In Progress\",\"version\":0}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         Number version = com.jayway.jsonpath.JsonPath.read(first, "$.version");
         org.assertj.core.api.Assertions.assertThat(version.longValue()).isEqualTo(1L);
@@ -526,8 +526,8 @@ class BaobabDocumentControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Sub task due date cannot be after the parent task due date."))
-                .andExpect(jsonPath("$.code").value("ERR-VAL-001"));
+                .andExpect(jsonPath("$.detail").value("Sub task due date cannot be after the parent task due date."))
+                .andExpect(jsonPath("$.code").value("BB-30"));
     }
 
     @Test

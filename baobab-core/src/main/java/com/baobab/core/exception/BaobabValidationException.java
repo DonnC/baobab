@@ -24,7 +24,7 @@ public class BaobabValidationException extends BaobabException {
     }
 
     @Override
-    public String getErrorCode() {
-        return "ERR-VAL-001";
+    public ErrorCode code() {
+        return BaobabErrors.INVALID;
     }
 }
