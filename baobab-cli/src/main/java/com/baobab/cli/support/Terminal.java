@@ -1,14 +1,15 @@
 package com.baobab.cli.support;
 
+import picocli.CommandLine.Help.Ansi;
+import picocli.CommandLine.Help.Ansi.IStyle;
+import picocli.CommandLine.Help.Ansi.Style;
+
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Plain output, with colour only on a real terminal. */
+/** Plain output, coloured by picocli's own rules: only on a terminal, and never with NO_COLOR set. */
 public final class Terminal {
-
-    private static final boolean COLOUR = System.console() != null && System.console().isTerminal()
-            && System.getenv("NO_COLOR") == null && !"dumb".equals(System.getenv("TERM"));
 
     private Terminal() {
     }
@@ -18,16 +19,16 @@ public final class Terminal {
     }
 
     public static void ok(String text) {
-        System.out.println(paint("32", text));
+        System.out.println(paint(Style.fg_green, text));
     }
 
     public static void warn(String text) {
-        System.out.println(paint("33", text));
+        System.out.println(paint(Style.fg_yellow, text));
     }
 
     public static void error(String text) {
         PrintStream err = System.err;
-        err.println(paint("31", "Error: ") + text);
+        err.println(paint(Style.fg_red, "Error: ") + text);
     }
 
     /**
@@ -63,11 +64,11 @@ public final class Terminal {
     }
 
     public static String dim(String text) {
-        return paint("2", text);
+        return paint(Style.faint, text);
     }
 
-    private static String paint(String code, String text) {
-        return COLOUR ? "\u001b[" + code + "m" + text + "\u001b[0m" : text;
+    private static String paint(IStyle style, String text) {
+        return Ansi.AUTO.apply(text, List.of(style)).toString();
     }
 
     /** A table with a header row and columns as wide as their longest cell. */
@@ -87,7 +88,7 @@ public final class Terminal {
                 String cell = all.get(r).get(i);
                 line.append(i == all.get(r).size() - 1 ? cell : String.format("%-" + widths[i] + "s  ", cell));
             }
-            say(r == 0 ? paint("1", line.toString()) : line.toString());
+            say(r == 0 ? paint(Style.bold, line.toString()) : line.toString());
         }
     }
 }

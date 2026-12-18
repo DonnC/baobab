@@ -22,16 +22,18 @@ import java.util.Map;
  */
 final class Api {
 
-    /** The options every command that talks to a running Baobab takes. */
+    /** The options every command that talks to a running Baobab takes; each has an environment variable too. */
     static final class Target {
-        @Option(names = "--url", defaultValue = "http://127.0.0.1:8080", description = "The running Baobab (default: ${DEFAULT-VALUE}).")
+        @Option(names = "--url", defaultValue = "${env:BAOBAB_URL:-http://127.0.0.1:8080}",
+                description = "The running Baobab (default: ${DEFAULT-VALUE}, or BAOBAB_URL).")
         String url;
 
-        @Option(names = "--tenant", defaultValue = "default", description = "The workspace inside Baobab (default: ${DEFAULT-VALUE}).")
+        @Option(names = "--tenant", defaultValue = "${env:BAOBAB_TENANT:-default}",
+                description = "The workspace inside Baobab (default: ${DEFAULT-VALUE}, or BAOBAB_TENANT).")
         String tenant;
 
         @Option(names = "--user", defaultValue = "developer@baobab.local",
-                description = "Who acts, on a local development server (default: ${DEFAULT-VALUE}). BAOBAB_TOKEN replaces it.")
+                description = "Who acts on a local development server (default: ${DEFAULT-VALUE}). Set BAOBAB_TOKEN for any other server.")
         String user;
     }
 

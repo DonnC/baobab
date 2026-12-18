@@ -28,7 +28,9 @@ Its other commands:
 | `backup [-o FILE] [--no-files]` | Database, uploaded files and site keys in one zip under `.baobab/backups`. The local H2 database needs Baobab stopped; PostgreSQL uses `pg_dump` |
 | `restore FILE [--yes]` | Baobab stopped: replaces the database, files and keys, all or nothing. Reads backups made by either command |
 
-Commands that talk to a running Baobab take `--url` (default `http://127.0.0.1:8080`), `--tenant` and `--user` (default `developer@baobab.local`, trusted by the local development server); set `BAOBAB_TOKEN` for any other server. The database comes from `BAOBAB_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`, or the server's local settings.
+`baobab help COMMAND` shows a command's options, a mistyped command gets a suggestion, `--debug` shows the full error, and `source <(baobab generate-completion)` adds tab completion in bash and zsh. Commands start from Java's ahead-of-time cache, written by the first run after each build.
+
+Commands that talk to a running Baobab take `--url` (default `BAOBAB_URL` or `http://127.0.0.1:8080`), `--tenant` (default `BAOBAB_TENANT` or `default`) and `--user` (default `developer@baobab.local`, trusted by the local development server); set `BAOBAB_TOKEN` for any other server. The database comes from `BAOBAB_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`, or the server's local settings.
 
 ## Clone
 

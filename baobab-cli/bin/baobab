@@ -4,6 +4,7 @@ set -e
 cli=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$cli")
 jar="$cli/target/baobab-cli.jar"
+cache="$cli/target/baobab-cli.aot"
 if [ -n "$JAVA_HOME" ]; then java="$JAVA_HOME/bin/java"; else java=java; fi
 if ! "$java" -version 2>&1 | grep -Eq 'version "(2[5-9]|[3-9][0-9])'; then
   echo "Baobab needs Java 25 or later. Set JAVA_HOME to a JDK 25." >&2
@@ -12,5 +13,8 @@ fi
 if [ ! -f "$jar" ] || [ -n "$(find "$cli/src/main" "$cli/pom.xml" "$root/baobab-core/src/main" -newer "$jar" -type f -print -quit)" ]; then
   echo "Building the baobab command..." >&2
   (cd "$root" && JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(command -v "$java")")")}" ./mvnw -q -B -Dmaven.test.skip=true install -pl baobab-cli -am) >&2
+  rm -f "$cache"
 fi
-exec "$java" -jar "$jar" "$@"
+# Java's ahead-of-time cache: the first run records the classes the command loads, later runs start from it.
+if [ -f "$cache" ]; then aot="-XX:AOTCache=$cache"; else aot="-XX:AOTCacheOutput=$cache"; fi
+exec "$java" -XX:+UseSerialGC -Xlog:aot=off -Xlog:cds=off "$aot" -jar "$jar" "$@"

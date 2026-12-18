@@ -4,7 +4,7 @@ import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.utils.BaobabJsonUtils;
-import picocli.CommandLine.ArgGroup;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -45,8 +45,11 @@ final class AppDataExport implements Callable<Integer> {
     @Option(names = {"-d", "--document"}, paramLabel = "DOCUMENT", description = "A document to export; repeat it. Default: all the app's documents.")
     List<String> documents = new ArrayList<>();
 
-    @Option(names = "--kind", defaultValue = "sample", description = "sample (loaded when someone asks for it) or seed (every workspace gets it). Default: ${DEFAULT-VALUE}.")
-    String kind;
+    /** Sample data loads when someone asks for it; seed data goes into every workspace. */
+    enum Kind { sample, seed }
+
+    @Option(names = "--kind", defaultValue = "sample", description = "${COMPLETION-CANDIDATES}: sample loads when someone asks for it, seed goes into every workspace. Default: ${DEFAULT-VALUE}.")
+    Kind kind;
 
     @Option(names = "--fixed-dates", description = "Keep dates as they are. By default dates are saved relative to today, so sample data never looks old.")
     boolean fixedDates;
@@ -60,8 +63,8 @@ final class AppDataExport implements Callable<Integer> {
     @Option(names = "--force", description = "Replace an existing file.")
     boolean force;
 
-    @ArgGroup(exclusive = false, heading = "Running Baobab:%n")
-    Api.Target target = new Api.Target();
+    @Mixin
+    Api.Target target;
 
     record Document(String name, Map<String, Map<String, Object>> fields, boolean child) {
         Map<String, String> byType(Set<String> types) {
@@ -86,7 +89,6 @@ final class AppDataExport implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        if (!Set.of("sample", "seed").contains(kind)) throw new BaobabValidationException("--kind is sample or seed.");
         Workspace workspace = Workspace.current();
         Map.Entry<Path, BaobabAppManifest> app = Apps.find(workspace, name);
         Map<String, Document> metadata = metadata(app.getKey());
@@ -106,7 +108,7 @@ final class AppDataExport implements Callable<Integer> {
             }
             records.put(document, full);
         }
-        boolean withComments = comments != null ? comments : kind.equals("sample");
+        boolean withComments = comments != null ? comments : kind == Kind.sample;
         List<Map<String, Object>> found = withComments ? list(api, "Comment", List.of(List.of("reference_type", "in", chosen))) : List.of();
         Report report = new Report();
         Map<String, Object> data = build(metadata, records, found, LocalDate.now(), !fixedDates, report);

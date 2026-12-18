@@ -3,7 +3,7 @@ package com.baobab.cli;
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabJsonUtils;
-import picocli.CommandLine.ArgGroup;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -33,8 +33,8 @@ final class DocumentCommands {
         @Option(names = {"-o", "--output"}, description = "The file to write; prints the layout when left out.")
         Path output;
 
-        @ArgGroup(exclusive = false, heading = "Running Baobab:%n")
-        Api.Target target = new Api.Target();
+        @Mixin
+        Api.Target target;
 
         @Override
         public Integer call() {
@@ -63,8 +63,8 @@ final class DocumentCommands {
         @Option(names = "--check", description = "Say what would change, and save nothing.")
         boolean check;
 
-        @ArgGroup(exclusive = false, heading = "Running Baobab:%n")
-        Api.Target target = new Api.Target();
+        @Mixin
+        Api.Target target;
 
         @Override
         public Integer call() {
@@ -93,8 +93,8 @@ final class DocumentCommands {
         @Option(names = "--json", description = "Print the server's answer as JSON.")
         boolean json;
 
-        @ArgGroup(exclusive = false, heading = "Running Baobab:%n")
-        Api.Target target = new Api.Target();
+        @Mixin
+        Api.Target target;
 
         @Override
         public Integer call() {

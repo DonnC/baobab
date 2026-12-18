@@ -10,6 +10,10 @@
     </parent>
 
     <artifactId>baobab-cli</artifactId>
+
+    <properties>
+        <picocli.version>4.7.7</picocli.version>
+    </properties>
     <name>baobab-cli</name>
     <description>The baobab command: start, stop and look after a Baobab workspace.</description>
 
@@ -22,7 +26,7 @@
         <dependency>
             <groupId>info.picocli</groupId>
             <artifactId>picocli</artifactId>
-            <version>4.7.7</version>
+            <version>${picocli.version}</version>
         </dependency>
         <dependency>
             <!-- Backs up and restores the local database, and removes an uninstalled app's data from it. -->
@@ -43,6 +47,26 @@
     <build>
         <finalName>baobab-cli</finalName>
         <plugins>
+            <plugin>
+                <!-- picocli's processor checks every command and option annotation at compile time; nothing here uses Lombok. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths combine.self="override">
+                        <path>
+                            <groupId>info.picocli</groupId>
+                            <artifactId>picocli-codegen</artifactId>
+                            <version>${picocli.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                    <compilerArgs combine.children="append">
+                        <arg>-Aproject=com.baobab/baobab-cli</arg>
+                        <arg>-Adisable.reflect.config</arg>
+                        <arg>-Adisable.resource.config</arg>
+                        <arg>-Adisable.proxy.config</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
