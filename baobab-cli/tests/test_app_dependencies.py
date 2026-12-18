@@ -106,7 +106,7 @@ class SourceWorkspaceDependencyTest(unittest.TestCase):
             customer = create_app_module(workspace, 'customer', 'baobab-customer')
             (customer / 'pom.xml').write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><parent>'
                                               '<version>0.1.0-SNAPSHOT</version></parent></project>')
-            created = scaffold_app(workspace, 'Loans', 'test', 'com.example.loans', depends_on=['customer'])
+            created = scaffold_app(workspace, 'Loans', 'test', 'com.example.loans', depends_on=['customer'], author='Ada Lovelace', author_email='ada@example.com')
             payload = json.loads((created.module_dir / 'src/main/resources/baobab-app.json').read_text())
             self.assertEqual(['baobab-core', 'customer >=0.1.0'], payload['dependencies'])
             pom = (created.module_dir / 'pom.xml').read_text()
@@ -115,7 +115,7 @@ class SourceWorkspaceDependencyTest(unittest.TestCase):
             # Apps may add their own REST controllers.
             self.assertIn('<artifactId>spring-web</artifactId>\n            <scope>provided</scope>', pom)
             with self.assertRaisesRegex(ValueError, 'must be in'):
-                scaffold_app(workspace, 'Sms', 'test', 'com.example.sms', depends_on=['messaging'])
+                scaffold_app(workspace, 'Sms', 'test', 'com.example.sms', depends_on=['messaging'], author='Ada Lovelace', author_email='ada@example.com')
 
 
 class CompiledRuntimeDependencyTest(unittest.TestCase):

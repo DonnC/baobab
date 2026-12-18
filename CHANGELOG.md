@@ -6,6 +6,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- `baobab app create` asks for the author's name and email, suggesting your git ones, and stores them in `baobab-app.json` as `author` and `author_email`. Installed App shows both. `baobab release app` refuses an app without an author.
 - **Breaking: `baobab portal` commands take named options.** `baobab portal create --app task --name customer --path /customer` replaces the bare values, and every portal command asks for what you leave out.
 - Automation checks permissions instead of role names: `read` on Automation Run to see runs, and its new `operate` action to start and control them. Any role can hold them. Automation Viewer and Automation Operator keep what they could do.
 - `@BaobabActions(document = "...")` declares actions for a document without a service of its own.

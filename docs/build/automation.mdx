@@ -53,7 +53,7 @@ The explicit tenant/actor does not imply system privileges; trusted Java entry p
 
 ```sh
 # A bot inside a Baobab app, in Java
-baobab app create --name customer-bot --description "Customer automation" --module-path com.example.customerbot --label "Customer Bot" --notes "" --rpa java
+baobab app create --name customer-bot --description "Customer automation" --module-path com.example.customerbot --label "Customer Bot" --notes "" --author "Ada Lovelace" --email ada@example.com --rpa java
 # A standalone bot project that connects to Baobab from outside
 baobab rpa create --name customer-bot --directory ../customer-bot --language python   # or --language java
 ```

@@ -30,6 +30,14 @@ public abstract class _InstalledApp extends BaobabDocument {
         putDataValue("author", author);
     }
 
+    public String getAuthorEmail() {
+        return readDataValue("author_email", String.class);
+    }
+
+    public void setAuthorEmail(String authorEmail) {
+        putDataValue("author_email", authorEmail);
+    }
+
     public String getDescription() {
         return readDataValue("description", String.class);
     }

@@ -84,6 +84,11 @@ def read_bundle(package: Path, kind: str) -> tuple[dict, dict[str, bytes]]:
 
 def package_compiled_app(workspace: Workspace, name: str, output: Path, *, build: bool = True) -> Path:
     manifest = find_app_manifest(workspace, name)
+    from baobab_cli.services.app_scaffold import check_author
+    try:
+        check_author(manifest.author, manifest.author_email, email_required=False)
+    except ValueError as error:
+        raise ValueError(f"{error.args[0].split(':')[0]}. Set author and author_email in {manifest.manifest_path}.") from error
     module = manifest.manifest_path.parents[3]
     output = release_file(output, f'{manifest.artifact_id}-{manifest.version}')  # Before the build, which takes minutes.
     if build:

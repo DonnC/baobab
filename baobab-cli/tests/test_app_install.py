@@ -17,7 +17,7 @@ class AppInstallServiceTest(unittest.TestCase):
             workspace = build_workspace(Path(temp_dir))
             pom = workspace.root / 'pom.xml'
             original = pom.read_bytes()
-            created = scaffold_app(workspace, 'Independent', 'test fixture', 'com.example.independent')
+            created = scaffold_app(workspace, 'Independent', 'test fixture', 'com.example.independent', author='Ada Lovelace', author_email='ada@example.com')
             self.assertTrue((created.module_dir / 'pom.xml').is_file())
             self.assertEqual(original, pom.read_bytes())
             self.assertTrue(any(entry.app_id == 'independent' for entry in load_installed_apps_state(workspace).apps))
@@ -130,6 +130,7 @@ def create_app_module(workspace: Workspace, app_id: str, artifact_id: str) -> Pa
                 "package_name": "com.baobab.task",
                 "artifact_id": artifact_id,
                 "version": "0.1.0",
+                "author": "Ada Lovelace",
             },
             indent=2,
         ) + "\n",

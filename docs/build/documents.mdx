@@ -32,6 +32,8 @@ Use these values for an Expenses app:
 | Java dotted module path | `com.example.expenses` |
 | General notes | Leave blank |
 | App label | `Expenses` |
+| Author | Your name (suggested from git) |
+| Author email | Your email (suggested from git) |
 
 The CLI creates and registers `baobab-apps/baobab-expenses`:
 
@@ -47,7 +49,7 @@ baobab-expenses/
   src/test/java/com/example/expenses/
 ```
 
-`baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+`baobab-app.json` declares the app identity, its author, Java package, version and dependencies. Every app has an author, and `baobab release app` refuses one without. Apps made before the email was asked for may add `author_email` later. Source code belongs in your app repository; installed-app state belongs to the local workspace.
 
 Load the new app with `baobab up --no-setup`, whether or not Baobab is running: it builds the app and restarts the backend. `baobab dev` does this by itself.
 

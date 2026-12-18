@@ -45,7 +45,7 @@ Most commands prompt for missing values, so pass flags when running unattended. 
 | Command | Where | Purpose |
 | --- | --- | --- |
 | `baobab app list [--target PATH]` | Both | Installed apps |
-| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--depends-on` (repeatable), optional `--rpa java` |
+| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--author`, `--email`, `--depends-on` (repeatable), optional `--rpa java` |
 | `baobab app install SOURCE` | Both | A git URL, local folder or release ZIP |
 | `baobab app update RELEASE.zip` | Server | A newer release of an installed app, including migrations and portals |
 | `baobab app sample-data NAME` | Both | Load the app's sample records once per workspace at the next start; `--yes` |

@@ -119,6 +119,7 @@ public final class BaobabConstants {
         public static final String APP_VERSION = "app_version";
         public static final String MANIFEST_VERSION = "manifest_version";
         public static final String AUTHOR = "author";
+        public static final String AUTHOR_EMAIL = "author_email";
         public static final String DESCRIPTION = "description";
         public static final String ENABLED = "enabled";
         public static final String INSTALLED = "installed";

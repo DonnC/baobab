@@ -10,7 +10,7 @@ from baobab_cli.errors import fail
 from baobab_cli.services.app_manifest import discover_apps
 from baobab_cli.services.app_install import delete_app, install_app_from_git, install_app_from_path, is_git_url, uninstall_app
 from baobab_cli.services.maven import build_modules
-from baobab_cli.services.app_scaffold import package_segment, scaffold_app, slugify
+from baobab_cli.services.app_scaffold import git_config, package_segment, scaffold_app, slugify
 from baobab_cli.commands.backup import build_database_config
 from baobab_cli.services.backup_service import backup_snapshot
 from baobab_cli.services.workspace import resolve_workspace, find_root
@@ -58,6 +58,10 @@ def list_apps(target: Path | None = typer.Option(None)) -> None:
     console.print(table)
 
 
+def ask_default(question: str, default: str, option: str) -> str:
+    return prompt(question, default=default, option=option) if default else prompt(question, option=option)
+
+
 @app.command("create")
 def create_app(
     name: str | None = None,
@@ -68,6 +72,8 @@ def create_app(
     rpa: str | None = typer.Option(None, help="Native automation template: java. Standalone bots use baobab rpa create."),
     depends_on: list[str] = typer.Option(
         [], "--depends-on", help="App this app calls into (repeatable). Must already be in baobab-apps."),
+    author: str | None = typer.Option(None, help="Who owns the app. Default: your git user.name."),
+    email: str | None = typer.Option(None, help="The author's email. Default: your git user.email."),
 ) -> None:
     workspace = resolve_workspace()
     if rpa not in (None, 'java'):
@@ -78,6 +84,8 @@ def create_app(
     module_path = module_path or prompt("Java dotted module path", default=default_module_path)
     notes = notes if notes is not None else prompt("General notes", default="", show_default=False)
     label = label if label is not None else prompt("App label", default=name)
+    author = author or ask_default("Author", git_config("user.name"), "--author")
+    email = email or ask_default("Author email", git_config("user.email"), "--email")
     try:
         scaffolded = scaffold_app(
             workspace,
@@ -88,6 +96,8 @@ def create_app(
             label=label,
             depends_on=depends_on,
             rpa=rpa,
+            author=author,
+            author_email=email,
         )
     except ValueError as error:
         raise fail(str(error)) from error

@@ -14,10 +14,11 @@ Stop the stack first, then pass every value so nothing prompts:
 ```bash
 baobab down
 baobab app create --name expenses --description "Employee expense requests" \
-  --module-path com.example.expenses --label Expenses --notes ""
+  --module-path com.example.expenses --label Expenses --notes "" \
+  --author "Ada Lovelace" --email ada@example.com
 ```
 
-This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`.
+This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`. The author and email default to git's `user.name` and `user.email`; both are required, and Installed App shows them.
 
 For native automation, append `--rpa java`: an ordinary app with separate workflow configuration and step. For independent projects use `baobab rpa create --name NAME --directory PATH --language java|python`; these never enter the installed-app registry. Independent Python scaffolds include a pinned SDK under their own `sdk/`; Java depends only on `com.baobab:baobab-rpa-sdk`. Workflow versions derive from one app manifest or external descriptor. Operator-approved `baobab rpa register` enrolls external workers. Optional examples: `java-rpa-playwright` (native app) and `python-rpa-selenium` (standalone source). Enable the experimental engine explicitly. SDK artifacts are local preview builds, not promised public packages.
 
@@ -69,7 +70,8 @@ While changing code, run `baobab dev`: it rebuilds and restarts the backend when
   "dependencies": ["baobab-core"],
   "installed": false,
   "enabled": false,
-  "author": "",
+  "author": "Ada Lovelace",
+  "author_email": "ada@example.com",
   "description": "Employee expense requests"
 }
 ```

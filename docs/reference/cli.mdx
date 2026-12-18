@@ -28,6 +28,7 @@ Setup builds the framework only. Example apps ship in the clone under `baobab-ap
 ```bash
 baobab app create --depends-on customer          # New app, already its own git repository
 baobab app create --rpa java                     # With an automation template
+baobab app create --author "Ada Lovelace" --email ada@example.com  # Owner; defaults to your git name and email
 baobab app install https://github.com/team/baobab-expenses.git
 baobab app install ../baobab-expenses            # Copy a local folder
 baobab up --no-setup                             # Load a new app, also while Baobab runs
