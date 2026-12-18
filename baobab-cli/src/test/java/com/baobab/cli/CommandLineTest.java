@@ -30,6 +30,23 @@ class CommandLineTest {
     }
 
     @Test
+    void errorsGoToTheCommandLinesOwnStream() {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        CommandLine root = new CommandLine(new BaobabCli());
+        root.setOut(new PrintWriter(out));
+        root.setErr(new PrintWriter(err));
+        com.baobab.cli.support.Terminal.use(root);
+        root.setExecutionExceptionHandler((error, line, parsed) -> {
+            com.baobab.cli.support.Terminal.error(error.getMessage());
+            return 1;
+        });
+        assertThat(root.execute("document", "import", "no-such-layout.json")).isEqualTo(1);
+        assertThat(err.toString()).isEqualTo("Error: There is no file no-such-layout.json" + System.lineSeparator());
+        assertThat(out.toString()).isEmpty();
+    }
+
+    @Test
     void commandsThatTalkToBaobabShareTheirOptions() {
         CommandSpec root = new CommandLine(new BaobabCli()).getCommandSpec();
         for (String[] path : new String[][]{{"document", "export"}, {"document", "import"}, {"document", "check"}, {"app", "export-data"}}) {

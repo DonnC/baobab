@@ -42,7 +42,7 @@ final class DocumentCommands {
             Map<String, Object> authoring = map(new Api(target).get(path(document, false)));
             String layout = BaobabJsonUtils.toPrettyJson(authoring.get("vant_schema")) + "\n";
             if (output == null) {
-                System.out.print(layout);
+                Terminal.print(layout);
                 return 0;
             }
             try {
@@ -103,7 +103,7 @@ final class DocumentCommands {
                     ? list.stream().map(DocumentCommands::map).toList() : List.of();
             long open = found.stream().filter(item -> Boolean.TRUE.equals(item.get("needs_action"))).count();
             if (json) {
-                System.out.println(BaobabJsonUtils.toPrettyJson(result));
+                Terminal.say(BaobabJsonUtils.toPrettyJson(result));
                 return open > 0 ? 1 : 0;
             }
             Map<String, List<Map<String, Object>>> byName = new LinkedHashMap<>();

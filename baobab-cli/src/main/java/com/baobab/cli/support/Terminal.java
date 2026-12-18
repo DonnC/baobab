@@ -1,34 +1,53 @@
 package com.baobab.cli.support;
 
+import picocli.CommandLine;
 import picocli.CommandLine.Help.Ansi;
-import picocli.CommandLine.Help.Ansi.IStyle;
-import picocli.CommandLine.Help.Ansi.Style;
 
-import java.io.PrintStream;
+import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Plain output, coloured by picocli's own rules: only on a terminal, and never with NO_COLOR set. */
+/**
+ * Output through the streams picocli gives the command, so tests can capture it, coloured by picocli's own rules:
+ * only on a terminal, and never with NO_COLOR set.
+ */
 public final class Terminal {
+
+    private static final String SLOT = "\u0001";
+    private static PrintWriter out = new PrintWriter(System.out, true);
+    private static PrintWriter err = new PrintWriter(System.err, true);
 
     private Terminal() {
     }
 
+    /** Prints to the command line's own streams from now on. */
+    public static void use(CommandLine commandLine) {
+        out = commandLine.getOut();
+        err = commandLine.getErr();
+    }
+
     public static void say(String text) {
-        System.out.println(text);
+        out.println(text);
+        out.flush();
+    }
+
+    /** Text as it is, without a line break, such as a file a command prints. */
+    public static void print(String text) {
+        out.print(text);
+        out.flush();
     }
 
     public static void ok(String text) {
-        System.out.println(paint(Style.fg_green, text));
+        say(paint("green", text));
     }
 
     public static void warn(String text) {
-        System.out.println(paint(Style.fg_yellow, text));
+        say(paint("yellow", text));
     }
 
     public static void error(String text) {
-        PrintStream err = System.err;
-        err.println(paint(Style.fg_red, "Error: ") + text);
+        err.println(paint("red", "Error: ") + text);
+        err.flush();
     }
 
     /**
@@ -64,11 +83,12 @@ public final class Terminal {
     }
 
     public static String dim(String text) {
-        return paint(Style.faint, text);
+        return paint("faint", text);
     }
 
-    private static String paint(IStyle style, String text) {
-        return Ansi.AUTO.apply(text, List.of(style)).toString();
+    /** picocli's documented markup, with the text kept outside it so it may hold any character. */
+    private static String paint(String style, String text) {
+        return Ansi.AUTO.string("@|" + style + " " + SLOT + "|@").replace(SLOT, text);
     }
 
     /** A table with a header row and columns as wide as their longest cell. */
@@ -88,7 +108,7 @@ public final class Terminal {
                 String cell = all.get(r).get(i);
                 line.append(i == all.get(r).size() - 1 ? cell : String.format("%-" + widths[i] + "s  ", cell));
             }
-            say(r == 0 ? paint(Style.bold, line.toString()) : line.toString());
+            say(r == 0 ? paint("bold", line.toString()) : line.toString());
         }
     }
 }

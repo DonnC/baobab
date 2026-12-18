@@ -209,7 +209,7 @@ final class ServerCommands {
                     if (file.length() < position) position = 0; // Started over.
                     file.seek(position);
                     for (String line = file.readLine(); line != null; line = file.readLine()) {
-                        System.out.println(new String(line.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
+                        Terminal.say(new String(line.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
                                 java.nio.charset.StandardCharsets.UTF_8));
                     }
                     position = file.getFilePointer();

@@ -33,6 +33,7 @@ public final class BaobabCli {
         CommandLine command = new CommandLine(new BaobabCli()).setCaseInsensitiveEnumValuesAllowed(true).setAbbreviatedOptionsAllowed(false);
         // The completion command is for shells, not people: keep it out of the command list.
         command.getSubcommands().get("generate-completion").getCommandSpec().usageMessage().hidden(true);
+        Terminal.use(command);
         command.setExecutionExceptionHandler((error, line, parsed) -> {
             boolean debug = List.of(args).contains("--debug");
             if (debug) error.printStackTrace(line.getErr());

@@ -15,6 +15,10 @@ if [ ! -f "$jar" ] || [ -n "$(find "$cli/src/main" "$cli/pom.xml" "$root/baobab-
   (cd "$root" && JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(command -v "$java")")")}" ./mvnw -q -B -Dmaven.test.skip=true install -pl baobab-cli -am) >&2
   rm -f "$cache"
 fi
-# Java's ahead-of-time cache: the first run records the classes the command loads, later runs start from it.
-if [ -f "$cache" ]; then aot="-XX:AOTCache=$cache"; else aot="-XX:AOTCacheOutput=$cache"; fi
-exec "$java" -XX:+UseSerialGC -Xlog:aot=off -Xlog:cds=off "$aot" -jar "$jar" "$@"
+# Java's ahead-of-time cache: recorded once from a short run after each build, so later commands start faster.
+if [ ! -f "$cache" ]; then
+  (cd "$root" && "$java" -XX:+UseSerialGC -XX:AOTCacheOutput="$cache" -jar "$jar" app list) >/dev/null 2>&1 || rm -f "$cache"
+fi
+aot=""
+if [ -f "$cache" ]; then aot="-XX:AOTCache=$cache"; fi
+exec "$java" -XX:+UseSerialGC -Xlog:aot=off -Xlog:cds=off $aot -jar "$jar" "$@"
