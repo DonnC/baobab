@@ -19,9 +19,14 @@ import java.util.Map;
 record Database(String url, String username, String password) {
 
     static Database of(Workspace workspace) {
-        String url = System.getenv("BAOBAB_DATASOURCE_URL");
+        return of(workspace, System.getenv());
+    }
+
+    static Database of(Workspace workspace, Map<String, String> environment) {
+        String url = environment.get("BAOBAB_DATASOURCE_URL");
         if (url != null && !url.isBlank()) {
-            return new Database(absolute(workspace, url), env("BAOBAB_DATASOURCE_USERNAME"), env("BAOBAB_DATASOURCE_PASSWORD"));
+            return new Database(absolute(workspace, url), environment.getOrDefault("BAOBAB_DATASOURCE_USERNAME", ""),
+                    environment.getOrDefault("BAOBAB_DATASOURCE_PASSWORD", ""));
         }
         Path settings = workspace.root().resolve("baobab-server/src/main/resources/application-local.yml");
         try (InputStream in = Files.newInputStream(settings)) {
@@ -74,11 +79,6 @@ record Database(String url, String username, String password) {
     private static Map<String, Object> section(Object parent, String key) {
         Object value = parent instanceof Map<?, ?> map ? map.get(key) : null;
         return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
-    }
-
-    private static String env(String name) {
-        String value = System.getenv(name);
-        return value == null ? "" : value;
     }
 
     @Override

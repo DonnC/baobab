@@ -89,7 +89,10 @@ final class Backups {
     }
 
     static Path create(Workspace workspace, Path output, boolean withFiles) {
-        Database database = Database.of(workspace);
+        return create(workspace, Database.of(workspace), output, withFiles);
+    }
+
+    static Path create(Workspace workspace, Database database, Path output, boolean withFiles) {
         if (database.isH2()) requireStopped(workspace, "backing up the local database");
         String stem = "baobab-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
         Path archive = output != null ? output.toAbsolutePath().normalize() : unique(workspace.dataDir().resolve("backups/" + stem + ".zip"));
@@ -134,7 +137,10 @@ final class Backups {
     }
 
     static void restore(Workspace workspace, Path archive) {
-        Database database = Database.of(workspace);
+        restore(workspace, Database.of(workspace), archive);
+    }
+
+    static void restore(Workspace workspace, Database database, Path archive) {
         SiteKeys keys = new SiteKeys(workspace);
         Path work = workspace.dataDir().resolve("staging/restore-" + UUID.randomUUID().toString().substring(0, 8));
         List<Runnable> undo = new ArrayList<>();
