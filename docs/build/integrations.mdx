@@ -86,4 +86,4 @@ For a read-only dashboard, an authorized aggregate query can avoid repeated docu
 
 For reliable external delivery, use a durable outbox or queue with retries and idempotent consumers. Hooks alone do not provide those guarantees. Define whether a downstream failure blocks the business action or becomes a separately retried operation.
 
-[Compare call paths](/operate/testing) before selecting a faster, reduced-guarantee route.
+Measure both paths on your own workload before selecting a faster, reduced-guarantee route.

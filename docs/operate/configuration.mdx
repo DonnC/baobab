@@ -3,17 +3,7 @@ title: Configuration and Nginx
 description: Configure the runtime and expose Desk, APIs and portals under one path.
 ---
 
-Runtime settings live outside compiled packages in `/srv/baobab/.baobab/production.properties`. Managed secrets live in `.baobab/config/secrets.json`. Restrict access to both files.
-
-After a configuration change:
-
-```bash
-baobab restart
-baobab status
-baobab logs --lines 100
-```
-
-The installed launcher selects the runtime and service account. Your SSH account needs sudo permission to use it.
+Every setting below is a Spring property. In the [Docker image](/operate/docker#settings) each one is an environment variable: capitals, dots as underscores, no dashes, so `server.servlet.context-path` becomes `SERVER_SERVLET_CONTEXTPATH`. In a clone, pass them to the server in `baobab-server/src/main/resources/application-local.yml`. Restart the server after a change.
 
 ## Runtime configuration
 
@@ -36,7 +26,7 @@ server.tomcat.max-swallow-size=55MB
 
 A larger file is refused with `413` and a message that names the limit.
 
-Spring environment variables are also supported. Keep datasource settings consistent with the managed configuration used by backup and upgrade commands. Database/schema changes follow the [update procedure](/operate/updates).
+Spring environment variables are also supported. Back up before a new version changes the database; see [run with Docker](/operate/docker#update).
 
 At startup Baobab brings every document's table and every installed app's changelogs up to date. It records the content of each changelog it applied, in `baobab_applied_changelog`, and skips a changelog whose content has not changed since, so starting a server with many apps costs about the same as starting one with few. Changelogs with `runAlways` change sets or `<include>`s always run. Set `baobab.schema.skip-unchanged=false` to run every changelog on each start, for example while investigating a schema problem.
 
@@ -54,7 +44,7 @@ At startup Baobab brings every document's table and every installed app's change
 
 | Property | Default | What it does |
 | --- | --- | --- |
-| `baobab.runtime.desk-path` | none | Serves a built Desk from this folder of the workspace at `/desk-ui`. A packaged runtime serves its own `runtime/desk` without it. |
+| `baobab.runtime.desk-path` | none | Serves a built Desk from this folder at `/desk-ui`. `baobab up` and the Docker image set it. |
 
 ## Nginx
 
@@ -99,7 +89,7 @@ location ^~ /baobab/ {
 }
 ```
 
-The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener. The installer writes the same locations, for its site's path and port, to `/srv/baobab/.baobab/config/nginx-baobab.locations.conf`; add them by hand or `include` that file, not both. Its `Connection "upgrade"` header replaces the map above. With [several sites](/operate/install#add-further-sites), include each site's file in the server block for that site's host name.
+The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener.
 
 ```bash
 sudo nginx -t

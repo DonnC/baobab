@@ -6,6 +6,7 @@ import picocli.CommandLine.Model.CommandSpec;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,5 +56,26 @@ class CommandLineTest {
             assertThat(spec.findOption("--tenant")).isNotNull();
             assertThat(spec.findOption("--debug")).isNotNull();
         }
+    }
+
+    @Test
+    void logsKeepAnEntryWithItsStackTraceAndFilterByAppAndLevel() {
+        List<String> lines = List.of(
+                "[2026-12-19 00:00:01.000] INFO  [baobab-server] o.s.Boot [requestId=NONE] - started",
+                "[2026-12-19 00:00:02.000] ERROR [baobab-task] c.b.t.Hook [requestId=A] - failed",
+                "java.lang.IllegalStateException: boom",
+                "\tat com.example.Hook.run(Hook.java:1)",
+                "[2026-12-19 00:00:03.000] INFO  [baobab-task] c.b.t.Hook [requestId=B] - saved");
+        List<String> shown = new java.util.ArrayList<>();
+        LogsCommand.entries(lines, LogsCommand.filter("baobab-task", LogsCommand.Level.warn), shown::add);
+        assertThat(shown).containsExactly(String.join("\n", lines.subList(1, 4)));
+        shown.clear();
+        LogsCommand.entries(lines, LogsCommand.filter("baobab-task", null), shown::add);
+        assertThat(shown).hasSize(2);
+    }
+
+    @Test
+    void everyCommandTakesHelp() {
+        assertThat(new CommandLine(new BaobabCli()).execute("app", "install", "--help")).isZero();
     }
 }

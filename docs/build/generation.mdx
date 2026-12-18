@@ -62,7 +62,7 @@ Installed app modules are traversed in `install_order`; changelog files within a
 
 ## Production migrations
 
-Authoring and builder capabilities are runtime-guarded. Package reviewed schema changes with the app and deploy them through the [guarded upgrade procedure](/operate/updates).
+Authoring and builder capabilities are runtime-guarded. Ship reviewed schema changes with the app, and back up before a server takes them; see [run with Docker](/operate/docker#update).
 
 Removing a field or changing its type never drops data: the old column is set aside. [Change documents that hold data](/build/schema-changes) covers who owns which part of the database, how to change fields on a live system, and how to check for differences.
 

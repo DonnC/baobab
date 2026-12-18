@@ -7,7 +7,6 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -23,6 +22,28 @@ final class ServerCommands {
     static final String DESK_DEV_URL = "http://127.0.0.1:" + LocalServer.DESK_DEV_PORT;
 
     private ServerCommands() {
+    }
+
+    @Command(name = "build", description = "Build what changed: the framework, apps and their portals, and Desk. Starts nothing.")
+    static final class Build implements Callable<Integer> {
+        @Option(names = "--all", description = "Build everything, changed or not.")
+        boolean all;
+
+        @Override
+        public Integer call() {
+            Workspace workspace = Workspace.current();
+            Builds builds = new Builds(workspace);
+            return workspace.exclusively(() -> {
+                List<String> parts = all ? builds.withApps(List.copyOf(builds.parts(true).keySet())) : builds.changed(true);
+                if (parts.isEmpty()) {
+                    Terminal.say("Nothing changed since the last build.");
+                    return 0;
+                }
+                builds.build(parts);
+                Terminal.ok("Built " + String.join(", ", parts.stream().map(part -> part.replaceFirst("^(app|portal):", "")).toList()) + ".");
+                return 0;
+            });
+        }
     }
 
     @Command(name = "up", description = {"Build what changed and start Baobab with Desk.",
@@ -179,43 +200,6 @@ final class ServerCommands {
             List<String> apps = workspace.loadedApps().stream().map(app -> app.appId()).toList();
             Terminal.say("Apps: " + (apps.isEmpty() ? "none" : String.join(", ", apps)));
             return ready ? 0 : 3;
-        }
-    }
-
-    @Command(name = "logs", description = "Show the server's latest log lines.")
-    static final class Logs implements Callable<Integer> {
-        @Option(names = {"-n", "--lines"}, defaultValue = "50", description = "How many lines (default: ${DEFAULT-VALUE}).")
-        int lines;
-
-        @Option(names = {"-f", "--follow"}, description = "Keep showing new lines until Ctrl+C.")
-        boolean follow;
-
-        @Option(names = "--desk", description = "The Desk dev server's log instead.")
-        boolean desk;
-
-        @Override
-        public Integer call() throws IOException, InterruptedException {
-            Workspace workspace = Workspace.current();
-            Path log = (desk ? LocalServer.deskDev(workspace) : LocalServer.backend(workspace)).log();
-            if (!Files.isRegularFile(log)) {
-                Terminal.say("No log yet: " + log);
-                return 0;
-            }
-            Shell.tail(log, lines).forEach(Terminal::say);
-            if (!follow) return 0;
-            try (RandomAccessFile file = new RandomAccessFile(log.toFile(), "r")) {
-                long position = file.length();
-                while (true) {
-                    if (file.length() < position) position = 0; // Started over.
-                    file.seek(position);
-                    for (String line = file.readLine(); line != null; line = file.readLine()) {
-                        Terminal.say(new String(line.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
-                                java.nio.charset.StandardCharsets.UTF_8));
-                    }
-                    position = file.getFilePointer();
-                    Thread.sleep(500);
-                }
-            }
         }
     }
 }

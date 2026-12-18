@@ -98,13 +98,11 @@ All operations use `/api/imports` and the same application service as Desk. File
 
 Require READ and CREATE for inserts, or READ and WRITE for updates. An update must also be within the user's record scope; linked documents need READ. Protected and hidden fields cannot be mapped. Background authorization uses current persisted membership and grants, not a saved session token or copied roles.
 
-The CLI takes an authorized token from `BAOBAB_TOKEN` and uses HTTPS, or loopback HTTP for testing. See `baobab import --help` for upload, template, check, start, status, rows, list, cancel, resume and errors commands. A check mapping file is a JSON object, for example `{"Subject":"subject","Record":"_target","Ignored column":""}`. For updates, the template includes `_target`.
+A check mapping file is a JSON object, for example `{"Subject":"subject","Record":"_target","Ignored column":""}`. For updates, the template includes `_target`.
 
 ## Developer verification
 
-Run `baobab test import --database postgres` for the acceptance checks on an owned disposable PostgreSQL container. The default `baobab test import` uses isolated H2. `--performance` measures five submitters importing 500 Tasks each and records processing time, status latency, active workers and sampled heap; it runs outside CI. Both exercise the background worker, permissions, conflicts, child preservation and transaction checkpoints.
-
-For a human check, run `baobab test import --review` after building with `baobab setup`. It starts a scratch workspace with only the framework's own test documents, Project and Task, at `http://127.0.0.1:4200/desk/imports/Project`, with workspace `default` and the local demo sign-in. It leaves the owner's normal apps and database unchanged. Stop it with `baobab down`; review data is disposable and lost when its in-memory database stops. `baobab test import --desk` checks that running review in a browser and saves screenshots with its evidence.
+The import acceptance tests run with `./mvnw test` on H2. Set `BAOBAB_IMPORT_TEST_URL` (with `BAOBAB_IMPORT_TEST_USERNAME` and `_PASSWORD`) to a throwaway PostgreSQL database to run them there too. They exercise the background worker, permissions, conflicts, child preservation and transaction checkpoints.
 
 Imports enqueue ordinary framework **Background Job** records for reading, checking and executing. The import page links to the current job when the user may read Background Jobs. There is no separate import scheduler.
 

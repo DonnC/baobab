@@ -12,6 +12,6 @@ for name in BAOBAB_DB_URL BAOBAB_DB_USER BAOBAB_DB_PASSWORD; do
   [ -n "$value" ] || { echo "Set $name. See docs/operate/docker.mdx." >&2; exit 1; }
 done
 # The image decides which apps are installed; the volume keeps the data.
-cp image/installed-apps.json image/production-runtime.json .baobab/
+cp image/installed-apps.json .baobab/
 exec java -XX:MaxRAMPercentage=75 @runtime/launch.args \
   --spring.config.additional-location=file:/opt/baobab/image/container.properties "$@"

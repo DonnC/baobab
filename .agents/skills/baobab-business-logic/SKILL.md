@@ -233,7 +233,7 @@ Record decisions with `document.recordWorkflowAction(action, currentState, nextS
 
 ## Testing rules
 
-Test the invalid case and every entry path that must enforce the rule. `baobab test run` covers Java, CLI and portals; see `baobab-testing`.
+Test the invalid case and every entry path that must enforce the rule. See `baobab-testing`.
 
 ## Structured audit
 

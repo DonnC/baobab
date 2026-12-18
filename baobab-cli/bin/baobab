@@ -1,7 +1,13 @@
 #!/bin/sh
 # The Java baobab command, run from a Baobab clone. Builds itself the first time and after its sources change.
 set -e
-cli=$(cd "$(dirname "$0")/.." && pwd)
+# Follow links, so the command can be linked into a folder on PATH.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+cli=$(cd "$(dirname "$self")/.." && pwd)
 root=$(dirname "$cli")
 jar="$cli/target/baobab-cli.jar"
 cache="$cli/target/baobab-cli.aot"

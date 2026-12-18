@@ -396,7 +396,7 @@ Per-worker capacity, per-target rate/concurrency limits, credential exclusivity 
 
 App dependency/version checks extend to capability and provider compatibility. A shared app may supply lookup while another supplies account creation. App updates/uninstalls must account for active/waiting runs and retained implementations. Java classloader constraints mean side-by-side historical implementations are not automatic; draining or supported migration may be required. A server release cannot advertise a pinned digest while executing newer bytecode.
 
-`baobab app create --rpa java` scaffolds a native app with workflow and handler registration. `baobab rpa create --language java|python` scaffolds a standalone bot project. No automation library is installed implicitly. See the runtime guide for exact current commands; richer schema authoring remains a design direction.
+Native bots are ordinary app code and standalone bots are ordinary Java or Python projects using the SDKs. No automation library is installed implicitly; richer schema authoring remains a design direction.
 
 Reports derive from durable events: business outcome, execution duration, resource wait, EOD/document/approval wait, attempts, uncertain effects, operator actions, cleanup and delivery status. Realtime is only a hint to refresh durable records. Preserve who requested and who performed each control/recovery action.
 

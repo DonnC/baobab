@@ -39,8 +39,6 @@ All **eight sample tests** passed, including confirmation/polling-race, detached
 | Automatic recovery | `AutomationDispatcherTest.java` | Bounded automatic discovery, same-thread session reuse across native visits, completion/delivery without system-role escalation, and restarted scanning without blind business replay |
 | Operational guards | Dispatcher and engine regressions | Maintenance prevents new dispatch, MDC tenant/actor context is restored, deadlines cannot be bypassed by late events, additive fields preserve receipts, and fractional creation timestamps sort correctly |
 | Actual Spring HTTP | `AutomationHttpIntegrationTest.java`, `scripts/automation/desk_smoke.py` | Real authentication/filter chain, denial/redaction, Java dispatch, Python polling/checkpoints, and Desk submission plus pause/resume/stop at 390/768/1440px |
-| CLI templates | `baobab-cli/tests/test_rpa_scaffold.py` | Java/Python/external templates remain normal apps, invalid input creates nothing, and generated Python SDK files match the single bundled source |
-| Scaffold build | `scripts/automation/scaffold_compile.py`, `ScaffoldContextCheck.java` | Compiles all choices, builds the Python wheel, loads all three configurations together and executes the generated Java workflow |
 | Java/Python integration | `AutomationCrossLanguageTest.java`, `scripts/automation/external_worker_smoke.py` | Java native visit then Python SDK visit through real loopback HTTP, persisted completed state and two attempts; optional real browser inside Python handler |
 | SDK delivery | `baobab-rpa-sdk/tests/test_worker.py` | Lost result acknowledgement replays result without rerunning handler; lost cleanup acknowledgement replays durable evidence without tearing down twice; remote plaintext manager refused |
 | Browser fixture | `scripts/automation/browser_scenarios.py` | EOD availability, expired credentials, lookup miss, target-side commit with failed acknowledgement, reconciliation lookup and one target account |
@@ -65,15 +63,14 @@ Five browser tests passed, zero skipped, including the controlled fixture. Publi
 
 ## Commands
 
-Run from the framework checkout with JDK 25, after `baobab setup`. These commands compile and test only; they do not touch the local database.
+Run from the framework checkout with JDK 25. These commands compile and test only; they do not touch the local database.
 
 ```bash
 ./mvnw -pl baobab-server -am test
 
-PYTHONPATH=sdk/python/rpa/src baobab-cli/.venv/bin/python -m unittest discover -s sdk/python/rpa/tests -v
-baobab-cli/.venv/bin/python scripts/automation/scaffold_compile.py
+PYTHONPATH=sdk/python/rpa/src python3 -m unittest discover -s sdk/python/rpa/tests -v
 
-baobab-cli/.venv/bin/python -m venv .baobab/automation-test-env
+python3 -m venv .baobab/automation-test-env
 .baobab/automation-test-env/bin/python -m pip install playwright==1.56.0
 .baobab/automation-test-env/bin/python -m playwright install chromium   # or set BAOBAB_TEST_BROWSER to a Chromium-based browser
 .baobab/automation-test-env/bin/python scripts/automation/browser_scenarios.py --public-sites

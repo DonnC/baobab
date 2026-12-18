@@ -1,198 +1,73 @@
 ---
 name: baobab-cli
-description: Exact reference for the baobab command. Use when you need a Baobab command, flag or argument, are unsure whether a command applies to a clone or a server, or want to run something non-interactively.
+description: Exact reference for the baobab command. Use when you need a Baobab command, flag or argument, or want to run something non-interactively.
 ---
 
 # Baobab CLI
 
-One `baobab` command for clones and servers. It acts on the clone containing the current folder, including app folders. On a server the installer provides it. `baobab <command> --help` is authoritative for any installed version.
+The `baobab` command builds and runs a Baobab clone: the framework, Desk and the apps in `baobab-apps/`, and looks after their data. It is Java (picocli) and acts on the clone that contains the current folder. `baobab help COMMAND` is authoritative for every option.
 
-First run in a clone: `python baobab.py up`, which installs the `baobab` command. `python baobab.py <command>` always works. `BAOBAB_NO_COMMAND=1` skips installing the command.
+Run it as `baobab-cli/bin/baobab` (Windows: `baobab-cli\bin\baobab.cmd`). The launcher needs JDK 25 (`JAVA_HOME` or `java` on PATH), builds the command on first use and after its sources change, and starts it from Java's ahead-of-time cache. Link it into PATH to type `baobab`: `ln -sf "$PWD/baobab-cli/bin/baobab" ~/.local/bin/baobab`. Tab completion: `source <(baobab generate-completion)`.
 
-Most commands prompt for missing values, so pass flags when running unattended. Stop the stack before rebuilding.
+Commands ask on a terminal for what is missing and stop without one, naming the option to pass, so pass options when running unattended. A mistyped command gets a suggestion; `--debug` shows the full error. Exit codes: 0 done, 1 failed, 2 wrong usage, 3 `status` when not running or not ready.
 
-A Java `baobab` command is replacing this one; until it is done, run it as `baobab-cli/bin/baobab` (Java 25). It has `up [--watch] [--desk-dev] [--timeout SECONDS]` (builds only what changed, without tests, including each app's Angular portals listed in `baobab/portals.json`, which are staged into the app before it is packaged; Desk at `http://127.0.0.1:8080/desk-ui/login`, or the Angular dev server on 4200 with `--desk-dev`), `down`, `status` (exit 3 when not running or not ready), `logs [-n LINES] [-f] [--desk]` and `doctor`. Both commands read the same state, so either can stop what the other started.
-
-Its other commands:
+## Run
 
 | Command | What it does |
-|---|---|
-| `app list` | The apps in `baobab-apps`, whether each is on, its author and the apps it needs |
-| `app create [NAME]` | A new app: `--description`, `--package`, `--label`, `--author` and `--email` (default: your git name and email), `--needs APP,...`. Asks for what is missing on a terminal |
-| `app install SOURCE` | From a git URL (`--branch`), a folder, a release zip, or an app already in `baobab-apps`; refuses an app whose required apps or versions are missing. `--sample-data/--no-sample-data` (asked when the app ships some) |
-| `app uninstall APP` | Baobab stopped: backs up (`--no-backup` skips), then removes the app's records, tables and files; its source folder stays. `--yes` skips the question |
-| `app export-data APP` | Records from a running Baobab into the app's `baobab/data/sample/<app>.json` (or `--kind seed`): `-d DOCUMENT` (repeatable), `--fixed-dates`, `--comments/--no-comments`, `-o FILE`, `--force` |
-| `document export TYPE [-o FILE]` | A document's form layout |
-| `document import FILE [--check]` | Saves a layout with the form builder's checks (builder mode); `--check` lists fields added, removed and changed without saving |
-| `document check [TYPE] [--json]` | Where the database differs from the documents; changes nothing, exits 1 when something needs doing |
-| `backup [-o FILE] [--no-files]` | Database, uploaded files and site keys in one zip under `.baobab/backups`. The local H2 database needs Baobab stopped; PostgreSQL uses `pg_dump` |
-| `restore FILE [--yes]` | Baobab stopped: replaces the database, files and keys, all or nothing. Reads backups made by either command |
-
-`baobab help COMMAND` shows a command's options, a mistyped command gets a suggestion, `--debug` shows the full error, and `source <(baobab generate-completion)` adds tab completion in bash and zsh. Commands start from Java's ahead-of-time cache, written by the first run after each build.
-
-Commands that talk to a running Baobab take `--url` (default `BAOBAB_URL` or `http://127.0.0.1:8080`), `--tenant` (default `BAOBAB_TENANT` or `default`) and `--user` (default `developer@baobab.local`, trusted by the local development server); set `BAOBAB_TOKEN` for any other server. The database comes from `BAOBAB_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`, or the server's local settings.
-
-## Clone
-
-| Command | Purpose |
 | --- | --- |
-| `baobab up` | Prepare and start the backend and Desk on loopback |
-| `baobab up --no-setup` | Start the existing build. While running: restarts the backend only if the installed apps changed; builds apps never built |
-| `baobab up --skip-tests` | Skip backend tests |
-| `baobab up --timeout SECONDS` | Readiness timeout per service |
-| `baobab down` | Stop; data is kept |
-| `baobab setup` | Dependencies, tests, build; starts nothing. It builds the framework and your installed apps; example apps install with `app install` like any other |
-| `baobab dev [--interval SECONDS]` | Start, then rebuild and restart the backend when you save Java or metadata (Desk design saves are live already). Ctrl+C leaves Baobab running |
-| `baobab doctor` | Check prerequisites and workspace health |
+| `baobab up [--watch] [--desk-dev] [--timeout SECONDS]` | Build what changed (no tests) and start Baobab. Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`. `--watch` rebuilds and restarts on code, metadata and Desk changes, ignoring files the server writes itself (form builder saves); Ctrl+C stops watching and leaves Baobab running. `--desk-dev` runs Desk on Angular's dev server at 4200 instead, for working on Desk |
+| `baobab build [--all]` | Build what changed without starting anything; `--all` builds everything |
+| `baobab down` | Stop the server and the Desk dev server; data is kept |
+| `baobab status` | Each process, whether it is ready, its address and the loaded apps |
+| `baobab logs [APP] [-n N] [-f] [-l LEVEL] [--desk]` | The server's log (`.baobab/logs/baobab-server.log`), or only one app's entries: each entry names the app whose request or job wrote it. `-l warn` shows warnings and errors; `-f` keeps following, also across log rollover; stack traces stay with their entry. `--desk` shows the Desk dev server's output |
+| `baobab doctor` | Java, the clone, the Maven wrapper, Node.js, git and port 8080 |
 
-## Runtime
-
-| Command | Purpose |
-| --- | --- |
-| `baobab start`, `stop`, `restart` | Control the service |
-| `baobab runtime configure` | `--port`, `--manager`, `--service`, `--context-path`, `--service-sudo`, `--target` |
-
-## Both
-
-| Command | Purpose |
-| --- | --- |
-| `baobab status [--check] [--port N] [--target PATH]` | State; `--check` fails unless ready and verifies Desk, portal and protected routes |
-| `baobab logs [--lines N] [--target PATH]` | Recent logs; the journal for systemd services |
-| `baobab --version` | CLI version |
-| `baobab auth configure-ad [--target PATH]` | Guided private AD setup for clone/runtime; masked lookup secret, optional Desk management, restart to apply; no directory/password test |
+"What changed" is decided per part: the framework, each loaded app, each app's Angular portal, and Desk. An app is rebuilt when the framework or one of its portals changed. Build output goes to `.baobab/logs/build.out.log`; a failure shows its error lines.
 
 ## Apps
 
-| Command | Where | Purpose |
-| --- | --- | --- |
-| `baobab app list [--target PATH]` | Both | Installed apps |
-| `baobab app create` | Clone | `--name`, `--description`, `--module-path`, `--notes`, `--label`, `--author`, `--email`, `--depends-on` (repeatable), optional `--rpa java` |
-| `baobab app install SOURCE` | Both | A git URL, local folder or release ZIP |
-| `baobab app update RELEASE.zip` | Server | A newer release of an installed app, including migrations and portals |
-| `baobab app sample-data NAME` | Both | Load the app's sample records once per workspace at the next start; `--yes` |
-| `baobab app export-data NAME` | Clone | Write records from a running Baobab to the app's `baobab/data/sample` (default) or `--kind seed`; `-d DOC`, `--backend`, `--username`, password from `BAOBAB_PASSWORD`; `--force` replaces |
-| `baobab app uninstall NAME` | Both | Back up, then remove all the app's data; `--force`, `--backup/--no-backup`, `--target` |
-| `baobab app enable NAME [--target PATH]` | Both | Reactivate; in a clone, installs an app already in `baobab-apps/` |
-| `baobab app delete NAME` | Both | Uninstall and remove the folder (archived into the backup on a server); same options |
+| Command | What it does |
+| --- | --- |
+| `baobab app list` | The apps in `baobab-apps`, whether each is on, its version, author and the apps it needs |
+| `baobab app create [NAME]` | A new app as its own git repository: `--description`, `--package` (Java package), `--label`, `--author` and `--email` (default: your git name and email), `--needs APP,...` (apps it builds on, added to the manifest with `>=` their version and to `pom.xml` as `provided`) |
+| `baobab app install SOURCE` | From a git URL (`--branch`), a folder, a zip holding one app, or the name of an app already in `baobab-apps`. Refuses an app whose required apps or versions are missing, or whose id is taken. `--sample-data/--no-sample-data` loads its sample records on the next start (asked when it ships some) |
+| `baobab app uninstall APP` | With Baobab stopped and no app depending on it: backs up (`--no-backup` skips), then removes the app's records, tables, custom fields and files in one transaction. Its source folder stays. `--yes` skips the question |
+| `baobab app export-data APP` | Records from a running Baobab into `src/main/resources/baobab/data/sample/<app>.json`, or `--kind seed`. Links between exported records become `$ref`, dates become relative to today unless `--fixed-dates`; `-d DOCUMENT` (repeatable), `--comments/--no-comments`, `-o FILE`, `--force` |
 
-`app install` options: `--build/--no-build` (source only), `--sample-data/--no-sample-data` (clone; asked when omitted), `--branch` (git only), `--target`, `--restart/--no-restart`, `--rehearsal/--no-rehearsal` (server; skipping is recorded), and for PostgreSQL `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`.
-
-`app update` options: `--target`, `--restart/--no-restart`, `--writers-paused`, `--side-effects-isolated`, `--rehearsal-db-url`, `--rehearsal-db-user`. The rehearsal password is prompted.
+New apps load with `baobab up`.
 
 ## Portals
 
-Arguments are `OWNER` (the app) and `NAME` (the portal id). All run in a clone.
-
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `baobab portal create [--app APP] [--name NAME] [--path /PATH] [--no-install]` | New Angular portal; asks for what is left out |
-| `baobab portal register --app APP --name NAME --path /PATH --source FOLDER` | Register an existing workspace |
-| `baobab portal configure --app APP --name NAME` | Add the SDK and Tailwind to an Angular portal; keeps source |
-| `baobab portal install --app APP --name NAME [--update-lock]` | Install its locked dependencies |
-| `baobab portal dev --app APP --name NAME [--port 4300] [--backend URL]` | Hot-reload server |
-| `baobab portal build --app APP --name NAME` | Build Angular and stage assets |
-| `baobab portal stage --app APP --name NAME --directory FOLDER` | Stage any built SPA |
-| `baobab portal test --app APP --name NAME` | Angular unit tests |
-| `baobab portal format --app APP --name NAME` | The workspace's format script |
-| `baobab portal e2e --app APP --name NAME [--timeout N]` | Runs the portal's own `e2e` npm script in a real browser on an owned H2 server; the script creates the records it needs |
-| `baobab portal sdk-test` | Test the shared SDK |
+| `baobab portal create APP NAME [--prefix /PATH]` | An Angular workspace in `APP/portals/NAME`, made with the Angular CLI version Desk uses, linked to the framework's `@baobab/portal-sdk`, `@baobab/ui` and `@baobab/ui-angular`, with Tailwind, and listed in the app's `baobab/portals.json`. The address (default `/NAME`) must not be Baobab's own or overlap another portal or web page |
+| `baobab portal dev APP NAME [--port 4300] [--url URL]` | Angular's dev server with live reload, sending `/api` and `/files` to the running Baobab. Ctrl+C stops it |
 
-## Releases
+`baobab up` and `baobab build` build every Angular portal of the loaded apps and stage it into `src/main/resources/baobab/portals/NAME`, refusing source maps, hidden files, keys, links and a build for the wrong address.
 
-| Command | Where | Purpose |
-| --- | --- | --- |
-| `baobab release bundle` | Clone | `dist/baobab-install.sh`. `--output`, `--build/--no-build`, `--contract` |
-| `baobab release app NAME --output PATH` | Clone | App ZIP; `PATH` is a `.zip` file or a folder. `--build/--no-build` |
-| `baobab release server --output PATH` | Clone | Framework ZIP; same `PATH`. `--build/--no-build` |
-| `baobab release cli --output DIR` | Clone | CLI wheel |
-| `baobab release import INSTALLER` | Server, sudo | Keep a newer release; update every site's CLI |
-| `baobab release setup PACKAGE --target PATH [--app ZIP]` | Server | Create a runtime, optionally with apps; the installer and the Docker image use this |
-| `baobab release verify --target PATH --portal APP/PORTAL [--context-path PATH]` | Both | Test deployed artifacts on a separate database |
+## Form layouts and the database
 
-## Guarded upgrades
-
-| Command | Required |
+| Command | What it does |
 | --- | --- |
-| `baobab release upgrade identity` | `--target` |
-| `baobab release upgrade prepare` | `--target`, `--contract`, `--package` (repeatable), `--snapshot`; `--writers-paused` |
-| `baobab release upgrade rehearse` | `--snapshot`, `--scratch-url`, `--scratch-user`; `--side-effects-isolated` |
-| `baobab release upgrade apply` | `--target`, `--snapshot`; `--writers-paused` |
-| `baobab release upgrade accept` | `--target`, `--snapshot`; `--writers-paused` |
-| `baobab release upgrade restore` | `--snapshot`, `--target`, `--recovery-url`, `--recovery-user` |
+| `baobab document export TYPE [-o FILE]` | A document's form layout; printed when `-o` is left out |
+| `baobab document import FILE [--check]` | Saves a layout with the form builder's checks (the server must run in builder mode). `--check` lists fields added, removed and changed and saves nothing. A new document needs its app (`module`) installed |
+| `baobab document check [TYPE] [--json]` | Where the database differs from the document definitions; changes nothing, exits 1 when something needs doing |
 
-## Sites
+## Backups
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `sudo baobab site add NAME --port PORT [--context-path PATH]` | A separate site. NAME is 2 to 31 lowercase letters, digits or hyphens |
-| `baobab site list` | Each site, its port, service and whether it answers |
+| `baobab backup [-o FILE] [--no-files]` | The database, uploaded files (`.baobab/files`) and site keys (`.baobab/keys`) in one owner-only zip under `.baobab/backups`. H2 needs Baobab stopped; PostgreSQL uses `pg_dump` |
+| `baobab restore FILE [--yes]` | With Baobab stopped, replaces the database, files and keys. Everything that can fail is prepared first and the database switches last, so a failed restore changes nothing. Refuses a backup whose Secret values this site could not read |
 
-Each site has its own command: `baobab-acme status`, `baobab-acme app update ...`.
+There are no key commands: the server creates and keeps the site keys, and `BAOBAB_SECRET_KEY` replaces the current key when set.
 
-## Backup
+## Talking to a running Baobab
 
-| Command | Purpose |
-| --- | --- |
-| `baobab backup create` | `--output`, `--no-files` (uploaded files are included by default), `--target`, `--db-url`, `--db-username`, `--db-password` |
-| `baobab backup restore INPUT` | `--safety-backup/--no-safety-backup`, `--target`, `--recovery-db-url`, `--recovery-db-user`, `--db-url`, `--db-username`, `--db-password` |
-| `baobab backup verify INPUT` | Check an archive or snapshot, including its site keys, without restoring |
+`app export-data` and the `document` commands take `--url` (default `BAOBAB_URL`, else `http://127.0.0.1:8080`), `--tenant` (default `BAOBAB_TENANT`, else `default`) and `--user` (default `developer@baobab.local`, which the local development server trusts). For any other server set `BAOBAB_TOKEN` to an access token; plain http is allowed only for this machine.
 
-In a clone, `create` archives the database and uploaded files; `restore` replaces both (stop Baobab first; it backs up the current data before replacing it). An uninstalled app's restored data comes back when you install the app again. On a runtime it makes a matched snapshot; stop the runtime first. Backups carry the site key folder (`.baobab/keys`) and restore puts it back; there are no key commands, the server creates and keeps the keys.
+The database for `backup`, `restore` and `app uninstall` comes from `BAOBAB_DATASOURCE_URL`, `BAOBAB_DATASOURCE_USERNAME` and `BAOBAB_DATASOURCE_PASSWORD`, else the server's local settings (H2 in `.baobab/local-db`).
 
-## Automation
+## Not commands
 
-Independent automation projects use `baobab rpa create --name NAME --directory PATH --language java|python [--package PACKAGE]` rather than `app create`. Register a workflow with `baobab rpa register DESCRIPTOR --principal USER --runtime python|java|external`, using an operator token in `BAOBAB_TOKEN`.
-
-| Command | Purpose |
-| --- | --- |
-| `baobab rpa start DESCRIPTOR\|NAME[@VERSION] --key KEY [--inputs JSON] [--reference Type/name] [--parent RUN_ID]` | Start a run; the same key returns the same run, different input for it is refused. `--reference` needs edit access to that document |
-| `baobab rpa list [--reference Type/name] [--parent RUN_ID] [--state STATE] [--bot NAME]` | Runs newest first |
-| `baobab rpa bots [--search TEXT] [--document TYPE]` | Find bots, native or external, across every app |
-| `baobab rpa reconcile RUN_ID --evidence TEXT --no-effect\|--effect CODE [--output JSON]` | Settle a run whose effect was uncertain |
-| `baobab rpa status RUN_ID` | State, step, `revision`, data and outputs |
-| `baobab rpa control RUN_ID pause\|resume\|stop` | Takes effect at the bot's next safe point |
-| `baobab rpa data RUN_ID --revision N --data JSON` | Replace a paused, waiting or blocked run's data; refused (409) if the run changed since revision `N` |
-
-Each accepts `--url`, `--tenant`, `--token-env`; tokens are never written into project files. A refused request exits 1 with the server's message. Native example: `java-rpa-playwright`; standalone example: `python-rpa-selenium`.
-
-## Tests
-
-| Command | Purpose |
-| --- | --- |
-| `baobab test run [--portals]` | Java and CLI regressions on isolated H2 |
-| `baobab test cli` | CLI regressions only |
-| `baobab test automation [--build/--no-build] [--database h2\|postgres] [--desk] [--live] [--gui]` | Isolated server with automation on, driven through `baobab rpa` commands and Python SDK workers; `--desk` signs in to the built Desk in a browser, `--live` runs bots against public practice sites, `--gui` runs a bot that needs a screen in a visible browser |
-| `baobab test load` | `--users`, `--spawn-rate`, `--duration`, `--scenario`, `--label`, `--database`, `--build/--no-build`, `--timeout` |
-| `baobab test benchmark` | `--paths`, `--levels`, `--duration`, `--spawn-rate`, `--batch-size`, `--repetitions`, `--label`, `--database`, `--build/--no-build`, `--timeout` |
-| `baobab test report` | Regenerate reports |
-| `baobab test upgrade --baseline A --candidate B [--app-package C]` | Full upgrade cycle on owned Docker PostgreSQL |
-
-## Environment
-
-| Variable | Purpose |
-| --- | --- |
-| `BAOBAB_NO_COMMAND` | Skip installing the command |
-| `BAOBAB_UPGRADE_SCRATCH_PASSWORD` | Rehearsal password |
-| `BAOBAB_UPGRADE_RECOVERY_PASSWORD` | Recovery password |
-
-Avoid passing passwords as arguments, since they end up in shell history and process lists.
-
-## Form layouts
-
-`baobab document export TYPE [--output FILE]` gets a layout; `baobab document apply FILE [--check]` validates and saves it like the form builder (builder mode, `BAOBAB_TOKEN` with design rights). Run `--check` first: it lists fields added, removed and changed.
-
-`baobab document drift [TYPE] [--json]` compares the database with the definitions, changes nothing, and exits 1 when something needs doing.
-
-## Main-record imports
-
-`baobab import --help`: template, upload, check, start, status, rows, list, cancel, resume and errors.
-They call `/api/imports` with `--url`, `--tenant`, and `--token-env BAOBAB_TOKEN`. Never pass a token value
-on the command line. Mapping for check is a JSON file supplied with `--mapping`; each header maps to a
-field or an empty string to ignore. Update templates use `_target` for the record name or ID.
-`--clear FIELD` explicitly clears that mapped field for blank update cells; the default preserves values.
-`baobab test import [--database h2|postgres]` runs background acceptance checks on a fresh DB.
-`baobab test import --review` starts a test-documents-only scratch Desk on 4200 for human verification;
-normal installed apps/data are unchanged, and `baobab down` stops it. Its H2 data is disposable.
-`baobab test import --desk` checks that running review through the login page and saves screenshots.
-`baobab test import --database postgres --performance` measures five submitters with 500 Task inserts each;
-this is a local workload measurement, not a demonstrated production capacity.
+Servers run the Docker image (`docs/operate/docker.mdx`). Main-record imports, bots and notifications are run from Desk and REST. Tests run with Maven (`./mvnw test`) and npm in `desk/`.

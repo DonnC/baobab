@@ -8,11 +8,19 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - App version ranges in `dependencies` (`"customer >=0.2.0,<1.0.0"`) are now checked when the server starts, not only by the command line. A server whose apps need versions that are not installed refuses to start and names them.
 
-- A new `baobab` command written in Java is on its way, in `baobab-cli` and run with `baobab-cli/bin/baobab`. It has `up` (builds only what changed, app portals included; `--watch` rebuilds and restarts on changes; `--desk-dev` for working on Desk itself), `down`, `status`, `logs` and `doctor`, `app list`, `create`, `install`, `uninstall` and `export-data`, `document export`, `import` and `check`, and `backup` and `restore`. Restore changes the database, uploaded files and site keys together or not at all. It has tab completion (`source <(baobab generate-completion)`), `baobab help COMMAND`, suggestions for mistyped commands, `--debug` for the full error, and `BAOBAB_URL` and `BAOBAB_TENANT` as defaults for commands that talk to a running Baobab. Without `--desk-dev`, Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`, so Node.js is only needed to build it. The Python command keeps working meanwhile.
-- `baobab.runtime.desk-path` serves a built Desk from a folder of the workspace.
+- **Breaking: the `baobab` command is written in Java, and the Python one is gone.** Run it as `baobab-cli/bin/baobab`, or link that file into your PATH; it needs only the JDK 25 the server needs. Commands:
+  - `up` builds only what changed, app portals included, and starts; `--watch` rebuilds and restarts on changes; `--desk-dev` runs Desk's dev server for working on Desk itself. Without it, the server serves Desk at `http://127.0.0.1:8080/desk-ui/login`. `build` builds without starting. `down`, `status` and `doctor`.
+  - `logs [APP]` shows the server's log, or one app's entries, with `-f` to follow, `-l` for a level and `--desk` for Desk's dev server. Stack traces stay with their entry.
+  - `app list`, `create`, `install` (a git URL, folder, zip or name), `uninstall` and `export-data`.
+  - `document export`, `document import` (was `apply`) and `document check` (was `drift`).
+  - `portal create APP NAME` and `portal dev APP NAME`.
+  - `backup` and `restore`, for H2 and PostgreSQL. Restore changes the database, uploaded files and site keys together or not at all.
+  - Tab completion (`source <(baobab generate-completion)`), `baobab help COMMAND`, suggestions for mistyped commands, `--debug` for the full error, and `BAOBAB_URL` and `BAOBAB_TENANT` as defaults.
+- **Breaking: removed with the Python command:** `setup` and `dev` (now `up` and `up --watch`), `start`, `stop` and `restart`, the Linux installer, the `release`, `site` and `runtime` commands and guarded upgrades, `app enable`, `delete`, `update` and `sample-data` (`app install APP --sample-data` loads samples), the other `portal` commands (`up` builds portals), `import` (use Desk or `/api/imports`), `notify`, `auth configure-ad`, `rpa` (bots register through the SDKs' `Client.register`), and `test`, including the load tests. Servers run the [Docker image](docs/operate/docker.mdx), which is built with the new command.
+- `baobab.runtime.desk-path` serves a built Desk from a folder.
+- Portal addresses that belong to the server (`sso`, `oauth2`, `connect`, `userinfo`, `mcp` and the rest) are one list in core, `BaobabConstants.RESERVED_ADDRESSES`, which the server and the command share.
 - Fixed: a server whose installed app had changed, such as a new version or author, could fail to start with "InstalledApp was changed since it was loaded".
 - `baobab app create` asks for the author's name and email, suggesting your git ones, and stores them in `baobab-app.json` as `author` and `author_email`. Installed App shows both. `baobab release app` refuses an app without an author.
-- **Breaking: `baobab portal` commands take named options.** `baobab portal create --app task --name customer --path /customer` replaces the bare values, and every portal command asks for what you leave out.
 - Automation checks permissions instead of role names: `read` on Automation Run to see runs, and its new `operate` action to start and control them. Any role can hold them. Automation Viewer and Automation Operator keep what they could do.
 - `@BaobabActions(document = "...")` declares actions for a document without a service of its own.
 - Lists can be filtered by `id`, so the Users page shows the names of people's roles.
@@ -170,7 +178,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Channel forms have Type and Provider dropdowns and a **Send test** button.
 - **HTTP gateways:** the `http` provider sends email, SMS and WhatsApp through a provider's HTTP API described in settings (URL, body with placeholders, bearer/basic/header auth, message id path). The docs include Mailtrap, form-posted SMS and WhatsApp presets. `baobab.notifications.webhook.*` settings are now `baobab.notifications.http.*`.
 - **Preferences:** people mute an event or a whole channel from **Notification settings** in the bell; muted deliveries are Skipped. Events marked `asMandatory()`, and notifications sent with `mandatory()`, always arrive.
-- `baobab notify test` and `baobab notify send` in the CLI; inbox and preference functions in the portal SDK.
+- Inbox and preference functions in the portal SDK.
 
 ### Forms and scripts
 
@@ -253,7 +261,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Authentication and User management
 
-- Add private AD setup in the CLI and Desk, preserve TLS verification, handle domain-scoped directory paging, and apply current local permissions to linked AD sessions.
+- Add private AD setup in Desk, preserve TLS verification, handle domain-scoped directory paging, and apply current local permissions to linked AD sessions.
 
 - Extend the pluggable authentication contract with optional registration, user lookup/search, verification, password and directory operations, retaining existing login providers.
 - Add opt-in native AD authentication and directory sync/refetch through framework Background Jobs, with stable external identity bindings and preserved local authorization.
@@ -273,7 +281,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Templates include three sample records. Uploads support drag-and-drop, comma CSV and the first Excel sheet, with a three-record preview and visible error alerts. Task ships import test CSVs in its resources.
 - Imports use the framework Background Job queue. The shared runner adds bounded workers, fair owner/tenant scheduling, resumable chunks and execution fences. CSV/XLSX parsing streams into bounded batches, with Excel shared strings spooled to disk.
 
-- Import main records from CSV or Excel in Desk or through the CLI, with templates, column mapping, background checks, insert/update modes and downloadable row errors. Progress survives leaving Desk, updates preserve child rows, and cancelled imports can continue from completed-row checkpoints.
+- Import main records from CSV or Excel in Desk or over REST, with templates, column mapping, background checks, insert/update modes and downloadable row errors. Progress survives leaving Desk, updates preserve child rows, and cancelled imports can continue from completed-row checkpoints.
 
 ### Background jobs
 

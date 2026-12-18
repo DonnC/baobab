@@ -195,20 +195,16 @@ page with `truncated=true` when more exist; use sync for a full scan.
 
 ### Administrator directory settings
 
-Run `baobab auth configure-ad` from a clone or packaged runtime. The guided setup asks for the endpoint,
-search scope and a masked lookup password, then writes `.baobab/authentication-ad.properties` atomically
-with owner-only permissions on POSIX systems. It makes no directory or user-password requests. Blank
-password input preserves the existing value. Protect this file as deployment configuration, including in
-backups; Windows administrators must restrict the directory ACL.
+Directory settings live in `.baobab/authentication-ad.properties`, kept with owner-only permissions on POSIX systems. Protect this file as deployment configuration, including in backups; Windows administrators must restrict the directory ACL.
 
-If Desk management is enabled during setup, open **Users → Authentication settings**. Access requires the
+To manage them in Desk, open **Users → Authentication settings**. Access requires the
 User `manage_authentication` action and the configured management workspace. An operator can also opt in
 through `baobab.security.authentication.ad.settings-enabled=true` and `.settings-tenant=default`.
 Settings apply after restart. API responses never return the lookup password; an empty password field
 preserves it. Connection secrets are configuration, not User records or Version history. Deployment
 properties/environment variables override this private file; overridden values are identified in Desk.
 
-For clones, use `baobab down` then `baobab up --no-setup`; packaged runtimes use `baobab restart`.
+In a clone, run `baobab up` again after a change; in Docker, restart the container.
 Manage the trusted issuing CA through the server JVM trust store separately. Desk does not install trust
 anchors, bypass TLS, restart the server or submit password tests automatically. In multi-node deployments,
 manage the same file on every node; this file is deployment-local, not a shared-database settings record.

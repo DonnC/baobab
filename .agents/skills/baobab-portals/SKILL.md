@@ -23,33 +23,21 @@ To match the site's look, read the public `GET /api/branding` (product name, bra
 With the owning app installed, from the clone:
 
 ```bash
-baobab portal create --app task --name customer --path /customer
-baobab portal dev --app task --name customer --port 4300 --backend http://127.0.0.1:8080
+baobab portal create task customer --prefix /customer
+baobab portal dev task customer --port 4300            # --url for another server
 ```
 
 This scaffolds Angular, Tailwind and linked `@baobab/portal-sdk`, `@baobab/ui` and `@baobab/ui-angular` under `portals/customer`. Build pages from the shared components (`bb-page-header`, `bb-dialog`, `bb-menu`, `BbOverlay`, `bb-status-badge`, `bb-datetime`, `bb-avatar`, `bb-empty-state`, `bb-icon`) and classes (`bb-btn`, `bb-input`, `bb-select`, `bb-card`, `bb-table`) before writing your own; rebrand by overriding `--bb-` variables. `desk/projects/ui-angular/README.md` lists them. `portal dev` serves `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to a backend that must already be running. It is hot-reload tooling only.
 
-Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap, and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui`, `v3`.
+Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap, and cannot start with a reserved root: `BaobabConstants.RESERVED_ADDRESSES` (`api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui`, `v3`, `sso`, `oauth2`, `connect`, `userinfo`, `mcp`), which the server and the CLI share.
 
-Other commands: `portal install`, `portal install --update-lock`, `portal build`, `portal test`, `portal format`, `portal configure`, `portal e2e` (the portal's own `e2e` npm script), `portal sdk-test`.
+`baobab up` builds every portal whose source changed and includes it in its app. Run the portal's own tests with npm in its folder (`npm test`).
 
 ## Existing frontends
 
-An Angular project already inside the app:
+An Angular project already inside the app: add it to the manifest below with its `source` folder, link `@baobab/portal-sdk` as `portal create` does, and `baobab up` builds it.
 
-```bash
-baobab portal register --app task --name customer --path /customer \
-  --source baobab-apps/baobab-task/portals/customer
-baobab portal configure --app task --name customer     # Adds the SDK and Tailwind; keeps your source
-```
-
-React, Vue or any SPA: build with `<base href="/customer/">` and a matching router basename, then stage the output:
-
-```bash
-baobab portal stage --app task --name customer --directory path/to/browser-build
-```
-
-`portal dev` and `portal build` are Angular-only; `stage` takes any static build. Staging replaces the previous build.
+React, Vue or any SPA: build with `<base href="/customer/">` and a matching router basename, and copy the browser output into `src/main/resources/baobab/portals/<id>/` without a `source` in the manifest. Only browser output is served.
 
 ## Manifest
 
@@ -66,7 +54,7 @@ baobab portal stage --app task --name customer --directory path/to/browser-build
 
 `source` is for the CLI; the server reads staged files from `baobab/portals/<id>/`. `metadata` is visible to browsers, so keep credentials out.
 
-The registry is read at startup, so a new portal needs a restart. `baobab release app` builds registered portals into the ZIP.
+The registry is read at startup, so a new portal needs a restart; `baobab up` does both. The build refuses source maps, hidden files, keys, links and a build made for the wrong base href.
 
 ## URLs
 
@@ -197,8 +185,4 @@ Scripts run through `new Function`, same-origin and unsandboxed, so page authors
 
 ## Ship
 
-```bash
-baobab release app task --output dist/task-release.zip
-```
-
-A portal ships inside its app's ZIP, so frontend, API and manifest move together. To deploy, use `baobab app install` or `baobab app update`, never loose files. See `baobab-operations`.
+A portal ships inside its built app, so frontend, API and manifest move together; the Docker image carries it to a server. Never copy loose files onto a server. See `baobab-operations`.

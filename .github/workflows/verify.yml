@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Maven wrapper and installer scripts are executable
-        run: test -x mvnw && test -x scripts/install/install.sh && test -x scripts/install/install-runtime.sh
+      - name: Maven wrapper and the baobab command are executable
+        run: test -x mvnw && test -x baobab-cli/bin/baobab
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -71,9 +71,7 @@ jobs:
           # The documented minimum.
           python-version: '3.10'
           cache: pip
-          cache-dependency-path: |
-            baobab-cli/pyproject.toml
-            sdk/python/rpa/pyproject.toml
+          cache-dependency-path: sdk/python/rpa/pyproject.toml
       - name: Angular build caches (Desk and the Task portal)
         uses: actions/cache@v6
         with:
@@ -86,17 +84,15 @@ jobs:
         run: python scripts/release/set_version.py --check
       - name: Documentation checks
         run: npx --yes @docs.page/cli@2.2.0 check --external-links off
-      - name: One-command preparation (backend tests and Desk build)
-        run: python baobab.py setup
-      - name: Show the build log when preparation fails
+      - name: Framework and command tests
+        run: ./mvnw -B -q install
+      - name: Install and build an app with its portal and Desk, as any app developer would (the Task example)
+        run: |
+          baobab-cli/bin/baobab app install baobab-apps/baobab-task --no-sample-data
+          baobab-cli/bin/baobab build
+      - name: Show the build log when the build fails
         if: failure()
         run: tail -n 200 .baobab/logs/build.out.log 2>/dev/null || true
-      - name: Install and package an app, as any app developer would (the Task example)
-        run: |
-          python baobab.py app install baobab-apps/baobab-task
-          python baobab.py release app task --output .baobab/packages/task-ci.zip
-      - name: CLI tests
-        run: baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli
       - name: Desk unit tests
         working-directory: desk
         run: npm test -- --watch=false

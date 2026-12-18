@@ -81,6 +81,11 @@ final class Portals {
 
     /** Builds the portal with its own Angular, then stages the result into the app. Returns the exit code. */
     static int build(Workspace workspace, Portal portal, Path log) {
+        return build(workspace, portal, log, true);
+    }
+
+    /** Installs the portal's packages and the shared components it uses; with {@code compile}, builds and stages it too. */
+    static int build(Workspace workspace, Portal portal, Path log, boolean compile) {
         if (!Files.isDirectory(portal.source())) throw new BaobabValidationException("The source of portal " + portal.id() + " is missing: " + portal.source());
         Path node = Shell.require("node", "Install Node.js 22.22.3, 24.15 or 26 to build portals.");
         if (portal.usesUiComponents()) {
@@ -96,6 +101,7 @@ final class Portals {
             int exit = Shell.run(List.of(npm.toString(), "ci", "--install-links=false", "--no-audit", "--no-fund"), portal.source(), log);
             if (exit != 0) return exit;
         }
+        if (!compile) return 0;
         Path output = portal.source().resolve("dist/baobab");
         int exit = Shell.run(List.of(node.toString(), "node_modules/@angular/cli/bin/ng.js", "build", "--base-href", portal.prefix() + "/",
                 "--output-path", output.toString(), "--source-map=false"), portal.source(), log);

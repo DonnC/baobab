@@ -52,7 +52,7 @@ Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date,
 
 Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
 
-Apply a changed layout with `baobab document apply FILE`; `--check` validates it without saving.
+Apply a changed layout with `baobab document import FILE`; `--check` validates it without saving.
 
 ## Client scripts
 

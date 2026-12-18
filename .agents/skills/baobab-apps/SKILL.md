@@ -9,18 +9,17 @@ An app packages documents, Spring components and optional portals. Custom apps u
 
 ## Create an app
 
-Stop the stack first, then pass every value so nothing prompts:
+Pass every value so nothing prompts:
 
 ```bash
-baobab down
-baobab app create --name expenses --description "Employee expense requests" \
-  --module-path com.example.expenses --label Expenses --notes "" \
+baobab app create Expenses --description "Employee expense requests" \
+  --package com.example.expenses --label Expenses \
   --author "Ada Lovelace" --email ada@example.com
 ```
 
 This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`. The author and email default to git's `user.name` and `user.email`; both are required, and Installed App shows them.
 
-For native automation, append `--rpa java`: an ordinary app with separate workflow configuration and step. For independent projects use `baobab rpa create --name NAME --directory PATH --language java|python`; these never enter the installed-app registry. Independent Python scaffolds include a pinned SDK under their own `sdk/`; Java depends only on `com.baobab:baobab-rpa-sdk`. Workflow versions derive from one app manifest or external descriptor. Operator-approved `baobab rpa register` enrolls external workers. Optional examples: `java-rpa-playwright` (native app) and `python-rpa-selenium` (standalone source). Enable the experimental engine explicitly. SDK artifacts are local preview builds, not promised public packages.
+Bots are ordinary app code (copy the workflow configuration and step from the `java-rpa-playwright` example) or standalone Java or Python projects on the SDKs (`python-rpa-selenium`, whose `tools/register.py` enrolls a worker through `POST /api/automation/external/workflows`). Enable the experimental engine explicitly. SDK artifacts are local preview builds, not promised public packages.
 
 ```text
 baobab-expenses/
@@ -48,11 +47,10 @@ baobab-expenses/
 Then build and start:
 
 ```bash
-baobab setup
-baobab up --no-setup
+baobab up
 ```
 
-While changing code, run `baobab dev`: it rebuilds and restarts the backend when you save Java or metadata. Saves from Desk's form builder are live already and do not restart it.
+While changing code, run `baobab up --watch`: it rebuilds and restarts the server when you save Java or metadata. Saves from Desk's form builder are live already and do not restart it.
 
 ## The manifest
 
@@ -76,7 +74,7 @@ While changing code, run `baobab dev`: it rebuilds and restarts the backend when
 }
 ```
 
-Important: Baobab scans Spring components **only under `package_name`**. A `@Component`, `@Service`, `@RestController` or `@Bean` outside that package never loads, with no error. `app_id` is also the document `module`, and the name you pass to `baobab portal`, `baobab release app` and `baobab app uninstall`.
+Important: Baobab scans Spring components **only under `package_name`**. A `@Component`, `@Service`, `@RestController` or `@Bean` outside that package never loads, with no error. `app_id` is also the document `module`, and the name you pass to `baobab portal`, `baobab logs` and `baobab app uninstall`.
 
 Bump `version` for each release; it is what dependency constraints compare.
 
@@ -111,7 +109,7 @@ baobab app install git@github.com:team/baobab-expenses.git --branch develop
 baobab app install ../baobab-expenses        # Copy a local folder
 ```
 
-After that, use plain `git pull` and `git push` inside the app folder. `baobab app delete` refuses a folder with uncommitted or unpushed work. Servers never clone; they take release ZIPs.
+After that, use plain `git pull` and `git push` inside the app folder. Servers never clone; the app is built into the Docker image (`baobab-operations`).
 
 Do not commit an app into the framework repository, and run git commands for an app from the app's own folder.
 
@@ -120,7 +118,7 @@ Do not commit an app into the framework repository, and run git commands for an 
 Shared capabilities such as customer lookup, messaging or directory sign-in belong in their own app. Others inject its Spring services rather than reimplementing them.
 
 ```bash
-baobab app create --name payouts --depends-on customer
+baobab app create Payouts --needs customer
 ```
 
 This adds the dependency to `baobab-app.json` and a `provided` Maven dependency to `pom.xml`. For an existing app, add both by hand:
@@ -134,11 +132,9 @@ A dependency is an app id or artifact id, optionally followed by comma-separated
 | Operation | Check |
 | --- | --- |
 | Build | Dependency modules build first |
-| Release | The dependency's JAR is left out; it ships in its own release |
-| Install, enable | Refused until each dependency is installed, enabled and in range |
-| Uninstall, delete, deactivate | Refused while an enabled app depends on it |
-| Update | The resulting set must satisfy every constraint; update the required app first |
-| Server start | Refused if an enabled app's dependency is missing or disabled |
+| `app install` | Refused until each dependency is installed and in range |
+| `app uninstall` | Refused while an installed app depends on it |
+| Server start | Refused if an installed app's dependency is missing or out of range; update related apps together |
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version.
 
@@ -146,34 +142,21 @@ An app can also react to another app's documents with no compile dependency: tak
 
 ## Libraries
 
-Add any Java library to the app's `pom.xml` as usual. `baobab release app` copies runtime dependencies into the release's `lib/`, leaving out JARs the framework provides and JARs of apps you depend on.
+Add any Java library to the app's `pom.xml` as usual. The app's build copies runtime dependencies into `target/runtime-lib/`, leaving out JARs the framework provides and JARs of apps you depend on; `baobab up` and the Docker image load them in Boot's launch classloader before auto-configuration runs. Do not work around a missing app dependency by adding it to the framework POM.
 
-Normal CLI source-app builds also collect `target/runtime-lib`. CLI clone and packaged startup place app-only libraries in Boot's launch classloader before optional auto-configuration runs; framework duplicates and version conflicts are excluded/refused. App classes remain registered from installed apps. Do not work around a missing app dependency by adding it to the framework POM or assume raw `java -jar` provides CLI library discovery.
-
-**All apps share one classloader, so only one version of each library can load**, and the framework's own version always wins. `baobab release app` and `baobab app install` refuse an app bundling a different version of a framework library. Installing also refuses a clash with an installed app, before the server stops. To resolve a conflict, align the versions, or move the library into a shared app that others depend on.
+**All apps share one classloader, so only one version of each library can load**, and the framework's own version always wins. `baobab up` refuses to start an app that brings a different version of a framework library or of another app's library. To resolve a conflict, align the versions, or move the library into a shared app that others depend on.
 
 Check `pom.xml` in the repository root for the framework's managed versions. Avoid libraries that bring their own Spring or Jackson. Baobab uses Jackson 3: import `tools.jackson.databind` (annotations stay in `com.fasterxml.jackson.annotation`), and prefer `BaobabJsonUtils` for common JSON work.
-
-## Build a release
-
-```bash
-baobab down
-baobab release app expenses --output dist/expenses-release.zip
-```
-
-This tests and compiles the app and its registered portals. The ZIP holds the JAR, metadata, migrations, libraries and portal builds. Use `--no-build` only to package an existing verified build.
-
-Then see `baobab-operations`: `baobab app install` for a server that lacks the app, `baobab app update` for one that has it.
 
 ## Remove an app locally
 
 ```bash
+baobab down
 baobab app uninstall expenses      # Back up, then remove all its data; the source stays
-baobab app enable expenses         # Reactivate; its tables are created again, empty
-baobab app delete expenses         # Uninstall and remove the folder too
+baobab app install expenses        # Bring it back, with empty data
 ```
 
-Stop the stack before these. Uninstall and delete remove everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its migration history and stored files, so installing it again starts clean. Both ask first (`--force` in scripts) and back up first (`--no-backup` skips it, and then nothing can be undone). The plan comes from the app's own metadata and changelogs, including tables only its changelogs create; Liquibase history is matched by file name and changeset id, never file name alone.
+Uninstall removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its custom fields, its migration history and stored files, so installing it again starts clean. It asks first (`--yes` in scripts) and backs up first (`--no-backup` skips it, and then nothing can be undone). It is refused while an installed app depends on it.
 
 ## Scale
 

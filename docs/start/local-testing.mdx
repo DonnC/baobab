@@ -1,68 +1,43 @@
 ---
 title: Daily local startup
-description: Start or stop the development stack and diagnose missing builds without resetting local data.
+description: Start or stop the development stack, follow its logs and diagnose problems without resetting local data.
 ---
 
 ```mermaid
 flowchart LR
-    S[baobab setup<br/>build once] --> U[baobab up --no-setup]
-    U --> R{{API :8080<br/>Desk :4200}}
+    U[baobab up<br/>builds what changed] --> R{{Server and Desk<br/>:8080}}
     R --> D[baobab down<br/>data kept]
     D --> U
 ```
 
-Run source-development commands from the checkout root. These commands are separate from the packaged runtime CLI used on a server or in an optional WSL deployment.
+Run the commands from the clone, or link `baobab-cli/bin/baobab` into your PATH as `baobab`.
 
 ```bash
 baobab status
-baobab up --no-setup
+baobab up
 baobab down
 ```
 
-`up --no-setup` reuses prepared artifacts. If preparation has never completed or the server JAR is missing:
-
-```bash
-baobab setup
-baobab up --no-setup
-```
-
-Stop tracked services before rebuilding changed code. Starting the engine alone does not start the Angular Desk development server.
+`up` builds only what changed since the last build: the framework, each app, its portals and Desk. Run `baobab build --all` to build everything again.
 
 ## Read the logs
 
-<Tabs groupId="os">
-  <TabItem label="Windows" value="windows">
-    ```powershell
-    Get-Content .baobab/logs/build.out.log -Tail 80
-    Get-Content .baobab/logs/engine.out.log -Tail 80
-    Get-Content .baobab/logs/desk.out.log -Tail 80
-    Invoke-RestMethod http://127.0.0.1:8080/actuator/health/readiness
-    ```
-  </TabItem>
-  <TabItem label="Linux" value="linux">
-    ```bash
-    tail -n 80 .baobab/logs/build.out.log
-    tail -n 80 .baobab/logs/engine.out.log
-    tail -n 80 .baobab/logs/desk.out.log
-    curl --fail http://127.0.0.1:8080/actuator/health/readiness
-    ```
-  </TabItem>
-</Tabs>
+```bash
+baobab logs                 # The server's latest entries
+baobab logs task -f         # One app's entries, followed as they come
+baobab logs -l error        # Errors only, with their stack traces
+```
 
-A log may not exist until its phase has run. Readiness should report `UP`.
+The build writes `.baobab/logs/build.out.log`; a failed build prints its error lines and that path. The server's log is `.baobab/logs/baobab-server.log`. Readiness is at `http://127.0.0.1:8080/actuator/health/readiness` and should report `UP`.
 
 | Symptom | Next check |
 | --- | --- |
-| Missing server JAR | Run preparation; keep the database |
-| Port occupied | Identify its owner and use that application's stop command |
-| Portal login rejected | Check email, password, workspace and whether this is source or packaged mode |
-| CLI bootstrap failure | Check Python version and use the prepared workspace environment if present |
-| Frontend absent | Check Desk readiness and logs, not only engine status |
+| Build failed | The error lines it printed, then `.baobab/logs/build.out.log` |
+| Port occupied | `baobab doctor` names the port; stop its owner with that application's own command |
+| Portal sign-in rejected | Email, password and workspace |
+| Desk does not load | `baobab status`, then `baobab logs -l warn` |
+| Anything else | Run the command again with `--debug` for the full error |
 
-If the `baobab` command is not on your path yet, run the same commands through `python3 baobab.py`, for example `python3 baobab.py status`.
-
-Source-local H2 files live under `.baobab/local-db/`; local uploads live under `.baobab/files/`. `down` preserves them.
+Local H2 files live under `.baobab/local-db/` and uploads under `.baobab/files/`. `down` keeps them; `baobab backup` saves both.
 
 <Warning>Do not erase either directory as a startup workaround: they hold your local data.</Warning>
-
-[Optional WSL deployment](/start/wsl) has different commands, storage and URLs.

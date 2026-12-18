@@ -1,113 +1,93 @@
 ---
 title: CLI command guide
-description: One baobab command for developing in a clone and operating a packaged runtime.
+description: The baobab command builds and runs a clone, its apps and portals, and looks after their data.
 ---
 
-Run `python baobab.py up` once in a fresh clone. It prepares the CLI and installs the `baobab` command. `baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. On a server, the installer provides the same `baobab` command. Set `BAOBAB_NO_COMMAND=1` to skip installing the command; `python baobab.py <command>` always works.
+`baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. It needs JDK 25, which Baobab needs anyway; Node.js is needed to build Desk and portals.
 
-A clone uses `up` and `down`. A packaged runtime uses `start`, `stop` and `restart`. `status`, `logs`, `app` and `backup` work in both.
-
-## Develop in a clone
+Run it from the clone as `baobab-cli/bin/baobab` (on Windows `baobab-cli\bin\baobab.cmd`). It builds itself the first time. To type `baobab` from anywhere, link it into a folder on your PATH:
 
 ```bash
-baobab up                # Prepare and start the backend and Desk
-baobab down              # Stop them; data is kept
-baobab setup             # Prepare only: dependencies, tests, build
-baobab up --no-setup     # Start the existing build
-baobab dev               # Start, then rebuild and restart the backend when you save code
-baobab status
-baobab logs
+ln -sf "$PWD/baobab-cli/bin/baobab" ~/.local/bin/baobab
+source <(baobab generate-completion)     # Tab completion in bash and zsh
 ```
 
-While you work, `baobab dev` watches core, server and installed apps. A Java or metadata change rebuilds only what changed, with tests skipped, and restarts the backend; a failed build is reported and the next save retries. Desk reloads frontend changes by itself. Ctrl+C stops watching and leaves Baobab running. Run `baobab setup` (with tests) before you commit.
+## Develop
 
-Setup builds the framework only. Example apps ship in the clone under `baobab-apps/` and install like any other app, for example `baobab app install baobab-apps/baobab-task`. A standalone Python bot project also ships in `baobab-apps/python-rpa-selenium`; see [automation](/build/automation#live-browser-samples).
+```bash
+baobab up                # Build what changed and start; Desk at http://127.0.0.1:8080/desk-ui/login
+baobab up --watch        # ...then rebuild and restart whenever you save code, metadata or Desk
+baobab up --desk-dev     # Desk on Angular's dev server at http://127.0.0.1:4200, for working on Desk itself
+baobab build             # Build what changed, start nothing
+baobab status
+baobab down              # Stop; data is kept
+```
+
+`up` and `build` decide what changed for each part on its own: the framework, each app, each app's portal and Desk. Tests are skipped; run `./mvnw test` before you commit. With `--watch`, Ctrl+C stops watching and leaves Baobab running, and files that Desk's form builder writes do not trigger a rebuild.
+
+Example apps ship under `baobab-apps/` and install like any other app: `baobab app install baobab-apps/baobab-task`.
+
+## Logs
+
+```bash
+baobab logs                  # The server's latest entries
+baobab logs task             # Only what the Task app's requests and jobs wrote
+baobab logs task -f          # ...and keep following
+baobab logs -l warn -n 200   # Warnings and errors only
+```
+
+Each log entry names the app whose request or job wrote it, so `logs APP` shows that app's part of the server's log. Stack traces stay with their entry.
 
 ## Apps
 
 ```bash
-baobab app create --depends-on customer          # New app, already its own git repository
-baobab app create --rpa java                     # With an automation template
-baobab app create --author "Ada Lovelace" --email ada@example.com  # Owner; defaults to your git name and email
+baobab app create "Customer Visits" --needs customer   # A new app, already its own git repository
 baobab app install https://github.com/team/baobab-expenses.git
-baobab app install ../baobab-expenses            # Copy a local folder
-baobab up --no-setup                             # Load a new app, also while Baobab runs
+baobab app install ../baobab-expenses                   # Copy a local folder
 baobab app list
-baobab app uninstall expenses                    # Back up, then remove all its data; the source stays
-baobab app enable expenses                       # Turn on an app already in baobab-apps/
+baobab app uninstall expenses       # With Baobab stopped: back up, then remove all its data; the source stays
+baobab app export-data task         # Records from a running Baobab into the app, as its sample data
 ```
 
-Apps live in `baobab-apps/`. See [app repositories](/build/documents#work-with-app-repositories).
+`app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
 
-## Form layouts
+## Portals
+
+```bash
+baobab portal create task customer --prefix /customer   # An Angular portal inside the app
+baobab portal dev task customer                          # Live reload against the running Baobab
+```
+
+`baobab up` builds each portal into its app. See [custom portals](/build/portals).
+
+## Form layouts and the database
 
 ```bash
 baobab document export Task --output Task.document.json
-baobab document apply Task.document.json --check
-baobab document apply Task.document.json
-baobab document drift                            # Where the database differs from the documents
+baobab document import Task.document.json --check
+baobab document import Task.document.json
+baobab document check            # Where the database differs from the documents
 ```
 
 See [documents](/build/documents#apply-a-layout-from-the-command-line) and [check the database](/build/schema-changes#check-the-database).
 
-## Build releases
-
-```bash
-baobab release bundle                               # dist/baobab-install.sh: one file for a server
-sudo bash baobab-install.sh --replace               # On a server: remove any old installation and its data, install fresh
-baobab release server --output server-release.zip   # The framework alone, for upgrades
-baobab release app task --output task-release.zip
-baobab release cli --output cli-wheel
-```
-
-For `release app` and `release server`, `--output` is a `.zip` file or a folder; in a folder the file is named after the app or server and its version.
-
-`release bundle` writes `dist/baobab-install.sh`, the installer with the whole release inside; see [install on Linux](/operate/install). Existing runtimes change only through [guarded updates](/operate/updates).
-
-## Operate a packaged runtime
-
-```bash
-baobab status
-baobab status --check    # Fail unless ready; verify Desk, portal and protected API routes
-baobab start
-baobab restart
-baobab stop
-baobab logs --lines 100
-baobab app install task-release.zip    # An app the runtime does not have yet
-baobab app update task-release.zip --writers-paused --side-effects-isolated   # A newer release of an installed app
-baobab runtime configure --help
-```
-
-systemd-managed installations control their unit and read the journal.
-
-## Manage a server
-
-```bash
-sudo baobab site add acme --port 8082            # A separate site, with its own account, service and database
-baobab site list                                 # Every site on this server
-sudo baobab release import baobab-install.sh     # A newer release: for new sites and every site's CLI
-```
-
-Each site has its own command, such as `baobab-acme status`. Commands that act for the whole server need `sudo`.
-
 ## Back up and restore
 
 ```bash
-baobab backup create
-baobab backup verify /path/to/snapshot-UUID
-baobab backup restore /path/to/snapshot-UUID --target /new/recovery/runtime
+baobab backup                     # Database, uploaded files and site keys in one zip
+baobab restore .baobab/backups/baobab-20261219-101500.zip
 ```
 
-In a clone, `backup create` archives the development database and uploaded files (`--no-files` leaves the files out). `backup restore ARCHIVE` replaces the clone's database and files with the archive's: stop Baobab first. It backs up the current data before replacing it (`--no-safety-backup` skips that), and a restore that fails leaves the database, files and keys as they were. If the computer stops in the middle, restore that backup. Restored app data comes back into use when the app is installed again. On a runtime it takes a matched snapshot of the runtime, database, configuration and files; stop the runtime first. See [manage apps](/operate/apps#back-up-and-restore).
+`backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply.
 
-Backups include the site keys that encrypt [secret fields](/build/security#secret-fields), and restore puts them back. `backup verify` checks an archive or snapshot without restoring it, including that its Secret values can be read after a restore. Restore refuses, before changing anything, data whose key it cannot supply.
+## A running Baobab elsewhere
 
-## Discover options
+`app export-data` and the `document` commands talk to `http://127.0.0.1:8080` by default. For another server pass `--url` and `--tenant`, or set `BAOBAB_URL` and `BAOBAB_TENANT`, and set `BAOBAB_TOKEN` to an access token. `backup`, `restore` and `app uninstall` use the database in `BAOBAB_DATASOURCE_URL`, `BAOBAB_DATASOURCE_USERNAME` and `BAOBAB_DATASOURCE_PASSWORD` when set.
 
-Every command and group has `--help`:
+## Options
 
 ```bash
-baobab --help
-baobab app --help
-baobab release --help
+baobab help                # Every command
+baobab help app install    # One command's options
+baobab up --debug          # The full error when a command fails
 ```

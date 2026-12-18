@@ -1,12 +1,8 @@
 ---
 title: Operate Baobab
-description: Install compiled packages, configure the runtime and plan updates and recovery.
+description: Run Baobab and your apps on a server, configure it and keep its data safe.
 ---
 
-Runtime servers consume compiled framework and app releases. They do not need the development checkout, Maven or Angular build tooling.
+A server runs the [Docker image](/operate/docker): the server, Desk and the apps you choose, built from your clone, with PostgreSQL for data. The image needs no Java, Node.js or source checkout on the server.
 
-For a fresh Linux server, [copy one installer file and run it](/operate/install); after that, `baobab` commands add sites and take new releases. With Docker, [one script builds the image and starts it](/operate/docker) with PostgreSQL. To rehearse a deployment on Windows, use [WSL](/start/wsl).
-
-Before accepting business data, configure authentication, persistent storage, HTTPS, process supervision and a tested recovery procedure.
-
-For an existing installation, follow [updates and recovery](/operate/updates). Never unpack a fresh release over a running runtime to bypass update safeguards.
+Before accepting business data, configure authentication, persistent storage, HTTPS, process supervision and a tested recovery procedure. [Configuration](/operate/configuration) lists the settings; [manage apps](/operate/apps) covers adding, updating and removing apps.

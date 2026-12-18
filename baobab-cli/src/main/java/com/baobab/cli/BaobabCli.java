@@ -12,11 +12,11 @@ import picocli.CommandLine.ScopeType;
 import java.util.List;
 
 /** The {@code baobab} command. Each group of subcommands lives in its own class. */
-@Command(name = "baobab", mixinStandardHelpOptions = true, versionProvider = BaobabCli.Version.class,
+@Command(name = "baobab", mixinStandardHelpOptions = true, scope = ScopeType.INHERIT, versionProvider = BaobabCli.Version.class,
         description = "Start, stop and look after a Baobab workspace.", usageHelpAutoWidth = true,
         footer = {"", "Run `baobab help COMMAND` for a command's options.", "Tab completion: source <(baobab generate-completion)"},
-        subcommands = {ServerCommands.Up.class, ServerCommands.Down.class, ServerCommands.Status.class,
-                ServerCommands.Logs.class, AppCommands.class, DocumentCommands.class, Backups.Backup.class, Backups.Restore.class,
+        subcommands = {ServerCommands.Up.class, ServerCommands.Build.class, ServerCommands.Down.class, ServerCommands.Status.class,
+                LogsCommand.class, AppCommands.class, PortalCommands.class, DocumentCommands.class, Backups.Backup.class, Backups.Restore.class,
                 DoctorCommand.class, HelpCommand.class, AutoComplete.GenerateCompletion.class})
 public final class BaobabCli {
 
