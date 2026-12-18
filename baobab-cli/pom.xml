@@ -25,6 +25,15 @@
             <version>4.7.7</version>
         </dependency>
         <dependency>
+            <!-- Backs up and restores the local database, and removes an uninstalled app's data from it. -->
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>

@@ -30,6 +30,38 @@ public final class Terminal {
         err.println(paint("31", "Error: ") + text);
     }
 
+    /**
+     * Asks on a terminal, offering {@code suggestion} when there is one. Without a terminal it takes the suggestion,
+     * or stops and names the option that supplies the value.
+     */
+    public static String ask(String question, String suggestion, String option) {
+        boolean hasSuggestion = suggestion != null && !suggestion.isBlank();
+        if (!interactive()) {
+            if (hasSuggestion) return suggestion;
+            throw new com.baobab.core.exception.BaobabValidationException(question + " is needed. No terminal is attached, so pass " + option + ".");
+        }
+        while (true) {
+            String answer = System.console().readLine("%s%s: ", question, hasSuggestion ? " [" + suggestion + "]" : "");
+            if (answer == null) throw new com.baobab.core.exception.BaobabValidationException(question + " is needed; pass " + option + ".");
+            if (!answer.isBlank()) return answer.strip();
+            if (hasSuggestion) return suggestion;
+        }
+    }
+
+    /** A yes or no question; without a terminal it stops and names the option that answers it. */
+    public static boolean confirm(String question, boolean suggestion, String option) {
+        if (!interactive()) {
+            throw new com.baobab.core.exception.BaobabValidationException(question + " No terminal is attached to answer, so pass " + option + ".");
+        }
+        String answer = System.console().readLine("%s [%s]: ", question, suggestion ? "Y/n" : "y/N");
+        if (answer == null || answer.isBlank()) return suggestion;
+        return answer.strip().toLowerCase().startsWith("y");
+    }
+
+    public static boolean interactive() {
+        return System.console() != null && System.console().isTerminal();
+    }
+
     public static String dim(String text) {
         return paint("2", text);
     }

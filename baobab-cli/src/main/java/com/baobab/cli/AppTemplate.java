@@ -1,0 +1,169 @@
+package com.baobab.cli;
+
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.utils.BaobabJsonUtils;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** The files of a new app: its manifest, Maven project, package folders and git repository. */
+record AppTemplate(String name, String slug, String description, String javaPackage, String appLabel, String author,
+                   String email, List<BaobabAppManifest> needs) {
+
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Pattern PACKAGE = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
+    private static final Pattern PARENT_VERSION = Pattern.compile("<artifactId>baobab-parent</artifactId>\\s*<version>([^<]+)</version>");
+
+    AppTemplate {
+        description = description.strip();
+        javaPackage = javaPackage.strip();
+        author = author.strip();
+        email = email.strip();
+        if (!PACKAGE.matcher(javaPackage).matches()) {
+            throw new BaobabValidationException("The Java package must look like com.example.visits, not " + javaPackage + ".");
+        }
+        if (author.isEmpty() || author.equalsIgnoreCase("unknown")) throw new BaobabValidationException("The app needs an author: pass --author.");
+        if (!EMAIL.matcher(email).matches()) throw new BaobabValidationException("The author email is not valid: " + (email.isEmpty() ? "empty" : email) + ". Pass --email.");
+    }
+
+    static String slug(String name) {
+        String slug = name.strip().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (slug.isEmpty() || !Character.isLetter(slug.charAt(0))) {
+            throw new BaobabValidationException("The app name must start with a letter, such as \"Customer Visits\".");
+        }
+        return slug;
+    }
+
+    String artifactId() {
+        return "baobab-" + slug;
+    }
+
+    Path write(Workspace workspace) {
+        Path module = workspace.apps().resolve(artifactId());
+        if (Files.exists(module)) throw new BaobabValidationException("There is already an app in " + module + ".");
+        String folder = javaPackage.replace('.', '/');
+        write(module.resolve("pom.xml"), pom(frameworkVersion(workspace)));
+        write(Apps.manifestPath(module), BaobabJsonUtils.toPrettyJson(manifest()) + "\n");
+        write(module.resolve("README.md"), "# " + appLabel + "\n\n" + description + "\n\n"
+                + "- Documents: `src/main/java/" + folder + "/document`\n"
+                + "- Services and hooks: `src/main/java/" + folder + "/service`\n"
+                + "- Document definitions: `src/main/resources/baobab/metadata`\n"
+                + "- App details: `src/main/resources/baobab-app.json`\n");
+        write(module.resolve("src/main/resources/baobab/metadata/.gitkeep"), "");
+        write(module.resolve("src/main/java/" + folder + "/document/package-info.java"), "package " + javaPackage + ".document;\n");
+        write(module.resolve("src/main/java/" + folder + "/service/package-info.java"), "package " + javaPackage + ".service;\n");
+        write(module.resolve("src/test/java/" + folder + "/package-info.java"), "package " + javaPackage + ";\n");
+        write(module.resolve(".gitignore"), "target/\nnode_modules/\n.angular/\ndist/\n.env*\n");
+        // Each app is its own repository; the framework clone ignores baobab-apps/.
+        com.baobab.cli.support.Shell.output("git", "init", "--quiet", "--initial-branch=main", module.toString());
+        return module;
+    }
+
+    private Map<String, Object> manifest() {
+        List<String> dependencies = new ArrayList<>(List.of("baobab-core"));
+        needs.forEach(app -> dependencies.add(app.appId() + " >=" + app.version()));
+        Map<String, Object> manifest = new LinkedHashMap<>();
+        manifest.put("app_id", slug);
+        manifest.put("app_name", artifactId());
+        manifest.put("app_label", appLabel);
+        manifest.put("package_name", javaPackage);
+        manifest.put("artifact_id", artifactId());
+        manifest.put("version", "0.1.0");
+        manifest.put("manifest_version", "1");
+        manifest.put("dependencies", dependencies);
+        manifest.put("installed", true);
+        manifest.put("enabled", true);
+        manifest.put("author", author);
+        manifest.put("author_email", email);
+        manifest.put("description", description);
+        return manifest;
+    }
+
+    private String pom(String frameworkVersion) {
+        StringBuilder apps = new StringBuilder();
+        for (BaobabAppManifest app : needs) {
+            // Apps this one builds on are supplied at run time by their own install.
+            apps.append("""
+                            <dependency>
+                                <groupId>com.baobab</groupId>
+                                <artifactId>%s</artifactId>
+                                <version>%s</version>
+                                <scope>provided</scope>
+                            </dependency>
+                    """.formatted(app.artifactId(), app.version()));
+        }
+        return """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <project xmlns="http://maven.apache.org/POM/4.0.0"
+                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+                    <modelVersion>4.0.0</modelVersion>
+
+                    <parent>
+                        <groupId>com.baobab</groupId>
+                        <artifactId>baobab-parent</artifactId>
+                        <version>%s</version>
+                        <relativePath>../../pom.xml</relativePath>
+                    </parent>
+
+                    <artifactId>%s</artifactId>
+                    <version>0.1.0</version>
+                    <name>%s</name>
+
+                    <dependencies>
+                        <dependency>
+                            <groupId>com.baobab</groupId>
+                            <artifactId>baobab-core</artifactId>
+                            <version>%s</version>
+                        </dependency>
+                        <dependency>
+                            <!-- Your own @RestController classes; the Baobab server supplies Spring MVC at run time. -->
+                            <groupId>org.springframework</groupId>
+                            <artifactId>spring-web</artifactId>
+                            <scope>provided</scope>
+                        </dependency>
+                        <dependency>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                            <scope>provided</scope>
+                        </dependency>
+                %s        <dependency>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-starter-test</artifactId>
+                            <scope>test</scope>
+                        </dependency>
+                    </dependencies>
+                </project>
+                """.formatted(frameworkVersion, artifactId(), artifactId(), frameworkVersion, apps);
+    }
+
+    private static String frameworkVersion(Workspace workspace) {
+        try {
+            Matcher matcher = PARENT_VERSION.matcher(Files.readString(workspace.root().resolve("pom.xml")));
+            if (matcher.find()) return matcher.group(1);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        throw new BaobabValidationException("Cannot find the baobab-parent version in " + workspace.root().resolve("pom.xml"));
+    }
+
+    private static void write(Path file, String text) {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, text);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+}

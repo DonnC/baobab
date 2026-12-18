@@ -11,7 +11,24 @@ First run in a clone: `python baobab.py up`, which installs the `baobab` command
 
 Most commands prompt for missing values, so pass flags when running unattended. Stop the stack before rebuilding.
 
-A Java `baobab` command is replacing this one; until it is done, run it as `baobab-cli/bin/baobab` (Java 25). It has `up [--watch] [--desk-dev] [--timeout SECONDS]` (builds only what changed, without tests; Desk at `http://127.0.0.1:8080/desk-ui/login`, or the Angular dev server on 4200 with `--desk-dev`), `down`, `status` (exit 3 when not running or not ready), `logs [-n LINES] [-f] [--desk]`, `doctor` and `app list`. Both commands read the same state, so either can stop what the other started.
+A Java `baobab` command is replacing this one; until it is done, run it as `baobab-cli/bin/baobab` (Java 25). It has `up [--watch] [--desk-dev] [--timeout SECONDS]` (builds only what changed, without tests; Desk at `http://127.0.0.1:8080/desk-ui/login`, or the Angular dev server on 4200 with `--desk-dev`), `down`, `status` (exit 3 when not running or not ready), `logs [-n LINES] [-f] [--desk]` and `doctor`. Both commands read the same state, so either can stop what the other started.
+
+Its other commands:
+
+| Command | What it does |
+|---|---|
+| `app list` | The apps in `baobab-apps`, whether each is on, its author and the apps it needs |
+| `app create [NAME]` | A new app: `--description`, `--package`, `--label`, `--author` and `--email` (default: your git name and email), `--needs APP,...`. Asks for what is missing on a terminal |
+| `app install SOURCE` | From a git URL (`--branch`), a folder, a release zip, or an app already in `baobab-apps`; refuses an app whose required apps or versions are missing. `--sample-data/--no-sample-data` (asked when the app ships some) |
+| `app uninstall APP` | Baobab stopped: backs up (`--no-backup` skips), then removes the app's records, tables and files; its source folder stays. `--yes` skips the question |
+| `app export-data APP` | Records from a running Baobab into the app's `baobab/data/sample/<app>.json` (or `--kind seed`): `-d DOCUMENT` (repeatable), `--fixed-dates`, `--comments/--no-comments`, `-o FILE`, `--force` |
+| `document export TYPE [-o FILE]` | A document's form layout |
+| `document import FILE [--check]` | Saves a layout with the form builder's checks (builder mode); `--check` lists fields added, removed and changed without saving |
+| `document check [TYPE] [--json]` | Where the database differs from the documents; changes nothing, exits 1 when something needs doing |
+| `backup [-o FILE] [--no-files]` | Database, uploaded files and site keys in one zip under `.baobab/backups`. The local H2 database needs Baobab stopped; PostgreSQL uses `pg_dump` |
+| `restore FILE [--yes]` | Baobab stopped: replaces the database, files and keys, all or nothing. Reads backups made by either command |
+
+Commands that talk to a running Baobab take `--url` (default `http://127.0.0.1:8080`), `--tenant` and `--user` (default `developer@baobab.local`, trusted by the local development server); set `BAOBAB_TOKEN` for any other server. The database comes from `BAOBAB_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`, or the server's local settings.
 
 ## Clone
 

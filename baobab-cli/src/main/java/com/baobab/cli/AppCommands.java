@@ -1,13 +1,14 @@
 package com.baobab.cli;
 
+import com.baobab.cli.support.Shell;
 import com.baobab.cli.support.Terminal;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
-import com.baobab.core.utils.BaobabJsonUtils;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,11 +16,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /** The apps of a workspace. */
-@Command(name = "app", description = "The apps in this workspace.", subcommands = AppCommands.ListApps.class)
+@Command(name = "app", description = "The apps in this workspace.", subcommands = {AppCommands.ListApps.class,
+        AppCommands.Create.class, AppCommands.Install.class, AppCommands.Uninstall.class, AppDataExport.class})
 final class AppCommands {
+
+    static final String LOAD_HINT = "Run `baobab up` to load it.";
 
     @Command(name = "list", description = "List the apps in baobab-apps and whether each is on.")
     static final class ListApps implements Callable<Integer> {
@@ -28,48 +31,127 @@ final class AppCommands {
             Workspace workspace = Workspace.current();
             Set<String> loaded = workspace.loadedApps().stream().map(InstalledAppEntry::artifactId).collect(Collectors.toSet());
             List<List<String>> rows = new ArrayList<>();
-            for (Path manifest : manifests(workspace)) {
-                Map<String, Object> app = read(manifest);
-                String artifact = String.valueOf(app.getOrDefault("artifact_id", manifest.getParent().getParent().getParent().getParent().getFileName()));
-                rows.add(List.of(text(app, "app_id"), text(app, "app_label"), text(app, "version"),
-                        loaded.contains(artifact) ? "on" : "off", text(app, "author"), needs(app)));
+            for (Map.Entry<Path, BaobabAppManifest> entry : Apps.present(workspace).entrySet()) {
+                BaobabAppManifest app = entry.getValue();
+                rows.add(List.of(app.appId(), app.appLabel(), app.version(), loaded.contains(app.artifactId()) ? "on" : "off",
+                        app.author() == null ? "-" : app.author(), needs(app)));
             }
             if (rows.isEmpty()) {
-                Terminal.say("No apps yet.");
+                Terminal.say("No apps yet. Make one with: baobab app create");
                 return 0;
             }
             Terminal.table(List.of("App", "Label", "Version", "State", "Author", "Needs"), rows);
             return 0;
         }
-    }
 
-    static List<Path> manifests(Workspace workspace) {
-        if (!Files.isDirectory(workspace.apps())) return List.of();
-        try (Stream<Path> apps = Files.list(workspace.apps())) {
-            return apps.map(app -> app.resolve("src/main/resources/baobab-app.json")).filter(Files::isRegularFile).sorted().toList();
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
+        private static String needs(BaobabAppManifest app) {
+            String needs = app.dependencies().stream().filter(name -> !name.startsWith("baobab-core") && !name.startsWith("baobab-server"))
+                    .collect(Collectors.joining(", "));
+            return needs.isEmpty() ? "-" : needs;
         }
     }
 
-    static Map<String, Object> read(Path manifest) {
-        try {
-            return BaobabJsonUtils.toMap(Files.readString(manifest));
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
+    @Command(name = "create", description = "Make a new app in baobab-apps.")
+    static final class Create implements Callable<Integer> {
+        @Parameters(arity = "0..1", paramLabel = "NAME", description = "The app's name, such as \"Customer Visits\".")
+        String name;
+
+        @Option(names = "--description", description = "One line on what the app is for.")
+        String description;
+
+        @Option(names = "--package", description = "Its Java package, such as com.example.visits.")
+        String javaPackage;
+
+        @Option(names = "--label", description = "The name people see in Desk (default: the app's name).")
+        String label;
+
+        @Option(names = "--author", description = "Who owns the app (default: your git name).")
+        String author;
+
+        @Option(names = "--email", description = "How to reach the author (default: your git email).")
+        String email;
+
+        @Option(names = "--needs", split = ",", paramLabel = "APP", description = "Apps this app builds on, already in baobab-apps.")
+        List<String> needs = List.of();
+
+        @Override
+        public Integer call() {
+            Workspace workspace = Workspace.current();
+            String appName = Terminal.ask("App name", name, "the app's name");
+            String slug = AppTemplate.slug(appName);
+            AppTemplate template = new AppTemplate(appName, slug,
+                    Terminal.ask("Description", description, "--description"),
+                    Terminal.ask("Java package", javaPackage == null ? "com.example." + slug.replace('-', '_') : javaPackage, "--package"),
+                    label == null ? appName.strip() : label.strip(),
+                    Terminal.ask("Author", author == null ? Shell.output("git", "config", "user.name") : author, "--author"),
+                    Terminal.ask("Author email", email == null ? Shell.output("git", "config", "user.email") : email, "--email"),
+                    needs.stream().map(need -> Apps.find(workspace, need).getValue()).toList());
+            Path module = template.write(workspace);
+            Apps.install(workspace, Apps.read(module), false);
+            Terminal.ok("Created " + template.appLabel() + " in " + workspace.root().relativize(module) + ". " + LOAD_HINT);
+            return 0;
         }
     }
 
-    private static String text(Map<String, Object> app, String key) {
-        Object value = app.get(key);
-        return value == null || value.toString().isBlank() ? "-" : value.toString();
+    @Command(name = "install", description = "Install an app from a git repository, a folder or a release zip.")
+    static final class Install implements Callable<Integer> {
+        @Parameters(paramLabel = "SOURCE", description = "A git URL, a folder, a .zip, or the name of an app already in baobab-apps.")
+        String source;
+
+        @Option(names = "--branch", description = "The git branch or tag to install.")
+        String branch;
+
+        @Option(names = "--sample-data", negatable = true, description = "Load the app's sample records. Asked when the app ships some.")
+        Boolean sampleData;
+
+        @Override
+        public Integer call() {
+            Workspace workspace = Workspace.current();
+            return workspace.exclusively(() -> {
+                Path module = AppSources.fetch(workspace, source, branch);
+                BaobabAppManifest app = Apps.read(module);
+                boolean sample = Apps.shipsSampleData(module)
+                        && (sampleData != null ? sampleData : Terminal.interactive() && Terminal.confirm("Load " + app.appLabel() + "'s sample records?", false, "--sample-data"));
+                Apps.install(workspace, app, sample);
+                Terminal.ok("Installed " + app.appLabel() + " " + app.version() + (sample ? " with its sample records" : "") + ". " + LOAD_HINT);
+                return 0;
+            });
+        }
     }
 
-    private static String needs(Map<String, Object> app) {
-        Object dependencies = app.get("dependencies");
-        if (!(dependencies instanceof List<?> list)) return "-";
-        String needs = list.stream().map(String::valueOf).filter(name -> !name.equals("baobab-core") && !name.equals("baobab-server"))
-                .collect(Collectors.joining(", "));
-        return needs.isEmpty() ? "-" : needs;
+    @Command(name = "uninstall", description = "Remove an app and all the records and files it made. Baobab must be stopped.")
+    static final class Uninstall implements Callable<Integer> {
+        @Parameters(paramLabel = "APP", description = "The app to remove.")
+        String name;
+
+        @Option(names = "--no-backup", description = "Skip the backup taken first.")
+        boolean noBackup;
+
+        @Option(names = {"-y", "--yes"}, description = "Do not ask for confirmation.")
+        boolean yes;
+
+        @Override
+        public Integer call() {
+            Workspace workspace = Workspace.current();
+            return workspace.exclusively(() -> {
+                Map.Entry<Path, BaobabAppManifest> found = Apps.find(workspace, name);
+                BaobabAppManifest app = found.getValue();
+                if (LocalServer.backend(workspace).running().isPresent()) {
+                    throw new BaobabValidationException("Stop Baobab first, so nothing writes while the app's data is removed: baobab down");
+                }
+                List<BaobabAppManifest> enabled = Apps.enabled(workspace);
+                Apps.requireDependencies(Apps.without(enabled, app.appId()), "Uninstall the apps that need " + app.appId() + " first.");
+                if (!yes && !Terminal.confirm("Remove " + app.appLabel() + " and every record and file it made?", false, "--yes")) {
+                    Terminal.say("Nothing was changed.");
+                    return 1;
+                }
+                if (!noBackup) Terminal.ok("Backed up to " + Backups.create(workspace, null, true));
+                Map<String, Object> removed = AppPurge.purge(workspace, found.getKey(), app);
+                Apps.uninstall(workspace, app.appId());
+                Terminal.ok("Uninstalled " + app.appLabel() + ": " + AppPurge.describe(removed) + ". Its source stays in "
+                        + workspace.root().relativize(found.getKey()) + ".");
+                return 0;
+            });
+        }
     }
 }

@@ -221,7 +221,7 @@ Baobab enforces the declaration:
 | Install and enable | Refused until every dependency is installed, enabled and in range. |
 | Uninstall, delete and deactivate | Refused while an enabled app depends on the app. |
 | Upgrade | The final set of apps must satisfy every constraint. Upgrade related apps together. |
-| Server startup | Refused if an enabled app's dependency is missing or disabled. |
+| Server startup | Refused if an enabled app's dependency is missing, disabled or out of range. |
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version, and let dependent apps choose when to move by updating their constraint.
 

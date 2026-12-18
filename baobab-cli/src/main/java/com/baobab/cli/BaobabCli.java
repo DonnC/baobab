@@ -9,7 +9,7 @@ import picocli.CommandLine.Command;
 @Command(name = "baobab", mixinStandardHelpOptions = true, versionProvider = BaobabCli.Version.class,
         description = "Start, stop and look after a Baobab workspace.",
         subcommands = {ServerCommands.Up.class, ServerCommands.Down.class, ServerCommands.Status.class,
-                ServerCommands.Logs.class, AppCommands.class, DoctorCommand.class})
+                ServerCommands.Logs.class, AppCommands.class, DocumentCommands.class, Backups.Backup.class, Backups.Restore.class, DoctorCommand.class})
 public final class BaobabCli {
 
     public static void main(String[] args) {

@@ -48,6 +48,35 @@ public final class Shell {
         }
     }
 
+    /** What a short command prints, trimmed; empty when it is missing or fails. */
+    public static String output(String... command) {
+        if (find(command[0]).isEmpty()) return "";
+        try {
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            String text = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+            return process.waitFor() == 0 ? text : "";
+        } catch (IOException error) {
+            return "";
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return "";
+        }
+    }
+
+    /** Runs with the terminal attached, for programs that talk to the user; returns the exit code. */
+    public static int interactive(List<String> command, Path workingDir, java.util.Map<String, String> environment) {
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command).directory(workingDir.toFile()).inheritIO();
+            builder.environment().putAll(environment);
+            return builder.start().waitFor();
+        } catch (IOException error) {
+            throw new BaobabConfigurationException("Cannot run " + command.getFirst() + ": " + error.getMessage(), error);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BaobabConfigurationException("Stopped while running " + command.getFirst() + ".");
+        }
+    }
+
     /** The last {@code count} lines of a text file, or none when it is missing. */
     public static List<String> tail(Path file, int count) {
         if (!Files.isRegularFile(file)) return List.of();
