@@ -32,6 +32,24 @@ final class AppLibraries {
 
     /** The arguments that start the server jar with the apps' libraries. */
     static List<String> serverArguments(Workspace workspace, Path serverJar) {
+        Map<String, Path> libraries = libraries(workspace, serverJar);
+        if (libraries.isEmpty()) return List.of("-jar", serverJar.toString());
+        return launcher(libraries.values().stream().toList(), serverJar);
+    }
+
+    /** The server started with these jars beside it: the app libraries go on the parent class loader's path. */
+    static List<String> launcher(List<Path> jars, Path serverJar) {
+        List<String> uris = jars.stream().map(jar -> jar.toAbsolutePath().toUri().toString()).toList();
+        if (uris.stream().anyMatch(uri -> uri.contains(","))) {
+            throw new BaobabConfigurationException("An app library's path contains a comma, which the server cannot load. Move the workspace.");
+        }
+        // Optional Spring configurations are loaded by the parent class loader, so app libraries go on its path.
+        return List.of("-Dloader.path=" + String.join(",", uris), "-cp", serverJar.toString(),
+                "org.springframework.boot.loader.launch.PropertiesLauncher");
+    }
+
+    /** The libraries the installed apps bring beyond the framework's own, one jar per library, by artifact. */
+    static Map<String, Path> libraries(Workspace workspace, Path serverJar) {
         Map<String, Set<String>> framework = frameworkLibraries(serverJar);
         List<InstalledAppEntry> apps = workspace.loadedApps();
         Set<String> appArtifacts = apps.stream().map(InstalledAppEntry::artifactId).collect(Collectors.toSet());
@@ -61,14 +79,7 @@ final class AppLibraries {
                 libraries.putIfAbsent(artifact, jar);
             }
         }
-        if (libraries.isEmpty()) return List.of("-jar", serverJar.toString());
-        List<String> uris = libraries.values().stream().map(jar -> jar.toAbsolutePath().toUri().toString()).toList();
-        if (uris.stream().anyMatch(uri -> uri.contains(","))) {
-            throw new BaobabConfigurationException("An app library's path contains a comma, which the server cannot load. Move the workspace.");
-        }
-        // Optional Spring configurations are loaded by the parent class loader, so app libraries go on its path.
-        return List.of("-Dloader.path=" + String.join(",", uris), "-cp", serverJar.toString(),
-                "org.springframework.boot.loader.launch.PropertiesLauncher");
+        return libraries;
     }
 
     /** {artifact, version} from a jar's file name; the version is empty when the name has none. */

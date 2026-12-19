@@ -1,0 +1,7 @@
+# JitPack builds the framework's Java packages from a git tag: baobab-parent, baobab-rpa-sdk and baobab-core.
+# It publishes only modules whose POM states its own version, so baobab-core does.
+before_install:
+  - sdk install java 25.0.1-tem
+  - sdk use java 25.0.1-tem
+install:
+  - ./mvnw -B -q install -DskipTests -pl baobab-core -am

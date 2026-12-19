@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 
 # Maven: the project's own <version>, or the baobab-parent <parent> version.
-POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml"]
+# baobab-core also states its own version: JitPack publishes only modules that do.
+POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml", "baobab-core/pom.xml"]
 POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-cli/pom.xml"]
 PYPROJECT = ["sdk/python/rpa/pyproject.toml"]
 PACKAGE_JSON = ["desk/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json",

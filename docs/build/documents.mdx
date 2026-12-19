@@ -183,6 +183,38 @@ cd baobab-apps/baobab-expenses && ../../mvnw test
 
 A server gets the app through the [Docker image](/operate/apps#on-a-server).
 
+## Build without a Baobab clone
+
+The framework's Java packages are on [JitPack](https://jitpack.io/#DonnC/baobab), built from each release tag: `baobab-parent`, `baobab-core` and the bot SDK `baobab-rpa-sdk`. An app built outside a clone, for example in its own CI, inherits the parent and compiles against core:
+
+```xml
+<parent>
+    <groupId>com.github.DonnC.baobab</groupId>
+    <artifactId>baobab-parent</artifactId>
+    <version>v0.2.0</version>   <!-- a Baobab release tag, or a commit -->
+    <relativePath/>
+</parent>
+
+<groupId>com.example</groupId>
+<artifactId>baobab-expenses</artifactId>
+<version>0.1.0</version>
+
+<repositories>
+    <repository><id>jitpack</id><url>https://jitpack.io</url></repository>
+</repositories>
+
+<dependencies>
+    <dependency>
+        <groupId>com.github.DonnC.baobab</groupId>
+        <artifactId>baobab-core</artifactId>
+        <version>v0.2.0</version>   <!-- the same as the parent -->
+        <scope>provided</scope>
+    </dependency>
+</dependencies>
+```
+
+Their group is `com.github.DonnC.baobab` and their version is the tag. Core is `provided`: the server supplies it at runtime. The first request for a new tag waits while JitPack builds it.
+
 ## Depend on another app
 
 Shared capabilities, such as customer lookup, messaging or directory sign-in, belong in their own app. Other apps then call its Spring services instead of reimplementing them.
