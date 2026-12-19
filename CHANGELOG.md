@@ -4,6 +4,313 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-19
+
+### Platform
+
+- Each release has a runtime download, `baobab-runtime-<version>.zip`, with a checksum: the server with Desk built in, run with Java 25 on Linux, macOS or Windows through `bin/baobab-server` or `bin\baobab-server.cmd`. `baobab build --layout DIR` writes the same folder from a clone, with its apps. Paths inside are relative, so the folder can be moved. The live settings are in `config/baobab.properties`, which the Docker image uses too. [Run the runtime download](docs/operate/runtime.mdx)
+- The Docker image no longer fails to start with "Document AiConversation is defined twice" when it has apps. It is now laid out by `baobab build --layout DIR`, which leaves out libraries the framework already has, as `baobab up` does. New apps, Task and the Java bot example declare `baobab-core` as `provided`.
+- The framework's Java packages are on JitPack, built from each release tag: `baobab-parent`, `baobab-core` and `baobab-rpa-sdk` (group `com.github.DonnC.baobab`, version = the tag). Apps can build without a Baobab clone. [Build without a clone](docs/build/documents.mdx#build-without-a-baobab-clone)
+- App version ranges in `dependencies` (`"customer >=0.2.0,<1.0.0"`) are now checked when the server starts, not only by the command line. A server whose apps need versions that are not installed refuses to start and names them.
+
+- **Breaking: the `baobab` command is written in Java, and the Python one is gone.** Run it as `baobab-cli/bin/baobab`, or link that file into your PATH; it needs only the JDK 25 the server needs. Commands:
+  - `up` builds only what changed, app portals included, and starts; `--watch` rebuilds and restarts on changes; `--desk-dev` runs Desk's dev server for working on Desk itself. Without it, the server serves Desk at `http://127.0.0.1:8080/desk-ui/login`. `build` builds without starting. `down`, `status` and `doctor`.
+  - `logs [APP]` shows the server's log, or one app's entries, with `-f` to follow, `-l` for a level and `--desk` for Desk's dev server. Stack traces stay with their entry.
+  - `app list`, `create`, `install` (a git URL, folder, zip or name), `uninstall` and `export-data`.
+  - `document export`, `document import` (was `apply`) and `document check` (was `drift`).
+  - `portal create APP NAME` and `portal dev APP NAME`.
+  - `backup` and `restore`, for H2 and PostgreSQL. Restore changes the database, uploaded files and site keys together or not at all.
+  - Tab completion (`source <(baobab generate-completion)`), `baobab help COMMAND`, suggestions for mistyped commands, `--debug` for the full error, and `BAOBAB_URL` and `BAOBAB_TENANT` as defaults.
+- **Breaking: removed with the Python command:** `setup` and `dev` (now `up` and `up --watch`), `start`, `stop` and `restart`, the Linux installer, the `release`, `site` and `runtime` commands and guarded upgrades, `app enable`, `delete`, `update` and `sample-data` (`app install APP --sample-data` loads samples), the other `portal` commands (`up` builds portals), `import` (use Desk or `/api/imports`), `notify`, `auth configure-ad`, `rpa` (bots register through the SDKs' `Client.register`), and `test`, including the load tests. Servers run the [Docker image](docs/operate/docker.mdx), which is built with the new command.
+- `baobab.runtime.desk-path` serves a built Desk from a folder.
+- Portal addresses that belong to the server (`sso`, `oauth2`, `connect`, `userinfo`, `mcp` and the rest) are one list in core, `BaobabConstants.RESERVED_ADDRESSES`, which the server and the command share.
+- Fixed: a server whose installed app had changed, such as a new version or author, could fail to start with "InstalledApp was changed since it was loaded".
+- `baobab app create` asks for the author's name and email, suggesting your git ones, and stores them in `baobab-app.json` as `author` and `author_email`. Installed App shows both. `baobab release app` refuses an app without an author.
+- Automation checks permissions instead of role names: `read` on Automation Run to see runs, and its new `operate` action to start and control them. Any role can hold them. Automation Viewer and Automation Operator keep what they could do.
+- `@BaobabActions(document = "...")` declares actions for a document without a service of its own.
+- Lists can be filtered by `id`, so the Users page shows the names of people's roles.
+- **Breaking: the server needs Java 25.** Install JDK 25 before upgrading, or set `JAVA_HOME` to one. Apps need it too. The SDK for external bots still works with Java 17.
+- Baobab runs on Spring Boot 4.2, Spring Framework 7.1, Spring Security 7.2, Jackson 3.3 and Liquibase 5.
+- **Breaking for apps: Jackson 3.** Java code that uses Jackson directly imports `tools.jackson.databind` instead of `com.fasterxml.jackson.databind`; annotations stay in `com.fasterxml.jackson.annotation`. Its exceptions are unchecked (`JacksonException`), and `asText()`, `asInt()` and the like refuse a value of another type, so pass a default, such as `asText("")`. `BaobabJsonUtils` keeps its methods. JSON sent and stored by Baobab keeps its format.
+- Apps built for an earlier version must be rebuilt against this one.
+- **Breaking for portals on Tailwind CSS 3:** `@baobab/ui` supports Tailwind CSS 4 only. Replace `tailwind-preset.cjs` with `@import "@baobab/ui/tailwind-theme.css"`. Desk uses Tailwind CSS 4 too.
+- Requests, asynchronous hooks, notifications and audit writes run on virtual threads, so waiting on a database or another system no longer holds a platform thread.
+- The workspace, user and permissions of the running work are one immutable `BaobabExecution`, bound for as long as the work runs. `BaobabExecution.capture()` carries it to a thread of your own. **Breaking for apps:** `BaobabLocal.setContext`, `BaobabSecurityContextHolder.set` and `AuditExecutionContext.open` and `restore` are gone; use `TenantContext.runAs` or `BaobabExecution`.
+- A request or job takes a database connection when it first uses the database, not when its transaction starts.
+- Apps can use a `RestClient.Builder` with timeouts, `@Retryable` and `@ConcurrencyLimit` on their beans, and Spring's fluent `JdbcClient`. [Call another system](docs/build/integrations.mdx#call-another-system)
+- App endpoints can have versions, chosen with the `X-Baobab-Api-Version` header. [Version your endpoints](docs/build/integrations.mdx#version-your-endpoints)
+- Jobs, asynchronous hooks and notification sends can be traced with OpenTelemetry, by adding Spring Boot's starter to an app. Baobab ships OkHttp 5 for it. [Tracing](docs/operate/configuration.mdx#tracing)
+- `Baobab` and the main types apps implement state which values can be missing (JSpecify), so editors warn about them.
+- **Breaking for API clients: error codes are short.** `BB-32` replaces `ERR-RES-007`, and so on; `reason` says the same in words, such as `CHANGED`. Every code has a meaning and advice, at `GET /api/error-codes` and in Desk's search. Apps give their rules codes of their own, such as `LOAN-10`. [Error codes](docs/build/document-api.mdx#error-codes)
+- Requests and job runs have a reference of six characters, such as `7K4M2Q`, instead of a UUID, and a failure keeps one of its own (`ISS-`) each time it happens. Errors carry `reference`; `GET /api/trace` and `Baobab.trace()` find what was recorded. A refused request's activity holds its error code in `reason_code`, not `HTTP_409`.
+- **Timelines**: everything recorded for a person or a record, in order, with the values before and after. `Baobab.activity().timeline()` and `GET /api/activity/timeline` give it, also as CSV. It needs the new `replay` action on Audit Event, and looking is recorded. [Replay what happened](docs/build/activity-audit.mdx#replay-what-happened)
+- **Events of your own**: `Baobab.activity().record("loan.submitted", loan)` records a step of an app, and `latest(loan, "loan.*")` tells where a record is. [Record your own events](docs/build/activity-audit.mdx#record-your-own-events)
+- A document type with **Track Views** records who opens its records. `baobab.audit.track-views` does it for types you do not design. Off by default.
+- `baobab.audit.with-transaction=true` saves activity together with the change it describes, instead of just after it.
+- A missing record, document type or page, and a page or list someone may not open, answer with the same error body as everything else. Some had an empty one.
+- A hook that refuses a save with a permission, conflict or app error answers with that error. Only validation errors did; the rest became a server error.
+- Failed runs of the same job count as one exception instead of one each.
+- **Breaking:** saving a document refuses a Select or MultiSelect value that is not one of the field's options, also in table rows. Only imports did. Records keep values they already have, and fields whose options a form script sets are checked by the form only.
+- AI Settings lists every provider the server has, so one added by an app can be chosen.
+- A wrong HTTP method or content type answers `405` or `415` instead of a server error.
+- **Breaking for API clients: errors are Spring's `ProblemDetail`** (`application/problem+json`). The text is in `detail` instead of `message`, and `title` and `instance` replace `error` and `path`. `code`, `status` and `timestamp` stay. Every endpoint answers this way, sign-in included. [Errors](docs/build/document-api.mdx#errors)
+- **Caches are Spring's, held by Caffeine.** Apps can use `@Cacheable` and the related annotations; entries are kept apart by workspace. **Breaking for apps:** `Baobab.cache()` gives Spring `Cache` objects with `workspace(name)` and `shared(name)` instead of `region(...)`. [Cache](docs/operate/configuration.mdx#cache)
+- **Sign-in sessions are Spring Session's**, kept in the database: a restart signs nobody out and several servers share them without any setting. `baobab.security.sessions.storage`, `ttl-seconds`, `max-lifetime-seconds` and `capacity` are gone; set `spring.session.timeout` and `baobab.security.sessions.max-lifetime`. Everyone signs in once more after the upgrade. [Sessions](docs/build/security.mdx#sessions-and-sign-in-limits)
+- **Breaking for clients that use the session cookie:** a request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header. Clients that send a token are not affected.
+- **Sign in with Baobab**: other systems and portals can send people to Baobab to sign in, with OpenID Connect, on a page you brand. Add them under **Connected Apps**; **Connect** on the form gives the values and code to paste. [Sign in with Baobab](docs/build/single-sign-on.mdx)
+- **The assistant runs on Spring AI 2.1.** Baobab keeps its approvals, limits, guardrails and audit around it. Apps get the workspace's model with `Baobab.ai()`, and can offer a bean's `@Tool` methods with `@BaobabAiTools`. [Assistant](docs/build/assistant.mdx)
+- **Breaking for apps with their own assistant provider:** `BaobabAiProvider` returns a Spring AI `ChatModel` instead of answering requests itself, and `BaobabAiMessage`, `BaobabAiRequest` and `BaobabAiResponse` are gone. `BaobabAiTool` beans keep working.
+- The assistant uses OpenAI's Responses API, so reasoning models can think and use tools in the same answer. When one reply asks several questions, nothing runs until all are answered.
+- Other AI clients can use the assistant's tools over the Model Context Protocol at `/mcp`, as the signed-in caller. Off until `spring.ai.mcp.server.enabled`. [Other AI clients](docs/build/assistant.mdx#other-ai-clients)
+- A new password ends the user's other sessions.
+- `baobab.security.allowed-origins` lets pages on other sites call the API with a token.
+- The SDK for external bots uses Jackson 2.23.
+- Packaged servers use compact object headers, which makes objects on the Java heap smaller.
+- **Breaking for source builds: Node.js 22.22.3+, 24.15+ or 26+.** Desk and the Task portal are on Angular 22, and Desk uses vant-flow 6. Packaged installations do not need Node. Run `baobab setup` (or `npm ci` in `desk`) once in an existing clone.
+- `baobab portal create` scaffolds an Angular 22 portal, and `baobab portal test` runs its Vitest tests as well as the Karma tests of existing portals.
+- Updating an app or the framework on a PostgreSQL server accepts what a release normally changes: the installed version, migration records, scheduled jobs, new role actions, and form scripts and pages nobody edited. It refused even a new version number. Lost records, edited scripts and permissions are still protected. (#55)
+- A page an app ships is updated by later versions of the app again, as long as nobody edited it. After the second start it was taken for an edited page and kept as it was.
+- Installing an app on a PostgreSQL server no longer stops at the data check because the app's permissions moved an internal counter.
+- A clone builds cleanly after a framework version change: an app's collected libraries are refreshed on every build. Apps may use either Jackson 2 or 3 in the version the framework ships.
+
+- **Docker**: `scripts/docker/up.sh` starts Baobab with PostgreSQL, with the apps you choose built into the image. [Run with Docker](docs/operate/docker.mdx) covers settings, updates and backups. It is optional, beside the Linux installer.
+
+### Repository layout
+
+- **The Task example shows more of the framework**: notifications for new and overdue tasks, a morning reminder job, a Complete action, an error code and an assistant tool, each where a real app would have it. Its README says where to look. The document method `activateFromDesk` is now `activate`.
+- The Task portal has a page for each address, links to a single task, and refuses to overwrite someone else's newer change. It uses Baobab's components and has no styles of its own.
+- **Example apps are ordinary apps.** No app is part of the framework build any more: the parent `pom.xml`, the server, its tests and the load tests name none. Install the Task example like your own apps, with `baobab app install baobab-apps/baobab-task`. `baobab setup` no longer takes `--example` or `--no-examples`, or asks about examples.
+- `baobab portal e2e` works for any portal with an `e2e` script in its `package.json`, and `baobab release verify` takes the portal to check with `--portal APP/PORTAL`. `baobab portal seed-demo` is gone; a portal's script creates the records it needs.
+- Desk moved from `baobab-client/` to `desk/` (Angular project `desk`, build output `desk/dist/desk/browser`), and the assistant model providers from `baobab-ai/` to `extensions/baobab-ai/`, the home for optional framework modules. Maven artifact names are unchanged. Clones need `baobab setup` (or `npm ci` in `desk`) once.
+
+### Desk
+
+- **App Home**: an app opens in Desk on a page of shortcuts, numbers, lists, links, text, spacers and HTML, with its documents one button away. Desk's own Home is such a page too. An app ships one in `baobab/home.page.json`, a workspace can change it for everyone, and each person can arrange their own. `Baobab.homes()` and `/api/system/apps/{app}/home` do the same for code. [App Home](docs/build/app-home.mdx)
+- Numbers and lists on an App Home stay current as records change. `Baobab.realtime().changed("Task")` says so for records changed with SQL.
+- **Add to home** keeps a filtered list on your home, as a number, a list or a shortcut.
+- List filters understand `@me`, `@today` and `@today-7`, in Desk and in the API.
+- **Shared components**: `@baobab/ui-angular` has the Angular components Desk is built from: page header, dialog, menu, confirmations and messages, status badge, date and time, avatar, empty state and icons. Portals can use them, `baobab portal create` sets them up, and `npm run ui` in `desk/` shows them all. [Use Baobab's components](docs/build/portals.mdx#use-baobabs-components)
+- Desk's buttons and fields use the `bb-` classes of `@baobab/ui`, so portals and Desk match. Controls are 32 pixels high in both.
+- **Notify** on a record finds people and roles as you type. `GET /api/notifications/recipients` does the search, and `POST /api/notifications` takes `role:Name` as a recipient.
+- **Timeline** shows what a person did, or what happened to a record: a map of steps over time, **Play** to go through them, and filters for changes, refusals and failures. Open it from **Activity**, from a user or record, or with **Replay from here** on an event.
+- **Copy and paste records and forms**: **Copy** in a record's Options, then paste on any Desk page to fill a new one. **Copy form** does the same between form builders. **No Copy** keeps a field out, and app code gets the same with `Baobab.copyValues`. The old **Copy** is now **Duplicate**. [Copy records and forms](docs/build/documents.mdx#copy-records-and-forms)
+- **Highlighted text in fields**: Notification Templates and Rules mark `{{ placeholders }}` as you type. Any field can mark its own patterns. [Highlight text in a field](docs/build/documents.mdx#highlight-text-in-a-field)
+- **Short error codes**: an error shows a code such as `BB-90`, and a reference to copy when people cannot fix it themselves: `BB-90 · 7K4M2Q`. Type or paste either in Desk's search. [Trace a reference](docs/build/exception-logs.mdx#trace-a-reference)
+- Desk and the Task portal test with Vitest instead of Karma and Jasmine, so their unit tests need no browser.
+- **Faster first load**: the sign-in page and Desk download less than half of what they did (170 kB instead of 376 kB). Lists and forms are fetched in the background once the browser is idle, and pages fade into each other unless the device asks for less motion.
+- **Keyboard use**: record and account menus, tabs and search work with the arrow keys, Enter and Escape, and screen readers announce them. Confirmations take focus and give it back.
+- Desk and the Task portal run without zone.js: Angular updates only what changed, and there is less to download.
+- Activity shows who changed a document's design and what: its fields, naming and settings, such as **Track views**.
+- The demo developer of a local clone keeps its password when its API credentials are replaced.
+- Creating a document and its settings let you choose how records are named: a random ID, the value of a field, a numbered series or a number, with an example of the name. A field used in the name is added to a new document, and the name follows a field you rename. A design whose names need a missing field is refused. **Track views** is on both.
+- A scheduled job says in words when it runs, such as `Every day at 02:45 (server time)`.
+- The search of a child table is above the table and always open.
+- On an installed server, signing in with a first-time or reset password opens the page to choose a new one. It said "Sign-in is unavailable" instead.
+- A Link column in a child table row finds records to pick, like Link fields elsewhere. (#51)
+- Signing out, or signing in as someone else, forgets the forms, documents, drafts and Link search results the last person loaded in that browser tab.
+- Child tables span the full form width and show 10 rows a page with a `‹ 3 / 50 ›` pager, the row total and a row search; short tables look as before. A field can opt out in the form builder (Paginate Rows).
+
+### Documents
+
+- **`baobab document drift`** says where the database differs from the document definitions: missing or extra columns, wrong types, indexes, links and unused tables. Apps use `Baobab.schema().differences()`, or `GET /api/system/schema`. [Check the database](docs/build/schema-changes.mdx#check-the-database)
+- **Breaking:** a save without a value for a required field is refused, from REST and code as well as forms and imports, also in table rows. Records where it was already empty can still be saved. Fields the form hides or shows on a condition are checked by the form only.
+- Lists take `search` text, the fields to look in with `search_in`, and `count=false` to leave out the total. [Lists](docs/build/document-api.mdx#lists-filters-sort-and-total)
+- **Link search is lighter**: one search when typing pauses, instead of up to eight queries for every letter.
+- The form builder says when a unique field still waits for its index because records share a value.
+- A guide to [changing documents that hold data](docs/build/schema-changes.mdx).
+- **Fill a field from a link**: `fetch_from`, or **Fill From** in the form builder, copies a value from the linked record, in the form and on save, in child tables too. Only what the user may read is copied. [Fill a field from a link](docs/build/relations.mdx#fill-a-field-from-a-link)
+- Saving a record that someone else changed since it was loaded is refused (`409`, `BB-32`) instead of overwriting their change. It applies to Java code as well as REST: a stale save throws `BaobabConflictException`. REST bodies without `version` still save. Desk forms and the Web Page editor send the version, keep your edits when a save is refused and offer to load the latest record.
+- `Version` records now follow the record they describe: record scopes and field policies apply to change history everywhere it is read. Attaching a file to a saved record needs permission to edit that record.
+- Saving a record writes only the child rows that were added, changed, moved or removed. The others keep their `modified_at` and `version`, and change history lists a table only when one of its rows changed, with the rows before and after. Large tables save faster. (#53)
+- `Baobab.readable(type)` gives an app's own SQL the current user's limits: the record ids within their permissions, scopes and shares, the fields hidden from them, and records with field policies applied. The Task portal uses it for its totals and lists.
+- App code can filter records by `id`.
+- Filters in app code take values the way REST does, on every database: a linked record's id as text or UUID, a date or number as text. A value the field cannot hold is refused by name.
+- The in-memory cache has a limit, 10,000 entries and 64 MB of text for each kind of data, and clears expired entries by itself. Change it with `baobab.cache.max-entries`, `baobab.cache.max-size` and `baobab.cache.ttl`. (#61)
+- **Record scopes with "or"**: a scope can return `FilterCriterion.anyOf(...)` for records that several groups of people see, such as the sending and the receiving branch, in every place scopes apply. [Record scopes](docs/build/security.mdx#record-scopes)
+- **Record sharing**: give one record to a user or role, to read or edit, with an optional end date, with the **Share** button on a record in Desk, `/api/shares` or `Baobab.sharing()` in app code. Roles need the new `share` action. Record scopes stay boundaries unless they opt in with `shareable(documentType)`. `Baobab.can(record, action)` checks one record. **Shared with me** in the sidebar lists what others gave you.
+- **Mentions**: type `@` in a comment to name people, or a document type and then a record. People who can open the record are told in Desk and by email when an email channel is set up; Desk says who cannot, and offers to share it with them. `Baobab.mentions()` gives app code comments, the people picker and the same checks for its own texts; REST has `GET /api/mentions/{type}/{name}/people`.
+- A form says `Unsaved` only when a field you can edit differs from the saved record: not because a client script filled an HTML field, and not after you undo an edit.
+- Desk forms open read-only when you may not change the record, and offer Delete, Copy and New only when you may use them. A record or list you cannot open says so instead of loading forever, with **Retry** when another try may help. Settings pages such as Branding do the same instead of showing an empty form. (#63) Import and Design in lists follow your permissions.
+- Link columns in child tables search when the form lists its own columns. So do links in a table's row editor.
+- `Comment` records follow the record they are about: listing, opening or adding one needs access to that record.
+- A private file attached to a record that is not saved yet opens for the person who uploaded it, whatever their record scopes and whatever form the draft id has. It follows the record once that is saved.
+- Files up to 20 MB can be uploaded; the limit was 1 MB. A larger one answers `413` with the limit instead of a server error or a dropped connection. [Change the limit](docs/operate/configuration.mdx#upload-size).
+- A request without a required parameter answers `400` and names it, instead of a server error.
+- Fixed on PostgreSQL: marking a field Unique on a table that already has records.
+
+### Background work
+
+- Background jobs no longer use up the connection pool. Each running job counts as two connections; startup fits the workers into `baobab.datasource.maximum-pool-size`, keeps some for requests and warns when it lowers the configured number. The defaults are unchanged. (#58)
+- A scheduled run is no longer lost when it cannot be queued: it stays due, shows `Could not be queued` and is tried again, and other schedules carry on. (#59)
+- A slow notification is no longer picked up by a second worker while it is being sent, and only the server holding a delivery saves its result. (#60)
+
+### Field types
+
+- Date fields can default to `Today`, and Datetime fields to `Now` (or `Today` for midnight). Forms use the person's date and time; records made through REST, code or imports use the server's.
+- **MultiSelect** fields store a list of values (a JSON list in `additional_data`; `List<String>` in generated classes). Lists, JSON lists and comma text are all accepted on save and import, and imports check values against the options.
+- **Code** fields edit JSON, HTML, JavaScript, CSS, SQL, Python and more with highlighting and formatting; they are stored as text. Core documents use them where values are code or data: Notification Channel settings, rule conditions, Web Page template/script/styles, Client Script, and the read-only JSON and stack traces of Background Jobs, Exception Logs, Audit Events, Versions and Notifications.
+- Select and MultiSelect options can carry labels: `value | Label` stores the value and shows the label. Imports and list filters read both forms.
+- A save refuses Data, Select and plain Link values longer than their 255-character column and names the field, instead of failing in the database.
+- Notification Rule, Template and Channel forms are grouped into sections, show labelled dropdowns (channel types, providers, events, document types and fields), use placeholders instead of help text, and hide trigger fields that do not apply. Channel settings show the chosen provider's example. Template and rule bodies are rich text editors.
+- MultiSelect fields are a compact box of small tokens with a filterable checkbox menu; Code fields can be resized by dragging.
+- Desk uses vant-flow 1.7.0 (MultiSelect, Code, Color and Html fields).
+
+### Notifications (experimental)
+
+- The Desk inbox channel type is now `system` (it was `in_app`). Code, REST calls and records that used `in_app` must use `system`.
+- Fixed on PostgreSQL: notifications to roles and to users named in a field, date rules, retries and the combined status of a notification. `BaobabDB.table("User")` gives a table name ready for your own SQL on either database.
+- Webhooks and HTTP gateways connect to the exact address that was checked, read at most 1 MB of an answer and give up after twice `baobab.notifications.http.timeout-seconds`. A channel can no longer set connection headers such as `Host`.
+- SMTP over SSL now uses the connection and read timeouts, so a stalled mail server cannot hold up delivery.
+- Every workspace starts with default templates (Background job failed, Import finished, Password changed) and rules (Welcome new users, Branding changed, API access secret set). They load once and are never overwritten.
+- People are told when their password changes (`baobab.user.password_changed`, cannot be muted).
+- Channel providers describe themselves to Desk with `label()`, `typeLabel()` and `settingsExample()`. `/api/notifications/options` returns providers and document types with their labels.
+- FreeMarker templates accept square-bracket tags (`[#if]`), which the body editor keeps intact.
+- Emails are sent in a branded layout: logo or product name in the brand colour, the subject, the message, a button to the linked document and a footer. **Settings > Email Layout** adds footer lines, turns the layout off, or replaces it with your own FreeMarker layout, with a preview. Set `baobab.notifications.site-url` so buttons and logos use full addresses.
+- Notification Rule, Template and Channel, Client Script, Web Page and Role Permission forms have fuller help with examples.
+- Fixed: `{{ doc.field }}` placeholders in bodies saved from the Text Editor were sent as written, because the editor stored their spaces as `&nbsp;`. Single `&nbsp;` in HTML bodies are now read as spaces, so placeholders fill and text wraps.
+- Fixed: client scripts shipped by Baobab or an app now update to a new version. Saving trims a script, so an untouched copy looked edited in Desk and was kept.
+
+- `Baobab.notify(event)` sends notifications to users, roles, a record's owner or field, or outside addresses, through the in-app inbox, email (SMTP) and webhooks. They are recorded with the change and delivered after commit, so a rollback sends nothing. `sendNow()` delivers before returning.
+- Each delivery is retried with backoff and logged. **Notifications** and **Deliveries** in Desk show what was sent and why it failed; failed deliveries can be retried.
+- Channels are configured in Desk under **Notification Channels**, with a test send. Apps add channel types, such as SMS or a message queue, with a `BaobabNotificationChannel` bean.
+- The Desk bell is now a stored inbox with an unread count, mark read, mark all read and dismiss. New items arrive over the WebSocket as an id-only hint.
+- REST: `POST /api/notifications` (needs the `send` action; `send_external` for email, webhooks or raw addresses; rate limited per user) and `/api/notifications/inbox`.
+- Simple `{{ doc.field }}` templates; values are escaped in HTML and secret fields are never available.
+- **Events and templates:** apps declare events with default wording as `NotificationEvent` beans; **Notification Templates** in Desk replace the wording per event and channel type. A template can use sandboxed FreeMarker for conditions and loops.
+- **Notification Rules** in Desk send on new records, saves, a field changing, deletion, or some days before or after a date, with conditions and recipients such as the owner, a field, a role or a user.
+- Notifications can be scheduled with `at(...)`/`after(...)` (`send_at` over REST). `DeskLinks` builds links to records, filtered lists, new records and Desk pages; only site paths and http(s) links are accepted.
+- The framework notifies whoever started a background job when it fails, and whoever started an import when it finishes, linking to it.
+- Channel forms have Type and Provider dropdowns and a **Send test** button.
+- **HTTP gateways:** the `http` provider sends email, SMS and WhatsApp through a provider's HTTP API described in settings (URL, body with placeholders, bearer/basic/header auth, message id path). The docs include Mailtrap, form-posted SMS and WhatsApp presets. `baobab.notifications.webhook.*` settings are now `baobab.notifications.http.*`.
+- **Preferences:** people mute an event or a whole channel from **Notification settings** in the bell; muted deliveries are Skipped. Events marked `asMandatory()`, and notifications sent with `mandatory()`, always arrive.
+- Inbox and preference functions in the portal SDK.
+
+### Forms and scripts
+
+- The framework ships client scripts for its own documents, as apps do; the notification setup forms use them. A core document's script, like the document, changes only in contributor mode, also through the document API.
+- Seed records can ship with the framework (`baobab/data/framework/`), loaded like apps' seed data.
+- Client scripts can call any Baobab endpoint by path with `frm.call({ method: '/api/...', type: 'GET' })`.
+
+### Single documents
+
+- A document type can be **single**: one record per workspace, named after the type, for settings and similar. Reading it returns the saved record or its defaults; the first save creates it; it cannot be created twice, renamed or deleted. Desk opens its form directly, and the builder has a **Single** switch. In code, `Baobab.single(Type.class)`; over REST, `GET`/`PUT /api/document/<Type>/<Type>`.
+- Branding and AI Settings are now single documents. The existing AI Settings record is renamed `AiSettings` on start; its history is kept.
+
+### Passwords and backups
+
+- `baobab backup restore` in a clone is all or nothing: a failure at any step leaves the database, uploaded files and site keys as they were. Files and keys were not put back before.
+- Default accounts without a password get a random first-time password at start, logged once and kept in `.baobab/initial-passwords.txt` until changed. Signing in with it allows only a password change (`BB-14` elsewhere); the change returns a full session.
+- Desk: **Change password** in the account menu, a **Choose a new password** page at first sign-in, and **Set password** on a user's page, which can ask for a new password at the next sign-in (`require_change`).
+- Backups include uploaded files by default (`baobab backup create`, and the backup taken before `app uninstall` or `app delete`); `--no-files` leaves them out.
+- `baobab backup restore` in a clone now replaces the database instead of failing on a non-empty one. It refuses while Baobab runs, backs up the current data first (`--no-safety-backup` skips that), and leaves the database unchanged if the load fails. Tested: uninstall Task, restore the backup taken before it, install Task again, and its records and files are back.
+- New apps can define their own `@RestController` classes: the scaffold adds `spring-web` (provided).
+- `baobab up` restarts a running backend when the installed apps changed since it started, and builds an app that was never built, so a new app loads without `baobab down` or a file change. (#69)
+- `baobab release app` and `baobab release server` accept a folder for `--output` and name the file after the app or server and its version. (#72)
+- `baobab dev` picks up apps created, installed or removed while it runs. `baobab app enable` works in a clone. `app create` says how to load the new app.
+- `/actuator/health` no longer reports DOWN because of Spring's default LDAP check on servers without a directory.
+
+### Assistant (experimental)
+
+- **Organization Instructions** in AI Settings add workspace guidance to every chat. They cannot override the assistant's rules (such text is refused) and every change is audited.
+- Chat activity and suggested values use plain words and field labels instead of tool names, file paths and fieldnames. Answers render Markdown tables.
+- Agents: apps add named assistants (`BaobabAiAgent`, or many through `BaobabAiAgentCatalog`) with their own guidance and tool selection on the same engine, approvals and guardrails; a chat starts with `"agent"` and keeps it.
+- Each request carries a bounded window of the conversation: the latest 60 messages, older tool results shortened, about 120,000 characters at most.
+- Record chats work on new records too: the assistant sees the unsaved values, and the chat moves onto the record when it is saved (`POST /api/ai/conversations/{id}/record`).
+- Users archive chats instead of deleting them (`POST /api/ai/conversations/{id}/archive`): archived chats leave their lists and cannot be continued, and are kept with their messages.
+- Applied suggestions stay marked as applied. Record chats open read-only on the **Assistant** page, with a link to continue beside the record.
+- The Metrics page loads again, and filters on JSON-stored fields (such as metric tags) work on H2.
+- Desk uses vant-flow 1.6.1, whose `frm.set_value` fixes make **Apply to form** work after a save or reload.
+- Desk has an assistant: a general chat on the new **Assistant** page (sparkles button in the top bar) and a record chat from the **Assistant** button beside **Activity** on saved records, whose suggested values **Apply to form** fills in for review.
+- It knows Baobab and vant-flow from the skills and docs packaged into the server at build time, and finds an app's markdown under `baobab/knowledge/<app-id>/` without configuration.
+- It runs as the signed-in user. Searching, reading and changing records, running document methods and read-only SQL (with the new `run_sql` action) each wait for the user's approval in the chat; reads can be allowed for the rest of a chat per document type. Every data action is recorded in the audit log as `ai.<tool>`. Source-code tools are offered only in developer mode.
+- Administrators configure it in **AI Settings**: provider, model, base URL, sealed API key, effort, tool and token limits, and fields to hide. **Check connection** opens a dialog listing the models the key can reach. `baobab.ai.*` (or `BAOBAB_AI_*`) can turn it off for the site or supply the key.
+- Providers, in the new `baobab-ai` module: Anthropic and any OpenAI-compatible server, such as OpenAI, Google Gemini or Ollama. Apps can add providers and tools as Spring beans (`BaobabAiProvider`, `BaobabAiTool`).
+- Guardrails enforced by the server: no changes to framework documents or system fields, only document methods marked `@BaobabMethod(assistant = true)`, repeated calls stop the answer, and replies that repeat the instructions are withheld. Blocked, suspicious, repeated and leaked attempts are recorded as `SECURITY` audit events (`ai.blocked`, `ai.suspicious`, `ai.repeated_action`, `ai.repeated_denial`, `ai.instructions_leak`). App code that calls outside systems can refuse during assistant calls with `BaobabAiExecution.refuse(...)`.
+- Conversations are private to their owner and read-only through the generic document API. Administrators see token usage per user, not conversation text.
+- `baobab setup` installs Desk's dependencies before the server build, so the server can package the vant-flow skill.
+
+### Document customization
+
+- Apps add fields and sections to documents they do not own, including Baobab's own (for example HR fields on User), as one file per field under `baobab/customizations/<Document>/`. Names are `custom_<app_id>_<field>`; original fields stay locked. Custom fields get real columns, apply in app install order and reach Desk through the form runtime's `customizations`.
+- `GET` and `PUT /api/core/document/{document}/customizations[/{app_id}]` read and save an app's customization in builder mode, for apps installed from source.
+- Documents of apps installed as packages can no longer be designed in place outside contributor mode, and a document's own fields may not start with `custom_`.
+- Typed documents read custom columns into their data map.
+- Desk uses vant-flow 1.5.0: a Customize form screen, reached from the wrench on a document's list, the Users screen and Documents, adds the chosen app's fields in place while the original form and other apps' fields stay locked.
+- App ids with a hyphen get custom fields with an underscore (`fvd-stock` adds `custom_fvd_stock_…`); before, such apps could not save any custom field. The customizations API returns each app's `field_prefix`.
+- `baobab app uninstall` removes the app's custom columns, retired ones included, and the values it kept in other documents' JSON data. Another app whose prefix starts the same way (`hr` and `hr-extra`) keeps its fields.
+- Saved customization files leave out settings at their default, such as `"hidden": false`.
+
+### Hardening
+
+- Desk uses vant-flow 1.6.0: form builder palette items can be clicked or added with Enter, the canvas shows fieldnames instead of internal ids, and the Customize form screen's app picker and Save sit in the builder header.
+- The form builder's **Unique** switch is enforced: a save that would give a second record of the tenant the same value is refused with a message naming the field, and physical unique fields get a unique index. **Index** (`indexed`) now adds a database index. Existing duplicates hold the unique index back, with a log warning, until they are fixed.
+- Saving a document design no longer adds a `db/changelog/updates/<timestamp>_sync_<document>.xml` to the app when the table already matches.
+- A form's design, client script or customization change now reaches every tenant at once; before, other tenants could keep the old form for up to ten minutes.
+- Link pickers also search the other text fields an option shows as its title.
+- The metadata of six core fields now matches how they have always been stored (`AuditEvent.request_path`, `AuditEvent.user_agent`, `RolePermission.actions`, `RolePermission.shipped_actions`, `SystemMetric.tags`, `User.client_label`). Nothing moves.
+
+### Secret fields
+
+- Password fields are encrypted at rest with AES-256-GCM under a site key and never returned: records, table rows, lists and pickers show only whether a value is set. Clients keep, replace (through short-lived staged values) or clear them explicitly; server code reads them with `BaobabSecrets`. Version history records changes without values.
+- Baobab creates and keeps the site key itself, in an owner-only key folder; `BAOBAB_SECRET_KEY` can supply it instead. Backups and snapshots include the key folder and restores put it back, keeping any key they replace. A server that lacks a key its database uses refuses to start. `baobab backup verify` checks a backup, including its keys, without restoring it.
+- Existing plain values, including copies a type change left in retired columns, are encrypted on the next start.
+- Table rows are read from their child tables when generic records load, and are no longer copied into the parent record's JSON.
+- Desk uses vant-flow 1.4.0: a value typed into a Password field is staged as soon as the person leaves the field, and the form only holds the staged token until the record is saved.
+
+### Branding
+
+- Set the product name, brand and sidebar colours, logos, favicon, support link and "Powered by Baobab" line for a site with `baobab.branding.*`, and override them per workspace with a Branding record in Desk Settings.
+- Desk applies them to the browser title, favicon, sidebar, sign-in and sign-up pages, buttons and links, choosing readable text for the brand colour. User-facing messages no longer name Baobab.
+- Branding values are checked before they are saved: `#RRGGBB` colours, http(s) links and public PNG, JPEG, WebP or ICO uploads. The public `GET /api/branding` shows signed-out visitors only the site workspace's branding.
+- Attachment values stored as public file links are recognised everywhere a file id is read, so record responses expand them like private files.
+
+### Authentication and User management
+
+- Add private AD setup in Desk, preserve TLS verification, handle domain-scoped directory paging, and apply current local permissions to linked AD sessions.
+
+- Extend the pluggable authentication contract with optional registration, user lookup/search, verification, password and directory operations, retaining existing login providers.
+- Add opt-in native AD authentication and directory sync/refetch through framework Background Jobs, with stable external identity bindings and preserved local authorization.
+- Add a User management workspace with standard form editing, independent interactive/API access, and one-time API credential rotation. User email remains the primary tenant-unique identifier; phone and extension data are optional.
+- Preserve persisted extension data through internal document caches; public fields remain controlled by metadata and policies.
+
+### Activity and security audit
+
+- Correlate authenticated requests, committed document actions and background jobs through structured, read-only Audit Events. Desk provides tenant and separately permissioned installation-security views with filters, paging and manual refresh.
+- Document Activity shows the latest 20 Version field changes, receives committed-change hints over WebSockets and fetches one authorized change at a time. Older history opens in a filtered Version list. Audit metadata does not grant access to protected historical values.
+- Audit and exception logging default to bounded asynchronous execution with explicit synchronous APIs. Routine successful reads are omitted from audit by default; sign-in/out and failure filters make security events easy to find. Queue saturation never runs evidence writes on the caller.
+- Core inspection forms group related fields into real columns and sections; read-only controls retain their borders and spacing. Polymorphic references use native Link controls; the standard Audit Event list includes useful event columns.
+- Audit retention, archival and purging remain app-owned. Custom apps can record events and use existing document services and background jobs for their own maintenance policies.
+
+### Data import
+
+- Templates include three sample records. Uploads support drag-and-drop, comma CSV and the first Excel sheet, with a three-record preview and visible error alerts. Task ships import test CSVs in its resources.
+- Imports use the framework Background Job queue. The shared runner adds bounded workers, fair owner/tenant scheduling, resumable chunks and execution fences. CSV/XLSX parsing streams into bounded batches, with Excel shared strings spooled to disk.
+
+- Import main records from CSV or Excel in Desk or over REST, with templates, column mapping, background checks, insert/update modes and downloadable row errors. Progress survives leaving Desk, updates preserve child rows, and cancelled imports can continue from completed-row checkpoints.
+
+### Background jobs
+
+- Queue app-defined work with simple overloads or options for labels, custom queues, execution budgets and record references. Jobs can return small results or references to app records and Files, and resumable work can use a shared execution context. Scheduled runs retain the same framework scheduler.
+- Desk has a dedicated job list and read-only execution details with filters, paging, progress, arguments, checkpoints, results and failures.
+
+### Security
+
+- Jackson moves from 2.17.3 to 2.18.12 in the server and the Java RPA SDK, fixing known `jackson-databind` vulnerabilities. Spring Boot 3.3 still manages the other library versions.
+- Desk's development dependencies take the available security fixes.
+
+### Desk
+
+- Metrics has a read-only Desk workspace with server filters, sorting, paged snapshots, timing details, manual refresh and access to the default document view.
+
+- Exception Logs has a diagnostic list and details view with severity/source/search/date/repeat filters, paged summaries, root cause, captured context and copyable traces. Operational job/log pages use manual refresh.
+- Server-managed core execution/evidence records are read-only through Desk and generic REST. Trusted Java services retain mutation access. Exception repeat reads stay fresh and structured snapshots share recursive secret masking.
+- Document lists can request physical summary fields while preserving permissions and field policies. PostgreSQL date filters use the SQL dialect's JDBC conversion.
+
+- Revamped workspaces retain a shared default document list/form route. Background Jobs exposes it for inspecting records and contributor work, with a link back to the operational view.
+
+- Forms use vant-flow 1.2.0: a cleaner default look, compact spacing in Desk, no schema version beside the form title, labels above table fields, and open and copy buttons beside email and link values.
+- Forms use vant-flow 1.3.0: long forms get section links that follow the reader, guided steps get compact progress with Back and Continue, and form columns stack in narrow panels.
+
 ## 0.1.0 - 2026-12-04 (developer preview)
 
 The first public version, `0.1.0`. Baobab is under active development; read [capabilities and limitations](docs/reference/status.mdx) before planning a deployment.
@@ -92,7 +399,9 @@ The first public version, `0.1.0`. Baobab is under active development; read [cap
 
 ### Command line and operations
 
-- `python baobab.py` works with Python builds from uv and pyenv, and a failed first run no longer leaves a broken environment behind. Clones work on Node 24, 26 and newer even-numbered releases as well as 22.12+. `./mvnw` and the installer scripts are executable on macOS and Linux.
+- **`baobab document apply`** checks and saves a form layout file like the form builder does, and says which fields it adds, removes or changes. `--check` saves nothing, and `baobab document export` gets the current layout. [Documents](docs/build/documents.mdx#apply-a-layout-from-the-command-line)
+- Saving a form layout refuses two fields with the same name, names that cannot be columns, and unknown field types, with the field named in the message.
+- `python baobab.py` works with Python builds from uv and pyenv, and a failed first run no longer leaves a broken environment behind. Clones work on Node 22, 24, 26 and newer even-numbered releases. `./mvnw` and the installer scripts are executable on macOS and Linux.
 
 - Several separate sites on one server. `sudo baobab site add NAME --port PORT` adds a site with its own OS account, service, runtime, CLI, database and port, refusing a name, port or database another site uses, and `baobab site list` shows every site and whether it is answering.
 - Starting a server with many apps stays fast. Baobab records each schema and app changelog it applied and skips unchanged ones, so an unchanged boot no longer pays for every document: schema sync for 300 documents went from 77 s to under 0.1 s in a measured run. `baobab.schema.skip-unchanged=false` runs everything on each start.

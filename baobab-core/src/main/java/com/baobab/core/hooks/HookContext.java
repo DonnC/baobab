@@ -1,5 +1,7 @@
 package com.baobab.core.hooks;
 
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -16,34 +18,35 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Execution metadata and lifecycle state passed to document hooks.
  */
+@NullMarked
 public final class HookContext {
 
-    private final String tenantId;
-    private final String userId;
+    private final @Nullable String tenantId;
+    private final @Nullable String userId;
     private final Set<String> roles;
     private final String requestId;
     private final boolean systemMode;
-    private final BaobabDocument document;
-    private final BaobabDocument oldDocument;
-    private final HookEvent event;
+    private final @Nullable BaobabDocument document;
+    private final @Nullable BaobabDocument oldDocument;
+    private final @Nullable HookEvent event;
     private final Map<String, Object> metadata;
     private final Map<String, Object> sharedState;
 
     private HookContext(
-            String tenantId,
-            String userId,
-            Set<String> roles,
-            String requestId,
+            @Nullable String tenantId,
+            @Nullable String userId,
+            @Nullable Set<String> roles,
+            @Nullable String requestId,
             boolean systemMode,
-            BaobabDocument document,
-            BaobabDocument oldDocument,
-            HookEvent event,
-            Map<String, Object> metadata,
-            Map<String, Object> sharedState) {
+            @Nullable BaobabDocument document,
+            @Nullable BaobabDocument oldDocument,
+            @Nullable HookEvent event,
+            @Nullable Map<String, Object> metadata,
+            @Nullable Map<String, Object> sharedState) {
         this.tenantId = tenantId;
         this.userId = userId;
         this.roles = roles == null ? Set.of() : Set.copyOf(roles);
-        this.requestId = requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : requestId;
+        this.requestId = requestId == null || requestId.isBlank() ? com.baobab.core.audit.BaobabReference.next() : requestId;
         this.systemMode = systemMode;
         this.document = document;
         this.oldDocument = oldDocument;
@@ -53,17 +56,17 @@ public final class HookContext {
     }
 
     public static HookContext fromTenantContext(
-            BaobabDocument document,
-            BaobabDocument oldDocument,
-            HookEvent event,
-            Map<String, Object> metadata) {
+            @Nullable BaobabDocument document,
+            @Nullable BaobabDocument oldDocument,
+            @Nullable HookEvent event,
+            @Nullable Map<String, Object> metadata) {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(() -> new TenantExecution(null, null, Set.of(), true));
         return new HookContext(
                 execution.tenantId(),
                 execution.userId(),
                 execution.roles(),
-                null,
+                com.baobab.core.audit.AuditExecutionContext.current().map(state -> state.requestId).orElse(null),
                 execution.systemMode(),
                 document,
                 oldDocument,
@@ -72,7 +75,7 @@ public final class HookContext {
                 new ConcurrentHashMap<>());
     }
 
-    public static HookContext fromTenantContext(Map<String, Object> metadata) {
+    public static HookContext fromTenantContext(@Nullable Map<String, Object> metadata) {
         return fromTenantContext(null, null, null, metadata);
     }
 
@@ -90,11 +93,11 @@ public final class HookContext {
                 sharedState);
     }
 
-    public String tenantId() {
+    public @Nullable String tenantId() {
         return tenantId;
     }
 
-    public String userId() {
+    public @Nullable String userId() {
         return userId;
     }
 
@@ -110,15 +113,15 @@ public final class HookContext {
         return systemMode;
     }
 
-    public HookEvent event() {
+    public @Nullable HookEvent event() {
         return event;
     }
 
-    public BaobabDocument document() {
+    public @Nullable BaobabDocument document() {
         return document;
     }
 
-    public BaobabDocument oldDocument() {
+    public @Nullable BaobabDocument oldDocument() {
         return oldDocument;
     }
 
@@ -130,7 +133,7 @@ public final class HookContext {
         return sharedState;
     }
 
-    public String documentType() {
+    public @Nullable String documentType() {
         if (document == null) {
             Object metadataType = metadata.get("documentType");
             return metadataType == null ? null : metadataType.toString();
@@ -141,24 +144,24 @@ public final class HookContext {
         return document.getClass().getSimpleName();
     }
 
-    public UUID documentId() {
+    public @Nullable UUID documentId() {
         return document == null ? null : document.getId();
     }
 
-    public String documentName() {
+    public @Nullable String documentName() {
         return document == null ? null : document.getName();
     }
 
-    public UUID oldDocumentId() {
+    public @Nullable UUID oldDocumentId() {
         return oldDocument == null ? null : oldDocument.getId();
     }
 
-    public String oldDocumentName() {
+    public @Nullable String oldDocumentName() {
         return oldDocument == null ? null : oldDocument.getName();
     }
 
     @SuppressWarnings("unchecked")
-    public <T extends BaobabDocument> T doc(Class<T> type) {
+    public <T extends BaobabDocument> @Nullable T doc(Class<T> type) {
         if (document == null) {
             return null;
         }
@@ -166,7 +169,7 @@ public final class HookContext {
     }
 
     @SuppressWarnings("unchecked")
-    public <T extends BaobabDocument> T oldDoc(Class<T> type) {
+    public <T extends BaobabDocument> @Nullable T oldDoc(Class<T> type) {
         if (oldDocument == null) {
             return null;
         }
@@ -182,15 +185,15 @@ public final class HookContext {
         return !Objects.equals(oldValue, newValue);
     }
 
-    public <T> T value(String fieldName, Class<T> targetType) {
+    public <T> @Nullable T value(String fieldName, Class<T> targetType) {
         return castValue(readFieldValue(document, fieldName), targetType);
     }
 
-    public <T> T oldValue(String fieldName, Class<T> targetType) {
+    public <T> @Nullable T oldValue(String fieldName, Class<T> targetType) {
         return castValue(readFieldValue(oldDocument, fieldName), targetType);
     }
 
-    private Object readFieldValue(BaobabDocument source, String fieldName) {
+    private @Nullable Object readFieldValue(@Nullable BaobabDocument source, String fieldName) {
         if (source == null || fieldName == null || fieldName.isBlank()) {
             return null;
         }
@@ -228,7 +231,7 @@ public final class HookContext {
         return builder.toString();
     }
 
-    private <T> T castValue(Object value, Class<T> targetType) {
+    private <T> @Nullable T castValue(@Nullable Object value, Class<T> targetType) {
         if (value == null || targetType == null) {
             return null;
         }

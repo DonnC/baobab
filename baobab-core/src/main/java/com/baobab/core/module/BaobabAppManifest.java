@@ -19,8 +19,17 @@ public record BaobabAppManifest(
         @JsonProperty("installed") boolean installed,
         @JsonProperty("enabled") boolean enabled,
         @JsonProperty("author") String author,
-        @JsonProperty("description") String description
+        @JsonProperty("description") String description,
+        /** Where to reach the author; optional for apps made before it was asked for. */
+        @JsonProperty("author_email") String authorEmail
 ) {
+    public BaobabAppManifest(String appId, String appName, String appLabel, String packageName, String artifactId,
+                             String version, String manifestVersion, List<String> dependencies, boolean installed,
+                             boolean enabled, String author, String description) {
+        this(appId, appName, appLabel, packageName, artifactId, version, manifestVersion, dependencies, installed,
+                enabled, author, description, null);
+    }
+
     public BaobabAppManifest {
         appId = requireText(appId, "app_id");
         appName = requireText(appName, "app_name");
@@ -31,6 +40,7 @@ public record BaobabAppManifest(
         manifestVersion = requireText(manifestVersion, "manifest_version");
         author = requireText(author, "author");
         description = requireText(description, "description");
+        authorEmail = authorEmail == null || authorEmail.isBlank() ? null : authorEmail.trim();
         dependencies = dependencies == null ? List.of() : List.copyOf(dependencies);
     }
 

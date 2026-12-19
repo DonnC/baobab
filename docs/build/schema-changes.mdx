@@ -1,0 +1,105 @@
+---
+title: Change documents that hold data
+description: Who changes the database, how to change fields on a live system, and how to check that the database matches.
+---
+
+A document's definition changes easily. The records already saved do not change with it. This page says what Baobab does to the database by itself, and what is left to you.
+
+## Who changes what
+
+| Part of the database | Changed by |
+| --- | --- |
+| A document's table, its columns, and the foreign keys of its links and child tables | **Baobab**, at startup and when a form is saved, from the definition |
+| Indexes for **Indexed** and **Unique** fields (`fidx_…` and `fuq_…`) | **Baobab**, the same way |
+| Columns other apps add with [Customize form](/build/customization) | **Baobab**, the same way |
+| Other indexes and constraints, and tables that are not documents | **Your app**, in `db/changelog/updates/` |
+| Values in existing records | **Your app**, in a background job |
+
+Saving a form also writes a migration file into your app when the table has to change. App migrations run first, then Baobab compares every table with its definition and adds what is missing.
+
+- Add a column by adding a field, not with a migration alone. A column of a document's table that no field describes is set aside at the next sync.
+- Give your own indexes other names than `fidx_` and `fuq_`. Baobab removes those when no field needs them.
+
+## What a change does
+
+| Change | Effect on records that exist | What to do |
+| --- | --- | --- |
+| Add a field | It is empty | Nothing |
+| Add or change a default | None. Defaults fill new records only | Nothing |
+| Make a field **Required** | None. Records where it is empty can still be saved; a new record, or one that has a value, cannot leave it empty. The column itself still accepts an empty value | Nothing |
+| Make a field **Unique** | None. If records share a value, the index [waits](#unique-fields-that-wait) | Correct the duplicates |
+| Change a field's type | The field is empty. The old values stay in a column named `__del_<time>_<field>` | The steps below |
+| Rename a field | The same as removing it and adding another | The steps below |
+| Remove a field | The values stay in a `__del_` column | The steps below |
+
+The last three take values away from existing records, so a server that already holds data needs the steps below.
+
+## Replace a field
+
+Renaming a field, changing its type and splitting one into two all work the same way, over two releases:
+
+1. **Add** the new field beside the old one. Let a hook fill it whenever the old one changes, so both stay right.
+2. **Fill** existing records with a job, shown below.
+3. **Switch** your code, scripts, reports and integrations to the new field.
+4. **Retire** the old field in a later release: make it hidden and read-only, and keep it in the document. Its column and values stay.
+
+To make a field required or unique, use the same order: add it as optional, fill it, then turn the switch on.
+
+### Fill existing records
+
+```java
+@Component("ticketRegions")
+public class TicketRegions {
+
+    private static final List<FilterCriterion> EMPTY =
+            List.of(new FilterCriterion("region", SqlFilterOperator.EQ, null));
+
+    private final TicketService tickets;
+
+    public TicketRegions(TicketService tickets) {
+        this.tickets = tickets;
+    }
+
+    @BaobabJob
+    public void fill() {
+        List<Ticket> batch = tickets.getList("Ticket", EMPTY, 200, 0);
+        while (!batch.isEmpty()) {
+            for (Ticket ticket : batch) {
+                ticket.setRegion("Unknown");
+                tickets.save(ticket);
+            }
+            batch = tickets.getList("Ticket", EMPTY, 200, 0);
+        }
+    }
+}
+```
+
+Queue it once with `jobManager.enqueue("ticketRegions", "fill", Map.of())`, in each workspace. It picks up where it stopped if you run it again, because it only looks for empty ones. Always set a value, or the loop never ends. Saving through the service runs your hooks and records the change. The field needs its own column (`"storage": "physical"`) to be filtered this way.
+
+## Unique fields that wait
+
+When a field becomes unique while records share a value, Baobab keeps the records and refuses new duplicates, but cannot add the unique index yet. The form builder says so above the form, and so does `baobab document check`. Correct the records, then save the form again or restart; the index is added then.
+
+Until that happens, two saves at the same moment can still store the same value.
+
+## Check the database
+
+```bash
+baobab document check          # Every document
+baobab document check Task     # One
+```
+
+```text
+Ticket
+  code: Existing records share a value, so the unique index waits. New duplicates are refused.
+  __del_20261105120000_region: Old data, kept when the field was removed or changed type.
+42 documents checked, 1 to look at.
+```
+
+It lists missing tables, columns, indexes and foreign keys, columns of the wrong type, columns and indexes no field needs, and tables no document uses. It changes nothing and exits with `1` when something needs doing, so a script can use it. `--json` prints the details. Kept `__del_` columns are listed but need nothing.
+
+A difference that stays after a restart usually means that someone changed the database by hand. Baobab skips a table whose definition has not changed, so put the column or index back by hand, or add a migration.
+
+It does not compare column lengths, nullability, or the indexes and constraints of your own migrations.
+
+The same check is `GET /api/system/schema`, with an optional `?document=Task`, and `Baobab.schema().differences()` in Java. The command and the request cover the documents you may design. The Java call checks no permissions.

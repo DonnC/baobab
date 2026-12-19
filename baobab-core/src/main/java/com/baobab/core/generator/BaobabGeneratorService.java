@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,6 +39,10 @@ import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 @RequiredArgsConstructor
 @Slf4j
 public class BaobabGeneratorService {
+
+    /** Length of the varchar column behind Data, Select and plain Link fields; saves check it. */
+    public static final int VARCHAR_LENGTH = 255;
+
 
     private final Configuration freemarkerConfig;
     private final BaobabMigrationService migrationService;
@@ -75,7 +80,11 @@ public class BaobabGeneratorService {
             generateSource(model, "Service.ftl", servicePath);
         }
 
-        // 3. Generate Liquibase Changelog
+        // 3. Generate a Liquibase changelog, only when the table differs from the definition. Startup schema sync
+        // builds every table from its definition, so a file that would change nothing is noise in the app.
+        if (!changesTable(model)) {
+            return;
+        }
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String changelogFileName = timestamp + "_sync_" + definition.resourceName().toLowerCase() + ".xml";
         Path changelogPath = Paths.get(moduleRoot, "src/main/resources/db/changelog/updates", changelogFileName);
@@ -84,6 +93,16 @@ public class BaobabGeneratorService {
 
         // 4. Trigger Live Migration
         migrationService.executeMigration(changelogPath.toString());
+    }
+
+    /** Whether the changelog for {@code model} would change the table: create it, or add, retype or retire columns. */
+    private static boolean changesTable(Map<String, Object> model) {
+        return !Boolean.TRUE.equals(model.get("tableExists"))
+                || !((List<?>) model.get("newFields")).isEmpty()
+                || !((List<?>) model.get("retypedFields")).isEmpty()
+                || !((List<?>) model.get("retiredFields")).isEmpty()
+                || (Boolean.TRUE.equals(model.get("includeForeignKeys"))
+                    && (!((List<?>) model.get("linkForeignKeys")).isEmpty() || Boolean.TRUE.equals(model.get("childForeignKeyMissing"))));
     }
 
     /** Brings the document's table in line with its definition; returns whether anything had to run. */
@@ -113,13 +132,25 @@ public class BaobabGeneratorService {
             // content means there is nothing to change.
             boolean applied = migrationService.executeMigrationIfChanged(
                     "runtime/" + changelogName, changelogPath.toString());
-            migrationService.markApplied(inputsKey, inputs);
+            // A unique index held back by duplicate values is tried again on the next sync, once they are fixed.
+            List<?> waiting = (List<?>) model.get("waitingIndexes");
+            if (waiting.isEmpty()) {
+                migrationService.markApplied(inputsKey, inputs);
+            } else {
+                log.warn("{}: {} must be unique, but existing records share a value. Saves refuse new duplicates, and the"
+                        + " unique index is added once the duplicates are fixed.", definition.resourceName(), waiting);
+            }
             return applied;
         } catch (Exception exception) {
             throw new BaobabConfigurationException(
                     "Failed to sync schema for " + definition.resourceName(),
                     exception);
         }
+    }
+
+    /** What a sync of this document would change now, by the names the changelog template uses. Changes nothing. */
+    Map<String, Object> plannedChanges(BResourceDefinition definition) {
+        return prepareModel(definition, "", SchemaSyncOptions.everything());
     }
 
     private volatile String changelogTemplate;
@@ -230,6 +261,7 @@ public class BaobabGeneratorService {
         model.put("relationImports", relationImports(definition, basePackage));
 
         List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
+        model.put("tableExists", !existingColumns.isEmpty());
         // A field whose type changed keeps its old column aside (data kept, as for a removed field) and gets
         // a new one of the right type, so saves never meet a column of the wrong type.
         List<FieldModel> retypedFields = detectRetypedFields(definition, existingColumns);
@@ -261,7 +293,82 @@ public class BaobabGeneratorService {
         List<String> retiredFields = detectRetiredFields(definition, existingColumns);
         model.put("retiredFields", retiredFields);
 
+        List<String> dropIndexes = new ArrayList<>();
+        List<IndexModel> createIndexes = new ArrayList<>();
+        model.put("waitingIndexes", options.isIncludeIndexes()
+                ? planFieldIndexes(definition, existingColumns, retypedFields, dropIndexes, createIndexes) : List.of());
+        model.put("dropIndexes", dropIndexes);
+        model.put("createIndexes", createIndexes);
+
         return model;
+    }
+
+    /** Index names schema sync owns start with these; other indexes on the table are never touched. */
+    static final String FIELD_INDEX_PREFIX = "fidx_";
+    static final String UNIQUE_FIELD_INDEX_PREFIX = "fuq_";
+    private static final int MAX_INDEX_NAME_LENGTH = 63;
+
+    /**
+     * Fills {@code drops} and {@code creates} so the table's field indexes match the {@code indexed} and
+     * {@code unique} flags of its physical columns. Tenant-scoped documents index {@code (tenant_id, column)},
+     * so uniqueness holds per tenant. Returns the columns whose unique index is held back because existing records
+     * already share a value; saves still refuse new duplicates, and the next sync tries again.
+     */
+    private List<String> planFieldIndexes(BResourceDefinition definition, List<String> existingColumns,
+            List<FieldModel> retypedFields, List<String> drops, List<IndexModel> creates) {
+        Set<String> existing = migrationService.getExistingIndexes(definition.tableName());
+        Set<String> retyped = retypedFields.stream()
+                .map(field -> field.getDbColumnName().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        Map<String, IndexModel> wanted = new java.util.LinkedHashMap<>();
+        for (BFieldDefinition field : definition.fields()) {
+            if (effectiveStorage(field) != FieldStorage.PHYSICAL || !(field.unique() || field.indexed())) {
+                continue;
+            }
+            FieldModel column = mapField(definition, field);
+            String columnName = column.getDbColumnName().toLowerCase(Locale.ROOT);
+            String indexName = fieldIndexName(definition.resourceName(), columnName, field.unique());
+            boolean text = "text".equals(BaobabMigrationService.typeFamily(column.getSqlType()));
+            wanted.put(indexName, IndexModel.builder()
+                    .indexName(indexName)
+                    .column(columnName)
+                    .columns(definition.tenantScoped() ? List.of("tenant_id", columnName) : List.of(columnName))
+                    .unique(field.unique())
+                    .clearBlanks(field.unique() && text)
+                    .build());
+        }
+        for (String name : existing) {
+            boolean managed = name.startsWith(FIELD_INDEX_PREFIX) || name.startsWith(UNIQUE_FIELD_INDEX_PREFIX);
+            IndexModel keep = wanted.get(name);
+            if (managed && (keep == null || retyped.contains(keep.getColumn()))) {
+                drops.add(name);
+            }
+        }
+        List<String> waiting = new ArrayList<>();
+        for (IndexModel index : wanted.values()) {
+            boolean columnHasRows = existingColumns.contains(index.getColumn()) && !retyped.contains(index.getColumn());
+            if (existing.contains(index.getIndexName()) && !retyped.contains(index.getColumn())) {
+                continue;
+            }
+            if (index.isUnique() && columnHasRows && migrationService.hasDuplicateValues(
+                    definition.tableName(), index.getColumn(), definition.tenantScoped(), index.isClearBlanks())) {
+                waiting.add(index.getColumn());
+                continue;
+            }
+            creates.add(index);
+        }
+        return waiting;
+    }
+
+    /** {@code fuq_<document>_<column>} or {@code fidx_<document>_<column>}, shortened with a hash past 63 characters. */
+    static String fieldIndexName(String resourceName, String column, boolean unique) {
+        String name = (unique ? UNIQUE_FIELD_INDEX_PREFIX : FIELD_INDEX_PREFIX)
+                + resourceName.toLowerCase(Locale.ROOT) + "_" + column.toLowerCase(Locale.ROOT);
+        if (name.length() <= MAX_INDEX_NAME_LENGTH) {
+            return name;
+        }
+        String hash = Integer.toHexString(name.hashCode() & 0x7fffffff);
+        return name.substring(0, MAX_INDEX_NAME_LENGTH - hash.length() - 1) + "_" + hash;
     }
 
     private FieldModel mapField(BResourceDefinition ownerDefinition, BFieldDefinition field) {
@@ -277,11 +384,11 @@ public class BaobabGeneratorService {
         switch (type) {
             case DATA, SELECT:
                 javaType = "String";
-                sqlType = "varchar(255)";
+                sqlType = "varchar(" + VARCHAR_LENGTH + ")";
                 break;
             case LINK:
                 javaType = managedLink ? "UUID" : "String";
-                sqlType = managedLink ? "uuid" : "varchar(255)";
+                sqlType = managedLink ? "uuid" : "varchar(" + VARCHAR_LENGTH + ")";
                 break;
             case INT:
                 javaType = "Integer";
@@ -296,11 +403,15 @@ public class BaobabGeneratorService {
                 sqlType = "date";
                 break;
             case DATETIME:
-                javaType = "java.time.LocalDateTime";
+                javaType = ownerDefinition.coreDocument() ? "java.time.Instant" : "java.time.LocalDateTime";
                 sqlType = "timestamp with time zone";
                 break;
-            case TEXT:
+            case TEXT, SECRET:
                 javaType = "String";
+                sqlType = "TEXT";
+                break;
+            case MULTISELECT:
+                javaType = "java.util.List<String>";
                 sqlType = "TEXT";
                 break;
             case BOOLEAN:
@@ -309,7 +420,7 @@ public class BaobabGeneratorService {
                 break;
             default:
                 javaType = "String";
-                sqlType = "varchar(255)";
+                sqlType = "varchar(" + VARCHAR_LENGTH + ")";
         }
 
         return FieldModel.builder()
@@ -396,6 +507,9 @@ public class BaobabGeneratorService {
     }
 
     private FieldStorage effectiveStorage(BFieldDefinition field) {
+        if (field.fieldtype() == BFieldType.MULTISELECT) {
+            return FieldStorage.JSONB; // a list has no column of its own
+        }
         if (field.storage() != null) {
             return field.storage();
         }
@@ -545,6 +659,17 @@ public class BaobabGeneratorService {
         private boolean cascadeDelete;
     }
 
+    /** A field index for the changelog template; {@code clearBlanks} stores empty text as NULL first. */
+    @Data
+    @Builder
+    public static class IndexModel {
+        private String indexName;
+        private String column;
+        private List<String> columns;
+        private boolean unique;
+        private boolean clearBlanks;
+    }
+
     @Data
     @Builder
     public static class SchemaSyncOptions {
@@ -554,6 +679,8 @@ public class BaobabGeneratorService {
         private boolean includeInitChangeSet;
         private boolean includeForeignKeys;
         private boolean runOnChange;
+        /** Keep field indexes in step with {@code indexed}/{@code unique}. Runtime only, never in app changelogs. */
+        private boolean includeIndexes;
 
         public static SchemaSyncOptions codegen() {
             return SchemaSyncOptions.builder()
@@ -574,7 +701,14 @@ public class BaobabGeneratorService {
                     .includeInitChangeSet(true)
                     .includeForeignKeys(false)
                     .runOnChange(true)
+                    .includeIndexes(true)
                     .build();
+        }
+
+        /** Columns, indexes and foreign keys together, to compare a table with its definition. */
+        static SchemaSyncOptions everything() {
+            return SchemaSyncOptions.builder().basePackage("").changeSetPrefix("").filePrefix("")
+                    .includeForeignKeys(true).includeIndexes(true).build();
         }
 
         public static SchemaSyncOptions runtimeRelations() {

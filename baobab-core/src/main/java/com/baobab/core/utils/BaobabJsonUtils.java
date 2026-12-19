@@ -1,9 +1,10 @@
 package com.baobab.core.utils;
 
 import com.baobab.core.exception.BaobabPersistenceException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -12,16 +13,59 @@ import org.postgresql.util.PGobject;
 import java.sql.Clob;
 import java.sql.SQLException;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 @Component
 @Slf4j
 public class BaobabJsonUtils {
 
-    private static ObjectMapper mapper;
+    /** Spring replaces it with the configured mapper; tools that run without Spring, such as the CLI, use Jackson's defaults. */
+    private static ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.shared();
+    private final ObjectMapper configuredMapper;
+    private final ObjectMapper losslessMapper;
 
     public BaobabJsonUtils(ObjectMapper objectMapper) {
         BaobabJsonUtils.mapper = objectMapper;
+        this.configuredMapper = objectMapper;
+        // Snapshot/import JSON must preserve explicit nulls and decimal precision without mutating HTTP JSON.
+        this.losslessMapper = objectMapper.rebuild()
+                .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.ALWAYS)
+                        .withContentInclusion(JsonInclude.Include.ALWAYS))
+                .enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .build();
+    }
+
+    /** Reusable bounded JSON for args, checkpoints and small results. */
+    public String writeBounded(Object value, int maxBytes) {
+        try {
+            if (maxBytes < 1) throw new com.baobab.core.exception.BaobabValidationException("JSON byte limit must be positive");
+            var output = new java.io.ByteArrayOutputStream(Math.min(1024, maxBytes)) {
+                private void check(int length) { if ((long) count + length > maxBytes) throw new com.baobab.core.exception.BaobabValidationException("JSON exceeds " + maxBytes + " bytes; store large values in a File or app record"); }
+                @Override public synchronized void write(int value) { check(1); super.write(value); }
+                @Override public synchronized void write(byte[] bytes, int offset, int length) { check(length); super.write(bytes, offset, length); }
+            };
+            losslessMapper.writeValue(output, value);
+            return output.toString(java.nio.charset.StandardCharsets.UTF_8);
+        } catch (JacksonException error) { throw new BaobabPersistenceException("JSON serialization error", error); }
+    }
+    public String writeSnapshot(Object value) {
+        try { return losslessMapper.writeValueAsString(value); }
+        catch (JacksonException error) { throw new BaobabPersistenceException("JSON serialization error", error); }
+    }
+    public <T> T read(String value, TypeReference<T> type) {
+        return readWith(configuredMapper, value, type);
+    }
+    public <T> T readSnapshot(String value, TypeReference<T> type) {
+        return readWith(losslessMapper, value, type);
+    }
+    private <T> T readWith(ObjectMapper reader, String value, TypeReference<T> type) {
+        try { return reader.readValue(value, type); }
+        catch (JacksonException error) { throw new BaobabPersistenceException("JSON deserialization error", error); }
+    }
+    public <T> T read(String value, Class<T> type) {
+        try { return configuredMapper.readValue(value, type); }
+        catch (JacksonException error) { throw new BaobabPersistenceException("JSON deserialization error", error); }
     }
 
     /** Text of a JSON column as H2 (CLOB or string) or PostgreSQL (PGobject) returns it; null stays null. */
@@ -43,8 +87,19 @@ public class BaobabJsonUtils {
             return null;
         try {
             return mapper.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Failed to serialize object to JSON", e);
+            throw new BaobabPersistenceException("JSON serialization error", e);
+        }
+    }
+
+    /** Indented JSON for people to read, such as an example shown in a form. */
+    public static String toPrettyJson(Object obj) {
+        if (obj == null)
+            return null;
+        try {
+            return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj);
+        } catch (JacksonException e) {
             throw new BaobabPersistenceException("JSON serialization error", e);
         }
     }
@@ -58,6 +113,19 @@ public class BaobabJsonUtils {
         } catch (Exception e) {
             log.error("Failed to parse JSON string to Map", e);
             throw new BaobabPersistenceException("JSON deserialization error", e);
+        }
+    }
+
+    /**
+     * The JSON list in {@code json}, or null when it is not a JSON list or the shared mapper is not set up yet. Does not
+     * log: callers use it to tell a JSON list from plain text.
+     */
+    public static List<?> listOrNull(String json) {
+        if (mapper == null || json == null || json.isBlank()) return null;
+        try {
+            return mapper.readValue(json, List.class);
+        } catch (Exception notAList) {
+            return null;
         }
     }
 

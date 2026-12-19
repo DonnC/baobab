@@ -27,35 +27,43 @@
       {"title": "How Baobab fits together", "href": "/start/architecture"}
     ]},
     {"group": "Local testing", "tab": "start", "pages": [
-      {"title": "Daily startup and troubleshooting", "href": "/start/local-testing"},
-      {"title": "Optional WSL deployment", "href": "/start/wsl"}
+      {"title": "Daily startup and troubleshooting", "href": "/start/local-testing"}
     ]},
     {"group": "Application development", "tab": "build", "pages": [
       {"title": "Build with Baobab", "href": "/build"},
       {"title": "Create an app", "href": "/build/documents"},
       {"title": "Creation and migration", "href": "/build/generation"},
+      {"title": "Change documents that hold data", "href": "/build/schema-changes"},
       {"title": "Relations", "href": "/build/relations"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
+      {"title": "Notifications", "href": "/build/notifications"},
+      {"title": "Import records", "href": "/build/data-import"},
       {"title": "Background work", "href": "/build/background-work"},
+      {"title": "Exception logs", "href": "/build/exception-logs"},
+      {"title": "Activity and audit", "href": "/build/activity-audit"},
+      {"title": "Assistant", "href": "/build/assistant"},
       {"title": "Automation (experimental)", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
+      {"title": "Customize other documents", "href": "/build/customization"},
       {"title": "Web Pages", "href": "/build/web-pages"},
       {"title": "App data", "href": "/build/app-data"},
       {"title": "Custom portals and forms", "href": "/build/portals"},
       {"title": "Authentication and access", "href": "/build/security"},
+      {"title": "App Home", "href": "/build/app-home"},
+      {"title": "Sign in with Baobab", "href": "/build/single-sign-on"},
       {"title": "APIs and integrations", "href": "/build/integrations"},
       {"title": "External systems and data", "href": "/build/external-data"}
     ]},
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
-      {"title": "Install on Linux", "href": "/operate/install"},
+      {"title": "Run with Docker", "href": "/operate/docker"},
+      {"title": "Run the runtime download", "href": "/operate/runtime"},
       {"title": "Manage apps", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
-      {"title": "Updates and recovery", "href": "/operate/updates"},
-      {"title": "Tests and performance", "href": "/operate/testing"}
+      {"title": "Branding", "href": "/operate/branding"}
     ]},
     {"group": "Technical reference", "tab": "reference", "pages": [
       {"title": "Reference and source", "href": "/reference"},
@@ -64,7 +72,6 @@
       {"title": "Capabilities and limitations", "href": "/reference/status"},
       {"title": "Automation orchestration design (proposed)", "href": "/reference/automation-design"},
       {"title": "Automation verification", "href": "/reference/automation-verification"},
-      {"title": "Upgrade policy and contracts", "href": "/reference/upgrade-policy"},
       {"title": "Contributing to the docs", "href": "/reference/documentation"}
     ]}
   ],

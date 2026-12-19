@@ -6,7 +6,7 @@ import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabStoredMediaResponse;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -15,8 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_ATTACH;
 import static com.baobab.server.authoring.VantSchemaFields.FIELDTYPE_SIGNATURE;
@@ -27,7 +25,6 @@ import static com.baobab.server.authoring.VantSchemaFields.text;
 @Component
 public class BaobabDocumentResponseFormatter {
 
-    private static final Pattern FILE_ID_PATTERN = Pattern.compile("/api/core/files/([0-9a-fA-F\\-]{36})/");
 
     private final BaobabDocumentAuthoringService authoringService;
     private final BaobabFileService fileService;
@@ -48,7 +45,7 @@ public class BaobabDocumentResponseFormatter {
         }
         Map<String, Object> formatted = new LinkedHashMap<>(payload);
         formatted.keySet().removeAll(BaobabConstants.SECRET_FIELDS);
-        authoringService.find(documentType)
+        authoringService.findWithCustomizations(documentType)
                 .ifPresent(authoring -> formatFields(authoring.vantSchema(), formatted));
         return fieldPolicies.beforeResponse(documentType, formatted);
     }
@@ -71,7 +68,7 @@ public class BaobabDocumentResponseFormatter {
                 if (childDocumentType == null || childDocumentType.isBlank()) {
                     continue;
                 }
-                JsonNode childSchema = authoringService.find(childDocumentType)
+                JsonNode childSchema = authoringService.findWithCustomizations(childDocumentType)
                         .map(BaobabDocumentAuthoringRecord::vantSchema)
                         .orElse(null);
                 if (childSchema == null) {
@@ -97,7 +94,7 @@ public class BaobabDocumentResponseFormatter {
         if (value instanceof Map<?, ?> || !(value instanceof String textValue) || textValue.isBlank()) {
             return value;
         }
-        Optional<UUID> fileId = extractFileId(textValue);
+        Optional<UUID> fileId = BaobabFileService.fileIdOf(textValue);
         if (fileId.isEmpty()) {
             return value;
         }
@@ -118,14 +115,6 @@ public class BaobabDocumentResponseFormatter {
         payload.put("metadata", media.metadata());
         payload.put("downloadUrl", media.downloadUrl());
         return payload;
-    }
-
-    private Optional<UUID> extractFileId(String value) {
-        Matcher matcher = FILE_ID_PATTERN.matcher(value);
-        if (!matcher.find()) {
-            return Optional.empty();
-        }
-        return Optional.of(UUID.fromString(matcher.group(1)));
     }
 
     private boolean isAttachField(String fieldtype) {

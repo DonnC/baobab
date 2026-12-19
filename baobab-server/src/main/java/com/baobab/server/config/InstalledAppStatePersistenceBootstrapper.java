@@ -51,6 +51,7 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
         existing.ifPresent(current -> {
             installedApp.setId(current.getId());
             installedApp.setName(current.getName());
+            installedApp.setVersion(current.getVersion()); // Saves are refused without the version they replace.
         });
         documentService.hydrateDocument(INSTALLED_APP_DOCUMENT, installedApp, nextState);
         if (existing.isPresent()) {
@@ -92,6 +93,7 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
         payload.put(BaobabConstants.InstalledAppFields.APP_VERSION, configuredApp.manifest().version());
         payload.put(BaobabConstants.InstalledAppFields.MANIFEST_VERSION, configuredApp.manifest().manifestVersion());
         payload.put(BaobabConstants.InstalledAppFields.AUTHOR, configuredApp.manifest().author());
+        payload.put(BaobabConstants.InstalledAppFields.AUTHOR_EMAIL, configuredApp.manifest().authorEmail());
         payload.put(BaobabConstants.InstalledAppFields.DESCRIPTION, configuredApp.manifest().description());
         payload.put(BaobabConstants.InstalledAppFields.ENABLED, configuredApp.entry().enabled());
         payload.put(BaobabConstants.InstalledAppFields.INSTALLED, configuredApp.entry().installed());

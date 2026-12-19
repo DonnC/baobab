@@ -51,7 +51,9 @@ public class CustomerDocumentListener implements BaobabDocumentListener<Customer
 
 A synchronous call runs inside the save, holding a request thread and a database transaction:
 
-- Always set connect and read timeouts.
+- Build clients from the injected `RestClient.Builder`, which has timeouts (5 s connect, 30 s read).
+- Put `@Retryable` on calls that are safe to repeat and `@ConcurrencyLimit` on slow ones (`org.springframework.resilience.annotation`); they work when called from another bean.
+- When a user or record supplies the URL, use `HttpClientSettings.withInetAddressFilter(InetAddressFilter.externalAddresses())` and follow no redirects.
 - Decide whether an outage blocks the save or is retried separately.
 - A rollback cannot undo a call that reached the other system.
 
@@ -143,6 +145,7 @@ Responsibilities:
 
 Give each integration its own `User` with a machine client and narrow roles (`baobab-security`). Then:
 
+- Version a changed endpoint with `@GetMapping(version = "2")`. Callers send `X-Baobab-Api-Version`; without it they get version 1.
 - Bound request sizes and paginate reads.
 - Define timeouts and retries.
 - Design idempotency where a repeat could create a duplicate. Generic CRUD provides none.
@@ -164,3 +167,18 @@ Expose settings with Spring `@ConfigurationProperties`, and put values in `produ
 ## Existing services
 
 Do not move every service into Baobab, or let services edit its database directly. Preserve service ownership and stable contracts. For a read-only dashboard, an authorized aggregate can avoid hydration. For a business write, use the lifecycle unless you deliberately own what it skips.
+
+## Assistant tools, knowledge and providers
+
+The Desk assistant runs as the signed-in user. Full guide: `docs/build/assistant.mdx`.
+
+- **Knowledge:** markdown with `title`/`description` front matter under `src/main/resources/baobab/knowledge/<app-id>/` is found automatically. Write it for a reader who asks "how do I…": one topic per heading, because search returns sections.
+- **Tools:** a `@BaobabAiTools` bean with Spring AI `@Tool` methods; `requiresConfirmation = true` asks the user first. Implement `com.baobab.core.ai.BaobabAiTool` to word the question or limit who gets the tool: return `BaobabAiApproval.read(...)` or `write(...)` from `approval` for anything that touches records, so the user is asked first. Use the document APIs, not raw SQL, so permissions and field rules apply. Keep results small; never return secrets.
+- **Agents:** a Spring bean implementing `BaobabAiAgent` (id, label, guidance, `offers(tool)`, `available(context)`), or a `BaobabAiAgentCatalog` for agents stored as records. Build on the existing engine; never give an agent its own approvals or guardrails.
+- **The model in your own code:** `Baobab.ai().client()` is Spring AI's `ChatClient` on the workspace's model, within its limits. Check `Baobab.ai().available()` first. Tools given to it run without asking.
+- **Providers:** a Spring bean implementing `BaobabAiProvider` that returns a Spring AI `ChatModel`. Its `id` appears in AI Settings. Never log the key or message content.
+- **Other AI clients:** `spring.ai.mcp.server.enabled=true` offers the tools at `/mcp` to signed-in callers; changes and SQL need `baobab.ai.mcp.allow-changes`.
+- **Methods:** the assistant runs only `@BaobabMethod(assistant = true)` methods. Mark only methods that change that record and nothing outside Baobab.
+- **Outside systems:** code that calls payments, banking, vendors, email or SMS calls `BaobabAiExecution.refuse("…")` first, so a chat can never trigger it.
+- The assistant never changes core documents or system fields; do not add tools that bypass this.
+- Do not add generic REST endpoints that let the assistant bypass approvals. Data access goes through tools.

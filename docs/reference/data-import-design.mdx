@@ -1,0 +1,151 @@
+---
+title: Data import design
+description: Main-record CSV and Excel imports, background execution and Project/Task acceptance scenarios.
+---
+
+## Status and scope
+
+Design baseline dated 2026-12-06. The initial main-record implementation is on `feat/data-import`, targeting `develop`; see [Import records](/build/data-import) for its API, commands and operating limits. This page retains the design and acceptance scenarios. Merge follows verification and owner review.
+
+The implementation fences each source-row transaction with a database run-row lock, rather than introducing worker leases. Document writes and successful outcomes commit under that lock; a lost connection releases it so another worker can continue unprocessed rows. Imports enqueue resumable jobs on the shared framework Background Job runner.
+
+The first version imports **main records only**. One source row becomes one record of one selected document type. Project and Task are the reference documents for testing; the engine must work from metadata for other eligible documents without special cases for either example.
+
+| Included | Deferred |
+| --- | --- |
+| Comma CSV and XLSX, first sheet | Legacy XLS, macro-enabled workbooks, multi-sheet imports |
+| Metadata-based templates and column mapping | Child documents and child-table fields |
+| Explicit Insert or Update mode | Upsert and arbitrary business-key matching |
+| Links to existing accessible records | Creating related records inside the same import |
+| Read-only preflight and preview | Executing save hooks during preview |
+| Background execution, progress, row results and cancellation | Script transforms, attachment imports and bulk submit/cancel actions |
+| Interrupted-run recovery with committed-row checkpoints | Undoing an entire completed import |
+
+Child tables are excluded from templates and mapping destinations. Reject attempts to map them, including nested paths and JSON payloads. Updating a main record preserves every existing child table. A main record with required child data that cannot be satisfied through its normal lifecycle fails validation; the importer must not fabricate children or bypass the rule.
+
+## Desk flow
+
+```mermaid
+flowchart LR
+    Choose[Choose document and Insert or Update] --> Upload[Template or upload]
+    Upload --> Map[Map columns]
+    Map --> Check[Check in background]
+    Check --> Preview[Preview changes and errors]
+    Preview --> Start[Start import]
+    Start --> Run[Run in background]
+    Run --> Results[Progress and row results]
+```
+
+1. Open **Import** from a document list. The document is already selected. Choose Insert or Update.
+2. Download a template, or upload an existing CSV/XLSX file. XLSX uses its first sheet; CSV uses commas.
+3. Review suggested mappings by field name/label. Each source column must be mapped or explicitly ignored. Each destination accepts at most one source column.
+4. Start a background check. Preview shows intended changes, counts and paginated errors. Checking performs no document writes.
+5. Start the checked import. No long-running save work happens in the HTTP request. Returning to the list or closing Desk does not cancel the run.
+6. Reopen the run from import history to inspect progress, successes and failures. Download row errors for correction.
+
+Use polling for durable progress; realtime may prompt a refresh but is not the source of truth. Display processed, succeeded, failed and remaining rows separately. A checked file with errors cannot start: correct the input or mapping and check again. Execution can still find new row failures because data, permissions and business conditions may change after the check.
+
+## Input and update rules
+
+| Case | Behaviour |
+| --- | --- |
+| Insert | Generate names normally; an explicit name is accepted only where the normal creation contract allows it |
+| Update | Require one explicit name or ID column; resolve to the stored ID during preflight |
+| Missing update target | Error; never create a record implicitly |
+| Duplicate update target in one file | Error, including a name and ID resolving to the same record |
+| Unmapped field on update | Preserve its current value |
+| Empty mapped cell on update | Preserve its current value by default |
+| Explicit clear-empty option | Clear only selected mapped fields; preview the clears before Start |
+| Empty insert value | Apply normal document defaults and validation |
+| Child-table field | Unsupported mapping; preserve existing rows on update |
+| Link field | Resolve an exact name or ID within the submitting user's record scope |
+| Renaming, tenant, owner, audit fields and lifecycle state | No mapping or assignment |
+| Concurrent edit since preflight | Conflict; preserve the newer record |
+
+Templates name fields consistently and expose required input, types, options and link targets. Exclude protected, server-owned and unsupported fields. CSV uses UTF-8; dates use ISO formats and locale-dependent numbers require explicit conversion rules. Preserve text identifiers and leading zeroes. Spreadsheet formatting cannot recover zeroes already removed from a numeric cell.
+
+Never evaluate formulas or follow workbook external links. Reject mapped formula cells. Escape formula-like values when generating downloadable CSV/XLSX results. Set explicit limits for file bytes, expanded workbook bytes, sheets, rows, columns and cell length; reject oversized input with a useful message before execution.
+
+## Preflight and execution
+
+Preflight parses the complete bounded input and stores a checked revision of the file, mapping, mode and schema. It checks structure, conversions, input requirements, select values, protected fields, scoped links and update targets/versions. Page previews and errors rather than returning an entire workbook in one response.
+
+Preflight does not invoke save hooks inside a rollback transaction. Hooks can call external systems, and rolling back a database cannot undo those effects. Business validation runs during actual saves. Make this distinction visible in the preview.
+
+Changing the file, mapping, mode or clear-empty settings invalidates the check. A schema change also requires another check. Start accepts only the checked revision. Detect duplicate Start submissions and return the same accepted execution.
+
+Each source row executes in its own transaction through the normal document lifecycle. Save its success outcome and resulting identity in that same transaction. If it fails, roll back all writes from that row and record a safe error separately; continue with other rows for ordinary data errors. Permission loss or a system failure stops the run, leaving remaining rows unprocessed.
+
+Version checks must guard the write atomically with locking or compare-and-set; a read followed by an unguarded save is insufficient. Re-resolve link access and current authorization during execution. Preserve existing child rows when hydrating an update: dropping them from the input must not replace them with an empty list.
+
+Cancellation takes effect between row transactions. It does not erase already committed records. Resume an interrupted run from its durable row outcomes; never replay successful rows. Corrected uploads create new runs. Row retries must be explicit and rechecked against current data.
+
+## Components and durable state
+
+| Component | Responsibility |
+| --- | --- |
+| Parser | Turn the selected CSV/XLSX sheet into rows with source coordinates |
+| Planner | Resolve metadata, mappings, types, links, targets and preflight errors |
+| Authorized writer | Apply the same permissions, scopes, field policies and lifecycle used by ordinary CRUD |
+| Executor | Claim bounded work, execute one record per transaction, checkpoint outcomes and handle controls |
+| Run store | Persist source references, checked revision, execution ownership, state and counts |
+| Desk | Upload, mapping, preview, history, controls and paged results |
+| HTTP/CLI clients | Call the same import application service |
+
+Keep parsed source rows separate from planned record writes. A planned row carries a list of record writes, initially restricted to exactly one main record; the execution boundary is a row transaction. This leaves a place for later parent/child grouping without implementing child sheets, child mappings or child execution in the first version. Version stored mapping and plan formats so future contributors can add these capabilities explicitly.
+
+Reuse private File storage and background scheduling. Store file references and run IDs in job arguments, rather than workbook payloads. Seed/sample loading is a trusted path and must not be exposed to user imports.
+
+Candidate records:
+
+| Record | Main fields |
+| --- | --- |
+| ImportRun | Tenant, submitter, document, Insert/Update mode, source File/hash, mapping/plan version, schema fingerprint, checked revision, state, counts, job reference, cancellation request, execution owner/lease |
+| ImportRow | Run, source row, plan revision, target ID/version, outcome, safe field error, resulting record identity |
+
+Source artifacts, previews and results are private to the submitting tenant and principal by default. Any administrative access needs explicit document permissions. Do not allow generic document writes to edit internal run/row state. Apply retention to source files and derived results together.
+
+Candidate HTTP operations are template, upload/create, mapping, check, start, status, rows, cancel, resume and error download under `/api/imports`. These are proposed operations, not implemented routes. Use the same application service for the eventual CLI entry point.
+
+States: `Draft → Checking → Ready → Queued → Running → Completed / CompletedWithErrors`. Check errors return to an editable draft. Execution may also become `Failed`, `Interrupted` or `Cancelled`.
+
+## Identity and worker ownership
+
+Existing background jobs execute as system in their queuing tenant. User imports must restore a non-system submitting identity for every business write. Persist identity references, never credentials, session tokens or copied role grants. Resolve current active membership and permissions; reject or stop if the identity cannot be re-established. Provider-only identities need an explicit fresh authorization resolver rather than a saved role snapshot.
+
+Require READ plus CREATE for inserts or WRITE for updates. Apply record scopes, field policies and link visibility. Creation must check the final saved record against its scope within the same transaction. Extract the existing CRUD enforcement into a shared authorized writer and preserve current CRUD behaviour with regression checks.
+
+The existing job queue conditionally claims queued work but does not provide running-work leases. Its interrupted-job handling must not be treated as a multi-server ownership guarantee. Imports need durable execution ownership with lease/fencing checks and atomic row checkpoints. Queue acceptance and the run state change must be atomic; reconciliation must recover accepted runs left without runnable jobs.
+
+A stale worker must not commit after another worker takes ownership. Cancellation and ownership changes need transactionally guarded checks. Database checkpoints prevent replay of committed database work; they do not provide exactly-once external effects for app hooks.
+
+## Project and Task acceptance checks
+
+These are planned checks, not test results. Exercise background execution through the job worker, not only a direct method call.
+
+| Scenario | Expected result |
+| --- | --- |
+| CSV Project insert with name, start date and status | Records saved through Project lifecycle with normal field-based naming |
+| XLSX Project insert | Same outcome as the equivalent CSV |
+| Missing Project name/start date | Preflight error; no writes |
+| Project update by name or ID | Only mapped main fields change |
+| CSV/XLSX Task insert | Normal Task naming series and defaults apply |
+| Task Project link by name or ID | Links to an existing accessible Project; no implicit Project creation |
+| Task update with existing sub-task rows | Main fields change; child IDs, values and ordering remain intact |
+| Map `sub_task_items` or a nested child path | Rejected as unsupported |
+| Invalid date, number, option, formula or file structure | Clear source-row/field error without database details |
+| New business-rule failure after preflight | That row rolls back; other valid rows finish |
+| Duplicate targets or repeated Start | Duplicate targets rejected; repeated Start creates one execution |
+| Another user edits after preview | Conflict, no silent overwrite |
+| User lacks permission or target/link is out of scope | Refused without exposing hidden records |
+| Permission revoked or user disabled while queued/running | Stop before further unauthorized writes |
+| Another user/tenant requests run, file or results | Refused |
+| Close Desk while running, then return | Progress and results remain available |
+| Cancel partway through | Completed rows remain; remaining rows stop |
+| Restart at a row commit boundary, then resume | Successful rows do not duplicate |
+| Competing workers and stale lease holder | At most one owner can commit each row |
+| Oversized or compressed workbook abuse | Bounded rejection |
+
+Verify transaction and concurrency cases on isolated H2 and real PostgreSQL. Keep browser and PostgreSQL checks developer-run in line with the lean CI policy. Attach actual evidence to the feature PR, including unrun checks and limitations.
+
+Implementation order: authorized writer and contracts; durable import state and CSV/XLSX preflight; background execution/recovery; Desk and CLI; acceptance checks and user documentation. Child imports remain a separate feature.

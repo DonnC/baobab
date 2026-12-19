@@ -1,8 +1,10 @@
 package com.baobab.server.config;
 
+import com.baobab.core.module.InstalledAppsState;
+import tools.jackson.core.JacksonException;
 import com.baobab.core.module.BaobabAppDependencies;
 import com.baobab.core.module.BaobabAppManifest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -36,7 +38,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     private static final String WORKSPACE_ENV = "BAOBAB_WORKSPACE_ROOT";
     private static final Logger log = LoggerFactory.getLogger(InstalledAppComponentRegistrar.class);
 
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     private ClassLoader installedAppClassLoader;
     private Environment environment;
 
@@ -122,7 +124,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
                     .map(entry -> toDiscoveredApp(entry, moduleDirectoryByArtifactId))
                     .filter(appModule -> appModule != null)
                     .toList();
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to discover installed app components from " + installedAppsPath, exception);
         }
     }
@@ -156,7 +158,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
         try {
             BaobabAppManifest manifest = objectMapper.readValue(manifestPath.toFile(), BaobabAppManifest.class);
             return new DiscoveredAppModule(manifest, moduleDir);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load app manifest from " + manifestPath, exception);
         }
     }
@@ -227,7 +229,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
                     .filter(path -> path.getFileName().toString().endsWith(".jar"))
                     .sorted()
                     .forEach(path -> addIfExists(entries, path));
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to register installed app jars from " + directory, exception);
         }
     }

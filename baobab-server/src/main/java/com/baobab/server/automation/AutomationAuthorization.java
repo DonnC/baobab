@@ -1,16 +1,19 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.automation.*;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.TenantContext;
 import org.springframework.beans.factory.ObjectProvider;
 
 final class AutomationAuthorization {
-    static boolean operates() { return TenantContext.requireCurrent().roles().stream().anyMatch(
-        java.util.Set.of("System Manager", "Developer", "Automation Operator")::contains); }
-    static boolean reads() { return operates() || TenantContext.requireCurrent().roles().contains("Automation Viewer"); }
-    static void reader() { if (!reads()) throw new BaobabPermissionDeniedException("Automation read permission required"); }
-    static void operator() { if (!operates()) throw new BaobabPermissionDeniedException("Automation management permission required"); }
+    /** On Automation Run, beside its ordinary read permission. Roles hold it like any other action. */
+    static final String OPERATE = "operate";
+
+    static boolean operates() { return Baobab.can(AutomationDocuments.RUN, OPERATE); }
+    static boolean reads() { return Baobab.can(AutomationDocuments.RUN, "read"); }
+    static void reader() { if (!reads()) throw new BaobabPermissionDeniedException("Not permitted to see automation runs"); }
+    static void operator() { if (!operates()) throw new BaobabPermissionDeniedException("Not permitted to operate automation runs"); }
     static void worker(ObjectProvider<AutomationWorkerGrant> grants, String implementation) {
         worker(grants, null, implementation);
     }

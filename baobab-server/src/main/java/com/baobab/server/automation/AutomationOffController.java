@@ -1,5 +1,6 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.security.BaobabSecurityService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,9 +16,14 @@ import java.util.Map;
 @RequestMapping(value = "/api/automation", headers = "X-Baobab-Automation-Protocol=experimental-1")
 @ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "false", matchIfMissing = true)
 class AutomationOffController {
+    private final BaobabSecurityService security;
+
+    AutomationOffController(BaobabSecurityService security) {
+        this.security = security;
+    }
 
     @GetMapping("/access")
     Map<String, Boolean> access() {
-        return Map.of("enabled", false, "read", AutomationAuthorization.reads(), "operate", false);
+        return Map.of("enabled", false, "read", AutomationAuthorization.reads() || security.hasAuthoringAccess(), "operate", false);
     }
 }

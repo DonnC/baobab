@@ -32,7 +32,7 @@ Otherwise Selenium Manager may need network access to resolve a driver.
 Enable automation on the manager. With an operator token in `BAOBAB_TOKEN`:
 
 ```sh
-baobab rpa register rpa.json --principal YOUR_WORKER_USER --runtime python
+python tools/register.py rpa.json YOUR_WORKER_USER
 ```
 
 Enrollment is operator-approved and tenant-scoped; a worker cannot grant itself
@@ -83,7 +83,7 @@ open Task with priority High, and the bot comments on that Task over REST with t
 Task app in Baobab; without it the trigger stays idle.
 
 ```bash
-baobab rpa register task-follow-up.json --principal WORKER_USER --runtime python
+python tools/register.py task-follow-up.json WORKER_USER
 ```
 
 The worker serves both bots once `task-follow-up.json` is registered. Each comment carries its run id, and a retried

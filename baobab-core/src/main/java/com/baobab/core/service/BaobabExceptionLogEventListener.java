@@ -13,27 +13,28 @@ import org.springframework.transaction.annotation.Transactional;
 public class BaobabExceptionLogEventListener {
 
     private final BaobabExceptionLogger exceptionLogger;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.baobab.core.metrics.BaobabMetrics metrics;
+    private final java.util.concurrent.atomic.AtomicLong lastFailureLog = new java.util.concurrent.atomic.AtomicLong();
 
     public BaobabExceptionLogEventListener(BaobabExceptionLogger exceptionLogger) {
         this.exceptionLogger = exceptionLogger;
     }
 
-    @Async("baobabTaskExecutor")
+    @Async("baobabExceptionExecutor")
     @EventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onExceptionLogRequested(BaobabExceptionLogger.ExceptionLogRequestedEvent event) {
         try {
             if (event.execution() == null) {
-                exceptionLogger.log(event.command());
+                exceptionLogger.logSync(event.command());
             } else {
-                TenantContext.runAs(event.execution(), () -> exceptionLogger.log(event.command()));
+                TenantContext.runAs(event.execution(), () -> exceptionLogger.logSync(event.command()));
             }
         } catch (Exception exception) {
-            log.warn(
-                    "Failed to persist ExceptionLog entry asynchronously for title={} source={}",
-                    event.command().title(),
-                    event.command().source(),
-                    exception);
+            if(metrics!=null) metrics.incrementCounter(com.baobab.core.utils.BaobabConstants.Metrics.EXCEPTION_LOG_CAPTURE_FAILURE,java.util.Map.of("reason","storage"));
+            long now=System.currentTimeMillis(),previous=lastFailureLog.get();
+            if(now-previous>=60000 && lastFailureLog.compareAndSet(previous,now))
+                log.error("Exception log persistence unavailable; failureType={}",exception.getClass().getSimpleName());
         }
     }
 }

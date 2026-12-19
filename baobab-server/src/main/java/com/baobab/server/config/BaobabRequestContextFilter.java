@@ -1,0 +1,174 @@
+package com.baobab.server.config;
+
+import com.baobab.server.auth.BaobabSignIn;
+import com.baobab.core.exception.BaobabErrors;
+import com.baobab.core.exception.ErrorCode;
+import com.baobab.core.audit.AuditActorKind;
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.context.BaobabExecution;
+import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.security.BaobabAuthenticatedUser;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabSecuritySnapshot;
+import com.baobab.core.security.TenantExecution;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.api.BaobabProblem;
+import com.baobab.server.audit.AuditRequestFilter;
+import com.baobab.server.auth.BaobabRequestTenant;
+import com.baobab.server.auth.BaobabSessionIdResolver;
+import com.baobab.server.auth.LocalBaobabCredentials;
+import com.baobab.server.auth.MachineClient;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Runs the rest of a request as the person Spring Security found: their workspace, roles and permissions as they are
+ * now, not as they were at sign-in. Disabling someone therefore ends their sessions with the next request.
+ */
+class BaobabRequestContextFilter extends OncePerRequestFilter {
+
+    /** All a session may call while its password must be changed. */
+    private static final Set<String> PASSWORD_CHANGE_ALLOWED =
+            Set.of("/api/auth/password", "/api/auth/me", "/api/auth/logout", "/api/branding");
+
+    private final BaobabSecurityService security;
+    private final ObjectMapper mapper;
+    private final Duration maxSessionLifetime;
+    private final boolean developmentActorEnabled;
+    /** Where people sign in or up. Whoever is signed in already does not matter there. */
+    private final RequestMatcher signInRequests;
+    /** Desk's and the portals' own files, which need no sign-in: the page that changes the password is one of them. */
+    private final RequestMatcher publicPages;
+    private final RequestMatcher skipped;
+
+    BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
+            boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped) {
+        this.security = security;
+        this.mapper = mapper;
+        this.maxSessionLifetime = maxSessionLifetime;
+        this.developmentActorEnabled = developmentActorEnabled;
+        this.signInRequests = signInRequests;
+        this.publicPages = publicPages;
+        this.skipped = skipped;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return skipped.matches(request);
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        Authentication current = signInRequests.matches(request) ? null
+                : SecurityContextHolder.getContext().getAuthentication();
+        if (current != null && current.getPrincipal() instanceof BaobabAuthenticatedUser user) {
+            asUser(user, current, request, response, chain);
+        } else if (current != null && current.getPrincipal() instanceof MachineClient client) {
+            run(client.name(), client.tenant(), client.snapshot(), AuditActorKind.MACHINE, current, request, response, chain);
+        } else if (developmentActorEnabled && !signInRequests.matches(request)) {
+            String tenant = BaobabRequestTenant.of(request);
+            String named = request.getHeader(BaobabConstants.HEADER_ACTOR);
+            String actor = named == null || named.isBlank() ? BaobabConstants.DEFAULT_ACTOR : named;
+            run(actor, tenant, security.resolveSnapshot(tenant, actor, false), AuditActorKind.DEVELOPMENT, null,
+                    request, response, chain);
+        } else {
+            anonymously(request, response, chain);
+        }
+    }
+
+    private void asUser(BaobabAuthenticatedUser user, Authentication current, HttpServletRequest request,
+            HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+        HttpSession session = request.getSession(false);
+        String named = BaobabRequestTenant.named(request);
+        boolean expired = session != null && session.getCreationTime() + maxSessionLifetime.toMillis() <= Instant.now().toEpochMilli();
+        BaobabSecuritySnapshot snapshot = expired ? null : security.resolveAuthenticatedUserSnapshot(user);
+        boolean active = !expired && BaobabSecurityService.isActiveUser(snapshot)
+                && (session == null || security.isInteractiveLoginEnabled(user));
+        if (!active && session != null) {
+            session.invalidate();
+        }
+        if (!active || (named != null && !named.equals(user.tenantId()))) {
+            if (BaobabSessionIdResolver.hasCredentials(request)) {
+                refuse(request, response, HttpStatus.UNAUTHORIZED, "Invalid or expired session", BaobabErrors.SIGNED_OUT);
+            } else {
+                // The browser sends its cookie with everything; public pages still load.
+                anonymously(request, response, chain);
+            }
+            return;
+        }
+        if (session != null && Boolean.TRUE.equals(user.metadata().get(LocalBaobabCredentials.PASSWORD_CHANGE_REQUIRED))
+                && !PASSWORD_CHANGE_ALLOWED.contains(path(request)) && !publicPages.matches(request)) {
+            refuse(request, response, HttpStatus.FORBIDDEN, "Choose a new password to continue.", BaobabErrors.NEW_PASSWORD);
+            return;
+        }
+        if (session != null && session.getAttribute(BaobabSignIn.ACTIVITY_SESSION) instanceof String marker) {
+            AuditExecutionContext.current().ifPresent(state -> state.session = marker);
+        }
+        BaobabAuthenticatedUser withCurrentRoles = new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
+                user.displayName(), user.tenantId(), Set.copyOf(snapshot.roles()), user.metadata());
+        run(user.username(), user.tenantId(), snapshot, AuditActorKind.USER,
+                new UsernamePasswordAuthenticationToken(withCurrentRoles, null, current.getAuthorities()), request, response, chain);
+    }
+
+    private void run(String actor, String tenant, BaobabSecuritySnapshot snapshot, AuditActorKind kind,
+            Authentication current, HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        AuditExecutionContext.identity(tenant, actor, kind);
+        List<String> roles = snapshot.roles();
+        BaobabExecution execution = BaobabExecution.current()
+                .withTenant(new TenantExecution(tenant, actor, Set.copyOf(roles), false))
+                .withUser(BaobabLocal.Context.builder()
+                        .userName(snapshot.currentUser().displayName())
+                        .userEmail(snapshot.currentUser().email())
+                        .tenantId(tenant)
+                        .roles(roles)
+                        .build())
+                .withPermissions(snapshot);
+        Object principal = kind == AuditActorKind.USER ? current.getPrincipal() : actor;
+        var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>(
+                current == null ? List.of() : current.getAuthorities());
+        roles.stream().map(SimpleGrantedAuthority::new).forEach(authorities::add);
+        // A new context: the session keeps the one from sign-in.
+        SecurityContextHolder.setContext(new SecurityContextImpl(
+                new UsernamePasswordAuthenticationToken(principal, null, authorities)));
+        AuditRequestFilter.within(execution, request, response, chain);
+    }
+
+    private static void anonymously(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        Authentication current = SecurityContextHolder.getContext().getAuthentication();
+        if (current != null && !(current instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)) {
+            SecurityContextHolder.setContext(new SecurityContextImpl());
+        }
+        AuditRequestFilter.within(BaobabExecution.current().withTenant(
+                new TenantExecution(BaobabRequestTenant.of(request), "anonymous", Set.of(), false)), request, response, chain);
+    }
+
+    private void refuse(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail, ErrorCode code)
+            throws IOException {
+        BaobabProblem.write(mapper, request, response, status, detail, code);
+    }
+
+    static String path(HttpServletRequest request) {
+        return request.getRequestURI().substring(request.getContextPath().length());
+    }
+}

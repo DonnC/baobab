@@ -42,7 +42,7 @@ public class AutomationEvidenceController extends AutomationEndpoint {
         AutomationAuthorization.assigned(engine,grants,catalog,id,body.assignmentId());
         String fingerprint;
         try { fingerprint=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(
-            new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(List.of(kind,body)))); }
+            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().writeValueAsBytes(List.of(kind,body)))); }
         catch(Exception e) { throw new IllegalArgumentException("Invalid evidence",e); }
         var result=new java.util.concurrent.atomic.AtomicReference<AutomationRun.Evidence>();
         var log=new java.util.concurrent.atomic.AtomicReference<BaobabExceptionLogger.ExceptionLogCommand>();

@@ -8,17 +8,19 @@ import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
-import com.baobab.core.cache.BaobabCacheManager;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.BaobabRecordScope;
-import com.baobab.core.security.BaobabRecordScopes;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.TenantContext;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -35,6 +37,7 @@ import java.util.function.Supplier;
  * Usage: Baobab.db().sql(...) | Baobab.get("Task", "TASK-001") |
  * Baobab.user().getUserEmail()
  */
+@NullMarked
 @Component
 public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean {
 
@@ -43,8 +46,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * closes, static calls must fall back to a context that is still open rather than to the closed one.
      */
     private static final java.util.Deque<ApplicationContext> CONTEXTS = new java.util.concurrent.ConcurrentLinkedDeque<>();
-    private static volatile ApplicationContext context;
-    private ApplicationContext own;
+    private static volatile @Nullable ApplicationContext context;
+    private @Nullable ApplicationContext own;
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
@@ -99,8 +102,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(HookManager.class);
     }
 
-    public static BaobabCacheManager cache() {
-        return getInstance(BaobabCacheManager.class);
+    public static BaobabCaches cache() {
+        return getInstance(BaobabCaches.class);
     }
 
     public static BaobabMetrics metrics() {
@@ -130,46 +133,100 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * rows of other tenants are dropped. Each joined tenant-owned table needs its own
      * {@code tenant_id = ?} condition, because only the outer result is filtered.
      */
-    public static List<Map<String, Object>> sql(String query, List<?> params) {
+    public static List<Map<String, @Nullable Object>> sql(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.TENANT_SCOPED);
     }
 
     /** Read-only SQL across every tenant, for framework and operator work. Never pass it user input. */
-    public static List<Map<String, Object>> sqlAcrossTenants(String query, List<?> params) {
+    public static List<Map<String, @Nullable Object>> sqlAcrossTenants(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
     }
 
     /**
      * Reads a document as the current user: empty when it does not exist or is outside their
-     * record scope ({@link BaobabRecordScope}), and
+     * record scope ({@link BaobabRecordScope}) and not shared with them, and
      * {@link BaobabPermissionDeniedException} when the user may not read it. Wrap trusted
      * work in {@link #asSystem(Supplier)}; services from {@link #service(Class)} never check.
      */
     public static Optional<BaobabDocument> get(String documentType, String name) {
-        requirePermission(documentType, "READ");
-        List<FilterCriterion> scope = getInstance(BaobabRecordScopes.class).conditions(documentType);
+        BaobabRecordAccess access = requireReach(documentType);
         return DocumentServiceProvider.registry()
                 .getServiceByName(documentType)
-                .filter(svc -> scope.isEmpty() || !svc.getList(documentType, withName(scope, name), 1, 0).isEmpty())
-                .flatMap(svc -> svc.getDocument(documentType, name));
+                .flatMap(svc -> svc.getDocument(documentType, name).map(BaobabDocument.class::cast))
+                .filter(record -> access.within(documentType, BaobabRecordAccess.READ, record));
+    }
+
+    /**
+     * A notification about a named event, sent to people on one or more channels:
+     * {@code Baobab.notify("task.assigned").document(task).to(Recipient.user(email)).send()}.
+     * It is recorded with the caller's transaction and sent after commit.
+     */
+    public static com.baobab.core.notification.NotificationBuilder notify(String event) {
+        return getInstance(com.baobab.core.notification.BaobabNotifications.class).notify(event);
+    }
+
+    /**
+     * The plain value of a Secret (Password) field on a saved record, for trusted server code that must use a stored
+     * credential, such as calling a supplier's API. Use it at the point of use and never return, log or store it:
+     * REST, Desk, lists, Version history, imports, templates and the assistant only ever see {@code {"isSet": true}}.
+     * For a column of a table field pass {@code "table.column"}. {@code null} when the field is empty.
+     */
+    public static @Nullable String secret(BaobabDocument document, String field) {
+        return getInstance(com.baobab.core.security.BaobabSecrets.class).reveal(document, field);
+    }
+
+    /** A notification whose subject, body and channels the code gives. */
+    public static com.baobab.core.notification.NotificationBuilder notification() {
+        return getInstance(com.baobab.core.notification.BaobabNotifications.class).notification();
+    }
+
+    /**
+     * The record of a single document type (settings, for example): the saved one, or a new unsaved one with the
+     * type's defaults. Like {@link #service(Class)} it trusts its caller and checks no permission, because code
+     * reads its settings to apply them; save changes with {@code Baobab.service(type).save(record)}.
+     */
+    public static <T extends BaobabDocument> T single(Class<T> type) {
+        return service(type).getSingle(type.getSimpleName());
+    }
+
+    /** {@link #single(Class)} for a document type without a class in your code. */
+    public static BaobabDocument single(String documentType) {
+        return getInstance(com.baobab.core.service.GenericDocumentService.class).getSingle(documentType);
     }
 
     /**
      * Lists documents as the current user: READ permission required, record scopes applied, equality filters on
      * {@code equals}. Use it when an app works with another app's documents without depending on its classes.
      */
-    public static List<BaobabDocument> list(String documentType, Map<String, Object> equals, int limit) {
-        requirePermission(documentType, "READ");
-        List<FilterCriterion> filters = new java.util.ArrayList<>(getInstance(BaobabRecordScopes.class).conditions(documentType));
+    public static List<BaobabDocument> list(String documentType, Map<String, @Nullable Object> equals, int limit) {
+        BaobabRecordAccess access = requireReach(documentType);
+        List<FilterCriterion> filters = new java.util.ArrayList<>();
         equals.forEach((field, value) -> filters.add(new FilterCriterion(field, SqlFilterOperator.EQ, value)));
+        filters.addAll(access.conditions(documentType, BaobabRecordAccess.READ, filters));
         return untyped(documentType).getList(documentType, filters, limit, 0);
+    }
+
+    /**
+     * What the current user may read of a document type, for SQL of your own: the ids within their permissions, record
+     * scopes and shares, the fields hidden from them, and the records themselves with field policies applied.
+     */
+    public static com.baobab.core.security.BaobabReadableRecords.Readable readable(String documentType) {
+        return getInstance(com.baobab.core.security.BaobabReadableRecords.class).of(documentType);
+    }
+
+    private static BaobabRecordAccess requireReach(String documentType) {
+        BaobabRecordAccess access = getInstance(BaobabRecordAccess.class);
+        if (!access.canReach(documentType, BaobabRecordAccess.READ)) {
+            requirePermission(documentType, BaobabRecordAccess.READ);
+        }
+        return access;
     }
 
     /**
      * Creates a document as the current user: CREATE permission required, and the document's own service, hooks
      * and validation run as for any save.
      */
-    public static BaobabDocument create(String documentType, Map<String, Object> values) {
+    public static BaobabDocument create(String documentType, Map<String, @Nullable Object> values) {
         requirePermission(documentType, "CREATE");
         DocumentService<BaobabDocument> service = untyped(documentType);
         BaobabDocument document;
@@ -181,7 +238,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
             throw new IllegalStateException("Cannot create a " + documentType, failure);
         }
         document.setResourceType(documentType);
-        return service.insert(documentType, service.hydrateDocument(documentType, document, values));
+        return service.insert(documentType, service.applyInput(documentType, document, values));
+    }
+
+    /**
+     * The values a new record may take from this one, as Desk's Duplicate does: without its id, name and owner,
+     * fields marked {@code no_copy}, unique fields and passwords. Change what differs and pass them to {@link #create}.
+     */
+    public static Map<String, @Nullable Object> copyValues(BaobabDocument record) {
+        return com.baobab.core.service.DocumentCopy.values(meta(), record);
     }
 
     @SuppressWarnings("unchecked")
@@ -190,15 +255,69 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
                 .orElseThrow(() -> new IllegalArgumentException("No document type " + documentType));
     }
 
-    private static List<FilterCriterion> withName(List<FilterCriterion> scope, String name) {
-        List<FilterCriterion> lookup = new java.util.ArrayList<>(scope);
-        lookup.add(new FilterCriterion(BaobabConstants.FIELD_NAME, SqlFilterOperator.EQ, name));
-        return lookup;
-    }
-
     /** Whether the current user may perform {@code action} (READ, CREATE, WRITE, DELETE, DESIGN) on the document. */
     public static boolean can(String documentType, String action) {
         return getInstance(BaobabSecurityService.class).hasDocumentPermission(documentType, action);
+    }
+
+    /**
+     * Whether the current user may perform {@code action} on this record: their role, the record scopes and, for READ
+     * and WRITE, a share. {@link BaobabRecordAccess#DIRECT} asks whether they reach it without a share.
+     */
+    public static boolean can(BaobabDocument record, String action) {
+        return getInstance(BaobabRecordAccess.class).allows(
+                record.getResourceType() != null ? record.getResourceType() : record.getClass().getSimpleName(), action, record);
+    }
+
+    /** Shares one record with a user or role: {@code Baobab.sharing().share(task, RecordGrant.user(email).edit())}. */
+    public static com.baobab.core.security.BaobabRecordSharing sharing() {
+        return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
+    }
+
+    /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */
+    public static com.baobab.core.security.BaobabConnectedApps connectedApps() {
+        return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
+    }
+
+    /** An app's home page for the current user, and the numbers and lists on it: {@code Baobab.homes().home("task")}. */
+    public static com.baobab.core.home.BaobabAppHomes homes() {
+        return getInstance(com.baobab.core.home.BaobabAppHomes.class);
+    }
+
+    /**
+     * The reference of the running request or job, such as {@code 7K4M2Q}, to show to people and search
+     * for later; empty outside both.
+     */
+    public static Optional<String> reference() {
+        return com.baobab.core.audit.BaobabReference.current();
+    }
+
+    /**
+     * What people did and what happened to records. An app records its own steps and asks where a record is:
+     * {@code Baobab.activity().record("loan.submitted", loan)}, {@code Baobab.activity().latest(loan, "loan.*")}.
+     */
+    public static com.baobab.core.audit.BaobabActivity activity() {
+        return getInstance(com.baobab.core.audit.BaobabActivity.class);
+    }
+
+    /** The exceptions and activity behind a reference, as the current user may read them. */
+    public static com.baobab.core.audit.BaobabTrace trace(String reference) {
+        return getInstance(com.baobab.core.audit.BaobabTraces.class).find(reference);
+    }
+
+    /** The workspace's model for an app's own features: {@code Baobab.ai().client().prompt().user(text).call().content()}. */
+    public static com.baobab.core.ai.BaobabAi ai() {
+        return getInstance(com.baobab.core.ai.BaobabAi.class);
+    }
+
+    /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
+    public static com.baobab.core.mention.BaobabMentions mentions() {
+        return getInstance(com.baobab.core.mention.BaobabMentions.class);
+    }
+
+    /** Where the database differs from the document definitions: {@code Baobab.schema().differences("Task")}. */
+    public static com.baobab.core.generator.BaobabSchema schema() {
+        return getInstance(com.baobab.core.generator.BaobabSchema.class);
     }
 
     /** Throws {@link BaobabPermissionDeniedException} (403) unless the current user may perform {@code action}. */

@@ -1,5 +1,6 @@
 package com.baobab.core.security;
 
+import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -85,12 +86,17 @@ public class BaobabSecurityService {
             return buildSystemSnapshot(effectiveTenant, effectiveActor);
         }
         return permissionCache.get(cacheKey("user", effectiveTenant, effectiveActor),
-                () -> TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
+                () -> resolveFreshSnapshot(effectiveTenant, effectiveActor));
+    }
+
+    /** Resolve persisted membership and grants now, for delegated background work. */
+    public BaobabSecuritySnapshot resolveFreshSnapshot(String effectiveTenant, String effectiveActor) {
+        return TenantContext.callAs(new TenantExecution(effectiveTenant, effectiveActor, Set.of(), true), () -> {
             Optional<BaobabDocument> user = resolveUser(effectiveActor);
             List<ResolvedRole> resolvedRoles = resolveRoles(user.orElse(null));
             List<String> roles = resolvedRoles.stream().map(ResolvedRole::name).toList();
             if (roles.contains(ROLE_SYSTEM_MANAGER)) {
-                return buildSuperuserSnapshot(effectiveTenant, effectiveActor, user.orElse(null), roles);
+                return buildSuperuserSnapshot(effectiveTenant, effectiveActor, user.orElse(null), roles, principals(user, resolvedRoles));
             }
 
             Map<String, BaobabModulePermission> modulePermissions = new LinkedHashMap<>();
@@ -105,8 +111,32 @@ public class BaobabSecurityService {
                     false,
                     currentUser,
                     Map.copyOf(modulePermissions),
-                    Map.copyOf(documentPermissions));
-        }));
+                    Map.copyOf(documentPermissions),
+                    principals(user, resolvedRoles));
+        });
+    }
+
+    /**
+     * Runs {@code work} with the permissions a user has now, then restores the caller. Refuses someone who is not an
+     * active user. For work done on their behalf, such as a job they submitted, and for asking what they may do.
+     */
+    public <T> T callAsUser(String tenantId, String actor, java.util.function.Supplier<T> work) {
+        BaobabSecuritySnapshot snapshot = resolveFreshSnapshot(tenantId, actor);
+        if (!isActiveUser(snapshot)) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException(actor + " is no longer an active user");
+        }
+        return com.baobab.core.context.BaobabExecution.current()
+                .withTenant(new TenantExecution(tenantId, snapshot.currentUser().actor(), Set.copyOf(snapshot.roles()), false))
+                .withUser(BaobabLocal.Context.builder().tenantId(tenantId).userEmail(snapshot.currentUser().actor())
+                        .userName(snapshot.currentUser().actor()).roles(new ArrayList<>(snapshot.roles())).build())
+                .withPermissions(snapshot)
+                .call(work::get);
+    }
+
+    /** Interactive sessions can be disabled without removing the same User's API credentials. */
+    public boolean isInteractiveLoginEnabled(BaobabAuthenticatedUser identity) {
+        return TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->
+                resolveUser(identity.username()).map(user -> !Boolean.FALSE.equals(user.getData().get(BaobabUserFields.LOGIN_ENABLED))).orElse(true));
     }
 
     /** Whether a snapshot belongs to a user who may still act: present, enabled and Active. */
@@ -240,14 +270,15 @@ public class BaobabSecurityService {
     }
 
     private BaobabSecuritySnapshot buildSystemSnapshot(String tenantId, String actor) {
-        return buildSuperuserSnapshot(tenantId, actor, null, List.of(ROLE_SYSTEM_MANAGER));
+        return buildSuperuserSnapshot(tenantId, actor, null, List.of(ROLE_SYSTEM_MANAGER), Set.of());
     }
 
     private BaobabSecuritySnapshot buildSuperuserSnapshot(
             String tenantId,
             String actor,
             BaobabDocument user,
-            List<String> roles) {
+            List<String> roles,
+            Set<String> principals) {
         Map<String, BaobabModulePermission> modules = new LinkedHashMap<>();
         for (BaobabAppManifest app : appRegistry.listAll()) {
             modules.put(app.appId(), BaobabModulePermission.full());
@@ -264,7 +295,15 @@ public class BaobabSecurityService {
                 true,
                 buildCurrentUser(actor, user, roles),
                 Map.copyOf(modules),
-                Map.copyOf(documents));
+                Map.copyOf(documents),
+                principals);
+    }
+
+    private static Set<String> principals(Optional<BaobabDocument> user, List<ResolvedRole> roles) {
+        Set<String> ids = new TreeSet<>();
+        user.map(BaobabDocument::getId).ifPresent(id -> ids.add(id.toString()));
+        roles.forEach(role -> ids.add(role.id().toString()));
+        return ids;
     }
 
     private Optional<BaobabDocument> resolveUser(String actor) {
@@ -283,6 +322,13 @@ public class BaobabSecurityService {
 
     /** Resolve authorization from trusted provider roles, without requiring a local User mirror. */
     public BaobabSecuritySnapshot resolveAuthenticatedUserSnapshot(BaobabAuthenticatedUser identity) {
+        Object localId = identity.metadata().get(BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID);
+        if (localId != null) {
+            boolean matches = TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->
+                    resolveUser(identity.username()).map(user -> user.getId().toString().equals(localId.toString())).orElse(false));
+            if (!matches) return new BaobabSecuritySnapshot(identity.tenantId(), false, null, Map.of(), Map.of());
+            return resolveSnapshot(identity.tenantId(), identity.username(), false);
+        }
         if (LOCAL_IDENTITY_SOURCE.equals(identity.metadata().get("source"))) {
             // Local accounts live in this tenant, so their current status and roles apply immediately.
             return resolveSnapshot(identity.tenantId(), identity.username(), false);
@@ -297,10 +343,6 @@ public class BaobabSecurityService {
             List<String> roles = identity.roles().stream().sorted().toList();
             BaobabCurrentUser current = new BaobabCurrentUser(identity.username(), identity.email(),
                     identity.displayName(), true, "Active", roles, roles.isEmpty() ? null : roles.get(0));
-            if (identity.roles().contains(ROLE_SYSTEM_MANAGER)) {
-                var full = buildSuperuserSnapshot(identity.tenantId(), identity.username(), null, roles);
-                return new BaobabSecuritySnapshot(identity.tenantId(), full.systemMode(), current, full.modules(), full.documents());
-            }
             List<ResolvedRole> resolved = new ArrayList<>();
             for (String role : roles) {
                 for (BaobabDocument document : documentService.getList(BaobabConstants.Resources.ROLE,
@@ -308,12 +350,17 @@ public class BaobabSecurityService {
                     resolved.add(new ResolvedRole(document.getId(), role));
                 }
             }
+            Set<String> principals = principals(resolveUser(identity.username()), resolved);
+            if (identity.roles().contains(ROLE_SYSTEM_MANAGER)) {
+                var full = buildSuperuserSnapshot(identity.tenantId(), identity.username(), null, roles, principals);
+                return new BaobabSecuritySnapshot(identity.tenantId(), full.systemMode(), current, full.modules(), full.documents(), principals);
+            }
             Map<String, BaobabModulePermission> modules = new LinkedHashMap<>();
             Map<String, BaobabDocumentPermission> documents = new LinkedHashMap<>();
             mergeRolePermissions(resolved, modules, documents);
             applyDeveloperGrants(roles, modules, documents);
             ensureModuleVisibilityForDocumentPermissions(documents, modules);
-            return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents));
+            return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents), principals);
         });
     }
 

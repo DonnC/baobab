@@ -12,6 +12,7 @@ public class BaobabAuthenticationGateway {
         this.providers = providers; this.fallback = fallback;
     }
     public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest request) {
-        return providers.getIfAvailable(() -> fallback).authenticate(request);
+        return current().authenticate(request);
     }
+    public BaobabAuthenticationProvider current() { return providers.getIfAvailable(() -> fallback); }
 }

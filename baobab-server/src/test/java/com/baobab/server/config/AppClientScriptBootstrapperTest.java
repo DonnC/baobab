@@ -66,6 +66,18 @@ class AppClientScriptBootstrapperTest {
     }
 
     @Test
+    void aCopyTrimmedWhenSavedStillCountsAsUnchanged() {
+        String shippedFile = "frm.on('refresh', () => { /* v1 */ });\n";
+        when(registry.find("Project")).thenReturn(Optional.of(mock(BResourceDefinition.class)));
+        when(scripts.find("Project")).thenReturn(Optional.of(new BaobabClientScriptDefinition(shippedFile.trim(), true, "1",
+                Map.of(AppClientScriptBootstrapper.SHIPPED_FINGERPRINT, AppClientScriptBootstrapper.fingerprint(shippedFile)))));
+
+        bootstrapper("Project.js").run(null);
+
+        verify(scripts).save(eq("Project"), any());
+    }
+
+    @Test
     void keepsAShippedCopyEditedInDesk() {
         String shipped = "frm.on('refresh', () => { /* v1 */ });";
         when(registry.find("Project")).thenReturn(Optional.of(mock(BResourceDefinition.class)));

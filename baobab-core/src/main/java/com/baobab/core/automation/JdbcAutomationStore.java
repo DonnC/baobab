@@ -1,13 +1,13 @@
 package com.baobab.core.automation;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -51,7 +51,7 @@ public final class JdbcAutomationStore {
     public record Due(String tenant, String id, String actor) {}
 
     /** Receipts, events and late results written during the current change, so it counts as a change. */
-    private static final ThreadLocal<boolean[]> CHILD_WRITES = new ThreadLocal<>();
+    private static final ScopedValue<boolean[]> CHILD_WRITES = ScopedValue.newInstance();
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -231,12 +231,7 @@ public final class JdbcAutomationStore {
             var deliveries = new LinkedHashMap<String, Delivery>();
             run.deliveries.forEach(d -> deliveries.put(d.id(), d));
             boolean[] childWrites = {false};
-            CHILD_WRITES.set(childWrites);
-            try {
-                operation.accept(run);
-            } finally {
-                CHILD_WRITES.remove();
-            }
+            ScopedValue.where(CHILD_WRITES, childWrites).run(() -> operation.accept(run));
             boolean changed = !rowValues(run).equals(before) || childWrites[0] || !run.history.isEmpty()
                     || run.attempts.size() != attempts || run.evidence.size() != evidence
                     || !run.deliveries.equals(new ArrayList<>(deliveries.values()));
@@ -631,8 +626,7 @@ public final class JdbcAutomationStore {
     }
 
     private static void childWrite() {
-        var writes = CHILD_WRITES.get();
-        if (writes != null) writes[0] = true;
+        if (CHILD_WRITES.isBound()) CHILD_WRITES.get()[0] = true;
     }
 
     private static String definitionKey(String workflow, String version) { return workflow + '\u0000' + version; }
@@ -664,7 +658,7 @@ public final class JdbcAutomationStore {
             if (encoded.length() > MAX_JSON_BYTES / 4 && encoded.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_JSON_BYTES)
                 throw new IllegalStateException("Automation value exceeds 1 MiB; use artifact references");
             return encoded;
-        } catch (IOException failure) {
+        } catch (JacksonException failure) {
             throw new IllegalStateException("Cannot encode automation state", failure);
         }
     }
@@ -674,7 +668,7 @@ public final class JdbcAutomationStore {
     private <T> T read(String value, Class<T> type) {
         try {
             return mapper.readValue(value, type);
-        } catch (IOException failure) {
+        } catch (JacksonException failure) {
             throw new IllegalStateException("Cannot decode automation state", failure);
         }
     }
@@ -682,7 +676,7 @@ public final class JdbcAutomationStore {
     private <T> T read(String value, TypeReference<T> type) {
         try {
             return mapper.readValue(value, type);
-        } catch (IOException failure) {
+        } catch (JacksonException failure) {
             throw new IllegalStateException("Cannot decode automation state", failure);
         }
     }

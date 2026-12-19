@@ -48,7 +48,7 @@ public class TaskDocumentListener implements BaobabDocumentListener<Task> {
             if (task.getDueDate() != null
                     && subTaskItem.getDueDate() != null
                     && subTaskItem.getDueDate().isAfter(task.getDueDate())) {
-                throw new BaobabValidationException("Sub task due date cannot be after the parent task due date.");
+                throw TaskErrors.SUB_TASK_TOO_LATE.failure("Sub task due date cannot be after the parent task due date.");
             }
         });
         context.sharedState().put("task.subTaskCount", task.getSubTaskItems().size());

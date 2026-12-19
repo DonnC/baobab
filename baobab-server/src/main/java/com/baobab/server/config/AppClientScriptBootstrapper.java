@@ -86,7 +86,7 @@ public class AppClientScriptBootstrapper implements ApplicationRunner {
         if (lastShipped == null || shipped.equals(lastShipped)) {
             return; // Written in Desk, or already the app's current version.
         }
-        if (fingerprint(current.get().script()).equals(lastShipped)) {
+        if (unchanged(current.get().script(), lastShipped)) {
             clientScripts.save(documentType, shippedDefinition(script, shipped, current.get().enabled()));
             log.info("App {} form script for {} updated to the app's new version in tenant {}", script.appId(), documentType, tenantId);
         } else {
@@ -100,6 +100,12 @@ public class AppClientScriptBootstrapper implements ApplicationRunner {
                                                           Boolean enabled) {
         return new BaobabClientScriptDefinition(script.script(), enabled, shipped.substring(0, 12),
                 Map.of(SHIPPED_BY, script.appId(), SHIPPED_FINGERPRINT, shipped));
+    }
+
+    /** Saving trims a script, so a copy nobody edited is the shipped file without its trailing line break. */
+    static boolean unchanged(String stored, Object lastShipped) {
+        String script = stored == null ? "" : stored;
+        return fingerprint(script).equals(lastShipped) || fingerprint(script + "\n").equals(lastShipped);
     }
 
     static String fingerprint(String script) {

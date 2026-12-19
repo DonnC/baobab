@@ -1,6 +1,6 @@
 ---
 name: baobab-background-work
-description: Run work outside the request in Baobab and publish events. Use when adding async hooks, @BaobabJob background or scheduled jobs, JobManager, realtime notifications, WebSockets, metrics, or ExceptionLog entries, or when deciding whether work must survive a restart.
+description: Run work outside the request in Baobab, publish events and send notifications. Use when adding async hooks, @BaobabJob background or scheduled jobs, JobManager, notifications (system/Desk inbox, email, webhook, custom channels), realtime messages, WebSockets, metrics, or ExceptionLog entries, or when deciding whether work must survive a restart.
 ---
 
 # Baobab background work and realtime
@@ -9,7 +9,7 @@ Optional browser examples are `baobab-apps/baobab-java-rpa-playwright` (native J
 
 Automation Desk includes tenant-wide aggregates, explicit in-app/Python/external runtime kinds and authenticated worker heartbeats (online within 90s). `Context.attach_file` reuses normal private File upload with ordinary permissions and run/step evidence; `Context.log_exception` queues the existing best-effort asynchronous ExceptionLog pipeline. Evidence requires a live owned assignment and is hidden from viewers. Python Client `get_document/save_document` uses the normal lifecycle API; grants never bypass document/File permissions. The optional Browser Demo worker must outlive Desk and is controlled separately, not by closing its browser.
 
-Opt-in automation uses contracts in `sdk/java/rpa` (compatible package `com.baobab.core.automation`), independent clients in `com.baobab.rpa`, `sdk/python/rpa`, core orchestration and server routes. Enable `baobab.automation.enabled=true`; HTTP requires `experimental-1`. Bounded dispatch/recovery starts on application-ready unless disabled. Native apps supply steps, providers, deliveries and schedules. CLI `app create --rpa java` creates native apps; `rpa create --language java|python` creates independent projects. Operator-approved `rpa register` publishes external workflows and exact tenant/principal grants. SDKs have typed failures with explicit effect certainty and single-source versions. Apps inject `AutomationManager`; external programs use Java/Python clients. Guarded data updates require a safe state and exact revision. Run-owned sessions use exclusive account resources; optional `resourceKeyInput` selects a canonical opaque credential reference, never a password. Independent Python local locks coordinate only a shared host directory, not arbitrary hosts. Engine tables come from `baobab-core/src/main/resources/com/baobab/core/automation/automation-changelog.yaml`, applied on start through Liquibase and skipped when unchanged (`baobab_applied_changelog` key `framework:automation`); never edit an applied changeset, add one. A run is one row with indexed columns (state, current `implementation`, `wake_at`, `retry_at`, `deadline_at`, `lease_until`, `parent_run`/`root_run`, `reference_type`/`reference_name`) and child tables for attempts, journal (history), receipts, events, deliveries, evidence and late results; JSON values are capped at 1 MiB each, so large outputs belong in Files. The dispatcher asks only for runs due now, so paused and waiting runs cost nothing; workers claim through an index on implementation, so another bot's backlog never blocks them. `RunOrigin` records a parent run or reference document at submission. Starting a run about a document needs WRITE on that document within record scopes (`referenceType` + `reference` name or id; stored as the document id); without one, the workflow's optional `startRoles` or an automation operator. Children pass `parentRun`; the run keeps `parentRun` and `rootRun`. Java: `AutomationManager.start(..., StartOptions.about(type, name))` or `StartOptions.childOf(run)`; Python: `Client.start(..., reference=(type, name), parent_run=...)` and `Client.runs(...)`. When automation is enabled, runs and bots are read-only documents `AutomationRun` and `AutomationBot` (module `core`, adapters `automation-runs` and `automation-bots`): list and filter them through `/api/document/...` with equality filters; run input, data, outputs and checkpoint show only to operators; writes are refused. Roles `Automation Operator` and `Automation Viewer` are seeded with read access to both. Desk shows a record's runs in the activity panel's bot tab, and operators publish external bots from their rpa.json on the Automation page (`POST /api/automation/external/descriptors`, which derives `name.step@version` ids). Definitions may carry `title`, `description`, `documents` (types the bot works on) and `triggers`: `{"on":"document","document":"Invoice","events":["insert","update"],"when":{"status":"Approved"}}` starts a run once when a save makes the document match, written to `baobab_automation_inbox` in the save's own transaction (a broken trigger never fails the save); `{"on":"poll","document":"Invoice","when":{"status":"Pending"},"everySeconds":300,"limit":100}` starts one run per matching document per document version. Trigger changes reach other servers within 10 seconds. Message queues, webhooks and other sources implement `AutomationIngressAdapter` (core, no broker library): `start(submitter)` receives an `AutomationSubmitter`; acknowledge the message only after `submit(...)` returns; a repeated business key is accepted once. Find bots with `GET /api/automation/bots?search=&document=`, `rpa bots`, `Client.bots()`, `AutomationManager.bots()` or the portal SDK's `bots()`; each shows its owning app for native bots. Start by name without a version for the latest. A parent step starts children with `Context.start_bot(bot, key, ...)` (idempotent by key; `linked=False` starts an independent run), returns `waiting(event_key="children")`, and is woken when its last child finishes (`child:<id>` arrives for each one); read results with `Context.children()` and `get_run`. Desk's bot tab lists the bots whose `documents` include the record's type and starts them about it. The portal SDK has `bots`, `startBot`, `run`, `runs` and `controlRun`. H2 PostgreSQL-mode tests are a dialect mock; `baobab test automation --database postgres` runs the end-to-end check on real PostgreSQL.
+Opt-in automation uses contracts in `sdk/java/rpa` (compatible package `com.baobab.core.automation`), independent clients in `com.baobab.rpa`, `sdk/python/rpa`, core orchestration and server routes. Enable `baobab.automation.enabled=true`; HTTP requires `experimental-1`. Bounded dispatch/recovery starts on application-ready unless disabled. Native apps supply steps, providers, deliveries and schedules. Native bots are ordinary app code; independent projects use the Java or Python SDK. Operator-approved `POST /api/automation/external/workflows` (the SDK's `Client.register`) publishes external workflows and exact tenant/principal grants. SDKs have typed failures with explicit effect certainty and single-source versions. Apps inject `AutomationManager`; external programs use Java/Python clients. Guarded data updates require a safe state and exact revision. Run-owned sessions use exclusive account resources; optional `resourceKeyInput` selects a canonical opaque credential reference, never a password. Independent Python local locks coordinate only a shared host directory, not arbitrary hosts. Engine tables come from `baobab-core/src/main/resources/com/baobab/core/automation/automation-changelog.yaml`, applied on start through Liquibase and skipped when unchanged (`baobab_applied_changelog` key `framework:automation`); never edit an applied changeset, add one. A run is one row with indexed columns (state, current `implementation`, `wake_at`, `retry_at`, `deadline_at`, `lease_until`, `parent_run`/`root_run`, `reference_type`/`reference_name`) and child tables for attempts, journal (history), receipts, events, deliveries, evidence and late results; JSON values are capped at 1 MiB each, so large outputs belong in Files. The dispatcher asks only for runs due now, so paused and waiting runs cost nothing; workers claim through an index on implementation, so another bot's backlog never blocks them. `RunOrigin` records a parent run or reference document at submission. Starting a run about a document needs WRITE on that document within record scopes (`referenceType` + `reference` name or id; stored as the document id); without one, the workflow's optional `startRoles` or an automation operator. Children pass `parentRun`; the run keeps `parentRun` and `rootRun`. Java: `AutomationManager.start(..., StartOptions.about(type, name))` or `StartOptions.childOf(run)`; Python: `Client.start(..., reference=(type, name), parent_run=...)` and `Client.runs(...)`. When automation is enabled, runs and bots are read-only documents `AutomationRun` and `AutomationBot` (module `core`, adapters `automation-runs` and `automation-bots`): list and filter them through `/api/document/...` with equality filters; run input, data, outputs and checkpoint show only to operators; writes are refused. Seeing runs needs `read` on AutomationRun; starting, controlling and publishing needs its `operate` action. `Automation Operator` and `Automation Viewer` are seeded with them; never check role names. Desk shows a record's runs in the activity panel's bot tab, and operators publish external bots from their rpa.json on the Automation page (`POST /api/automation/external/descriptors`, which derives `name.step@version` ids). Definitions may carry `title`, `description`, `documents` (types the bot works on) and `triggers`: `{"on":"document","document":"Invoice","events":["insert","update"],"when":{"status":"Approved"}}` starts a run once when a save makes the document match, written to `baobab_automation_inbox` in the save's own transaction (a broken trigger never fails the save); `{"on":"poll","document":"Invoice","when":{"status":"Pending"},"everySeconds":300,"limit":100}` starts one run per matching document per document version. Trigger changes reach other servers within 10 seconds. Message queues, webhooks and other sources implement `AutomationIngressAdapter` (core, no broker library): `start(submitter)` receives an `AutomationSubmitter`; acknowledge the message only after `submit(...)` returns; a repeated business key is accepted once. Find bots with `GET /api/automation/bots?search=&document=`, `rpa bots`, `Client.bots()`, `AutomationManager.bots()` or the portal SDK's `bots()`; each shows its owning app for native bots. Start by name without a version for the latest. A parent step starts children with `Context.start_bot(bot, key, ...)` (idempotent by key; `linked=False` starts an independent run), returns `waiting(event_key="children")`, and is woken when its last child finishes (`child:<id>` arrives for each one); read results with `Context.children()` and `get_run`. Desk's bot tab lists the bots whose `documents` include the record's type and starts them about it. The portal SDK has `bots`, `startBot`, `run`, `runs` and `controlRun`. H2 PostgreSQL-mode tests are a dialect mock; run the suite against real PostgreSQL before relying on locking.
 
 Pick by whether the work must survive a restart.
 
@@ -18,7 +18,7 @@ Pick by whether the work must survive a restart.
 | Trigger | A lifecycle event, after commit | `JobManager`, or a schedule |
 | Stored | No, in memory, lost on stop | Yes, a `BackgroundJob` record |
 | Runs as | The user who saved | The system, in the queuing tenant |
-| Retries | None | None. A failed job stays `Failed` |
+| Retries | None | Failed jobs stay Failed; resumable chunks opt into interruption recovery |
 | Use for | Notifications, cache warming | Imports, reports, recalculation, sync |
 
 Neither is an outbox. For guaranteed delivery, store the intent in a document in the same transaction and have a scheduled job send and mark it.
@@ -55,7 +55,7 @@ Write jobs that are:
 
 - **Idempotent**: running twice is safe. Skip what already exists.
 - **Progress-recording**: write per-row outcomes to your own documents.
-- **Substantial**: up to 10 jobs run per poll per worker, so do not queue thousands of tiny ones.
+- **Bounded**: resumable jobs yield small chunks through `JobContinuation`; legacy jobs occupy a worker until they return. Default allocations are short1/normal2/long1, with fair turns across tenant/owner lanes per queue.
 
 Shapes that work: a bulk import that stores the file, queues with its id, validates rows and saves through services; a month-end run skipping customers already done; a nightly sync upserting by external id.
 
@@ -87,7 +87,8 @@ Built in:
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `5000` | Milliseconds between polls |
+| `baobab.jobs.poll-interval` | `1000` | Milliseconds between polls |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Workers per queue. A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
 | `baobab.scheduling.enabled` | `true` | `false` stops the worker and scheduler on this server |
@@ -97,19 +98,19 @@ Built in:
 | `baobab.async.max-pool-size` | `20` | |
 | `baobab.async.queue-capacity` | `500` | |
 
-A full async pool runs work on the caller's thread rather than refusing it.
+A full hook pool runs work on the caller's thread rather than refusing it. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
 
-Several servers can share a database: each job and due run is claimed once, oldest first.
+Several servers share database job claims and execution fences. Fair turns rotate within each workload queue by tenant/owner.
 
 Limits:
 
-- A `Running` job whose server stopped is marked `Failed` at next start. With several servers a restart marks **all** running jobs, even another server's, so give long jobs to one worker.
+- Stale unlocked resumable jobs recover; ordinary interrupted jobs fail without replay. A live execution keeps its database fence, including while ignoring timeout interruption.
 - A run missed while every server was down runs once, not once per missed time.
 - Jobs do not start while an upgrade holds the maintenance gate.
 
 ## Realtime
 
-Saving a document publishes nothing by itself. A hook or service publishes deliberately.
+After a save or delete commits, Desk pages that show that document type are told its type and nothing else, and load again with each person's own permissions. Records changed with SQL need `Baobab.realtime().changed("Task")`. Every other message is published deliberately, by a hook or service:
 
 ```java
 realtimeService.publish(RealtimeDispatchRequest.builder()
@@ -146,6 +147,38 @@ STOMP at `/baobab-ws`, with the deployment prefix. Destinations `/topic`, `/queu
 Record scopes do **not** apply to events, so keep confidential values out of titles and messages.
 
 The broker is in-process. With several servers, a message reaches only subscribers on the publishing server, even with shared sessions.
+
+## Notifications (experimental)
+
+Experimental: the API, rules and Desk screens may change. For messages people must see later, use notifications, not raw realtime. They are stored, delivered per channel and recipient, retried and logged.
+
+```java
+Baobab.notify("task.assigned")                     // or inject BaobabNotifications
+        .channels("system", "email")               // default: system (Desk inbox) only
+        .to(Recipient.user(task.getAssignedTo()), Recipient.role("Supervisor"))
+        .subject("New task: {{ doc.subject }}")
+        .body("<p>Due {{ doc.due_date }}</p>")     // text is derived when omitted
+        .document(task)                            // {{ doc.* }}, link, owner/field recipients
+        .key("task-" + task.getName())             // suppress repeats for an hour
+        .send();                                   // after commit; sendNow() in jobs/scripts
+```
+
+- `Baobab.notify(event)` sends a declared event, whose wording admins can change. `Baobab.notification()` starts one without an event, with the subject and body in code.
+- Recipients: `user`, `role`, `owner()`, `field(name)`, `email`, `phone`; apps add kinds with `BaobabRecipientResolver`.
+- Templates are `{{ doc.x }}`, `{{ data.x }}`, `{{ recipient.full_name }}`, `{{ event }}`; values are escaped in HTML; no logic.
+- Channels are `NotificationChannel` records (Settings in Desk): `email/smtp`, `email|sms|whatsapp/http` (generic HTTP gateway described in settings: url, body with `{{ to }}`-style placeholders, auth, message_id), `webhook/http` (HMAC `X-Baobab-Signature`). Private addresses are refused unless `baobab.notifications.http.allow-private-addresses`. The `system` type (Desk inbox) needs none. Prefer a gateway preset over a vendor-specific channel.
+- New channel types or providers (chat, queues, vendor SDKs) are `BaobabNotificationChannel` beans in apps, which bring their own client library. Throw `BaobabNotificationException` `REJECTED` (final) or `SEND_FAILED` (retried). Override `label()`, `typeLabel()` and `settingsExample()` (every key `send` reads): Desk's channel form shows them. Only the provider reads the record's settings; the dispatcher passes them as `ChannelSettings` with the decrypted secret.
+- Declare events as `NotificationEvent` beans (they appear in the template Event list). The framework ships default templates (job failed, import finished, password changed) and rules (welcome new users, branding changed, API secret set) from `baobab-server/src/main/resources/baobab/data/framework/`, loaded once per workspace by `AppDataLoader` like app seed data. Before writing Java for "notify when X is saved", use a Notification Rule.
+- Template and rule bodies are Text Editor fields; FreeMarker tags there use square brackets (`[#if]`), detected automatically.
+- People mute events/channels (NotificationPreference, `/api/notifications/preferences`); muted deliveries are Skipped. Use `NotificationEvent.asMandatory()` or builder `.mandatory()` only for messages that must arrive.
+- Notification, NotificationDelivery, NotificationPreference and UserNotification are server-managed. REST: `POST /api/notifications` needs the `send` action, `send_external` for other channels or raw addresses; `/api/notifications/inbox` is the caller's own inbox; `GET /api/notifications/recipients?q=` finds people and roles.
+- Desk's bell reads the inbox; the WebSocket carries only an id hint (category `notification`).
+- Declare events as `NotificationEvent` beans (`of(name, label).about(type).subject(...).body(...)`) and send `notify(event)` without wording; admins override it with NotificationTemplate records (engine `simple` or sandboxed `freemarker`). Wording precedence: `template(name)`, explicit subject/body, event+channel template, event template, event defaults.
+- NotificationRule records send without code: triggers New, Save, Value change, Delete, Days before/after a date field; JSON conditions; recipient lines `owner`, `field:x`, `role:x`, `user:x`, `email:x`, `phone:x`. Prefer them over hooks for plain "tell someone when" needs.
+- `send()` is async after commit; `at(...)`/`after(...)` schedule; `sendNow()` only in jobs/scripts. Links: `DeskLinks.document/list/newDocument/page`; only site paths and http(s).
+- Framework events: `SystemEvents.JOB_FAILED`, `SystemEvents.IMPORT_FINISHED`.
+
+Docs: `docs/build/notifications.mdx`.
 
 ## Exception log
 
@@ -186,4 +219,49 @@ Published through Actuator, and copied each minute into **System Metric** record
 | `baobab.db.morph` | `documentClass` |
 | `baobab.audit.save` | `documentType` |
 
-Only `health` and `info` are exposed by default. Add `metrics` to `management.endpoints.web.exposure.include` for authenticated callers, and never expose Actuator publicly. App metrics go through `Baobab.metrics()` or Micrometer. Step metadata carries `referenceType`, `referenceId` and `parentRun` when set. When a native step's code changes under the same version, it is re-pinned on start if no unfinished run uses it; otherwise that step is held back (logged, its runs wait) and the server still starts, so the runs can be stopped or reconciled (`baobab rpa reconcile`). Examples: `baobab-java-rpa-playwright` also ships `task-research` (a second bot via `WorkflowIdentity.named`, works on Task through the generic facade, triggered by a High priority Task, retries its read-only step, writes one comment per run); `baobab-apps/python-rpa-selenium/task-follow-up.json` is an external polling bot that comments on open High priority Tasks over REST. Both idle when Task is not installed.
+Only `health` and `info` are exposed by default. Add `metrics` to `management.endpoints.web.exposure.include` for authenticated callers, and never expose Actuator publicly. App metrics go through `Baobab.metrics()` or Micrometer. Step metadata carries `referenceType`, `referenceId` and `parentRun` when set. When a native step's code changes under the same version, it is re-pinned on start if no unfinished run uses it; otherwise that step is held back (logged, its runs wait) and the server still starts, so the runs can be stopped or reconciled (Desk, or `POST /api/automation/runs/{id}/reconcile`). Examples: `baobab-java-rpa-playwright` also ships `task-research` (a second bot via `WorkflowIdentity.named`, works on Task through the generic facade, triggered by a High priority Task, retries its read-only step, writes one comment per run); `baobab-apps/python-rpa-selenium/task-follow-up.json` is an external polling bot that comments on open High priority Tasks over REST. Both idle when Task is not installed.
+
+## Shared resumable jobs and imports
+
+All background jobs share a bounded worker pool (default short1/normal2/long1 per server). Tenant/owner
+lanes rotate fairly within each queue; each lane runs one job at a time. Legacy methods still complete in one invocation.
+`@BaobabJob(resumable=true)` methods return `JobContinuation.again(progress)` or `.done()`; they must bound
+work per invocation and commit their own idempotent item/checkpoints. The job record carries progress and
+optional small nextArguments. A database execution fence and claim tokens prevent simultaneous execution.
+Only stale unlocked resumable work recovers (default 30 seconds); ordinary interrupted jobs become Failed.
+No automatic retry of Failed jobs or exactly-once external effects. Never run global failInterruptedJobs at
+server startup: another server may own the job. Worker slots consume fence connections plus item connections;
+leave database pool capacity for HTTP requests. Poll default 1000 ms; finished chunks immediately redispatch.
+
+Imports use those ordinary Background Job records (documentImports.process), restoring the submitter's
+current persisted identity for business writes. Source staging streams CSV/XLSX into bounded batches; XLSX
+shared strings spool to disk. Check/save chunks yield after 100 rows or ~250 ms; each record/checkpoint still
+commits independently. Import pages link to jobs when permitted. There is no separate import scheduler.
+See `docs/build/data-import.mdx` and `docs/build/background-work.mdx`.
+
+## Shared job API and vocabulary
+
+See `docs/build/background-work.mdx` for the overloads and examples. `enqueue(bean,method)`, the existing Map overload, and `enqueue(bean,method,args,JobOptions)` share the runner. JobOptions supplies a friendly label, record reference, workload preset or custom queue, and arbitrary positive Duration. Configure `baobab.jobs.queues=short:1,normal:2,long:1,reports:2` on submitters/consumers; defaults reserve short1/normal2/long1. `baobab.jobs.workers` only sets the default normal allocation. Unknown submission queues fail explicitly. Budgets accumulate across chunks, exclude queue wait, interrupt but never detach code. External calls need client timeouts.
+
+Jobs accept no argument, Map, or JobContext. Return JobResult for small JSON, a document reference or File reference. Resumable jobs return JobContinuation and may set their result through JobContext. Context metadata commits on yield, so item checkpoints still belong in the app's transaction. Args/checkpoint/result each cap at64KiB. `find/result` are trusted Java APIs requiring permission/scopes at user-facing boundaries. `@BaobabJob` queue/label/timeoutMillis defaults apply to basic and scheduled submissions. The existing scheduler still owns repetition.
+
+Reuse `BaobabConstants.JOB_STATUS_*` and `JobFields`; add fields there. `JobQueues` owns queue names/configuration; `JobMethods` shares handler resolution. Use Baobab exception families; `BaobabJobException.Reason` differentiates execution failures. Inject existing `BaobabJsonUtils` (bounded JSON/lossless snapshots); do not construct per-feature mappers.
+
+## Operational read-only views
+
+Background Job and Exception Log use manual refresh (no automatic API polling). Default schema views are
+also read-only for server-managed execution/evidence records. Generic REST mutations are forbidden, while
+`Baobab.reference()` is the running request's or job's reference to show people; `Baobab.trace(reference)` finds its
+exceptions and activity. Do not make correlation ids of your own.
+JobManager and BaobabExceptionLogger remain trusted Java submission APIs. Exception Log details bypass the
+document cache because repeat aggregation updates storage directly. Original captured context and latest
+repeat correlation differ; there is no individual-occurrence timeline. Structured snapshots/request data
+share recursive secret masking, including nested collections.
+
+System Metric also has a read-only manual-refresh workspace at `/desk/app/SystemMetric`, retaining default
+document list/form access. Filter metric/instance/tags and sort count/timings/publication on the server;
+summary pages select stored columns. Counts/timings are cumulative from the recorded server start, not
+historical samples. Publication skips unchanged counts, so modified_at is not a heartbeat. Metric rows
+may outlive a stopped instance. Do not infer health, percentiles or sums across unrelated series.
+
+Evidence APIs default to fire-and-forget: AuditRecorder.record and BaobabExceptionLogger.log/logException (logAsync remains an alias). Explicit recordSync/logSync return stored results and may block/fail. Audit schedules only after commit; exceptions are independent of rollback. Dedicated evidence pools default to2 workers/500 pending each (baobab.audit.* / baobab.exception-log.* workers and queue-capacity). Saturation is counted and safely logged, never caller-run. In-memory evidence is best effort.

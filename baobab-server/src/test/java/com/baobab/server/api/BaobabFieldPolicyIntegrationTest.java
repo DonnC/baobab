@@ -7,7 +7,7 @@ import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -50,6 +50,7 @@ class BaobabFieldPolicyIntegrationTest {
                 @Override
                 public void beforeResponse(String documentType, Map<String, Object> document) {
                     if ("Task".equals(documentType) && !Baobab.can("Task", "DELETE")) {
+                        if ("projection-private".equals(document.get("description"))) document.put("subject", "masked");
                         document.remove("completion_artifact_url");
                         document.computeIfPresent("description", (field, value) -> "hidden");
                     }
@@ -89,6 +90,13 @@ class BaobabFieldPolicyIntegrationTest {
         as(get("/api/document/Task"), clerk)
                 .andExpect(jsonPath("$[?(@.name == '" + task + "')].description").value("hidden"));
 
+        String privateTask=JsonPath.read(as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\":\"Private projection\",\"description\":\"projection-private\"}"),ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(),"$.name");
+        as(get("/api/document/Task").param("fields","name,subject").param("name",privateTask),clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].subject").value("masked"))
+                .andExpect(jsonPath("$[0].description").doesNotExist());
+
         // The form sends back what it was shown; only the fields the clerk may change are saved.
         as(put("/api/document/Task/" + task).contentType(MediaType.APPLICATION_JSON).content("""
                 {"subject": "Quarter close review", "description": "hidden", "completion_artifact_url": "https://evil.example"}
@@ -98,6 +106,18 @@ class BaobabFieldPolicyIntegrationTest {
                 .andExpect(jsonPath("$.subject").value("Quarter close review"))
                 .andExpect(jsonPath("$.description").value("Acquisition shortlist"))
                 .andExpect(jsonPath("$.completion_artifact_url").value("https://files.example/close"));
+
+        // Change history shows no values this policy might hide, and cannot be searched for them.
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"role\": \"" + roleId + "\", \"document_type\": \"Version\", \"has_read\": true}"), ADMIN)
+                .andExpect(status().isCreated());
+        as(put("/api/document/Task/" + task).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"description\": \"Acquisition target named\"}"), ADMIN).andExpect(status().isOk());
+        String history = as(get("/api/document/Version?ref_type=Task&limit=1000"), clerk)
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").exists()).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(history).doesNotContain("Acquisition");
+        as(get("/api/document/Version").param("filters", "[[\"changes\",\"like\",\"%Acquisition%\"]]"), clerk)
+                .andExpect(status().isBadRequest());
     }
 
     private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {

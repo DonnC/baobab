@@ -27,4 +27,16 @@ public @interface BaobabJob {
 
     /** What the job does, shown with its schedule in Desk. */
     String description() default "";
+
+    /** Defaults used by basic enqueue and by each scheduled execution. */
+    String queue() default JobQueues.NORMAL;
+    String label() default "";
+    long timeoutMillis() default 0;
+
+    /**
+     * Opt in to bounded chunks returning JobContinuation and restart recovery. Each chunk must be
+     * idempotent or durably checkpoint its items in independent transactions. External effects are
+     * not made exactly-once by the worker. Legacy jobs are never automatically replayed.
+     */
+    boolean resumable() default false;
 }

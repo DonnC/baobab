@@ -26,6 +26,12 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
     private final BaobabGeneratorService generatorService;
     private final boolean enabled;
     private final Path workspaceRoot;
+    private com.baobab.core.persistence.BaobabDB database;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDatabase(com.baobab.core.persistence.BaobabDB database) {
+        this.database = database;
+    }
 
     public BaobabSchemaBootstrapper(
             BResourceRegistry resourceRegistry,
@@ -68,6 +74,13 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
             if (generatorService.syncSchema(definition, relationsRoot,
                     BaobabGeneratorService.SchemaSyncOptions.runtimeRelations())) {
                 changed++;
+            }
+        }
+        if (database != null) {
+            for (BResourceDefinition definition : definitions) {
+                if (definition.single() && !definition.virtualDocument() && definition.persistenceAdapter() == null) {
+                    database.adoptSingleRecord(definition);
+                }
             }
         }
         log.info("Runtime schema for {} documents: {} of {} changelogs needed applying ({} ms)",

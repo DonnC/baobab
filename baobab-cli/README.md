@@ -1,117 +1,48 @@
 # baobab-cli
 
-`baobab` is the command-line tool for Baobab. The same command works in two places:
+`baobab` is the command-line tool for a Baobab clone: it builds and runs the framework, Desk and your apps, and looks after their data. It is written in Java with [picocli](https://picocli.info) and needs only the JDK 25 that Baobab itself needs; Node.js is needed to build Desk and portals.
 
-- **A clone** of the Baobab repository, where you develop the framework and your apps.
-- **A packaged runtime** on a server, installed from compiled release ZIPs with no source, Maven or Node.
+## Use it
 
-It finds the clone or runtime that contains your current folder, so commands work from anywhere inside it. Scripts can pass `--target` instead.
-
-## Install
-
-In a fresh clone, run once:
+From the clone:
 
 ```bash
-python baobab.py up
+baobab-cli/bin/baobab up        # Windows: baobab-cli\bin\baobab.cmd up
 ```
 
-This creates the CLI's own virtual environment under `baobab-cli/.venv`, installs its dependencies and puts a `baobab` launcher on your PATH (`~/.local/bin` on Linux and WSL, the user WindowsApps folder on Windows). Set `BAOBAB_NO_COMMAND=1` to skip the launcher; `python baobab.py <command>` always works.
+The launcher builds the command the first time and again after its sources change. To type `baobab` from anywhere inside the clone, link it into a folder on your PATH:
 
-On servers, the Linux installer installs the CLI wheel and the `baobab` command. See [Install on Linux](../docs/operate/install.mdx).
+```bash
+ln -sf "$PWD/baobab-cli/bin/baobab" ~/.local/bin/baobab
+```
+
+Tab completion for bash and zsh: `source <(baobab generate-completion)`.
 
 ## Commands
 
-### Develop in a clone
-
 | Command | What it does |
 | --- | --- |
-| `baobab up [--no-setup]` | Prepare (unless `--no-setup`) and start the backend and Desk on loopback. |
-| `baobab dev` | Start, then rebuild only what changed (tests skipped) and restart the backend each time Java or metadata is saved. |
-| `baobab down` | Stop the backend and Desk. Data, files and apps are kept. |
-| `baobab setup [--skip-tests]` | Install locked dependencies, run backend tests and build. Starts nothing. |
-| `baobab status` | Show running services and readiness. |
-| `baobab logs [--lines N]` | Show recent backend and Desk logs. |
-| `baobab doctor` | Check Java, Python, Node, the Maven wrapper and workspace layout. |
+| `baobab up [--watch] [--desk-dev]` | Build what changed and start Baobab with Desk at http://127.0.0.1:8080/desk-ui/login. `--watch` rebuilds and restarts on changes; `--desk-dev` runs Desk on Angular's dev server (port 4200) for working on Desk itself |
+| `baobab build [--all]` | Build what changed, without starting anything |
+| `baobab down` | Stop Baobab. Data, files and apps are kept |
+| `baobab status` | Whether Baobab is running and ready, and where to open it |
+| `baobab logs [APP] [-n N] [-f] [-l LEVEL]` | The server's log, or one app's part of it; `-f` keeps following |
+| `baobab doctor` | What this machine and clone need |
+| `baobab app list` | The apps in `baobab-apps` and whether each is on |
+| `baobab app create [NAME]` | A new app, with its author |
+| `baobab app install SOURCE` | An app from a git URL, a folder or a zip |
+| `baobab app uninstall APP` | Remove an app and all its data (Baobab stopped; backed up first) |
+| `baobab app export-data APP` | Records from a running Baobab into the app, as sample or seed data |
+| `baobab portal create APP NAME` | An Angular portal in an app |
+| `baobab portal dev APP NAME` | Run a portal with live reload against the running Baobab |
+| `baobab document export TYPE` | A document's form layout |
+| `baobab document import FILE` | Save a form layout with the form builder's checks |
+| `baobab document check [TYPE]` | Where the database differs from the documents |
+| `baobab backup` | The database, uploaded files and site keys in one zip |
+| `baobab restore FILE` | Put a backup back, all or nothing (Baobab stopped) |
 
-`up` reuses a healthy running stack. A port already used by another process is an error; the CLI never stops processes it did not start. Local development trusts development identities, so never expose it on a network.
+`baobab help COMMAND` shows every option; `--debug` shows the full error when a command fails.
 
-### Apps
+## Develop it
 
-| Command | What it does |
-| --- | --- |
-| `baobab app create [--depends-on APP]` | Scaffold an app in `baobab-apps/` as its own git repository. |
-| `baobab app install <git-url\|folder\|release.zip>` | Clone: clone or copy the app into `baobab-apps/`, register and build it. Runtime: install a compiled release with backup and rehearsal. |
-| `baobab app list` | List apps, versions, state and dependencies. |
-| `baobab app uninstall APP` | Deactivate an app; its files and database rows are kept. |
-| `baobab app enable APP` | Runtime: re-enable a retained app release. |
-| `baobab app delete APP` | Remove the app's files and registration after a backup. Tables are kept. |
-
-Dependencies between apps are declared in `baobab-app.json` and enforced by every command that changes the set of enabled apps. See [Depend on another app](../docs/build/documents.mdx#depend-on-another-app).
-
-### Releases
-
-| Command | What it does |
-| --- | --- |
-| `baobab release server --output FILE` | Clone: compile the server and Desk into a release ZIP. |
-| `baobab release app APP --output FILE` | Clone: test and compile an app and its portals into a release ZIP. |
-| `baobab release cli --output DIR` | Clone: build the CLI wheel for servers. |
-| `baobab release setup FILE --target DIR` | Runtime: create a new runtime from a server release (used by the installer). |
-| `baobab release verify --target DIR` | Runtime: run the Task portal browser workflow against a separate database. |
-| `baobab release upgrade …` | Runtime: guarded PostgreSQL upgrades (`identity`, `prepare`, `rehearse`, `apply`, `accept`, `restore`). |
-
-Existing runtimes change only through `release upgrade`. See [Updates and recovery](../docs/operate/updates.mdx).
-
-### Operate a packaged runtime
-
-| Command | What it does |
-| --- | --- |
-| `baobab start [--port N]` | Start the server with its configured process manager (CLI or systemd). |
-| `baobab stop` | Stop the server. |
-| `baobab restart` | Restart to apply configuration changes. |
-| `baobab status [--check]` | Show owner, readiness and URL. `--check` fails unless the runtime is ready and its Desk, portal and protected API routes respond as expected. |
-| `baobab logs [--lines N]` | Show recent logs, from the journal for systemd services. |
-| `baobab runtime configure …` | Save the port, URL prefix and process manager while stopped. |
-
-`start`, `stop` and `restart` apply only to packaged runtimes. In a clone they point you to `up` and `down`.
-
-Operator settings live in `.baobab/operator.json`; application configuration stays in `.baobab/production.properties`. With systemd configured, commands control the unit and read its journal; they never start a second JVM.
-
-### Backups
-
-| Command | What it does |
-| --- | --- |
-| `baobab backup create` | Clone: archive the H2 or PostgreSQL database, optionally with files. Runtime: matched runtime, database, configuration and files snapshot (stop the runtime first). |
-| `baobab backup restore PATH` | Clone: restore an archive. Runtime: restore a snapshot into a new folder with `--target`, left stopped. |
-
-A runtime snapshot covers the whole runtime, not one app's rows, because apps share users, files and relations.
-
-### Portals and tests
-
-| Command | What it does |
-| --- | --- |
-| `baobab portal create\|register\|dev\|build\|stage\|test\|e2e …` | Develop and stage an app's Angular (or other SPA) portal. |
-| `baobab test run` | Java and CLI regression tests. |
-| `baobab test load …` | Locust load test against a disposable H2 or PostgreSQL server. |
-| `baobab test benchmark …` | Compare lifecycle and lower-level write paths. |
-| `baobab test upgrade …` | Reproduce a packaged PostgreSQL upgrade in a disposable container. |
-
-See [load testing](../docs/reference/load-testing/README.md) for scenarios and reports.
-
-Every command has `--help`.
-
-## Development
-
-The CLI is a Typer application. Commands in `src/baobab_cli/commands/` parse options and print results; `src/baobab_cli/services/` holds the logic and is what the tests exercise.
-
-```bash
-cd baobab-cli
-.venv/bin/python -m unittest discover -s tests -t .        # Windows: .venv\Scripts\python.exe
-```
-
-From the repository root, `baobab test cli` runs the same suite.
-
-Command principles:
-
-- One command per task, and the computer does the work: prerequisites are checked, apps are built in dependency order, and backups are taken automatically.
-- Checks come before changes. A command that cannot finish refuses before it stops a runtime or touches data.
-- Clone and runtime commands never mix: a runtime never builds or clones source, and a clone never runs production lifecycle commands.
+The command is the `baobab-cli` Maven module: commands in `com.baobab.cli`, terminal and process helpers in `com.baobab.cli.support`. It depends on `baobab-core` and reuses its rules, such as app dependencies, app data removal and site keys, rather than repeating them. Run its tests with `./mvnw -pl baobab-cli -am test`.

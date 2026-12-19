@@ -22,12 +22,10 @@ Teams that build internal tools often end up with a separate service, database, 
 ```bash
 git clone https://github.com/DonnC/baobab.git
 cd baobab
-python baobab.py up
+baobab-cli/bin/baobab up
 ```
 
-The first run installs the `baobab` command; use `baobab <command>` from then on.
-
-Requires Java JDK 17, Python 3.10+ and Node.js 22.12+ (tested on 22, 24 and 26). Local development uses H2.
+Requires Java JDK 25 and Node.js 22.22.3+, 24.15+ or 26+. Local development uses H2.
 
 <Image zoom src="/assets/screens/desk-form.png" alt="A Task record in Desk" caption="Desk: forms, lists and history for every document, with no frontend code." />
 
@@ -47,11 +45,9 @@ Requires Java JDK 17, Python 3.10+ and Node.js 22.12+ (tested on 22, 24 and 26).
 ## Deploy and operate
 
 <CardGroup cols={3}>
-  <Card title="Install on Linux" icon="server" href="/operate/install">Deploy from one file.</Card>
+  <Card title="Run with Docker" icon="server" href="/operate/docker">Baobab, Desk and your apps in one image.</Card>
   <Card title="Manage apps" icon="puzzle-piece" href="/operate/apps">Install, update and remove apps.</Card>
-  <Card title="Updates" icon="arrows-rotate" href="/operate/updates">Guarded upgrades and recovery.</Card>
+  <Card title="Configuration" icon="gear" href="/operate/configuration">Settings, HTTPS and Nginx.</Card>
 </CardGroup>
-
-For a local deployment trial on Windows, use [WSL with H2](/start/wsl).
 
 Baobab is under active development. Read [capabilities and limitations](/reference/status) when planning a deployment.

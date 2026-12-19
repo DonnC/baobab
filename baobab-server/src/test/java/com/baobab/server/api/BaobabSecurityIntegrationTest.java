@@ -4,7 +4,7 @@ import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -81,7 +81,7 @@ class BaobabSecurityIntegrationTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.display_name").value("Edited example account"));
         } finally {
             mockMvc.perform(put(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
-                    .contentType(MediaType.APPLICATION_JSON).content(new com.fasterxml.jackson.databind.ObjectMapper()
+                    .contentType(MediaType.APPLICATION_JSON).content(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
                             .writeValueAsString(java.util.Map.of("display_name", original))))
                     .andExpect(status().isOk());
         }
@@ -129,7 +129,7 @@ class BaobabSecurityIntegrationTest {
         String roleId = JsonPath.read(roleResponse, "$.id");
 
         createRolePermission(roleId, """
-                  "module": "task",
+                  "module": "testapp",
                   "has_access": true
                 """);
 
@@ -158,17 +158,17 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].appId", contains("task")));
+                .andExpect(jsonPath("$[*].appId", contains("testapp")));
 
         mockMvc.perform(get("/api/system/status")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.loaded_apps", contains("task")))
+                .andExpect(jsonPath("$.loaded_apps", contains("testapp")))
                 .andExpect(jsonPath("$.loaded_documents", contains("SubTaskItem", "Task")))
                 .andExpect(jsonPath("$.security.current_user.email").value(userEmail))
-                .andExpect(jsonPath("$.security.modules.task.access").value(true))
-                .andExpect(jsonPath("$.security.modules.task.design").value(false))
+                .andExpect(jsonPath("$.security.modules.testapp.access").value(true))
+                .andExpect(jsonPath("$.security.modules.testapp.design").value(false))
                 .andExpect(jsonPath("$.security.documents.Task.read").value(true));
 
         mockMvc.perform(get("/api/core/document/Task/form-runtime")
@@ -176,8 +176,8 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.runtime_metadata.currentUser.email").value(userEmail))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.task.access").value(true))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.task.design").value(false))
+                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.access").value(true))
+                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.design").value(false))
                 .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.read").value(true))
                 .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.design").value(false));
 
@@ -196,13 +196,13 @@ class BaobabSecurityIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-002"));
+                .andExpect(jsonPath("$.code").value("BB-20"));
 
         mockMvc.perform(get("/api/core/document/Project/form-runtime")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ERR-AUTH-002"));
+                .andExpect(jsonPath("$.code").value("BB-20"));
     }
 
     @Test
@@ -240,13 +240,13 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].appId", contains("task")));
+                .andExpect(jsonPath("$[*].appId", contains("testapp")));
 
         mockMvc.perform(get("/api/system/status")
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.loaded_apps", contains("task")))
+                .andExpect(jsonPath("$.loaded_apps", contains("testapp")))
                 .andExpect(jsonPath("$.security.modules['loan-manager']").doesNotExist());
     }
 
@@ -258,7 +258,7 @@ class BaobabSecurityIntegrationTest {
         String userEmail = "multi-role-" + suffix + "@baobab.local";
 
         createRolePermission(taskRoleId, """
-                  "module": "task",
+                  "module": "testapp",
                   "has_access": true
                 """);
         createRolePermission(taskRoleId, """
@@ -301,9 +301,9 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.loaded_apps", contains("loan-manager", "task")))
+                .andExpect(jsonPath("$.loaded_apps", contains("loan-manager", "testapp")))
                 .andExpect(jsonPath("$.loaded_documents", contains("Loan", "SubTaskItem", "Task")))
-                .andExpect(jsonPath("$.security.modules.task.access").value(true))
+                .andExpect(jsonPath("$.security.modules.testapp.access").value(true))
                 .andExpect(jsonPath("$.security.modules['loan-manager'].access").value(true))
                 .andExpect(jsonPath("$.security.documents.Task.read").value(true))
                 .andExpect(jsonPath("$.security.documents.Loan.read").value(true));
@@ -337,7 +337,7 @@ class BaobabSecurityIntegrationTest {
                 .encodeToString((clientId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
 
         createRolePermission(roleId, """
-                  "module": "task",
+                  "module": "testapp",
                   "has_access": true
                 """);
         createRolePermission(roleId, """
@@ -369,8 +369,8 @@ class BaobabSecurityIntegrationTest {
                         .header("Authorization", "Basic " + basicToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.security.current_user.email").value(userEmail))
-                .andExpect(jsonPath("$.loaded_apps", contains("task")))
-                .andExpect(jsonPath("$.security.modules.task.access").value(true))
+                .andExpect(jsonPath("$.loaded_apps", contains("testapp")))
+                .andExpect(jsonPath("$.security.modules.testapp.access").value(true))
                 .andExpect(jsonPath("$.security.documents.Task.read").value(true));
     }
 

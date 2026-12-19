@@ -1,8 +1,11 @@
 package com.baobab.core.tools;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import com.baobab.core.utils.BaobabConstants;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,12 +34,13 @@ import java.util.Set;
  * <pre>BAOBAB_PURGE_URL, BAOBAB_PURGE_USER, BAOBAB_PURGE_PASSWORD  java ... AppDataPurge plan.json report.json</pre>
  */
 public final class AppDataPurge {
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
 
     /** Shared framework tables and the column that names the document a row belongs to. */
     private static final Map<String, String> BY_DOCUMENT = Map.ofEntries(
             Map.entry("tabversion", "ref_type"), Map.entry("tabcomment", "reference_type"),
             Map.entry("tabworkflowaction", "reference_type"), Map.entry("tabexceptionlog", "reference_type"),
+            Map.entry("tabrecordshare", "ref_type"),
             Map.entry("tabclientscript", "document_type"), Map.entry("tabrolepermission", "document_type"),
             Map.entry("tabnamingsequence", "resource_name"), Map.entry("baobab_automation_inbox", "reference_type"));
     /** Automation tables keyed by run, cleared for runs about the app's documents. */
@@ -48,19 +52,28 @@ public final class AppDataPurge {
 
     public record Changelog(String file, List<String> ids) {}
 
+    /**
+     * {@code otherAppIds} are the workspace's other apps, so fields of an app whose prefix starts with this one's
+     * ({@code custom_hr_extra_} for {@code hr-extra} against {@code custom_hr_} for {@code hr}) are left alone.
+     */
     public record Plan(String appId, String packageName, List<String> documents, List<String> tables, List<Changelog> changelogs,
-                       Path filesRoot) {
+                       Path filesRoot, List<String> otherAppIds) {
+        public Plan(String appId, String packageName, List<String> documents, List<String> tables, List<Changelog> changelogs,
+                    Path filesRoot) {
+            this(appId, packageName, documents, tables, changelogs, filesRoot, List.of());
+        }
+
         static Plan read(JsonNode node) {
             var changelogs = new ArrayList<Changelog>();
-            node.path("changelogs").forEach(c -> changelogs.add(new Changelog(c.path("file").asText(), strings(c.path("ids")))));
-            String files = node.path("filesRoot").asText("");
-            return new Plan(node.path("appId").asText(), node.path("packageName").asText(""), strings(node.path("documents")),
-                    strings(node.path("tables")), changelogs, files.isBlank() ? null : Path.of(files));
+            node.path("changelogs").forEach(c -> changelogs.add(new Changelog(c.path("file").asString(""), strings(c.path("ids")))));
+            String files = node.path("filesRoot").asString("");
+            return new Plan(node.path("appId").asString(""), node.path("packageName").asString(""), strings(node.path("documents")),
+                    strings(node.path("tables")), changelogs, files.isBlank() ? null : Path.of(files), strings(node.path("otherAppIds")));
         }
 
         private static List<String> strings(JsonNode array) {
             var values = new ArrayList<String>();
-            array.forEach(value -> values.add(value.asText()));
+            array.forEach(value -> values.add(value.asString("")));
             return values;
         }
     }
@@ -111,6 +124,7 @@ public final class AppDataPurge {
                 count(rows, "tabbackgroundjob", delete(connection, tables, "tabbackgroundjob", "job_class LIKE ?", List.of(plan.packageName() + ".%")));
             purgeRuns(connection, tables, documents, rows);
             purgeHistory(connection, tables, plan, documents, rows);
+            purgeCustomFields(connection, tables, plan, report);
             var dropped = report.putArray("tablesDropped");
             for (String table : plan.tables()) {
                 String actual = tables.get(table.toLowerCase(Locale.ROOT));
@@ -163,12 +177,86 @@ public final class AppDataPurge {
         if (json == null || json.isBlank()) return null;
         try {
             JsonNode node = JSON.readTree(json);
-            if (node.isTextual()) node = JSON.readTree(node.asText()); // Some drivers return JSON as a quoted string.
+            if (node.isString()) node = JSON.readTree(node.asString("")); // Some drivers return JSON as a quoted string.
             JsonNode path = node.path("storage_path");
-            return path.isTextual() ? path.asText() : null;
-        } catch (IOException unreadable) {
+            return path.isString() ? path.asString("") : null;
+        } catch (JacksonException unreadable) {
             return null;
         }
+    }
+
+    /**
+     * The fields the app added to other documents: their columns, live or retired ({@code __del_<stamp>_custom_<app>_...}),
+     * are dropped, and values kept in a record's JSON ({@code additional_data}) are removed. The app's own tables are
+     * dropped whole later.
+     */
+    private static void purgeCustomFields(Connection connection, Map<String, String> tables, Plan plan, ObjectNode report)
+            throws SQLException {
+        String prefix = BaobabConstants.Customization.fieldPrefix(plan.appId());
+        List<String> others = plan.otherAppIds().stream().map(BaobabConstants.Customization::fieldPrefix)
+                .filter(other -> other.length() > prefix.length() && other.startsWith(prefix)).toList();
+        java.util.function.Predicate<String> owned = name -> {
+            String bare = name.toLowerCase(Locale.ROOT).replaceFirst("^__del_\\d+_", "");
+            return bare.startsWith(prefix) && others.stream().noneMatch(bare::startsWith);
+        };
+        Set<String> appTables = new java.util.HashSet<>();
+        plan.tables().forEach(table -> appTables.add(table.toLowerCase(Locale.ROOT)));
+        boolean postgres = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgres");
+        var droppedColumns = report.putArray("customColumnsDropped");
+        int values = 0;
+        for (var table : tables.entrySet()) {
+            if (appTables.contains(table.getKey())) continue;
+            List<String> columns = actualColumns(connection, table.getValue());
+            for (String column : columns) {
+                if (!owned.test(column)) continue;
+                try (var statement = connection.createStatement()) {
+                    statement.execute("ALTER TABLE " + quote(table.getValue()) + " DROP COLUMN " + quote(column));
+                }
+                droppedColumns.add(table.getValue() + "." + column);
+            }
+            String data = columns.stream().filter(column -> column.equalsIgnoreCase("additional_data")).findFirst().orElse(null);
+            boolean hasId = columns.stream().anyMatch(column -> column.equalsIgnoreCase("id"));
+            if (data != null && hasId) values += removeJsonValues(connection, table.getValue(), data, prefix, owned, postgres);
+        }
+        report.put("customValuesRemoved", values);
+    }
+
+    /** Removes the app's keys from each record's JSON, in Java, so it works alike on H2 (text) and PostgreSQL (jsonb). */
+    private static int removeJsonValues(Connection connection, String table, String column, String prefix,
+                                        java.util.function.Predicate<String> owned, boolean postgres) throws SQLException {
+        // H2 keeps the JSON as text already; PostgreSQL's jsonb is read and matched as text.
+        String text = postgres ? "CAST(" + quote(column) + " AS TEXT)" : quote(column);
+        String select = "SELECT id, " + text + " FROM " + quote(table) + " WHERE " + text + " LIKE ?";
+        String update = "UPDATE " + quote(table) + " SET " + quote(column) + " = " + (postgres ? "CAST(? AS jsonb)" : "?") + " WHERE id = ?";
+        int changed = 0;
+        try (var query = prepare(connection, select, List.of("%\"" + prefix + "%"));
+             ResultSet rows = query.executeQuery();
+             var write = connection.prepareStatement(update)) {
+            while (rows.next()) {
+                JsonNode json;
+                try {
+                    json = JSON.readTree(rows.getString(2));
+                } catch (JacksonException unreadable) {
+                    continue;
+                }
+                if (!(json instanceof ObjectNode object)) continue;
+                if (!object.properties().removeIf(entry -> owned.test(entry.getKey()))) continue;
+                write.setString(1, object.toString());
+                write.setObject(2, rows.getObject(1));
+                write.executeUpdate();
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /** Column names as the database stores them, for quoting in DDL. */
+    private static List<String> actualColumns(Connection connection, String table) throws SQLException {
+        var columns = new ArrayList<String>();
+        try (ResultSet rs = connection.getMetaData().getColumns(null, null, table, "%")) {
+            while (rs.next()) columns.add(rs.getString("COLUMN_NAME"));
+        }
+        return columns;
     }
 
     private static Set<String> columns(Connection connection, String table) throws SQLException {
@@ -266,7 +354,7 @@ public final class AppDataPurge {
     }
 
     private static void count(ObjectNode rows, String table, int removed) {
-        if (removed > 0) rows.put(table, rows.path(table).asInt() + removed);
+        if (removed > 0) rows.put(table, rows.path(table).asInt(0) + removed);
     }
 
     private static String marks(int count) { return String.join(",", java.util.Collections.nCopies(count, "?")); }

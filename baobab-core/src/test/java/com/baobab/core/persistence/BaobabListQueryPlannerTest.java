@@ -16,6 +16,34 @@ class BaobabListQueryPlannerTest {
     private final BaobabListQueryPlanner planner = new BaobabListQueryPlanner();
 
     @Test
+    void summariesSelectOnlyRequestedColumnsAndBindInstantWithTheDialect() {
+        var definition = new BResourceDefinition("ExceptionLog","Exception Log","core","tabExceptionLog",true,"UUID",
+                List.of(new BFieldDefinition("seen","last_seen","Last Seen",BFieldType.DATETIME,FieldStorage.PHYSICAL,false,null,true,true),
+                        new BFieldDefinition("trace","stack_trace","Stack Trace",BFieldType.TEXT,FieldStorage.JSONB,false,null,false,false)));
+        var instant=java.time.Instant.parse("2026-12-06T00:00:00Z");
+        var plan=planner.planProjectedListQuery(definition,List.of(new FilterCriterion("last_seen",SqlFilterOperator.GTE,instant)),null,List.of("name","last_seen"),25,0,"default");
+        assertThat(plan.sql()).startsWith("SELECT name,last_seen FROM").doesNotContain("additional_data").doesNotContain("stack_trace");
+        assertThat(plan.parameters()).contains(instant.atOffset(java.time.ZoneOffset.UTC));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->planner.validateProjection(definition,List.of("stack_trace")))
+                .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+    }
+
+    @Test
+    void anyOfTakesAnyNumberOfGroupsAndNoneMatchesNothing() {
+        var definition = new BResourceDefinition("Transfer", "Transfer", "stock", "tabTransfer", true, "UUID",
+                List.of(new BFieldDefinition("a", "sender", "Sender", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true),
+                        new BFieldDefinition("b", "receiver", "Receiver", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));
+        var sender = new FilterCriterion("sender", SqlFilterOperator.EQ, "North");
+        var receiver = new FilterCriterion("receiver", SqlFilterOperator.EQ, "South");
+        var mine = new FilterCriterion("owner", SqlFilterOperator.EQ, "ana");
+
+        var plan = planner.planCountQuery(definition, List.of(FilterCriterion.anyOf(List.of(sender), List.of(receiver), List.of(mine))), "default");
+        assertThat(plan.sql()).endsWith("AND ((1 = 1 AND sender = ?) OR (1 = 1 AND receiver = ?) OR (1 = 1 AND owner = ?))");
+        assertThat(plan.parameters()).containsExactly("default", "North", "South", "ana");
+        assertThat(planner.planCountQuery(definition, List.of(FilterCriterion.anyOf()), "default").sql()).endsWith("AND (1 = 0)");
+    }
+
+    @Test
     void shouldBuildTenantScopedQueryForPhysicalAndJsonbFilters() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",
@@ -74,7 +102,7 @@ class BaobabListQueryPlannerTest {
                 "tenant-a"
         );
 
-        assertThat(plan.sql()).contains("JSON_VALUE(additional_data, '$.description') LIKE ?");
+        assertThat(plan.sql()).contains("BAOBAB_JSON_TEXT(additional_data, 'description') LIKE ?");
     }
 
     @Test
@@ -109,7 +137,7 @@ class BaobabListQueryPlannerTest {
         resource.setDynamicValue("description", "Review customer onboarding flow");
         resource.setDynamicValue("assigned_to", "operator@example.com");
 
-        BaobabDB baobabDB = new BaobabDB(new com.fasterxml.jackson.databind.ObjectMapper(), planner);
+        BaobabDB baobabDB = new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), planner);
         PreparedInsertStatement statement = baobabDB.prepareInsert(definition, resource);
 
         assertThat(statement.sql())

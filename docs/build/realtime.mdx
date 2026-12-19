@@ -3,7 +3,7 @@ title: Realtime delivery
 description: Trace realtime service dispatch through Spring events and the STOMP publisher.
 ---
 
-Realtime is a separate publication mechanism. A document being saved does not automatically mean every client has received a notification; a hook or business service must deliberately publish the relevant event.
+Realtime is a separate publication mechanism. Saving a document tells open pages only that records of its type changed, so [App Homes](/build/app-home#numbers-that-stay-current) stay current. Anything people should be told about is published by a hook or business service.
 
 ## Publish and listen
 
@@ -15,14 +15,14 @@ realtimeService.publish(RealtimeDispatchRequest.builder()
         .category("project.saved")
         .title("Project updated")
         .message("Project " + project.getProjectName() + " was saved.")
-        .actionUrl("/desk/project/" + project.getName())
+        .actionUrl(DeskLinks.document(project))
         .payload(Map.of("status", project.getStatus()))
         .build());
 ```
 
 Another app can react to published messages without a save-hook dependency. Implement `BaobabRealtimeListener` (`supports` filters events, `onPublished` handles them), or observe `BaobabRealtimePublishedEvent` with Spring's `@EventListener`.
 
-Realtime messages are not stored. For mentions or alerts that must persist, save the business record first (a `Comment`, for example), then publish a notification that prompts clients to refetch it.
+Realtime messages are not stored. For messages people must see later, use [notifications](/build/notifications): they are kept in each user's inbox, sent by email or webhook if needed, and retried. For other state that must persist, save the business record first (a `Comment`, for example), then publish a message that prompts clients to refetch it.
 
 ## Dispatch path
 

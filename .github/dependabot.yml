@@ -1,17 +1,22 @@
 # One grouped pull request per package type, once a month, into develop.
 # Security fixes arrive as they are published, also grouped into one pull request.
+# It covers the framework and one example, the Task app. RPA and the other examples are ignored at the end.
 # Major versions are skipped: framework upgrades (Spring Boot, Java, Angular) are planned by hand.
 version: 2
 updates:
   - package-ecosystem: maven
-    directories: ["/", "/sdk/java/rpa", "/baobab-apps/baobab-task", "/baobab-apps/baobab-java-rpa-playwright"]
+    directories: ["/", "/baobab-apps/baobab-task"]
+    # The root build lists these as modules.
+    exclude-paths: ["sdk/java/rpa/**", "baobab-apps/baobab-java-rpa-playwright/**"]
     target-branch: develop
     schedule: {interval: monthly}
     open-pull-requests-limit: 2
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "org.springframework.boot:*"
+      # Spring Boot manages most library versions (Jackson, JUnit, springdoc and more); newer minors
+      # can need a newer Boot, so Maven version updates are patch-only.
+      - dependency-name: "*"
         update-types: ["version-update:semver-minor"]
     groups:
       maven:
@@ -22,13 +27,21 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directories: ["/baobab-client", "/baobab-apps/baobab-task/portals/operations", "/sdk/typescript/portal", "/sdk/typescript/ui"]
+    directories: ["/desk", "/baobab-apps/baobab-task/portals/operations", "/sdk/typescript/portal", "/sdk/typescript/ui"]
     target-branch: develop
     schedule: {interval: monthly}
     open-pull-requests-limit: 2
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Desk moves to a new Angular version together with vant-flow.
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular-devkit/*"
+        update-types: ["version-update:semver-major"]
+      # monaco-editor is pre-1.0, so a minor version can break ngx-monaco-editor-v2 and vant-flow.
+      - dependency-name: "monaco-editor"
+        update-types: ["version-update:semver-minor"]
     groups:
       npm:
         applies-to: version-updates
@@ -38,7 +51,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: pip
-    directories: ["/baobab-cli", "/sdk/python/rpa", "/baobab-apps/python-rpa-selenium"]
+    directory: "/baobab-cli"
     target-branch: develop
     schedule: {interval: monthly}
     open-pull-requests-limit: 2
@@ -61,3 +74,18 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Not maintained by Dependabot. The entries are needed because security updates look everywhere by default.
+  - package-ecosystem: maven
+    directories: ["/sdk/java/rpa", "/baobab-apps/baobab-java-rpa-playwright"]
+    schedule: {interval: monthly}
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: pip
+    directories: ["/sdk/python/rpa", "/baobab-apps/python-rpa-selenium"]
+    schedule: {interval: monthly}
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"

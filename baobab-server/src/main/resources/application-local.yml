@@ -18,6 +18,9 @@ baobab:
   runtime:
     mode: builder
     allow-core-document-authoring: true
+  notifications:
+    # Email links and the logo point at the Desk dev server.
+    site-url: "http://127.0.0.1:4200"
   realtime:
     # The Desk dev server proxies the socket from another port.
     allowed-origins: "http://127.0.0.1:4200,http://localhost:4200"

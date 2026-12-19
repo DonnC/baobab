@@ -1,188 +1,50 @@
 ---
 title: Manage apps
-description: Install, back up, deactivate and update custom apps.
+description: Add, update and remove custom apps, in a clone and in the Docker image.
 ---
 
-Apps are installed separately from core. A compiled app release contains its JAR, metadata, migrations, dependencies and optional portal build.
+Apps are installed separately from core. Each one is its own repository under `baobab-apps/`, with its documents, Java code, migrations, roles and optional portals.
 
 <Warning>Install only trusted apps: their Java code runs with the framework's privileges.</Warning>
 
-Install the apps it [depends on](/build/documents#depend-on-another-app) first. Install, enable and upgrade commands check the installed apps against the app's declared dependencies. If anything is missing, disabled or out of range, they refuse before stopping the runtime.
+An app names the apps it [depends on](/build/documents#depend-on-another-app), with version ranges. `baobab app install` refuses an app whose required apps are missing or out of range, and the server refuses to start with such a set.
 
-## Install an app
-
-Build the app's release in a clone, or obtain it from its publisher. These examples use Task:
+## In a clone
 
 ```bash
-baobab release app task --output task-release.zip
-```
-
-On a server with [several sites](/operate/install#add-further-sites), use that site's own command, such as `baobab-acme`, and its own folders under `/srv/baobab-acme`. Apps are installed per site.
-
-### Stage the package
-
-On a server installation, place the ZIP where the site's service account can read it:
-
-```bash
-sudo install -d -o baobab -g baobab -m 750 /srv/baobab/.baobab/releases
-sudo install -o baobab -g baobab -m 600 ./task-release.zip /srv/baobab/.baobab/releases/
-```
-
-Package ZIPs belong under `.baobab/releases/`. Installed app folders belong under `baobab-apps/`; the CLI creates them.
-
-### Install
-
-<Tabs groupId="database">
-  <TabItem label="PostgreSQL" value="postgres">
-    <Steps>
-      <Step title="Pause writers" icon="pause">
-        Pause Baobab traffic and external writers. Isolate jobs and integrations that must not run during rehearsal.
-      </Step>
-      <Step title="Install" icon="download">
-        ```bash
-        baobab app install /srv/baobab/.baobab/releases/task-release.zip --writers-paused --side-effects-isolated
-        ```
-
-        If the runtime's database role may create databases (`CREATEDB`), the CLI creates an empty `baobab_rehearsal_<app>_<id>` database on the same server, rehearses there and drops it after a successful installation. A failed installation keeps it for inspection and prints its name.
-      </Step>
-    </Steps>
-
-    <Accordion title="The database role cannot create databases">
-      Ask an administrator for an empty database and pass it explicitly:
-
-      ```bash
-      sudo -u postgres createdb --owner=baobab --template=template0 baobab_rehearsal_task
-      baobab app install /srv/baobab/.baobab/releases/task-release.zip --writers-paused --side-effects-isolated         --rehearsal-db-url jdbc:postgresql://127.0.0.1:5432/baobab_rehearsal_task --rehearsal-db-user baobab
-      ```
-
-      Use your configured database role in place of `baobab`, and enter its password when prompted. Either way, the check happens before Baobab is stopped.
-    </Accordion>
-
-    <Info>The confirmation flags record your precautions; they do not stop external writers or isolate integrations for you.</Info>
-  </TabItem>
-  <TabItem label="Local H2" value="h2">
-    For a user-mode packaged installation:
-
-    ```bash
-    baobab app install /absolute/path/task-release.zip
-    ```
-
-    The CLI creates and uses a cloned H2 database for rehearsal.
-  </TabItem>
-</Tabs>
-
-### Add sample records
-
-Releases install without sample records. To add the ones an app ships, for a demonstration or training site, ask for them and restart:
-
-```bash
-baobab app sample-data task
-baobab restart
-```
-
-Each workspace on the site gets them once. They are ordinary records; uninstalling the app removes them. See [app data](/build/app-data).
-
-## What installation does
-
-```mermaid
-flowchart LR
-    V[Validate package<br/>and runtime] --> S[Stop runtime<br/>+ matched backup]
-    S --> R[Rehearse on a<br/>restored copy]
-    R --> C{Existing data<br/>unchanged?}
-    C -->|yes| L[Install live<br/>and check]
-    C -->|no| X[Stop: live runtime<br/>untouched]
-    L --> O((Reopen access))
-```
-
-1. Validate the package and current runtime, including that its libraries do not clash with the framework's or another app's.
-2. Stop the managed runtime and capture a matched backup.
-3. Restore the backup into an isolated candidate and install the app there.
-4. Compare existing records and constraints.
-5. Install the verified artifacts in the live runtime and check it before reopening access.
-
-PostgreSQL backup and rehearsal files are written to the private directory printed by the command, usually `/var/tmp/baobab-app-install-...`. H2 snapshots live under `.baobab/backups/app-install-...`. Copy snapshots to protected durable storage; they contain sensitive data and configuration.
-
-## Check the app
-
-```bash
+baobab app install https://github.com/team/baobab-expenses.git   # Or a folder, or a zip holding one app
+baobab up                                                       # Builds the app and its portals, then restarts
 baobab app list
-baobab status
 ```
+
+When an app ships sample records, `app install` asks whether to load them; they load on the next start, once per workspace. See [app data](/build/app-data).
+
+To update an app, pull its repository and run `baobab up`. Migrations run when the server starts. Migrations that have already run must stay exactly as they were: add a new file for each change.
 
 <Image zoom src="/assets/screens/desk-installed-apps.png" alt="The Installed App list in Desk" caption="Desk lists installed apps under Installed App." />
 
-Task is installed under `/srv/baobab/baobab-apps/baobab-task`. Its portal is served at `/baobab/task-portal/`, using the same account credentials as Desk.
-
-Sign in, create or edit a record, and confirm it persists after refresh. Release paused traffic after your application checks pass. Portal hosting needs no additional Nginx route.
-
-## Back up and restore
-
-Take a cold snapshot with the runtime stopped:
+## Remove an app
 
 ```bash
-baobab stop
-baobab backup create
+baobab down
+baobab app uninstall expenses
 ```
 
-The snapshot includes the whole runtime, database, configuration and managed files. Shared users, comments and relations make it more than an export of one app's rows.
+`uninstall` backs up first (`--no-backup` skips that), then removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its custom fields, its migration history and its files. Its source folder stays, so `baobab app install expenses` brings it back with empty data. It is refused while an installed app depends on it.
 
-Restore a cold snapshot into a new runtime:
+<Warning>Leftover tables and migration history are what break a later reinstall, so removal is complete by design.</Warning>
+
+## On a server
+
+A server runs the [Docker image](/operate/docker), and the apps are part of the image: name them when you build it. To add or update an app, update its folder in the clone and build the image again. Back up before each new image, as the [Docker page](/operate/docker#back-up-and-restore) shows.
+
+Leaving an app out of a later image stops it but keeps its data.
+
+## Back up and restore in a clone
 
 ```bash
-baobab backup restore /absolute/path/snapshot-UUID --target /new/recovery/runtime
+baobab backup
+baobab restore .baobab/backups/baobab-20261219-101500.zip
 ```
 
-For PostgreSQL, also supply `--recovery-db-url` and `--recovery-db-user` for an empty `baobab_recovery_*` database. Recovery is left stopped for configuration and inspection.
-
-Guarded PostgreSQL installation and upgrade snapshots use [`release upgrade restore`](/operate/updates#recovery) instead of `backup restore`.
-
-## Deactivate or remove
-
-Each of these runs with the runtime stopped:
-
-```bash
-baobab stop
-baobab app <command> task
-baobab start
-```
-
-| Command | Effect |
-| --- | --- |
-| `uninstall` | Takes a matched backup, then removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its migration history and its files. The release stays, so `enable` brings it back with empty data. |
-| `enable` | Reactivates the retained release. Its tables are created again on start. |
-| `delete` | Does what `uninstall` does, and archives the release into the backup. |
-
-Both ask for confirmation; pass `--force` in scripts. `--no-backup` skips the backup, and then the removal cannot be undone.
-
-<Warning>Leftover tables and migration history are what break a later reinstall, so removal is complete by design. While an enabled app depends on the app, uninstall and removal are refused; uninstall the dependent apps first.</Warning>
-
-To install without rehearsing on a copy of the database first, add `--no-rehearsal`. The backup and the gated checks still run, and the installation record says the rehearsal was skipped.
-
-## Update an app or portal
-
-`app install` is for an app the server does not have yet, and refuses one it does. A newer release of an installed app, with or without new migrations or portal changes, takes one command:
-
-```bash
-baobab app update /srv/baobab/.baobab/releases/task-release.zip --writers-paused --side-effects-isolated
-```
-
-Build the new ZIP with `baobab release app` and [stage it](#stage-the-package) as before. Everything travels inside it: the JAR, metadata, Liquibase migrations and portal build, so there is no separate step for any of them and no loose files to copy. The same rules apply as for a PostgreSQL install: pause traffic and external writers first, and pass `--rehearsal-db-url` and `--rehearsal-db-user` if the database role cannot create databases.
-
-The command checks the app's dependencies and libraries, stops the runtime, takes a matched backup, rehearses on a copy of the database, compares existing data, then applies the release and reopens access. If the rehearsal fails, nothing live has changed.
-
-```mermaid
-flowchart LR
-    Z[New app ZIP] --> D{Dependencies,<br/>libraries,<br/>migrations OK?}
-    D -->|no| N[Refused.<br/>Nothing stopped]
-    D -->|yes| B[Stop + backup] --> R[Rehearse on copy] --> A[Apply + reopen]
-```
-
-Rules for the new release:
-
-- **Migrations are added, never edited.** Migrations that have run must stay exactly as they were; add a new file instead.
-- **Migrations are additive.** Add tables, columns, indexes and constraints. Anything that changes or removes existing data is refused; see [allowed migrations](/reference/upgrade-policy#allowed-migrations).
-- **PostgreSQL only.** H2 runtimes can install an app but not update one, so use PostgreSQL for anything you intend to keep.
-
-Update each [site](/operate/install#add-further-sites) on its own, with its own command, such as `baobab-acme app update`.
-
-In a clone an app is source, not a release: pull its changes and run `baobab up`, or keep `baobab dev` running. Migrations apply when the server starts, and `baobab portal build` rebuilds a portal.
+A backup holds the database, uploaded files and the site keys that encrypt [secret fields](/build/security#secret-fields). A restore changes all three or nothing, and needs Baobab stopped.

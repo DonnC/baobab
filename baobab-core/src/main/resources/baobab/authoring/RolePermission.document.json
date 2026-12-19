@@ -1,171 +1,211 @@
 {
-  "name" : "RolePermission",
-  "module" : "core",
-  "description" : "Role Permission",
-  "version" : "1",
-  "is_child_table" : false,
-  "is_stepper" : false,
-  "show_section_navigator" : false,
-  "intro_color" : "blue",
-  "metadata" : {
+  "name": "RolePermission",
+  "module": "core",
+  "description": "Role Permission",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
     "resource_label": "Role Permission",
-    "resource_type" : "document",
-    "tenant_scoped" : true,
-    "track_changes" : false,
-    "table_name" : "tabRolePermission",
-    "autoname" : "autoincrement"
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabRolePermission",
+    "autoname": "autoincrement"
   },
-  "sections" : [ {
-    "id" : "generated_main",
-    "label" : "Main",
-    "description" : "",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "generated_left",
-      "fields" : [ {
-        "id" : "role-permission-role",
-        "fieldname" : "role",
-        "fieldtype" : "Link",
-        "label" : "Role",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Role",
-        "link_config" : {
-          "data_source" : "/api/core/document/Role/options",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "method" : "GET",
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "results_path" : "items",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "role-permission-role",
+              "fieldname": "role",
+              "fieldtype": "Link",
+              "label": "Role",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Role",
+              "link_config": {
+                "data_source": "/api/core/document/Role/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "baobab": {
+                "virtual": false,
+                "index": true
+              }
+            },
+            {
+              "id": "role-permission-module",
+              "fieldname": "module",
+              "fieldtype": "Url",
+              "label": "Module",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Module",
+              "link_config": {
+                "data_source": "/api/core/document/Module/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              }
+            },
+            {
+              "id": "role-permission-read",
+              "fieldname": "has_read",
+              "fieldtype": "Check",
+              "label": "Read",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "role-permission-create",
+              "fieldname": "has_create",
+              "fieldtype": "Check",
+              "label": "Create",
+              "default": "0",
+              "in_list_view": true
+            }
+          ]
         },
-        "baobab" : {
-          "virtual" : false,
-          "index" : true
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "role-permission-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Url",
+              "label": "Document Type",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Document",
+              "link_config": {
+                "data_source": "/api/core/document/Document/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              }
+            },
+            {
+              "id": "role-permission-access",
+              "fieldname": "has_access",
+              "fieldtype": "Check",
+              "label": "Access",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "role-permission-write",
+              "fieldname": "has_write",
+              "fieldtype": "Check",
+              "label": "Write",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "role-permission-design",
+              "fieldname": "can_design",
+              "fieldtype": "Check",
+              "label": "Design",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "role-permission-delete",
+              "fieldname": "has_delete",
+              "fieldtype": "Check",
+              "label": "Delete",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "role-permission-actions",
+              "fieldname": "actions",
+              "fieldtype": "Text",
+              "label": "Actions"
+            },
+            {
+              "id": "role-permission-shipped-actions",
+              "fieldname": "shipped_actions",
+              "fieldtype": "Text",
+              "label": "Shipped Actions",
+              "hidden": true
+            }
+          ]
         }
-      }, {
-        "id" : "role-permission-module",
-        "fieldname" : "module",
-        "fieldtype" : "Url",
-        "label" : "Module",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Module",
-        "link_config" : {
-          "data_source" : "/api/core/document/Module/options",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "method" : "GET",
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "results_path" : "items",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20
-        }
-      }, {
-        "id" : "role-permission-read",
-        "fieldname" : "has_read",
-        "fieldtype" : "Check",
-        "label" : "Read",
-        "default" : "0",
-        "in_list_view" : true
-      }, {
-        "id" : "role-permission-create",
-        "fieldname" : "has_create",
-        "fieldtype" : "Check",
-        "label" : "Create",
-        "default" : "0",
-        "in_list_view" : true
-      } ]
-    }, {
-      "id" : "generated_right",
-      "fields" : [ {
-        "id" : "role-permission-document-type",
-        "fieldname" : "document_type",
-        "fieldtype" : "Url",
-        "label" : "Document Type",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Document",
-        "link_config" : {
-          "data_source" : "/api/core/document/Document/options",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "method" : "GET",
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "results_path" : "items",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20
-        }
-      }, {
-        "id" : "role-permission-access",
-        "fieldname" : "has_access",
-        "fieldtype" : "Check",
-        "label" : "Access",
-        "default" : "0",
-        "in_list_view" : true
-      }, {
-        "id" : "role-permission-write",
-        "fieldname" : "has_write",
-        "fieldtype" : "Check",
-        "label" : "Write",
-        "default" : "0",
-        "in_list_view" : true
-      }, {
-        "id" : "role-permission-design",
-        "fieldname" : "can_design",
-        "fieldtype" : "Check",
-        "label" : "Design",
-        "default" : "0",
-        "in_list_view" : true
-      }, {
-        "id" : "role-permission-delete",
-        "fieldname" : "has_delete",
-        "fieldtype" : "Check",
-        "label" : "Delete",
-        "default" : "0",
-        "in_list_view" : true
-      }, {
-        "id" : "role-permission-actions",
-        "fieldname" : "actions",
-        "fieldtype" : "Text",
-        "label" : "Actions"
-      }, {
-        "id" : "role-permission-shipped-actions",
-        "fieldname" : "shipped_actions",
-        "fieldtype" : "Text",
-        "label" : "Shipped Actions",
-        "hidden" : true
-      } ]
-    } ]
-  } ],
-  "actions" : {
-    "save" : {
-      "label" : "Save Draft",
-      "visible" : true,
-      "type" : "secondary"
+      ]
     },
-    "submit" : {
-      "label" : "Save",
-      "visible" : true,
-      "type" : "primary"
+    {
+      "id": "role_permission_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "role_permission_help_0",
+          "fields": [
+            {
+              "id": "role-permission-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>What a rule grants</h4>\n<p>Set either a <b>Module</b> (every document in it) or one <b>Document Type</b>. A role has one rule per module and per document type. Rules only grant: a user gets everything their roles grant, combined.</p>\n<h4>Rights</h4>\n<ul>\n<li><b>Access</b>: the module or document appears in Desk. Any other right implies it.</li>\n<li><b>Read</b>: lists and records.</li>\n<li><b>Create</b>, <b>Write</b>, <b>Delete</b>: the matching record operations. Write and Delete include Read.</li>\n<li><b>Design</b>: change the form and fields of the document (or every document in the module), without reading records.</li>\n<li><b>Actions</b>: named actions an app checks for this document, such as <code>approve</code>; one per line. They include Read.</li>\n</ul>\n<h4>Example</h4>\n<p>Give <i>Accounts User</i> Read and Write on <i>Invoice</i>, and <i>Accounts Manager</i> Delete as well. A user with both roles can read, write and delete invoices.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/security#roles-and-permissions\" target=\"_blank\" rel=\"noopener\">Roles and permissions</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
     }
   },
-  "track_changes" : true
+  "track_changes": true
 }

@@ -32,12 +32,18 @@ public abstract class _${className} extends ${documentBaseClass} {
     private ${field.javaType} ${field.propertyName};
     private ${field.referencedDocumentType!"com.baobab.core.document.GenericDocument"} ${field.propertyName}Doc;
     <#elseif field.storage == 'PHYSICAL' || field.storage == 'SYSTEM'>
+    <#if field.fieldType == 'SECRET'>
+    /** Sealed Secret value; read the plain value with {@code Baobab.secret(this, "${field.fieldName}")} and never return, log or store it. */
+    </#if>
     private ${field.javaType} ${field.propertyName};
     </#if>
 </#list>
 
 <#list fields as field>
     <#if field.dynamicAccessor>
+    <#if field.fieldType == 'SECRET'>
+    /** Sealed Secret value; read the plain value with {@code Baobab.secret(this, "${field.fieldName}")} and never return, log or store it. */
+    </#if>
     public ${field.javaType} get${field.accessorName}() {
         <#if field.javaType == 'java.math.BigDecimal'>
         return readBigDecimalDataValue("${field.fieldName}");
@@ -49,6 +55,8 @@ public abstract class _${className} extends ${documentBaseClass} {
         return readLocalDateDataValue("${field.fieldName}");
         <#elseif field.javaType == 'java.time.LocalDateTime'>
         return readLocalDateTimeDataValue("${field.fieldName}");
+        <#elseif field.javaType == 'java.util.List<String>'>
+        return readStringListDataValue("${field.fieldName}");
         <#else>
         return readDataValue("${field.fieldName}", ${field.javaType}.class);
         </#if>

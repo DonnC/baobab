@@ -1,8 +1,6 @@
 package com.baobab.core.service;
 
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.BaobabCacheRegion;
-import com.baobab.core.cache.CacheScope;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.controller.BaobabMethod;
 import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.document.BaobabDocument;
@@ -29,22 +27,20 @@ import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
+import org.springframework.cache.Cache;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baobab.core.utils.BaobabUuidUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.BeanWrapper;
-import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -52,7 +48,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.baobab.core.utils.BaobabTextUtils.toCamelCase;
 
 /**
  * Abstract base service for all Baobab documents.
@@ -63,6 +58,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
     protected final BaobabDB baobabDB;
     protected final BResourceRegistry resourceRegistry;
     private final DocumentPersistenceAdapter defaultPersistenceAdapter;
+    private final DocumentValues values = new DocumentValues(this);
+    private final FetchedValues fetchedValues = new FetchedValues(this, values);
 
     @Getter
     protected final Class<T> docClass;
@@ -77,7 +74,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     protected DocumentPersistenceAdapterRegistry persistenceAdapterRegistry;
 
     @Autowired(required = false)
-    protected BaobabCacheManager documentCacheManager;
+    protected BaobabCaches documentCaches;
 
     @Autowired(required = false)
     protected BaobabMetrics metrics;
@@ -87,6 +84,16 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     @Autowired(required = false)
     protected NamingService namingService;
+
+    @Autowired(required = false)
+    protected com.baobab.core.security.BaobabSecrets secrets;
+
+    /** Looked up when a field fills from a link: it reads documents itself. */
+    @Autowired(required = false)
+    org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readableRecords;
+
+    @Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime;
 
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
@@ -139,23 +146,22 @@ public abstract class DocumentService<T extends BaobabDocument> {
         hydrateDocument(documentType, doc, doc.getData());
         prepareForSave(definition, doc);
         T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc, hadDocumentIdentityBeforeSave);
+        fetchedValues.fill(definition, doc, () -> oldDoc != null || !hadDocumentIdentityBeforeSave ? oldDoc
+                : getDocument(documentType, doc.getName()).orElse(null));
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
         boolean storedBefore = hadDocumentIdentityBeforeSave && (oldDoc != null
                 || (!shouldLoadOldDocument(definition, documentType, doc) && overridesLifecycle()
                         && storedAlready(definition, documentType, doc)));
-        if (!storedBefore) {
-            CREATING.get().put(doc, Boolean.TRUE);
-        }
-        try {
+        if (storedBefore) {
             return runSave(definition, documentType, doc, lifecycleContext, startedAt);
-        } finally {
-            CREATING.get().remove(doc);
         }
+        java.util.Map<BaobabDocument, Boolean> creating = new java.util.IdentityHashMap<>(CREATING.orElse(java.util.Map.of()));
+        creating.put(doc, Boolean.TRUE);
+        return ScopedValue.where(CREATING, creating).call(() -> runSave(definition, documentType, doc, lifecycleContext, startedAt));
     }
 
-    /** Documents being inserted on this thread, by identity, so nested saves keep their own answer. */
-    private static final ThreadLocal<java.util.Map<BaobabDocument, Boolean>> CREATING =
-            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+    /** Documents being inserted by the running save, by identity, so nested saves keep their own answer. */
+    private static final ScopedValue<java.util.Map<BaobabDocument, Boolean>> CREATING = ScopedValue.newInstance();
 
     /**
      * Whether {@code doc} is being inserted by the save now running, for use in {@code beforeValidate},
@@ -163,7 +169,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * then, so they cannot tell.
      */
     protected boolean isNew(T doc) {
-        return CREATING.get().containsKey(doc);
+        return CREATING.isBound() && CREATING.get().containsKey(doc);
     }
 
     private static final java.util.Map<Class<?>, Boolean> OVERRIDES_LIFECYCLE = new java.util.concurrent.ConcurrentHashMap<>();
@@ -202,6 +208,22 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeSave(doc);
         fireHook(documentType, HookEvent.BEFORE_SAVE, doc, lifecycleContext);
 
+        requireUniqueValues(definition, documentType, doc);
+        requireColumnLengths(definition, doc);
+        // Read at most once, and only when a value is about to be refused.
+        java.util.function.Supplier<Optional<? extends BaobabDocument>> stored = new java.util.function.Supplier<>() {
+            private Optional<? extends BaobabDocument> found;
+            @Override public Optional<? extends BaobabDocument> get() {
+                if (found == null) {
+                    found = doc.getId() == null ? Optional.empty()
+                            : resolvePersistenceAdapter(definition, doc).findById(definition, docClass, doc.getId());
+                }
+                return found;
+            }
+        };
+        values.requireFilled(definition, doc, stored);
+        values.requireOfferedChoices(definition, doc, stored);
+        values.sealSecrets(definition, documentType, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
         boolean markSaved = saved != doc && isNew(doc);
@@ -216,7 +238,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
         }
         fireHook(documentType, HookEvent.AFTER_SAVE, saved, lifecycleContext);
+        if (lifecycleContext.oldDocument() != null && !java.util.Objects.equals(lifecycleContext.oldDocument().getName(), saved.getName()))
+            evictCachedDocument(definition, documentType, (T) lifecycleContext.oldDocument());
         cacheDocument(definition, documentType, saved);
+        announceChange(definition);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_SAVE, startedAt, documentType);
         return saved;
     }
@@ -238,6 +263,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return;
         }
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (definition.single()) {
+            throw new BaobabValidationException(definition.resourceLabel() + " cannot be deleted; change its values instead.");
+        }
         T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc);
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
 
@@ -249,6 +277,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         afterDelete(doc);
         fireHook(documentType, HookEvent.AFTER_DELETE, doc, lifecycleContext);
+        announceChange(definition);
         recordOperationMetric(BaobabConstants.Metrics.DOCUMENT_DELETE, startedAt, documentType);
     }
 
@@ -328,6 +357,42 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return loaded;
     }
 
+    /**
+     * The record of a single document type: the saved one, or a new unsaved one with the type's default values.
+     * Save it with {@link #save}; the first save creates it.
+     */
+    @Transactional(readOnly = true)
+    public T getSingle(String documentType) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (!definition.single()) {
+            throw new BaobabValidationException(definition.resourceLabel() + " is not a single document type.");
+        }
+        return getDocument(documentType, documentType).orElseGet(() -> newSingle(definition, documentType));
+    }
+
+    @SuppressWarnings("unchecked")
+    private T newSingle(BResourceDefinition definition, String documentType) {
+        T fresh;
+        if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
+            try {
+                var constructor = docClass.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                fresh = constructor.newInstance();
+            } catch (ReflectiveOperationException exception) {
+                throw new BaobabPersistenceException("Cannot create a " + docClass.getSimpleName(), exception);
+            }
+        } else {
+            fresh = (T) new GenericDocument();
+        }
+        fresh.setResourceType(documentType);
+        fresh.setName(documentType);
+        if (definition.tenantScoped()) {
+            TenantContext.current().map(execution -> execution.tenantId()).ifPresent(fresh::setTenantId);
+        }
+        applyDefaultValues(definition, fresh);
+        return fresh;
+    }
+
     @Transactional(readOnly = true)
     public Optional<T> findById(Object id) {
         UUID parsedId = BaobabUuidUtils.parseUuid(id)
@@ -348,7 +413,17 @@ public abstract class DocumentService<T extends BaobabDocument> {
     public T hydrateDocument(String documentType, T document, Map<String, Object> values) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         document.setResourceType(documentType);
-        applyIncomingValues(definition, document, values);
+        this.values.apply(definition, document, values);
+        return document;
+    }
+
+    /**
+     * {@link #hydrateDocument} for values someone sent: a field they sent empty stays empty, also when it would
+     * otherwise be filled from a linked record.
+     */
+    public T applyInput(String documentType, T document, Map<String, Object> values) {
+        hydrateDocument(documentType, document, values);
+        fetchedValues.keepEmpty(resourceRegistry.getRequired(documentType), document, values);
         return document;
     }
 
@@ -368,7 +443,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
         for (var field : definition.fields()) {
             Object value = document.fieldValue(field.fieldname());
-            payload.put(field.fieldname(), serializeDocumentValue(field.options(), value));
+            payload.put(field.fieldname(), values.serialize(field.options(), value));
         }
         return payload;
     }
@@ -422,9 +497,21 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return methods;
     }
 
+    /** The methods marked {@code @BaobabMethod(assistant = true)}, by name, with the permission each needs. */
+    public java.util.SortedMap<String, String> assistantMethods(String documentType) {
+        java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
+        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+            BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
+            if (annotation != null && annotation.assistant()) {
+                methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
+            }
+        }
+        return methods;
+    }
+
     /**
      * The document's own actions, offered when granting a role: those its {@code @BaobabMethod}s ask for, and
-     * those its service declares with {@code @BaobabActions} for code that checks them itself.
+     * those declared for it with {@code @BaobabActions}, for code that checks them itself.
      */
     public java.util.SortedSet<String> declaredActions(String documentType) {
         java.util.SortedSet<String> actions = new java.util.TreeSet<>();
@@ -435,13 +522,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
         com.baobab.core.controller.BaobabActions declared = org.springframework.core.annotation.AnnotationUtils
                 .findAnnotation(org.springframework.aop.support.AopUtils.getTargetClass(owner),
                         com.baobab.core.controller.BaobabActions.class);
-        if (declared != null) {
-            for (String action : declared.value()) {
-                String normalized = BaobabDocumentPermission.normalizeAction(action);
-                if (!normalized.isEmpty() && !isStandardPermission(normalized)) {
-                    actions.add(normalized);
-                }
-            }
+        java.util.stream.Stream.concat(
+                        declared == null || !declared.document().isBlank() ? java.util.stream.Stream.empty() : java.util.Arrays.stream(declared.value()),
+                        serviceRegistry == null ? java.util.stream.Stream.empty() : serviceRegistry.actionsDeclaredFor(documentType).stream())
+                .map(BaobabDocumentPermission::normalizeAction)
+                .filter(action -> !action.isEmpty() && !isStandardPermission(action))
+                .forEach(actions::add);
+        if (resourceRegistry.find(documentType).filter(BResourceDefinition::shareable).isPresent()) {
+            actions.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
         }
         return actions;
     }
@@ -467,6 +555,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
         }
         throw new BaobabNotFoundException("Whitelisted method", methodName);
+    }
+
+    private void announceChange(BResourceDefinition definition) {
+        if (realtime != null && !definition.readOnly()) {
+            realtime.ifAvailable(service -> service.changed(definition.resourceName()));
+        }
     }
 
     private void fireHook(String documentType, HookEvent event, T doc, HookContext lifecycleContext) {
@@ -586,13 +680,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             return Optional.empty();
         }
-        if (!cachesDocuments() || documentCacheManager == null || objectMapper == null || key == null || key.isBlank()) {
+        if (!cachesDocuments() || documentCaches == null || objectMapper == null || key == null || key.isBlank()) {
             return Optional.empty();
         }
-        BaobabCacheRegion region = documentCacheManager.region(
-                BaobabConstants.CacheRegions.DOCUMENTS,
-                definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
-        return region.get(documentCacheKey(documentType, key), String.class)
+        Cache cache = documentCache(definition);
+        return Optional.ofNullable(cache.get(documentCacheKey(documentType, key), String.class))
                 .map(snapshot -> deserializeCachedDocument(snapshot, documentType, cacheDocumentType()))
                 .map(document -> {
                     document.setResourceType(documentType);
@@ -600,42 +692,44 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 });
     }
 
+    private Cache documentCache(BResourceDefinition definition) {
+        return definition.tenantScoped()
+                ? documentCaches.workspace(BaobabConstants.CacheRegions.DOCUMENTS)
+                : documentCaches.shared(BaobabConstants.CacheRegions.DOCUMENTS);
+    }
+
     private void cacheDocument(BResourceDefinition definition, String documentType, T document) {
-        if (!cachesDocuments() || documentCacheManager == null || objectMapper == null
+        if (!cachesDocuments() || documentCaches == null || objectMapper == null
                 || document.getName() == null || document.getName().isBlank()) {
             return;
         }
-        BaobabCacheRegion region = documentCacheManager.region(
-                BaobabConstants.CacheRegions.DOCUMENTS,
-                definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
+        Cache cache = documentCache(definition);
         try {
-            String snapshot = objectMapper.writeValueAsString(toDocumentMap(documentType, document));
+            String snapshot = objectMapper.writeValueAsString(internalSnapshot(documentType, document));
             String name = document.getName();
             String id = document.getId() == null ? null : document.getId().toString();
             CommittedEffects.run(() -> {
-                region.put(documentCacheKey(documentType, name), snapshot, Duration.ofMinutes(5));
+                cache.put(documentCacheKey(documentType, name), snapshot);
                 if (id != null && !id.equals(name)) {
-                    region.put(documentCacheKey(documentType, id), snapshot, Duration.ofMinutes(5));
+                    cache.put(documentCacheKey(documentType, id), snapshot);
                 }
             });
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             log.debug("Failed to cache document snapshot for {}: {}", document.getName(), exception.getMessage());
         }
     }
 
     private void evictCachedDocument(BResourceDefinition definition, String documentType, T document) {
-        if (documentCacheManager == null || document.getName() == null || document.getName().isBlank()) {
+        if (documentCaches == null || document.getName() == null || document.getName().isBlank()) {
             return;
         }
-        BaobabCacheRegion region = documentCacheManager.region(
-                BaobabConstants.CacheRegions.DOCUMENTS,
-                definition.tenantScoped() ? CacheScope.TENANT : CacheScope.GLOBAL);
+        Cache cache = documentCache(definition);
         String name = document.getName();
         String id = document.getId() == null ? null : document.getId().toString();
         CommittedEffects.run(() -> {
-            region.evict(documentCacheKey(documentType, name));
+            cache.evict(documentCacheKey(documentType, name));
             if (id != null && !id.equals(name)) {
-                region.evict(documentCacheKey(documentType, id));
+                cache.evict(documentCacheKey(documentType, id));
             }
         });
     }
@@ -651,7 +745,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return (T) document;
         } catch (ReflectiveOperationException exception) {
             throw new BaobabPersistenceException("Failed to instantiate cached document for " + type.getSimpleName(), exception);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new BaobabPersistenceException("Failed to deserialize cached document for " + type.getSimpleName(), exception);
         }
     }
@@ -694,7 +788,13 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (doc.getId() == null) {
             doc.setId(UUID.randomUUID());
         }
-        if (doc.getName() == null || doc.getName().isBlank()) {
+        if (definition.single()) {
+            if (doc.getName() != null && !doc.getName().isBlank() && !definition.resourceName().equals(doc.getName())) {
+                throw new BaobabValidationException(definition.resourceLabel() + " has one record, named "
+                        + definition.resourceName() + ".");
+            }
+            doc.setName(definition.resourceName());
+        } else if (doc.getName() == null || doc.getName().isBlank()) {
             doc.setName(resolveDocumentName(definition, doc));
         }
         if (definition.tenantScoped() && (doc.getTenantId() == null || doc.getTenantId().isBlank())) {
@@ -717,6 +817,54 @@ public abstract class DocumentService<T extends BaobabDocument> {
             doc.setDocstatus(BaobabConstants.DOCSTATUS_DRAFT);
         }
         applyDefaultValues(definition, doc);
+    }
+
+    /**
+     * Encrypts every plain value in a Secret field, after hooks have run, so nothing unencrypted reaches the database.
+     * Child-table rows are bound to their parent record, table and column.
+     */
+    /**
+     * Refuses a save that would give a {@code unique} field a value another record of the tenant already holds.
+     * Empty values are not compared and are stored as NULL, so several records may leave the field blank. This runs after the
+     * {@code beforeSave} hooks, which may still set values; the unique index that schema sync adds to physical
+     * columns closes the gap between this check and the insert when two saves race.
+     */
+    private void requireUniqueValues(BResourceDefinition definition, String documentType, T doc) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (!field.unique() || field.fieldtype() == BFieldType.SECRET || field.fieldtype() == BFieldType.TABLE) continue;
+            Object value = values.read(doc, field);
+            if (value instanceof String text && text.isBlank()) {
+                // Blank is "no value": stored as NULL, which a unique index allows on many records.
+                values.write(doc, field, null);
+                continue;
+            }
+            if (value == null) continue;
+            List<T> holders = resolvePersistenceAdapter(definition, doc).getList(definition, docClass,
+                    List.of(new FilterCriterion(field.fieldname(), com.baobab.core.persistence.SqlFilterOperator.EQ, value)), 2, 0);
+            boolean takenByAnother = holders.stream().anyMatch(other -> doc.getId() == null || !doc.getId().equals(other.getId()));
+            if (takenByAnother) {
+                throw new BaobabValidationException(field.label() + " must be unique: another " + definition.resourceLabel()
+                        + " already has \"" + value + "\".");
+            }
+        }
+    }
+
+    /**
+     * Refuses text longer than the varchar column behind a physical Data, Select or plain Link field, so the person
+     * gets the field's name instead of a database error.
+     */
+    private void requireColumnLengths(BResourceDefinition definition, T doc) {
+        int limit = com.baobab.core.generator.BaobabGeneratorService.VARCHAR_LENGTH;
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.storage() != FieldStorage.PHYSICAL) continue;
+            BFieldType type = field.fieldtype();
+            boolean varchar = type == null || type == BFieldType.DATA || type == BFieldType.SELECT
+                    || (type == BFieldType.LINK && !values.isManagedLinkField(field));
+            if (varchar && values.read(doc, field) instanceof String text && text.length() > limit) {
+                throw new BaobabValidationException(field.label() + " can hold at most " + limit + " characters ("
+                        + text.length() + " given).");
+            }
+        }
     }
 
     private String resolveDocumentName(BResourceDefinition definition, T doc) {
@@ -747,6 +895,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                     definition.userCannotCreate(),
                     definition.virtualDocument(),
                     definition.persistenceAdapter(),
+                    definition.single(),
                     definition.fields());
             return namingService.nextName(synthetic, tenantIdForNaming(definition, doc));
         }
@@ -795,248 +944,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
             Object currentValue = doc.fieldValue(field.fieldname());
             if (currentValue == null || (currentValue instanceof String value && value.isBlank())) {
-                setDocumentFieldValue(doc, field, field.defaultValue());
+                values.set(doc, field, com.baobab.core.metadata.FieldDefaults.resolve(field));
             }
         }
-    }
-
-    private void applyIncomingValues(BResourceDefinition definition, BaobabDocument document, Map<String, Object> values) {
-        if (values == null || values.isEmpty()) {
-            return;
-        }
-        Map<String, Object> incoming = new LinkedHashMap<>(values);
-        for (var field : definition.fields()) {
-            if (!incoming.containsKey(field.fieldname())) {
-                continue;
-            }
-            setDocumentFieldValue(document, field, incoming.remove(field.fieldname()));
-        }
-        incoming.forEach((fieldname, value) -> {
-            if (isBaseDocumentField(fieldname)) {
-                setSystemField(document, fieldname, value);
-                return;
-            }
-            document.getData().put(fieldname, value);
-        });
-    }
-
-    private void setDocumentFieldValue(BaobabDocument document, BFieldDefinition field, Object value) {
-        BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
-        String propertyName = toCamelCase(field.fieldname());
-        Object resolvedValue = resolveIncomingFieldValue(field, value);
-        if (field.fieldtype() == BFieldType.TABLE) {
-            resolvedValue = resolveIncomingTableFieldValue(field, resolvedValue);
-        }
-        Object normalizedValue = normalizeGenericFieldValue(field, resolvedValue);
-        if (wrapper.isWritableProperty(propertyName)) {
-            Class<?> propertyType = wrapper.getPropertyType(propertyName);
-            Object converted = convertIncomingValue(resolvedValue, propertyType);
-            wrapper.setPropertyValue(propertyName, converted);
-            if (field.storage() != FieldStorage.PHYSICAL) {
-                if (normalizedValue == null) {
-                    document.getData().remove(field.fieldname());
-                } else {
-                    document.getData().put(field.fieldname(), normalizedValue);
-                }
-            }
-            return;
-        }
-        if (normalizedValue == null) {
-            document.getData().remove(field.fieldname());
-            return;
-        }
-        if (field.storage() == FieldStorage.PHYSICAL && document instanceof GenericDocument genericDocument) {
-            genericDocument.getData().put(field.fieldname(), normalizedValue);
-            return;
-        }
-        document.getData().put(field.fieldname(), normalizedValue);
-    }
-
-    private Object convertIncomingValue(Object value, Class<?> targetType) {
-        if (value == null || targetType == null || targetType.isInstance(value)) {
-            return value;
-        }
-        if (value instanceof String textValue && textValue.isBlank() && targetType != String.class) {
-            return null;
-        }
-        if (objectMapper != null) {
-            return objectMapper.convertValue(value, targetType);
-        }
-        return value;
-    }
-
-    @SuppressWarnings("unchecked")
-    private Object resolveIncomingTableFieldValue(BFieldDefinition field, Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (!(value instanceof List<?> listValue)) {
-            throw new BaobabValidationException(
-                    "Table field [" + field.fieldname() + "] must receive a list payload");
-        }
-        if (field.options() == null || field.options().isBlank()) {
-            return value;
-        }
-
-        BResourceDefinition childDefinition = resourceRegistry.getRequired(field.options());
-        Class<? extends BaobabDocument> childDocumentClass = resolveChildDocumentClass(field.options());
-        List<BaobabDocument> children = new ArrayList<>(listValue.size());
-        for (Object entry : listValue) {
-            if (entry == null) {
-                continue;
-            }
-            if (entry instanceof BaobabDocument childDocument) {
-                childDocument.setResourceType(field.options());
-                children.add(childDocument);
-                continue;
-            }
-            if (!(entry instanceof Map<?, ?> rawMap)) {
-                throw new BaobabValidationException(
-                        "Table field [" + field.fieldname() + "] received an unsupported row payload type");
-            }
-            BaobabDocument childDocument = instantiateDocument(childDocumentClass);
-            childDocument.setResourceType(field.options());
-            Map<String, Object> rowValues = new LinkedHashMap<>();
-            rawMap.forEach((key, rowValue) -> rowValues.put(String.valueOf(key), rowValue));
-            applyIncomingValues(childDefinition, childDocument, rowValues);
-            children.add(childDocument);
-        }
-        return children;
-    }
-
-    private Object normalizeGenericFieldValue(BFieldDefinition field, Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof String textValue && textValue.isBlank()) {
-            return switch (field.fieldtype()) {
-                case DATA, SELECT, TEXT -> value;
-                default -> null;
-            };
-        }
-        if (field.fieldtype() == BFieldType.LINK) {
-            return BaobabUuidUtils.parseUuid(value).map(uuid -> (Object) uuid).orElse(value);
-        }
-        return value;
-    }
-
-    private Object resolveIncomingFieldValue(BFieldDefinition field, Object value) {
-        if (!isManagedLinkField(field) || value == null) {
-            return value;
-        }
-        if (value instanceof BaobabDocument linkedDocument) {
-            return linkedDocument.getId();
-        }
-        if (value instanceof String textValue && textValue.isBlank()) {
-            return null;
-        }
-        Optional<UUID> parsedId = BaobabUuidUtils.parseUuid(value);
-        if (parsedId.isPresent()) {
-            return parsedId.get();
-        }
-
-        String lookupKey = value.toString().trim();
-        Optional<? extends BaobabDocument> linkedDocument = resolveLinkedDocument(field.options(), lookupKey);
-        if (linkedDocument.isPresent() && linkedDocument.get().getId() != null) {
-            return linkedDocument.get().getId();
-        }
-        throw new BaobabValidationException(
-                "Could not resolve link field [" + field.fieldname() + "] for value [" + lookupKey + "]");
-    }
-
-    private Optional<? extends BaobabDocument> resolveLinkedDocument(String documentType, String lookupKey) {
-        if (serviceRegistry != null) {
-            Optional<DocumentService<? extends BaobabDocument>> targetService = serviceRegistry.getServiceByName(documentType);
-            if (targetService.isPresent()) {
-                Optional<? extends BaobabDocument> viaService = targetService.get().getDocument(documentType, lookupKey);
-                if (viaService.isPresent()) {
-                    return viaService;
-                }
-            }
-        }
-        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
-        Optional<BaobabDocument> document = baobabDB.getDocument(definition, lookupKey);
-        if (document.isPresent()) {
-            return document;
-        }
-        return BaobabUuidUtils.parseUuid(lookupKey)
-                .flatMap(uuid -> baobabDB.getDocumentById(definition, uuid));
-    }
-
-    private Class<? extends BaobabDocument> resolveChildDocumentClass(String documentType) {
-        if (serviceRegistry != null) {
-            Optional<DocumentService<? extends BaobabDocument>> targetService = serviceRegistry.getServiceByName(documentType);
-            if (targetService.isPresent() && targetService.get().getDocClass() != BaobabDocument.class) {
-                return targetService.get().getDocClass();
-            }
-        }
-        return GenericDocument.class;
-    }
-
-    private BaobabDocument instantiateDocument(Class<? extends BaobabDocument> type) {
-        try {
-            var constructor = type.getDeclaredConstructor();
-            constructor.setAccessible(true);
-            return constructor.newInstance();
-        } catch (ReflectiveOperationException exception) {
-            throw new BaobabConfigurationException(
-                    "Failed to instantiate document class " + type.getSimpleName(),
-                    exception);
-        }
-    }
-
-    private boolean isManagedLinkField(BFieldDefinition field) {
-        return field.fieldtype() == BFieldType.LINK
-                && field.options() != null
-                && !field.options().isBlank()
-                && resourceRegistry.listAll().stream()
-                        .anyMatch(definition -> definition.resourceName().equals(field.options()));
-    }
-
-    private boolean isBaseDocumentField(String fieldname) {
-        return switch (fieldname) {
-            case BaobabConstants.FIELD_ID,
-                    BaobabConstants.FIELD_NAME,
-                    BaobabConstants.FIELD_TENANT_ID,
-                    BaobabConstants.FIELD_OWNER,
-                    BaobabConstants.FIELD_CREATED_AT,
-                    BaobabConstants.FIELD_MODIFIED_AT,
-                    BaobabConstants.FIELD_CREATED_BY,
-                    BaobabConstants.FIELD_MODIFIED_BY,
-                    BaobabConstants.FIELD_DOCSTATUS,
-                    BaobabConstants.FIELD_VERSION -> true;
-            default -> false;
-        };
-    }
-
-    private void setSystemField(BaobabDocument document, String fieldname, Object value) {
-        switch (fieldname) {
-            case BaobabConstants.FIELD_ID -> document.setId(BaobabUuidUtils.parseUuid(value).orElse(null));
-            case BaobabConstants.FIELD_NAME -> document.setName(value == null ? null : value.toString());
-            case BaobabConstants.FIELD_TENANT_ID -> document.setTenantId(value == null ? null : value.toString());
-            case BaobabConstants.FIELD_OWNER -> document.setOwner(value == null ? null : value.toString());
-            case BaobabConstants.FIELD_CREATED_AT -> document.setCreatedAt(convertSystemInstant(value));
-            case BaobabConstants.FIELD_MODIFIED_AT -> document.setModifiedAt(convertSystemInstant(value));
-            case BaobabConstants.FIELD_CREATED_BY -> document.setCreatedBy(value == null ? null : value.toString());
-            case BaobabConstants.FIELD_MODIFIED_BY -> document.setModifiedBy(value == null ? null : value.toString());
-            case BaobabConstants.FIELD_DOCSTATUS -> document.setDocstatus((Integer) convertIncomingValue(value, Integer.class));
-            case BaobabConstants.FIELD_VERSION -> document.setVersion((Long) convertIncomingValue(value, Long.class));
-            default -> {
-            }
-        }
-    }
-
-    private Instant convertSystemInstant(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Instant instant) {
-            return instant;
-        }
-        if (value instanceof String textValue && !textValue.isBlank()) {
-            return Instant.parse(textValue);
-        }
-        return (Instant) convertIncomingValue(value, Instant.class);
     }
 
     @SuppressWarnings("unchecked")
@@ -1044,7 +954,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             String documentType,
             T doc,
             DocumentService<? extends BaobabDocument> typedService) {
-        BaobabDocument typedDocument = coerceDocument(documentType, doc, typedService.getDocClass());
+        BaobabDocument typedDocument = values.coerce(documentType, doc, typedService.getDocClass());
         BaobabDocument saved = (BaobabDocument) ((DocumentService) typedService).save(documentType, typedDocument);
         if (docClass == BaobabDocument.class && doc instanceof GenericDocument) {
             return (T) adaptDocumentForGenericCaller(documentType, saved);
@@ -1056,7 +966,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             String documentType,
             T doc,
             DocumentService<? extends BaobabDocument> typedService) {
-        BaobabDocument typedDocument = coerceDocument(documentType, doc, typedService.getDocClass());
+        BaobabDocument typedDocument = values.coerce(documentType, doc, typedService.getDocClass());
         ((DocumentService) typedService).delete(typedDocument);
     }
 
@@ -1066,7 +976,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             T doc,
             Map<String, Object> args,
             DocumentService<? extends BaobabDocument> typedService) {
-        BaobabDocument typedDocument = coerceDocument(documentType, doc, typedService.getDocClass());
+        BaobabDocument typedDocument = values.coerce(documentType, doc, typedService.getDocClass());
         return ((DocumentService) typedService).callWhitelistedMethod(methodName, typedDocument, args);
     }
 
@@ -1074,41 +984,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return !typedService.getDocClass().isInstance(doc);
     }
 
-    private BaobabDocument coerceDocument(
-            String documentType,
-            BaobabDocument source,
-            Class<? extends BaobabDocument> targetType) {
-        if (targetType.isInstance(source)) {
-            source.setResourceType(documentType);
-            return source;
-        }
-        try {
-            var constructor = targetType.getDeclaredConstructor();
-            constructor.setAccessible(true);
-            BaobabDocument target = constructor.newInstance();
-            target.setResourceType(documentType);
-            target.setId(source.getId());
-            target.setName(source.getName());
-            target.setTenantId(source.getTenantId());
-            target.setOwner(source.getOwner());
-            target.setCreatedBy(source.getCreatedBy());
-            target.setCreatedAt(source.getCreatedAt());
-            target.setModifiedBy(source.getModifiedBy());
-            target.setModifiedAt(source.getModifiedAt());
-            target.setVersion(source.getVersion());
-            target.setDocstatus(source.getDocstatus());
-            applyIncomingValues(resourceRegistry.getRequired(documentType), target, source.getData());
-            source.getPendingRelatedDocuments().forEach(related -> target.queueRelatedDocument(
-                    related.resourceName(),
-                    related.document(),
-                    related.parentDocumentTypeField(),
-                    related.parentIdField()));
-            return target;
-        } catch (ReflectiveOperationException exception) {
-            throw new BaobabConfigurationException(
-                    "Failed to instantiate typed document class " + targetType.getSimpleName(),
-                    exception);
-        }
+    /** Internal snapshots retain persisted extension data; public responses remain metadata/field-policy controlled. */
+    private Map<String, Object> internalSnapshot(String documentType, T document) {
+        Map<String, Object> snapshot = new LinkedHashMap<>(document.getData());
+        snapshot.putAll(toDocumentMap(documentType, document));
+        return snapshot;
     }
 
     private GenericDocument adaptDocumentForGenericCaller(String documentType, BaobabDocument source) {
@@ -1118,27 +998,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         GenericDocument generic = new GenericDocument();
         generic.setResourceType(documentType);
-        applyIncomingValues(resourceRegistry.getRequired(documentType), generic, toDocumentMap(documentType, (T) source));
+        values.apply(resourceRegistry.getRequired(documentType), generic, internalSnapshot(documentType, (T) source));
         return generic;
     }
 
-    @SuppressWarnings("unchecked")
-    private Object serializeDocumentValue(String relatedResourceType, Object value) {
-        if (value instanceof BaobabDocument nestedDocument) {
-            String nestedType = relatedResourceType != null && !relatedResourceType.isBlank()
-                    ? relatedResourceType
-                    : nestedDocument.getResourceType() != null && !nestedDocument.getResourceType().isBlank()
-                            ? nestedDocument.getResourceType()
-                            : nestedDocument.getClass().getSimpleName();
-            return toDocumentMap(nestedType, (T) nestedDocument);
-        }
-        if (value instanceof List<?> list) {
-            List<Object> serialized = new ArrayList<>(list.size());
-            for (Object entry : list) {
-                serialized.add(serializeDocumentValue(relatedResourceType, entry));
-            }
-            return serialized;
-        }
-        return value;
-    }
 }

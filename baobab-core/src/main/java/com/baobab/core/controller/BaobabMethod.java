@@ -27,4 +27,11 @@ public @interface BaobabMethod {
 
     /** The permission needed: {@code write} (default), another standard one, or the document's own action. */
     String permission() default "write";
+
+    /**
+     * Whether the Desk assistant may offer to run this method (always with the user's approval). Off by default:
+     * only mark methods that change this record and nothing outside Baobab. Never mark a method that calls a vendor,
+     * a payment system or another external service.
+     */
+    boolean assistant() default false;
 }

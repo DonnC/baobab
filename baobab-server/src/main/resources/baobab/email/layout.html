@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<title>${subject}</title>
+<style>
+  @media (max-width: 620px) {
+    .bb-card { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+    .bb-pad { padding-left: 20px !important; padding-right: 20px !important; }
+  }
+  .bb-content p { margin: 0 0 14px; }
+  .bb-content a { color: ${brand.color}; }
+  .bb-content table { border-collapse: collapse; }
+  .bb-content td, .bb-content th { border: 1px solid #E5E7EB; padding: 6px 10px; text-align: left; }
+</style>
+</head>
+<body style="margin:0; padding:0; background-color:#F3F4F6;">
+[#if preheader??]<div style="display:none; max-height:0; overflow:hidden; opacity:0;">${preheader}</div>[/#if]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3F4F6;">
+  <tr>
+    <td align="center" style="padding:32px 12px;">
+      <table role="presentation" class="bb-card" width="600" cellpadding="0" cellspacing="0" border="0"
+             style="width:100%; max-width:600px; background-color:#FFFFFF; border:1px solid #E5E7EB; border-radius:12px; overflow:hidden;">
+        <tr><td style="height:4px; line-height:4px; font-size:0; background-color:${brand.color};">&nbsp;</td></tr>
+        <tr>
+          <td class="bb-pad" style="padding:24px 32px 8px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+            [#if brand.logo_url??]
+              <img src="${brand.logo_url}" alt="${brand.name}" height="32" style="display:block; height:32px; width:auto; border:0;">
+            [#else]
+              <span style="font-size:17px; font-weight:700; color:${brand.color}; letter-spacing:-0.01em;">${brand.name}</span>
+            [/#if]
+          </td>
+        </tr>
+        <tr>
+          <td class="bb-pad" style="padding:16px 32px 4px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+            <h1 style="margin:0; font-size:20px; line-height:1.35; font-weight:650; color:#111827;">${subject}</h1>
+          </td>
+        </tr>
+        <tr>
+          <td class="bb-pad bb-content" style="padding:16px 32px 8px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:15px; line-height:1.6; color:#374151;">
+            ${content?no_esc}
+          </td>
+        </tr>
+        [#if link??]
+        <tr>
+          <td class="bb-pad" style="padding:12px 32px 8px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="border-radius:8px; background-color:${brand.color};">
+                  <a href="${link}" style="display:inline-block; padding:11px 22px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; font-weight:600; color:#FFFFFF; text-decoration:none; border-radius:8px;">${action_label}</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        [/#if]
+        <tr>
+          <td class="bb-pad" style="padding:24px 32px 28px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="border-top:1px solid #E5E7EB; font-size:0; line-height:0;">&nbsp;</td></tr>
+              <tr>
+                <td style="padding-top:16px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; line-height:1.6; color:#6B7280;">
+                  [#if footer??]
+                    <p style="margin:0 0 8px;">[#list footer?split("\n") as line]${line}[#sep]<br>[/#sep][/#list]</p>
+                  [/#if]
+                  <p style="margin:0;">
+                    Sent by ${brand.name}[#if recipient.email??] to ${recipient.email}[/#if].
+                    [#if brand.support_url??]<a href="${brand.support_url}" style="color:#6B7280; text-decoration:underline;">Get help</a>[/#if]
+                  </p>
+                  [#if brand.powered_by]
+                    <p style="margin:8px 0 0; color:#9CA3AF;">Powered by Baobab</p>
+                  [/#if]
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

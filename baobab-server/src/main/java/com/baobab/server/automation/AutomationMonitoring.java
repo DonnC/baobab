@@ -2,7 +2,7 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.core.security.TenantContext;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -61,7 +61,7 @@ public class AutomationMonitoring extends AutomationEndpoint {
         jdbc.query("SELECT workflow,COUNT(*) AS n FROM baobab_automation_run WHERE tenant=? GROUP BY workflow",rs -> { workflows.put(rs.getString(1),rs.getLong(2)); },tenant);
         List<Worker> workers=jdbc.query("SELECT * FROM baobab_automation_worker WHERE tenant=? ORDER BY last_seen DESC LIMIT 200",(rs,row)-> {
             Set<String> implementations;
-            try { implementations=mapper.readValue(rs.getString("implementations"),new com.fasterxml.jackson.core.type.TypeReference<Set<String>>(){}); }
+            try { implementations=mapper.readValue(rs.getString("implementations"),new tools.jackson.core.type.TypeReference<Set<String>>(){}); }
             catch(Exception e) { throw new IllegalStateException("Invalid stored presence",e); }
             Instant seen=rs.getObject("last_seen",OffsetDateTime.class).toInstant();
             String principal=rs.getString("principal");

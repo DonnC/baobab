@@ -1,7 +1,7 @@
 package com.baobab.core.automation;
 
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,7 +21,7 @@ class AutomationScenarioTest {
         + "CTRL-01 CTRL-02 CTRL-03 REC-01 REC-02 REC-03 REC-04 REC-05 EFFECT-01 EFFECT-02 EFFECT-03 VER-01 SEC-01 SEC-02").split(" ");
     static Stream<Arguments> scenarios() { return Arrays.stream(IDS).flatMap(id -> Stream.of(Arguments.of(id, ""), Arguments.of(id, ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH"))); }
     JdbcTemplate jdbc; JdbcAutomationStore store; AutomationEngine engine;
-    final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    final ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
     final Instant now = Instant.parse("2026-11-29T10:00:00Z");
     AutomationDefinition flow;
     AutomationEngine later(long seconds) { return new AutomationEngine(new JdbcAutomationStore(jdbc, mapper), mapper, Clock.fixed(now.plusSeconds(seconds), ZoneOffset.UTC)); }

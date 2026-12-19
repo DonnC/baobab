@@ -7,10 +7,10 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.server.config.BaobabBootstrapProperties;
 import com.baobab.server.config.BaobabWorkspaceLocator;
-import com.baobab.server.config.InstalledAppsState;
+import com.baobab.core.module.InstalledAppsState;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,19 +27,19 @@ class WorkspaceBaobabDocumentBlueprintWriterTest {
 
     @Test
     void shouldPersistMetadataAndAuthoringIntoInstalledAppModule() throws Exception {
-        ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         Path workspaceRoot = prepareWorkspace();
-        Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-task");
+        Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-testapp");
         Files.createDirectories(appRoot.resolve("src/main/resources/baobab/metadata"));
         Files.createDirectories(appRoot.resolve("src/main/resources/baobab/authoring"));
         objectMapper.writerWithDefaultPrettyPrinter().writeValue(
                 appRoot.resolve("src/main/resources/baobab-app.json").toFile(),
                 new BaobabAppManifest(
                         "task",
-                        "baobab-task",
+                        "baobab-testapp",
                         "Task",
-                        "com.baobab.task",
-                        "baobab-task",
+                        "com.baobab.testapp",
+                        "baobab-testapp",
                         "0.1.0",
                         "1",
                         List.of("baobab-core"),
@@ -51,7 +51,7 @@ class WorkspaceBaobabDocumentBlueprintWriterTest {
                 workspaceRoot.resolve(".baobab/installed-apps.json").toFile(),
                 new InstalledAppsState(
                         1,
-                        List.of(new InstalledAppsState.InstalledAppEntry("task", "baobab-task", true, true, 10))));
+                        List.of(new InstalledAppsState.InstalledAppEntry("task", "baobab-testapp", true, true, 10))));
 
         WorkspaceAppResourceLoader loader = new WorkspaceAppResourceLoader(workspaceLocator(workspaceRoot), objectMapper);
         WorkspaceBaobabDocumentBlueprintWriter writer = new WorkspaceBaobabDocumentBlueprintWriter(

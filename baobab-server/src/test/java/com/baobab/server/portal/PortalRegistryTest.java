@@ -3,7 +3,7 @@ package com.baobab.server.portal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.config.BaobabWorkspaceLocator;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -28,7 +28,7 @@ class PortalRegistryTest {
         when(locator.workspaceRoot()).thenReturn(temporary);
         var loader = mock(WorkspaceAppResourceLoader.class);
         when(loader.installedAppModules()).thenReturn(List.of());
-        var registry = new PortalRegistry(loader, new ObjectMapper(), locator);
+        var registry = new PortalRegistry(loader, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), locator);
         assertThat(registry.matches(new MockHttpServletRequest("GET", "/desk-ui/login"))).isTrue();
         assertThat(registry.matches(new MockHttpServletRequest("POST", "/desk-ui/login"))).isFalse();
         assertThat(registry.matches(new MockHttpServletRequest("GET", "/api/document/User"))).isFalse();
@@ -45,7 +45,7 @@ class PortalRegistryTest {
         assertThat(registry.matches(new MockHttpServletRequest("GET", "/api/document/User"))).isFalse();
         var loader = mock(WorkspaceAppResourceLoader.class);
         when(loader.installedAppModules()).thenReturn(List.of());
-        assertThat(new PortalRegistry(loader, new ObjectMapper()).portals()).isEmpty();
+        assertThat(new PortalRegistry(loader, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()).portals()).isEmpty();
     }
 
     @Test void rejectsReservedPrefix() {
@@ -56,7 +56,7 @@ class PortalRegistryTest {
         registry("/customer");
         Files.writeString(temporary.resolve("src/main/resources/baobab/portals.json"),
                 "{\"version\":1,\"portals\":[{\"id\":\"customer\",\"prefix\":\"/customer\"},{\"id\":\"nested\",\"prefix\":\"/customer/nested\"}]}");
-        assertThatThrownBy(() -> new PortalRegistry(loader(), new ObjectMapper()))
+        assertThatThrownBy(() -> new PortalRegistry(loader(), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()))
                 .isInstanceOf(BaobabConfigurationException.class);
     }
 
@@ -65,7 +65,7 @@ class PortalRegistryTest {
         Files.createDirectories(root.resolve("portals/customer"));
         Files.writeString(root.resolve("portals/customer/index.html"), "<base href=\"/customer/\">");
         Files.writeString(root.resolve("portals.json"), "{\"version\":1,\"portals\":[{\"id\":\"customer\",\"prefix\":\"" + prefix + "\",\"metadata\":{}}]}");
-        return new PortalRegistry(loader(), new ObjectMapper());
+        return new PortalRegistry(loader(), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
     }
 
     private WorkspaceAppResourceLoader loader() {

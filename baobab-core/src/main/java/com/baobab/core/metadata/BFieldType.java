@@ -16,7 +16,11 @@ public enum BFieldType {
     CURRENCY,
     BOOLEAN,
     TEXTEDITOR,
-    CHECK;
+    CHECK,
+    /** Stored encrypted; never returned, listed, filtered, exported or kept in Version history. */
+    SECRET,
+    /** Several values from the field's options, stored as a JSON list of strings. */
+    MULTISELECT;
 
     @JsonCreator
     public static BFieldType fromValue(String value) {

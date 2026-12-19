@@ -1,0 +1,159 @@
+{
+  "resource_name": "Notification",
+  "resource_label": "Notification",
+  "module": "core",
+  "table_name": "tabNotification",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "notification-event",
+      "fieldname": "event",
+      "label": "Event",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-subject",
+      "fieldname": "subject",
+      "label": "Subject",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-body",
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-channels",
+      "fieldname": "channels",
+      "label": "Channels",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "notification-recipients",
+      "fieldname": "recipients",
+      "label": "Recipients",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-data-json",
+      "fieldname": "data_json",
+      "label": "Data",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-action-url",
+      "fieldname": "action_url",
+      "label": "Link",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-reference-type",
+      "fieldname": "reference_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-reference-name",
+      "fieldname": "reference_name",
+      "label": "Document",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-priority",
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": "normal",
+      "options": "normal\nhigh\nlow"
+    },
+    {
+      "field_id": "notification-dedupe-key",
+      "fieldname": "dedupe_key",
+      "label": "Duplicate Key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-send-at",
+      "fieldname": "send_at",
+      "label": "Send At",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "default_value": "Queued",
+      "options": "Queued\nSent\nPartly sent\nFailed\nSuppressed"
+    },
+    {
+      "field_id": "notification-source",
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

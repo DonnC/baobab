@@ -4,7 +4,7 @@ import com.baobab.server.BaobabServerApplication;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -40,7 +40,6 @@ class BaobabFileControllerTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate.execute("DELETE FROM tabFile");
-        jdbcTemplate.execute("DELETE FROM tabTimesheet");
         jdbcTemplate.execute("DELETE FROM tabSubTaskItem");
         jdbcTemplate.execute("DELETE FROM tabProject");
         jdbcTemplate.execute("DELETE FROM tabTask");
@@ -53,7 +52,7 @@ class BaobabFileControllerTest {
                 .header("X-Baobab-Tenant",TENANT).header("X-Baobab-Actor",ACTOR)
                 .param("documentType","File").param("isPrivate","true"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json).get("fileId").asText();
+        String id = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(json).get("fileId").asString("");
         org.junit.jupiter.api.Assertions.assertEquals(ACTOR,jdbcTemplate.queryForObject("SELECT owner FROM tabFile WHERE id=?",String.class,UUID.fromString(id)));
     }
 

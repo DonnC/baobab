@@ -4,8 +4,8 @@ import com.baobab.core.document.ExceptionLog;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@lombok.extern.slf4j.Slf4j
 public class BaobabExceptionLogger {
 
     private final ExceptionLogService exceptionLogService;
@@ -40,11 +41,13 @@ public class BaobabExceptionLogger {
         this.eventPublisher = eventPublisher;
     }
 
-    public ExceptionLog log(ExceptionLogCommand command) {
+    /** Explicit blocking persistence, returning the stored or aggregated entry. */
+    public ExceptionLog logSync(ExceptionLogCommand command) {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
         java.time.Instant now = java.time.Instant.now();
         String fingerprint = fingerprint(command);
+        markIssue(fingerprint);
         if (!repeatWindow.isZero() && command.entryId() == null) {
             ExceptionLog repeated = TenantContext.callAs(execution, () -> exceptionLogService
                     .findRecent(fingerprint, now.minus(repeatWindow))
@@ -67,7 +70,7 @@ public class BaobabExceptionLogger {
         entry.setRequestPath(command.requestPath());
         entry.setMessage(resolveMessage(command));
         entry.setStackTrace(command.stackTrace());
-        entry.setSnapshot(writeJson(command.snapshot()));
+        entry.setSnapshot(writeJson(command.snapshot() == null ? null : mask(command.snapshot())));
         entry.setRequestDetails(writeJson(maskRequestDetails(command.requestDetails())));
         entry.setOccurrences(1);
         entry.setLastSeen(now);
@@ -86,13 +89,13 @@ public class BaobabExceptionLogger {
                 () -> exceptionLogService.insert(BaobabConstants.Resources.EXCEPTION_LOG, entry));
     }
 
-    public ExceptionLog logException(
+    public void logException(
             String title,
             String source,
             Throwable throwable,
             Map<String, Object> snapshot,
             Map<String, Object> requestDetails) {
-        return log(ExceptionLogCommand.builder(title)
+        log(ExceptionLogCommand.builder(title)
                 .source(source)
                 .throwable(throwable)
                 .snapshot(snapshot)
@@ -100,10 +103,24 @@ public class BaobabExceptionLogger {
                 .build());
     }
 
+    /** Default fire-and-forget submission; use logSync when a stored result is required. */
+    public void log(ExceptionLogCommand command) {logAsync(command);}
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.baobab.core.metrics.BaobabMetrics metrics;
+    private final java.util.concurrent.atomic.AtomicLong lastAsyncFailureLog = new java.util.concurrent.atomic.AtomicLong();
+
     public void logAsync(ExceptionLogCommand command) {
+        markIssue(fingerprint(command));
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
-        eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));
+        try {eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));}
+        catch (RuntimeException failure) {
+            if(metrics!=null) metrics.incrementCounter(BaobabConstants.Metrics.EXCEPTION_LOG_CAPTURE_FAILURE,Map.of("reason","queue"));
+            long now=System.currentTimeMillis(),previous=lastAsyncFailureLog.get();
+            if(now-previous>=60000 && lastAsyncFailureLog.compareAndSet(previous,now))
+                log.error("Exception log queue unavailable; failureType={}",failure.getClass().getSimpleName());
+        }
     }
 
     private TenantExecution defaultExecution() {
@@ -132,28 +149,8 @@ public class BaobabExceptionLogger {
         return mask(requestDetails);
     }
 
-    /** Masks secrets at every depth: request headers sit in a nested map. */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> mask(Map<?, ?> values) {
-        Map<String, Object> masked = new LinkedHashMap<>();
-        values.forEach((key, value) -> {
-            String name = key == null ? "" : key.toString();
-            String normalized = name.toLowerCase(java.util.Locale.ROOT);
-            if (normalized.contains("authorization")
-                    || normalized.contains("secret")
-                    || normalized.contains("password")
-                    || normalized.contains("token")
-                    || normalized.contains("cookie")
-                    || normalized.contains("api-key")
-                    || normalized.contains("apikey")) {
-                masked.put(name, "***");
-            } else if (value instanceof Map<?, ?> nested) {
-                masked.put(name, mask(nested));
-            } else {
-                masked.put(name, value);
-            }
-        });
-        return masked;
+    private static Map<String,Object> mask(Map<?,?> values) {
+        return com.baobab.core.utils.BaobabSecretUtils.mask(values);
     }
 
     private static final String SERVER_NAME = resolveServerName();
@@ -166,6 +163,12 @@ public class BaobabExceptionLogger {
         }
     }
 
+    /** Ties the running request to the failure, so its reference still finds the entry once newer ones are counted on it. */
+    private static void markIssue(String fingerprint) {
+        com.baobab.core.audit.AuditExecutionContext.current()
+                .ifPresent(state -> state.issue = com.baobab.core.audit.BaobabReference.issue(fingerprint));
+    }
+
     /**
      * What makes two failures the same: where they came from and what broke, not the values involved.
      * Ids and numbers in the path and message are ignored, so one fault hit by many records groups together.
@@ -173,7 +176,7 @@ public class BaobabExceptionLogger {
     static String fingerprint(ExceptionLogCommand command) {
         String identity = String.join("|",
                 String.valueOf(command.source()),
-                String.valueOf(command.title()),
+                generalize(command.title()),
                 String.valueOf(command.errorCode()),
                 String.valueOf(command.exceptionClass()),
                 command.rootCause() == null ? "" : command.rootCause().split(":", 2)[0],
@@ -203,7 +206,7 @@ public class BaobabExceptionLogger {
         }
         try {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(value);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             return String.valueOf(value);
         }
     }
@@ -263,7 +266,7 @@ public class BaobabExceptionLogger {
             this.requestDetails = immutable(mergeRequestDetails(builder.requestDetails, builder.requestMethod, builder.requestPath, builder.requestQuery, builder.requestHeaders));
             this.rootCause = firstNonBlank(builder.rootCause, rootCauseOf(throwable));
             this.origin = firstNonBlank(builder.origin, originOf(throwable));
-            this.requestId = builder.requestId;
+            this.requestId = firstNonBlank(builder.requestId, com.baobab.core.audit.BaobabReference.current().orElse(null));
             this.clientIp = builder.clientIp;
             this.userAgent = firstNonBlank(builder.userAgent, header(builder.requestHeaders, "user-agent"));
         }

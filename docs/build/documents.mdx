@@ -11,16 +11,15 @@ flowchart LR
     D --> G[Generated Java<br/>+ migrations]
     G --> R[Write rules in<br/>services and hooks]
     R --> T[baobab up<br/>check in Desk]
-    T --> Z[baobab release app<br/>ZIP]
-    Z --> I[Install on a server]
+    T --> Z[git push]
+    Z --> I[Docker image<br/>on a server]
 ```
 
 ## Create an app
 
-From a prepared source workspace, stop the development stack and run:
+From your Baobab clone, run:
 
 ```bash
-baobab down
 baobab app create
 ```
 
@@ -28,11 +27,12 @@ Use these values for an Expenses app:
 
 | Prompt | Value |
 | --- | --- |
-| App name | `expenses` |
-| App description | `Employee expense requests` |
-| Java dotted module path | `com.example.expenses` |
-| General notes | Leave blank |
-| App label | `Expenses` |
+| App name | `Expenses` |
+| Description | `Employee expense requests` |
+| Java package | `com.example.expenses` |
+| Label | `Expenses` |
+| Author | Your name (suggested from git) |
+| Author email | Your email (suggested from git) |
 
 The CLI creates and registers `baobab-apps/baobab-expenses`:
 
@@ -48,7 +48,9 @@ baobab-expenses/
   src/test/java/com/example/expenses/
 ```
 
-`baobab-app.json` declares the app identity, Java package, version and dependencies. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+`baobab-app.json` declares the app identity, its author, Java package, version and dependencies. Every app has an author. Apps made before the email was asked for may add `author_email` later. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+
+Load the new app with `baobab up`, whether or not Baobab is running: it builds the app and restarts the server. `baobab up --watch` does this on every change.
 
 ## Work with app repositories
 
@@ -67,7 +69,7 @@ baobab app install https://github.com/team/baobab-expenses.git
 baobab app install git@github.com:team/baobab-expenses.git --branch develop
 ```
 
-From then on, use plain `git pull` and `git push` inside the app folder. `app delete` refuses to remove an app folder that has uncommitted or unpushed work. Servers never clone: build a release ZIP in your clone and [install it on the server](/operate/apps).
+From then on, use plain `git pull` and `git push` inside the app folder. Servers never clone: the app is built into the [Docker image](/operate/apps#on-a-server).
 
 ## Document definitions
 
@@ -83,9 +85,25 @@ Metadata can distinguish physical columns from JSON payload fields. Choose stora
 
 For example, Task's `Project` definition stores `project_name` as an indexed physical field and `description` in the JSON payload. It names records from `project_name` and enables change tracking. The corresponding `ProjectService` is the extension point for server-side business rules.
 
-You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, naming rule and options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
+You can define a document in Desk instead of writing JSON by hand. On your module's page, choose **Add a New Document**, give it a label, choose how its records are named and set its options, then lay out its fields in the builder. Saving writes the metadata and authoring files into your app. A new app starts with no documents, and this is how you add its first one.
 
-Or write the metadata yourself. This is a complete first document for an app with `app_id` `library`; save it as `src/main/resources/baobab/metadata/Book.bresource.json` in the app, then run `baobab up`:
+### Apply a layout from the command line
+
+Scripts and AI tools can change a form without Desk:
+
+```bash
+baobab document export Task --output Task.document.json
+baobab document import Task.document.json --check
+baobab document import Task.document.json
+```
+
+`import` saves the layout as the form builder does, with the same checks, and lists the fields it adds, removes or changes. The document type comes from `name` in the file; a type that does not exist yet is created in the app named in `module`. `--check` saves nothing.
+
+The server must run in builder mode, and the access token in `BAOBAB_TOKEN` must belong to someone who may design the document. The request behind it is `PUT /api/core/document/{type}/authoring` with `{"vant_schema": {...}}`, and `?check=true` to only check it.
+
+### Write the metadata yourself
+
+You can also start from the metadata. This is a complete first document for an app with `app_id` `library`; save it as `src/main/resources/baobab/metadata/Book.bresource.json` in the app, then run `baobab up`:
 
 ```json
 {
@@ -104,7 +122,15 @@ Or write the metadata yourself. This is a complete first document for an app wit
 }
 ```
 
-`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
+`module` must be the app's `app_id`. `autoname` names records: `field:title` uses the title, `UUID` a random id, `autoincrement` a number, and a pattern such as `BOOK-{YYYY}-{####}` a numbered series: `BOOK-2026-0001`. A pattern takes `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, a counter with one `#` per digit and fields, such as `{branch}`. The document must have every field its names use. `storage: physical` makes a column you can filter and index; `jsonb` keeps the value in the record's JSON. Desk builds a form from these fields until you lay one out.
+
+Add `"single": true` (the builder's **Single** switch) for a document that holds one record per workspace, such as your app's settings. The record is named after the document type. Until it is first saved, reading it returns the default values, and the first save creates it. It cannot be created twice, renamed or deleted. Desk opens its form directly, without a list. Read it in code with `Baobab.single(LibrarySettings.class)`, or over REST at `GET /api/document/LibrarySettings/LibrarySettings`, and save it with `PUT` to the same path. Turning **Single** on for a document that already has one record keeps that record. While a workspace holds more than one, the change is refused. A child table cannot be single.
+
+`indexed: true` adds a database index to a physical column, for fields you often filter or sort on. `unique: true` (the builder's **Unique** switch) refuses a save that would give a second record of the tenant the same value, with a message naming the field; empty values are stored as nothing, so many records may leave the field blank. Physical unique fields also get a unique index. If existing records already share a value, new duplicates are still refused, the form builder says that the index waits, and it is added once the duplicates are fixed. See [change documents that hold data](/build/schema-changes#unique-fields-that-wait).
+
+`required: true` (the builder's **Mandatory / Required** switch) refuses a save without a value, from forms, REST, imports and code alike, after hooks have run, so a hook may fill it. Columns of child tables count too. A record whose field was already empty can still be saved. The server leaves the check to the form when the field, its section or its step is hidden or has a condition, or when the form script hides the field or makes it optional; check those in a [hook](/build/lifecycle).
+
+A field's default fills new records; existing ones stay as they are. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's.
 
 <Tabs>
   <TabItem label="1. Create the document" value="create">
@@ -121,23 +147,73 @@ To open the builder for an existing document, hover its row under **Documents** 
 
 Use [Vant authoring](/build/scripts) for the form layout and [document generation](/build/generation) for the metadata, Java and schema path. Keep mandatory rules in the [document lifecycle](/build/lifecycle).
 
-## Build and package
+### Copy records and forms
 
-After adding your definitions and code:
+In a record's **Options** menu, **Duplicate** opens a new form filled from it. **Copy** puts the record on the clipboard: paste it on any Desk page, also of another site, to fill a new form. Nothing is saved until you press **Save**.
 
-```bash
-baobab setup
-baobab up --no-setup
+The new form takes what fits. It leaves out the record's name and owner, unique fields, passwords, and fields marked `"no_copy": true` (the builder's **No Copy** switch), such as an approval or a payment reference. Table rows follow the same rules.
+
+In code, `Baobab.copyValues(record)` returns those values:
+
+```java
+Map<String, Object> values = Baobab.copyValues(task);
+values.put("subject", "Follow up: " + values.get("subject"));
+Baobab.create("Task", values);
 ```
 
-Check the app in Desk, then stop the stack before producing a release:
+To start a document from another one's layout, choose **Copy form** in its builder and paste it in the new document's builder.
 
-```bash
-baobab down
-baobab release app expenses --output expenses-release.zip
+### Highlight text in a field
+
+`"text_highlights": ["placeholder"]` on a Data, Text or Text Editor field of the form marks `{{ doc.name }}` as people type, as in Notification Templates. The builder's switch is **Highlight {{ }}**. Mark something else with a pattern and a tone (`primary`, `success`, `warning`, `danger` or `neutral`):
+
+```json
+"text_highlights": ["placeholder", { "pattern": "INV-\\d+", "tone": "warning" }]
 ```
 
-The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
+A form script can set it too, with `frm.set_df_property('body', 'text_highlights', [...])`. It only changes how the text looks.
+
+## Build and test
+
+After adding your definitions and code, run `baobab up` and check the app in Desk. Run its tests with Maven from the app folder:
+
+```bash
+cd baobab-apps/baobab-expenses && ../../mvnw test
+```
+
+A server gets the app through the [Docker image](/operate/apps#on-a-server).
+
+## Build without a Baobab clone
+
+The framework's Java packages are on [JitPack](https://jitpack.io/#DonnC/baobab), built from each release tag: `baobab-parent`, `baobab-core` and the bot SDK `baobab-rpa-sdk`. An app built outside a clone, for example in its own CI, inherits the parent and compiles against core:
+
+```xml
+<parent>
+    <groupId>com.github.DonnC.baobab</groupId>
+    <artifactId>baobab-parent</artifactId>
+    <version>v0.2.0</version>   <!-- a Baobab release tag, or a commit -->
+    <relativePath/>
+</parent>
+
+<groupId>com.example</groupId>
+<artifactId>baobab-expenses</artifactId>
+<version>0.1.0</version>
+
+<repositories>
+    <repository><id>jitpack</id><url>https://jitpack.io</url></repository>
+</repositories>
+
+<dependencies>
+    <dependency>
+        <groupId>com.github.DonnC.baobab</groupId>
+        <artifactId>baobab-core</artifactId>
+        <version>v0.2.0</version>   <!-- the same as the parent -->
+        <scope>provided</scope>
+    </dependency>
+</dependencies>
+```
+
+Their group is `com.github.DonnC.baobab` and their version is the tag. Core is `provided`: the server supplies it at runtime. The first request for a new tag waits while JitPack builds it.
 
 ## Depend on another app
 
@@ -146,7 +222,7 @@ Shared capabilities, such as customer lookup, messaging or directory sign-in, be
 Declare the dependency when you create the app:
 
 ```bash
-baobab app create --depends-on customer
+baobab app create Expenses --needs customer
 ```
 
 The CLI adds the dependency to `baobab-app.json` and a `provided` Maven dependency to `pom.xml`. That lets your code compile against the other app's services and inject them as ordinary Spring beans:
@@ -162,21 +238,19 @@ Baobab enforces the declaration:
 | Operation | Check |
 | --- | --- |
 | Build | Dependency app modules are built first. |
-| Release | The dependency's JAR is left out; it ships in its own release. |
-| Install and enable | Refused until every dependency is installed, enabled and in range. |
-| Uninstall, delete and deactivate | Refused while an enabled app depends on the app. |
-| Upgrade | The final set of apps must satisfy every constraint. Upgrade related apps together. |
-| Server startup | Refused if an enabled app's dependency is missing or disabled. |
+| `app install` | Refused until every dependency is installed and in range. |
+| `app uninstall` | Refused while an installed app depends on the app. |
+| Server startup | Refused if an installed app's dependency is missing or out of range. Update related apps together. |
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version, and let dependent apps choose when to move by updating their constraint.
 
 ## Generation and installation
 
-Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before release.
+Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before it reaches a server.
 
 App installation deploys trusted Java code into the shared runtime. It is not an untrusted plugin sandbox. Review dependencies, startup actions, migrations and portal assets before installation.
 
-For the detailed blueprint, inspect the [Task app source](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task). Existing installations must follow [update safeguards](/operate/updates), not overwrite their files with a fresh install.
+For the detailed blueprint, inspect the [Task app source](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task). Back up an existing installation before it takes a new version of an app.
 
 [Creation and migration internals](/build/generation) explains the actual authoring-save sequence, template generation, live DDL and startup passes. [Persistence planning](/build/persistence) explains how a registered field becomes either a physical column or a JSON payload value.
 

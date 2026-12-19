@@ -36,7 +36,7 @@ class LoadTestSafetyTest {
             properties.setUsername("baobab_test"); properties.setPassword("random-test-password");
             properties.setDriverClassName("org.postgresql.Driver");
             assertThrows(IllegalStateException.class, () -> LoadTestSafety.validate(environment, properties));
-            java.nio.file.Files.writeString(root.resolve("postgres.json"), new com.fasterxml.jackson.databind.ObjectMapper()
+            java.nio.file.Files.writeString(root.resolve("postgres.json"), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
                     .writeValueAsString(java.util.Map.of("run_id", id, "container_id", "a".repeat(64),
                             "host_port", 32123, "database", database)));
             assertDoesNotThrow(() -> LoadTestSafety.validate(environment, properties));

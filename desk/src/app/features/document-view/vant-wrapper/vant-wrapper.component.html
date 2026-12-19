@@ -1,0 +1,28 @@
+@if (effectiveDocument(); as schema) {
+  @if (mode() === 'builder') {
+    <vf-builder
+      [initialSchema]="schema"
+      [previewMetadata]="metadata()"
+      [showScriptEditor]="showScriptEditor()"
+      (schemaChange)="emitSchema($event)">
+    </vf-builder>
+  } @else {
+    <vf-renderer
+      [document]="schema"
+      [initialData]="rendererData()"
+      [readonly]="readonly() || !!metadata()['read_only']"
+      [showVersion]="false"
+      density="compact"
+      [metadata]="metadata()"
+      [mediaHandler]="mediaHandler() ?? undefined"
+      [mediaResolver]="mediaResolver() ?? undefined"
+      [secretHandler]="secretHandler() ?? undefined"
+      [linkDataSource]="linkDataSource() ?? undefined"
+      [linkRequestObserver]="linkRequestObserver() ?? undefined"
+      (formReady)="formReady.emit($event)"
+      (formAction)="emitAction($event)"
+      (formChange)="emitChange($event)">
+    </vf-renderer>
+  }
+  <vf-toast-outlet></vf-toast-outlet>
+}

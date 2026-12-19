@@ -1,92 +1,93 @@
 {
-    "name":  "File",
-    "module":  "core",
-    "description":  "File",
-    "version":  "1",
-    "is_child_table":  false,
-    "is_stepper":  false,
-    "show_section_navigator":  false,
-    "intro_color":  "blue",
-    "metadata":  {
-                     "resource_label": "File",
-                     "resource_type":  "document",
-                     "tenant_scoped":  true,
-                     "track_changes":  false,
-                     "table_name":  "tabFile",
-                     "autoname":  "UUID"
-                 },
-    "sections":  [
-                     {
-                         "id":  "generated_main",
-                         "label":  "Main",
-                         "description":  "",
-                         "columns_count":  2,
-                         "columns":  [
-                                         {
-                                             "id":  "generated_left",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "file-name",
-                                                                "fieldname":  "file_name",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "File Name",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "file-private",
-                                                                "fieldname":  "is_private",
-                                                                "fieldtype":  "Check",
-                                                                "label":  "Is Private",
-                                                                "mandatory":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "file-attached-to-id",
-                                                                "fieldname":  "attached_to_id",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Attached To ID",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            }
-                                                        ]
-                                         },
-                                         {
-                                             "id":  "generated_right",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "file-url",
-                                                                "fieldname":  "file_url",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "File Url",
-                                                                "mandatory":  true
-                                                            },
-                                                            {
-                                                                "id":  "file-attached-to-document-type",
-                                                                "fieldname":  "attached_to_type",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "Attached To Document Type",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            }
-                                                        ]
-                                         }
-                                     ]
-                     }
-                 ],
-    "actions":  {
-                    "save":  {
-                                 "label":  "Save Draft",
-                                 "visible":  true,
-                                 "type":  "secondary"
-                             },
-                    "submit":  {
-                                   "label":  "Save",
-                                   "visible":  true,
-                                   "type":  "primary"
-                               }
-                }
+  "name": "File",
+  "module": "core",
+  "description": "File",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "File",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabFile",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "file-name",
+              "fieldname": "file_name",
+              "fieldtype": "Data",
+              "label": "File Name",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "file-private",
+              "fieldname": "is_private",
+              "fieldtype": "Check",
+              "label": "Is Private",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "file-attached-to-id",
+              "fieldname": "attached_to_id",
+              "fieldtype": "Link",
+              "label": "Attached Record",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "field:attached_to_type"
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "file-url",
+              "fieldname": "file_url",
+              "fieldtype": "Data",
+              "label": "File Url",
+              "mandatory": true
+            },
+            {
+              "id": "file-attached-to-document-type",
+              "fieldname": "attached_to_type",
+              "fieldtype": "Data",
+              "label": "Attached To Document Type",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
 }

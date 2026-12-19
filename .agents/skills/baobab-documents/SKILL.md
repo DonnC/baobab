@@ -37,7 +37,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" -d @expense.json \
 
 The body has `vant_schema`, `extracted_schema` and `client_script`. `extracted_schema` needs `document_type`, `module` (the app id) and `fields`; see the contract below.
 
-A save is live at once: the running backend has the new fields and table, so `baobab dev` does not restart for it. The regenerated `_<Document>.java` is compiled with your next Java change (or `baobab dev` restart); until then the new fields are reached by name, not by getter. Inspect the diff.
+A save is live at once: the running backend has the new fields and table, so `baobab up --watch` does not restart for it. The regenerated `_<Document>.java` is compiled with your next Java change (or `baobab up`); until then the new fields are reached by name, not by getter. Inspect the diff.
 
 **Editing files by hand** is possible but easy to get wrong. Change metadata, authoring and `_<Document>.java` together and add a changelog. At startup the server applies metadata to the database by itself, so a forgotten changelog may seem fine locally. Prefer the API.
 
@@ -81,8 +81,19 @@ Requirements and warnings:
 
 - `tenant_scoped`: keep `true` unless a document is deliberately shared by all tenants.
 - `track_changes`: writes `Version` history on update. Off by default, so do not assume history exists.
+- `track_views`: records who opens a record (`document.viewed`). Off by default; `baobab.audit.track-views` lists types an app does not own.
 - `user_cannot_create`: for documents only code creates.
+- `single`: one record per workspace, named after the document type (settings, for example). Reading
+  `GET /api/document/<Type>/<Type>` returns the saved record or an unsaved one with defaults; `PUT` to the same path
+  creates it the first time. A second create is refused (409), and delete and rename are refused. In Java,
+  `Baobab.single(MySettings.class)` (or `Baobab.single("MySettings")`) returns it, trusting the caller like
+  `Baobab.service`; save it with `Baobab.service(MySettings.class).save(record)`. Desk opens the form directly,
+  without a list. A child table cannot be single. Turning `single` on keeps an existing record (renamed after the
+  type) and is refused while a workspace holds several. Branding and AI Settings are single.
 - `table_name`: `tab` plus the document name.
+- `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
+- `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.
+- Design saves write a `db/changelog/updates/*_sync_*.xml` only when the live table really differs; startup schema sync builds every table from its definition.
 
 Every table also has system columns, set by the server and ignored from request bodies: `id`, `name`, `tenant_id`, `owner`, `created_by`, `created_at`, `modified_by`, `modified_at`, `version`, and the JSON column `additional_data`.
 
@@ -92,7 +103,8 @@ The form builder uses authoring types; metadata stores the mapped type.
 
 | Authoring type | Metadata `fieldtype` | Stored in |
 | --- | --- | --- |
-| Data, Password, Url | `data` | Own column |
+| Data, Url | `data` | Own column |
+| Password | `secret` | Own column, encrypted; see `baobab-security` (Secret fields) |
 | Select | `select` | Own column |
 | Int | `int` | Own column |
 | Float | `float` | Own column |
@@ -100,11 +112,14 @@ The form builder uses authoring types; metadata stores the mapped type.
 | Datetime, Time | `datetime` | Own column |
 | Check | `boolean` | Own column |
 | Link | `link` | Own column |
-| Text, Text Editor, JSONTable | `text` | `additional_data` |
+| Text, Text Editor, Code, JSONTable | `text` | `additional_data` |
+| MultiSelect | `multiselect` | `additional_data`, a JSON list; typed classes get `List<String>` |
 | Html | `text` | `additional_data` |
 | Attach, Signature | `data` | `additional_data`; the file is a `File` record |
 | ChildTable | `table` | Rows of the child's table |
 | Button | none | Form only |
+
+Data, Select and plain Link columns are `varchar(255)`; saves refuse longer values with the field's name. Select/MultiSelect options are `value` or `value | Label` lines (`BaobabFieldValues.optionValues` reads them); MultiSelect values go through `BaobabFieldValues.stringList`, which accepts lists, JSON lists and comma text. Prefer Code (with a language in `options`) over Text for JSON, HTML, scripts and stack traces, and MultiSelect over comma-separated Data.
 
 `storage` is `physical` or `jsonb`. Marking a field `virtual` in authoring forces `additional_data`. The form type `Table` is treated as `JSONTable`.
 
@@ -140,6 +155,8 @@ Pattern tokens: `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, `{#####}` (the number of `#` s
 { "fieldname": "project", "fieldtype": "link", "options": "Project", "storage": "physical", "indexed": true },
 { "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
 ```
+
+`fetch_from` fills a field from a link in the same record or row, in the form and on save: `"fetch_from": "task.project"`. A value given explicitly is kept, and only what the user may read is copied. Use it instead of a client script or hook. Put it in both `vant_schema` and `extracted_schema`.
 
 Generated Java:
 
@@ -177,12 +194,16 @@ Startup order: authoring state (120), app changelogs (180), schema sync (200: ta
 
 Rules:
 
-- **Never edit, rename or delete a migration that has run.** Add a new file. Updates refuse rewritten history.
+- **Never edit, rename or delete a migration that has run.** Add a new file; Liquibase refuses a changed one at start.
 - **Released migrations must be additive.** New files must be Liquibase XML and may only use: `createTable`, `addColumn`, `createIndex`, `addUniqueConstraint`, `addForeignKeyConstraint`, `addCheckConstraint`, `addPrimaryKey`, `createSequence`, `insert`, and existence preconditions (`tableExists`, `columnExists`, `indexExists`, `foreignKeyConstraintExists`, `primaryKeyExists`, `sequenceExists`, with `not`, `and`, `or`).
-- Raw `<sql>`, custom changes, drops, renames and type changes are refused by `baobab app update` and `release upgrade`. There is no `--force`.
+- Avoid raw `<sql>`, custom changes, drops, renames and type changes in migrations a server will run; back up before a server takes them.
 - A field disappearing from a form is not a reason to drop its column. Leave columns in place.
 - To change a value or a type, add a new field and move data with a job through the document service.
-- A new required field needs a default or to be optional, because existing rows must survive unchanged.
+- Definitions own document tables, columns, link foreign keys and the `fidx_`/`fuq_` indexes. Migrations own other indexes, constraints and tables that are not documents. A column no field describes is set aside as `__del_…`.
+- Defaults fill new records only. `required` is checked on every save, after hooks, also in table rows; a record whose field was already empty still saves. Fields that are hidden or conditional in the form, or that its script hides or makes optional, are checked by the form only; use a hook for those.
+- To rename, retype or split a field on a live system: add the new one, fill it with a job, switch code over, then keep the old one hidden and read-only.
+- A field made unique while records share a value gets its index only once they are fixed; `kind` `UNIQUE_WAITING` below.
+- Check with `baobab document check [TYPE]`, `GET /api/system/schema?document=TYPE` (design rights) or `Baobab.schema().differences("Task")` (checks no permissions). Guide: docs/build/schema-changes.mdx.
 
 ```xml
 <changeSet id="20261105120000-expense-add-currency" author="your-name">
@@ -198,3 +219,20 @@ Rules:
 ## Core documents
 
 The framework's own documents, which apps can link to: `User`, `UserRoleAssignment`, `Role`, `RolePermission`, `Comment`, `Version`, `File`, `WorkflowAction`, `ClientScript`, `WebPage`, `ExceptionLog`, `BackgroundJob`, `ScheduledJob`, `InstalledApp`, `InstalledAppEvent`.
+
+Core system DATETIME source generation uses java.time.Instant, matching UTC evidence timestamps. App
+DATETIME generation retains its existing LocalDateTime contract. Generate base classes through the existing
+generator/template; never manually patch generated accessors.
+
+Core inspection forms use real section columns in authoring JSON; columns_count alone does not distribute a single fields array. Group summary/identity/reference/diagnostics into intentional sections. Server-managed forms remain read-only with hidden save actions; do not change the physical schema for layout. Document Activity shows 20 Version rows only, with filtered continuation; global Activity owns audit actions.
+
+## Adding fields to a document another app owns
+
+To add fields to `User`, another core document or another app's document, customize it instead of editing it. See `docs/build/customization.mdx`.
+
+- In builder mode, open the document's list in Desk and use **Customize form** (the wrench), or `PUT /api/core/document/{document}/customizations/{app_id}`. Only apps installed from source can keep customizations.
+- Each field is one file in the app: `src/main/resources/baobab/customizations/<Document>/custom_<app_id>_<field>.json`, holding `document_type`, `placement` (`after`, `before` or `column`) and `field`. Sections use `custom_<app_id>_section_<name>.section.json`.
+- Names are `custom_<app_id>_<field>`, with any `-` in the app id written as `_` (`fvd-stock` gives `custom_fvd_stock_`), and cannot change once saved. The customizations API returns each app's `field_prefix`. Original fields stay locked: no moving, relabelling or hiding them (use a Client Script for behaviour).
+- Custom fields are real columns, apply in app install order, and are read and written by the generic and typed document APIs. Records Baobab writes itself (Background Job, Exception Log, Version, Audit Event and similar) cannot be customized.
+- A document's own fields may not start with `custom_`.
+- Removing a custom field retires its column (data kept). Uninstalling the app (`baobab app uninstall`) drops its custom columns, including retired ones, and removes its keys from records' JSON data.

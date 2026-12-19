@@ -1,0 +1,139 @@
+{
+  "name": "NotificationChannel",
+  "module": "core",
+  "description": "Notification Channel",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Notification Channel",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabNotificationChannel",
+    "autoname": "field:channel_name",
+    "user_cannot_create": false
+  },
+  "sections": [
+    {
+      "id": "notification_channel_channel",
+      "label": "Notification Channel",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_channel_channel_0",
+          "fields": [
+            {
+              "id": "notification-channel-channel-name",
+              "fieldname": "channel_name",
+              "fieldtype": "Data",
+              "label": "Name",
+              "mandatory": true,
+              "in_list_view": false,
+              "placeholder": "Mailtrap"
+            },
+            {
+              "id": "notification-channel-channel-type",
+              "fieldname": "channel_type",
+              "fieldtype": "Select",
+              "label": "Type",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "notification-channel-provider",
+              "fieldname": "provider",
+              "fieldtype": "Select",
+              "label": "Provider",
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "notification_channel_channel_1",
+          "fields": [
+            {
+              "id": "notification-channel-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": "1",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-channel-is-default",
+              "fieldname": "is_default",
+              "fieldtype": "Check",
+              "label": "Default for its type",
+              "default": "0",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_channel_settings",
+      "label": "Settings",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_channel_settings_0",
+          "fields": [
+            {
+              "id": "notification-channel-settings",
+              "fieldname": "settings",
+              "fieldtype": "Code",
+              "label": "Settings",
+              "options": "json"
+            },
+            {
+              "id": "notification-channel-secret",
+              "fieldname": "secret",
+              "fieldtype": "Password",
+              "label": "Secret"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification_channel_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "notification_channel_help_0",
+          "fields": [
+            {
+              "id": "notification-channel-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>What a channel is</h4>\n<p>A channel connects one provider for a type: email through SMTP, or email, SMS and WhatsApp through an HTTP gateway, or a webhook. A type sends through its <b>Default</b> channel, or through its only enabled one. The System inbox needs no channel.</p>\n<h4>Settings</h4>\n<p>The provider's options as JSON. Choosing a provider fills in an example. SMTP, for instance:</p>\n<pre>{\"host\": \"smtp.example.org\", \"port\": 587, \"security\": \"starttls\",\n \"username\": \"desk@example.org\", \"from\": \"desk@example.org\", \"from_name\": \"Operations\"}</pre>\n<p>HTTP gateways build their request with <code>{{ to }}</code>, <code>{{ subject }}</code>, <code>{{ text }}</code> and <code>{{ html }}</code>.</p>\n<h4>Secret</h4>\n<p>Put passwords, API tokens and signing keys in <b>Secret</b>, never in Settings. It is stored sealed and is never shown again; type a new one to replace it.</p>\n<h4>Test it</h4>\n<p>After saving, use <b>Send test</b> to send one message before rules depend on the channel. Failed sends appear under Deliveries with the reason.</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#channels\" target=\"_blank\" rel=\"noopener\">Channels and providers</a></p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

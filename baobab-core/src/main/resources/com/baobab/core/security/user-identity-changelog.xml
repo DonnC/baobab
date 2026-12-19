@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+  <!-- Document tables are created with a quoted name on PostgreSQL and an unquoted one on H2. -->
+  <property name="userTable" value='"tabUser"' dbms="postgresql"/>
+  <property name="userTable" value="tabUser" dbms="h2"/>
+  <changeSet id="20261207-user-email-identity" author="baobab">
+    <preConditions onFail="HALT" onFailMessage="Two or more users in one workspace share an email address (ignoring case and spaces). Give each user a unique email, then start Baobab again.">
+      <sqlCheck expectedResult="0">SELECT COUNT(*) FROM (SELECT tenant_id FROM ${userTable} WHERE email IS NOT NULL AND TRIM(email) &lt;&gt; '' GROUP BY tenant_id, LOWER(TRIM(email)) HAVING COUNT(*) &gt; 1) duplicate_emails</sqlCheck>
+    </preConditions>
+    <update tableName="tabUser"><column name="email" valueComputed="LOWER(TRIM(email))"/></update>
+    <addUniqueConstraint tableName="tabUser" columnNames="tenant_id,email" constraintName="uq_user_tenant_email"/>
+    <createTable tableName="baobab_user_identity">
+      <column name="tenant_id" type="varchar(100)"><constraints nullable="false" primaryKey="true"/></column>
+      <column name="source" type="varchar(140)"><constraints nullable="false" primaryKey="true"/></column>
+      <column name="external_id" type="varchar(255)"><constraints nullable="false" primaryKey="true"/></column>
+      <column name="user_id" type="uuid"><constraints nullable="false"/></column>
+    </createTable>
+    <addUniqueConstraint tableName="baobab_user_identity" columnNames="tenant_id,user_id" constraintName="uq_user_identity_owner"/>
+    <createTable tableName="baobab_identity_sync">
+      <column name="tenant_id" type="varchar(100)"><constraints nullable="false" primaryKey="true"/></column>
+      <column name="source" type="varchar(140)"><constraints nullable="false" primaryKey="true"/></column>
+      <column name="job_name" type="varchar(255)"/>
+    </createTable>
+  </changeSet>
+  <changeSet id="20261207-user-api-key-unique" author="baobab">
+    <addUniqueConstraint tableName="tabUser" columnNames="tenant_id,client_id" constraintName="uq_user_tenant_api_key"/>
+  </changeSet>
+</databaseChangeLog>

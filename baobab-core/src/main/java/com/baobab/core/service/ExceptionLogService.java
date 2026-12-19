@@ -24,6 +24,9 @@ public class ExceptionLogService extends DocumentService<ExceptionLog> {
     }
 
     @Override
+    protected boolean cachesDocuments() { return false; }
+
+    @Override
     protected void beforeValidate(ExceptionLog doc) {
         doc.setTitle(requireText(doc.getTitle(), "Title"));
         doc.setLevel(normalizeLevel(doc.getLevel()));

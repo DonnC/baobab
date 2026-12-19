@@ -1,0 +1,226 @@
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { VfLinkDataSource, VfLinkDataSourceRequest } from 'vant-flow';
+
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { fieldKind } from '../../utils/helpers/list-filter.helper';
+
+const OPTION_LIMIT = 20;
+/** Text fields searched besides the name; each makes the search slower, so a few are enough. */
+const SEARCHED_TITLE_FIELDS = 3;
+const RECORD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const TITLE_FIELDNAMES = ['label', 'title', 'name', 'subject'];
+
+interface LinkOptionRecord {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  _baobab_name: string;
+  _baobab_document_type: string;
+  /** The whole record, for fields that fill from this link. */
+  record?: BaobabDocument;
+}
+
+@Injectable({ providedIn: 'root' })
+export class BaobabLinkDataSourceService {
+  private readonly http = inject(BaobabHttpService);
+  private readonly schemaCache = inject(SchemaCacheService);
+
+  readonly dataSource: VfLinkDataSource = request => this.load(request);
+
+  /** Records whose name or title contains `query`, with the title people know them by when it is not the name. */
+  async findRecords(documentType: string, query: string, limit: number): Promise<Array<{ id: string; name: string; title: string }>> {
+    const schema = await firstValueFrom(this.schemaCache.getSchema(documentType, true)).catch(() => null);
+    if (!schema) return [];
+    const rows = query.trim() ? await this.search(documentType, schema, query.trim(), []) : await this.page(documentType, []);
+    const titles = schema.fields.filter(field => fieldKind(field.fieldtype) === 'text' && this.titleFields(schema).includes(field.fieldname))
+      .map(field => field.fieldname);
+    return rows.filter(row => row['id']).slice(0, limit).map(row => ({
+      id: String(row['id']), name: String(row['name'] ?? row['id']), title: this.pickFirstValue(row, titles) ?? ''
+    }));
+  }
+
+  private async load(request: VfLinkDataSourceRequest): Promise<LinkOptionRecord[]> {
+    const endpoint = this.resolveEndpointDataSource(request);
+    if (endpoint) {
+      return this.loadEndpointOptions(request, endpoint);
+    }
+
+    const documentType = this.resolveDocumentType(request);
+    if (documentType) {
+      return this.loadDocumentOptions(request, documentType);
+    }
+
+    return [];
+  }
+
+  private async loadDocumentOptions(
+    request: VfLinkDataSourceRequest,
+    documentType: string
+  ): Promise<LinkOptionRecord[]> {
+    const schema = await firstValueFrom(this.schemaCache.getSchema(documentType, true)).catch(() => null);
+    if (!schema) return [];
+    const query = (request.query ?? '').trim();
+    const narrowing = Object.entries(this.normalizeFilters(request.filters))
+      .map(([field, value]): [string, string, string] => [field, '=', String(value)]);
+    const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
+    const titleFields = this.titleFields(schema);
+
+    return rows
+      .map(row => this.toOption(row, titleFields, documentType))
+      .filter(option => option.id.length > 0)
+      .slice(0, OPTION_LIMIT);
+  }
+
+  /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */
+  private titleFields(schema: BaobabResourceDefinition): string[] {
+    return schema.fields
+      .filter(field => field.in_list_view || TITLE_FIELDNAMES.includes(field.fieldname))
+      .map(field => field.fieldname);
+  }
+
+  /**
+   * Searches every record on the server, not just a first page: the record whose id or name is the query
+   * (how a saved link finds its title), then records whose name or a shown text title contains it, ignoring case.
+   */
+  private async search(
+    documentType: string,
+    schema: BaobabResourceDefinition,
+    query: string,
+    narrowing: Array<[string, string, string]>
+  ): Promise<BaobabDocument[]> {
+    const textTitles = schema.fields
+      .filter(field => field.fieldname !== 'name' && fieldKind(field.fieldtype) === 'text'
+        && this.titleFields(schema).includes(field.fieldname))
+      .slice(0, SEARCHED_TITLE_FIELDS)
+      .map(field => field.fieldname);
+    const byKey = /\s/.test(query) ? Promise.resolve(null)
+      : firstValueFrom(this.http.getDocument(documentType, query, true)).catch(() => null);
+    // A saved link asks by id, which no title contains.
+    if (RECORD_ID.test(query)) {
+      const saved = await byKey;
+      return saved ? [saved] : [];
+    }
+    const [exact, matches] = await Promise.all([
+      byKey, this.page(documentType, narrowing, { text: query, fields: ['name', ...textTitles] })
+    ]);
+    const seen = new Set<string>();
+    return [...(exact ? [exact] : []), ...matches].filter(row => {
+      const key = String(row['id'] ?? row['name'] ?? '');
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  private async page(documentType: string, filters: Array<[string, string, string]>,
+    search?: { text: string; fields: string[] }): Promise<BaobabDocument[]> {
+    try {
+      const result = await firstValueFrom(this.http.getListResult(documentType, { limit: OPTION_LIMIT, offset: 0, filters, search, count: false }));
+      return result.rows;
+    } catch {
+      return [];
+    }
+  }
+
+  private async loadEndpointOptions(
+    request: VfLinkDataSourceRequest,
+    endpoint: string
+  ): Promise<LinkOptionRecord[]> {
+    const response = await firstValueFrom(
+      this.http.getLookupOptions(
+        endpoint,
+        (request.query ?? '').trim(),
+        request.config?.page_size ?? 20,
+        this.normalizeFilters(request.filters)
+      )
+    );
+    const items = Array.isArray(response?.items) ? response.items : [];
+
+    return items.map(item => ({
+      id: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
+      name: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
+      title: String(item[request.config?.mapping?.title ?? 'title'] ?? item['title'] ?? ''),
+      description: String(item[request.config?.mapping?.description ?? 'description'] ?? item['description'] ?? ''),
+      _baobab_name: String(item[request.config?.mapping?.id ?? 'id'] ?? item['id'] ?? ''),
+      _baobab_document_type: typeof request.field.options === 'string' ? request.field.options.trim() : ''
+    }));
+  }
+
+  private resolveDocumentType(request: VfLinkDataSourceRequest): string | null {
+    if (
+      ['Link', 'Url'].includes(request.field.fieldtype) &&
+      typeof request.field.options === 'string' &&
+      request.field.options.trim()
+    ) {
+      return request.field.options.trim();
+    }
+
+    const dataSource = request.config?.data_source;
+    if (!dataSource?.startsWith('baobab://document/')) {
+      return null;
+    }
+
+    return decodeURIComponent(dataSource.replace('baobab://document/', '').trim());
+  }
+
+  private resolveEndpointDataSource(request: VfLinkDataSourceRequest): string | null {
+    const dataSource = request.config?.data_source?.trim();
+    if (!dataSource || dataSource.startsWith('baobab://document/')) {
+      return null;
+    }
+    if (!dataSource.startsWith('/api/')) {
+      return null;
+    }
+    return dataSource;
+  }
+
+  private toOption(row: BaobabDocument, titleFields: string[], documentType: string): LinkOptionRecord {
+    const id = String(row['id'] ?? row['name'] ?? '');
+    const name = String(row['name'] ?? row['id'] ?? '');
+    const primaryFields = ['name', ...titleFields];
+    const title = this.pickFirstValue(row, primaryFields) ?? id;
+    const description = this.pickFirstValue(
+      row,
+      ['status', 'description', 'label', ...titleFields].filter(field => !primaryFields.includes(field))
+    ) ?? '';
+
+    return {
+      id,
+      name,
+      title,
+      description,
+      _baobab_name: name,
+      _baobab_document_type: documentType,
+      record: row
+    };
+  }
+
+  private pickFirstValue(row: BaobabDocument, fields: string[]): string | null {
+    for (const field of fields) {
+      const value = row[field];
+      if (value !== null && value !== undefined && String(value).trim()) {
+        return String(value);
+      }
+    }
+
+    return null;
+  }
+
+  private normalizeFilters(filters: VfLinkDataSourceRequest['filters'] | undefined): Record<string, string | number> {
+    if (!filters) {
+      return {};
+    }
+
+    const normalized: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(filters)) {
+      if (typeof value === 'string' || typeof value === 'number') {
+        normalized[key] = value;
+      }
+    }
+    return normalized;
+  }
+}

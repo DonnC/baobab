@@ -12,7 +12,18 @@ public record BaobabSecuritySnapshot(
         @JsonProperty("system_mode") boolean systemMode,
         @JsonProperty("current_user") BaobabCurrentUser currentUser,
         @JsonProperty("modules") Map<String, BaobabModulePermission> modules,
-        @JsonProperty("documents") Map<String, BaobabDocumentPermission> documents) {
+        @JsonProperty("documents") Map<String, BaobabDocumentPermission> documents,
+        /** Ids of the user and of each role they hold, as records are shared with: stable when an email or name is reused. */
+        @JsonProperty("principals") Set<String> principals) {
+
+    public BaobabSecuritySnapshot {
+        principals = principals == null ? Set.of() : Set.copyOf(principals);
+    }
+
+    public BaobabSecuritySnapshot(String tenantId, boolean systemMode, BaobabCurrentUser currentUser,
+            Map<String, BaobabModulePermission> modules, Map<String, BaobabDocumentPermission> documents) {
+        this(tenantId, systemMode, currentUser, modules, documents, Set.of());
+    }
 
     public boolean canAccessModule(String moduleId) {
         if (systemMode) {

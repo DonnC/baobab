@@ -5,11 +5,12 @@
     <!-- Compatibility prelude for fresh PostgreSQL installations. Historical changelogs and
          their checksums remain unchanged; their existing tableExists guards skip legacy init. -->
     <changeSet id="20261003-task-postgresql-bootstrap" author="baobab-engine" dbms="postgresql">
+        <validCheckSum>ANY</validCheckSum>
         <sql splitStatements="false"><![CDATA[
 DO $bootstrap$
 DECLARE document_table text;
 BEGIN
-    FOREACH document_table IN ARRAY ARRAY['tabProject', 'tabSubTaskItem', 'tabTask', 'tabTimesheet', 'tabTasker', 'tabTaskdon']
+    FOREACH document_table IN ARRAY ARRAY['tabProject', 'tabSubTaskItem', 'tabTask', 'tabTimesheet']
     LOOP
         EXECUTE format('CREATE TABLE IF NOT EXISTS %I (
             id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL,

@@ -1,0 +1,198 @@
+<header class="flex h-11 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
+  <nav class="hidden max-w-sm shrink-0 items-center gap-1 overflow-hidden sm:flex" aria-label="Breadcrumb">
+    <button type="button" class="truncate text-xs font-medium text-foreground">Workspace</button>
+  </nav>
+
+  <button type="button" (click)="openSearch()"
+    class="mx-auto flex min-w-0 max-w-md flex-1 items-center gap-2.5 rounded-md border border-border bg-muted px-3.5 py-1.5 text-muted-foreground transition-all hover:bg-accent"
+    title="Search">
+    <bb-icon name="search" [size]="14"></bb-icon>
+    <span class="flex-1 truncate text-left text-xs opacity-70">Search records, docs, actions...</span>
+    <kbd class="hidden items-center gap-0.5 rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] opacity-50 sm:flex">
+      Ctrl K
+    </kbd>
+  </button>
+
+  <div class="flex shrink-0 items-center gap-1.5">
+    @if (builder()) {
+    <span role="img" aria-label="Development mode: you can change documents and forms"
+      class="relative flex h-8 w-8 items-center justify-center rounded-md border border-warning/30 bg-warning-muted text-warning"
+      title="Development mode: you can change documents and forms">
+      <bb-icon name="code" [size]="14"></bb-icon>
+      <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-warning"></span>
+    </span>
+    }
+
+    @if (showAssistant()) {
+    <button type="button" (click)="openAssistant()" data-assistant-trigger
+      class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      title="Assistant">
+      <bb-icon name="sparkles" [size]="16"></bb-icon><span class="sr-only">Assistant</span>
+    </button>
+    }
+
+    <div class="relative">
+      <button type="button" (click)="toggleTray()" data-notification-trigger="tray"
+        class="relative flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        [class.bg-accent]="trayOpen()" title="Notifications">
+        <bb-icon name="bell" [size]="16"></bb-icon>
+        <span class="sr-only">Notifications</span>
+        @if (inbox.hasUnread()) {
+        <span data-notification-unread
+          class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white">
+          {{ inbox.unread() > 99 ? '99+' : inbox.unread() }}
+        </span>
+        }
+      </button>
+
+      @if (trayOpen()) {
+      <section data-notification-panel="tray" class="absolute right-0 top-10 z-20 w-[min(24rem,calc(100vw-4rem))] overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+        <div class="flex items-center justify-between border-b border-border px-4 py-3">
+          <p class="text-sm font-medium text-foreground">{{ settingsOpen() ? 'Notification settings' : 'Notifications' }}</p>
+          <div class="flex items-center gap-1">
+          @if (!settingsOpen() && inbox.hasUnread()) {
+          <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="Mark all read" (click)="markAllRead()">
+            <bb-icon name="check-check" [size]="15"></bb-icon><span class="sr-only">Mark all read</span>
+          </button>
+          }
+          <button type="button" data-notification-settings
+            class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            [title]="settingsOpen() ? 'Back to notifications' : 'Notification settings'" (click)="toggleSettings()">
+            <bb-icon [name]="settingsOpen() ? 'chevron-left' : 'settings'" [size]="15"></bb-icon>
+            <span class="sr-only">{{ settingsOpen() ? 'Back to notifications' : 'Notification settings' }}</span>
+          </button>
+          </div>
+        </div>
+
+        @if (settingsOpen()) {
+        <div class="max-h-[30rem] overflow-y-auto px-4 py-3" data-notification-preferences>
+          @if (preferences.preferences(); as prefs) {
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-xs text-muted-foreground">
+                <th class="pb-2 text-left font-medium"></th>
+                @for (channel of prefs.channel_types; track channel) {
+                <th class="pb-2 text-center font-medium">{{ channelLabel(channel) }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of preferenceRows(); track row.name) {
+              <tr class="border-t border-border" [attr.data-preference-event]="row.name || 'all'">
+                <td class="py-2 pr-2 text-foreground" [class.font-medium]="!row.name">
+                  {{ row.label }}
+                  @if (row.mandatory) {<bb-icon name="lock" [size]="12" class="ml-1 inline text-muted-foreground" title="Always sent"></bb-icon>}
+                </td>
+                @for (channel of prefs.channel_types; track channel) {
+                @let cell = cellState(prefs.muted, row.name, channel);
+                <td class="py-2 text-center">
+                  <input type="checkbox" class="h-4 w-4 accent-primary"
+                    [attr.aria-label]="row.label + ', ' + channelLabel(channel)"
+                    [checked]="row.mandatory || cell.on" [disabled]="row.mandatory || cell.locked || preferences.saving()"
+                    (change)="togglePreference(row.name, channel)" />
+                </td>
+                }
+              </tr>
+              }
+            </tbody>
+          </table>
+          } @else {
+          <div class="py-6 text-sm text-muted-foreground">Loading…</div>
+          }
+        </div>
+        } @else {
+
+        <div class="flex items-center gap-1 border-b border-border px-3 py-2">
+          @for (tab of ['all', 'unread']; track tab) {
+          <button type="button" (click)="setTab($any(tab))"
+            [class]="activeTab() === tab
+              ? 'rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground'
+              : 'rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground'">
+            {{ tab === 'all' ? 'All' : 'Unread' }}
+          </button>
+          }
+        </div>
+
+        <div class="max-h-[26rem] overflow-y-auto">
+          @for (item of filteredNotifications(); track item.name) {
+          <article class="group flex items-start gap-3 border-b border-border px-4 py-3 last:border-b-0"
+            [class.bg-accent/40]="!item.read" [attr.data-notification-item]="item.name">
+            <button type="button" class="min-w-0 flex-1 text-left" (click)="open(item)">
+              <p class="flex items-center gap-2 truncate text-sm text-foreground" [class.font-semibold]="!item.read" [class.font-medium]="item.read">
+                @if (!item.read) {<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"></span>}
+                <span class="truncate">{{ item.title || 'Notification' }}</span>
+              </p>
+              @if (item.message) {
+              <p class="mt-1 line-clamp-2 whitespace-pre-line text-sm leading-5 text-muted-foreground">{{ item.message }}</p>
+              }
+              <div class="mt-2 text-[11px] text-muted-foreground opacity-70">
+                <bb-datetime [value]="item.created_at" />
+              </div>
+            </button>
+            <button type="button" title="Dismiss"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              (click)="dismiss(item)">
+              <bb-icon name="x" [size]="14"></bb-icon><span class="sr-only">Dismiss</span>
+            </button>
+          </article>
+          } @empty {
+          <div class="px-4 py-8 text-sm text-muted-foreground">No notifications</div>
+          }
+        </div>
+        }
+      </section>
+      }
+    </div>
+
+    <div class="relative border-l border-border pl-2">
+      <bb-menu label="Account" [hint]="context().actor" [choices]="accountChoices()" (opened)="accountOpened()"
+        buttonClass="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand ring-offset-2 ring-offset-card transition hover:ring-2 hover:ring-brand/30">
+        <span class="text-[11px] font-bold text-brand-foreground">{{ actorInitials() }}</span>
+        <div menuHeader class="w-60 border-b border-border px-3 py-2.5">
+          <p class="truncate text-sm font-medium text-foreground">{{ context().actor }}</p>
+          <p class="mt-0.5 text-[11px] text-muted-foreground">{{ context().tenantId }}</p>
+        </div>
+      </bb-menu>
+    </div>
+  </div>
+</header>
+
+@if (searchOpen()) {
+<dialog #searchDialog aria-label="Search" (close)="closeSearch()" (click)="$event.target === searchDialog && closeSearch()"
+  class="mx-auto mb-auto mt-16 w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-foreground/10 backdrop:backdrop-blur-xs">
+  <div class="flex items-center gap-3 border-b border-border px-4 py-3.5">
+    <bb-icon name="search" [size]="16" class="shrink-0 text-muted-foreground"></bb-icon>
+    <input ngCombobox #searchBox="ngCombobox" alwaysExpanded (keydown.escape)="closeSearch()" [(value)]="searchQuery" aria-label="Search"
+      class="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-hidden placeholder:text-muted-foreground"
+      placeholder="Search, or paste a reference..." />
+    <kbd class="rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">ESC</kbd>
+    <button type="button" (click)="closeSearch()" aria-label="Close"
+      class="ml-1 text-muted-foreground transition-colors hover:text-foreground">
+      <bb-icon name="x" [size]="16"></bb-icon>
+    </button>
+  </div>
+
+  <div class="p-2">
+    <p class="px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-60">
+      {{ searchQuery() ? 'Results' : 'Recent' }}
+    </p>
+    <ng-template ngComboboxPopup [combobox]="searchBox">
+      <div ngComboboxWidget ngListbox #results="ngListbox" aria-label="Results" focusMode="activedescendant" selectionMode="explicit"
+        [tabindex]="-1" [activeDescendant]="results.activeDescendant()" [value]="[]" (valueChange)="openResult($event[0])">
+        @for (item of searchResults(); track item.type + item.label) {
+        <div ngOption [value]="item" [label]="item.label"
+          class="flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 hover:bg-accent data-[active=true]:bg-accent">
+          <span class="whitespace-nowrap rounded-md bg-brand-muted px-1.5 py-0.5 text-[10px] font-semibold text-brand">{{ item.type }}</span>
+          <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ item.label }}</span>
+          <span class="max-w-48 truncate text-xs text-muted-foreground">{{ item.meta }}</span>
+        </div>
+        }
+      </div>
+    </ng-template>
+    @if (!searchResults().length) {
+    <div role="status" class="px-3 py-8 text-center text-sm text-muted-foreground">No matching documents or actions.</div>
+    }
+  </div>
+</dialog>
+}

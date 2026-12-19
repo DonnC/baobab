@@ -116,6 +116,16 @@
       "storage": "jsonb",
       "required": false,
       "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "installed-app-author-email",
+      "fieldname": "author_email",
+      "label": "Author Email",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
       "in_list_view": false
     },
     {

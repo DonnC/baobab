@@ -3,6 +3,7 @@ package com.baobab.core.naming;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FetchFrom;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Clock;
@@ -46,6 +47,30 @@ public class NamingService {
 
     public boolean hasPattern(BResourceDefinition definition) {
         return definition.autoname() != null && definition.autoname().contains("{");
+    }
+
+    /** Refuses a design whose names need a field it does not have, or a series that cannot be read. */
+    public static void requireValid(BResourceDefinition definition) {
+        String rule = definition.autoname() == null ? "" : definition.autoname().trim();
+        List<String> needed;
+        if (rule.startsWith("field:")) {
+            needed = List.of(rule.substring("field:".length()).trim());
+        } else if (rule.contains("{")) {
+            try {
+                needed = NamingPattern.parse(rule).segments().stream()
+                        .filter(FieldSegment.class::isInstance).map(segment -> ((FieldSegment) segment).fieldname()).toList();
+            } catch (BaobabConfigurationException unreadable) {
+                throw new BaobabValidationException(unreadable.getMessage(), unreadable);
+            }
+        } else {
+            return;
+        }
+        for (String fieldname : needed) {
+            if (definition.fields().stream().noneMatch(field -> field.fieldname().equals(fieldname) && FetchFrom.copies(field))) {
+                throw new BaobabValidationException("Records of " + definition.resourceLabel() + " are named from the field '"
+                        + fieldname + "', which it does not have. Add the field or change how records are named.");
+            }
+        }
     }
 
     private String formatSequence(long value, int digits) {

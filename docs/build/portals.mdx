@@ -8,31 +8,23 @@ A portal is an app-owned frontend served by Baobab under a registered path. Use 
 With the Task app installed, from the source root:
 
 ```bash
-baobab portal create task customer /customer
-baobab portal dev task customer --port 4300 --backend http://127.0.0.1:8080
+baobab portal create task customer --prefix /customer
+baobab portal dev task customer --port 4300
 ```
 
-Use a new portal ID and mount. Scaffolding uses Angular, Tailwind and a linked dependency on `@baobab/portal-sdk`. The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
+The first argument is the app that owns the portal, the second is what you call it, and `--prefix` is where people open it (`/<name>` when left out). `baobab up` builds every portal whose source changed, and includes it in its app.
 
-`portal dev` serves the portal at `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to the backend you name, which must already be running (`baobab up`). Ctrl+C stops it.
+Scaffolding uses Angular, Tailwind, the portal SDK (`@baobab/portal-sdk`) and [Baobab's components](#use-baobabs-components). The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
 
-Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui` or `v3`.
+`portal dev` serves the portal at `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to the server, which must already be running (`baobab up`). `--url` names another server. Ctrl+C stops it.
+
+Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap and cannot start with a reserved root: `api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui`, `v3`, `sso`, `oauth2`, `connect`, `userinfo` or `mcp`.
 
 ### Use an existing frontend
 
-Register an Angular project that already lives inside the owning app:
+An Angular project that already lives inside the owning app can be listed in the [manifest](#the-portal-manifest) by hand, with its `source` folder. `baobab up` builds it like a generated one.
 
-```bash
-baobab portal register task customer /customer baobab-apps/baobab-task/portals/customer
-```
-
-For React, Vue or another SPA, build it with `<base href="/customer/">` and a matching router basename, then stage the browser output:
-
-```bash
-baobab portal stage task customer path/to/browser-build
-```
-
-`portal dev` and `portal build` are Angular-specific; `stage` works with any static build. Only browser output is served; there is no server-side rendering.
+For React, Vue or another SPA, build it with `<base href="/customer/">` and a matching router basename, and copy the browser output into the app's `src/main/resources/baobab/portals/<name>/`. Only browser output is served; there is no server-side rendering.
 
 ### The portal manifest
 
@@ -70,6 +62,40 @@ Portals import the framework SDK rather than maintaining copied API clients. It 
 
 The SDK is transport infrastructure, not the Desk form renderer. Vant components are reusable Angular components, but the Baobab-specific Desk wrapper and script bridge are not currently a supported drop-in portal UI package.
 
+A portal can also send people to Baobab's own sign-in page instead of asking for a password, with `api.signInWithBaobab({ clientId })` and `api.finishSignIn()`. See [Sign in with Baobab](/build/single-sign-on#a-portal-or-single-page-app). A portal on another site needs its address in `baobab.security.allowed-origins` to call the API.
+
+## Use Baobab's components
+
+A new portal has the same look and components as Desk. Change any part of it, or leave it all out: a portal can look completely different.
+
+| Package | Gives |
+| --- | --- |
+| `@baobab/ui` | Colours, type and spacing as CSS variables, and classes such as `bb-btn`, `bb-input`, `bb-card` and `bb-table`. For any framework |
+| `@baobab/ui-angular` | Angular components: page header, dialog, menu, confirmations and messages, status badge, date and time, avatar, empty state and icons |
+
+```typescript
+import { BbPageHeader, BbStatusBadge } from '@baobab/ui-angular';
+
+@Component({
+  selector: 'app-order',
+  imports: [BbPageHeader, BbStatusBadge],
+  template: `
+    <bb-page-header title="Order 1042" description="Ann Moyo">
+      <button type="button" class="bb-btn bb-btn-primary">Approve</button>
+    </bb-page-header>
+    <bb-status-badge label="In transit" />`
+})
+export class Order {}
+```
+
+To use your own brand, override the colours after the imports in `src/styles.css`:
+
+```css
+:root { --bb-brand: 37 99 235; --bb-brand-muted: 219 234 254; }
+```
+
+The [components' README](https://github.com/DonnC/baobab/tree/main/desk/projects/ui-angular) lists them all and shows how to add them to an existing portal. Run `npm run ui` in `desk/` to see each one.
+
 ## Guest submissions
 
 Serving a page publicly does not grant anonymous document access. A guest submission needs a narrow app-owned endpoint with validation, abuse controls and carefully chosen fields. Internal users can then process persisted submissions through authorized services.
@@ -93,11 +119,7 @@ Do not make generic CRUD public or rely on hidden fields for authorization. Same
 
 ## Ship the portal
 
-```bash
-baobab release app task --output task-release.zip
-```
-
-The app release contains its Java artifact, runtime resources and compiled portal assets. Source remains in version control. Existing runtime deployment uses the [guarded update process](/operate/updates). Once installed, the portal is listed under **Pages** on the app's module page in Desk, so people can find it without knowing its address.
+The built app contains its Java artifact, runtime resources and compiled portal assets, and the [Docker image](/operate/docker#apps) carries it to a server. Source remains in version control. Once installed, the portal is listed under **Pages** on the app's module page in Desk, so people can find it without knowing its address.
 
 ## How hosting works internally
 

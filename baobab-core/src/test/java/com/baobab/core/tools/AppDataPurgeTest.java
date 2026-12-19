@@ -49,8 +49,8 @@ class AppDataPurgeTest {
                     "INSERT INTO tabRolePermission VALUES (RANDOM_UUID(), 'finance', 'Invoice')",
                     "INSERT INTO tabWebPage VALUES (RANDOM_UUID(), 'task')", "INSERT INTO tabWebPage VALUES (RANDOM_UUID(), 'finance')",
                     "INSERT INTO tabInstalledApp VALUES (RANDOM_UUID(), 'task')", "INSERT INTO tabInstalledApp VALUES (RANDOM_UUID(), 'finance')",
-                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.task.jobs.Reminder')",
-                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.taskforce.Other')",
+                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.testapp.jobs.Reminder')",
+                    "INSERT INTO tabBackgroundJob VALUES (RANDOM_UUID(), 'com.example.testappforce.Other')",
                     "INSERT INTO tabNamingSequence VALUES ('Task', 4)", "INSERT INTO tabNamingSequence VALUES ('Invoice', 9)",
                     "INSERT INTO baobab_applied_changelog VALUES ('app/task/001.xml', 'a')",
                     "INSERT INTO baobab_applied_changelog VALUES ('runtime/runtime_prepare_task.xml', 'b')",
@@ -66,7 +66,7 @@ class AppDataPurgeTest {
             Path outside = files.getParent().resolve("outside.txt");
             Files.writeString(outside, "must survive");
 
-            var plan = new AppDataPurge.Plan("task", "com.example.task", List.of("Task", "SubTaskItem"),
+            var plan = new AppDataPurge.Plan("task", "com.example.testapp", List.of("Task", "SubTaskItem"),
                     List.of("tabTask", "tabSubTaskItem", "tabRetired"), List.of(new AppDataPurge.Changelog("001.xml", List.of("task-1"))), files);
             var report = AppDataPurge.purge(db, plan);
 
@@ -86,6 +86,28 @@ class AppDataPurgeTest {
             assertThat(Files.exists(files.resolve("invoice/keep.pdf"))).isTrue();
             assertThat(Files.exists(outside)).as("a stored path is never followed outside the files folder").isTrue();
             assertThat(report.path("filesRemoved").asInt()).isEqualTo(2);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"})
+    void removesTheFieldsTheAppAddedToOtherDocumentsButNotAnotherAppsWithALongerPrefix(String dialect) throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID() + dialect, "sa", "")) {
+            exec(db, "CREATE TABLE tabUser (id UUID PRIMARY KEY, email VARCHAR(140), custom_hr_branch VARCHAR(140),"
+                            + " __del_20261201_custom_hr_grade VARCHAR(140), custom_hr_extra_badge VARCHAR(140), additional_data CLOB)",
+                    "INSERT INTO tabUser VALUES (RANDOM_UUID(), 'a@example.org', 'North', 'B2', 'X-1',"
+                            + " '{\"custom_hr_notes\":\"Night shift\",\"custom_hr_extra_note\":\"keep\",\"bio\":\"keep\"}')");
+
+            var plan = new AppDataPurge.Plan("hr", "", List.of(), List.of(), List.of(), files, List.of("hr-extra"));
+            var report = AppDataPurge.purge(db, plan);
+
+            assertThat(strings(db, "SELECT LOWER(COLUMN_NAME) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = 'tabuser'"))
+                    .contains("email", "custom_hr_extra_badge", "additional_data")
+                    .doesNotContain("custom_hr_branch", "__del_20261201_custom_hr_grade");
+            assertThat(strings(db, "SELECT additional_data FROM tabUser").get(0))
+                    .doesNotContain("custom_hr_notes").contains("custom_hr_extra_note", "bio");
+            assertThat(report.path("customColumnsDropped")).hasSize(2);
+            assertThat(report.path("customValuesRemoved").asInt()).isEqualTo(1);
         }
     }
 

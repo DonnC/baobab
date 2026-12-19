@@ -79,6 +79,7 @@
                                                             {
                                                                 "id":  "timesheet-project",
                                                                 "fieldname":  "project",
+                                                                "fetch_from": "task.project",
                                                                 "fieldtype":  "Link",
                                                                 "label":  "Project",
                                                                 "mandatory":  true,

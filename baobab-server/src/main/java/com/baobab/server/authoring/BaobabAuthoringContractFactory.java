@@ -2,8 +2,8 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -44,6 +44,10 @@ public class BaobabAuthoringContractFactory {
                 ? enrichRequestedFields(requestedContract.fields(), rawFieldsByName)
                 : extractFields(vantSchema);
 
+        // Only the open form knows whether such a field shows, so the server does not require it.
+        Set<String> conditional = VantSchemaFields.conditionalFields(vantSchema);
+        fields = fields.stream().map(field -> field.required() && conditional.contains(field.fieldname()) ? field.optional() : field).toList();
+
         JsonNode metadata = metadataNode(vantSchema);
         return new BaobabExtractedSchemaContract(
                 documentType,
@@ -57,6 +61,8 @@ public class BaobabAuthoringContractFactory {
                 resolveVirtualDocument(metadata, requestedContract),
                 resolvePersistenceAdapter(metadata, requestedContract),
                 resolveIsChildTable(vantSchema, requestedContract),
+                resolveSingle(metadata, requestedContract),
+                resolveTrackViews(metadata, requestedContract),
                 fields);
     }
 
@@ -66,7 +72,7 @@ public class BaobabAuthoringContractFactory {
         }
         JsonNode copy = schema.deepCopy();
         if (copy.isObject()) {
-            ((com.fasterxml.jackson.databind.node.ObjectNode) copy).remove("client_script");
+            ((tools.jackson.databind.node.ObjectNode) copy).remove("client_script");
         }
         return copy;
     }
@@ -79,7 +85,7 @@ public class BaobabAuthoringContractFactory {
         if (script == null || script.isNull()) {
             return null;
         }
-        String value = script.asText();
+        String value = script.asString("");
         return value == null || value.isBlank() ? null : value;
     }
 
@@ -121,7 +127,9 @@ public class BaobabAuthoringContractFactory {
                 field.inListView(),
                 field.unique(),
                 virtual,
-                hasText(field.options()) ? field.options() : text(rawField, "options", null));
+                hasText(field.options()) ? field.options() : text(rawField, "options", null),
+                hasText(field.fetchFrom()) ? field.fetchFrom() : text(rawField, "fetch_from", null),
+                field.noCopy() || rawField != null && rawField.path("no_copy").asBoolean(false));
     }
 
     private List<BaobabExtractedFieldContract> extractFields(JsonNode vantSchema) {
@@ -152,7 +160,9 @@ public class BaobabAuthoringContractFactory {
                 field.path("in_list_view").asBoolean(false),
                 resolveUnique(field),
                 resolveVirtual(field),
-                text(field, "options", null));
+                text(field, "options", null),
+                text(field, "fetch_from", null),
+                field.path("no_copy").asBoolean(false));
     }
 
     private JsonNode metadataNode(JsonNode vantSchema) {
@@ -218,6 +228,18 @@ public class BaobabAuthoringContractFactory {
             return true;
         }
         return metadata != null && metadata.path("virtual_document").asBoolean(false);
+    }
+
+    private boolean resolveTrackViews(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        return requestedContract != null && requestedContract.trackViews()
+                || metadata != null && metadata.path("track_views").asBoolean(false);
+    }
+
+    private boolean resolveSingle(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.single()) {
+            return true;
+        }
+        return metadata != null && metadata.path("single").asBoolean(false);
     }
 
     private boolean resolveUserCannotCreate(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {

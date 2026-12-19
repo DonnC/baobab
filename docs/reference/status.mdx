@@ -21,7 +21,7 @@ Baobab is under active development. The table below distinguishes framework infr
 
 ## Compatibility
 
-Java 17+ and Python 3.10+ are required for packaged installations. Source builds use JDK 17 and Node.js 22.12+ (tested on 22, 24 and 26). Desk is on Angular 20, which prints an unsupported-version warning on Node 26 but builds and passes its tests.
+Servers run the Docker image, which needs only Docker. Source builds use JDK 25 and Node.js 22.22.3+, 24.15+ or 26+. Desk and the Task portal are on Angular 22.
 
 PostgreSQL integrity-probe and dump/restore checks cover matching client/server versions 14.24, 15.19, 16.14, 17.11 and 18.6. Packaged Task installation and recovery tests cover PostgreSQL 14 and 16.
 
@@ -31,7 +31,7 @@ H2 supports local development, testing and rehearsed new-app installation. Exist
 
 Apps share a JVM, database connections and host resources; they are trusted code, not sandboxed plugins. Same-origin portals and authored scripts share that trust boundary.
 
-There is no fixed universal app count or demonstrated 10,000-user capacity. Size deployments using [workload-specific tests](/operate/testing), including lifecycle costs and external integrations.
+There is no fixed universal app count or demonstrated 10,000-user capacity. Size deployments with tests of your own workload, including lifecycle costs and external integrations.
 
 For sensitive workloads, review your record scopes and field policies, audit retention, encrypted storage, key management and [security requirements](https://github.com/DonnC/baobab/blob/main/SECURITY.md).
 
@@ -44,8 +44,8 @@ These are known limits of the current release, in rough priority order. Contribu
 | Document API | List filters cover a document's own fields; they cannot reach into child tables or linked documents, and sort by one field at a time. |
 | Reliable side effects | Async hooks run after commit but are not durable; there is no outbox yet. |
 | Authoring | Saving a document definition updates files, schema and the registry in separate steps, not one transaction. |
-| Caching | The document cache is local to each node and unbounded. |
+| Caching | The document cache is local to each server. With several servers, one can show a record up to five minutes after another changed it. |
 | Identity | Baobab provides the extension points for second factors and tokens from an identity server, but no built-in one-time codes, SSO or self-service "forgot password" flow. Desk does not yet have screens for changing or setting passwords; use the [password endpoints](/build/security#passwords). |
-| Field policies | Change history (`Version` records) and list filters on a protected field are not covered. |
+| Field policies | Raw SQL is not covered. Unless every policy depends only on field names, change history (`Version` records) hides all values. |
 | Change history | A `Version` record stores its `changes` as text rather than JSON, so a value containing `,` or `=` cannot be read back reliably. |
-| Platform | Built on Spring Boot 3.3 (3.3.13), whose open-source support has ended. Migration to a supported Spring Boot line is planned. |
+| Platform | Built on Spring Boot 4.2 and Java 25. Apps need Java 25 too. |

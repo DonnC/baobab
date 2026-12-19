@@ -8,8 +8,8 @@ import java.lang.annotation.Target;
 
 /**
  * Declares a document's actions that code checks itself with {@code Baobab.can}, rather than through a
- * {@link BaobabMethod}: a save rule, a record scope or a hook. Put it on the document's service. Declared
- * actions appear in Desk's role grid and may be granted in an app's role files.
+ * {@link BaobabMethod}: a save rule, a record scope or a hook. Put it on the document's service, or on any bean that
+ * names the {@link #document()}, for a document without a service of its own. Declared actions appear in Desk's role grid and may be granted in an app's role files.
  *
  * <pre>{@code
  * @Service
@@ -28,4 +28,7 @@ public @interface BaobabActions {
 
     /** Lowercase action names. */
     String[] value();
+
+    /** The document type, when the annotation is not on that document's service. */
+    String document() default "";
 }

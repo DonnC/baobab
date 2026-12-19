@@ -46,7 +46,7 @@ public class BaobabAppPagesController {
     public ResponseEntity<Map<String, Object>> pages(@PathVariable String appId) {
         if (!securityService.hasModuleAccess(appId)
                 && !securityService.hasDocumentReadAccess(BaobabConstants.Resources.WEB_PAGE)) {
-            return ResponseEntity.status(403).build();
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to open " + appId);
         }
         List<Map<String, Object>> webPages = documentService.getList(
                         BaobabConstants.Resources.WEB_PAGE,

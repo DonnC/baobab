@@ -2,21 +2,23 @@ package com.baobab.task.hooks;
 
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.notification.NotificationRequest;
+import com.baobab.core.notification.Recipient;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.task.document.Task;
+import static com.baobab.task.notification.SentNotifications.collecting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 class TaskHooksTest {
 
@@ -26,43 +28,39 @@ class TaskHooksTest {
     }
 
     @Test
-    void shouldNotifyWhenAssignmentChanges() {
+    void tellsTheNewAssignee() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
-        TaskAssignmentNotifier notifier = mock(TaskAssignmentNotifier.class);
-        TaskHooks hooks = new TaskHooks(notifier);
-        UUID oldAssignee = UUID.randomUUID();
-        UUID newAssignee = UUID.randomUUID();
+        List<NotificationRequest> sent = new ArrayList<>();
+        Task task = assignedTo(UUID.randomUUID());
 
-        Task oldTask = new Task();
-        oldTask.setAssignedTo(oldAssignee);
+        new TaskHooks(collecting(sent)).notifyAssignee(task,
+                HookContext.fromTenantContext(task, assignedTo(UUID.randomUUID()), HookEvent.AFTER_SAVE, Map.of()));
 
-        Task task = new Task();
-        task.setName("TSK-00001");
-        task.setAssignedTo(newAssignee);
-
-        HookContext context = HookContext.fromTenantContext(task, oldTask, HookEvent.AFTER_SAVE, Map.of());
-        hooks.notifyAssigneeWhenAssignmentChanges(task, context);
-
-        verify(notifier).notifyAssignment(task, "alice");
+        assertThat(sent).singleElement().satisfies(request -> {
+            assertThat(request.event()).isEqualTo("task.assigned");
+            assertThat(request.recipients()).containsExactly(Recipient.field("assigned_to"));
+        });
     }
 
     @Test
-    void shouldSkipNotificationWhenAssignmentDidNotChange() {
+    void tellsNobodyWhenTheAssigneeStays() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
-        TaskAssignmentNotifier notifier = mock(TaskAssignmentNotifier.class);
-        TaskHooks hooks = new TaskHooks(notifier);
+        List<NotificationRequest> sent = new ArrayList<>();
         UUID assignee = UUID.randomUUID();
+        Task task = assignedTo(assignee);
 
-        Task oldTask = new Task();
-        oldTask.setAssignedTo(assignee);
+        new TaskHooks(collecting(sent)).notifyAssignee(task,
+                HookContext.fromTenantContext(task, assignedTo(assignee), HookEvent.AFTER_SAVE, Map.of()));
 
+        assertThat(sent).isEmpty();
+    }
+
+    private static Task assignedTo(UUID user) {
         Task task = new Task();
-        task.setAssignedTo(assignee);
-
-        HookContext context = HookContext.fromTenantContext(task, oldTask, HookEvent.AFTER_SAVE, Map.of());
-        hooks.notifyAssigneeWhenAssignmentChanges(task, context);
-
-        verifyNoInteractions(notifier);
+        task.setResourceType("Task");
+        task.setName("TSK-00001");
+        task.setAssignedTo(user);
+        return task;
     }
 
     @Test

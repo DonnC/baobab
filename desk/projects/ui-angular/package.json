@@ -1,0 +1,26 @@
+{
+  "name": "@baobab/ui-angular",
+  "version": "0.2.0",
+  "description": "Baobab's Angular components for Desk and app portals.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/public-api.d.ts",
+      "default": "./dist/public-api.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@angular/aria": "^22.3.4",
+    "@angular/cdk": "^22.3.3",
+    "@angular/core": "^22.3.3",
+    "@baobab/ui": "*",
+    "rxjs": "^7.8.0"
+  }
+}

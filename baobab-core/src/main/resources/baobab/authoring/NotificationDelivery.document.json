@@ -1,0 +1,152 @@
+{
+  "name": "NotificationDelivery",
+  "module": "core",
+  "description": "Notification Delivery",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Notification Delivery",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabNotificationDelivery",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "notification_delivery_main",
+      "label": "Notification Delivery",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "notification_delivery_main_0",
+          "fields": [
+            {
+              "id": "notification-delivery-notification",
+              "fieldname": "notification",
+              "fieldtype": "Link",
+              "label": "Notification",
+              "options": "Notification",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-channel-type",
+              "fieldname": "channel_type",
+              "fieldtype": "Data",
+              "label": "Channel Type",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-channel",
+              "fieldname": "channel",
+              "fieldtype": "Data",
+              "label": "Channel",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-recipient",
+              "fieldname": "recipient",
+              "fieldtype": "Data",
+              "label": "Recipient",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-address",
+              "fieldname": "address",
+              "fieldtype": "Data",
+              "label": "Address"
+            },
+            {
+              "id": "notification-delivery-subject",
+              "fieldname": "subject",
+              "fieldtype": "Data",
+              "label": "Subject"
+            },
+            {
+              "id": "notification-delivery-body",
+              "fieldname": "body",
+              "fieldtype": "Text",
+              "label": "Body"
+            },
+            {
+              "id": "notification-delivery-text-body",
+              "fieldname": "text_body",
+              "fieldtype": "Text",
+              "label": "Text"
+            }
+          ]
+        },
+        {
+          "id": "notification_delivery_main_1",
+          "fields": [
+            {
+              "id": "notification-delivery-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "options": "Queued\nSending\nSent\nRetrying\nFailed\nSkipped",
+              "default": "Queued",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-attempts",
+              "fieldname": "attempts",
+              "fieldtype": "Int",
+              "label": "Attempts",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-next-attempt-at",
+              "fieldname": "next_attempt_at",
+              "fieldtype": "Datetime",
+              "label": "Next Attempt"
+            },
+            {
+              "id": "notification-delivery-lease-until",
+              "fieldname": "lease_until",
+              "fieldtype": "Datetime",
+              "label": "Lease Until"
+            },
+            {
+              "id": "notification-delivery-last-error",
+              "fieldname": "last_error",
+              "fieldtype": "Text",
+              "label": "Last Error"
+            },
+            {
+              "id": "notification-delivery-sent-at",
+              "fieldname": "sent_at",
+              "fieldtype": "Datetime",
+              "label": "Sent At",
+              "in_list_view": true
+            },
+            {
+              "id": "notification-delivery-provider-message-id",
+              "fieldname": "provider_message_id",
+              "fieldtype": "Data",
+              "label": "Provider Message Id"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

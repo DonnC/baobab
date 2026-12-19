@@ -1,0 +1,57 @@
+import { EnvironmentProviders, Provider, effect, inject, provideEnvironmentInitializer } from '@angular/core';
+import { Routes } from '@angular/router';
+import { provideMonacoEditor } from 'ngx-monaco-editor-v2';
+import { VfFlowConfig, clearVfLinkCaches, provideVfFlow } from 'vant-flow';
+import { baobabLinkHref } from 'vant-flow/baobab';
+
+import { BrowserAuth } from '../../core/auth/browser-auth';
+import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+
+const MONACO_BASE_URL =
+  typeof window === 'undefined'
+    ? '/assets/monaco-editor/vs'
+    : new URL('assets/monaco-editor/vs', document.baseURI).href;
+
+// Linked records open inside Desk, under whatever path Desk is served from.
+const DESK_DOCUMENT_BASE =
+  typeof window === 'undefined'
+    ? `/${DESK_ROUTE}/${APP_ROUTE}`
+    : new URL(`${DESK_ROUTE}/${APP_ROUTE}`, document.baseURI).pathname;
+
+// The form engine and code editor are only needed once a record or form opens, so they load with these routes.
+/** What forms and pages need; `options` adds to vant-flow's own for one route. */
+export const deskForms = (options: VfFlowConfig = {}): Array<Provider | EnvironmentProviders> => [
+  provideMonacoEditor({ baseUrl: MONACO_BASE_URL, requireConfig: { paths: { vs: MONACO_BASE_URL } } }),
+  // Child tables show 10 rows a page with a row search; a field can opt out with pagination or searchable: false.
+  provideVfFlow({ injectTheme: false, linkHref: baobabLinkHref(DESK_DOCUMENT_BASE), tablePagination: true, tableSearch: true, ...options }),
+  // One person's Link search results are never shown to the next.
+  provideEnvironmentInitializer(() => {
+    const auth = inject(BrowserAuth);
+    effect(() => { auth.user(); clearVfLinkCaches(); });
+  })
+];
+
+export const DOCUMENT_ROUTES: Routes = [
+  {
+    path: '',
+    data: { preload: true },
+    providers: deskForms(),
+    loadComponent: () => import('./document-view.component').then(m => m.DocumentViewComponent)
+  }
+];
+
+export const CUSTOMIZE_ROUTES: Routes = [
+  {
+    path: '',
+    providers: deskForms(),
+    loadComponent: () => import('../customize/customize-form.component').then(m => m.CustomizeFormComponent)
+  }
+];
+
+export const NEW_DOCUMENT_ROUTES: Routes = [
+  {
+    path: '',
+    providers: deskForms(),
+    loadComponent: () => import('../new-document/new-document.component').then(m => m.NewDocumentComponent)
+  }
+];

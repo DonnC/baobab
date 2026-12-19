@@ -5,10 +5,10 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -58,6 +58,12 @@ public class BaobabVantSchemaSynthesizer {
         metadata.put("track_changes", definition.trackChanges());
         metadata.put("user_cannot_create", definition.userCannotCreate());
         metadata.put("virtual_document", definition.virtualDocument());
+        if (definition.trackViews()) {
+            metadata.put("track_views", true);
+        }
+        if (definition.single()) {
+            metadata.put("single", true);
+        }
         if (hasText(definition.autoname())) {
             metadata.put("autoname", definition.autoname());
         }
@@ -122,6 +128,12 @@ public class BaobabVantSchemaSynthesizer {
                 && field.fieldtype() != BFieldType.TABLE) {
             target.put("virtual", true);
         }
+        if (hasText(field.fetchFrom())) {
+            target.put("fetch_from", field.fetchFrom());
+        }
+        if (field.noCopy()) {
+            target.put("no_copy", true);
+        }
         if (field.indexed()) {
             target.put("indexed", true);
         }
@@ -133,6 +145,7 @@ public class BaobabVantSchemaSynthesizer {
     private String toVantFieldType(BFieldDefinition field) {
         return switch (field.fieldtype()) {
             case DATA -> "Data";
+            case SECRET -> "Password";
             case SELECT -> "Select";
             case INT -> "Int";
             case FLOAT -> "Float";
@@ -143,6 +156,7 @@ public class BaobabVantSchemaSynthesizer {
             case BOOLEAN, CHECK -> "Check";
             case TABLE -> "ChildTable";
             case TEXT, TEXTEDITOR -> "Text";
+            case MULTISELECT -> "MultiSelect";
             default -> "Data";
         };
     }

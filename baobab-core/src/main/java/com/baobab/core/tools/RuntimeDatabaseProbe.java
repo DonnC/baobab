@@ -1,8 +1,8 @@
 package com.baobab.core.tools;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -17,9 +17,10 @@ import java.util.TreeMap;
 
 /** Offline read-only H2 evidence for local app-install rehearsals, not a migration engine. */
 public final class RuntimeDatabaseProbe {
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<String> VOLATILE = Set.of("baobab_auth_sessions", "baobab_auth_rate_limits",
-            "baobab_auth_lock", "databasechangeloglock");
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private static final Set<String> VOLATILE = Set.of("spring_session", "spring_session_attributes",
+            "oauth2_authorization", "baobab_signing_keys", "baobab_auth_rate_limits",
+            "baobab_auth_lock", "databasechangeloglock", "baobab_permission_generation", "baobab_applied_changelog");
     private RuntimeDatabaseProbe() {}
 
     public static void main(String[] args) throws Exception {
@@ -121,8 +122,7 @@ public final class RuntimeDatabaseProbe {
             }
         }
         if (baseline != null) {
-            var expected = baseline.path("tables").fieldNames();
-            while (expected.hasNext()) if (!tables.has(expected.next())) throw new SQLException("An existing table disappeared.");
+            for (String expected : baseline.path("tables").propertyNames()) if (!tables.has(expected)) throw new SQLException("An existing table disappeared.");
         }
         var sequences = root.putArray("sequences");
         try (var statement = connection.createStatement(); var found = statement.executeQuery(

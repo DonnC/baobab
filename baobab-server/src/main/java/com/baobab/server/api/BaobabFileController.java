@@ -1,17 +1,17 @@
 package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.audit.*;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
-import com.baobab.core.persistence.FilterCriterion;
-import com.baobab.core.security.BaobabRecordScopes;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabFileUploadCommand;
 import com.baobab.server.files.BaobabStoredMediaResponse;
@@ -37,20 +37,20 @@ public class BaobabFileController {
 
     private final BaobabFileService fileService;
     private final BaobabSecurityService security;
-    private final BaobabRecordScopes recordScopes;
+    private final BaobabRecordAccess access;
     private final BResourceRegistry registry;
     private final BaobabDB database;
-    private final DocumentService<BaobabDocument> documents;
+    private final AuthorizedDocumentWriter writer;
 
     public BaobabFileController(BaobabFileService fileService, BaobabSecurityService security,
-            BaobabRecordScopes recordScopes, BResourceRegistry registry, BaobabDB database,
-            DocumentService<BaobabDocument> documents) {
+            BaobabRecordAccess access, BResourceRegistry registry, BaobabDB database,
+            AuthorizedDocumentWriter writer) {
         this.fileService = fileService;
         this.security = security;
-        this.recordScopes = recordScopes;
+        this.access = access;
         this.registry = registry;
         this.database = database;
-        this.documents = documents;
+        this.writer = writer;
     }
 
     @PostMapping("/api/core/files/upload")
@@ -63,11 +63,9 @@ public class BaobabFileController {
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_IS_PRIVATE, defaultValue = "true") boolean isPrivate,
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_FOLDER_PATH, required = false) String folderPath,
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_STORAGE_PROVIDER, required = false) String storageProvider) {
-        if (!security.hasDocumentPermission(documentType, "CREATE") && !security.hasDocumentPermission(documentType, "WRITE")) {
-            throw new BaobabPermissionDeniedException("Not permitted to attach files to " + documentType);
-        }
+        String recordId = requireAttachable(documentType, documentId, attachmentDraftId);
         BaobabStoredMediaResponse response = fileService.upload(
-                new BaobabFileUploadCommand(documentType, documentId, attachmentDraftId, isPrivate, folderPath, storageProvider),
+                new BaobabFileUploadCommand(documentType, recordId, attachmentDraftId, isPrivate, folderPath, storageProvider),
                 file);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -76,6 +74,8 @@ public class BaobabFileController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaobabStoredMediaResponse> metadata(@PathVariable UUID fileId) {
         requireReadable(fileId);
+        AuditExecutionContext.target(BaobabConstants.Resources.FILE,fileId.toString(),fileId.toString());
+        AuditExecutionContext.action(AuditFields.FILE_METADATA,AuditCategory.REQUEST);
         return ResponseEntity.ok(fileService.getMedia(fileId));
     }
 
@@ -107,6 +107,42 @@ public class BaobabFileController {
     }
 
     /**
+     * Attaching to a saved record changes it, so the caller must be able to edit that record, by role or through an
+     * Edit share, or have created it themselves. A draft belongs to a record still to be saved, so it needs only the type's rights.
+     *
+     * @return the saved record's id, however the caller named it, or null for a draft
+     */
+    private String requireAttachable(String type, String documentId, String draftId) {
+        boolean write = security.hasDocumentPermission(type, "WRITE");
+        boolean create = security.hasDocumentPermission(type, "CREATE");
+        if (!write && !create && !access.canReach(type, BaobabRecordAccess.WRITE)) {
+            throw new BaobabPermissionDeniedException("Not permitted to attach files to " + type);
+        }
+        boolean saved = documentId != null && !documentId.isBlank();
+        // A saved record's id sent as a draft id would reach that record too.
+        String target = saved ? documentId.trim() : draftId != null && isRecord(type, draftId.trim()) ? draftId.trim() : null;
+        if (target == null) {
+            if (!write && !create) {
+                throw new BaobabPermissionDeniedException("Not permitted to attach files to a new " + type);
+            }
+            return null;
+        }
+        BaobabDocument record = writer.find(type, target).orElseThrow(() -> new BaobabNotFoundException(type, target));
+        String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
+        boolean ownRecord = create && caller != null && caller.equalsIgnoreCase(record.getOwner())
+                && access.within(type, BaobabRecordAccess.DIRECT, record);
+        if (!ownRecord && !access.allows(type, BaobabRecordAccess.WRITE, record)) {
+            throw new BaobabPermissionDeniedException("Not permitted to attach files to this " + type);
+        }
+        return record.getId().toString();
+    }
+
+    private boolean isRecord(String type, String id) {
+        return registry.find(type).isPresent() && BaobabUuidUtils.parseUuid(id)
+                .flatMap(uuid -> database.getDocumentById(registry.getRequired(type), uuid)).isPresent();
+    }
+
+    /**
      * A private file is readable by whoever may read the record it is attached to, within their
      * record scope; a draft not yet attached only by its uploader. Anything else answers 404, so a
      * guessed file id reveals nothing. Files are looked up in the caller's tenant only.
@@ -115,33 +151,34 @@ public class BaobabFileController {
         if (TenantContext.current().map(TenantExecution::systemMode).orElse(false)) {
             return;
         }
-        BaobabFileService.FileAccess access = fileService.access(fileId);
-        if (!access.privateFile()) {
+        BaobabFileService.FileAccess file = fileService.access(fileId);
+        if (!file.privateFile()) {
             return; // Public files are served to anyone, here and at their shareable link.
         }
-        if (access.attachedToType() == null) {
+        if (file.attachedToType() == null) {
             String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
-            if (caller == null || !caller.equalsIgnoreCase(access.owner())) {
+            if (caller == null || !caller.equalsIgnoreCase(file.owner())) {
                 throw new BaobabNotFoundException("File", fileId.toString());
             }
             return;
         }
-        String type = access.attachedToType();
-        if (!security.hasDocumentPermission(type, "READ") || registry.find(type).isEmpty()) {
+        String type = file.attachedToType();
+        if (registry.find(type).isEmpty() || !access.canReach(type, BaobabRecordAccess.READ)) {
             throw new BaobabNotFoundException("File", fileId.toString());
         }
-        java.util.List<FilterCriterion> scope = recordScopes.conditions(type);
-        if (scope.isEmpty()) {
-            return;
-        }
-        BaobabDocument record = access.attachedToId() == null ? null
-                : database.getDocumentById(registry.getRequired(type), UUID.fromString(access.attachedToId())).orElse(null);
-        if (record == null || !BaobabRecordScopes.matches(scope, documents.toDocumentMap(type, record))) {
+        BaobabDocument record = BaobabUuidUtils.parseUuid(file.attachedToId())
+                .flatMap(id -> database.getDocumentById(registry.getRequired(type), id)).orElse(null);
+        // A file whose record is gone stays with those who read every record of its type.
+        boolean readable = record != null ? access.within(type, BaobabRecordAccess.READ, record)
+                : security.hasDocumentPermission(type, BaobabRecordAccess.READ) && access.conditions(type, BaobabRecordAccess.READ).isEmpty();
+        if (!readable) {
             throw new BaobabNotFoundException("File", fileId.toString());
         }
     }
 
     private ResponseEntity<Resource> render(UUID fileId, boolean download) {
+        AuditExecutionContext.target(BaobabConstants.Resources.FILE,fileId.toString(),fileId.toString());
+        AuditExecutionContext.action(download?AuditFields.FILE_DOWNLOAD:AuditFields.FILE_CONTENT,AuditCategory.REQUEST);
         Resource resource = fileService.loadContent(fileId);
         MediaType mediaType = fileService.resolveMediaType(fileId);
         String fileName = fileService.resolveDownloadFileName(fileId);

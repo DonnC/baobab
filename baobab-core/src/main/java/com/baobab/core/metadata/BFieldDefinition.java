@@ -14,7 +14,13 @@ public record BFieldDefinition(
         @JsonProperty("default_value") Object defaultValue,
         @JsonProperty("indexed") boolean indexed,
         @JsonProperty("in_list_view") boolean inListView,
-        @JsonProperty("options") String options) {
+        @JsonProperty("options") String options,
+        // No two records of a tenant may hold the same non-empty value; see DocumentService and schema sync.
+        @JsonProperty("unique") boolean unique,
+        // "link_field.fieldname": filled from the linked record; see FetchFrom.
+        @JsonProperty("fetch_from") String fetchFrom,
+        // Left out when a record is copied; see DocumentCopy.
+        @JsonProperty("no_copy") boolean noCopy) {
     public BFieldDefinition {
         fieldId = requireText(fieldId, "field_id");
         fieldname = requireText(fieldname, "fieldname");
@@ -33,7 +39,52 @@ public record BFieldDefinition(
             Object defaultValue,
             boolean indexed,
             boolean inListView) {
-        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, null);
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, null, false, null);
+    }
+
+    public BFieldDefinition(
+            String fieldId,
+            String fieldname,
+            String label,
+            BFieldType fieldtype,
+            FieldStorage storage,
+            boolean required,
+            Object defaultValue,
+            boolean indexed,
+            boolean inListView,
+            String options) {
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, false, null);
+    }
+
+    public BFieldDefinition(
+            String fieldId,
+            String fieldname,
+            String label,
+            BFieldType fieldtype,
+            FieldStorage storage,
+            boolean required,
+            Object defaultValue,
+            boolean indexed,
+            boolean inListView,
+            String options,
+            boolean unique) {
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, unique, null);
+    }
+
+    public BFieldDefinition(
+            String fieldId,
+            String fieldname,
+            String label,
+            BFieldType fieldtype,
+            FieldStorage storage,
+            boolean required,
+            Object defaultValue,
+            boolean indexed,
+            boolean inListView,
+            String options,
+            boolean unique,
+            String fetchFrom) {
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, unique, fetchFrom, false);
     }
 
     private static String requireText(String value, String fieldName) {

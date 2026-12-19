@@ -1,0 +1,144 @@
+{
+  "records": [
+    {
+      "key": "template-job-failed",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Background job failed",
+        "event": "baobab.job.failed",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "{{ data.label }} failed",
+        "body": "<p>{{ data.label }} failed: {{ data.error }}</p><p><a href=\"{{ link }}\">Open the job</a></p>",
+        "text_body": "{{ data.label }} failed: {{ data.error }} {{ link }}"
+      }
+    },
+    {
+      "key": "template-import-finished",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Import finished",
+        "event": "baobab.import.finished",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "Import of {{ data.document_type }} {{ data.outcome }}",
+        "body": "<p>{{ data.imported }} of {{ data.total }} rows of {{ data.document_type }} were imported.</p>",
+        "text_body": "{{ data.imported }} of {{ data.total }} rows of {{ data.document_type }} were imported."
+      }
+    },
+    {
+      "key": "template-password-changed",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Password changed",
+        "event": "baobab.user.password_changed",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "Your password was changed",
+        "body": "<p>The password for {{ data.email }} was changed {{ data.how }}.</p><p>If this was not you, contact your administrator.</p>",
+        "text_body": "The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator."
+      }
+    },
+    {
+      "key": "rule-welcome",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "Welcome new users",
+        "document_type": "User",
+        "trigger_type": "New",
+        "recipients": "field:email",
+        "channels": [
+          "system"
+        ],
+        "subject": "Welcome, {{ doc.display_name }}",
+        "body": "<p>Welcome, {{ doc.display_name }}. Your notifications arrive here.</p><p>Choose what reaches you, and how, under Notification settings.</p>",
+        "enabled": true
+      }
+    },
+    {
+      "key": "rule-branding-changed",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "Branding changed",
+        "document_type": "Branding",
+        "trigger_type": "Save",
+        "recipients": "role:System Manager",
+        "channels": [
+          "system"
+        ],
+        "subject": "Branding changed",
+        "body": "<p>{{ doc.modified_by }} changed the branding. The product name is now {{ doc.product_name }}.</p>",
+        "enabled": true
+      }
+    },
+    {
+      "key": "rule-api-access",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "API access secret set",
+        "document_type": "User",
+        "trigger_type": "Value change",
+        "field": "client_secret_rotated_at",
+        "conditions": "[[\"client_secret_rotated_at\", \"is\", \"set\"]]",
+        "recipients": "field:email",
+        "channels": [
+          "system"
+        ],
+        "subject": "A new API secret was set for your account",
+        "body": "<p>A new API secret was set for client {{ doc.client_id }}. Programs using the old secret stop working.</p><p>If you did not expect this, contact your administrator.</p>",
+        "enabled": true
+      }
+    },
+    {
+      "key": "rule-app-installed",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "App installed",
+        "document_type": "InstalledAppEvent",
+        "trigger_type": "New",
+        "conditions": "[[\"event_type\", \"=\", \"INSTALLED\"]]",
+        "recipients": "role:System Manager",
+        "channels": [
+          "system"
+        ],
+        "subject": "{{ doc.app_id }} was installed",
+        "body": "<p>The {{ doc.app_id }} app ({{ doc.artifact_id }}) was installed.</p>",
+        "enabled": true
+      }
+    },
+    {
+      "key": "rule-app-updated",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "App updated",
+        "document_type": "InstalledAppEvent",
+        "trigger_type": "New",
+        "conditions": "[[\"event_type\", \"=\", \"UPDATED\"]]",
+        "recipients": "role:System Manager",
+        "channels": [
+          "system"
+        ],
+        "subject": "{{ doc.app_id }} was updated",
+        "body": "<p>The {{ doc.app_id }} app was updated to a new version.</p>",
+        "enabled": true
+      }
+    },
+    {
+      "key": "rule-exception-logged",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "Error logged",
+        "document_type": "ExceptionLog",
+        "trigger_type": "New",
+        "conditions": "[[\"level\", \"in\", [\"ERROR\", \"FATAL\"]]]",
+        "recipients": "role:System Manager",
+        "channels": [
+          "system"
+        ],
+        "subject": "Error: {{ doc.title }}",
+        "body": "<p>{{ doc.title }}</p><p>{{ doc.message }}</p><p>Repeats of the same error are counted on this log instead of notifying again.</p><p><a href=\"{{ link }}\">Open the log</a></p>",
+        "enabled": true
+      }
+    }
+  ]
+}

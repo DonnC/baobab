@@ -1,6 +1,7 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.security.*;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -13,6 +14,7 @@ public class SpringBaobabAuthenticationProvider implements BaobabAuthenticationP
     private final String tenant;
     public SpringBaobabAuthenticationProvider(AuthenticationManager manager) { this(manager, "default"); }
     public SpringBaobabAuthenticationProvider(AuthenticationManager manager, String tenant) { this.manager = manager; this.tenant = tenant; }
+    @Override public String source() { return "spring"; }
     @Override public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest request) {
         var input = UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password());
         input.setDetails(Map.of("tenantId", request.tenantId()));
@@ -26,6 +28,8 @@ public class SpringBaobabAuthenticationProvider implements BaobabAuthenticationP
         String username = authentication.getName();
         return new BaobabAuthenticatedUser(username, username, username.contains("@") ? username : null,
                 username, request.tenantId(), authentication.getAuthorities().stream()
+                        // Spring records how someone signed in as an authority; it is not a role.
+                        .filter(authority -> !(authority instanceof FactorGrantedAuthority))
                 .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
                 .collect(Collectors.toSet()), Map.of());
     }

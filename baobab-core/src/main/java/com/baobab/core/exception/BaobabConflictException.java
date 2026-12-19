@@ -20,7 +20,7 @@ public class BaobabConflictException extends BaobabException {
     }
 
     @Override
-    public String getErrorCode() {
-        return "ERR-RES-007";
+    public ErrorCode code() {
+        return BaobabErrors.CHANGED;
     }
 }

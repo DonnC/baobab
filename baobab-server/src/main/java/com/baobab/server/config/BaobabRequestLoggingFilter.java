@@ -10,7 +10,6 @@ import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.UUID;
 
 @Slf4j
 public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
@@ -36,11 +35,11 @@ public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String requestId = request.getHeader(BaobabConstants.HEADER_REQUEST_ID);
-        if (requestId == null || requestId.isBlank()) {
-            requestId = UUID.randomUUID().toString();
-        }
-        response.setHeader(BaobabConstants.HEADER_REQUEST_ID, requestId);
+        String requestId = com.baobab.core.audit.AuditExecutionContext.current().map(context->context.requestId)
+                .orElseGet(com.baobab.core.audit.BaobabReference::next);
+        String responseId=com.baobab.core.audit.AuditExecutionContext.current()
+                .map(context->context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId).orElse(requestId);
+        response.setHeader(BaobabConstants.HEADER_REQUEST_ID, responseId);
         String tenant = valueOrDefault(request.getHeader(BaobabConstants.HEADER_TENANT), BaobabConstants.DEFAULT_TENANT);
         String actor = valueOrDefault(request.getHeader(BaobabConstants.HEADER_ACTOR), BaobabConstants.DEFAULT_ACTOR);
         String origin = logOriginResolver.resolve(request.getRequestURI());

@@ -1,10 +1,12 @@
 package com.baobab.server.config;
 
+import com.baobab.core.module.InstalledAppsState;
+import tools.jackson.core.JacksonException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.exception.BaobabConfigurationException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -30,6 +32,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
     private static final String DATA_DIRECTORY = "src/main/resources/baobab/data";
     private static final String DEPLOYED_DATA_PREFIX = "baobab/data/";
+    private static final String HOME_FILE = "src/main/resources/baobab/home.page.json";
+    private static final String DEPLOYED_HOME_FILE = "baobab/home.page.json";
     private static final String ROLE_DIRECTORY = "src/main/resources/baobab/roles";
     private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
@@ -80,7 +84,7 @@ public class WorkspaceAppResourceLoader {
         return installedAppModules().stream()
                 .flatMap(module -> resourceFiles(authoringDirectory(module.moduleDir()), ".document.json").stream())
                 .map(this::readJson)
-                .sorted(Comparator.comparing(schema -> schema.path("name").asText("")))
+                .sorted(Comparator.comparing(schema -> schema.path("name").asString("")))
                 .toList();
     }
 
@@ -88,8 +92,24 @@ public class WorkspaceAppResourceLoader {
         return installedAppModules().stream()
                 .flatMap(module -> resourceFiles(webPageDirectory(module.moduleDir()), ".webpage.json").stream())
                 .map(this::readJson)
-                .sorted(Comparator.comparing(schema -> schema.path("route_path").asText("")))
+                .sorted(Comparator.comparing(schema -> schema.path("route_path").asString("")))
                 .toList();
+    }
+
+    /** The home page an installed app ships as {@code baobab/home.page.json}. */
+    public java.util.Optional<JsonNode> loadAppHome(String appId) {
+        return installedAppModules().stream()
+                .filter(module -> module.manifest().appId().equals(appId))
+                .flatMap(module -> Stream.of(module.moduleDir().resolve(HOME_FILE), module.moduleDir().resolve(DEPLOYED_HOME_FILE)))
+                .filter(Files::isRegularFile)
+                .findFirst()
+                .map(this::readJson);
+    }
+
+    /** Where an app kept as source here has its home page, whether or not it has one yet. */
+    public java.util.Optional<Path> appHomeSource(String appId) {
+        return findConfiguredAppModule(appId).map(ConfiguredAppModule::moduleDir)
+                .filter(WorkspaceAppResourceLoader::hasSource).map(module -> module.resolve(HOME_FILE));
     }
 
     /** The roles each installed app ships, as {@code baobab/roles/*.role.json}, with the app they came from. */
@@ -110,7 +130,35 @@ public class WorkspaceAppResourceLoader {
      * and {@code sample/*.json}, which loads only when someone asked for it. Files come in name order, from
      * {@code src/main/resources} in a clone or from the app's jar on a server.
      */
+    /** The framework's own seed records, such as default notification templates; they load like an app's seed data. */
+    static final String FRAMEWORK_DATA_PATTERN = "classpath*:/baobab/data/framework/*.json";
+    public static final String FRAMEWORK_APP_ID = "baobab";
+
     public List<AppData> loadAppData() {
+        List<AppData> data = new java.util.ArrayList<>();
+        java.util.SortedMap<String, JsonNode> framework = frameworkData();
+        if (!framework.isEmpty())
+            data.add(new AppData(FRAMEWORK_APP_ID, "baobab-server", framework, new java.util.TreeMap<>(), false));
+        data.addAll(installedAppData());
+        return data;
+    }
+
+    private java.util.SortedMap<String, JsonNode> frameworkData() {
+        java.util.SortedMap<String, JsonNode> files = new java.util.TreeMap<>();
+        try {
+            for (org.springframework.core.io.Resource resource
+                    : new org.springframework.core.io.support.PathMatchingResourcePatternResolver().getResources(FRAMEWORK_DATA_PATTERN)) {
+                try (var input = resource.getInputStream()) {
+                    files.put(resource.getFilename(), objectMapper.readTree(input));
+                }
+            }
+        } catch (IOException | JacksonException exception) {
+            throw new IllegalStateException("Failed to read the framework's seed records", exception);
+        }
+        return files;
+    }
+
+    private List<AppData> installedAppData() {
         return configuredAppModules().stream()
                 .filter(configured -> configured.entry().installed() && configured.entry().enabled())
                 .map(configured -> new AppData(
@@ -148,11 +196,74 @@ public class WorkspaceAppResourceLoader {
                         }
                     }
                 }
-            } catch (IOException exception) {
+            } catch (IOException | JacksonException exception) {
                 throw new IllegalStateException("Failed to read app data from " + jar, exception);
             }
         }
         return files;
+    }
+
+    /**
+     * The customizations each installed app ships, in install order: one file per custom field and per custom
+     * section, under {@code baobab/customizations/<Document>/}.
+     */
+    public List<AppCustomizationFile> loadInstalledAppCustomizations() {
+        List<AppCustomizationFile> files = new java.util.ArrayList<>();
+        for (InstalledAppModule module : installedAppModules()) {
+            Path root = firstExistingDirectory(
+                    module.moduleDir().resolve(com.baobab.core.utils.BaobabConstants.Customization.SOURCE_DIRECTORY),
+                    module.moduleDir().resolve(com.baobab.core.utils.BaobabConstants.Customization.DEPLOYED_DIRECTORY));
+            for (Path documentDir : subdirectories(root)) {
+                String documentType = documentDir.getFileName().toString();
+                for (Path file : resourceFiles(documentDir, ".json")) {
+                    files.add(new AppCustomizationFile(module.manifest().appId(), module.manifest().appLabel(),
+                            documentType, file.getFileName().toString(), readJson(file)));
+                }
+            }
+        }
+        return files;
+    }
+
+    /** A customization file and the app and document it belongs to. */
+    public record AppCustomizationFile(String appId, String appLabel, String documentType, String fileName, JsonNode content) {
+    }
+
+    /**
+     * Where an app's customizations are written: only an app whose source is in this workspace has one. Packaged
+     * apps are changed by releasing a new version, never edited in place.
+     */
+    public java.util.Optional<Path> customizationSourceDirectory(String appId) {
+        return installedAppModules().stream()
+                .filter(module -> module.manifest().appId().equals(appId))
+                .map(InstalledAppModule::moduleDir)
+                .filter(WorkspaceAppResourceLoader::hasSource)
+                .map(moduleDir -> moduleDir.resolve(com.baobab.core.utils.BaobabConstants.Customization.SOURCE_DIRECTORY))
+                .findFirst();
+    }
+
+    /** True when the app that owns {@code moduleKey} is installed from source in this workspace. */
+    public boolean isSourceApp(String moduleKey) {
+        return findConfiguredAppModule(moduleKey).map(ConfiguredAppModule::moduleDir).filter(WorkspaceAppResourceLoader::hasSource).isPresent();
+    }
+
+    /** True when {@code moduleKey} belongs to an installed app shipped as a package rather than as source. */
+    public boolean isPackagedApp(String moduleKey) {
+        return findConfiguredAppModule(moduleKey).map(ConfiguredAppModule::moduleDir).filter(dir -> !hasSource(dir)).isPresent();
+    }
+
+    private static boolean hasSource(Path moduleDir) {
+        return Files.isRegularFile(moduleDir.resolve("src/main/resources").resolve(APP_MANIFEST_FILE));
+    }
+
+    private List<Path> subdirectories(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream.filter(Files::isDirectory).sorted().toList();
+        } catch (IOException | JacksonException exception) {
+            throw new IllegalStateException("Failed to read app customizations from " + directory, exception);
+        }
     }
 
     /** The form scripts each installed app ships, as {@code baobab/client-scripts/<Document>.js}. */
@@ -175,7 +286,7 @@ public class WorkspaceAppResourceLoader {
     private String readText(Path path) {
         try {
             return Files.readString(path);
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read " + path, exception);
         }
     }
@@ -206,7 +317,7 @@ public class WorkspaceAppResourceLoader {
                     .filter(Files::isDirectory)
                     .sorted()
                     .toList();
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to list installed app directories", exception);
         }
     }
@@ -219,7 +330,7 @@ public class WorkspaceAppResourceLoader {
         }
         try {
             return objectMapper.readValue(statePath.toFile(), InstalledAppsState.class);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to read installed apps state from " + statePath, exception);
         }
     }
@@ -243,7 +354,7 @@ public class WorkspaceAppResourceLoader {
                     .filter(path -> path.getFileName().toString().endsWith(suffix))
                     .sorted()
                     .toList();
-        } catch (IOException exception) {
+        } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Failed to read installed app resources from " + directory, exception);
         }
     }
@@ -251,7 +362,7 @@ public class WorkspaceAppResourceLoader {
     private BaobabAppManifest readAppManifest(Path manifestPath) {
         try {
             return objectMapper.readValue(manifestPath.toFile(), BaobabAppManifest.class);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load app manifest from " + manifestPath, exception);
         }
     }
@@ -259,7 +370,7 @@ public class WorkspaceAppResourceLoader {
     private BResourceDefinition readDefinition(Path resourcePath) {
         try {
             return objectMapper.readValue(resourcePath.toFile(), BResourceDefinition.class);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load metadata from " + resourcePath, exception);
         }
     }
@@ -267,7 +378,7 @@ public class WorkspaceAppResourceLoader {
     private JsonNode readJson(Path resourcePath) {
         try {
             return objectMapper.readTree(resourcePath.toFile());
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load authoring schema from " + resourcePath, exception);
         }
     }

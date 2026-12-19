@@ -1,0 +1,89 @@
+<section class="flex min-h-screen items-center justify-center bg-background px-6 py-10">
+  <div class="w-full max-w-[288px]">
+    <div class="mb-6 flex items-center justify-center gap-3">
+      <img [src]="branding.logo()" alt="" class="h-7 w-7 object-contain">
+      <span class="text-[15px] font-medium tracking-[-0.01em] text-foreground">{{ branding.deskName() }}</span>
+    </div>
+
+    <div class="rounded-[8px] border border-border bg-card p-5 shadow-xs">
+      <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-foreground">Create your account</h1>
+      <p class="mt-1 text-xs text-muted-foreground">Fill in the details below to get started.</p>
+
+      @if (created()) { <p role="status" class="mt-5 text-sm">Account created. <a [routerLink]="loginRoute" class="text-brand underline">Sign in</a></p> } @else {
+      <form class="mt-5 space-y-4" [formRoot]="form">
+        <div>
+          <label for="signup-name" class="mb-1.5 block text-xs font-medium text-foreground">
+            Full Name
+          </label>
+          <input
+            id="signup-name"
+            class="bb-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
+            type="text"
+            [formField]="form.fullName"
+            placeholder="Julian Drane"
+            autocomplete="name" />
+        </div>
+
+        <div>
+          <label for="signup-email" class="mb-1.5 block text-xs font-medium text-foreground">
+            Email Address
+          </label>
+          <input
+            id="signup-email"
+            class="bb-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
+            type="email"
+            [formField]="form.email"
+            placeholder="you@company.com"
+            autocomplete="email" />
+        </div>
+
+        <div>
+          <label for="signup-password" class="mb-1.5 block text-xs font-medium text-foreground">
+            Password
+          </label>
+          <div class="relative">
+            <input
+            id="signup-password"
+              class="bb-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
+              [type]="showPassword() ? 'text' : 'password'"
+              [formField]="form.password"
+              placeholder="Password"
+              autocomplete="new-password" />
+            <button
+              type="button"
+              (click)="togglePasswordVisibility()"
+              class="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+              [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+              <bb-icon name="eye" [size]="14"></bb-icon>
+            </button>
+          </div>
+        </div>
+
+        <label class="block text-xs font-medium">Confirm password
+          <input class="bb-input mt-1.5 h-9 border-input px-3 text-sm" [type]="showPassword() ? 'text' : 'password'"
+            [formField]="form.confirm" autocomplete="new-password" />
+          @if (mismatch(form.confirm().errors()); as text) { <p class="mt-1 text-[11px] text-destructive">{{ text }}</p> }
+        </label>
+        @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
+        <button [disabled]="form().submitting() || form().invalid()" class="bb-btn bb-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit">
+          Create account
+        </button>
+      </form>
+      }
+    </div>
+
+    <p class="mt-4 text-center text-xs text-muted-foreground">
+      Already have an account?
+      <a [routerLink]="loginRoute" class="font-medium text-brand hover:underline">Sign in</a>
+    </p>
+    @if (branding.current().supportUrl) {
+      <a [href]="branding.current().supportUrl" target="_blank" rel="noopener noreferrer" title="Support"
+        class="mx-auto mt-3 flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <bb-icon name="life-buoy" [size]="13"></bb-icon><span>Support</span>
+      </a>
+    }
+    @if (branding.poweredBy()) {
+      <p class="mt-6 text-center text-[11px] text-muted-foreground/80">Powered by Baobab</p>
+    }
+  </div>
+</section>

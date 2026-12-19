@@ -2,7 +2,7 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 class AutomationConfigurationTest {
     ApplicationContextRunner runner() {
         return new ApplicationContextRunner().withUserConfiguration(AutomationConfiguration.class, AutomationController.class)
-            .withBean(ObjectMapper.class, () -> new ObjectMapper().findAndRegisterModules())
+            .withBean(ObjectMapper.class, () -> tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build())
             .withBean(JdbcTemplate.class, () -> new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "")));
     }
     @Test void disabledByDefaultWithoutCreatingEngineTables() {

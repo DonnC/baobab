@@ -6,10 +6,10 @@ import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -36,10 +36,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BaobabDocumentControllerTest {
 
     // Filesystem generation is covered separately with disposable workspaces.
-    @MockBean
+    @MockitoBean
     private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
 
-    @SpyBean
+    @MockitoSpyBean
     private BaobabGeneratorService generatorService;
 
     private static final String TENANT = "tenant-alpha";
@@ -55,7 +55,6 @@ class BaobabDocumentControllerTest {
     void setUp() throws Exception {
         doNothing().when(generatorService).generate(any(), anyString(), anyString());
         jdbcTemplate.execute("DELETE FROM tabFile");
-        jdbcTemplate.execute("DELETE FROM tabTimesheet");
         jdbcTemplate.execute("DELETE FROM tabSubTaskItem");
         jdbcTemplate.execute("DELETE FROM tabProject");
         jdbcTemplate.execute("DELETE FROM tabTask");
@@ -101,7 +100,7 @@ class BaobabDocumentControllerTest {
         String name = createListedTask("Versioned task", "");
         String first = mockMvc.perform(put("/api/document/Task/{name}", name)
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
-                .contentType("application/json").content("{\"status\":\"Working\",\"version\":0}"))
+                .contentType("application/json").content("{\"status\":\"In Progress\",\"version\":0}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         Number version = com.jayway.jsonpath.JsonPath.read(first, "$.version");
         org.assertj.core.api.Assertions.assertThat(version.longValue()).isEqualTo(1L);
@@ -224,8 +223,8 @@ class BaobabDocumentControllerTest {
 
     @Test
     void shouldApplyDirectQueryFiltersWhenListingCommentAttachmentsThroughGenericDocumentApi() throws Exception {
-        String firstCommentId = "b1572628-84a5-4c7f-8986-06e4b5399126";
-        String secondCommentId = "cb749ab1-bf7d-4887-b8fd-8688faa6ac4c";
+        String firstCommentId = createComment();
+        String secondCommentId = createComment();
 
         mockMvc.perform(multipart("/api/core/files/upload")
                         .file(new MockMultipartFile(
@@ -263,6 +262,18 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$[0].file_name").value("comment-a.txt"))
                 .andExpect(jsonPath("$[0].attached_to_type").value("Comment"))
                 .andExpect(jsonPath("$[0].attached_to_id").value(firstCommentId));
+    }
+
+    private String createComment() throws Exception {
+        return com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/document/Comment")
+                        .header("X-Baobab-Tenant", "tenant-alpha")
+                        .header("X-Baobab-Actor", ACTOR)
+                        .contentType("application/json")
+                        .content("""
+                                {"comment_type": "Comment", "reference_type": "Task", "reference_id": "TASK-1",
+                                 "comment_by": "developer", "content": "See attachment"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
     @Test
@@ -318,7 +329,7 @@ class BaobabDocumentControllerTest {
                                 {
                                   "vant_schema": {
                                     "name": "FieldVisit",
-                                    "module": "task",
+                                    "module": "testapp",
                                     "description": "Field Visit",
                                     "sections": [
                                       {
@@ -363,7 +374,7 @@ class BaobabDocumentControllerTest {
                                   "extracted_schema": {
                                     "document_type": "FieldVisit",
                                     "resource_label": "Field Visit",
-                                    "module": "task",
+                                    "module": "testapp",
                                     "table_name": "tabFieldVisit",
                                     "tenant_scoped": true,
                                     "track_changes": true,
@@ -515,8 +526,8 @@ class BaobabDocumentControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Sub task due date cannot be after the parent task due date."))
-                .andExpect(jsonPath("$.code").value("ERR-VAL-001"));
+                .andExpect(jsonPath("$.detail").value("Sub task due date cannot be after the parent task due date."))
+                .andExpect(jsonPath("$.code").value("BB-30"));
     }
 
     @Test

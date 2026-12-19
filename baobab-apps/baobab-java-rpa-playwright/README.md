@@ -5,11 +5,10 @@ no browser launched during setup. Only published synthetic credentials are used.
 
 ## Install and Run
 
-From the Baobab clone, stop the stack, select the app and build:
+From the Baobab clone:
 
 ```sh
-baobab down
-baobab setup --example java-rpa-playwright
+baobab app install baobab-apps/baobab-java-rpa-playwright
 ```
 
 Install the app's browser binaries explicitly (requires Maven/JDK on PATH):
@@ -82,12 +81,11 @@ Do not edit code under a version with active pinned runs: drain old workers and
 publish a new app version. Typed automation exceptions distinguish known no-effect
 validation failures from uncertain external effects.
 
-The root Maven `rpa-examples` profile activates when this source folder exists.
-Reload the root Maven project in IntelliJ to import it; IDE discovery does not
-install or enable the app. The independent Java SDK lives at `sdk/java/rpa` and
+Open this folder's `pom.xml` in your IDE to work on the app; that does not install
+or enable it. The independent Java SDK lives at `sdk/java/rpa` and
 has no Spring or Baobab runtime dependency. A plain external Java project can use
 the same step/resource contracts, `AutomationClient` and `Worker` without this app.
-Generate one with `baobab rpa create --name my-bot --directory my-bot --language java`.
+Start one as a normal Maven project that depends on `com.baobab:baobab-rpa-sdk`.
 
 Other native apps inject `com.baobab.rpa.AutomationManager` to start, inspect,
 pause, resume or stop a run and update its data with a revision fence at safe

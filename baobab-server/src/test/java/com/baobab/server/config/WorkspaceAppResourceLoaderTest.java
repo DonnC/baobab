@@ -1,7 +1,8 @@
 package com.baobab.server.config;
 
+import com.baobab.core.module.InstalledAppsState;
 import com.baobab.core.module.BaobabAppManifest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,9 +19,9 @@ class WorkspaceAppResourceLoaderTest {
 
     @Test
     void shouldLoadInstalledAppResourcesFromDeployedLayout() throws Exception {
-        ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         Path workspaceRoot = tempDir.resolve("runtime-workspace");
-        Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-task");
+        Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-testapp");
         Files.createDirectories(appRoot.resolve("baobab/metadata"));
         Files.createDirectories(appRoot.resolve("baobab/authoring"));
         Files.createDirectories(appRoot.resolve("db/changelog/updates"));
@@ -30,10 +31,10 @@ class WorkspaceAppResourceLoaderTest {
                 appRoot.resolve("baobab-app.json").toFile(),
                 new BaobabAppManifest(
                         "task",
-                        "baobab-task",
+                        "baobab-testapp",
                         "Task",
-                        "com.baobab.task",
-                        "baobab-task",
+                        "com.baobab.testapp",
+                        "baobab-testapp",
                         "0.1.0",
                         "1",
                         List.of("baobab-core"),
@@ -64,7 +65,7 @@ class WorkspaceAppResourceLoaderTest {
                 workspaceRoot.resolve(".baobab/installed-apps.json").toFile(),
                 new InstalledAppsState(
                         1,
-                        List.of(new InstalledAppsState.InstalledAppEntry("task", "baobab-task", true, true, 10))));
+                        List.of(new InstalledAppsState.InstalledAppEntry("task", "baobab-testapp", true, true, 10))));
 
         WorkspaceAppResourceLoader loader = new WorkspaceAppResourceLoader(workspaceLocator(workspaceRoot), objectMapper);
 
@@ -79,11 +80,11 @@ class WorkspaceAppResourceLoaderTest {
     @Test
     void shouldTreatMissingStateFileAsNoInstalledApps() throws Exception {
         Path workspaceRoot = tempDir.resolve("fresh-clone");
-        Files.createDirectories(workspaceRoot.resolve("baobab-apps").resolve("baobab-task"));
+        Files.createDirectories(workspaceRoot.resolve("baobab-apps").resolve("baobab-testapp"));
         Files.createDirectories(workspaceRoot.resolve(".baobab"));
 
         WorkspaceAppResourceLoader loader = new WorkspaceAppResourceLoader(
-                workspaceLocator(workspaceRoot), new ObjectMapper().findAndRegisterModules());
+                workspaceLocator(workspaceRoot), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
 
         assertThat(loader.configuredAppModules()).isEmpty();
         assertThat(loader.loadInstalledAppMetadata()).isEmpty();

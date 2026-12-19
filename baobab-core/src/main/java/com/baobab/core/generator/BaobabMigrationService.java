@@ -1,11 +1,13 @@
 package com.baobab.core.generator;
 
 import com.baobab.core.exception.BaobabPersistenceException;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import lombok.extern.slf4j.Slf4j;
 import liquibase.Liquibase;
 import liquibase.Scope;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
+import liquibase.changelog.FastCheckService;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -26,6 +28,7 @@ import java.security.MessageDigest;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.HexFormat;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -45,6 +48,13 @@ public class BaobabMigrationService {
     /** Changelogs applied successfully, by key and content hash, shared by every server on the database. */
     static final String LEDGER = "baobab_applied_changelog";
     private static final Pattern ALWAYS_RERUN = Pattern.compile("runAlways\\s*=\\s*\"true\"|<include", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Liquibase keeps its lock services in shared static state and clears all of them after every run, so a run
+     * that overlaps another can leave its database locked. One runs at a time in this process; Liquibase's own
+     * database lock still keeps separate servers apart.
+     */
+    private static final ReentrantLock LIQUIBASE = new ReentrantLock();
 
     private final DataSource dataSource;
     private final boolean skipUnchanged;
@@ -134,6 +144,7 @@ public class BaobabMigrationService {
     }
 
     private void runLiquibase(String changelog, ResourceAccessor resources) throws Exception {
+        LIQUIBASE.lock();
         try (Connection connection = dataSource.getConnection()) {
             Database database = DatabaseFactory.getInstance()
                     .findCorrectDatabaseImplementation(new JdbcConnection(connection));
@@ -141,9 +152,14 @@ public class BaobabMigrationService {
             LoggerUIService uiService = new LoggerUIService();
             uiService.setStandardLogLevel(Level.FINE);
             uiService.setErrorLogLevel(Level.WARNING);
+            // Liquibase remembers by file name that a changelog had nothing left to do; generated files keep
+            // their name when their content changes.
+            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
             Scope.child(
                     Map.of(Scope.Attr.ui.name(), uiService),
                     () -> liquibase.update(new Contexts(), new LabelExpression()));
+        } finally {
+            LIQUIBASE.unlock();
         }
     }
 
@@ -221,6 +237,24 @@ public class BaobabMigrationService {
             ledgerReady = true;
         } catch (Exception exception) {
             throw new BaobabPersistenceException("Cannot prepare the applied changelog table", exception);
+        }
+    }
+
+    /** The tables in the database that are named like a document's, as the database writes them. */
+    Set<String> getDocumentTables() {
+        try (Connection connection = dataSource.getConnection()) {
+            Set<String> tables = new HashSet<>();
+            try (ResultSet resultSet = connection.getMetaData().getTables(null, connection.getSchema(), null, new String[]{"TABLE", "BASE TABLE"})) {
+                while (resultSet.next()) {
+                    String name = resultSet.getString("TABLE_NAME");
+                    if (name.toLowerCase(Locale.ROOT).startsWith("tab")) {
+                        tables.add(name);
+                    }
+                }
+            }
+            return tables;
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to list tables", exception);
         }
     }
 
@@ -306,6 +340,50 @@ public class BaobabMigrationService {
             return Set.copyOf(foreignKeys);
         } catch (Exception exception) {
             throw new BaobabPersistenceException("Failed to inspect foreign keys for " + tableName, exception);
+        }
+    }
+
+    /** The table's index names, lower-case; empty when the table does not exist yet. */
+    public Set<String> getExistingIndexes(String tableName) {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            Set<String> indexes = new HashSet<>();
+            for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+                try (ResultSet resultSet = metaData.getIndexInfo(null, null, candidate, false, true)) {
+                    while (resultSet.next()) {
+                        String name = resultSet.getString("INDEX_NAME");
+                        if (name != null) {
+                            indexes.add(name.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+                if (!indexes.isEmpty()) {
+                    break;
+                }
+            }
+            return Set.copyOf(indexes);
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to inspect indexes for " + tableName, exception);
+        }
+    }
+
+    /**
+     * Whether two records already share a non-empty value in {@code column}, within one tenant when
+     * {@code tenantScoped}. A unique index cannot be created over such rows.
+     */
+    public boolean hasDuplicateValues(String tableName, String column, boolean tenantScoped, boolean textColumn) {
+        String groupBy = tenantScoped ? "tenant_id, " + column : column;
+        String blank = textColumn ? " AND " + column + " <> ''" : "";
+        try (Connection connection = dataSource.getConnection();
+             java.sql.Statement statement = connection.createStatement()) {
+            String table = BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName()).tableName(tableName);
+            statement.setMaxRows(1);
+            try (ResultSet resultSet = statement.executeQuery("SELECT 1 FROM " + table + " WHERE " + column + " IS NOT NULL"
+                    + blank + " GROUP BY " + groupBy + " HAVING COUNT(*) > 1")) {
+                return resultSet.next();
+            }
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to check " + tableName + "." + column + " for duplicate values", exception);
         }
     }
 

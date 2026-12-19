@@ -26,6 +26,58 @@ These app-specific import and idempotency behaviours must be implemented and tes
 
 The commands, jobs and controls in this table are things your app builds on Baobab's services; portal hosting and generic CRUD do not provide them.
 
+## Call another system
+
+Build clients from the injected `RestClient.Builder`. It already has timeouts, 5 seconds to connect and 30 to read; change them for every client with `spring.http.clients.connect-timeout` and `spring.http.clients.read-timeout`.
+
+```java
+@Component
+public class BankClient {
+
+    private final RestClient api;
+
+    public BankClient(RestClient.Builder builder) {
+        this.api = builder.baseUrl("https://bank.example.org/api").build();
+    }
+
+    @Retryable(includes = ResourceAccessException.class, maxRetries = 3, delay = 200, multiplier = 2)
+    @ConcurrencyLimit(10)
+    public Balance balance(String account) {
+        return api.get().uri("/accounts/{account}/balance", account).retrieve().body(Balance.class);
+    }
+}
+```
+
+- `@Retryable` repeats a failed call. Use it only where a repeat does no harm: reads, or writes the other system recognises by a key.
+- `@ConcurrencyLimit` keeps a slow system from taking every request thread.
+- Both are Spring annotations that work on any bean of an app, when the method is called from another bean.
+
+When a user or a record supplies the address, refuse addresses inside your network:
+
+```java
+var factory = ClientHttpRequestFactoryBuilder.detect().build(HttpClientSettings.defaults()
+        .withTimeouts(Duration.ofSeconds(5), Duration.ofSeconds(30))
+        .withRedirects(HttpRedirects.DONT_FOLLOW)
+        .withInetAddressFilter(InetAddressFilter.externalAddresses()));
+RestClient api = builder.requestFactory(factory).build();
+```
+
+These classes are in `org.springframework.boot.http.client`; add `spring-boot-restclient` to the app with `provided` scope.
+
+## Version your endpoints
+
+An endpoint can answer in more than one version, so a changed response does not break clients already built against it:
+
+```java
+@GetMapping(path = "/api/bank/balance", version = "1")
+public Balance balance() { ... }
+
+@GetMapping(path = "/api/bank/balance", version = "2")
+public DetailedBalance detailedBalance() { ... }
+```
+
+Callers choose with the `X-Baobab-Api-Version` header and get version 1 without it. Versions used by any endpoint are accepted; another answers `400`. Endpoints without a `version` answer every caller.
+
 ## Existing services
 
 Adopt Baobab where its lifecycle and shell add value. Do not automatically move every microservice into its process or let every service edit its database directly. Preserve service ownership and stable contracts.
@@ -34,4 +86,4 @@ For a read-only dashboard, an authorized aggregate query can avoid repeated docu
 
 For reliable external delivery, use a durable outbox or queue with retries and idempotent consumers. Hooks alone do not provide those guarantees. Define whether a downstream failure blocks the business action or becomes a separately retried operation.
 
-[Compare call paths](/operate/testing) before selecting a faster, reduced-guarantee route.
+Measure both paths on your own workload before selecting a faster, reduced-guarantee route.

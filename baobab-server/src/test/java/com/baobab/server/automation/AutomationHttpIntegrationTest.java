@@ -3,7 +3,8 @@ package com.baobab.server.automation;
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.baobab.server.BaobabServerApplication;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.baobab.server.config.BaobabSecurityBootstrapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
@@ -31,7 +32,8 @@ class AutomationHttpIntegrationTest {
         @Bean BaobabAuthenticationProvider testIdentity() { return request -> {
             if (!"synthetic-password".equals(request.password())) throw new BadCredentialsException("Wrong test password");
             return new BaobabAuthenticatedUser(request.username(), request.username(), request.username(), "Synthetic", request.tenantId(),
-                request.username().equals("operator") ? Set.of("Developer") : request.username().equals("viewer") ? Set.of("Automation Viewer")
+                request.username().equals("operator") ? Set.of("Automation Operator") : request.username().equals("viewer") ? Set.of("Automation Viewer")
+                    : request.username().equals("supervisor") ? Set.of("Night Shift")
                     : request.username().equals("admin") ? Set.of("System Manager") : Set.of(), Map.of());
         }; }
         @Bean AutomationDefinition workflow() { return new AutomationDefinition("real-http", "1", "native", Map.of(
@@ -55,6 +57,14 @@ class AutomationHttpIntegrationTest {
     }
     @Autowired FakeQueue queue;
 
+    /** The roles the framework ships, in this test's own workspace. */
+    @org.junit.jupiter.api.BeforeEach void roles() {
+        security.ensureRole("tenant-a", "Automation Operator", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of("operate"))));
+        security.ensureRole("tenant-a", "Automation Viewer", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of())));
+    }
+
     @Test void messagesFromAnIngressAdapterStartOneRunPerBusinessKey() throws Exception {
         assertThat(queue.submitter).as("the framework started the adapter").isNotNull();
         String first = queue.submitter.submit("tenant-a", "operator", "real-http", null, "message-42", Map.of("from", "queue"), RunOrigin.NONE);
@@ -69,6 +79,22 @@ class AutomationHttpIntegrationTest {
         assertThat(mapper.readTree(body)).hasSize(1);
         assertThat(body).contains("\"actor\":\"operator\"");
     }
+    /** Roles are the administrator's own: what counts is the permission, not what the role is called. */
+    @Test void anyRoleGivenTheOperateActionControlsRuns() throws Exception {
+        var submission = Map.of("workflow", "real-http", "version", "1", "instanceKey", "night-shift", "input", Map.of());
+        security.ensureRole("tenant-a", "Night Shift", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of())));
+        assertThat(request("POST", "/api/automation/runs", login("supervisor"), submission).statusCode()).isEqualTo(403);
+        security.ensureRole("tenant-a", "Night Shift", "", List.of(
+            new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of("operate"))));
+        permissions.invalidateAll();
+        var started = request("POST", "/api/automation/runs", login("supervisor"), submission);
+        assertThat(started.statusCode()).withFailMessage(started.body()).isEqualTo(200);
+        assertThat(documents.declaredActions("AutomationRun")).contains("operate");
+    }
+    @Autowired BaobabSecurityBootstrapper security;
+    @Autowired BaobabPermissionCache permissions;
+    @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
     String url() { return "http://127.0.0.1:" + port; }
     HttpResponse<String> request(String method, String path, String token, Object body) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(url() + path)).header("X-Baobab-Tenant", "tenant-a")
@@ -79,17 +105,17 @@ class AutomationHttpIntegrationTest {
     String login(String username) throws Exception {
         var response = request("POST", "/api/auth/login", null, Map.of("username", username, "password", "synthetic-password"));
         assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(200);
-        return mapper.readTree(response.body()).get("accessToken").asText();
+        return mapper.readTree(response.body()).get("accessToken").asString("");
     }
     @Test void actualSpringSecurityDispatchPythonSdkAndDeskTransport() throws Exception {
         assertThat(request("GET", "/api/automation/runs", null, null).statusCode()).isEqualTo(401);
         String operator = login("operator"), worker = login("worker"), viewer = login("viewer");
         var submission = request("POST", "/api/automation/runs", operator, Map.of("workflow", "real-http", "version", "1", "instanceKey", "real-api", "input", Map.of("customer", "synthetic")));
         assertThat(submission.statusCode()).withFailMessage(submission.body()).isEqualTo(200);
-        String id = mapper.readTree(submission.body()).get("id").asText();
+        String id = mapper.readTree(submission.body()).get("id").asString("");
         for (int i = 0; i < 200; i++) {
             var state = mapper.readTree(request("GET", "/api/automation/runs/" + id, operator, null).body());
-            if (state.get("node").asText().equals("external") && state.get("state").asText().equals("READY")) break;
+            if (state.get("node").asString("").equals("external") && state.get("state").asString("").equals("READY")) break;
             Thread.sleep(25);
         }
         assertThat(request("GET", "/api/automation/runs/" + id, worker, null).statusCode()).isEqualTo(403);
@@ -97,16 +123,16 @@ class AutomationHttpIntegrationTest {
         assertThat(request("POST", "/api/automation/runs/" + id + "/control/STOP", viewer, Map.of()).statusCode()).isEqualTo(403);
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         if (!Files.isDirectory(root.resolve("sdk/python/rpa"))) root = root.getParent();
-        Path python = System.getenv("BAOBAB_TEST_PYTHON") == null ? root.resolve("baobab-cli/.venv/" + (System.getProperty("os.name").startsWith("Windows") ? "Scripts/python.exe" : "bin/python")) : Path.of(System.getenv("BAOBAB_TEST_PYTHON"));
-        var process = new ProcessBuilder(python.toString(), root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
+        String python = TestPython.command();
+        var process = new ProcessBuilder(python, root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
         process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
         process.environment().put("AUTOMATION_TEST_URL", url()); process.environment().put("AUTOMATION_TEST_RUN", id);
         process.environment().put("AUTOMATION_TEST_TOKEN", worker); process.environment().put("AUTOMATION_TEST_TENANT", "tenant-a");
         run(process, 60);
         var completed = mapper.readTree(request("GET", "/api/automation/runs/" + id, operator, null).body());
-        assertThat(completed.get("state").asText()).isEqualTo("COMPLETED");
+        assertThat(completed.get("state").asString("")).isEqualTo("COMPLETED");
         assertThat(completed.get("attempts").size()).isEqualTo(2);
-        assertThat(completed.get("checkpoint").get("native").asText()).isEqualTo("committed");
+        assertThat(completed.get("checkpoint").get("native").asString("")).isEqualTo("committed");
 
         // The same run through the ordinary document API: read, filter, never written.
         operator = login("admin");
@@ -124,7 +150,7 @@ class AutomationHttpIntegrationTest {
         assertThat(bots.statusCode()).withFailMessage(bots.body()).isEqualTo(200);
         assertThat(bots.body()).contains("real-http@1");
         if ("1".equals(System.getenv("BAOBAB_AUTOMATION_DESK_SMOKE"))) {
-            var desk = new ProcessBuilder(python.toString(), root.resolve("scripts/automation/desk_smoke.py").toString()).redirectErrorStream(true);
+            var desk = new ProcessBuilder(python, root.resolve("scripts/automation/desk_smoke.py").toString()).redirectErrorStream(true);
             desk.environment().put("AUTOMATION_TEST_URL", url()); desk.environment().put("AUTOMATION_TEST_TOKEN", operator);
             desk.environment().put("AUTOMATION_TEST_TENANT", "tenant-a"); run(desk, 90);
         }

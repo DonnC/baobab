@@ -2,12 +2,12 @@ package com.baobab.server.api;
 
 import com.baobab.core.security.*;
 import com.baobab.server.BaobabServerApplication;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -57,7 +57,7 @@ class BaobabAuthenticationIntegrationTest {
                 .content(mapper.writeValueAsString(Map.of("username", username, "password", " password "))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.user.metadata.department").value("Operations"))
                 .andReturn().getResponse().getContentAsString();
-        return mapper.readTree(body).get("accessToken").asText();
+        return mapper.readTree(body).get("accessToken").asString("");
     }
     @Test void customIdentityAccessesDocumentsWithoutLocalUserMirrorAndLogoutRevokesToken() throws Exception {
         String token = login("external-alice");
@@ -76,17 +76,15 @@ class BaobabAuthenticationIntegrationTest {
         String token = login("reader");
         mvc.perform(get("/api/document/Project").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/api/task/portal/overview").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+        mvc.perform(get("/api/testapp/totals").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }
-    @Test void taskPortalAssetsArePublicButReadApiRequiresAValidAuthorizedSession() throws Exception {
-        mvc.perform(get("/task-portal/")).andExpect(status().isOk());
-        mvc.perform(get("/api/task/portal/overview")).andExpect(status().isUnauthorized());
+    @Test void portalAssetsArePublicButAnAppsApiRequiresAValidAuthorizedSession() throws Exception {
+        mvc.perform(get("/test-portal/")).andExpect(status().isOk());
+        mvc.perform(get("/api/testapp/totals")).andExpect(status().isUnauthorized());
         String token = login("portal-operator");
-        mvc.perform(get("/api/task/portal/overview").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.metadata.writeStrategy").value("document lifecycle"));
-        mvc.perform(get("/api/task/portal/tasks").param("limit", "1000").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
-                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/testapp/totals").header("X-Baobab-Tenant", "tenant-alpha").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tasks").isNumber());
     }
     @Test void rejectsWrongCredentialsAndProviderTenantMismatch() throws Exception {
         for (String body : new String[]{"{\"username\":\"external-alice\",\"password\":\"wrong\"}",

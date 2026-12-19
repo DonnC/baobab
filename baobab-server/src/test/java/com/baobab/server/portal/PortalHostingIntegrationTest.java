@@ -2,10 +2,10 @@ package com.baobab.server.portal;
 
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.containsString;
 @ActiveProfiles("test")
 class PortalHostingIntegrationTest {
     @Autowired MockMvc mvc;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.baobab.core.security.BaobabAuthenticationProvider people;
     @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
 
     @Test void resolvesPublishedPublicPageWithoutPublishingUserSecurityMetadata() throws Exception {
@@ -35,7 +36,7 @@ class PortalHostingIntegrationTest {
                 "default", "admin@baobab.local", java.util.Set.of(), true));
         try {
             documents.hydrateDocument("WebPage", page, java.util.Map.of("title", "Public information",
-                    "module", "task", "route_path", "/public-information", "enabled", true,
+                    "module", "testapp", "route_path", "/public-information", "enabled", true,
                     "is_public", true, "template", "<p>Public information</p>"));
             documents.insert("WebPage", page);
         } finally { com.baobab.core.security.TenantContext.clear(); }
@@ -61,8 +62,21 @@ class PortalHostingIntegrationTest {
         mvc.perform(get("/customer/missing.js")).andExpect(status().isNotFound());
         mvc.perform(get("/api/document/User")).andExpect(status().isUnauthorized());
         mvc.perform(post("/customer/requests")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/web-pages/public/resolve").param("path", "/task/operations-overview"))
+        mvc.perform(get("/api/web-pages/public/resolve").param("path", "/testapp/overview"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void aSessionThatMustChangeItsPasswordLoadsPagesButNoData() throws Exception {
+        String admin = com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL;
+        when(people.authenticate(any())).thenReturn(new com.baobab.core.security.BaobabAuthenticatedUser(admin, admin, admin,
+                "Admin", "default", java.util.Set.of(), java.util.Map.of("passwordChangeRequired", true)));
+        var cookie = mvc.perform(post("/api/auth/login").contentType("application/json")
+                        .content("{\"username\":\"" + admin + "\",\"password\":\"first-password\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("baobab_session");
+
+        mvc.perform(get("/customer/main.js").cookie(cookie)).andExpect(status().isOk());
+        mvc.perform(get("/api/document/User").cookie(cookie)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("BB-14"));
     }
 
     @TestConfiguration

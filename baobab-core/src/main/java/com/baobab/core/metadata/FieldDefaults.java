@@ -9,12 +9,15 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Checks each field's default against its type when a design is saved. A default that does not fit
  * (say "Pending" left on a field changed from Select to Date) would otherwise break every save of a record.
+ * A Date default of "Today", or a Date and time default of "Now" or "Today", means the moment a record is made.
  */
 public final class FieldDefaults {
 
@@ -45,9 +48,10 @@ public final class FieldDefaults {
         return switch (field.fieldtype()) {
             case INT -> isWholeNumber(value, text) ? null : "it is a whole-number field.";
             case FLOAT, CURRENCY -> isNumber(value, text) ? null : "it is a number field.";
-            case DATE -> parses(() -> LocalDate.parse(text)) ? null : "it is a date field; write a date like 2026-12-31.";
-            case DATETIME -> isDateTime(text) ? null
-                    : "it is a date and time field; write one like 2026-12-31T09:00:00, or a time like 09:00.";
+            case DATE -> isWord(text, "today") || parses(() -> LocalDate.parse(text)) ? null
+                    : "it is a date field; write a date like 2026-12-31, or Today.";
+            case DATETIME -> isWord(text, "now") || isWord(text, "today") || isDateTime(text) ? null
+                    : "it is a date and time field; write one like 2026-12-31T09:00:00, a time like 09:00, or Now.";
             case SELECT -> {
                 List<String> options = options(field.options());
                 yield options.isEmpty() || options.contains(text) ? null
@@ -55,6 +59,31 @@ public final class FieldDefaults {
             }
             default -> null;
         };
+    }
+
+    /**
+     * The value a new record takes from the field's default: "Today" and "Now" become the current date or time in the
+     * server's time zone (forms fill them in the person's own); any other default is returned as it is.
+     */
+    public static Object resolve(BFieldDefinition field) {
+        Object value = field.defaultValue();
+        if (!(value instanceof String text) || field.fieldtype() == null) {
+            return value;
+        }
+        if (field.fieldtype() == BFieldType.DATE && isWord(text, "today")) {
+            return LocalDate.now().toString();
+        }
+        if (field.fieldtype() == BFieldType.DATETIME && isWord(text, "now")) {
+            return LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString();
+        }
+        if (field.fieldtype() == BFieldType.DATETIME && isWord(text, "today")) {
+            return LocalDate.now().atStartOfDay().toString();
+        }
+        return value;
+    }
+
+    private static boolean isWord(String text, String word) {
+        return text.trim().toLowerCase(Locale.ROOT).equals(word);
     }
 
     private static boolean isWholeNumber(Object value, String text) {

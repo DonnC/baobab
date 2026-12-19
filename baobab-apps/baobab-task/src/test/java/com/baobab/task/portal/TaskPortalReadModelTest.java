@@ -1,23 +1,24 @@
 package com.baobab.task.portal;
 
-import com.baobab.core.metadata.BResourceDefinition;
-import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.core.persistence.BaobabListQueryPlanner;
-import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.ListQueryPlan;
 import com.baobab.core.security.*;
 import org.junit.jupiter.api.*;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.security.access.AccessDeniedException;
 import java.time.LocalDate;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class TaskPortalReadModelTest {
     private TaskPortalReadModel model;
-    private BaobabSecurityService security;
+    private JdbcTemplate jdbc;
+    private BaobabReadableRecords readable;
+    private BaobabReadableRecords.Readable tasks;
     @BeforeEach void setup() {
         var jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:portal_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", ""));
         jdbc.execute("CREATE TABLE tabProject(id UUID, name VARCHAR, project_name VARCHAR, tenant_id VARCHAR)");
@@ -29,17 +30,27 @@ class TaskPortalReadModelTest {
         insert(jdbc, "Approve release", "Done", LocalDate.now().minusDays(3), project, "alpha");
         insert(jdbc, "Resolve dependency", "Blocked", LocalDate.now().plusDays(1), project, "alpha");
         insert(jdbc, "Secret task", "Open", LocalDate.now().minusDays(4), project, "beta");
-        var registry = mock(BResourceRegistry.class);
-        for (var type : new String[]{"Task", "Project"}) {
-            var definition = mock(BResourceDefinition.class);
-            when(definition.tableName()).thenReturn("tab" + type);
-            when(definition.tenantScoped()).thenReturn(true);
-            when(registry.getRequired(type)).thenReturn(definition);
-        }
-        security = mock(BaobabSecurityService.class);
-        when(security.hasDocumentReadAccess(anyString())).thenReturn(true);
-        model = new TaskPortalReadModel(jdbc, registry, new BaobabListQueryPlanner(BaobabSqlDialect.H2), security);
+        this.jdbc = jdbc;
+        var db = mock(BaobabDB.class);
+        when(db.table(anyString())).thenAnswer(call -> "tab" + call.getArgument(0));
+        readable = mock(BaobabReadableRecords.class);
+        tasks = records("Task");
+        records("Project");
+        model = new TaskPortalReadModel(JdbcClient.create(jdbc), db, readable);
         TenantContext.setCurrent(new TenantExecution("alpha", "tester", Set.of(), false));
+    }
+    /** Everything in the tenant is within reach; ReadableRecordsIntegrationTest covers the real access rules. */
+    private BaobabReadableRecords.Readable records(String type) {
+        var records = mock(BaobabReadableRecords.Readable.class);
+        when(records.ids()).thenAnswer(call -> new ListQueryPlan("SELECT id FROM tab" + type + " WHERE tenant_id = ?", List.of("alpha")));
+        when(records.hiddenFields()).thenReturn(Set.of());
+        when(records.load(anyCollection())).thenAnswer(call -> {
+            Map<UUID, Map<String, Object>> rows = new LinkedHashMap<>();
+            for (UUID id : call.<Collection<UUID>>getArgument(0)) rows.put(id, jdbc.queryForMap("SELECT * FROM tab" + type + " WHERE id = ?", id));
+            return rows;
+        });
+        when(readable.of(type)).thenReturn(records);
+        return records;
     }
     private void insert(JdbcTemplate jdbc, String subject, String status, LocalDate due, UUID project, String tenant) {
         jdbc.update("INSERT INTO tabTask VALUES (?, ?, ?, ?, 'High', ?, ?, ?, CURRENT_TIMESTAMP)", UUID.randomUUID(), subject, subject, status, due, project, tenant);
@@ -48,33 +59,41 @@ class TaskPortalReadModelTest {
     @Test void totalsAreTenantScopedAndExcludeCompletedFromOverdue() {
         var result = model.overview();
         assertThat(result.total()).isEqualTo(3);
-        assertThat(result.active()).isEqualTo(2);
-        assertThat(result.done()).isEqualTo(1);
-        assertThat(result.blocked()).isEqualTo(1);
-        assertThat(result.overdue()).isEqualTo(1);
+        assertThat(result.active()).isEqualTo(2L);
+        assertThat(result.done()).isEqualTo(1L);
+        assertThat(result.blocked()).isEqualTo(1L);
+        assertThat(result.overdue()).isEqualTo(1L);
         assertThat(result.projects()).isEqualTo(1);
     }
     @Test void filtersAndPagesAreCountedOnServer() {
-        var result = model.tasks("", "", "", null, 1, 1);
+        var result = model.tasks(new TaskQuery("", "", "", null, 1, 1));
         assertThat(result.total()).isEqualTo(3);
         assertThat(result.items()).hasSize(1);
-        assertThat(model.tasks("", "Blocked", "High", null, 25, 0).total()).isEqualTo(1);
+        assertThat(model.tasks(new TaskQuery("", "Blocked", "High", null, 25, 0)).total()).isEqualTo(1);
     }
     @Test void searchTreatsPercentLiterallyRatherThanAsWildcard() {
-        var result = model.tasks("100%", "", "", null, 25, 0);
+        var result = model.tasks(new TaskQuery("100%", "", "", null, 25, 0));
         assertThat(result.total()).isEqualTo(1);
         assertThat(result.items().get(0).projectName()).isEqualTo("Customer onboarding");
     }
-    @Test void refusesUnboundedPages() {
-        assertThatThrownBy(() -> model.tasks("", "", "", null, 1000, 0)).isInstanceOf(IllegalArgumentException.class);
+    @Test void neverCountsFiltersOrSearchesByAHiddenField() {
+        when(tasks.hiddenFields()).thenReturn(Set.of("status", "subject"));
+        var result = model.overview();
+        assertThat(result.total()).isEqualTo(3);
+        assertThat(result.done()).isNull();
+        assertThat(result.active()).isNull();
+        assertThat(result.overdue()).isNull();
+        assertThatThrownBy(() -> model.tasks(new TaskQuery("", "Blocked", "", null, 25, 0))).isInstanceOf(BaobabValidationException.class);
+        assertThat(model.tasks(new TaskQuery("", "", "", null, 25, 0)).total()).isEqualTo(3);
+        when(tasks.hiddenFields()).thenReturn(Set.of("subject", "name"));
+        assertThatThrownBy(() -> model.tasks(new TaskQuery("Review", "", "", null, 25, 0))).isInstanceOf(BaobabValidationException.class);
     }
-    @Test void refusesMissingTenant() {
-        TenantContext.clear();
-        assertThatThrownBy(model::overview).isInstanceOf(IllegalStateException.class);
+    @Test void refusesUnboundedPages() {
+        assertThatThrownBy(() -> model.tasks(new TaskQuery("", "", "", null, 1000, 0))).isInstanceOf(BaobabValidationException.class);
     }
     @Test void refusesProjectDataWithoutProjectReadPermission() {
-        when(security.hasDocumentReadAccess("Project")).thenReturn(false);
-        assertThatThrownBy(model::overview).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> model.tasks("", "", "", null, 25, 0)).isInstanceOf(AccessDeniedException.class);
+        when(readable.of("Project")).thenThrow(new BaobabPermissionDeniedException("Not permitted to read Project"));
+        assertThatThrownBy(model::overview).isInstanceOf(BaobabPermissionDeniedException.class);
+        assertThatThrownBy(() -> model.tasks(new TaskQuery("", "", "", null, 25, 0))).isInstanceOf(BaobabPermissionDeniedException.class);
     }
 }

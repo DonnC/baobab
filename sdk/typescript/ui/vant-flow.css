@@ -51,3 +51,19 @@
   --vf-info-800: 7 89 133;
   --vf-info-900: 12 74 110;
 }
+
+/* Preserve control geometry when Vant locks a field. Editing restrictions remain unchanged. */
+vf-renderer .vf-readonly .vf-control,
+vf-renderer .vf-control.vf-readonly {
+  color: rgb(var(--vf-neutral-900));
+  background-color: rgb(var(--vf-surface));
+  border-color: rgb(var(--vf-neutral-200));
+  box-shadow: var(--vf-shadow-xs);
+  padding-left: var(--vf-control-padding-x);
+  cursor: default;
+}
+
+/* Vant1.2 compatibility: locked lookup inputs already reject edits; keep their open action reachable. */
+vf-renderer .vf-readonly:has(input[autocomplete="off"]) .absolute.inset-0.cursor-not-allowed {
+  pointer-events: none;
+}

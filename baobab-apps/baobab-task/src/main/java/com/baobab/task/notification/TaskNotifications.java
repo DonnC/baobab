@@ -1,0 +1,29 @@
+package com.baobab.task.notification;
+
+import com.baobab.core.notification.NotificationEvent;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/** What Task tells people about. Administrators can reword each one with a Notification Template, and people can mute it. */
+@Configuration
+public class TaskNotifications {
+
+    public static final String ASSIGNED = "task.assigned";
+    public static final String OVERDUE = "task.overdue";
+
+    @Bean
+    NotificationEvent taskAssigned() {
+        return NotificationEvent.of(ASSIGNED, "Task assigned").about("Task")
+                .describe("Someone gave you a task.")
+                .subject("New task: {{ doc.subject }}")
+                .body("<p>{{ recipient.full_name }}, {{ doc.subject }} is yours.</p>");
+    }
+
+    @Bean
+    NotificationEvent taskOverdue() {
+        return NotificationEvent.of(OVERDUE, "Task overdue").about("Task")
+                .describe("A task assigned to you is past its due date.")
+                .subject("Overdue: {{ doc.subject }}")
+                .body("<p>{{ recipient.full_name }}, {{ doc.subject }} was due on {{ doc.due_date }}.</p>");
+    }
+}

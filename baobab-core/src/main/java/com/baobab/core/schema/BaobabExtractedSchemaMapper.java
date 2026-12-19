@@ -1,5 +1,6 @@
 package com.baobab.core.schema;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -30,11 +31,19 @@ public class BaobabExtractedSchemaMapper {
                 contract.userCannotCreate(),
                 contract.virtualDocument(),
                 contract.persistenceAdapter(),
+                contract.single(),
+                contract.trackViews(),
                 fields);
     }
 
     private BFieldDefinition mapField(BaobabExtractedFieldContract field) {
-        BFieldType mappedType = mapFieldType(field.fieldtype());
+        BFieldType mappedType = mapFieldType(field);
+        // A sibling-selected target is a presentation hint, not a fixed UUID relationship.
+        // Preserve string names/draft references and do not generate foreign keys for these fields.
+        if (mappedType == BFieldType.LINK && field.options() != null
+                && field.options().startsWith(com.baobab.core.utils.BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX)) {
+            mappedType = BFieldType.DATA;
+        }
         return new BFieldDefinition(
                 field.fieldId(),
                 field.fieldname(),
@@ -45,7 +54,10 @@ public class BaobabExtractedSchemaMapper {
                 defaultValue(mappedType, field.defaultValue()),
                 field.indexed(),
                 field.inListView(),
-                field.options());
+                field.options(),
+                field.unique(),
+                field.fetchFrom(),
+                field.noCopy());
     }
 
     /** Check fields keep their default as "0" or "1"; the runtime field is a boolean. */
@@ -60,11 +72,13 @@ public class BaobabExtractedSchemaMapper {
         return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
-    private BFieldType mapFieldType(String fieldtype) {
-        return switch (normalizedKey(fieldtype)) {
-            case "data", "password", "attach", "signature", "url" -> BFieldType.DATA;
-            case "text", "html", "text editor", "texteditor", "json table", "jsontable" -> BFieldType.TEXT;
+    private BFieldType mapFieldType(BaobabExtractedFieldContract field) {
+        return switch (normalizedKey(field.fieldtype())) {
+            case "data", "attach", "signature", "url", "color" -> BFieldType.DATA;
+            case "password", "secret" -> BFieldType.SECRET;
+            case "text", "html", "text editor", "texteditor", "json table", "jsontable", "code" -> BFieldType.TEXT;
             case "select" -> BFieldType.SELECT;
+            case "multiselect", "multi select" -> BFieldType.MULTISELECT;
             case "int" -> BFieldType.INT;
             case "float" -> BFieldType.FLOAT;
             case "date" -> BFieldType.DATE;
@@ -72,8 +86,8 @@ public class BaobabExtractedSchemaMapper {
             case "link" -> BFieldType.LINK;
             case "check" -> BFieldType.BOOLEAN;
             case "childtable" -> BFieldType.TABLE;
-            default -> throw new IllegalArgumentException(
-                    "Unsupported extracted Baobab fieldtype: " + fieldtype);
+            default -> throw new BaobabValidationException(
+                    "The field " + field.fieldname() + " has an unknown field type: " + field.fieldtype() + ".");
         };
     }
 
@@ -87,7 +101,7 @@ public class BaobabExtractedSchemaMapper {
         if (fieldType == BFieldType.TABLE) {
             return FieldStorage.JSONB;
         }
-        if (fieldType == BFieldType.TEXT) {
+        if (fieldType == BFieldType.TEXT || fieldType == BFieldType.MULTISELECT) {
             return FieldStorage.JSONB;
         }
         return FieldStorage.PHYSICAL;

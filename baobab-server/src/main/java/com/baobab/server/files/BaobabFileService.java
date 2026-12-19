@@ -2,8 +2,7 @@ package com.baobab.server.files;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.security.TenantContext;
-import com.baobab.core.cache.BaobabCacheManager;
-import com.baobab.core.cache.BaobabCacheRegion;
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
@@ -15,9 +14,11 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.config.BaobabFileStorageProperties;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.cache.Cache;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,36 +27,67 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class BaobabFileService {
 
-    private static final Duration FILE_CACHE_TTL = Duration.ofMinutes(5);
+    private static final Pattern FILE_LINK = Pattern.compile(
+            "(?:/api/core/files|" + Pattern.quote(BaobabConstants.FileStorage.PUBLIC_ROUTE_PREFIX) + "/[^/]+)/([0-9a-fA-F-]{36})(?:[/?]|$)");
 
     private final BaobabDB baobabDB;
     private final BResourceRegistry resourceRegistry;
-    private final BaobabCacheRegion fileCache;
+    private final Cache fileCache;
     private final BaobabFileStorageProviderRegistry storageProviderRegistry;
     private final BaobabFileStorageProperties properties;
 
     public BaobabFileService(
             BaobabDB baobabDB,
             BResourceRegistry resourceRegistry,
-            BaobabCacheManager cacheManager,
+            BaobabCaches caches,
             BaobabFileStorageProviderRegistry storageProviderRegistry,
             BaobabFileStorageProperties properties) {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
-        this.fileCache = cacheManager.region(BaobabConstants.CacheRegions.FILES);
+        this.fileCache = caches.workspace(BaobabConstants.CacheRegions.FILES);
         this.storageProviderRegistry = storageProviderRegistry;
         this.properties = properties;
+    }
+
+    /**
+     * The file an attachment value refers to: a media object ({@code fileId} or {@code url}), that object as JSON
+     * text, a private or public file link, or a bare file id.
+     */
+    public static Optional<UUID> fileIdOf(Object value) {
+        if (value instanceof Map<?, ?> media) {
+            Object reference = media.get("fileId") != null ? media.get("fileId") : media.get("url");
+            return reference == null ? Optional.empty() : fileIdOf(reference.toString());
+        }
+        if (!(value instanceof String text) || text.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = text.trim();
+        if (trimmed.startsWith("{")) {
+            try {
+                return fileIdOf(BaobabJsonUtils.toMap(trimmed));
+            } catch (RuntimeException notJson) {
+                return Optional.empty();
+            }
+        }
+        Matcher link = FILE_LINK.matcher(trimmed);
+        String candidate = link.find() ? link.group(1) : trimmed;
+        try {
+            return Optional.of(UUID.fromString(candidate));
+        } catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
+        }
     }
 
     public BaobabStoredMediaResponse upload(BaobabFileUploadCommand command, MultipartFile multipartFile) {
@@ -74,6 +106,19 @@ public class BaobabFileService {
                 multipartFile.getOriginalFilename(),
                 contentType,
                 new MultipartFileContentSource(multipartFile));
+    }
+
+    /** Private source artifact owned only by its uploader; not a business-record attachment. */
+    public BaobabStoredMediaResponse uploadPrivateSource(MultipartFile file) {
+        BaobabStoredMediaResponse stored = upload(
+                new BaobabFileUploadCommand(BaobabConstants.Resources.FILE, null, null, true, null, null), file);
+        BaobabFileDescriptor descriptor = requireDescriptor(UUID.fromString(stored.fileId()));
+        GenericDocument document = descriptor.document();
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_TYPE, null);
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, null);
+        baobabDB.save(fileDefinition(), document);
+        cacheDescriptor(descriptor);
+        return toStoredMedia(descriptor);
     }
 
     public BaobabStoredMediaResponse uploadInline(BaobabInlineFileUploadCommand command) {
@@ -108,6 +153,10 @@ public class BaobabFileService {
         GenericDocument document = descriptor.document();
         Object type = document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_TYPE);
         Object id = document.getData().get(BaobabConstants.FileFields.ATTACHED_TO_ID);
+        Object draft = document.getData().get(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID);
+        if (draft != null && !draft.toString().isBlank() && draft.equals(id)) {
+            return new FileAccess(null, null, document.getOwner(), descriptor.privateFile());
+        }
         return new FileAccess(type == null || type.toString().isBlank() ? null : type.toString(),
                 id == null || id.toString().isBlank() ? null : id.toString(), document.getOwner(),
                 descriptor.privateFile());
@@ -197,7 +246,7 @@ public class BaobabFileService {
     }
 
     private BaobabFileDescriptor requireDescriptor(UUID fileId) {
-        return fileCache.get(fileId.toString(), BaobabFileDescriptor.class)
+        return Optional.ofNullable(fileCache.get(fileId.toString(), BaobabFileDescriptor.class))
                 .or(() -> findFileDocument(fileId).map(this::toDescriptor))
                 .map(descriptor -> {
                     cacheDescriptor(descriptor);
@@ -212,7 +261,7 @@ public class BaobabFileService {
     }
 
     private void cacheDescriptor(BaobabFileDescriptor descriptor) {
-        fileCache.put(descriptor.document().getId().toString(), descriptor, FILE_CACHE_TTL);
+        fileCache.put(descriptor.document().getId().toString(), descriptor);
     }
 
     private BaobabFileDescriptor toDescriptor(GenericDocument document) {

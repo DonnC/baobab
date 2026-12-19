@@ -44,7 +44,7 @@ flowchart TD
 
 Metadata defines document identity, fields, storage and relations. Vant-oriented authoring data describes the form. Generation creates private Java field models and migration resources; public extension classes and services remain places for developer-owned logic.
 
-Schema generation is not permission to rewrite production data automatically. New definitions and migrations need review, and existing installations follow the [guarded update path](/operate/updates).
+Schema generation is not permission to rewrite production data automatically. New definitions and migrations need review, and existing installations take them with a backup first; see [run with Docker](/operate/docker#update).
 
 ## A document write
 
@@ -83,8 +83,10 @@ Multiple apps share runtime resources. More apps do not imply independent scalin
 | --- | --- | --- |
 | `baobab-core` | Document contracts, metadata, services, hooks, persistence and generation | Your domain rules |
 | `baobab-server` | Spring hosting, request security, APIs, bootstrap and portal hosting | A deployment isolation boundary between trusted apps |
-| `baobab-client` | Desk, document rendering, authoring and browser bridges | Every custom portal's UI |
-| `baobab-portal-sdk` | Shared browser API transport and authentication integration | The Vant/Desk renderer |
+| `desk` | Desk, document rendering, authoring and browser bridges | Every custom portal's UI |
+| `extensions/baobab-ai` | Optional model providers for the Desk assistant (Anthropic, OpenAI-compatible) | The provider SPI, which lives in `baobab-core` |
+| `@baobab/portal-sdk` | Shared browser API transport and authentication integration | The Vant/Desk renderer |
+| `@baobab/ui`, `@baobab/ui-angular` | The look and the Angular components that Desk and portals share | Sign-in, routes or API calls |
 | `baobab-cli` | Builds, app/portal tooling, runtime control and guarded operations | Operating-system prerequisite installation |
 
 Continue with [generation and migration](/build/generation), [document REST execution](/build/document-api), [persistence](/build/persistence), [realtime](/build/realtime) and [browser scripting](/build/scripts).

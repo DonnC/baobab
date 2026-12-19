@@ -1,0 +1,94 @@
+{
+  "name": "AiMessage",
+  "module": "core",
+  "description": "AI Message",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "AI Message",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabAiMessage",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "ai_message_main",
+      "label": "Message",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "ai_message_main_0",
+          "fields": [
+            {
+              "id": "ai-message-conversation",
+              "fieldname": "conversation",
+              "fieldtype": "Link",
+              "label": "Conversation",
+              "options": "AiConversation",
+              "in_list_view": true
+            },
+            {
+              "id": "ai-message-role",
+              "fieldname": "role",
+              "fieldtype": "Select",
+              "label": "Role",
+              "options": "user\nassistant\ntool",
+              "in_list_view": true
+            },
+            {
+              "id": "ai-message-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "options": "done\npending",
+              "default": "done"
+            }
+          ]
+        },
+        {
+          "id": "ai_message_main_1",
+          "fields": [
+            {
+              "id": "ai-message-content",
+              "fieldname": "content",
+              "fieldtype": "Text",
+              "label": "Content"
+            },
+            {
+              "id": "ai-message-input-tokens",
+              "fieldname": "input_tokens",
+              "fieldtype": "Int",
+              "label": "Input Tokens",
+              "default": "0"
+            },
+            {
+              "id": "ai-message-output-tokens",
+              "fieldname": "output_tokens",
+              "fieldtype": "Int",
+              "label": "Output Tokens",
+              "default": "0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

@@ -40,4 +40,12 @@ public abstract class _WebPage extends BaobabDocument {
     public void setStyles(String styles) {
         putDataValue("styles", styles);
     }
+
+    public String getShippedFingerprint() {
+        return readDataValue("shipped_fingerprint", String.class);
+    }
+
+    public void setShippedFingerprint(String shippedFingerprint) {
+        putDataValue("shipped_fingerprint", shippedFingerprint);
+    }
 }

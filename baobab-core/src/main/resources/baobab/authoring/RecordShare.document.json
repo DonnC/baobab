@@ -1,0 +1,120 @@
+{
+  "name": "RecordShare",
+  "module": "core",
+  "description": "Records shared with a user or role",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Record Share",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabRecordShare",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "record_share_main",
+      "label": "Record Share",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "record_share_main_0",
+          "fields": [
+            {
+              "id": "record-share-ref-type",
+              "fieldname": "ref_type",
+              "fieldtype": "Data",
+              "label": "Document Type",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-ref-id",
+              "fieldname": "ref_id",
+              "fieldtype": "Data",
+              "label": "Record ID"
+            },
+            {
+              "id": "record-share-ref-name",
+              "fieldname": "ref_name",
+              "fieldtype": "Data",
+              "label": "Record",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-recipient-type",
+              "fieldname": "recipient_type",
+              "fieldtype": "Select",
+              "label": "Shared With",
+              "options": "User\nRole",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-recipient-id",
+              "fieldname": "recipient_id",
+              "fieldtype": "Data",
+              "label": "Recipient ID"
+            }
+          ]
+        },
+        {
+          "id": "record_share_main_1",
+          "fields": [
+            {
+              "id": "record-share-recipient-name",
+              "fieldname": "recipient_name",
+              "fieldtype": "Data",
+              "label": "Recipient",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-access",
+              "fieldname": "access",
+              "fieldtype": "Select",
+              "label": "Access",
+              "options": "Read\nEdit",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-expires-at",
+              "fieldname": "expires_at",
+              "fieldtype": "Datetime",
+              "label": "Ends",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-shared-by",
+              "fieldname": "shared_by",
+              "fieldtype": "Data",
+              "label": "Shared By",
+              "in_list_view": true
+            },
+            {
+              "id": "record-share-reason",
+              "fieldname": "reason",
+              "fieldtype": "Data",
+              "label": "Reason"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

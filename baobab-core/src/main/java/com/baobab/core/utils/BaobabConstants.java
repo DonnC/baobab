@@ -18,8 +18,33 @@ public final class BaobabConstants {
     public static final String FIELD_VERSION = "version";
     public static final String FIELD_ADDITIONAL_DATA = "additional_data";
 
+    /** First address segments the server serves itself; no portal may start with one. */
+    public static final java.util.Set<String> RESERVED_ADDRESSES = java.util.Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator",
+            "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3", "sso", "oauth2", "connect", "userinfo", "mcp");
+
     /** Never returned by the API; change history records that they changed, not their values. */
     public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash");
+
+    /** Fields an app adds to a document it does not own are named {@code custom_<app_id>_<field>}; no other field may start so. */
+    public static final String CUSTOM_FIELD_PREFIX = "custom_";
+
+    public static final class Customization {
+        /** Where an app keeps its customizations: {@code <dir>/<Document>/<fieldname>.json} and {@code <section id>.section.json}. */
+        public static final String SOURCE_DIRECTORY = "src/main/resources/baobab/customizations";
+        public static final String DEPLOYED_DIRECTORY = "baobab/customizations";
+        public static final String SECTION_SUFFIX = ".section.json";
+
+        private Customization() {
+        }
+
+        /**
+         * {@code custom_<app>_}: the start of every field an app adds to another document. App ids use hyphens
+         * ({@code fvd-stock}), which column names cannot, so they become underscores ({@code custom_fvd_stock_}).
+         */
+        public static String fieldPrefix(String appId) {
+            return CUSTOM_FIELD_PREFIX + appId.replace('-', '_') + "_";
+        }
+    }
     public static final String MASKED_VALUE = "********";
 
     // DocStatus Flags
@@ -40,6 +65,7 @@ public final class BaobabConstants {
     public static final String HEADER_ACTOR = "X-Baobab-Actor";
     public static final String HEADER_CLIENT_ID = "X-Baobab-Client-Id";
     public static final String HEADER_CLIENT_SECRET = "X-Baobab-Client-Secret";
+    public static final String HEADER_AUDIT_ID = "X-Baobab-Audit-Id";
     public static final String HEADER_REQUEST_ID = "X-Baobab-Request-Id";
 
     public static final class Resources {
@@ -47,6 +73,7 @@ public final class BaobabConstants {
         public static final String COMMENT = "Comment";
         public static final String FILE = "File";
         public static final String VERSION = "Version";
+        public static final String AUDIT_EVENT = "AuditEvent";
         public static final String WORKFLOW_ACTION = "WorkflowAction";
         public static final String BACKGROUND_JOB = "BackgroundJob";
         public static final String CLIENT_SCRIPT = "ClientScript";
@@ -56,9 +83,32 @@ public final class BaobabConstants {
         public static final String ROLE_PERMISSION = "RolePermission";
         public static final String USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
         public static final String WEB_PAGE = "WebPage";
+        public static final String BRANDING = "Branding";
+        public static final String AI_SETTINGS = "AiSettings";
+        public static final String AI_CONVERSATION = "AiConversation";
+        public static final String AI_MESSAGE = "AiMessage";
+        public static final String NOTIFICATION_CHANNEL = "NotificationChannel";
+        public static final String NOTIFICATION = "Notification";
+        public static final String NOTIFICATION_DELIVERY = "NotificationDelivery";
+        public static final String USER_NOTIFICATION = "UserNotification";
+        public static final String NOTIFICATION_TEMPLATE = "NotificationTemplate";
+        public static final String NOTIFICATION_RULE = "NotificationRule";
+        public static final String CONNECTED_APP = "ConnectedApp";
+        public static final String EMAIL_LAYOUT = "EmailLayout";
+        public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String SYSTEM_METRIC = "SystemMetric";
+        public static final String RECORD_SHARE = "RecordShare";
+        /** Changed copies of an app's home: the workspace's, and each person's. */
+        public static final String APP_HOME = "AppHome";
+        public static final String AUTOMATION_RUN = "AutomationRun";
+        public static final String AUTOMATION_BOT = "AutomationBot";
+        /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
+        public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
+                BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
+                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
+                AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);
 
         private Resources() {
         }
@@ -73,6 +123,7 @@ public final class BaobabConstants {
         public static final String APP_VERSION = "app_version";
         public static final String MANIFEST_VERSION = "manifest_version";
         public static final String AUTHOR = "author";
+        public static final String AUTHOR_EMAIL = "author_email";
         public static final String DESCRIPTION = "description";
         public static final String ENABLED = "enabled";
         public static final String INSTALLED = "installed";
@@ -103,6 +154,7 @@ public final class BaobabConstants {
     }
 
     public static final class Metadata {
+        public static final String DYNAMIC_LINK_PREFIX = "field:";
         public static final String DOCUMENT_TYPE = "documentType";
         public static final String EVENT = "event";
 
@@ -123,6 +175,14 @@ public final class BaobabConstants {
         public static final String DOCUMENTS = "documents";
         public static final String CLIENT_SCRIPTS = "client-scripts";
         public static final String FILES = "files";
+        /** A document's metadata (global; changes with its design or customizations). */
+        public static final String METADATA_SCHEMA = "metadata.schema";
+        /** A document's authoring record (global). */
+        public static final String METADATA_AUTHORING = "metadata.authoring";
+        /** A document's form runtime, built per tenant; a design change clears it. */
+        public static final String METADATA_FORM_RUNTIME = "metadata.form-runtime";
+        /** The bots registered from outside; short-lived, as workers on every server read it. */
+        public static final String AUTOMATION_CATALOG = "automation-catalog";
 
         private CacheRegions() {
         }
@@ -139,7 +199,14 @@ public final class BaobabConstants {
         public static final String ROW_MORPH = "baobab.db.morph";
         public static final String HOOK_EXECUTION = "baobab.hook.execution";
         public static final String HOOK_FAILURE = "baobab.hook.failure";
+        public static final String EXCEPTION_LOG_CAPTURE_FAILURE = "exception_log.capture_failure";
+        public static final String AUDIT_CAPTURE_FAILURE = "baobab.audit.capture.failure";
         public static final String AUDIT_SAVE = "baobab.audit.save";
+
+        /** Observations: timed, and traced when a tracer is installed. */
+        public static final String JOB_OBSERVATION = "baobab.job";
+        public static final String HOOK_OBSERVATION = "baobab.hook";
+        public static final String NOTIFICATION_OBSERVATION = "baobab.notification";
 
         private Metrics() {
         }
@@ -161,6 +228,8 @@ public final class BaobabConstants {
         public static final String USER_NOTIFICATIONS = "/queue/notifications";
         public static final String DOCUMENT_EVENTS = "/topic/documents";
         public static final String TENANT_ACTIVITY_PREFIX = "/topic/tenant/";
+        /** Records of a type were added, changed or deleted: only the type is named, so whoever shows them asks again. */
+        public static final String DOCUMENTS_CHANGED = "documents.changed";
 
         private RealtimeDestinations() {
         }
@@ -250,12 +319,23 @@ public final class BaobabConstants {
     }
 
     public static final class JobFields {
+        public static final String AUDIT_STARTED = "audit_started";
         public static final String STATUS = "status";
         public static final String JOB_CLASS = "job_class";
         public static final String METHOD_NAME = "method_name";
         public static final String ARGUMENTS_JSON = "arguments_json";
         public static final String PROGRESS = "progress";
         public static final String ERROR_LOG = "error_log";
+        public static final String QUEUE_NAME = "queue_name";
+        public static final String LABEL = "label";
+        public static final String REFERENCE_TYPE = "reference_type";
+        public static final String REFERENCE_NAME = "reference_name";
+        public static final String CHECKPOINT_JSON = "checkpoint_json";
+        public static final String RESULT_JSON = "result_json";
+        public static final String TIMEOUT_MILLIS = "timeout_millis";
+        public static final String EXECUTION_MILLIS = "execution_millis";
+        public static final String EXECUTION_TOKEN = "_execution_token";
+
 
         private JobFields() {
         }

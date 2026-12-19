@@ -3,17 +3,7 @@ title: Configuration and Nginx
 description: Configure the runtime and expose Desk, APIs and portals under one path.
 ---
 
-Runtime settings live outside compiled packages in `/srv/baobab/.baobab/production.properties`. Managed secrets live in `.baobab/config/secrets.json`. Restrict access to both files.
-
-After a configuration change:
-
-```bash
-baobab restart
-baobab status
-baobab logs --lines 100
-```
-
-The installed launcher selects the runtime and service account. Your SSH account needs sudo permission to use it.
+Every setting below is a Spring property. In the [Docker image](/operate/docker#settings) each one is an environment variable: capitals, dots as underscores, no dashes, so `server.servlet.context-path` becomes `SERVER_SERVLET_CONTEXTPATH`. In a clone, pass them to the server in `baobab-server/src/main/resources/application-local.yml`. Restart the server after a change.
 
 ## Runtime configuration
 
@@ -22,13 +12,39 @@ server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
 server.forward-headers-strategy=framework
-spring.servlet.multipart.max-file-size=20MB
-spring.servlet.multipart.max-request-size=22MB
 ```
 
-Spring environment variables are also supported. Keep datasource settings consistent with the managed configuration used by backup and upgrade commands. Database/schema changes follow the [update procedure](/operate/updates).
+### Upload size
+
+A file may be up to 20 MB, and the whole upload request up to 22 MB. To change that, set all three values, the last one above the largest request you expect, and raise Nginx's `client_max_body_size` to match:
+
+```properties
+spring.servlet.multipart.max-file-size=50MB
+spring.servlet.multipart.max-request-size=52MB
+server.tomcat.max-swallow-size=55MB
+```
+
+A larger file is refused with `413` and a message that names the limit.
+
+Spring environment variables are also supported. Back up before a new version changes the database; see [run with Docker](/operate/docker#update).
 
 At startup Baobab brings every document's table and every installed app's changelogs up to date. It records the content of each changelog it applied, in `baobab_applied_changelog`, and skips a changelog whose content has not changed since, so starting a server with many apps costs about the same as starting one with few. Changelogs with `runAlways` change sets or `<include>`s always run. Set `baobab.schema.skip-unchanged=false` to run every changelog on each start, for example while investigating a schema problem.
+
+### Activity
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `baobab.audit.track-views` | none | Document types whose openings are recorded, such as `User,Salary`, besides those with **Track Views** |
+| `baobab.audit.with-transaction` | `false` | Saves activity together with the change it describes, instead of just after it |
+| `baobab.audit.capture-reads` | `false` | Records every successful read request. Busy servers collect a lot. |
+
+[Activity and security audit](/build/activity-audit) explains what is recorded.
+
+### Desk
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `baobab.runtime.desk-path` | none | Serves a built Desk from this folder at `/desk-ui`. `baobab up` and the Docker image set it. |
 
 ## Nginx
 
@@ -73,7 +89,7 @@ location ^~ /baobab/ {
 }
 ```
 
-The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener. The installer writes the same locations, for its site's path and port, to `/srv/baobab/.baobab/config/nginx-baobab.locations.conf`; add them by hand or `include` that file, not both. Its `Connection "upgrade"` header replaces the map above. With [several sites](/operate/install#add-further-sites), include each site's file in the server block for that site's host name.
+The `proxy_pass` has no trailing slash: it preserves `/baobab/` for Spring. Use one server block per matching hostname/listener.
 
 ```bash
 sudo nginx -t
@@ -144,6 +160,27 @@ baobab.exceptions.retention-days=14
 
 Change when it runs on its Scheduled Job record in Desk.
 
+## Cache
+
+Each server keeps recently read records, form definitions and similar data in memory. The limits apply to each kind of data; the least recently used entries make room for new ones.
+
+```properties
+baobab.cache.max-entries=10000
+baobab.cache.max-size=64MB
+baobab.cache.ttl=5m
+```
+
+The size counts stored text, such as records. Lower both on a server with little memory. `ttl` is how long another server can show an old value after a change.
+
+The caches are Spring's, so `spring.cache.*` works as in any Spring Boot application, and an app can use `@Cacheable`, `@CachePut` and `@CacheEvict` on its own methods. Entries are kept apart by workspace, whatever the key:
+
+```java
+@Cacheable("exchange-rates")
+public BigDecimal rate(String currency) { /* ... */ }
+```
+
+To share entries between workspaces, name Spring's own cache manager: `@Cacheable(cacheNames = "exchange-rates", cacheManager = "cacheManager")`. Code that needs a cache directly uses `Baobab.cache().workspace("exchange-rates")` or `.shared("exchange-rates")`, both Spring `Cache` objects.
+
 ## Metrics
 
 Baobab times document operations, database calls and hooks, and counts hook failures. They are published through Spring Boot Actuator:
@@ -165,6 +202,28 @@ management.endpoints.web.exposure.include=health,info,metrics
 ```
 
 Then query `/actuator/metrics/baobab.document.save?tag=documentType:Task`. To scrape with Prometheus, add the `micrometer-registry-prometheus` dependency to the server build and include `prometheus` in the exposure list. Do not expose actuator endpoints to the public internet.
+
+### Tracing
+
+Background jobs (`baobab.job`), asynchronous hooks (`baobab.hook`) and notification sends (`baobab.notification`) are Micrometer observations, like Spring's web requests. A hook or notification stays in the trace of the request that caused it. Nothing is exported until a tracer is present.
+
+To send traces to an OpenTelemetry collector, add the starter to the `pom.xml` of one installed app, without a version:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-opentelemetry</artifactId>
+</dependency>
+```
+
+Then set where traces go and how many are kept:
+
+```properties
+management.opentelemetry.tracing.export.otlp.endpoint=http://127.0.0.1:4318/v1/traces
+management.tracing.sampling.probability=0.1
+```
+
+App code adds its own steps with the injected `ObservationRegistry`: `Observation.createNotStarted("bank.balance", registry).observe(() -> ...)`.
 
 ## H2 console
 

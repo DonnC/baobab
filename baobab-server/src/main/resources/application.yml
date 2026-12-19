@@ -1,6 +1,10 @@
 spring:
   application:
     name: baobab-server
+  threads:
+    virtual:
+      # A request waiting for the database, a directory or a model API does not hold an operating system thread.
+      enabled: true
   main:
     banner-mode: "off"
   liquibase:
@@ -10,13 +14,54 @@ spring:
     console:
       enabled: false
       path: /h2-console
+  ai:
+    mcp:
+      server:
+        # true offers the assistant's tools to other AI clients at /mcp, to callers who sign in.
+        enabled: false
+        name: baobab
+        # One request, one answer: each runs as whoever sent it, and any server of a cluster can take it.
+        protocol: stateless
+        # The assistant's tools are offered through its own checks, never as bare beans.
+        tool-callback-converter: false
+  session:
+    # How long a session lasts without use. baobab.security.sessions.max-lifetime ends it however busy it is.
+    timeout: 15m
+    jdbc:
+      # Baobab creates the tables itself.
+      initialize-schema: never
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      # The whole request: the file and the fields sent with it.
+      max-request-size: 22MB
+  mvc:
+    apiversion:
+      # Apps version their own endpoints with @GetMapping(version = "2"); a request without the header gets version 1.
+      use:
+        header: X-Baobab-Api-Version
+      default: "1"
+      supported: ["1"]
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 30s
   jackson:
     default-property-inclusion: non_null
+    # Keeps field order, date and number formats as stored JSON and API clients already have them.
+    use-jackson2-defaults: true
 
 server:
   port: 8080
+  tomcat:
+    # Reads the rest of a refused upload, so the sender gets "file too large" and not a dropped connection.
+    max-swallow-size: 25MB
 
 management:
+  health:
+    # Directory sign-in checks its own server; Spring's default LDAP check would report DOWN on every install without one.
+    ldap:
+      enabled: false
   endpoint:
     health:
       probes:

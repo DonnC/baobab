@@ -14,7 +14,7 @@ Skills that teach a coding agent how Baobab works, so it builds apps the way the
 | [baobab-portals](baobab-portals/SKILL.md) | Portals, the portal SDK, guest routes, Web Pages |
 | [baobab-background-work](baobab-background-work/SKILL.md) | Async hooks, jobs, schedules, realtime, metrics, error logs |
 | [baobab-integrations](baobab-integrations/SKILL.md) | External systems, machine clients, virtual documents |
-| [baobab-operations](baobab-operations/SKILL.md) | Deployment, sites, Nginx, app updates, upgrades, recovery |
+| [baobab-operations](baobab-operations/SKILL.md) | Docker, configuration, Nginx, backups and recovery |
 | [baobab-cli](baobab-cli/SKILL.md) | Every command and flag |
 | [baobab-testing](baobab-testing/SKILL.md) | Tests, diagnosis, load testing |
 

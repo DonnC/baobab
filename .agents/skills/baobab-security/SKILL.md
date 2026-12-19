@@ -13,7 +13,7 @@ There are four layers. Pick the right one:
 | --- | --- |
 | Who is this? | Authentication provider, token authenticator, machine client |
 | May they use this document? | Roles and `RolePermission` |
-| Which records? | `BaobabRecordScope` |
+| Which records? | `BaobabRecordScope`; one record for one user or role: a record share |
 | Which fields? | `BaobabFieldPolicy` |
 
 Ownership and approval eligibility are app rules; put them in services or commands.
@@ -72,7 +72,7 @@ return request -> {
 };
 ```
 
-Login answers 401 with `{"message", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
+Login answers 401 with `{"detail", "code", "challenge": "otp", "details": {...}}`. The client resends with `"factors": {"otp": "246810"}`. Each attempt counts towards the limit. Never put secrets in `details`.
 
 ## External tokens
 
@@ -105,28 +105,15 @@ Content-Type: application/json
 
 Returns `accessToken`, `tokenType: "Bearer"`, `expiresAt`, `user`. Send `Authorization: Bearer <token>` and the same tenant header afterwards. `GET /api/auth/me` returns the user; `POST /api/auth/logout` revokes.
 
-Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS. A state-changing request using only the cookie must send `X-Baobab-Tenant` and must not be cross-site (decided by `Sec-Fetch-Site`, else `Origin`). Otherwise 403.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. A state-changing request with only the cookie must repeat the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, else 403 `BB-21`. Angular does this by itself; the portal SDK sends a token instead.
 
 ## Sessions and limits
 
-Idle timeout is 15 minutes, and the maximum is 12 hours. Disabling a user ends sessions on their next request. By default sessions are in memory (10,000), so a restart signs everyone out. With more than one server, use the database:
+Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
 
-```yaml
-baobab:
-  security:
-    sessions:
-      storage: jdbc
-      ttl-seconds: 900
-      max-lifetime-seconds: 43200
-      capacity: 10000
-    login-rate-limit:
-      storage: jdbc
-      account-attempts: 10
-      address-attempts: 60
-      window-seconds: 60
-```
+## Other applications signing people in through Baobab
 
-Servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. `X-Forwarded-For` is not trusted until you configure a proxy boundary.
+Baobab is an OpenID Connect provider (`baobab.security.sso.enabled=false` turns it off; set `baobab.security.sso.issuer` in production). An administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. **Connect** on its form, `GET /api/connected-apps/{name}/setup` and `Baobab.connectedApps().setup(name)` give the values, ready examples and what is missing. `Baobab.connectedApps()` also makes secrets and withdraws access. See `docs/build/single-sign-on.mdx`.
 
 ## Passwords
 
@@ -137,7 +124,7 @@ Servers must share the datasource and have synchronized clocks. Too many attempt
 | `POST /api/auth/password` | The user | `{"current_password", "new_password"}` |
 | `PUT /api/auth/users/{email}/password` | Anyone who may edit `User` | `{"password"}` |
 
-Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. Changing a password does not end open sessions.
+Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. A new password ends the user's other sessions.
 
 ## Machine clients
 
@@ -196,7 +183,7 @@ public Map<String, Object> approve(PurchaseOrder order, Map<String, Object> args
 - Roles hold actions in the rule's `actions` field, one per line. The Desk grid shows an Actions column for documents that declare any. Granting an action also grants `read`.
 - Desk shows a record's Actions menu with only the actions the user holds. `GET /api/core/document/{document}/actions` lists them with `allowed`.
 - System Manager and Developer hold every action (`*`).
-- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")` so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
+- In other code, such as a save rule, a record scope or a controller, check with `Baobab.can(document, "approve")` or `Baobab.requirePermission(document, "approve")`. Declare such actions on the document's service with `@BaobabActions("void_head_office")`, or on any bean with `@BaobabActions(document = "StockVoid", value = "void_head_office")` when the document has no service, so they appear in the Desk grid and in role files. Calls from code to a `@BaobabMethod` are not checked.
 
 Do not write `if (user.hasRole("Approver"))`. Role names are data that administrators rename and split. A check like that also cannot be granted to a second role.
 
@@ -239,7 +226,24 @@ class BranchScope implements BaobabRecordScope {
 }
 ```
 
-All scopes must hold. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+All scopes must hold. For "sent by or received by my branch", return one `FilterCriterion.anyOf(List.of(sentByMe), List.of(receivedByMe))`: all conditions in a group, any one group. Never return an empty group or a null value. They apply to lists and link pickers, so counts stay right, and to each single read, change and delete. Outside the scope answers 404; a save moving a record out is 403. `Baobab.get` applies them. Framework work and direct service calls are **not** scoped. The field must have its own column.
+
+## Share one record
+
+`POST /api/shares/{type}/{name}` with `recipientType` (`User` or `Role`), `recipient`, `access` (`Read` or `Edit`) and optional `expiresAt`. The caller's role needs the document's `share` action and its own access to the record.
+
+- In Desk: the **Share** button on a record, and **Shared with me** in the sidebar. Build a screen of your own only when an app needs a different flow.
+- From Java: `Baobab.sharing().share(record, RecordGrant.user(email).edit().until(end))`, as the signed-in user. When the app decides (an assignment, an approval step), wrap it in `Baobab.asSystem`. End it with `stopSharingWithUser` or `stopSharingWithRole`.
+- Scopes stay boundaries for shares unless the scope overrides `shareable(documentType)` to return true. Do that only for "my own work" scopes, never for branch or school limits.
+- An Edit share allows changing the record and attaching files to it. A share never allows create, delete, document methods or sharing again, and never opens linked records.
+- In app code that changes a record, check `Baobab.can(record, "WRITE")`, not `Baobab.can("Task", "WRITE")`: the record may be shared to read only. For actions a share must not allow, check `Baobab.can(record, BaobabRecordAccess.DIRECT)` and the role's action.
+- Comments and versions follow their source record. Do not write shares through the document API; `RecordShare` is read-only there.
+
+### Mentions
+
+- Comments mention people and records as `@[User:<id>|Label]` and `@[Task:<id>|TSK-1]` in `content`. Build them with `Mention.user(id, label)` and `Mention.of(record)`; show them outside Desk with `Mention.plain(text)`.
+- Comment from code with `Baobab.mentions().comment(record, text)`, not `addComment`, when people should be told. For an app's own text field use `check(before, after)` before saving and `tell(record, before, after)` after.
+- Only people who can open the record are told, and an author can mention only records they can open. Never work around this; share the record first.
 
 ## Field policies
 
@@ -272,6 +276,17 @@ class PayrollPrivacy implements BaobabFieldPolicy {
 
 A form script that hides or masks a field only changes the screen; the browser still has the value.
 
+## Secret fields
+
+Form Password fields are Secret fields (`fieldtype: secret`): encrypted with AES-256-GCM under the site key, bound to tenant, type, record and field (`table.column` for table rows), never returned.
+
+- Responses, rows, lists and pickers show `{"isSet": true}` or `null`. Lists refuse to filter or sort by them; Version records the change masked.
+- Send `{"isSet": true}` to keep, `{"isSet": true, "ref": token}` to replace with a staged value, a plain string to replace (API), `null`/`""`/`{"isSet": false}` to clear. Encrypted values from clients are refused.
+- `POST /api/secrets/stage` `{documentType, field, value}` returns `{ref}`: same user, type and field, 15 minutes, needs CREATE or WRITE.
+- Server code reads a value with `BaobabSecrets.reveal(document, "field")`. Nothing else decrypts.
+- Keys: the server creates owner-only `.baobab/keys/site.key` on first start; other `*.key` files there are older keys that still decrypt. Backups carry the folder and restore installs it (the replaced key is kept). `BAOBAB_SECRET_KEY` overrides and is deployment-managed (not backed up). Startup fails when a recorded key id is missing; it never creates a key for a database that already uses one. No key CLI commands.
+- Making a field Secret encrypts existing plain values on the next start, including `__del_` copies (then emptied).
+
 ## Tenants and sites
 
 | | Tenant | Site |
@@ -289,3 +304,68 @@ The tenant comes from the session (chosen at sign-in, or `X-Baobab-Tenant` for A
 Every route needs sign-in by default. Public: the login API, public Web Pages, public files, portal assets, health. To open a route for guests, see `baobab-portals`.
 
 For sensitive workloads, also review audit retention, encrypted storage, key management and `SECURITY.md`.
+
+## Activity evidence
+
+Request audit uses resolved identities and server-generated X-Baobab-Audit-Id, independent of optional text
+logging. Existing X-Baobab-Request-Id caller correlation is preserved separately and is not authentication.
+Anonymous/failed attempts live in a reserved installation-security partition; AuditEvent.read_installation
+is a separate declared action. Generic tenant headers never grant that access. Scoped document activity
+checks source READ/scopes; Version values also need Version READ and are conservatively withheld when
+value-dependent or unknown custom field policies apply. Static type/field-only policies may explicitly
+override requiresFullRecord() to false and declare every hidden field in hiddenFields(type); history then
+removes those fields rather than hiding every diff. Never opt out for record-value-dependent logic. Generic Version access retains its existing contract and must stay narrow.
+Audit capture defaults to bounded async after commit. Routine successful reads are omitted (baobab.audit.capture-reads opts in); security actions, failures and meaningful writes remain. Capture failures preserve the response and surface safe, rate-limited errors/metrics; no durable delivery claim. Explicit AuditRecorder.recordSync joins the business transaction.
+
+## Universal identity lifecycle
+
+`BaobabAuthenticationProvider` keeps one abstract authenticate method plus optional register, findUser,
+searchUsers, refetch, sync, beginVerification/verify and password methods. Declare supported Capability
+values; default methods throw BaobabAuthenticationException(UNSUPPORTED_OPERATION). New provider failures
+use this Baobab family/reason enum. Spring authentication exceptions remain compatible.
+Apps inject core `BaobabIdentityManager`: provider(), register(request), findUser(email), searchUsers(search),
+sync([JobOptions]) and refetch(email[,JobOptions]). Provider operations are trusted Java; authorize custom
+HTTP entry points. Sync/refetch enforce User read/write, sync_users and record scopes; job execution restores
+and rechecks a human submitter. Scheduled trusted code can use an explicit system tenant context.
+
+Email remains the primary user-facing identifier, normalized and tenant-unique; UUID is internal. Phone is
+optional. User.getData persists extension maps, including through internal caches. Provider additionalData
+is stored under private provider_data; never automatically expose it in authenticated-user metadata.
+Identity bindings are server-owned source/externalId to User UUID; matching email alone never links accounts.
+Generic client writes cannot forge identity bindings. Shared User auth keys/statuses live in BaobabUserFields.
+
+Native AD: opt-in baobab.security.authentication.ad.enabled, ldaps URL, base/search-base, read-only bind-user/
+bind-password, source and tenant. Search then bind exact matched DN; objectGUID identity, no directory writes,
+no local fallback. provision-on-login defaults false. AD sync streams pages on one connection through an
+ordinary long framework job, commits each user, no restartable LDAP cursor or per-user job; reruns idempotent.
+Partial scans never delete/disable missing accounts. Only one sync per source/tenant; refetch is a normal job.
+
+Public register defaults off (baobab.security.registration.enabled and .tenant); never assign caller roles.
+Verification API delegates to providers, which MUST bind and expire flows, enforce single use and attempts;
+no built-in SMS/email transport. PASSWORDLESS_LOGIN is explicit and needs a portal supplying factors.
+Desk User workspace reuses standard forms for editing, supports independent login/API access and one-time
+credential generation/rotation/revocation. Same User/permissions for all uses; no human/machine type.
+See docs/build/security.mdx for supported operations, configuration and limitations.
+
+Credential UI: newly generated API credentials open a native modal showing/copying only the one-time secret. Shared UserApiCredentialsComponent supplies Generate/Rotate/Revoke commands; the workspace renders its controls and the standard Vant form registers native frm.add_custom_button handlers through formReady, with pending edits saved first. API key stays visible on the record, with no copy icon.
+Keep raw client_secret hidden in standard User forms to avoid browser credential autofill into Client Label.
+Client Label is an optional description, never assigned from the signed-in actor. Password setting and
+registration require matching confirmation fields. User Activity reuses Version diffs; audit events stay
+in the global audit workspace, and secret values remain masked.
+
+Compact generated credentials: core BaobabApiKeys owns bbk_ +12 CSPRNG bytes (20 characters) and bbs_
++20 CSPRNG bytes (31 characters/160 random bits). Do not shorten by truncating UUIDs or passwords.
+Existing API identifiers remain valid and secret rotation preserves them. Schema uniqueness is per tenant
+and client_id; append migrations rather than editing applied changesets. Visible names are API key/API
+secret; keep persisted/wire client_id/client_secret and existing headers compatible.
+
+Credential generation/rotation/revocation are explicit immediate commands, not draft form edits. Their
+confirmation text states immediate persistence; the one-time secret dialog acknowledges Saved, and revoke
+shows saved-result feedback. Native form callbacks return false to avoid an unintended generic Save.
+
+AD administration: settings live in private `.baobab/authentication-ad.properties`; restart applies
+them. Deployment properties override the file. Optional Desk management
+requires ad.settings-enabled, ad.settings-tenant and User manage_authentication. Secrets never return in
+settings responses; blank preserves the password. Trust anchors stay operator-managed in the server JVM.
+Native AD sessions set BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID to the linked UUID, so local roles and
+status remain authoritative after sign-in. Other providers retain trusted provider-role behavior by default.

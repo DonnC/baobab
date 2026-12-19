@@ -6,8 +6,8 @@ import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.utils.BaobabConstants;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.jdbc.core.RowMapper;
@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -62,6 +63,8 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             }
 
             BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(instance);
+            // Custom fields added by another app have columns but no Java property; they are read into the data map.
+            Map<String, Object> customColumns = new LinkedHashMap<>();
             ResultSetMetaData metaData = rs.getMetaData();
             int columnCount = metaData.getColumnCount();
 
@@ -76,13 +79,19 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
                 }
 
                 Object value = rs.getObject(i);
+                // H2 returns long text columns as CLOBs; read them as text, as PostgreSQL returns them.
+                if (value instanceof java.sql.Clob) value = com.baobab.core.utils.BaobabJsonUtils.columnText(value);
                 String propertyName = convertSnakeToCamel(columnName);
                 if (wrapper.isWritableProperty(propertyName)) {
                     wrapper.setPropertyValue(propertyName, convertValue(value, wrapper.getPropertyType(propertyName)));
+                } else if (columnName.startsWith(BaobabConstants.CUSTOM_FIELD_PREFIX)) {
+                    customColumns.put(columnName, value);
                 }
             }
 
-            instance.setData(readAdditionalData(rs.getObject("additional_data")));
+            Map<String, Object> data = new LinkedHashMap<>(readAdditionalData(rs.getObject("additional_data")));
+            data.putAll(customColumns);
+            instance.setData(data);
             if (metrics != null) {
                 metrics.recordTimer(
                         BaobabConstants.Metrics.ROW_MORPH,

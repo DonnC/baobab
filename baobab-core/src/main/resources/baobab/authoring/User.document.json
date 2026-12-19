@@ -1,226 +1,298 @@
 {
-  "name" : "User",
-  "module" : "core",
-  "description" : "User",
-  "version" : "1",
-  "is_child_table" : false,
-  "is_stepper" : false,
-  "show_section_navigator" : false,
-  "intro_color" : "blue",
-  "metadata" : {
+  "name": "User",
+  "module": "core",
+  "description": "User",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
     "resource_label": "User",
-    "resource_type" : "document",
-    "tenant_scoped" : true,
-    "track_changes" : true,
-    "table_name" : "tabUser",
-    "autoname" : "field:email"
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabUser",
+    "autoname": "field:email"
   },
-  "sections" : [ {
-    "id" : "generated_main",
-    "label" : "Main",
-    "description" : "",
-    "columns_count" : 3,
-    "columns" : [ {
-      "id" : "generated_left",
-      "fields" : [ {
-        "id" : "user-email",
-        "fieldname" : "email",
-        "fieldtype" : "Data",
-        "label" : "Email",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true,
-        "unique" : true,
-        "regex" : "Email"
-      }, {
-        "id" : "user-display-name",
-        "fieldname" : "display_name",
-        "fieldtype" : "Data",
-        "label" : "Display Name",
-        "virtual" : true
-      } ]
-    }, {
-      "id" : "generated_right",
-      "fields" : [ {
-        "id" : "user-first-name",
-        "fieldname" : "first_name",
-        "fieldtype" : "Data",
-        "label" : "First Name",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "user-phone",
-        "fieldname" : "phone",
-        "fieldtype" : "Data",
-        "label" : "Phone",
-        "virtual" : true,
-        "regex" : "Phone",
-        "unique" : true
-      } ]
-    }, {
-      "id" : "id_6_wrd7d",
-      "fields" : [ {
-        "id" : "user-last-name",
-        "fieldname" : "last_name",
-        "fieldtype" : "Data",
-        "label" : "Last Name",
-        "in_list_view" : true
-      }, {
-        "id" : "user-last-login-at",
-        "fieldname" : "last_login_at",
-        "fieldtype" : "Datetime",
-        "label" : "Last Login At",
-        "virtual" : true,
-        "read_only" : true
-      } ]
-    } ]
-  }, {
-    "id" : "id_7_mdjj9",
-    "label" : "Section",
-    "columns" : [ {
-      "id" : "id_8_d6bus",
-      "fields" : [ {
-        "id" : "user-role",
-        "fieldname" : "primary_role",
-        "fieldtype" : "Link",
-        "label" : "Primary Role",
-        "options" : "Role",
-        "indexed" : true,
-        "in_list_view" : true,
-        "link_config" : {
-          "data_source" : "baobab://document/Role",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "method" : "GET",
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "results_path" : "items",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20
+  "sections": [
+    {
+      "id": "user-profile",
+      "label": "Profile",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "user-profile-0",
+          "fields": [
+            {
+              "id": "user-email",
+              "fieldname": "email",
+              "fieldtype": "Data",
+              "label": "Email",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "unique": true,
+              "regex": "Email"
+            },
+            {
+              "id": "user-first-name",
+              "fieldname": "first_name",
+              "fieldtype": "Data",
+              "label": "First Name",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "user-last-name",
+              "fieldname": "last_name",
+              "fieldtype": "Data",
+              "label": "Last Name",
+              "in_list_view": true
+            }
+          ]
         },
-        "baobab" : {
-          "virtual" : false,
-          "index" : true
+        {
+          "id": "user-profile-1",
+          "fields": [
+            {
+              "id": "user-display-name",
+              "fieldname": "display_name",
+              "fieldtype": "Data",
+              "label": "Display Name",
+              "virtual": true
+            },
+            {
+              "id": "user-phone",
+              "fieldname": "phone",
+              "fieldtype": "Data",
+              "label": "Mobile Number",
+              "virtual": true,
+              "regex": "Phone",
+              "unique": true
+            }
+          ]
         }
-      } ]
-    }, {
-      "id" : "id_9_kwx5l",
-      "fields" : [ {
-        "id" : "user-status",
-        "fieldname" : "status",
-        "fieldtype" : "Select",
-        "label" : "Status",
-        "mandatory" : false,
-        "default" : "Active",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Active\nDisabled"
-      } ]
-    }, {
-      "id" : "id_11_3l3qp",
-      "fields" : [ {
-        "id" : "user-enabled",
-        "fieldname" : "enabled",
-        "fieldtype" : "Check",
-        "label" : "Enabled",
-        "mandatory" : false,
-        "default" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      } ]
-    } ],
-    "columns_count" : 3
-  }, {
-    "id" : "user-roles",
-    "label" : "Roles",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "user-roles-left",
-      "fields" : [ {
-        "id" : "user-role-assignments",
-        "fieldname" : "role_assignments",
-        "fieldtype" : "ChildTable",
-        "label" : "Additional Roles",
-        "options" : "UserRoleAssignment"
-      } ]
-    }, {
-      "id" : "user-roles-right",
-      "fields" : [ ]
-    } ]
-  }, {
-    "id" : "user-machine-auth",
-    "label" : "Machine Auth",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "user-machine-auth-left",
-      "fields" : [ {
-        "id" : "user-client-auth-enabled",
-        "fieldname" : "client_auth_enabled",
-        "fieldtype" : "Check",
-        "label" : "Machine Client Enabled",
-        "default" : false
-      }, {
-        "id" : "user-client-id",
-        "fieldname" : "client_id",
-        "fieldtype" : "Data",
-        "label" : "Client ID",
-        "indexed" : true,
-        "unique" : true
-      }, {
-        "id" : "user-client-label",
-        "fieldname" : "client_label",
-        "fieldtype" : "Data",
-        "label" : "Client Label"
-      } ]
-    }, {
-      "id" : "user-machine-auth-right",
-      "fields" : [ {
-        "id" : "user-client-secret-hash",
-        "fieldname" : "client_secret_hash",
-        "fieldtype" : "Text",
-        "label" : "Client Secret Hash",
-        "read_only" : true,
-        "virtual" : true
-      }, {
-        "id" : "user-client-secret",
-        "fieldname" : "client_secret",
-        "fieldtype" : "Password",
-        "label" : "Client Secret",
-        "description" : "Set a new secret to rotate machine-client access.",
-        "virtual" : true
-      }, {
-        "id" : "user-client-secret-rotated-at",
-        "fieldname" : "client_secret_rotated_at",
-        "fieldtype" : "Datetime",
-        "label" : "Secret Rotated At",
-        "read_only" : true,
-        "virtual" : true
-      }, {
-        "id" : "user-client-last-used-at",
-        "fieldname" : "client_last_used_at",
-        "fieldtype" : "Datetime",
-        "label" : "Client Last Used At",
-        "read_only" : true,
-        "virtual" : true
-      } ]
-    } ]
-  } ],
-  "actions" : {
-    "save" : {
-      "label" : "Save Draft",
-      "visible" : true,
-      "type" : "secondary"
+      ]
     },
-    "submit" : {
-      "label" : "Save",
-      "visible" : true,
-      "type" : "primary"
+    {
+      "id": "user-access",
+      "label": "Access",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "user-access-0",
+          "fields": [
+            {
+              "id": "user-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "mandatory": false,
+              "default": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "user-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": false,
+              "default": "Active",
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Active\nDisabled"
+            },
+            {
+              "id": "user-login-enabled",
+              "fieldname": "login_enabled",
+              "label": "Interactive Login",
+              "fieldtype": "Check",
+              "virtual": true,
+              "default_value": true
+            }
+          ]
+        },
+        {
+          "id": "user-access-1",
+          "fields": [
+            {
+              "id": "user-role",
+              "fieldname": "primary_role",
+              "fieldtype": "Link",
+              "label": "Primary Role",
+              "options": "Role",
+              "indexed": true,
+              "in_list_view": true,
+              "link_config": {
+                "data_source": "baobab://document/Role",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "baobab": {
+                "virtual": false,
+                "index": true
+              }
+            },
+            {
+              "id": "user-role-assignments",
+              "fieldname": "role_assignments",
+              "fieldtype": "ChildTable",
+              "label": "Additional Roles",
+              "options": "UserRoleAssignment"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "user-identity",
+      "label": "Authentication",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "user-identity-0",
+          "fields": [
+            {
+              "id": "user-identity-source",
+              "fieldname": "identity_source",
+              "label": "Identity Source",
+              "fieldtype": "Data",
+              "virtual": true,
+              "read_only": true
+            },
+            {
+              "id": "user-external-id",
+              "fieldname": "external_id",
+              "label": "External Identity",
+              "fieldtype": "Data",
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "user-identity-1",
+          "fields": [
+            {
+              "id": "user-last-login-at",
+              "fieldname": "last_login_at",
+              "fieldtype": "Datetime",
+              "label": "Last Login At",
+              "virtual": true,
+              "read_only": true
+            },
+            {
+              "id": "user-last-sync-at",
+              "fieldname": "last_sync_at",
+              "label": "Last Refreshed",
+              "fieldtype": "Datetime",
+              "virtual": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "user-api",
+      "label": "API Credentials",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "user-api-0",
+          "fields": [
+            {
+              "id": "user-client-auth-enabled",
+              "fieldname": "client_auth_enabled",
+              "fieldtype": "Check",
+              "label": "API Access Enabled",
+              "default": false
+            },
+            {
+              "id": "user-client-id",
+              "fieldname": "client_id",
+              "fieldtype": "Data",
+              "label": "API key",
+              "indexed": true,
+              "unique": true,
+              "read_only": true
+            },
+            {
+              "id": "user-client-label",
+              "fieldname": "client_label",
+              "fieldtype": "Data",
+              "label": "API label",
+              "description": "Optional description for this API access."
+            }
+          ]
+        },
+        {
+          "id": "user-api-1",
+          "fields": [
+            {
+              "id": "user-client-secret",
+              "fieldname": "client_secret",
+              "fieldtype": "Password",
+              "label": "API secret",
+              "description": "Set a new secret to rotate API access.",
+              "virtual": true,
+              "hidden": true,
+              "read_only": true
+            },
+            {
+              "id": "user-client-secret-rotated-at",
+              "fieldname": "client_secret_rotated_at",
+              "fieldtype": "Datetime",
+              "label": "Secret Rotated At",
+              "read_only": true,
+              "virtual": true
+            },
+            {
+              "id": "user-client-last-used-at",
+              "fieldname": "client_last_used_at",
+              "fieldtype": "Datetime",
+              "label": "Client Last Used At",
+              "read_only": true,
+              "virtual": true
+            },
+            {
+              "id": "user-client-secret-hash",
+              "fieldname": "client_secret_hash",
+              "fieldtype": "Text",
+              "label": "Client Secret Hash",
+              "read_only": true,
+              "virtual": true,
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
     }
   },
-  "track_changes" : true
+  "track_changes": true
 }

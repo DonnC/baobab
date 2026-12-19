@@ -1,0 +1,88 @@
+<div class="relative">
+  <button type="button" (click)="toggle()" title="Share this record" aria-haspopup="dialog" [attr.aria-expanded]="open()" data-record-share
+    class="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+    [class.bg-accent]="open()" [class.text-foreground]="open()" [class.text-muted-foreground]="!open()">
+    <bb-icon name="share" [size]="16"></bb-icon>
+    <span>Share</span>
+  </button>
+
+  @if (open()) {
+  <section role="dialog" aria-label="Share this record"
+    class="absolute right-0 top-10 z-20 w-96 max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto rounded-lg border border-border bg-card p-4 shadow-lg">
+    <div class="relative">
+      <input #search type="text" role="combobox" aria-label="Share with" aria-autocomplete="list" aria-controls="share-recipients"
+        [attr.aria-expanded]="choosing() && options().length > 0"
+        [attr.aria-activedescendant]="choosing() && options().length ? 'share-recipient-' + active() : null"
+        autocomplete="off" placeholder="Person or role" [value]="query()"
+        (input)="type($any($event.target).value)" (click)="startChoosing()" (keydown)="keydown($event)"
+        class="bb-input">
+      @if (choosing() && options().length) {
+      <ul id="share-recipients" role="listbox" aria-label="People and roles"
+        class="absolute inset-x-0 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-lg">
+        @for (option of options(); track option.id) {
+        <li role="option" [id]="'share-recipient-' + $index" [attr.aria-selected]="$index === active()"
+          (mousedown)="$event.preventDefault(); choose(option)" (mouseenter)="active.set($index)"
+          class="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5" [class.bg-accent]="$index === active()">
+          <bb-icon [name]="option.recipientType === 'Role' ? 'users' : 'user'" [size]="14" class="text-muted-foreground"></bb-icon>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-xs font-medium text-foreground">{{ option.label }}</span>
+            @if (option.description !== option.label) {
+            <span class="block truncate text-[11px] text-muted-foreground">{{ option.description }}</span>
+            }
+          </span>
+        </li>
+        }
+      </ul>
+      }
+    </div>
+
+    <div class="mt-2 flex items-center gap-2">
+      <select aria-label="Access" [value]="access()" (change)="access.set($any($event.target).value)"
+        class="bb-select w-auto">
+        <option value="Read">Can view</option>
+        @if (canEdit()) { <option value="Edit">Can edit</option> }
+      </select>
+      <label class="flex h-8 min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground" title="Optional">
+        Until
+        <input type="date" aria-label="Last day" [min]="today" [value]="endsOn()" (input)="endsOn.set($any($event.target).value)"
+          class="bb-input min-w-0 flex-1">
+      </label>
+      <button type="button" (click)="share()" [disabled]="!chosen() || busy()"
+        class="bb-btn bb-btn-primary">Share</button>
+    </div>
+
+    @if (shares(); as current) {
+    @if (current.length) {
+    <ul class="mt-4 max-h-72 space-y-1 overflow-y-auto border-t border-border pt-3" aria-label="Shared with">
+      @for (share of current; track share.id) {
+      <li class="flex items-center gap-2.5">
+        <bb-icon [name]="share.recipientType === 'Role' ? 'users' : 'user'" [size]="14" class="text-muted-foreground"></bb-icon>
+        <span class="min-w-0 flex-1" [title]="'Shared by ' + share.sharedBy">
+          <span class="block truncate text-xs text-foreground">{{ share.recipient }}</span>
+          @if (share.expiresAt) {
+          <span class="block text-[11px]" [class.text-destructive]="share.expired" [class.text-muted-foreground]="!share.expired">
+            {{ share.expired ? 'Ended' : 'Until' }} {{ share.expiresAt | date: 'mediumDate' }}</span>
+          }
+        </span>
+        @if (share.expired) {
+        <span class="text-xs text-muted-foreground">No access</span>
+        } @else {
+        <select [attr.aria-label]="'Access for ' + share.recipient" [value]="share.access" [disabled]="busy()"
+          (change)="change(share, $any($event.target).value)"
+          class="bb-select w-auto">
+          <option value="Read" [selected]="share.access === 'Read'">Can view</option>
+          @if (canEdit() || share.access === 'Edit') { <option value="Edit" [selected]="share.access === 'Edit'">Can edit</option> }
+        </select>
+        }
+        <button type="button" (click)="revoke(share)" [disabled]="busy()" title="Stop sharing" [attr.aria-label]="'Stop sharing with ' + share.recipient"
+          class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-50">
+          <bb-icon name="x" [size]="14"></bb-icon>
+        </button>
+      </li>
+      }
+    </ul>
+    }
+    }
+  </section>
+  }
+</div>

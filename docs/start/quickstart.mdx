@@ -10,17 +10,18 @@ This tutorial starts a local development workspace using H2, then adds Task as a
 | Tool | Version |
 | --- | --- |
 | Git | Current release |
-| Java | JDK 17 |
-| Python | 3.10+ with pip and venv |
-| Node.js | 22.12+ with npm (tested on 22, 24 and 26) |
+| Java | JDK 25 |
+| Node.js | 22.22.3+, 24.15+ or 26+, with npm |
 
-The first build downloads dependencies from Python, Maven and npm registries.
+The first build downloads dependencies from the Maven and npm registries.
+
+To look around without installing these, [run Baobab with Docker](/operate/docker).
 
 ## What you will run
 
 ```mermaid
 flowchart LR
-    B[Browser] -->|:4200| D[Desk]
+    B[Browser] -->|:8080/desk-ui| D[Desk]
     B -->|:8080/task-portal| P[Task portal]
     D --> A[Baobab API :8080]
     P --> A
@@ -34,15 +35,13 @@ Desk and the Task portal are two frontends over the same server and database.
     ```bash
     git clone https://github.com/DonnC/baobab.git
     cd baobab
-    python3 baobab.py up    # Windows: python baobab.py up
+    baobab-cli/bin/baobab up    # Windows: baobab-cli\bin\baobab.cmd up
     ```
 
-    If `python3 --version` is below 3.10, use a newer one, for example `python3.12 baobab.py up`; the script names any newer Python it finds.
-
-    The first run installs the `baobab` command (in `~/.local/bin` on Linux and WSL, or your user WindowsApps folder on Windows). From then on, run `baobab <command>` from the clone or any folder inside it. The CLI prepares its Python environment, runs backend tests, builds the server and Desk, then starts both services. Wait for the readiness message.
+    The first run builds the `baobab` command, the server and Desk, then starts the server, which also serves Desk. Wait for `Baobab is ready`. To type `baobab` from anywhere inside the clone, link the command into a folder on your PATH: `ln -sf "$PWD/baobab-cli/bin/baobab" ~/.local/bin/baobab`.
   </Step>
   <Step title="Sign in to Desk" icon="right-to-bracket">
-    Open [http://127.0.0.1:4200/login](http://127.0.0.1:4200/login).
+    Open [http://127.0.0.1:8080/desk-ui/login](http://127.0.0.1:8080/desk-ui/login).
 
     | Field | Value |
     | --- | --- |
@@ -54,18 +53,18 @@ Desk and the Task portal are two frontends over the same server and database.
 
     These credentials apply to fresh source-development workspaces. Packaged installations use passwords chosen during setup. Keep the development profile on loopback.
 
+    `admin@baobab.local` gets a random first-time password on the first start. It is printed once in the server log (`baobab logs`) and kept in `.baobab/initial-passwords.txt` until you change it; Desk asks for a new one at the first sign-in.
+
     Desk initially contains core documents such as User, Role and Apps. No custom app is installed automatically.
 
     <Image zoom src="/assets/screens/desk-home.png" alt="Desk after signing in" caption="Desk after signing in." />
   </Step>
   <Step title="Install the Task example" icon="puzzle-piece">
-    Stop the development stack, install Task, then rebuild:
+    Install Task, then start again; `up` builds the app and its portal and restarts the server:
 
     ```bash
-    baobab down
-    baobab app install baobab-apps/baobab-task --no-build
-    baobab setup
-    baobab up --no-setup
+    baobab app install baobab-apps/baobab-task
+    baobab up
     ```
 
     When asked, load Task's sample records: three projects with tasks, comments, timesheets and history, so every screen has something to show. In a script, pass `--sample-data`. They load when Baobab starts; see [app data](/build/app-data).
@@ -88,9 +87,9 @@ Desk and the Task portal are two frontends over the same server and database.
     <Image zoom src="/assets/screens/desk-form.png" alt="A Task form in Desk" caption="A Task form. Project is a link field to the Project document." />
   </Step>
   <Step title="Find it in the portal" icon="table-columns">
-    Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and sign in with the same credentials. Open the work queue and find your Task. Change it in Desk, refresh the portal and check the updated record.
+    Open [http://127.0.0.1:8080/task-portal/](http://127.0.0.1:8080/task-portal/) and sign in with the same credentials. Open **Tasks** and find yours. Change it in Desk, refresh the portal and check the updated record.
 
-    <Image zoom src="/assets/task-portal-work-queue.png" alt="Task Operations work queue" caption="The same records in the Task portal's work queue." />
+    <Image zoom src="/assets/task-portal-work-queue.png" alt="Task operations task list" caption="The same records in the Task portal." />
 
     Desk and the portal share backend records but have separate sign-in sessions.
   </Step>
@@ -103,15 +102,15 @@ The portal is a custom Angular frontend, not a separate backend. Both interfaces
 ```bash
 baobab status
 baobab down
-baobab up --no-setup
+baobab up
 ```
 
-Stopping preserves your data. While changing code, use `baobab dev`: it rebuilds and restarts the backend each time you save Java or metadata. Designs saved in Desk are live at once, without a restart.
+Stopping preserves your data, and `up` only builds what changed. While changing code, use `baobab up --watch`: it rebuilds and restarts the server each time you save Java, metadata or Desk. Designs saved in Desk are live at once, without a restart.
 
 ## Next
 
 <CardGroup cols={3}>
   <Card title="Create an app" icon="cube" href="/build/documents">Define documents and generate code.</Card>
   <Card title="Follow a save" icon="diagram-project" href="/build/lifecycle">Hooks, validation and persistence.</Card>
-  <Card title="Deploy" icon="server" href="/operate/install">Install compiled packages on Linux.</Card>
+  <Card title="Deploy" icon="server" href="/operate/docker">Run Baobab and your apps in Docker.</Card>
 </CardGroup>

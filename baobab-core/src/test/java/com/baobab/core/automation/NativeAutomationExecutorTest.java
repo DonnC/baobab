@@ -2,7 +2,7 @@ package com.baobab.core.automation;
 
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -15,7 +15,7 @@ class NativeAutomationExecutorTest {
     @Test void classifiesExpectedAutomationFailuresWithoutPretendingUnexpectedEffectsAreSafe() {
         TenantContext.setCurrent(new TenantExecution("tenant-a","alice",Set.of(),false));
         try {
-            var mapper=new ObjectMapper().findAndRegisterModules();
+            var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
             var store=new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","")),mapper);
             var engine=new AutomationEngine(store,mapper,Clock.systemUTC());
             List<AutomationStep> handlers=new ArrayList<>();
@@ -42,7 +42,7 @@ class NativeAutomationExecutorTest {
     private void exercise(boolean pause) {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of(), false));
         try {
-            var mapper = new ObjectMapper().findAndRegisterModules();
+            var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
             var store = new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "")), mapper);
             store.registerResource("practice-identity");
             var engine = new AutomationEngine(store, mapper, Clock.systemUTC());

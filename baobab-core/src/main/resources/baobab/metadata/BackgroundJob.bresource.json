@@ -15,6 +15,7 @@
       "storage": "physical",
       "required": true,
       "default_value": "Queued",
+      "options": "Queued\nRunning\nCompleted\nFailed",
       "indexed": true,
       "in_list_view": true
     },
@@ -68,6 +69,79 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "job-queue-name",
+      "fieldname": "queue_name",
+      "label": "Queue",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "default_value": "normal"
+    },
+    {
+      "field_id": "job-label",
+      "fieldname": "label",
+      "label": "Label",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": true
+    },
+    {
+      "field_id": "job-reference-type",
+      "fieldname": "reference_type",
+      "label": "Reference Type",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false
+    },
+    {
+      "field_id": "job-reference-name",
+      "fieldname": "reference_name",
+      "label": "Reference Name",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false
+    },
+    {
+      "field_id": "job-checkpoint-json",
+      "fieldname": "checkpoint_json",
+      "label": "Checkpoint JSON",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false
+    },
+    {
+      "field_id": "job-result-json",
+      "fieldname": "result_json",
+      "label": "Result JSON",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false
+    },
+    {
+      "field_id": "job-timeout-millis",
+      "fieldname": "timeout_millis",
+      "label": "Execution budget (ms)",
+      "fieldtype": "int",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false
+    },
+    {
+      "field_id": "job-execution-millis",
+      "fieldname": "execution_millis",
+      "label": "Execution time (ms)",
+      "fieldtype": "int",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false
     }
   ]
 }

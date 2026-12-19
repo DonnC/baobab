@@ -1,0 +1,5 @@
+{
+  "name" : "desk-home",
+  "title" : "Home",
+  "blocks" : [ { "id" : "apps", "fieldname" : "apps", "type" : "Apps" } ]
+}

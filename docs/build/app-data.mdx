@@ -14,7 +14,7 @@ src/main/resources/baobab/data/
 | | Seed data | Sample data |
 | --- | --- | --- |
 | Use it for | Records the app needs to work: categories, statuses, default settings, starter templates | Example records to explore: projects, tasks, comments, history |
-| Loaded | Every workspace, at every start, without asking | Only after `baobab app install --sample-data` or `baobab app sample-data` |
+| Loaded | Every workspace, at every start, without asking | Only after `baobab app install APP --sample-data` |
 | On upgrade | Records with new keys are added. Records already loaded are never touched, so edits made in Desk stay | Never loaded twice |
 | Keys | Every record needs one | Optional, used for references |
 
@@ -66,16 +66,16 @@ Keep samples small and plainly made up: use `example.org` addresses and invented
 
 ## Load sample data
 
-In a clone, `baobab app install` asks whether to load the app's sample records when it ships some. Answer for scripts with `--sample-data` or `--no-sample-data`. Examples chosen during `baobab setup`, such as Task, come with theirs.
+In a clone, `baobab app install` asks whether to load the app's sample records when it ships some. Answer for scripts with `--sample-data` or `--no-sample-data`.
 
-To add them later, or on a server, ask for them:
+To add them later, install the app again by name:
 
 ```bash
-baobab app sample-data task
-baobab restart            # a clone: baobab up --no-setup
+baobab app install task --sample-data
+baobab up
 ```
 
-On a server the command asks first, and the records go into every workspace on that site. Use `--yes` in scripts.
+They load into each workspace once, at the next start.
 
 ## Export records as app data
 

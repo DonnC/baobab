@@ -1,0 +1,303 @@
+package com.baobab.server.ai;
+
+import com.baobab.core.ai.BaobabAiApproval;
+import com.baobab.core.ai.BaobabAiToolContext;
+import com.baobab.core.audit.AuditOutcome;
+import com.baobab.core.document.AiConversation;
+import com.baobab.core.document.AiMessage;
+import com.baobab.core.security.TenantContext;
+import com.baobab.server.ai.tools.FormTools;
+import io.micrometer.observation.ObservationRegistry;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.messages.part.MessagePart;
+import org.springframework.ai.chat.messages.part.TextPart;
+import org.springframework.ai.chat.messages.part.ToolResultPart;
+import org.springframework.ai.chat.metadata.FinishReasonCategory;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallConfirmationRequiredException;
+import org.springframework.ai.model.tool.ToolCallDecisions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * One answer. Spring AI's {@link ToolCallingAdvisor} runs the loop: ask the model, run the tools it asks for, ask
+ * again. This class stores and counts each step as it happens, so an answer can stop for the user's approval and
+ * continue in a later request, and keeps the loop within the assistant's rules.
+ */
+final class AiAnswer implements ToolCallingManager {
+    static final String CUT_OFF = "Not run: the reply reached the length limit before this call was complete. Try again with smaller input.";
+    static final String DECLINED = "Not run: the model declined to continue.";
+    private static final String STOPPED = "Stopped with the rest of the answer.";
+
+    /** What an answer works with: the same for every step. */
+    record Setting(AiConversation conversation, BaobabAiToolContext context, AiConfig config, Map<String, ToolCallback> tools,
+                   AiEvents events) {}
+
+    private final AiChats chats;
+    private final AiPrompts prompts;
+    private final AiToolbox toolbox;
+    private final AiUsage usage;
+    private final AiGuard guard;
+    private final Setting now;
+    private final String workspace = TenantContext.requireTenantId();
+    private final String user = TenantContext.requireCurrent().userId();
+    private int seq;
+    private long inputTokens;
+    private long outputTokens;
+    private long cachedTokens;
+
+    /** @param lastSeq the number of the conversation's latest message */
+    AiAnswer(AiChats chats, AiPrompts prompts, AiToolbox toolbox, AiUsage usage, AiGuard guard, Setting setting, int lastSeq) {
+        this.chats = chats;
+        this.prompts = prompts;
+        this.seq = lastSeq;
+        this.toolbox = toolbox;
+        this.usage = usage;
+        this.guard = guard;
+        this.now = setting;
+    }
+
+    /** Answers the conversation in {@code messages}, streaming to the setting's events. */
+    void run(ChatModel model, ObservationRegistry observations, List<Message> messages) {
+        ChatResponse last;
+        try {
+            last = ChatClient.create(model, observations).prompt().messages(messages)
+                    .tools(now.tools().values().toArray()).advisors(new Steps()).call().chatResponse();
+        } catch (Repeating stopped) {
+            now.events().text("\n\nI stopped because I kept repeating the same step. Tell me what to change and I'll try differently.");
+            now.events().done(used(), false);
+            return;
+        }
+        if (is(last, FinishReasonCategory.FILTERED)) {
+            now.events().text("\n\nThe model declined to answer this.");
+        } else if (is(last, FinishReasonCategory.TRUNCATED)) {
+            now.events().text("\n\n(The answer was cut off because it reached the length limit.)");
+        }
+        now.events().done(used(), ToolCallDecisions.isAwaitingDecision(last));
+    }
+
+    private Map<String, Object> used() {
+        return Map.of("input_tokens", inputTokens, "output_tokens", outputTokens, "cached_input_tokens", cachedTokens);
+    }
+
+    private static boolean is(ChatResponse response, FinishReasonCategory category) {
+        return response != null && response.hasFinishReasonCategory(category);
+    }
+
+    /** Spring AI's loop with Baobab's checks around each call to the model. */
+    private final class Steps extends ToolCallingAdvisor {
+
+        Steps() {
+            // A model that declined gets no further turn, whatever else it asked for.
+            super(AiAnswer.this, reply -> reply != null && reply.hasToolCalls() && !is(reply, FinishReasonCategory.FILTERED),
+                    DEFAULT_ORDER, true);
+        }
+
+        @Override
+        protected ChatClientRequest doBeforeCall(ChatClientRequest request, CallAdvisorChain chain) {
+            usage.check(now.config(), workspace, user);
+            Prompt prompt = request.prompt();
+            if (callsSoFar(prompt.getInstructions()).size() < now.config().maxToolCalls()
+                    || !(prompt.getOptions() instanceof ToolCallingChatOptions options)) {
+                return request;
+            }
+            // No tools left to ask for, so the model answers with what it has.
+            return request.mutate().prompt(new Prompt(prompt.getInstructions(), options.mutate().toolCallbacks(List.of()).build())).build();
+        }
+
+        @Override
+        protected ChatClientResponse doAfterCall(ChatClientResponse response, CallAdvisorChain chain) {
+            ChatResponse said = Objects.requireNonNull(response.chatResponse());
+            count(said.getMetadata().getUsage());
+            Generation first = said.getResult();
+            AssistantMessage reply = first == null ? new AssistantMessage("") : first.getOutput();
+            AssistantMessage kept = withoutLeaks(reply);
+            chats.append(now.conversation(), ++seq, "assistant", "done", AiTranscript.of(kept.getParts()), said.getMetadata().getUsage());
+            if (reply.hasToolCalls() && is(said, FinishReasonCategory.FILTERED)) {
+                // The provider refuses a conversation with unanswered calls, so each still gets a result.
+                save(reply.getToolCalls().stream().map(call -> AiToolbox.result(call.id(), call.name(), DECLINED, true)).toList());
+            }
+            return kept == reply ? response : response.mutate().chatResponse(ChatResponse.builder().from(said)
+                    .generations(List.of(new Generation(kept, first.getMetadata()))).build()).build();
+        }
+    }
+
+    private void count(Usage used) {
+        long in = used == null || used.getPromptTokens() == null ? 0 : used.getPromptTokens();
+        long out = used == null || used.getCompletionTokens() == null ? 0 : used.getCompletionTokens();
+        inputTokens += in;
+        outputTokens += out;
+        cachedTokens += used == null || used.getCacheReadInputTokens() == null ? 0 : used.getCacheReadInputTokens();
+        usage.add(workspace, user, in + out);
+        chats.count(now.conversation(), now.config(), in, out);
+    }
+
+    /** The reply, or one with its text withheld when it repeats the instructions. */
+    private AssistantMessage withoutLeaks(AssistantMessage reply) {
+        String text = Objects.toString(reply.getText(), "");
+        if (!guard.leaks(text, prompts.rules())) return reply;
+        // The text already streamed is replaced in Desk and never stored, so it cannot be read back later.
+        now.events().redact(AiGuard.WITHHELD);
+        guard.alert("instructions_leak", now.conversation().getName(), AuditOutcome.DENIED, Map.of("length", text.length()));
+        List<MessagePart> kept = new ArrayList<>();
+        kept.add(TextPart.of(AiGuard.WITHHELD));
+        reply.getParts().stream().filter(part -> !(part instanceof TextPart)).forEach(kept::add);
+        return AssistantMessage.builder().parts(kept).properties(reply.getMetadata()).build();
+    }
+
+    // ---- The tools of one reply ----
+
+    @Override
+    public List<ToolDefinition> resolveToolDefinitions(ToolCallingChatOptions options) {
+        return options.getToolCallbacks() == null ? List.of() : options.getToolCallbacks().stream().map(ToolCallback::getToolDefinition).toList();
+    }
+
+    @Override
+    public ToolExecutionResult executeToolCalls(Prompt prompt, ChatResponse response) {
+        AssistantMessage reply = response.getResults().stream().map(Generation::getOutput).filter(AssistantMessage::hasToolCalls)
+                .findFirst().orElseThrow();
+        List<ToolCall> calls = reply.getToolCalls();
+        if (is(response, FinishReasonCategory.TRUNCATED)) {
+            // A call that was cut off may carry incomplete input, so it is never run.
+            return finished(prompt, reply, save(calls.stream().map(call -> AiToolbox.result(call.id(), call.name(), CUT_OFF, true)).toList()));
+        }
+        List<String> before = callsSoFar(prompt.getInstructions());
+        stopRepeats(before, calls);
+
+        List<AiToolbox.Request> requests = requests(reply);
+        Map<String, Object> content = AiTranscript.empty();
+        List<String> waiting = new ArrayList<>();
+        for (AiToolbox.Request request : requests) {
+            if (answer(request) != null) continue;
+            Map<String, Object> entry = request.entry();
+            entry.put("status", "pending");
+            AiTranscript.list(content, AiTranscript.APPROVALS).add(entry);
+            waiting.add(request.id());
+        }
+        if (!waiting.isEmpty()) {
+            chats.append(now.conversation(), ++seq, "tool", "pending", content, null);
+            AiTranscript.list(content, AiTranscript.APPROVALS).forEach(now.events()::approval);
+            throw new ToolCallConfirmationRequiredException(waiting);
+        }
+        int left = now.config().maxToolCalls() - before.size();
+        List<ToolResultPart> results = new ArrayList<>();
+        for (AiToolbox.Request request : requests) {
+            results.add(left-- > 0 ? run(request, answer(request), content)
+                    : AiToolbox.result(request.call().id(), request.name(), "Not run: this answer used all its tool calls. Answer with what you have.", true));
+        }
+        results.forEach(result -> AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(result)));
+        chats.append(now.conversation(), ++seq, "tool", "done", content, null);
+        return finished(prompt, reply, results);
+    }
+
+    /**
+     * Runs the calls of {@code reply} once the user has answered every question in {@code waiting}, and completes
+     * that message.
+     *
+     * @param answers the user's answer for each call that was asked about
+     */
+    void resume(AssistantMessage reply, AiMessage waiting, Map<String, Object> content, Map<String, String> answers) {
+        for (AiToolbox.Request request : requests(reply)) {
+            String answer = answers.getOrDefault(request.id(), "not_needed");
+            ToolResultPart result = answer.equals("deny") ? AiToolbox.result(request.call().id(), request.name(), AiAssistant.DENIED, true)
+                    : run(request, answer, content);
+            AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(result));
+        }
+        chats.update(waiting, "done", content);
+    }
+
+    private List<AiToolbox.Request> requests(AssistantMessage reply) {
+        List<String> ids = ToolCallDecisions.toolCallKeys(reply);
+        List<AiToolbox.Request> requests = new ArrayList<>();
+        for (ToolCall call : reply.getToolCalls()) {
+            requests.add(toolbox.prepare(ids.get(requests.size()), call, now.tools(), now.context()));
+        }
+        return requests;
+    }
+
+    /** Why {@code request} may run without asking the user, or null when it may not. */
+    private String answer(AiToolbox.Request request) {
+        BaobabAiApproval approval = request.approval();
+        if (approval.kind() == BaobabAiApproval.Kind.NONE) return "not_needed";
+        return approval.kind() == BaobabAiApproval.Kind.READ && chats.allowedReads(now.conversation()).contains(approval.documentType())
+                ? "allowed_for_chat" : null;
+    }
+
+    private ToolResultPart run(AiToolbox.Request request, String answer, Map<String, Object> content) {
+        if (request.refusal() == null) now.events().activity(request.name(), request.summary());
+        ToolResultPart result = toolbox.run(request, answer, now.context(), now.conversation().getName());
+        if (request.refusal() == null && !answer.startsWith("allow_") && !answer.equals("allow")) {
+            AiTranscript.list(content, AiTranscript.ACTIVITY).add(Map.of("tool", request.name(), "summary", request.summary()));
+        }
+        if (FormTools.NAME.equals(request.name()) && !result.isError()) {
+            Map<String, Object> proposal = prompts.proposal(request.id(), now.context().documentType(), request.input());
+            AiTranscript.list(content, AiTranscript.PROPOSALS).add(proposal);
+            now.events().proposal(proposal);
+        }
+        return result;
+    }
+
+    /** Ends the answer when the model asks for the very same thing again and again. */
+    private void stopRepeats(List<String> before, List<ToolCall> calls) {
+        Map<String, Integer> times = new HashMap<>();
+        before.forEach(call -> times.merge(call, 1, Integer::sum));
+        ToolCall repeated = null;
+        for (ToolCall call : calls) {
+            if (times.merge(AiGuard.signature(call), 1, Integer::sum) >= AiGuard.REPEAT_LIMIT) repeated = call;
+        }
+        if (repeated == null) return;
+        int count = times.get(AiGuard.signature(repeated));
+        guard.alert("repeated_action", now.conversation().getName(), AuditOutcome.DENIED,
+                Map.of("tool", repeated.name(), "times", count, "input", AiGuard.excerpt(Objects.toString(repeated.arguments(), ""))));
+        save(calls.stream().map(call -> AiToolbox.result(call.id(), call.name(), STOPPED, true)).toList());
+        throw new Repeating();
+    }
+
+    /** The calls made since the user's latest question. */
+    private static List<String> callsSoFar(List<Message> messages) {
+        List<String> calls = new ArrayList<>();
+        for (Message message : messages) {
+            if (message instanceof UserMessage) calls.clear();
+            else if (message instanceof AssistantMessage reply) reply.getToolCalls().forEach(call -> calls.add(AiGuard.signature(call)));
+        }
+        return calls;
+    }
+
+    private List<ToolResultPart> save(List<ToolResultPart> results) {
+        chats.append(now.conversation(), ++seq, "tool", "done", AiTranscript.of(results), null);
+        return results;
+    }
+
+    private static ToolExecutionResult finished(Prompt prompt, AssistantMessage reply, List<ToolResultPart> results) {
+        List<Message> history = new ArrayList<>(prompt.getInstructions());
+        history.add(reply);
+        history.add(ToolResponseMessage.builder().results(results).build());
+        return ToolExecutionResult.builder().conversationHistory(history).build();
+    }
+
+    private static final class Repeating extends RuntimeException {
+        Repeating() { super(null, null, false, false); }
+    }
+}

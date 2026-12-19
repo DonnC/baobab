@@ -21,7 +21,7 @@ public class BaobabPersistenceException extends BaobabException {
     }
 
     @Override
-    public String getErrorCode() {
-        return "ERR-DB-006";
+    public ErrorCode code() {
+        return BaobabErrors.DATABASE;
     }
 }

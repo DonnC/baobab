@@ -1,0 +1,71 @@
+<section class="flex min-h-screen items-center justify-center bg-background px-6 py-10">
+  <div class="w-full max-w-[288px]">
+    <div class="mb-6 flex items-center justify-center gap-3">
+      <img [src]="branding.logo()" alt="" class="h-7 w-7 object-contain">
+      <span class="text-[15px] font-medium tracking-[-0.01em] text-foreground">{{ branding.deskName() }}</span>
+    </div>
+
+    <div class="rounded-[8px] border border-border bg-card p-5 shadow-xs">
+      <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-foreground">Sign in to your workspace</h1>
+      <p class="mt-1 text-xs text-muted-foreground">Enter your credentials to continue.</p>
+
+      <form class="mt-5 space-y-4" [formRoot]="form">
+        <div>
+          <label for="login-tenant" class="mb-1.5 block text-xs font-medium text-foreground">Workspace tenant</label>
+          <input id="login-tenant" class="bb-input h-9 px-3 text-sm"
+            [formField]="form.tenant" autocomplete="organization" />
+        </div>
+        <div>
+          <label for="login-username" class="mb-1.5 block text-xs font-medium text-foreground">
+            Username or email
+          </label>
+          <input
+            class="bb-input h-9 border-input px-3 text-sm text-foreground placeholder:text-muted-foreground"
+            id="login-username" type="text" [formField]="form.email"
+            placeholder="you@company.com"
+            autocomplete="username" />
+        </div>
+
+        <div>
+          <label for="login-password" class="mb-1.5 block text-xs font-medium text-foreground">
+            Password
+          </label>
+          <div class="relative">
+            <input
+              id="login-password"
+              class="bb-input h-9 border-input px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground"
+              [type]="showPassword() ? 'text' : 'password'"
+              [formField]="form.password"
+              placeholder="••••••••"
+              autocomplete="current-password" />
+            <button
+              type="button"
+              (click)="togglePasswordVisibility()"
+              class="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+              [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+              <bb-icon name="eye" [size]="14"></bb-icon>
+            </button>
+          </div>
+        </div>
+
+        @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
+        <button class="bb-btn bb-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit" [disabled]="form().submitting() || form().invalid()" [attr.aria-busy]="form().submitting()">
+          {{ form().submitting() ? 'Signing in…' : 'Sign in' }}
+        </button>
+      </form>
+    </div>
+
+    <p class="mt-4 text-center text-xs text-muted-foreground">
+      Accounts are managed by your workspace administrator.
+    </p>
+    @if (branding.current().supportUrl) {
+      <a [href]="branding.current().supportUrl" target="_blank" rel="noopener noreferrer" title="Support"
+        class="mx-auto mt-3 flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <bb-icon name="life-buoy" [size]="13"></bb-icon><span>Support</span>
+      </a>
+    }
+    @if (branding.poweredBy()) {
+      <p class="mt-6 text-center text-[11px] text-muted-foreground/80">Powered by Baobab</p>
+    }
+  </div>
+</section>

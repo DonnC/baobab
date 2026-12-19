@@ -1,0 +1,44 @@
+{
+  "resource_name" : "EmailLayout",
+  "resource_label" : "Email Layout",
+  "module" : "core",
+  "table_name" : "tabEmailLayout",
+  "tenant_scoped" : true,
+  "autoname" : "UUID",
+  "track_changes" : true,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single": true,
+  "fields" : [ {
+    "field_id" : "email-layout-enabled",
+    "fieldname" : "enabled",
+    "label" : "Enabled",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : true,
+    "indexed" : false,
+    "in_list_view" : true
+  }, {
+    "field_id" : "email-layout-footer",
+    "fieldname" : "footer",
+    "label" : "Footer",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  }, {
+    "field_id" : "email-layout-html",
+    "fieldname" : "html",
+    "label" : "Layout",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false
+  } ],
+  "authoring_editable" : false,
+  "core_document" : true,
+  "read_only" : false
+}

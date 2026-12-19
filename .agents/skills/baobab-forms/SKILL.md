@@ -39,15 +39,20 @@ Desk renders forms with Vant. The runtime combines the document's metadata, its 
 }
 ```
 
-Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory`, `indexed`, `in_list_view`, `unique`, `virtual`, `options`, `hidden`, `read_only`, `depends_on`, `mandatory_depends_on`, `description`, `placeholder`, `regex`, `table_fields`, `data_group`, `link_config`, `attach_config`.
+Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory`, `indexed`, `in_list_view`, `unique`, `virtual`, `options`, `hidden`, `read_only`, `depends_on`, `mandatory_depends_on`, `description`, `placeholder`, `fetch_from`, `regex`, `table_fields`, `data_group`, `link_config`, `attach_config`.
 
 - `options`: newline-separated choices for Select, the target document for Link and ChildTable.
 - `regex`: field validation in the form.
+- `no_copy`: the field stays out when a record is duplicated or pasted. Unique fields and passwords always do.
+- `text_highlights`: `["placeholder"]` marks `{{ }}`; or `{ "pattern", "tone" }`. Data, Text and Text Editor only, and only a look.
+- `fetch_from`: `link_field.field`, fills the field when the link changes. See `baobab-documents`.
 - `depends_on`: visible when the expression is truthy; `mandatory_depends_on` likewise for required.
 
-Field types: Data, Select, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Which get a column is in `baobab-documents`.
+Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Code, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Select and MultiSelect options are `value` or `value | Label` lines. Code takes a language in `options` (`json`, `html`, `javascript`, `python`, `sql`, ...). Give fields a `placeholder` showing an example value rather than a description; `frm.set_df_property(field, 'placeholder', ...)` changes it at runtime. Which get a column is in `baobab-documents`.
 
 Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
+
+Apply a changed layout with `baobab document import FILE`; `--check` validates it without saving.
 
 ## Client scripts
 
@@ -98,7 +103,9 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.set_button_action(id, action)` | Change what it does; return `true` to continue |
 | `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`) |
 
-`frm.call` posts to `/api/method/<method>`. Baobab provides no such route unless your app maps it. Use `baobab.call_method` below.
+`frm.call({ method: '/api/...', type: 'GET', args })` calls any Baobab endpoint by path through Desk's HTTP setup and resolves `{ success, message, error }` without throwing. A bare method name posts to `/api/method/<method>`, which Baobab provides only if your app maps it; for document methods use `baobab.call_method` below.
+
+Form behaviour belongs in a client script, never in Desk Angular code. The framework ships scripts for core documents from `baobab-server/src/main/resources/baobab/client-scripts/` (see the notification setup forms); they change only in contributor mode, through the builder and the document API alike.
 
 ## frm.metadata
 
@@ -180,3 +187,38 @@ Stored scripts can change after deployment where permissions allow, but this is 
 ## Portals
 
 The form renderer and these scripts are Desk features. Importing `@baobab/portal-sdk` does not run them in a portal. See `baobab-portals`.
+
+## Custom workspaces and the default document view
+
+Operational/core workspaces must expose a Default document view link. Shared routes are
+`/desk/documents/:documentType` for the schema list and `/desk/documents/:documentType/:name` for the form.
+Route data uses `DEFAULT_DOCUMENT_VIEW_DATA_KEY` from routes.const.ts. Default-view row/new/designer links
+stay in that route; `?mode=dev` retains the usual authoring path. Workspace view returns to the custom screen.
+The default route bypasses bespoke Client Script/Web Page/Version presentations, but preserves client scripts,
+permissions, readonly state and server authoring checks. Core authoring still needs the normal explicit
+configuration and design permission; opening the default view grants nothing.
+
+Server-managed `document_schema.read_only` also applies to the default view: no save/copy/delete or mutable
+record actions. Inspect fields without turning them into a Desk editor. Core schema authoring is separate
+and still governed by its explicit configuration/permissions.
+
+## Polymorphic inspection references
+
+Use native Vant Link fields for record references, including read-only core forms. Baobab's record-load
+adapter resolves `options: "field:reference_type"` from that sibling's stored value into a normal Link target
+and data source. This is an inspection-time Baobab hint, not a Vant schema property or live dependent-picker
+contract. Missing target types remain plain data. Keep polymorphic storage fields/IDs unchanged, without
+adding a fixed foreign key. Audit's reference_id opens the stable target; reference_name preserves the name
+at occurrence. Identity strings (anonymous/system/external/machine actors) are not automatically User links.
+List authoring flags fall back to metadata when omitted; explicit false still hides a default column.
+
+Polymorphic `field:` Links must compile to DATA storage in BaobabExtractedSchemaMapper, never fixed UUID Link storage. Fresh-schema tests must cover draft/string references as well as persisted UUIDs; an already-running schema can hide an incorrect mapping. Shared Java prefix: BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX.
+
+## Native form commands in Desk
+
+Prefer Vant's existing formReady/VfFormContext.add_custom_button API for form commands.
+VantWrapper forwards formReady; register runtime callbacks after renderer initialization rather than
+putting functions into a JSON schema that the wrapper clones. Return false from a command callback to
+suppress the ordinary formAction/save event. Preserve unrelated app-added buttons when refreshing defaults.
+User credential actions use this path and the same controller as the User workspace. They save immediately
+after confirmation; pending profile edits must be saved first. Other profile fields use the normal Save.

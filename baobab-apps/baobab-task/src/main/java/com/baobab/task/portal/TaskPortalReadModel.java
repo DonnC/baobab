@@ -1,81 +1,160 @@
 package com.baobab.task.portal;
 
-import com.baobab.core.metadata.BResourceRegistry;
-import com.baobab.core.persistence.BaobabListQueryPlanner;
-import com.baobab.core.security.BaobabSecurityService;
-import com.baobab.core.security.TenantContext;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.stereotype.Service;
-import java.time.Instant;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.ListQueryPlan;
+import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.utils.BaobabUuidUtils;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
 
-/** App-owned, read-only projection. Writes deliberately use Baobab's document lifecycle API. */
+/**
+ * Task's own SQL, for totals and a search a document list cannot express. It counts and pages only the records the
+ * user may read ({@link BaobabReadableRecords} refuses anyone without read permission), and never filters, sorts or
+ * counts by a field hidden from them. Writes go through the document API.
+ */
 @Service
 public class TaskPortalReadModel {
-    private final JdbcTemplate jdbc;
-    private final BResourceRegistry registry;
-    private final BaobabListQueryPlanner planner;
-    private final BaobabSecurityService security;
-    public TaskPortalReadModel(JdbcTemplate jdbc, BResourceRegistry registry, BaobabListQueryPlanner planner, BaobabSecurityService security) {
-        this.jdbc = jdbc; this.registry = registry; this.planner = planner; this.security = security;
+
+    private final JdbcClient jdbc;
+    private final BaobabDB db;
+    private final BaobabReadableRecords readable;
+
+    public TaskPortalReadModel(JdbcClient jdbc, BaobabDB db, BaobabReadableRecords readable) {
+        this.jdbc = jdbc;
+        this.db = db;
+        this.readable = readable;
     }
-    private String tenant() {
-        var tenant = TenantContext.requireTenantId();
-        if (!security.hasDocumentReadAccess("Task") || !security.hasDocumentReadAccess("Project"))
-            throw new AccessDeniedException("Task and Project read permissions are required");
-        return tenant;
-    }
-    private String table(String type) {
-        var definition = registry.getRequired(type);
-        if (!definition.tenantScoped()) throw new IllegalStateException("Task portal requires tenant-scoped documents");
-        return planner.sqlDialect().tableName(definition.tableName());
-    }
+
+    /** A total is null when it would need a field the user may not see. */
+    public record Overview(long total, Long active, Long done, Long blocked, Long overdue, long projects) {}
+
+    public record TaskRow(String id, String name, String subject, String status, String priority, String dueDate,
+            String projectId, String projectName, String modifiedAt) {}
+
+    public record TaskPage(List<TaskRow> items, long total, int limit, int offset) {}
+
     public Overview overview() {
-        var tenant = tenant();
-        var counts = jdbc.queryForMap("SELECT COUNT(*) AS total, "
-                + "COALESCE(SUM(CASE WHEN status = 'Done' THEN 1 ELSE 0 END), 0) AS done, "
-                + "COALESCE(SUM(CASE WHEN status = 'Blocked' THEN 1 ELSE 0 END), 0) AS blocked, "
-                + "COALESCE(SUM(CASE WHEN status <> 'Done' AND due_date < ? THEN 1 ELSE 0 END), 0) AS overdue "
-                + "FROM " + table("Task") + " WHERE tenant_id = ?", LocalDate.now(), tenant);
-        long total = number(counts, "total"), done = number(counts, "done");
-        long projects = jdbc.queryForObject("SELECT COUNT(*) FROM " + table("Project") + " WHERE tenant_id = ?", Long.class, tenant);
-        return new Overview(total, total - done, done, number(counts, "blocked"), number(counts, "overdue"), projects,
-                Instant.now().toString(), Map.of("readStrategy", "tenant-scoped SQL projection", "writeStrategy", "document lifecycle", "businessDate", LocalDate.now().toString()));
-    }
-    private long number(Map<String, Object> row, String key) {
-        return row.entrySet().stream().filter(e -> e.getKey().equalsIgnoreCase(key)).map(e -> ((Number)e.getValue()).longValue()).findFirst().orElse(0L);
-    }
-    public TaskPage tasks(String query, String status, String priority, UUID project, int limit, int offset) {
-        var tenant = tenant();
-        if (limit < 1 || limit > 100 || offset < 0) throw new IllegalArgumentException("Use a page size of 1–100 and nonnegative offset");
-        query = query == null ? "" : query.trim();
-        if (query.length() > 120) throw new IllegalArgumentException("Search must be at most 120 characters");
-        if ((status != null && status.length() > 40) || (priority != null && priority.length() > 40))
-            throw new IllegalArgumentException("Status and priority filters must be at most 40 characters");
-        StringBuilder where = new StringBuilder(" WHERE t.tenant_id = ?");
-        List<Object> args = new ArrayList<>(List.of(tenant));
-        if (!query.isEmpty()) {
-            where.append(" AND (LOWER(t.subject) LIKE ? ESCAPE '!' OR LOWER(t.name) LIKE ? ESCAPE '!')");
-            var escaped = "%" + query.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-            args.add(escaped); args.add(escaped);
+        var tasks = readable.of("Task");
+        long projects = count("Project", readable.of("Project").ids(), "");
+        ListQueryPlan ids = tasks.ids();
+        Set<String> hidden = tasks.hiddenFields();
+        long total = count("Task", ids, "");
+        if (hidden.contains("status")) {
+            return new Overview(total, null, null, null, null, projects);
         }
-        if (status != null && !status.isBlank()) { where.append(" AND t.status = ?"); args.add(status); }
-        if (priority != null && !priority.isBlank()) { where.append(" AND t.priority = ?"); args.add(priority); }
-        if (project != null) { where.append(" AND t.project = ?"); args.add(project); }
-        String from = " FROM " + table("Task") + " t";
-        long total = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Long.class, args.toArray());
-        args.add(limit); args.add(offset);
-        var items = jdbc.query("SELECT t.id, t.name, t.subject, t.status, t.priority, t.due_date, t.project, p.project_name, t.modified_at"
-                + from + " LEFT JOIN " + table("Project") + " p ON p.id = t.project AND p.tenant_id = t.tenant_id"
-                + where + " ORDER BY CASE WHEN t.status = 'Done' THEN 1 ELSE 0 END, t.due_date NULLS LAST, t.name LIMIT ? OFFSET ?",
-                (rs, row) -> new TaskRow(rs.getString("id"), rs.getString("name"), rs.getString("subject"), rs.getString("status"),
-                        rs.getString("priority"), rs.getString("due_date"), rs.getString("project"), rs.getString("project_name"),
-                        rs.getTimestamp("modified_at") == null ? null : rs.getTimestamp("modified_at").toInstant().toString()), args.toArray());
-        return new TaskPage(items, total, limit, offset, Map.of("readStrategy", "tenant-scoped SQL projection"));
+        long done = count("Task", ids, " AND t.status = 'Done'");
+        long blocked = count("Task", ids, " AND t.status = 'Blocked'");
+        Long overdue = hidden.contains("due_date") ? null
+                : count("Task", ids, " AND t.status <> 'Done' AND t.due_date < ?", LocalDate.now());
+        return new Overview(total, total - done, done, blocked, overdue, projects);
     }
-    public record Overview(long total, long active, long done, long blocked, long overdue, long projects, String generatedAt, Map<String,Object> metadata) {}
-    public record TaskRow(String id, String name, String subject, String status, String priority, String dueDate, String projectId, String projectName, String modifiedAt) {}
-    public record TaskPage(List<TaskRow> items, long total, int limit, int offset, Map<String,Object> metadata) {}
+
+    public TaskPage tasks(TaskQuery query) {
+        query.check();
+        var tasks = readable.of("Task");
+        var projects = readable.of("Project");
+        Conditions where = new Conditions(tasks.ids(), tasks.hiddenFields());
+        where.search(query.query(), "subject", "name");
+        where.equal("status", query.status());
+        where.equal("priority", query.priority());
+        where.equal("project", query.project());
+
+        String from = " FROM " + db.table("Task") + " t WHERE " + where.sql;
+        long total = jdbc.sql("SELECT COUNT(*)" + from).params(where.values).query(Long.class).single();
+        List<UUID> page = jdbc.sql("SELECT t.id" + from + " ORDER BY " + order(where.hidden) + " LIMIT ? OFFSET ?")
+                .params(where.values).param(query.limit()).param(query.offset())
+                .query((row, number) -> BaobabUuidUtils.toUuid(row.getObject("id"))).list();
+
+        var rows = tasks.load(page);
+        var projectRows = projects.load(rows.values().stream().map(TaskPortalReadModel::projectId)
+                .filter(Objects::nonNull).distinct().toList());
+        var items = rows.entrySet().stream()
+                .map(entry -> row(entry.getKey(), entry.getValue(), projectRows)).toList();
+        return new TaskPage(items, total, query.limit(), query.offset());
+    }
+
+    private long count(String type, ListQueryPlan ids, String condition, Object... values) {
+        return jdbc.sql("SELECT COUNT(*) FROM " + db.table(type) + " t WHERE t.id IN (" + ids.sql() + ")" + condition)
+                .params(ids.parameters()).params(Arrays.asList(values)).query(Long.class).single();
+    }
+
+    /** Unfinished work first, soonest due first. */
+    private static String order(Set<String> hidden) {
+        List<String> order = new ArrayList<>();
+        if (!hidden.contains("status")) {
+            order.add("CASE WHEN t.status = 'Done' THEN 1 ELSE 0 END");
+        }
+        if (!hidden.contains("due_date")) {
+            order.add("t.due_date NULLS LAST");
+        }
+        order.add(hidden.contains("name") ? "t.id" : "t.name");
+        return String.join(", ", order);
+    }
+
+    private static TaskRow row(UUID id, Map<String, Object> task, Map<UUID, Map<String, Object>> projects) {
+        UUID projectId = projectId(task);
+        return new TaskRow(id.toString(), text(task, "name"), text(task, "subject"), text(task, "status"),
+                text(task, "priority"), text(task, "due_date"), text(task, "project"),
+                projectId == null ? null : text(projects.getOrDefault(projectId, Map.of()), "project_name"),
+                text(task, "modified_at"));
+    }
+
+    /** Null also when a field policy masks the link. */
+    private static UUID projectId(Map<String, Object> task) {
+        return BaobabUuidUtils.parseUuid(task.get("project")).orElse(null);
+    }
+
+    private static String text(Map<String, Object> row, String field) {
+        Object value = row.get(field);
+        return value == null ? null : value.toString();
+    }
+
+    /** The WHERE clause and its values. Asking about a hidden field is refused: the answer would reveal it. */
+    private static final class Conditions {
+        private final StringBuilder sql;
+        private final List<Object> values;
+        private final Set<String> hidden;
+
+        private Conditions(ListQueryPlan ids, Set<String> hidden) {
+            this.sql = new StringBuilder("t.id IN (").append(ids.sql()).append(")");
+            this.values = new ArrayList<>(ids.parameters());
+            this.hidden = hidden;
+        }
+
+        private void equal(String field, Object value) {
+            if (value == null) {
+                return;
+            }
+            if (hidden.contains(field)) {
+                throw new BaobabValidationException("Tasks cannot be filtered by " + field + ".");
+            }
+            sql.append(" AND t.").append(field).append(" = ?");
+            values.add(value);
+        }
+
+        private void search(String text, String... fields) {
+            if (text.isEmpty()) {
+                return;
+            }
+            List<String> searched = Arrays.stream(fields).filter(field -> !hidden.contains(field)).toList();
+            if (searched.isEmpty()) {
+                throw new BaobabValidationException("Tasks cannot be searched.");
+            }
+            String pattern = "%" + text.toLowerCase(Locale.ROOT)
+                    .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            sql.append(" AND (").append(String.join(" OR ", searched.stream()
+                    .map(field -> "LOWER(t." + field + ") LIKE ? ESCAPE '!'").toList())).append(")");
+            searched.forEach(field -> values.add(pattern));
+        }
+    }
 }

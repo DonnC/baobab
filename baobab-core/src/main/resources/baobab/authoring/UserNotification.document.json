@@ -1,0 +1,123 @@
+{
+  "name": "UserNotification",
+  "module": "core",
+  "description": "User Notification",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "User Notification",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabUserNotification",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "user_notification_main",
+      "label": "User Notification",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "user_notification_main_0",
+          "fields": [
+            {
+              "id": "user-notification-notification",
+              "fieldname": "notification",
+              "fieldtype": "Link",
+              "label": "Notification",
+              "options": "Notification"
+            },
+            {
+              "id": "user-notification-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "in_list_view": true
+            },
+            {
+              "id": "user-notification-message",
+              "fieldname": "message",
+              "fieldtype": "Text",
+              "label": "Message"
+            },
+            {
+              "id": "user-notification-action-url",
+              "fieldname": "action_url",
+              "fieldtype": "Data",
+              "label": "Link"
+            },
+            {
+              "id": "user-notification-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Document Type"
+            },
+            {
+              "id": "user-notification-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Document"
+            }
+          ]
+        },
+        {
+          "id": "user_notification_main_1",
+          "fields": [
+            {
+              "id": "user-notification-category",
+              "fieldname": "category",
+              "fieldtype": "Data",
+              "label": "Category",
+              "in_list_view": true
+            },
+            {
+              "id": "user-notification-priority",
+              "fieldname": "priority",
+              "fieldtype": "Data",
+              "label": "Priority"
+            },
+            {
+              "id": "user-notification-read",
+              "fieldname": "read",
+              "fieldtype": "Check",
+              "label": "Read",
+              "default": "0",
+              "in_list_view": true
+            },
+            {
+              "id": "user-notification-read-at",
+              "fieldname": "read_at",
+              "fieldtype": "Datetime",
+              "label": "Read At"
+            },
+            {
+              "id": "user-notification-dismissed",
+              "fieldname": "dismissed",
+              "fieldtype": "Check",
+              "label": "Dismissed",
+              "default": "0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

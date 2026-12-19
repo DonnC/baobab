@@ -1,0 +1,13 @@
+**/.git
+**/.DS_Store
+**/.angular
+**/.venv
+**/__pycache__
+**/node_modules
+**/target
+.baobab
+.env
+.idea
+.vscode
+desk/dist
+dist

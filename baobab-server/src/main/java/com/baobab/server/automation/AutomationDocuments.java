@@ -1,5 +1,6 @@
 package com.baobab.server.automation;
 
+import tools.jackson.core.JacksonException;
 import com.baobab.core.automation.AutomationRun;
 import com.baobab.core.automation.JdbcAutomationStore;
 import com.baobab.core.document.BaobabDocument;
@@ -11,8 +12,8 @@ import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -20,7 +21,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,9 +35,10 @@ import java.util.UUID;
  */
 @Configuration
 @ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "true")
+@com.baobab.core.controller.BaobabActions(document = AutomationDocuments.RUN, value = AutomationAuthorization.OPERATE)
 public class AutomationDocuments {
-    static final String RUN = "AutomationRun";
-    static final String BOT = "AutomationBot";
+    static final String RUN = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_RUN;
+    static final String BOT = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_BOT;
     private static final int LIST_LIMIT = 1000;
 
     /** Registered after core metadata loads (50) and before permissions are seeded (225). */
@@ -54,19 +55,28 @@ public class AutomationDocuments {
     }
 
     /**
-     * After the framework seeds security (225): the automation roles, able to read runs and bots. What each may do
-     * beyond reading is decided by the automation API; administrators can change these rules in Desk.
+     * After the framework seeds security (225): two roles to start from. Reading runs and bots is their ordinary read
+     * permission; everything that changes a run needs the {@code operate} action. Administrators can change these rules
+     * in Desk, or give the same permissions to roles of their own.
      */
     @Bean @Order(230)
     ApplicationRunner automationRoles(com.baobab.server.config.BaobabSecurityBootstrapper security) {
         return ignored -> {
             for (String tenant : security.seededTenants()) {
-                security.ensureReadRole(tenant, "Automation Operator", "Start, pause, resume, stop and reconcile automation runs.",
-                        "core", List.of(RUN, BOT));
-                security.ensureReadRole(tenant, "Automation Viewer", "See automation runs and bots, without their data.",
-                        "core", List.of(RUN, BOT));
+                security.ensureRole(tenant, "Automation Operator", "Start, pause, resume, stop and reconcile automation runs.",
+                        List.of(module(), read(RUN, Set.of(AutomationAuthorization.OPERATE)), read(BOT, Set.of())));
+                security.ensureRole(tenant, "Automation Viewer", "See automation runs and bots, without their data.",
+                        List.of(module(), read(RUN, Set.of()), read(BOT, Set.of())));
             }
         };
+    }
+
+    private static com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant module() {
+        return new com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant("core", null, false, false, false, false, false, Set.of());
+    }
+
+    private static com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant read(String document, Set<String> actions) {
+        return new com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant("core", document, true, false, false, false, false, actions);
     }
 
     @Bean DocumentPersistenceAdapter automationRunDocuments(JdbcAutomationStore store, ObjectMapper mapper) {
@@ -81,7 +91,7 @@ public class AutomationDocuments {
     private abstract static class ReadOnlyAdapter implements DocumentPersistenceAdapter {
         private final ObjectMapper json;
 
-        ReadOnlyAdapter(ObjectMapper mapper) { this.json = mapper.copy().enable(SerializationFeature.INDENT_OUTPUT); }
+        ReadOnlyAdapter(ObjectMapper mapper) { this.json = mapper.rebuild().enable(SerializationFeature.INDENT_OUTPUT).build(); }
 
         @Override
         public <T extends BaobabDocument> T save(BResourceDefinition definition, Class<T> documentClass, T document) {
@@ -112,7 +122,7 @@ public class AutomationDocuments {
         String text(Object value) {
             try {
                 return value == null ? null : json.writeValueAsString(value);
-            } catch (IOException failure) {
+            } catch (JacksonException failure) {
                 throw new IllegalStateException("Cannot show automation value", failure);
             }
         }

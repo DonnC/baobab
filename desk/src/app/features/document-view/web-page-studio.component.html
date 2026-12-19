@@ -1,0 +1,91 @@
+<section class="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-card">
+  <div class="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-2.5">
+    <button type="button" (click)="togglePanel()"
+      class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      [class.bg-accent]="!panelCollapsed()"
+      [class.text-foreground]="!panelCollapsed()"
+      title="Toggle webpage settings">
+      <bb-icon [name]="panelCollapsed() ? 'panel-right' : 'panel-left'" [size]="16"></bb-icon>
+    </button>
+    <span class="text-sm font-semibold text-foreground">{{ title() || documentName() || 'Web Page' }}</span>
+    @if (hasUnsavedChanges()) {
+    <span class="rounded-full border border-warning/30 bg-warning-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning">
+      Unsaved
+    </span>
+    }
+    <div class="flex-1"></div>
+    <button type="button" (click)="save()" [disabled]="saving() || readonly()"
+      class="bb-btn bb-btn-primary">
+      <bb-icon name="save" [size]="14"></bb-icon>
+      {{ saving() ? 'Saving...' : 'Save' }}
+    </button>
+  </div>
+
+  <div class="flex h-full min-h-0 flex-1 overflow-hidden">
+    @if (!panelCollapsed()) {
+    <aside class="flex w-64 shrink-0 flex-col border-r border-border bg-muted">
+      <div class="space-y-4 p-3">
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Title</label>
+          <input class="bb-input"
+            [formField]="fields.title">
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Module</label>
+          <select class="bb-select"
+            [formField]="fields.module">
+            <option value="">Select module</option>
+            @for (option of moduleOptions(); track option.id) {
+            <option [value]="option.id">{{ option.title }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wide text-foreground">Route Path</label>
+          <input class="bb-input"
+            [formField]="fields.routePath">
+        </div>
+
+        <label class="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
+          <span class="text-xs font-semibold text-foreground">Enabled</span>
+          <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600"
+            [formField]="fields.enabled">
+        </label>
+
+        <label class="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
+          <span class="text-xs font-semibold text-foreground">Public</span>
+          <input type="checkbox" class="h-4 w-4 rounded-md border-border accent-emerald-600"
+            [formField]="fields.isPublic">
+        </label>
+      </div>
+    </aside>
+    }
+
+    <div ngTabs class="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden bg-zinc-950">
+      <div class="flex shrink-0 items-center gap-2 border-b border-white/10 bg-zinc-900 px-4 py-3">
+        <div ngTabList class="flex gap-2" aria-label="Source" [selectedTab]="activeTab()" (selectedTabChange)="selectTab($any($event))">
+          @for (tab of ['template', 'script', 'styles']; track tab) {
+          <button type="button" ngTab [value]="tab" class="rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors"
+            [class]="activeTab() === tab ? 'bg-zinc-800 text-white' : 'text-zinc-400'">{{ tab }}</button>
+          }
+        </div>
+        <div class="flex-1"></div>
+        <button type="button" (click)="formatCurrentSource()"
+          class="bb-btn">
+          Format
+        </button>
+        <span class="rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">
+          {{ activeTab() === 'template' ? 'HTML' : activeTab() === 'script' ? 'JS' : 'CSS' }}
+        </span>
+      </div>
+
+      <div ngTabPanel [value]="activeTab()" class="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        <ngx-monaco-editor class="absolute inset-0 block h-full w-full" [options]="monacoOptions()" [formField]="source()"
+          (onInit)="onEditorInit($event)">
+        </ngx-monaco-editor>
+      </div>
+    </div>
+  </div>
+</section>

@@ -19,6 +19,8 @@ Raw SQL is faster because it skips work. Compare guarantees as well as time.
 
 ## Another app's documents
 
+To start a record from another one, pass `Baobab.copyValues(record)` to `Baobab.create(type, values)`.
+
 When an app works with documents it does not own, use the generic facade instead of depending on that app's classes: `Baobab.get(type, nameOrId)`, `Baobab.list(type, Map.of("field", value), limit)` and `Baobab.create(type, values)`. They act as the current user (READ, READ with record scopes, CREATE), and create runs the document's own service and hooks. Read fields with `document.fieldValue("field")`, which works whether or not the type has a generated class. Check `Baobab.meta().find(type)` first when the other app may not be installed.
 
 ## REST API
@@ -57,7 +59,9 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 - `limit` defaults to 20 and is capped at 1000; page with `offset`.
 - The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. Virtual documents whose storage cannot count leave it out.
 - `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
+- Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.
+- `search=text` finds records whose name or listed text fields contain it; `search_in=name,subject` picks the fields. Add `count=false` when the total is not shown: counting costs as much as the search.
 - `order_by=field` with `order=asc|desc` sorts; ties and the default are newest first.
 - Fields are the document's own plus `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Values must suit the field's type (dates as `2026-12-31`, links as the target's id). Anything else is a 400 with the reason, never a database error.
 - A field a field policy hides from the caller cannot be filtered or sorted by.
@@ -70,7 +74,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 
 ### Edit conflicts
 
-Send back the `version` you loaded. A newer save answers `409 Conflict` (`ERR-RES-007`) and nothing changes; reload and retry. Without `version` the save overwrites.
+Send back the `version` you loaded. A newer save answers `409 Conflict` (`BB-32`) and nothing changes; reload and retry. Without `version` the save overwrites.
 
 ```bash
 curl $AUTH -X PUT -H "Content-Type: application/json" \
@@ -79,7 +83,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
 
 ### Errors
 
-The body has a status, message and code. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `ERR-AUTH-001`, `ERR-VAL-001`, `ERR-RES-003`, `ERR-RES-007`.
+The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `status`, `detail` (the text to show), `instance`, plus Baobab's `code`, `reference` (finds the log entry) and `timestamp`. Act on `code`. Status 401 means not signed in, 403 no permission, 404 not found or out of scope, 409 conflict, 429 too many sign-ins, 503 identity or database unavailable. Codes look like `BB-11`, `BB-30`, `BB-31`, `BB-32`.
 
 ### Form metadata
 
@@ -186,7 +190,8 @@ List<Map<String, Object>> rows = Baobab.sql(
 - It is read-only: one `SELECT` or `WITH`. `INSERT`, `UPDATE`, `DELETE`, DDL and `FOR UPDATE` are refused, and each query runs in a transaction rolled back afterwards.
 - `Baobab.sqlAcrossTenants` is the explicit cross-tenant read. Require a reason and a permission check.
 - `baobabDB.sql(definition, query, params, RawSqlMode.TENANT_SCOPED)` is the longer form; `PRIVILEGED` is for framework-internal reads.
-- Raw SQL skips the document cache, record scopes and field policies. Check `Baobab.requirePermission` first, and never expose an unrestricted SQL endpoint.
+- Raw SQL skips the document cache, record scopes, shares and field policies. Never expose an unrestricted SQL endpoint.
+- For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |
 | --- | --- | --- |
@@ -204,8 +209,53 @@ Tenant-scoped work needs a trusted `TenantContext`. Requests set it; jobs and as
 TenantContext.runAs(TenantContext.system(tenantId), () -> { /* ... */ });
 ```
 
-The document cache is per server. A direct write can leave it stale. Across several servers, assume it can lag.
+A thread you start has no tenant, user or permissions. Hand them over:
+
+```java
+BaobabExecution context = BaobabExecution.capture();
+executor.execute(() -> context.run(this::work));
+```
+
+The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size`, and `baobab.cache.ttl` sets the lag.
+
+Apps cache their own results with Spring: `@Cacheable("rates")` keeps entries apart by workspace. Add `cacheManager = "cacheManager"` to share them. `Baobab.cache().workspace(name)` and `.shared(name)` return Spring `Cache` objects.
 
 ## Performance
 
-Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. `baobab test benchmark` compares paths. H2 results say nothing about PostgreSQL.
+Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. H2 results say nothing about PostgreSQL.
+
+## Main-record imports
+
+Desk's list toolbar opens Import. Desk and `/api/imports` use the same server application service.
+CSV/XLSX -> upload -> explicit mapping/ignore -> background check -> review -> Start -> background results.
+Only writable tenant-scoped main app documents; child/core/virtual documents and attachments are excluded.
+Task updates preserve existing sub-task rows. Insert uses normal naming; Update requires `_target` name/ID.
+Blank update cells preserve values unless a mapped field is explicitly selected for clearing. Links resolve
+existing scoped names/IDs. Imports require READ and CREATE/WRITE, apply field/record policies, and restore
+current persisted submitter identity for each background row. Provider-only users are unsupported for now.
+Each row and successful checkpoint commit together; Cancel preserves successes, Resume skips successes.
+No bulk undo or exactly-once guarantee for external hook effects. Error corrections are new imports.
+Limits: 5 MiB source, 32 MiB expanded XLSX, 5000 rows, 128 columns; no formula evaluation or macro workbooks.
+See `docs/build/data-import.mdx` for the exact API and conversion rules.
+
+Import templates contain three sample records. Desk supports drop/choose upload, comma CSV and the first
+XLSX sheet, with three initial preview rows. Errors use the existing popup service and highlight the report
+button. Imports enqueue shared framework Background Jobs; there is no separate import scheduler. The
+shared runner supports fair bounded resumable chunks. Production parsing streams to bounded database
+batches; XLSX shared strings spool to temporary disk storage. Display rows abbreviate long cells, while
+execution/error downloads retain full source values. The current 5 MiB/5000-row limits remain deliberate.
+
+## Read-only execution/evidence and summary lists
+
+Core schema responses include derived `read_only` ownership metadata. Server-managed jobs, exceptions,
+versions, metrics, installation state/history, workflow evidence and automation read models reject generic
+REST create/update/delete/method calls, even with broad role grants. Trusted services remain writable.
+Developer custom execution/evidence submission uses JobManager/BaobabExceptionLogger; no generic REST
+enqueue/log creation API. Configuration and user content retain their intended administration APIs.
+
+`GET /api/document/ExceptionLog?fields=name,title,level,source,occurrences,last_seen` selects 1–32 distinct
+physical/system columns. JSON/child fields and invalid names are rejected. Permissions, record scopes,
+filters, ordering, total counts, secret removal and field policies still apply. Without value-dependent
+policies/custom storage, SQL fetches only selected columns. When policies need full record context or
+storage is virtual/custom, use the normal full-record read, apply policies, then retain selected fields.
+This fallback is intentional; do not trim fields before policy evaluation.
