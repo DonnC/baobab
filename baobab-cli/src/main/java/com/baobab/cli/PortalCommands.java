@@ -55,6 +55,7 @@ final class PortalCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            workspace.requireDevelopment("portal create");
             Map.Entry<Path, BaobabAppManifest> owner = Apps.find(workspace, app);
             Path module = owner.getKey();
             String address = checkPrefix(workspace, prefix == null ? "/" + name : prefix);
@@ -97,6 +98,7 @@ final class PortalCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            workspace.requireDevelopment("portal dev");
             Path module = Apps.find(workspace, app).getKey();
             Portals.Portal portal = Portals.of(module).stream().filter(item -> item.id().equals(name)).findFirst()
                     .orElseThrow(() -> new BaobabValidationException(app + " has no portal " + name + "."));

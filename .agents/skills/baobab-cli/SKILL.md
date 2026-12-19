@@ -5,7 +5,7 @@ description: Exact reference for the baobab command. Use when you need a Baobab 
 
 # Baobab CLI
 
-The `baobab` command builds and runs a Baobab clone or project: the framework (clone only), Desk and the apps in `baobab-apps/`, and looks after their data. It is Java (picocli) and acts on the clone or project that contains the current folder; a clone above wins. `baobab help COMMAND` is authoritative for every option.
+The `baobab` command builds and runs a Baobab clone or project: the framework (clone only), Desk and the apps in `baobab-apps/`, and looks after their data; in a server folder it installs built apps and upgrades. It is Java (picocli) and acts on the clone, project or server folder that contains the current folder; a clone above wins, then a project. `baobab help COMMAND` is authoritative for every option.
 
 A project is a folder with `baobab.json` (`{"baobab": "0.3.0"}`), `baobab-apps/`, the Maven wrapper and `.baobab/`, and no framework source. Its command is `bin/baobab` from the runtime download (`docs/operate/runtime.mdx`). In a folder that is neither, `up`, `app create` and `app install` ask to make it a project on the command's version (no terminal: write `baobab.json` yourself). Every command in a project runs the pinned version: another version is downloaded once into `~/.baobab/runtimes/<v>` (`BAOBAB_HOME`), checked against its `.sha256`, and its command is run instead. In a project `up` and `build` build only apps and portals; Desk, the server and the portal packages come from the runtime; apps build with JitPack's `com.github.DonnC.baobab` packages at `v<pin>`; portals link `.baobab/packages/web` and `ui-angular`, copied from the runtime; `--desk-dev` is clone only. After the pin changes, `up` stops the server, backs up, rewrites each app's parent and core version, rebuilds and starts.
 
@@ -31,6 +31,7 @@ Commands ask on a terminal for what is missing and stop without one, naming the 
 | Command | What it does |
 | --- | --- |
 | `baobab app list` | The apps in `baobab-apps`, whether each is on, its version, author and the apps it needs |
+| `baobab app build APP` | Build what changed, then write `APP/target/<artifact>-<version>.zip`: one folder named after the app with its built resources (metadata, changelogs, built portals) and `lib/` (its jar and the libraries it brings beyond the framework's). The package's `baobab-app.json` gets `baobab_version`, the Baobab version it was built with: informational, never a limit. Clone or project only; the app must be installed there |
 | `baobab app create [NAME]` | A new app as its own git repository: `--description`, `--package` (Java package), `--label`, `--author` and `--email` (default: your git name and email), `--needs APP,...` (apps it builds on, added to the manifest with `>=` their version and to `pom.xml` as `provided`) |
 | `baobab app install SOURCE` | From a git URL (`--branch`), a folder, a zip holding one app, or the name of an app already in `baobab-apps`. Refuses an app whose required apps or versions are missing, or whose id is taken. `--sample-data/--no-sample-data` loads its sample records on the next start (asked when it ships some) |
 | `baobab app uninstall APP` | With Baobab stopped and no app depending on it: backs up (`--no-backup` skips), then removes the app's records, tables, custom fields and files in one transaction. Its source folder stays. `--yes` skips the question |
@@ -73,3 +74,18 @@ The database for `backup`, `restore` and `app uninstall` comes from `BAOBAB_DATA
 ## Not commands
 
 Servers run the Docker image (`docs/operate/docker.mdx`). Main-record imports, bots and notifications are run from Desk and REST. Tests run with Maven (`./mvnw test`) and npm in `desk/`.
+
+## Server folder
+
+A server folder is a runtime download, or `baobab build --layout DIR` output, that a server runs from: it has `runtime/launch.args` and `baobab-server/server.jar`. Its own `bin/baobab` (Windows `bin\baobab.cmd`) works in it. A service manager or `bin/baobab-server` starts the server; the command never does.
+
+| Command | What it does |
+| --- | --- |
+| `baobab status` | Whether the server answers on `server.port` from `config/baobab.properties`, the Baobab version and the apps; exit 3 when not ready |
+| `baobab logs`, `baobab app list`, `baobab doctor` | As in a clone |
+| `baobab app install PACKAGE.zip` | With the server stopped, installs a package from `baobab app build`, replacing an earlier version of the app, records it in `.baobab/installed-apps.json` and rewrites `runtime/launch.args`. The Baobab version the app was built with is shown: newer than the server is a warning, older is a note; neither refuses. App dependencies are still checked. A library clash with the framework or another app is a warning (the framework's or the first app's copy loads); while developing it is refused. A failed install puts the previous version back. `--sample-data` |
+| `baobab app uninstall APP` | As in a clone, with the server stopped; rewrites `runtime/launch.args` |
+| `baobab backup`, `baobab restore FILE` | The database in `config/baobab.properties` (`${BAOBAB_DB_URL}` and the rest from the environment, as the server reads them), `.baobab/files` and `.baobab/keys` |
+| `baobab upgrade RUNTIME_ZIP [--yes]` | With the server stopped: checks the zip against a `.sha256` beside it, refuses an older version, shows each app's built-with version, backs up, unpacks the new runtime beside the folder, copies `baobab-apps/`, `.baobab/installed-apps.json` and `config/baobab.properties` (the new default stays as `baobab.properties.new`), writes its arguments, renames the folder to `<name>-<old version>` and moves the new one into its place, then `.baobab/`. The path stays the same, so the service needs no change. If the rename fails (a file in use on Windows), the new folder is left as `<name>.upgrade` |
+
+`up`, `build`, `down`, `app create`, `app build`, `app export-data` and `portal` refuse in a server folder and say what works there.

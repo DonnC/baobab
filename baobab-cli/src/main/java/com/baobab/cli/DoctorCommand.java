@@ -27,11 +27,13 @@ final class DoctorCommand implements Callable<Integer> {
         Workspace workspace = null;
         try {
             workspace = Workspace.current();
-            checks.add(new Check("Baobab clone or project", true, workspace.isProject()
+            checks.add(new Check("Baobab clone, project or server folder", true, workspace.isServer()
+                    ? workspace.root() + " (server folder, Baobab " + workspace.frameworkVersion() + ")"
+                    : workspace.isProject()
                     ? workspace.root() + " (project on Baobab " + Project.pin(workspace.root()) + ", runtime " + workspace.runtime() + ")"
                     : workspace.root() + " (clone)"));
         } catch (RuntimeException outside) {
-            checks.add(new Check("Baobab clone or project", false, outside.getMessage()));
+            checks.add(new Check("Baobab clone, project or server folder", false, outside.getMessage()));
         }
         if (workspace != null) {
             checks.add(new Check("Maven wrapper", Files.isExecutable(workspace.mavenWrapper()), workspace.mavenWrapper().toString()));

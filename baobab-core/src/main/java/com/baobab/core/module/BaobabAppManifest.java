@@ -1,6 +1,7 @@
 package com.baobab.core.module;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
@@ -21,13 +22,25 @@ public record BaobabAppManifest(
         @JsonProperty("author") String author,
         @JsonProperty("description") String description,
         /** Where to reach the author; optional for apps made before it was asked for. */
-        @JsonProperty("author_email") String authorEmail
+        @JsonProperty("author_email") String authorEmail,
+        /**
+         * The Baobab version a built app package was made with, written by {@code baobab app build}. Informational:
+         * the app installs on later versions too, and the command shows the difference.
+         */
+        @JsonProperty("baobab_version") @JsonInclude(JsonInclude.Include.NON_NULL) String baobabVersion
 ) {
     public BaobabAppManifest(String appId, String appName, String appLabel, String packageName, String artifactId,
                              String version, String manifestVersion, List<String> dependencies, boolean installed,
                              boolean enabled, String author, String description) {
         this(appId, appName, appLabel, packageName, artifactId, version, manifestVersion, dependencies, installed,
                 enabled, author, description, null);
+    }
+
+    public BaobabAppManifest(String appId, String appName, String appLabel, String packageName, String artifactId,
+                             String version, String manifestVersion, List<String> dependencies, boolean installed,
+                             boolean enabled, String author, String description, String authorEmail) {
+        this(appId, appName, appLabel, packageName, artifactId, version, manifestVersion, dependencies, installed,
+                enabled, author, description, authorEmail, null);
     }
 
     public BaobabAppManifest {
@@ -41,6 +54,7 @@ public record BaobabAppManifest(
         author = requireText(author, "author");
         description = requireText(description, "description");
         authorEmail = authorEmail == null || authorEmail.isBlank() ? null : authorEmail.trim();
+        baobabVersion = baobabVersion == null || baobabVersion.isBlank() ? null : baobabVersion.trim();
         dependencies = dependencies == null ? List.of() : List.copyOf(dependencies);
     }
 

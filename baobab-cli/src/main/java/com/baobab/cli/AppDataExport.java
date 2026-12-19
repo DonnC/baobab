@@ -90,6 +90,7 @@ final class AppDataExport implements Callable<Integer> {
     @Override
     public Integer call() {
         Workspace workspace = Workspace.current();
+        workspace.requireDevelopment("app export-data");
         Map.Entry<Path, BaobabAppManifest> app = Apps.find(workspace, name);
         Map<String, Document> metadata = metadata(app.getKey());
         List<String> chosen = documents.isEmpty() ? metadata.values().stream().filter(doc -> !doc.child()).map(Document::name).toList() : documents;

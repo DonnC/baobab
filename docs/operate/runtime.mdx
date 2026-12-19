@@ -7,7 +7,7 @@ Each [release](https://github.com/DonnC/baobab/releases) has `baobab-runtime-<ve
 
 The download is used two ways:
 
-- **Run a server**: start it with a PostgreSQL database. It holds no apps; to run yours on a server, lay out a runtime with them inside: `baobab build --layout DIR`.
+- **Run a server**: start it with a PostgreSQL database, then [install your apps](#install-apps) into it.
 - **Develop apps without a clone**: put its `bin` folder on your PATH and work in a [project](#develop-apps-in-a-project).
 
 ## Start it
@@ -35,7 +35,7 @@ Unzip it, check its checksum against the `.sha256` file beside it on the release
 
 Desk opens at `http://127.0.0.1:8080/desk-ui/login`. The first start writes the passwords of `admin@baobab.local` and `developer@baobab.local` to `.baobab/initial-passwords.txt`; sign in to workspace `default` and change them.
 
-Extra arguments go to the server, such as `--server.port=8090`. `JAVA_HOME` chooses the Java; otherwise `java` on the PATH runs it.
+Extra arguments go to the server, such as `--server.port=8090`. The script uses Java 25 or later from `JAVA_HOME`, the PATH, macOS's `java_home` or SDKMAN, in that order; on Windows, `JAVA_HOME` or `java` on the PATH.
 
 ## What is inside
 
@@ -56,9 +56,35 @@ Any [setting](/operate/configuration) can be changed in `config/baobab.propertie
 
 The scripts run in the foreground. To keep the server running and start it at boot, run the script from your system's service manager, such as systemd or a Windows service wrapper, as the account that owns the folder.
 
-## Update
+## Install apps
 
-Stop the server, back up the database and `.baobab/`, unpack the newer download beside the old one, move `.baobab/` and any changes to `config/baobab.properties` across, and start the new one. The database is brought up to date at start; to go back, restore the backup.
+Build each app where you develop it, in its project or clone:
+
+```bash
+baobab app build expenses      # writes baobab-apps/baobab-expenses/target/baobab-expenses-0.1.0.zip
+```
+
+The package holds the app's code, its built portals and the libraries it brings, and records the Baobab version it was built with. Copy it to the server, stop the server, and in the server folder:
+
+```bash
+bin/baobab app install baobab-expenses-0.1.0.zip    # Windows: bin\baobab.cmd app install ...
+bin/baobab-server                                   # or start your service
+```
+
+Installing a newer package of the same app replaces it. An app built with another Baobab version installs too: the command says which version it was built with, and warns when that is newer than the server's, since what it needs from the newer version may not work yet. In the server folder, `bin/baobab` also runs `status`, `logs`, `app list`, `app uninstall`, `backup`, `restore` and `upgrade`, using the database settings the server uses.
+
+## Upgrade
+
+Download the newer `baobab-runtime-<version>.zip` and its `.sha256` to the server, stop the server, and in the server folder:
+
+```bash
+bin/baobab upgrade ~/baobab-runtime-0.4.0.zip
+bin/baobab-server                                   # or start your service
+```
+
+It checks the download's checksum, refuses an older version, says which installed apps were built with another version, and backs up the database, uploaded files and keys. Then it unpacks the new runtime beside the folder, copies the apps, `.baobab/installed-apps.json` and your `config/baobab.properties` into it (the new default is kept as `config/baobab.properties.new`, to compare), renames the old folder to `<name>-<old version>`, moves the new one into its place, and moves `.baobab/` across. The folder's path does not change, so the service needs no change. The database is brought up to date when the server starts.
+
+To go back, stop the server, move `.baobab/` into the kept folder, give it the original name, and restore the backup with `bin/baobab restore`.
 
 ## Develop apps in a project
 

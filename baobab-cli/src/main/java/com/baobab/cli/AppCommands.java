@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 /** The apps of a workspace. */
 @Command(name = "app", description = "The apps in this workspace.", subcommands = {AppCommands.ListApps.class,
-        AppCommands.Create.class, AppCommands.Install.class, AppCommands.Uninstall.class, AppDataExport.class})
+        AppCommands.Create.class, AppCommands.Build.class, AppCommands.Install.class, AppCommands.Uninstall.class, AppDataExport.class})
 final class AppCommands {
 
     static final String LOAD_HINT = "Run `baobab up` to load it.";
@@ -77,6 +77,7 @@ final class AppCommands {
         @Override
         public Integer call() {
             Workspace workspace = Project.currentOrCreate();
+            workspace.requireDevelopment("app create");
             String appName = Terminal.ask("App name", name, "the app's name");
             String slug = AppTemplate.slug(appName);
             AppTemplate template = new AppTemplate(appName, slug,
@@ -107,6 +108,13 @@ final class AppCommands {
         @Override
         public Integer call() {
             Workspace workspace = Project.currentOrCreate();
+            if (workspace.isServer()) {
+                return workspace.exclusively(() -> {
+                    BaobabAppManifest app = AppPackage.install(workspace, Path.of(source).toAbsolutePath(), sampleData);
+                    Terminal.ok("Installed " + app.appLabel() + " " + app.version() + ". Start the server to load it: bin/baobab-server, or your service.");
+                    return 0;
+                });
+            }
             return workspace.exclusively(() -> {
                 Path module = AppSources.fetch(workspace, source, branch);
                 BaobabAppManifest app = Apps.read(module);
@@ -114,6 +122,24 @@ final class AppCommands {
                         && (sampleData != null ? sampleData : Terminal.interactive() && Terminal.confirm("Load " + app.appLabel() + "'s sample records?", false, "--sample-data"));
                 Apps.install(workspace, app, sample);
                 Terminal.ok("Installed " + app.appLabel() + " " + app.version() + (sample ? " with its sample records" : "") + ". " + LOAD_HINT);
+                return 0;
+            });
+        }
+    }
+
+    @Command(name = "build", description = {"Build an app into one package for servers: its code, its portals' builds and the libraries it brings.",
+            "The package records the Baobab version it was built with; servers on later versions install it too."})
+    static final class Build implements Callable<Integer> {
+        @Parameters(paramLabel = "APP", description = "The app to build.")
+        String name;
+
+        @Override
+        public Integer call() {
+            Workspace workspace = Workspace.current();
+            return workspace.exclusively(() -> {
+                Path zip = AppPackage.build(workspace, name);
+                Terminal.ok("Built " + workspace.root().relativize(zip) + " with Baobab " + workspace.frameworkVersion() + ".");
+                Terminal.say("Install it on a server, in its folder: baobab app install " + zip.getFileName());
                 return 0;
             });
         }
@@ -136,7 +162,7 @@ final class AppCommands {
             return workspace.exclusively(() -> {
                 Map.Entry<Path, BaobabAppManifest> found = Apps.find(workspace, name);
                 BaobabAppManifest app = found.getValue();
-                if (LocalServer.backend(workspace).running().isPresent()) {
+                if (LocalServer.serving(workspace)) {
                     throw new BaobabValidationException("Stop Baobab first, so nothing writes while the app's data is removed: baobab down");
                 }
                 List<BaobabAppManifest> enabled = Apps.enabled(workspace);
@@ -148,8 +174,9 @@ final class AppCommands {
                 if (!noBackup) Terminal.ok("Backed up to " + Backups.create(workspace, null, true));
                 Map<String, Object> removed = AppPurge.purge(workspace, found.getKey(), app);
                 Apps.uninstall(workspace, app.appId());
-                Terminal.ok("Uninstalled " + app.appLabel() + ": " + AppPurge.describe(removed) + ". Its source stays in "
-                        + workspace.root().relativize(found.getKey()) + ".");
+                if (workspace.isServer()) RuntimeLayout.writeArguments(workspace);
+                Terminal.ok("Uninstalled " + app.appLabel() + ": " + AppPurge.describe(removed) + ". Its "
+                        + (workspace.isServer() ? "files stay" : "source stays") + " in " + workspace.root().relativize(found.getKey()) + ".");
                 return 0;
             });
         }

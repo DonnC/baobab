@@ -267,11 +267,13 @@ final class Project {
             Path download = Files.createTempFile(home.getParent(), name, ".part");
             Path unpacked = Files.createTempDirectory(home.getParent(), version + ".");
             try {
-                HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
+                // HTTP/1.1: release downloads are large and redirected, and long HTTP/2 transfers can be cut off.
+                HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NORMAL).build();
                 String expected = fetch(http, url + ".sha256", HttpResponse.BodyHandlers.ofString()).strip().split("\\s+")[0];
+                resume(http, url, download);
                 MessageDigest sha = MessageDigest.getInstance("SHA-256");
-                try (InputStream in = new DigestInputStream(fetch(http, url, HttpResponse.BodyHandlers.ofInputStream()), sha)) {
-                    Files.copy(in, download, StandardCopyOption.REPLACE_EXISTING);
+                try (InputStream in = new DigestInputStream(Files.newInputStream(download), sha)) {
+                    in.transferTo(java.io.OutputStream.nullOutputStream());
                 }
                 if (!HexFormat.of().formatHex(sha.digest()).equalsIgnoreCase(expected)) {
                     throw new BaobabConfigurationException("The download of Baobab " + version + " does not match its checksum. Try again.");
@@ -291,6 +293,48 @@ final class Project {
             Thread.currentThread().interrupt();
             throw new BaobabConfigurationException("The download of Baobab " + version + " was interrupted.");
         }
+    }
+
+    /**
+     * Downloads {@code url} into {@code file}, carrying on from where a dropped connection stopped, up to five times,
+     * and showing progress on a terminal, since a runtime is large.
+     */
+    private static void resume(HttpClient http, String url, Path file) throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            long have = Files.size(file);
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).GET();
+            if (have > 0) request.header("Range", "bytes=" + have + "-");
+            try {
+                HttpResponse<InputStream> response = http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+                int status = response.statusCode();
+                if (status == 404) throw new BaobabConfigurationException("Baobab has no release " + url.replaceAll(".*/v([^/]+)/.*", "$1") + " to download (" + url + ").");
+                if (status == 416) return; // Already complete.
+                if (status != 200 && status != 206) throw new IOException("HTTP " + status);
+                boolean append = status == 206;
+                long total = response.headers().firstValueAsLong("Content-Length").orElse(-1) + (append ? have : 0);
+                try (InputStream in = response.body();
+                     var out = Files.newOutputStream(file, append ? new java.nio.file.OpenOption[]{java.nio.file.StandardOpenOption.APPEND}
+                             : new java.nio.file.OpenOption[]{java.nio.file.StandardOpenOption.TRUNCATE_EXISTING})) {
+                    byte[] buffer = new byte[1 << 16];
+                    long written = append ? have : 0;
+                    long shown = 0;
+                    for (int read; (read = in.read(buffer)) >= 0; ) {
+                        out.write(buffer, 0, read);
+                        written += read;
+                        if (Terminal.interactive() && written - shown >= 10_000_000) {
+                            shown = written;
+                            Terminal.say("  " + written / 1_000_000 + (total > 0 ? " of " + total / 1_000_000 : "") + " MB");
+                        }
+                    }
+                }
+                return;
+            } catch (IOException dropped) {
+                last = dropped;
+                if (attempt < 5) Terminal.say("The download stopped (" + dropped.getMessage() + "); carrying on.");
+            }
+        }
+        throw last;
     }
 
     private static <T> T fetch(HttpClient http, String url, HttpResponse.BodyHandler<T> body) throws IOException, InterruptedException {

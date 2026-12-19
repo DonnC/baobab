@@ -56,6 +56,14 @@ baobab app export-data task         # Records from a running Baobab into the app
 
 `app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
 
+### Build an app for servers
+
+```bash
+baobab app build expenses   # baobab-apps/baobab-expenses/target/baobab-expenses-0.1.0.zip
+```
+
+The package holds the app's code, its built portals and the libraries it brings beyond Baobab's own, and records the Baobab version it was built with. That version is information, not a limit: a server on a later version installs the package and says how the two differ. See [install apps](/operate/runtime#install-apps).
+
 ## Portals
 
 ```bash
@@ -84,6 +92,20 @@ baobab restore .baobab/backups/baobab-20261219-101500.zip
 ```
 
 `backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply.
+
+## On a server
+
+In the folder a server runs from, a [runtime download](/operate/runtime), its `bin/baobab` installs built apps and upgrades. The server itself is started by `bin/baobab-server` or your service manager.
+
+```bash
+bin/baobab status                                  # Whether the server answers, its version and apps
+bin/baobab app install baobab-expenses-0.1.0.zip   # With the server stopped; loaded at its next start
+bin/baobab app uninstall expenses
+bin/baobab backup
+bin/baobab upgrade baobab-runtime-0.4.0.zip        # With the server stopped; backs up first
+```
+
+Commands for developing apps, such as `up`, `build` and `app create`, say so and do nothing there.
 
 ## A running Baobab elsewhere
 

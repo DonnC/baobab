@@ -222,9 +222,34 @@ final class LocalServer {
         }
     }
 
+    /**
+     * Whether Baobab runs here: the server this command started, or in a server folder, whatever answers on the
+     * folder's port, since a service manager starts it there.
+     */
+    static boolean serving(Workspace workspace) {
+        return workspace.isServer() ? listening(port(workspace)) : backend(workspace).running().isPresent();
+    }
+
+    /** The port the server listens on: server.port in a server folder's settings, or SERVER_PORT. */
+    static int port(Workspace workspace) {
+        if (!workspace.isServer()) return SERVER_PORT;
+        java.util.Properties properties = new java.util.Properties();
+        try (var in = Files.newInputStream(workspace.root().resolve("config/baobab.properties"))) {
+            properties.load(in);
+            String port = Database.placeholders(properties.getProperty("server.port", ""), System.getenv());
+            return port.isBlank() ? SERVER_PORT : Integer.parseInt(port);
+        } catch (IOException | NumberFormatException unreadable) {
+            return SERVER_PORT;
+        }
+    }
+
     static boolean ready() {
+        return ready(SERVER_PORT);
+    }
+
+    static boolean ready(int port) {
         try {
-            HttpResponse<String> answer = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(READY))
+            HttpResponse<String> answer = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/readiness"))
                     .timeout(Duration.ofSeconds(2)).build(), HttpResponse.BodyHandlers.ofString());
             return answer.statusCode() == 200 && answer.body().contains("\"UP\"");
         } catch (IOException notReady) {

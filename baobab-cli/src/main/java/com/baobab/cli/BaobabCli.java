@@ -17,7 +17,7 @@ import java.util.List;
         footer = {"", "Run `baobab help COMMAND` for a command's options.", "Tab completion: source <(baobab generate-completion)"},
         subcommands = {ServerCommands.Up.class, ServerCommands.Build.class, ServerCommands.Down.class, ServerCommands.Status.class,
                 LogsCommand.class, AppCommands.class, PortalCommands.class, DocumentCommands.class, Backups.Backup.class, Backups.Restore.class,
-                DoctorCommand.class, HelpCommand.class, AutoComplete.GenerateCompletion.class})
+                UpgradeCommand.class, DoctorCommand.class, HelpCommand.class, AutoComplete.GenerateCompletion.class})
 public final class BaobabCli {
 
     @Option(names = "--debug", scope = ScopeType.INHERIT, description = "Show the full error when a command fails.")

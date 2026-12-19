@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** The files of a new app: its manifest, Maven project, package folders and git repository. */
@@ -22,7 +21,6 @@ record AppTemplate(String name, String slug, String description, String javaPack
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
-    private static final Pattern PARENT_VERSION = Pattern.compile("<artifactId>baobab-parent</artifactId>\\s*<version>([^<]+)</version>");
 
     AppTemplate {
         description = description.strip();
@@ -90,7 +88,7 @@ record AppTemplate(String name, String slug, String description, String javaPack
     }
 
     private String pom(Workspace workspace) {
-        String frameworkVersion = frameworkVersion(workspace);
+        String frameworkVersion = workspace.frameworkVersion();
         // In a clone the app builds against the framework's source; in a project against the pinned release on JitPack.
         String group = workspace.isProject() ? "com.github.DonnC.baobab" : "com.baobab";
         String version = workspace.isProject() ? "v" + frameworkVersion : frameworkVersion;
@@ -163,17 +161,6 @@ record AppTemplate(String name, String slug, String description, String javaPack
                     </dependencies>
                 </project>
                 """.formatted(group, version, parentPath, own, artifactId(), artifactId(), repositories, group, version, apps);
-    }
-
-    private static String frameworkVersion(Workspace workspace) {
-        if (workspace.isProject()) return Project.pin(workspace.root());
-        try {
-            Matcher matcher = PARENT_VERSION.matcher(Files.readString(workspace.root().resolve("pom.xml")));
-            if (matcher.find()) return matcher.group(1);
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-        throw new BaobabValidationException("Cannot find the baobab-parent version in " + workspace.root().resolve("pom.xml"));
     }
 
     private static void write(Path file, String text) {
