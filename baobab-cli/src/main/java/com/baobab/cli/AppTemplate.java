@@ -125,6 +125,8 @@ record AppTemplate(String name, String slug, String description, String javaPack
                             <groupId>com.baobab</groupId>
                             <artifactId>baobab-core</artifactId>
                             <version>%s</version>
+                            <!-- The Baobab server supplies it at run time. -->
+                            <scope>provided</scope>
                         </dependency>
                         <dependency>
                             <!-- Your own @RestController classes; the Baobab server supplies Spring MVC at run time. -->

@@ -58,7 +58,7 @@ Apps are part of the image. Put yours in `baobab-apps/` and name every app the i
 scripts/docker/up.sh --apps "task my-app"
 ```
 
-List an app together with the apps it depends on. Leaving an app out of a later image stops it but keeps its tables and records. The image is built with the [`baobab` command](/reference/cli) from your clone, so an app that builds and runs with `baobab up` builds into the image the same way.
+List an app together with the apps it depends on. Leaving an app out of a later image stops it but keeps its tables and records. The image is built with `baobab build --layout` from your clone, so an app that builds and runs with `baobab up` builds into the image the same way, with the same check that its libraries match the framework's. An app declares `baobab-core` as `provided`.
 
 ## Update
 

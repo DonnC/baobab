@@ -29,6 +29,10 @@ final class ServerCommands {
         @Option(names = "--all", description = "Build everything, changed or not.")
         boolean all;
 
+        @Option(names = "--layout", paramLabel = "DIR",
+                description = "Also lay out a runnable server in DIR: server, Desk, the installed apps and the arguments that start them, as the Docker image does.")
+        java.nio.file.Path layout;
+
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
@@ -37,10 +41,14 @@ final class ServerCommands {
                 List<String> parts = all ? builds.withApps(List.copyOf(builds.parts(true).keySet())) : builds.changed(true);
                 if (parts.isEmpty()) {
                     Terminal.say("Nothing changed since the last build.");
-                    return 0;
+                } else {
+                    builds.build(parts);
+                    Terminal.ok("Built " + String.join(", ", parts.stream().map(part -> part.replaceFirst("^(app|portal):", "")).toList()) + ".");
                 }
-                builds.build(parts);
-                Terminal.ok("Built " + String.join(", ", parts.stream().map(part -> part.replaceFirst("^(app|portal):", "")).toList()) + ".");
+                if (layout != null) {
+                    RuntimeLayout.write(workspace, layout);
+                    Terminal.ok("Laid out a runnable server in " + layout + "; it starts with: java @" + layout.resolve("runtime/launch.args"));
+                }
                 return 0;
             });
         }

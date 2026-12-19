@@ -22,7 +22,7 @@ Confirm with the user before stopping a production service or restoring.
 
 The choices are kept in `.env`. Apps are part of the image: `baobab app install` and the other clone commands do not apply to a container. Leaving an app out of a later image stops it but keeps its data. To use another PostgreSQL server, run the image with `BAOBAB_DB_URL`, `BAOBAB_DB_USER` and `BAOBAB_DB_PASSWORD` (or `_FILE`) and a volume at `/opt/baobab/.baobab`.
 
-The image builds the apps with `baobab-cli/bin/baobab app install APP --no-sample-data` and `baobab build`, so an app that runs with `baobab up` builds into it the same way.
+The image builds the apps with `baobab-cli/bin/baobab app install APP --no-sample-data` and `baobab build --layout /opt/baobab`, so an app that runs with `baobab up` builds into it the same way.
 
 ## Nginx and configuration
 

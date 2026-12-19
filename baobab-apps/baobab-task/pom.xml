@@ -38,6 +38,7 @@
             <groupId>com.baobab</groupId>
             <artifactId>baobab-core</artifactId>
             <version>${project.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
