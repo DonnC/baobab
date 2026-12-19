@@ -1,6 +1,6 @@
 ---
 title: Custom portals and forms
-description: Ship an Angular and Tailwind frontend with an app and use the shared portal SDK.
+description: Ship an Angular and Tailwind frontend with an app and use the shared web package.
 ---
 
 A portal is an app-owned frontend served by Baobab under a registered path. Use it for a focused staff workspace, customer self-service or partner interface. The frontend can differ completely from Desk.
@@ -14,7 +14,7 @@ baobab portal dev task customer --port 4300
 
 The first argument is the app that owns the portal, the second is what you call it, and `--prefix` is where people open it (`/<name>` when left out). `baobab up` builds every portal whose source changed, and includes it in its app.
 
-Scaffolding uses Angular, Tailwind, the portal SDK (`@baobab/portal-sdk`) and [Baobab's components](#use-baobabs-components). The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
+Scaffolding uses Angular, Tailwind, the web package (`@baobab/web`: the API client and Baobab's styles) and [Baobab's components](#use-baobabs-components). The development server is optional hot-reload tooling; deployed browser assets are hosted by the Spring server.
 
 `portal dev` serves the portal at `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to the server, which must already be running (`baobab up`). `--url` names another server. Ctrl+C stops it.
 
@@ -46,7 +46,7 @@ Each app lists its portals in `src/main/resources/baobab/portals.json`:
 For an existing Project named `Office refit`, sign in, fetch it and update its status:
 
 ```typescript
-import { BaobabApi } from '@baobab/portal-sdk';
+import { BaobabApi } from '@baobab/web';
 
 const api = new BaobabApi('default');
 await api.login(email, password);
@@ -70,7 +70,7 @@ A new portal has the same look and components as Desk. Change any part of it, or
 
 | Package | Gives |
 | --- | --- |
-| `@baobab/ui` | Colours, type and spacing as CSS variables, and classes such as `bb-btn`, `bb-input`, `bb-card` and `bb-table`. For any framework |
+| `@baobab/web` | The API client (`BaobabApi`), colours, type and spacing as CSS variables, and classes such as `bb-btn`, `bb-input`, `bb-card` and `bb-table`. For any framework |
 | `@baobab/ui-angular` | Angular components: page header, dialog, menu, confirmations and messages, status badge, date and time, avatar, empty state and icons |
 
 ```typescript
@@ -134,7 +134,7 @@ flowchart TD
     I --> P[PortalRegistry startup snapshot]
     P --> H[Spring static resource handlers]
     H --> C[Browser SPA]
-    C --> SDK[Shared portal SDK]
+    C --> SDK[@baobab/web]
     SDK --> API[Authenticated Baobab APIs]
 ```
 

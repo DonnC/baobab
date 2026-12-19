@@ -4,10 +4,10 @@
 @import "@angular/cdk/overlay-prebuilt.css";
 @import "tailwindcss";
 @import "vant-flow/theme/tailwind.css";
-@import "@baobab/ui/tokens.css";
-@import "@baobab/ui/components.css" layer(components);
-@import "@baobab/ui/tailwind-theme.css";
-@import "@baobab/ui/vant-flow.css";
+@import "@baobab/web/tokens.css";
+@import "@baobab/web/components.css" layer(components);
+@import "@baobab/web/tailwind-theme.css";
+@import "@baobab/web/vant-flow.css";
 
 /* Moving between pages. */
 ::view-transition-group(*), ::view-transition-old(root), ::view-transition-new(root) {

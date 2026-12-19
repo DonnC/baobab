@@ -32,7 +32,7 @@
     "@angular/forms": "^22.3.3",
     "@angular/platform-browser": "^22.3.3",
     "@angular/router": "^22.3.3",
-    "@baobab/ui": "file:../sdk/typescript/ui",
+    "@baobab/web": "file:../sdk/typescript/web",
     "@stomp/stompjs": "^7.5.0",
     "monaco-editor": "^0.58.0",
     "ngx-monaco-editor-v2": "^22.0.6",

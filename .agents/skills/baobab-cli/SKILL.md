@@ -40,7 +40,7 @@ New apps load with `baobab up`.
 
 | Command | What it does |
 | --- | --- |
-| `baobab portal create APP NAME [--prefix /PATH]` | An Angular workspace in `APP/portals/NAME`, made with the Angular CLI version Desk uses, linked to the framework's `@baobab/portal-sdk`, `@baobab/ui` and `@baobab/ui-angular`, with Tailwind, and listed in the app's `baobab/portals.json`. The address (default `/NAME`) must not be Baobab's own or overlap another portal or web page |
+| `baobab portal create APP NAME [--prefix /PATH]` | An Angular workspace in `APP/portals/NAME`, made with the Angular CLI version Desk uses, linked to the framework's `@baobab/web`, `@baobab/web` and `@baobab/ui-angular`, with Tailwind, and listed in the app's `baobab/portals.json`. The address (default `/NAME`) must not be Baobab's own or overlap another portal or web page |
 | `baobab portal dev APP NAME [--port 4300] [--url URL]` | Angular's dev server with live reload, sending `/api` and `/files` to the running Baobab. Ctrl+C stops it |
 
 `baobab up` and `baobab build` build every Angular portal of the loaded apps and stage it into `src/main/resources/baobab/portals/NAME`, refusing source maps, hidden files, keys, links and a build for the wrong address.

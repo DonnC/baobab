@@ -186,7 +186,7 @@ Stored scripts can change after deployment where permissions allow, but this is 
 
 ## Portals
 
-The form renderer and these scripts are Desk features. Importing `@baobab/portal-sdk` does not run them in a portal. See `baobab-portals`.
+The form renderer and these scripts are Desk features. Importing `@baobab/web` does not run them in a portal. See `baobab-portals`.
 
 ## Custom workspaces and the default document view
 

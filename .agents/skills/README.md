@@ -11,7 +11,7 @@ Skills that teach a coding agent how Baobab works, so it builds apps the way the
 | [baobab-data-access](baobab-data-access/SKILL.md) | REST API, files, `Baobab`, `BaobabDB`, raw SQL |
 | [baobab-security](baobab-security/SKILL.md) | Sign-in, tokens, roles, record scopes, field policies, tenants |
 | [baobab-forms](baobab-forms/SKILL.md) | Desk forms, client scripts, `frm`, custom buttons |
-| [baobab-portals](baobab-portals/SKILL.md) | Portals, the portal SDK, guest routes, Web Pages |
+| [baobab-portals](baobab-portals/SKILL.md) | Portals, `@baobab/web`, guest routes, Web Pages |
 | [baobab-background-work](baobab-background-work/SKILL.md) | Async hooks, jobs, schedules, realtime, metrics, error logs |
 | [baobab-integrations](baobab-integrations/SKILL.md) | External systems, machine clients, virtual documents |
 | [baobab-operations](baobab-operations/SKILL.md) | Docker, configuration, Nginx, backups and recovery |

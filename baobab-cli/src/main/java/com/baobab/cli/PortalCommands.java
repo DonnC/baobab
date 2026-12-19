@@ -37,9 +37,9 @@ final class PortalCommands {
     private static final Set<String> RESERVED = com.baobab.core.utils.BaobabConstants.RESERVED_ADDRESSES;
     private static final List<String[]> SHARED_STYLES = List.of(
             new String[]{"tailwindcss", "@import \"tailwindcss\";"},
-            new String[]{"@baobab/ui/tokens.css", "@import \"@baobab/ui/tokens.css\";"},
-            new String[]{"@baobab/ui/components.css", "@import \"@baobab/ui/components.css\" layer(components);"},
-            new String[]{"@baobab/ui/tailwind-theme.css", "@import \"@baobab/ui/tailwind-theme.css\";"});
+            new String[]{"@baobab/web/tokens.css", "@import \"@baobab/web/tokens.css\";"},
+            new String[]{"@baobab/web/components.css", "@import \"@baobab/web/components.css\" layer(components);"},
+            new String[]{"@baobab/web/tailwind-theme.css", "@import \"@baobab/web/tailwind-theme.css\";"});
 
     @Command(name = "create", description = "Make an Angular portal in an app, served by Baobab at its own address.")
     static final class Create implements Callable<Integer> {
@@ -150,8 +150,7 @@ final class PortalCommands {
             Path packageFile = source.resolve("package.json");
             Map<String, Object> packageJson = BaobabJsonUtils.toMap(Files.readString(packageFile));
             Map<String, Object> dependencies = (Map<String, Object>) packageJson.computeIfAbsent("dependencies", key -> new LinkedHashMap<>());
-            dependencies.put("@baobab/portal-sdk", link(source, workspace.root().resolve("sdk/typescript/portal")));
-            dependencies.put("@baobab/ui", link(source, workspace.root().resolve("sdk/typescript/ui")));
+            dependencies.put("@baobab/web", link(source, workspace.root().resolve("sdk/typescript/web")));
             dependencies.put("@baobab/ui-angular", link(source, workspace.root().resolve(Portals.UI_COMPONENTS)));
             Map<String, Object> desk = (Map<String, Object>) BaobabJsonUtils.toMap(Files.readString(workspace.root().resolve("desk/package.json"))).get("dependencies");
             for (String shared : List.of("@angular/aria", "@angular/cdk")) dependencies.putIfAbsent(shared, desk.get(shared));
@@ -192,8 +191,8 @@ final class PortalCommands {
             }
             Path guide = source.resolve("README.md");
             String existing = Files.isRegularFile(guide) ? Files.readString(guide) : "";
-            write(guide, existing + "\n\n## In Baobab\n\nCall Baobab with `BaobabApi` from `@baobab/portal-sdk`, and use the `<bb-…>` components of "
-                    + "`@baobab/ui-angular` and the `bb-` classes of `@baobab/ui` to look like the rest of Baobab. `baobab up` builds this portal "
+            write(guide, existing + "\n\n## In Baobab\n\nCall Baobab with `BaobabApi` from `@baobab/web`, and use the `<bb-…>` components of "
+                    + "`@baobab/ui-angular` and the `bb-` classes of `@baobab/web` to look like the rest of Baobab. `baobab up` builds this portal "
                     + "into its app, served at `" + prefix + "/`; `baobab portal dev` runs it with live reload while you work.\n");
         } catch (IOException error) {
             throw new UncheckedIOException(error);

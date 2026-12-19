@@ -10,7 +10,7 @@ It uses OpenID Connect, so any library or product that supports it works.
 | What you are building | How people sign in |
 | --- | --- |
 | A separate application with its own server, in any language | A Connected App of type **Server**. [Spring Boot](#a-spring-boot-application), [Node.js](#a-node-js-application), [anything else](#any-other-application) |
-| A single-page or mobile app without a server, on any site | A Connected App of type **Browser or mobile**, with the [portal SDK](#a-portal-or-single-page-app) |
+| A single-page or mobile app without a server, on any site | A Connected App of type **Browser or mobile**, with the [`@baobab/web`](#a-portal-or-single-page-app) |
 | A portal inside a Baobab app | The same, or the [portal's own sign-in form](/build/portals), which needs no Connected App |
 | Java code, client scripts and pages in a Baobab app | Nothing to add: they already run as the signed-in user |
 | A program with no person in front of it | [API credentials](/build/integrations), not this |
@@ -115,7 +115,7 @@ app.get('/callback', async (req, res) => {
 
 ## A portal or single-page app
 
-The portal SDK does the exchange. Add the portal as **Browser or mobile** and tick **Everything the person can, through the API** under May See, which the SDK needs. Then:
+`@baobab/web` does the exchange. Add the portal as **Browser or mobile** and tick **Everything the person can, through the API** under May See, which the SDK needs. Then:
 
 ```ts
 const api = new BaobabApi('default', 'https://baobab.example.com');

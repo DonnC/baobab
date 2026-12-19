@@ -290,7 +290,7 @@ Content-Type: application/json
 
 The response contains `accessToken`, `tokenType: "Bearer"`, `expiresAt` and `user`. Send `Authorization: Bearer <token>` and the same tenant header on later calls. `GET /api/auth/me` returns the current user and `POST /api/auth/logout` revokes the token. Invalid, expired or revoked tokens get 401; authenticated users without permission get 403.
 
-Browsers also get a `baobab_session` cookie: `HttpOnly`, so page scripts never see it, `SameSite=Lax`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must repeat the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which a page on another site cannot read; otherwise it gets 403 with `BB-21`. Angular and Axios do this by themselves; the portal SDK sends a token instead and needs neither. Signing out clears the cookie.
+Browsers also get a `baobab_session` cookie: `HttpOnly`, so page scripts never see it, `SameSite=Lax`, and `Secure` over HTTPS. Desk relies on it, so reloading a page or opening a link in a new tab keeps the user signed in. A request that changes data with only the cookie must repeat the value of the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which a page on another site cannot read; otherwise it gets 403 with `BB-21`. Angular and Axios do this by themselves; `@baobab/web` sends a token instead and needs neither. Signing out clears the cookie.
 
 ## Sessions and sign-in limits
 

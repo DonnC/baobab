@@ -1,6 +1,6 @@
 /* No Tailwind here: the components and bb- classes need only these two files. */
-@import "@baobab/ui/tokens.css";
-@import "@baobab/ui/components.css";
+@import "@baobab/web/tokens.css";
+@import "@baobab/web/components.css";
 
 body { margin: 0; background: var(--background); color: var(--foreground); font: 14px/20px var(--bb-font-sans); }
 main { max-width: 960px; margin: 0 auto; padding: 32px 16px; }

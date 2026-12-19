@@ -61,7 +61,7 @@ jobs:
           python -m pip install --quiet .
           python -m unittest discover -s tests
       - name: Portal SDK tests
-        run: node --test sdk/typescript/portal/index.test.cjs
+        run: node --test sdk/typescript/web/index.test.cjs
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
