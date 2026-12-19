@@ -6,6 +6,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- The framework's Java packages are on JitPack, built from each release tag: `baobab-parent`, `baobab-core` and `baobab-rpa-sdk` (group `com.github.DonnC.baobab`, version = the tag). Apps can build without a Baobab clone. [Build without a clone](docs/build/documents.mdx#build-without-a-baobab-clone)
 - App version ranges in `dependencies` (`"customer >=0.2.0,<1.0.0"`) are now checked when the server starts, not only by the command line. A server whose apps need versions that are not installed refuses to start and names them.
 
 - **Breaking: the `baobab` command is written in Java, and the Python one is gone.** Run it as `baobab-cli/bin/baobab`, or link that file into your PATH; it needs only the JDK 25 the server needs. Commands:

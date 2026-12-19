@@ -10,6 +10,7 @@
         <version>0.1.0</version>
     </parent>
 
+    <!-- Stated here, not only inherited: JitPack publishes only modules that state their own group and version. -->
     <groupId>com.baobab</groupId>
     <artifactId>baobab-core</artifactId>
     <version>0.1.0</version>

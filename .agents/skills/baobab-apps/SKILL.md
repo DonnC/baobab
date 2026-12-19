@@ -113,6 +113,10 @@ After that, use plain `git pull` and `git push` inside the app folder. Servers n
 
 Do not commit an app into the framework repository, and run git commands for an app from the app's own folder.
 
+## Build without a clone
+
+The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`. An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those three; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM.
+
 ## Depend on another app
 
 Shared capabilities such as customer lookup, messaging or directory sign-in belong in their own app. Others inject its Spring services rather than reimplementing them.
