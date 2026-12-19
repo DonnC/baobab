@@ -57,19 +57,20 @@ final class Builds {
     /** The parts to build and their source files: the framework, `portal:<artifact>/<id>`, `app:<artifact>`, and Desk. */
     Map<String, List<Path>> parts(boolean desk) {
         Map<String, List<Path>> parts = new LinkedHashMap<>();
-        parts.put(FRAMEWORK, FRAMEWORK_SOURCES.stream().map(workspace.root()::resolve).toList());
+        // A project builds only its apps: the framework and Desk come built, from its runtime.
+        if (!workspace.isProject()) parts.put(FRAMEWORK, FRAMEWORK_SOURCES.stream().map(workspace.root()::resolve).toList());
         for (InstalledAppEntry app : workspace.loadedApps()) {
             Path module = workspace.apps().resolve(app.artifactId());
             if (!Files.isRegularFile(module.resolve("pom.xml"))) continue;
             for (Portals.Portal portal : Portals.of(module)) {
                 if (!portal.angular()) continue;
                 List<Path> sources = new ArrayList<>(List.of(portal.source()));
-                if (portal.usesUiComponents()) sources.add(workspace.root().resolve(Portals.UI_COMPONENTS).resolve("src"));
+                if (portal.usesUiComponents() && !workspace.isProject()) sources.add(workspace.root().resolve(Portals.UI_COMPONENTS).resolve("src"));
                 parts.put("portal:" + app.artifactId() + "/" + portal.id(), sources);
             }
             parts.put("app:" + app.artifactId(), List.of(module.resolve("pom.xml"), module.resolve("src/main")));
         }
-        if (desk) {
+        if (desk && !workspace.isProject()) {
             parts.put(DESK, DESK_SOURCES.stream().map(workspace.root().resolve("desk")::resolve).toList());
         }
         return parts;
@@ -153,7 +154,9 @@ final class Builds {
         Map<String, List<Path>> sources = parts(parts.contains(DESK));
         // The server build packages vant-flow's skill from Desk's packages, and portals compile shared components
         // with Desk's compiler, so Desk's packages come first.
-        if (parts.contains(FRAMEWORK) || parts.contains(DESK) || parts.stream().anyMatch(part -> part.startsWith("portal:"))) installDeskPackages(log);
+        if (!workspace.isProject() && (parts.contains(FRAMEWORK) || parts.contains(DESK) || parts.stream().anyMatch(part -> part.startsWith("portal:")))) {
+            installDeskPackages(log);
+        }
         for (String part : parts) {
             Map<Path, Long> before = snapshot(sources.getOrDefault(part, List.of()));
             Terminal.say(switch (part) {

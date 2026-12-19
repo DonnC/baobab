@@ -3,6 +3,7 @@ package com.baobab.cli;
 import com.baobab.cli.support.Shell;
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -68,9 +69,11 @@ final class ServerCommands {
 
         @Override
         public Integer call() {
-            Workspace workspace = Workspace.current();
+            Workspace workspace = Project.currentOrCreate();
+            if (deskDev && workspace.isProject()) throw new BaobabValidationException("--desk-dev is for working on Desk in a Baobab clone.");
             Builds builds = new Builds(workspace);
             workspace.exclusively(() -> {
+                if (workspace.isProject()) Project.followPin(workspace);
                 bringUp(workspace, builds, builds.changed(!deskDev), deskDev, Duration.ofSeconds(timeout));
                 return null;
             });
@@ -129,7 +132,7 @@ final class ServerCommands {
             if (jar == null) throw new BaobabConfigurationException("The server was not built. Run baobab up again.");
             List<String> arguments = new java.util.ArrayList<>(AppLibraries.serverArguments(workspace, jar));
             if (!deskDev) {
-                arguments.add("--baobab.runtime.desk-path=" + Builds.deskOutput() + "/browser");
+                arguments.add("--baobab.runtime.desk-path=" + workspace.deskBrowser().toAbsolutePath());
                 arguments.add("--baobab.notifications.site-url=http://127.0.0.1:" + LocalServer.SERVER_PORT + "/desk-ui");
             }
             long offset = Shell.size(backend.log());

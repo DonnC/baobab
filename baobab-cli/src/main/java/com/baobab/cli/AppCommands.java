@@ -76,7 +76,7 @@ final class AppCommands {
 
         @Override
         public Integer call() {
-            Workspace workspace = Workspace.current();
+            Workspace workspace = Project.currentOrCreate();
             String appName = Terminal.ask("App name", name, "the app's name");
             String slug = AppTemplate.slug(appName);
             AppTemplate template = new AppTemplate(appName, slug,
@@ -106,7 +106,7 @@ final class AppCommands {
 
         @Override
         public Integer call() {
-            Workspace workspace = Workspace.current();
+            Workspace workspace = Project.currentOrCreate();
             return workspace.exclusively(() -> {
                 Path module = AppSources.fetch(workspace, source, branch);
                 BaobabAppManifest app = Apps.read(module);

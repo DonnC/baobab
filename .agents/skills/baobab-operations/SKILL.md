@@ -5,7 +5,7 @@ description: Run Baobab on a server with Docker. Use when building or updating t
 
 # Baobab operations
 
-A server runs either the Docker image built from a clone (only Docker needed; `docs/operate/docker.mdx`) or a runtime folder with Java 25 on Linux, macOS or Windows: the `baobab-runtime-<version>.zip` attached to each release by `.github/workflows/release.yml` (no apps), or `baobab build --layout DIR` from a clone (with its apps). Start it with `bin/baobab-server` or `bin\baobab-server.cmd`; settings in `config/baobab.properties` (shared with the image) or environment variables, database in `BAOBAB_DB_URL`, `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD`. `docs/operate/runtime.mdx` is the guide.
+A server runs either the Docker image built from a clone (only Docker needed; `docs/operate/docker.mdx`) or a runtime folder with Java 25 on Linux, macOS or Windows: the `baobab-runtime-<version>.zip` attached to each release by `.github/workflows/release.yml` (no apps; it also carries the `baobab` command for projects), or `baobab build --layout DIR` from a clone (with its apps). Start it with `bin/baobab-server` or `bin\baobab-server.cmd`; settings in `config/baobab.properties` (shared with the image) or environment variables, database in `BAOBAB_DB_URL`, `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD`. `docs/operate/runtime.mdx` is the guide.
 
 Confirm with the user before stopping a production service or restoring.
 

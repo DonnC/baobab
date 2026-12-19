@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 
-/** Checks what a clone needs to build and run Baobab, and says how to fix what is missing. */
+/** Checks what a clone or project needs to build and run Baobab, and says how to fix what is missing. */
 @Command(name = "doctor", description = "Check what this machine and workspace need to build and run Baobab.")
 final class DoctorCommand implements Callable<Integer> {
 
@@ -27,15 +27,17 @@ final class DoctorCommand implements Callable<Integer> {
         Workspace workspace = null;
         try {
             workspace = Workspace.current();
-            checks.add(new Check("Baobab clone", true, workspace.root().toString()));
+            checks.add(new Check("Baobab clone or project", true, workspace.isProject()
+                    ? workspace.root() + " (project on Baobab " + Project.pin(workspace.root()) + ", runtime " + workspace.runtime() + ")"
+                    : workspace.root() + " (clone)"));
         } catch (RuntimeException outside) {
-            checks.add(new Check("Baobab clone", false, outside.getMessage()));
+            checks.add(new Check("Baobab clone or project", false, outside.getMessage()));
         }
         if (workspace != null) {
             checks.add(new Check("Maven wrapper", Files.isExecutable(workspace.mavenWrapper()), workspace.mavenWrapper().toString()));
         }
         Optional<String> node = Shell.find("node").map(path -> output(path.toString(), "--version"));
-        checks.add(new Check("Node.js 22.22.3, 24.15 or 26 (builds Desk)", node.map(DoctorCommand::nodeSupported).orElse(false),
+        checks.add(new Check("Node.js 22.22.3, 24.15 or 26 (builds Desk and portals)", node.map(DoctorCommand::nodeSupported).orElse(false),
                 node.orElse("not found")));
         Optional<Path> git = Shell.find("git");
         checks.add(new Check("git (installs apps from git)", git.isPresent(), git.map(Path::toString).orElse("not found")));

@@ -1,0 +1,35 @@
+#!/bin/sh
+# The baobab command of a Baobab runtime download. Put this folder on PATH. Needs Java 25 or later.
+set -e
+# Follow links, so the command can be linked into a folder on PATH.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+home=$(cd "$(dirname "$self")/.." && pwd)
+jar="$home/cli/baobab-cli.jar"
+cache="$home/cli/baobab-cli.aot"
+# Java 25 or later: JAVA_HOME, then java on PATH, then macOS's java_home, then SDKMAN's newest.
+modern() { [ -x "$1/bin/java" ] && "$1/bin/java" -version 2>&1 | grep -Eq 'version "(2[5-9]|[3-9][0-9])'; }
+jdk=""
+for candidate in "$JAVA_HOME" \
+    "$(command -v java >/dev/null 2>&1 && dirname "$(dirname "$(readlink -f "$(command -v java)")")")" \
+    "$(/usr/libexec/java_home -v 25+ 2>/dev/null)" \
+    $(ls -d "${SDKMAN_DIR:-$HOME/.sdkman}"/candidates/java/[0-9]* 2>/dev/null | sort -rV); do
+  if [ -n "$candidate" ] && modern "$candidate"; then jdk=$candidate; break; fi
+done
+if [ -z "$jdk" ]; then
+  echo "Baobab needs Java 25 or later. Install a JDK 25, or set JAVA_HOME to one." >&2
+  exit 1
+fi
+# Builds and the server use the same JDK.
+export JAVA_HOME="$jdk"
+java="$jdk/bin/java"
+# Java's ahead-of-time cache, recorded once by the first run, so later commands start faster.
+if [ ! -f "$cache" ] && [ -w "$home/cli" ]; then
+  "$java" -XX:+UseSerialGC -XX:AOTCacheOutput="$cache" -jar "$jar" --version >/dev/null 2>&1 || rm -f "$cache"
+fi
+aot=""
+if [ -f "$cache" ]; then aot="-XX:AOTCache=$cache"; fi
+exec "$java" -XX:+UseSerialGC -Xlog:aot=off -Xlog:cds=off $aot -jar "$jar" "$@"

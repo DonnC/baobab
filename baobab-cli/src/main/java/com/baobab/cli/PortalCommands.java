@@ -62,10 +62,8 @@ final class PortalCommands {
             Path source = module.resolve("portals").resolve(name);
             if (Files.exists(source)) throw new BaobabValidationException("There is already a portal in " + source + ".");
             Path npx = Shell.require("npx", "Install Node.js to make a portal.");
-            Path angular = workspace.root().resolve("desk/node_modules/@angular/cli/package.json");
-            if (!Files.isRegularFile(angular)) throw new BaobabConfigurationException("Desk's packages are not installed yet. Run `baobab up` once first.");
             // The Angular CLI version Desk uses, run on its own: Desk's copy would treat Desk as the workspace.
-            String version = String.valueOf(BaobabJsonUtils.toMap(read(angular)).get("version"));
+            String version = angularVersion(workspace);
             if (Shell.interactive(List.of(npx.toString(), "--yes", "--package=@angular/cli@" + version, "ng", "new", name, "--directory", module.relativize(source).toString(),
                     "--routing", "--style=css", "--ssr=false", "--skip-git", "--defaults", "--skip-install=true"), module, Map.of()) != 0) {
                 throw new BaobabConfigurationException("Angular could not make the portal.");
@@ -143,6 +141,18 @@ final class PortalCommands {
         return prefix;
     }
 
+    /** The Angular version Desk is built with: Desk's installed CLI in a clone, the components' Angular in a project. */
+    private static String angularVersion(Workspace workspace) {
+        if (workspace.isProject()) {
+            Path recorded = workspace.uiAngularPackage().resolveSibling("angular-cli.version");
+            if (!Files.isRegularFile(recorded)) throw new BaobabConfigurationException("This Baobab runtime does not record its Angular version. Delete it from " + Project.runtimes() + " to download it again.");
+            return read(recorded).strip();
+        }
+        Path angular = workspace.root().resolve("desk/node_modules/@angular/cli/package.json");
+        if (!Files.isRegularFile(angular)) throw new BaobabConfigurationException("Desk's packages are not installed yet. Run `baobab up` once first.");
+        return String.valueOf(BaobabJsonUtils.toMap(read(angular)).get("version"));
+    }
+
     /** Links the framework's portal SDK and components instead of copying them, and sets up Tailwind and the address. */
     @SuppressWarnings("unchecked")
     static void configure(Workspace workspace, Path source, String prefix) {
@@ -150,10 +160,11 @@ final class PortalCommands {
             Path packageFile = source.resolve("package.json");
             Map<String, Object> packageJson = BaobabJsonUtils.toMap(Files.readString(packageFile));
             Map<String, Object> dependencies = (Map<String, Object>) packageJson.computeIfAbsent("dependencies", key -> new LinkedHashMap<>());
-            dependencies.put("@baobab/web", link(source, workspace.root().resolve("sdk/typescript/web")));
-            dependencies.put("@baobab/ui-angular", link(source, workspace.root().resolve(Portals.UI_COMPONENTS)));
-            Map<String, Object> desk = (Map<String, Object>) BaobabJsonUtils.toMap(Files.readString(workspace.root().resolve("desk/package.json"))).get("dependencies");
-            for (String shared : List.of("@angular/aria", "@angular/cdk")) dependencies.putIfAbsent(shared, desk.get(shared));
+            dependencies.put("@baobab/web", link(source, workspace.webPackage()));
+            dependencies.put("@baobab/ui-angular", link(source, workspace.uiAngularPackage()));
+            // The versions of Angular's shared libraries the components are built with.
+            Map<String, Object> peers = (Map<String, Object>) BaobabJsonUtils.toMap(Files.readString(workspace.uiAngularPackage().resolve("package.json"))).get("peerDependencies");
+            for (String shared : List.of("@angular/aria", "@angular/cdk")) dependencies.putIfAbsent(shared, peers.get(shared));
             Map<String, Object> development = (Map<String, Object>) packageJson.computeIfAbsent("devDependencies", key -> new LinkedHashMap<>());
             development.putIfAbsent("tailwindcss", "^4.1.0");
             development.putIfAbsent("@tailwindcss/postcss", "^4.1.0");
@@ -185,7 +196,7 @@ final class PortalCommands {
             Path tests = source.resolve("tsconfig.spec.json");
             if (Files.isRegularFile(tests) && !Files.readString(tests).contains("@baobab/ui-angular")) {
                 // Angular's own file has comments, so it is edited as text.
-                String components = source.relativize(workspace.root().resolve(Portals.UI_COMPONENTS + "/dist/public-api")).toString().replace('\\', '/');
+                String components = source.relativize(workspace.uiAngularPackage().resolve("dist/public-api")).toString().replace('\\', '/');
                 Matcher options = Pattern.compile("(\"compilerOptions\"\\s*:\\s*\\{)").matcher(Files.readString(tests));
                 write(tests, options.replaceFirst("$1" + Matcher.quoteReplacement("\n    \"paths\": {\"@baobab/ui-angular\": [\"" + components + "\"]},")));
             }

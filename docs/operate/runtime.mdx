@@ -1,11 +1,14 @@
 ---
 title: Run the runtime download
-description: Run the Baobab server and Desk from a release download with Java, on Linux, macOS or Windows.
+description: Run the Baobab server from a release download, or develop apps against it in a project, on Linux, macOS or Windows.
 ---
 
-Each [release](https://github.com/DonnC/baobab/releases) has `baobab-runtime-<version>.zip`: the server with Desk built in, ready to run. It needs Java 25 or later and a PostgreSQL database, and no Node.js, Maven or source checkout. The [Docker image](/operate/docker) is the other way to run a server.
+Each [release](https://github.com/DonnC/baobab/releases) has `baobab-runtime-<version>.zip`: the server with Desk built in, ready to run, and the `baobab` command. It needs Java 25 or later, and no Node.js, Maven or source checkout. The [Docker image](/operate/docker) is the other way to run a server.
 
-The download holds no apps. To run your apps on a server, lay out a runtime from your clone instead: `baobab build --layout DIR` writes the same folder with the installed apps inside.
+The download is used two ways:
+
+- **Run a server**: start it with a PostgreSQL database. It holds no apps; to run yours on a server, lay out a runtime with them inside: `baobab build --layout DIR`.
+- **Develop apps without a clone**: put its `bin` folder on your PATH and work in a [project](#develop-apps-in-a-project).
 
 ## Start it
 
@@ -39,10 +42,13 @@ Extra arguments go to the server, such as `--server.port=8090`. `JAVA_HOME` choo
 | Path | What it is |
 | --- | --- |
 | `bin/baobab-server`, `bin/baobab-server.cmd` | Start the server from any folder |
+| `bin/baobab`, `bin/baobab.cmd`, `cli/` | The `baobab` command, for [projects](#develop-apps-in-a-project) |
+| `maven/` | The Maven wrapper a project's apps are built with |
+| `packages/` | `@baobab/web` and `@baobab/ui-angular`, which portals use, and the Angular CLI version they are made with |
 | `config/baobab.properties` | A live server's settings: no demo users, no database console, core documents not editable |
 | `baobab-server/server.jar` | The server |
 | `desk/` | Desk, built |
-| `baobab-apps/`, `lib/` | Apps and the libraries they bring, when laid out from a clone |
+| `baobab-apps/`, `lib/` | Apps and the libraries they bring, when laid out with `baobab build --layout` |
 | `runtime/launch.args` | The Java arguments the scripts pass |
 | `.baobab/` | Created at the first start: uploaded files, site keys, logs. Back it up with the database. |
 
@@ -53,3 +59,31 @@ The scripts run in the foreground. To keep the server running and start it at bo
 ## Update
 
 Stop the server, back up the database and `.baobab/`, unpack the newer download beside the old one, move `.baobab/` and any changes to `config/baobab.properties` across, and start the new one. The database is brought up to date at start; to go back, restore the backup.
+
+## Develop apps in a project
+
+A project is a folder of your apps that pins a Baobab version. It holds no framework code: the server, Desk and the portal packages come from that version's download, and apps build against that version's packages on [JitPack](/build/documents#build-without-a-baobab-clone).
+
+```text
+my-project/
+  baobab.json        {"baobab": "0.3.0"}   the Baobab version
+  baobab-apps/       your apps, each in its own git repository
+  mvnw, .mvn/        the Maven wrapper that builds them
+  .baobab/           local data, logs and state; not committed
+```
+
+Unzip a release once, put its `bin` folder on your PATH, and run `baobab up`, `baobab app create` or `baobab app install` in an empty folder. The command asks to make the folder a project on its own version:
+
+```bash
+mkdir my-project && cd my-project
+baobab app create "Expenses"
+baobab up
+```
+
+Every command in the project then runs the version `baobab.json` pins. When the pin names another version, the command downloads it once into `~/.baobab/runtimes/<version>` (or `$BAOBAB_HOME/runtimes`), checks it against its published checksum, and runs that version's command. Several projects can use different versions on one computer.
+
+To move a project to another version, change `baobab.json` and run `baobab up`. It stops the server, backs up the local database and files, points each app at the new version, rebuilds and starts. To go back, set the old version and restore the backup with `baobab restore`.
+
+In a project, portals link `@baobab/web` and `@baobab/ui-angular` from `.baobab/packages`, a copy of the pinned version's packages, so the same `package.json` works on every computer. Node.js is needed only to build portals. Working on the framework or Desk itself, such as `baobab up --desk-dev`, needs a [clone](/start/quickstart).
+
+Projects need a download that has the `baobab` command: Baobab 0.3.0 or later.

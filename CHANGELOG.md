@@ -6,6 +6,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- Develop apps without cloning Baobab, in a **project**: a folder with `baobab.json` (`{"baobab": "0.3.0"}`), your apps and the Maven wrapper. The runtime download now carries the `baobab` command (`bin/baobab`, `bin\baobab.cmd`), the Maven wrapper, and the portal packages with the Angular CLI version they are made with. In an empty folder, `baobab up`, `app create` and `app install` offer to make it a project. Every command runs the version the project pins, downloading it once into `~/.baobab/runtimes` and checking its checksum. Apps build against that version on JitPack, and portals link a copy of its packages in `.baobab/packages`. Change the version in `baobab.json` and run `baobab up` to move: it backs up first. [Develop apps in a project](docs/operate/runtime.mdx#develop-apps-in-a-project)
+- `baobab.runtime.desk-path` accepts an absolute folder outside the workspace; a relative one must still stay inside it.
 - **Breaking for portals:** `@baobab/portal-sdk` and `@baobab/ui` are one package, `@baobab/web`: the API client and the styles. Import `BaobabApi` from `@baobab/web` and styles from `@baobab/web/tokens.css`, `components.css`, `tailwind-theme.css` and `vant-flow.css`, and depend on `sdk/typescript/web` instead of the two old folders. `@baobab/ui-angular` keeps its name.
 
 ## 0.2.0 - 2026-12-19

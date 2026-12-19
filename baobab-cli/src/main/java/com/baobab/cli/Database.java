@@ -28,8 +28,11 @@ record Database(String url, String username, String password) {
             return new Database(absolute(workspace, url), environment.getOrDefault("BAOBAB_DATASOURCE_USERNAME", ""),
                     environment.getOrDefault("BAOBAB_DATASOURCE_PASSWORD", ""));
         }
-        Path settings = workspace.root().resolve("baobab-server/src/main/resources/application-local.yml");
-        try (InputStream in = Files.newInputStream(settings)) {
+        // A clone reads the server's local settings from source; a project from inside the runtime's server.
+        Path settings = workspace.isProject() ? workspace.serverJar() : workspace.root().resolve("baobab-server/src/main/resources/application-local.yml");
+        if (settings == null) throw new BaobabConfigurationException("The project's Baobab runtime has no server. Delete it from " + Project.runtimes() + " to download it again.");
+        try (java.util.zip.ZipFile jar = workspace.isProject() ? new java.util.zip.ZipFile(settings.toFile()) : null;
+             InputStream in = jar != null ? jar.getInputStream(jar.getEntry("BOOT-INF/classes/application-local.yml")) : Files.newInputStream(settings)) {
             Map<String, Object> datasource = section(section(new Yaml().load(in), "baobab"), "datasource");
             Object configured = datasource.get("url");
             if (configured == null) throw new BaobabConfigurationException("No baobab.datasource.url in " + settings);

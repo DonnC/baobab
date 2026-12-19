@@ -26,6 +26,14 @@ public final class BaobabCli {
     public static void main(String[] args) {
         // The framework's libraries log through SLF4J; the command has no logger and prints what matters itself.
         System.setProperty("slf4j.internal.verbosity", "ERROR");
+        try {
+            // A project that pins another Baobab version runs that version's command.
+            Integer handedOver = Project.handOver(args);
+            if (handedOver != null) System.exit(handedOver);
+        } catch (com.baobab.core.exception.BaobabException failed) {
+            Terminal.error(failed.getMessage());
+            System.exit(1);
+        }
         System.exit(run(args));
     }
 

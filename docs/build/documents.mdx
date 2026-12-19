@@ -215,6 +215,8 @@ The framework's Java packages are on [JitPack](https://jitpack.io/#DonnC/baobab)
 
 Their group is `com.github.DonnC.baobab` and their version is the tag. Core is `provided`: the server supplies it at runtime. The first request for a new tag waits while JitPack builds it.
 
+In a [project](/operate/runtime#develop-apps-in-a-project), `baobab app create` writes this for the version `baobab.json` pins, and `baobab up` moves it when the pin changes.
+
 ## Depend on another app
 
 Shared capabilities, such as customer lookup, messaging or directory sign-in, belong in their own app. Other apps then call its Spring services instead of reimplementing them.

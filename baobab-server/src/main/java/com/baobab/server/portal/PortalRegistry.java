@@ -35,8 +35,9 @@ public class PortalRegistry implements RequestMatcher {
     }
 
     /**
-     * {@code deskPath} serves a built Desk from a folder of the workspace, as {@code baobab up} does in a clone;
-     * a packaged runtime serves its own {@code runtime/desk}.
+     * {@code deskPath} serves a built Desk: a folder of the workspace, as {@code baobab up} does in a clone, or an
+     * absolute folder, as it does in a project whose Desk comes with its pinned runtime. A packaged runtime serves its
+     * own {@code runtime/desk}. A relative path may not leave the workspace; an absolute one is the operator's choice.
      */
     @Autowired
     public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper, BaobabWorkspaceLocator locator,
@@ -50,7 +51,8 @@ public class PortalRegistry implements RequestMatcher {
             if ((packaged || deskPath != null && !deskPath.isBlank()) && Files.isRegularFile(desk.resolve("index.html"))) {
                 try {
                     Path realRoot = desk.toRealPath();
-                    if (!realRoot.startsWith(workspace.toRealPath())) {
+                    boolean chosen = deskPath != null && Path.of(deskPath).isAbsolute();
+                    if (!chosen && !realRoot.startsWith(workspace.toRealPath())) {
                         throw new BaobabConfigurationException("Desk bundle escapes runtime directory");
                     }
                     try (var paths = Files.walk(desk)) {
