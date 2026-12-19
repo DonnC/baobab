@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Platform
+
+- A project whose `baobab.json` was written by hand gets the Maven wrapper the first time a command runs in it; before, only a project made through the prompt had it, so its apps did not build.
+
 ## 0.3.0 - 2026-12-19
 
 ### Platform

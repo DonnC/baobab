@@ -43,7 +43,7 @@ public record Workspace(Path root, Path runtime) {
     static Workspace lookup(Path start) {
         for (Path dir = start.toAbsolutePath().normalize(); dir != null; dir = dir.getParent()) {
             if (isClone(dir)) return new Workspace(dir);
-            if (Files.isRegularFile(dir.resolve(Project.FILE))) return new Workspace(dir, Project.runtimeFor(dir));
+            if (Files.isRegularFile(dir.resolve(Project.FILE))) return new Workspace(dir, Project.withWrapper(dir, Project.runtimeFor(dir)));
             if (isServerFolder(dir)) return new Workspace(dir, dir);
         }
         return null;
