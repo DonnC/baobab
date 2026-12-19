@@ -1,0 +1,6 @@
+# JitPack builds the parts apps compile against from a git tag: the parent POM, the bot SDK and baobab-core.
+before_install:
+  - sdk install java 25.0.1-tem
+  - sdk use java 25.0.1-tem
+install:
+  - ./mvnw -B -q install -DskipTests -pl baobab-core -am
