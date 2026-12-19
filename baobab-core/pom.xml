@@ -12,6 +12,7 @@
 
     <groupId>com.baobab</groupId>
     <artifactId>baobab-core</artifactId>
+    <version>0.1.0</version>
     <name>baobab-core</name>
 
     <dependencies>
