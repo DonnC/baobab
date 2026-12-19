@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-19
+
 ### Platform
 
 - Each release has a runtime download, `baobab-runtime-<version>.zip`, with a checksum: the server with Desk built in, run with Java 25 on Linux, macOS or Windows through `bin/baobab-server` or `bin\baobab-server.cmd`. `baobab build --layout DIR` writes the same folder from a clone, with its apps. Paths inside are relative, so the folder can be moved. The live settings are in `config/baobab.properties`, which the Docker image uses too. [Run the runtime download](docs/operate/runtime.mdx)

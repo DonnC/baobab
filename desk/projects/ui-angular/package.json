@@ -1,6 +1,6 @@
 {
   "name": "@baobab/ui-angular",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Baobab's Angular components for Desk and app portals.",
   "license": "MIT",
   "type": "module",
