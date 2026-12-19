@@ -1,0 +1,8 @@
+#!/bin/sh
+# Starts the Baobab server. Settings: config/baobab.properties and environment variables. Needs Java 25 or later.
+# Extra arguments go to the server, for example --server.port=8090.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .baobab
+if [ -n "${JAVA_HOME:-}" ]; then java="$JAVA_HOME/bin/java"; else java=java; fi
+exec "$java" -XX:MaxRAMPercentage=75 @runtime/launch.args --spring.config.additional-location=file:config/baobab.properties "$@"

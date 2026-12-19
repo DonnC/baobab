@@ -47,7 +47,7 @@ final class ServerCommands {
                 }
                 if (layout != null) {
                     RuntimeLayout.write(workspace, layout);
-                    Terminal.ok("Laid out a runnable server in " + layout + "; it starts with: java @" + layout.resolve("runtime/launch.args"));
+                    Terminal.ok("Laid out a runnable server in " + layout + "; start it with " + layout.resolve("bin/baobab-server") + ".");
                 }
                 return 0;
             });

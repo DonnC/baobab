@@ -25,7 +25,7 @@ mkdir -p $root/image /out/data
 # .baobab is the data volume, copied separately so that the server's user owns it. The list of apps belongs to the
 # image, so the entrypoint copies it in at each start.
 cp .baobab/installed-apps.json $root/image/ 2>/dev/null || echo '{"version": 1, "apps": []}' > $root/image/installed-apps.json
-cp docker/entrypoint.sh docker/healthcheck.sh docker/container.properties $root/image/
+cp docker/entrypoint.sh docker/healthcheck.sh $root/image/
 chmod -R a+rX $root && chmod a+x $root/image/*.sh
 SH
 
