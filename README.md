@@ -74,28 +74,29 @@ Also included: apps that depend on each other, sample data on install, data impo
 
 ## Quick start
 
-You need Git, Java 25, Python 3.10+ and Node.js 22.22.3+, 24.15+ or 26+. No database server or Docker.
+You need Git, Java 25 and Node.js 22.22.3+, 24.15+ or 26+. No database server or Docker.
 
 ```sh
 git clone https://github.com/DonnC/baobab.git
 cd baobab
-python3 baobab.py up
+baobab-cli/bin/baobab up
 ```
 
-Open [127.0.0.1:4200](http://127.0.0.1:4200/login) and sign in to workspace `default` as `developer@baobab.local` / `developer-secret` (local only).
+Open [127.0.0.1:8080/desk-ui/login](http://127.0.0.1:8080/desk-ui/login) and sign in to workspace `default` as `developer@baobab.local` / `developer-secret` (local only).
 
-The example app installs like any app: `baobab app install baobab-apps/baobab-task`.
+Link `baobab-cli/bin/baobab` into your PATH as `baobab`. The example app installs like any app: `baobab app install baobab-apps/baobab-task`, then `baobab up`.
 
 ```sh
 baobab down              # stop, keeping your data
-baobab up --no-setup     # start again without rebuilding
+baobab up --watch        # rebuild and restart on every change
+baobab logs task -f      # follow one app's log
 ```
 
 Next: the [quickstart](https://docs.page/DonnC/baobab/start/quickstart) tour.
 
 ### Or with Docker
 
-To try or deploy Baobab with PostgreSQL and nothing but Docker installed, build the image and start it with one script:
+To run Baobab on a server, or try it with PostgreSQL and nothing but Docker installed, build the image and start it with one script:
 
 ```sh
 git clone https://github.com/DonnC/baobab.git
@@ -120,9 +121,9 @@ flowchart LR
 ```
 
 ```sh
-baobab app create                                    # scaffold an app
-baobab release app expenses --output expenses.zip    # package it
-baobab app install expenses.zip                      # on a server: backup, rehearse, install
+baobab app create Expenses                            # scaffold an app
+baobab up                                            # build it and start
+scripts/docker/up.sh --apps "expenses"               # a server image with it inside
 ```
 
 ## Documentation
@@ -133,9 +134,8 @@ baobab app install expenses.zip                      # on a server: backup, rehe
 | [Concepts](docs/start/concepts.mdx) | The terms used throughout the docs |
 | [Build an app](docs/build.mdx) | Documents, services, scripts and portals |
 | [Architecture](docs/start/architecture.mdx) | Generation, requests and persistence |
-| [Deploy on Linux](docs/operate/install.mdx) | Packages, configuration and Nginx |
 | [Run with Docker](docs/operate/docker.mdx) | Build the image and start it with PostgreSQL |
-| [Updates and recovery](docs/operate/updates.mdx) | Framework, apps, portals and CLI |
+| [Command line](docs/reference/cli.mdx) | Every `baobab` command |
 | [Agent skills](.agents/skills/README.md) | Teach a coding agent to build with Baobab |
 
 ## Status

@@ -18,6 +18,10 @@ public final class BaobabConstants {
     public static final String FIELD_VERSION = "version";
     public static final String FIELD_ADDITIONAL_DATA = "additional_data";
 
+    /** First address segments the server serves itself; no portal may start with one. */
+    public static final java.util.Set<String> RESERVED_ADDRESSES = java.util.Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator",
+            "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3", "sso", "oauth2", "connect", "userinfo", "mcp");
+
     /** Never returned by the API; change history records that they changed, not their values. */
     public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash");
 

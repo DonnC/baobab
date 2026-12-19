@@ -53,12 +53,10 @@ The explicit tenant/actor does not imply system privileges; trusted Java entry p
 
 ```sh
 # A bot inside a Baobab app, in Java
-baobab app create --name customer-bot --description "Customer automation" --module-path com.example.customerbot --label "Customer Bot" --notes "" --author "Ada Lovelace" --email ada@example.com --rpa java
-# A standalone bot project that connects to Baobab from outside
-baobab rpa create --name customer-bot --directory ../customer-bot --language python   # or --language java
+baobab app create "Customer Bot" --package com.example.customerbot
 ```
 
-The Java app template supplies separate workflow configuration and `RunStep.java`; configuration and bean names are app-prefixed so several generated apps can coexist. A standalone project is a normal Java or Python project, not an installed app. A Python project receives the SDK copied from the CLI and runs locally until you start it with `--managed`; a Java project depends on `com.baobab:baobab-rpa-sdk` at the framework version of your checkout. Publish a standalone bot with `baobab rpa register`, which also grants one worker identity. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN` and a private `BAOBAB_RESULT_SPOOL` before running a managed worker. Grants do not create accounts or issue tokens. Generic templates add no browser library; the live samples below show Selenium and Playwright.
+A bot inside an app is ordinary app code: copy the workflow configuration and step from the [Java Playwright example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-java-rpa-playwright). A standalone bot is a normal Java or Python project, not an installed app: a Java project depends on `com.baobab:baobab-rpa-sdk`, and a Python project uses `sdk/python/rpa`. Publish a standalone bot with the SDK's `Client.register` (`POST /api/automation/external/workflows`), which also grants one worker identity; the [Selenium example](https://github.com/DonnC/baobab/tree/main/baobab-apps/python-rpa-selenium) has a `tools/register.py` for it. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN` and a private `BAOBAB_RESULT_SPOOL` before running a managed worker. Grants do not create accounts or issue tokens. Generic templates add no browser library; the live samples below show Selenium and Playwright.
 
 Open `/desk/automation`. The sidebar link appears only when enabled and authorized. Access is two permissions on **Automation Run**: `read` shows redacted state and history, and the `operate` action submits and controls runs. The roles `Automation Viewer` and `Automation Operator` come with them, `Developer` and `System Manager` hold both, and you can grant them to any role of your own. Server checks are authoritative; worker grants never imply management access.
 

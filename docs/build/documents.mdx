@@ -11,13 +11,13 @@ flowchart LR
     D --> G[Generated Java<br/>+ migrations]
     G --> R[Write rules in<br/>services and hooks]
     R --> T[baobab up<br/>check in Desk]
-    T --> Z[baobab release app<br/>ZIP]
-    Z --> I[Install on a server]
+    T --> Z[git push]
+    Z --> I[Docker image<br/>on a server]
 ```
 
 ## Create an app
 
-From a prepared source workspace, run:
+From your Baobab clone, run:
 
 ```bash
 baobab app create
@@ -27,11 +27,10 @@ Use these values for an Expenses app:
 
 | Prompt | Value |
 | --- | --- |
-| App name | `expenses` |
-| App description | `Employee expense requests` |
-| Java dotted module path | `com.example.expenses` |
-| General notes | Leave blank |
-| App label | `Expenses` |
+| App name | `Expenses` |
+| Description | `Employee expense requests` |
+| Java package | `com.example.expenses` |
+| Label | `Expenses` |
 | Author | Your name (suggested from git) |
 | Author email | Your email (suggested from git) |
 
@@ -49,9 +48,9 @@ baobab-expenses/
   src/test/java/com/example/expenses/
 ```
 
-`baobab-app.json` declares the app identity, its author, Java package, version and dependencies. Every app has an author, and `baobab release app` refuses one without. Apps made before the email was asked for may add `author_email` later. Source code belongs in your app repository; installed-app state belongs to the local workspace.
+`baobab-app.json` declares the app identity, its author, Java package, version and dependencies. Every app has an author. Apps made before the email was asked for may add `author_email` later. Source code belongs in your app repository; installed-app state belongs to the local workspace.
 
-Load the new app with `baobab up --no-setup`, whether or not Baobab is running: it builds the app and restarts the backend. `baobab dev` does this by itself.
+Load the new app with `baobab up`, whether or not Baobab is running: it builds the app and restarts the server. `baobab up --watch` does this on every change.
 
 ## Work with app repositories
 
@@ -70,7 +69,7 @@ baobab app install https://github.com/team/baobab-expenses.git
 baobab app install git@github.com:team/baobab-expenses.git --branch develop
 ```
 
-From then on, use plain `git pull` and `git push` inside the app folder. `app delete` refuses to remove an app folder that has uncommitted or unpushed work. Servers never clone: build a release ZIP in your clone and [install it on the server](/operate/apps).
+From then on, use plain `git pull` and `git push` inside the app folder. Servers never clone: the app is built into the [Docker image](/operate/apps#on-a-server).
 
 ## Document definitions
 
@@ -94,11 +93,11 @@ Scripts and AI tools can change a form without Desk:
 
 ```bash
 baobab document export Task --output Task.document.json
-baobab document apply Task.document.json --check
-baobab document apply Task.document.json
+baobab document import Task.document.json --check
+baobab document import Task.document.json
 ```
 
-`apply` saves the layout as the form builder does, with the same checks, and lists the fields it adds, removes or changes. The document type comes from `name` in the file; a type that does not exist yet is created in the app named in `module`. `--check` saves nothing.
+`import` saves the layout as the form builder does, with the same checks, and lists the fields it adds, removes or changes. The document type comes from `name` in the file; a type that does not exist yet is created in the app named in `module`. `--check` saves nothing.
 
 The server must run in builder mode, and the access token in `BAOBAB_TOKEN` must belong to someone who may design the document. The request behind it is `PUT /api/core/document/{type}/authoring` with `{"vant_schema": {...}}`, and `?check=true` to only check it.
 
@@ -174,25 +173,15 @@ To start a document from another one's layout, choose **Copy form** in its build
 
 A form script can set it too, with `frm.set_df_property('body', 'text_highlights', [...])`. It only changes how the text looks.
 
-## Build and package
+## Build and test
 
-After adding your definitions and code:
-
-```bash
-baobab setup
-baobab up --no-setup
-```
-
-Check the app in Desk, then stop the stack before producing a release:
+After adding your definitions and code, run `baobab up` and check the app in Desk. Run its tests with Maven from the app folder:
 
 ```bash
-baobab down
-baobab release app expenses --output dist    # dist/baobab-expenses-0.1.0.zip
+cd baobab-apps/baobab-expenses && ../../mvnw test
 ```
 
-`--output` takes a folder, or a file name ending in `.zip`.
-
-The release build tests and compiles the app and its registered portals. Install the resulting ZIP through [app management](/operate/apps).
+A server gets the app through the [Docker image](/operate/apps#on-a-server).
 
 ## Depend on another app
 
@@ -201,7 +190,7 @@ Shared capabilities, such as customer lookup, messaging or directory sign-in, be
 Declare the dependency when you create the app:
 
 ```bash
-baobab app create --depends-on customer
+baobab app create Expenses --needs customer
 ```
 
 The CLI adds the dependency to `baobab-app.json` and a `provided` Maven dependency to `pom.xml`. That lets your code compile against the other app's services and inject them as ordinary Spring beans:
@@ -217,21 +206,19 @@ Baobab enforces the declaration:
 | Operation | Check |
 | --- | --- |
 | Build | Dependency app modules are built first. |
-| Release | The dependency's JAR is left out; it ships in its own release. |
-| Install and enable | Refused until every dependency is installed, enabled and in range. |
-| Uninstall, delete and deactivate | Refused while an enabled app depends on the app. |
-| Upgrade | The final set of apps must satisfy every constraint. Upgrade related apps together. |
-| Server startup | Refused if an enabled app's dependency is missing or disabled. |
+| `app install` | Refused until every dependency is installed and in range. |
+| `app uninstall` | Refused while an installed app depends on the app. |
+| Server startup | Refused if an installed app's dependency is missing or out of range. Update related apps together. |
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version, and let dependent apps choose when to move by updating their constraint.
 
 ## Generation and installation
 
-Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before release.
+Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before it reaches a server.
 
 App installation deploys trusted Java code into the shared runtime. It is not an untrusted plugin sandbox. Review dependencies, startup actions, migrations and portal assets before installation.
 
-For the detailed blueprint, inspect the [Task app source](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task). Existing installations must follow [update safeguards](/operate/updates), not overwrite their files with a fresh install.
+For the detailed blueprint, inspect the [Task app source](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task). Back up an existing installation before it takes a new version of an app.
 
 [Creation and migration internals](/build/generation) explains the actual authoring-save sequence, template generation, live DDL and startup passes. [Persistence planning](/build/persistence) explains how a registered field becomes either a physical column or a JSON payload value.
 

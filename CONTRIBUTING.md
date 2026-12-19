@@ -16,28 +16,16 @@ Follow the [quickstart](docs/start/quickstart.mdx), fork the repository and crea
 
 ## Verify
 
-Stop local services before rebuilding. From the repository root:
+From the repository root:
 
 ```sh
-baobab down
-baobab setup
+./mvnw test                                   # Framework, CLI and example apps
+(cd desk && npm ci && npx ng test --watch=false)
 ```
 
-This runs backend tests and prepares Desk. Run CLI regression tests with the workspace interpreter:
+CI runs one Linux job on every pull request: the backend, CLI, Desk, SDK and documentation checks. It does not cover Windows or macOS, real PostgreSQL, bots end to end or Desk screens in a browser. Run those yourself when your change touches them. For PostgreSQL, point `BAOBAB_IMPORT_TEST_URL`, `BAOBAB_IMPORT_TEST_USERNAME` and `BAOBAB_IMPORT_TEST_PASSWORD` at a throwaway database; the CLI's backup and restore tests also need `psql` and `pg_dump`.
 
-```sh
-baobab-cli/.venv/bin/python -m unittest discover -s baobab-cli/tests -t baobab-cli -v   # Windows: baobab-cli\.venv\Scripts\python.exe
-```
-
-CI runs one Linux job on every pull request: the backend, CLI, Desk, SDK and documentation checks above. It does not cover Windows or macOS, bots end to end, real PostgreSQL, Desk screens in a browser or load. Run those yourself when your change touches them:
-
-```sh
-baobab test automation                               # bots end to end through the CLI
-baobab test automation --database postgres --desk   # the same on PostgreSQL, with the Desk screens
-baobab test load                                     # Locust load smoke; see the load-testing guide
-```
-
-For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. For load tests, use the [isolated CLI test runner](docs/reference/load-testing/README.md). Record the workload, environment, failures and actual results; planned concurrency is not demonstrated capacity. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
+For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
 
 ## Tester personas
 

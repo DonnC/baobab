@@ -85,7 +85,7 @@ Open this folder's `pom.xml` in your IDE to work on the app; that does not insta
 or enable it. The independent Java SDK lives at `sdk/java/rpa` and
 has no Spring or Baobab runtime dependency. A plain external Java project can use
 the same step/resource contracts, `AutomationClient` and `Worker` without this app.
-Generate one with `baobab rpa create --name my-bot --directory my-bot --language java`.
+Start one as a normal Maven project that depends on `com.baobab:baobab-rpa-sdk`.
 
 Other native apps inject `com.baobab.rpa.AutomationManager` to start, inspect,
 pause, resume or stop a run and update its data with a revision fence at safe

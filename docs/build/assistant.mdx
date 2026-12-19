@@ -152,7 +152,7 @@ class ClaimsAgent implements BaobabAiAgent {
 
 The assistant reads markdown from `baobab/knowledge/**` on the classpath and needs no configuration:
 
-- The server build packages `.agents/skills`, `docs` and the vant-flow skill from Desk's `node_modules`. Run `npm ci` in `desk` before building the server. `baobab setup` does this.
+- The server build packages `.agents/skills`, `docs` and the vant-flow skill from Desk's `node_modules`. `baobab up` installs Desk's packages before building the server.
 - New skills and docs are picked up on the next build.
 - Every request carries the Baobab and vant-flow entry skills and an index of all files. The assistant searches and reads the rest when it needs them, and names the guide it relied on in plain words, never file paths.
 

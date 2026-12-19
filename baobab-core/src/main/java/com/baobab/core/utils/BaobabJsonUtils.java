@@ -20,7 +20,8 @@ import java.util.Map;
 @Slf4j
 public class BaobabJsonUtils {
 
-    private static ObjectMapper mapper;
+    /** Spring replaces it with the configured mapper; tools that run without Spring, such as the CLI, use Jackson's defaults. */
+    private static ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.shared();
     private final ObjectMapper configuredMapper;
     private final ObjectMapper losslessMapper;
 

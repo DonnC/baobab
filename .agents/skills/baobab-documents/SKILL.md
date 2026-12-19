@@ -37,7 +37,7 @@ curl $AUTH -X PUT -H "Content-Type: application/json" -d @expense.json \
 
 The body has `vant_schema`, `extracted_schema` and `client_script`. `extracted_schema` needs `document_type`, `module` (the app id) and `fields`; see the contract below.
 
-A save is live at once: the running backend has the new fields and table, so `baobab dev` does not restart for it. The regenerated `_<Document>.java` is compiled with your next Java change (or `baobab dev` restart); until then the new fields are reached by name, not by getter. Inspect the diff.
+A save is live at once: the running backend has the new fields and table, so `baobab up --watch` does not restart for it. The regenerated `_<Document>.java` is compiled with your next Java change (or `baobab up`); until then the new fields are reached by name, not by getter. Inspect the diff.
 
 **Editing files by hand** is possible but easy to get wrong. Change metadata, authoring and `_<Document>.java` together and add a changelog. At startup the server applies metadata to the database by itself, so a forgotten changelog may seem fine locally. Prefer the API.
 
@@ -194,16 +194,16 @@ Startup order: authoring state (120), app changelogs (180), schema sync (200: ta
 
 Rules:
 
-- **Never edit, rename or delete a migration that has run.** Add a new file. Updates refuse rewritten history.
+- **Never edit, rename or delete a migration that has run.** Add a new file; Liquibase refuses a changed one at start.
 - **Released migrations must be additive.** New files must be Liquibase XML and may only use: `createTable`, `addColumn`, `createIndex`, `addUniqueConstraint`, `addForeignKeyConstraint`, `addCheckConstraint`, `addPrimaryKey`, `createSequence`, `insert`, and existence preconditions (`tableExists`, `columnExists`, `indexExists`, `foreignKeyConstraintExists`, `primaryKeyExists`, `sequenceExists`, with `not`, `and`, `or`).
-- Raw `<sql>`, custom changes, drops, renames and type changes are refused by `baobab app update` and `release upgrade`. There is no `--force`.
+- Avoid raw `<sql>`, custom changes, drops, renames and type changes in migrations a server will run; back up before a server takes them.
 - A field disappearing from a form is not a reason to drop its column. Leave columns in place.
 - To change a value or a type, add a new field and move data with a job through the document service.
 - Definitions own document tables, columns, link foreign keys and the `fidx_`/`fuq_` indexes. Migrations own other indexes, constraints and tables that are not documents. A column no field describes is set aside as `__del_…`.
 - Defaults fill new records only. `required` is checked on every save, after hooks, also in table rows; a record whose field was already empty still saves. Fields that are hidden or conditional in the form, or that its script hides or makes optional, are checked by the form only; use a hook for those.
-- To rename, retype or split a field on a live system: add the new one, fill it with a job, switch code over, then keep the old one hidden and read-only. A release that removes or retypes a field is refused.
+- To rename, retype or split a field on a live system: add the new one, fill it with a job, switch code over, then keep the old one hidden and read-only.
 - A field made unique while records share a value gets its index only once they are fixed; `kind` `UNIQUE_WAITING` below.
-- Check with `baobab document drift [TYPE]`, `GET /api/system/schema?document=TYPE` (design rights) or `Baobab.schema().differences("Task")` (checks no permissions). Guide: docs/build/schema-changes.mdx.
+- Check with `baobab document check [TYPE]`, `GET /api/system/schema?document=TYPE` (design rights) or `Baobab.schema().differences("Task")` (checks no permissions). Guide: docs/build/schema-changes.mdx.
 
 ```xml
 <changeSet id="20261105120000-expense-add-currency" author="your-name">

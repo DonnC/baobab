@@ -20,11 +20,10 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 
 # Maven: the project's own <version>, or the baobab-parent <parent> version.
 POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml"]
-POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml"]
-PYPROJECT = ["baobab-cli/pyproject.toml", "sdk/python/rpa/pyproject.toml"]
+POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-cli/pom.xml"]
+PYPROJECT = ["sdk/python/rpa/pyproject.toml"]
 PACKAGE_JSON = ["desk/package.json", "sdk/typescript/portal/package.json", "sdk/typescript/ui/package.json",
                 "desk/projects/ui-angular/package.json"]
-PY_INIT = "baobab-cli/src/baobab_cli/__init__.py"
 
 
 def _own_pom(text: str, version: str | None) -> tuple[str, str]:
@@ -46,13 +45,6 @@ def _parent_pom(text: str, version: str | None) -> tuple[str, str]:
 
 def _pyproject(text: str, version: str | None) -> tuple[str, str]:
     match = re.search(r'(?m)^version = "([^"]+)"', text)
-    if version is None:
-        return text, match.group(1)
-    return text[:match.start(1)] + version + text[match.end(1):], match.group(1)
-
-
-def _py_init(text: str, version: str | None) -> tuple[str, str]:
-    match = re.search(r'__version__ = "([^"]+)"', text)
     if version is None:
         return text, match.group(1)
     return text[:match.start(1)] + version + text[match.end(1):], match.group(1)
@@ -81,7 +73,6 @@ def _shipped_apps(file: str, marker: str) -> list[str]:
 def targets() -> list[tuple[str, callable]]:
     return ([(path, _own_pom) for path in POM_OWN] + [(path, _parent_pom) for path in POM_PARENT]
             + [(path, _pyproject) for path in PYPROJECT] + [(path, _package_json) for path in PACKAGE_JSON]
-            + [(PY_INIT, _py_init)]
             + [(path, _parent_pom) for path in _shipped_apps("pom.xml", "<artifactId>baobab-parent</artifactId>")]
             + [(path, _sdk_pin) for path in _shipped_apps("pyproject.toml", "baobab-rpa-sdk==")])
 

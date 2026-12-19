@@ -22,17 +22,17 @@ Saving a form also writes a migration file into your app when the table has to c
 
 ## What a change does
 
-| Change | Effect on records that exist | On a server |
+| Change | Effect on records that exist | What to do |
 | --- | --- | --- |
-| Add a field | It is empty | Allowed |
-| Add or change a default | None. Defaults fill new records only | Allowed |
-| Make a field **Required** | None. Records where it is empty can still be saved; a new record, or one that has a value, cannot leave it empty. The column itself still accepts an empty value | Allowed |
-| Make a field **Unique** | None. If records share a value, the index [waits](#unique-fields-that-wait) | Allowed |
-| Change a field's type | The field is empty. The old values stay in a column named `__del_<time>_<field>` | Refused by `baobab app update` |
-| Rename a field | The same as removing it and adding another | Refused by `baobab app update` |
-| Remove a field | The values stay in a `__del_` column | Refused by `baobab app update` |
+| Add a field | It is empty | Nothing |
+| Add or change a default | None. Defaults fill new records only | Nothing |
+| Make a field **Required** | None. Records where it is empty can still be saved; a new record, or one that has a value, cannot leave it empty. The column itself still accepts an empty value | Nothing |
+| Make a field **Unique** | None. If records share a value, the index [waits](#unique-fields-that-wait) | Correct the duplicates |
+| Change a field's type | The field is empty. The old values stay in a column named `__del_<time>_<field>` | The steps below |
+| Rename a field | The same as removing it and adding another | The steps below |
+| Remove a field | The values stay in a `__del_` column | The steps below |
 
-An [app update](/operate/apps) refuses any release that takes a column away from existing records, so the last three need the steps below.
+The last three take values away from existing records, so a server that already holds data needs the steps below.
 
 ## Replace a field
 
@@ -78,15 +78,15 @@ Queue it once with `jobManager.enqueue("ticketRegions", "fill", Map.of())`, in e
 
 ## Unique fields that wait
 
-When a field becomes unique while records share a value, Baobab keeps the records and refuses new duplicates, but cannot add the unique index yet. The form builder says so above the form, and so does `baobab document drift`. Correct the records, then save the form again or restart; the index is added then.
+When a field becomes unique while records share a value, Baobab keeps the records and refuses new duplicates, but cannot add the unique index yet. The form builder says so above the form, and so does `baobab document check`. Correct the records, then save the form again or restart; the index is added then.
 
 Until that happens, two saves at the same moment can still store the same value.
 
 ## Check the database
 
 ```bash
-baobab document drift          # Every document
-baobab document drift Task     # One
+baobab document check          # Every document
+baobab document check Task     # One
 ```
 
 ```text

@@ -3,7 +3,7 @@ title: Run with Docker
 description: Start Baobab and PostgreSQL with Docker Compose, choose the apps in the image, and update and back it up.
 ---
 
-Docker is an optional way to try or deploy Baobab. It needs only Docker with Compose: no Java, Node.js or Python. To install on a Linux server as a service instead, see [Install on Linux](/operate/install).
+Docker is how a server runs Baobab, and a quick way to try it. It needs only Docker with Compose: no Java, Node.js or Python.
 
 ## Build and start
 
@@ -58,7 +58,7 @@ Apps are part of the image. Put yours in `baobab-apps/` and name every app the i
 scripts/docker/up.sh --apps "task my-app"
 ```
 
-List an app together with the apps it depends on. Leaving an app out of a later image stops it but keeps its tables and records. `baobab app install` and the other server commands do not apply to a container.
+List an app together with the apps it depends on. Leaving an app out of a later image stops it but keeps its tables and records. The image is built with the [`baobab` command](/reference/cli) from your clone, so an app that builds and runs with `baobab up` builds into the image the same way.
 
 ## Update
 

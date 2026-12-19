@@ -222,11 +222,11 @@ Apps cache their own results with Spring: `@Cacheable("rates")` keeps entries ap
 
 ## Performance
 
-Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. `baobab test benchmark` compares paths. H2 results say nothing about PostgreSQL.
+Use `limit` 20 by default, count in the database rather than the browser, and index what you filter on. H2 results say nothing about PostgreSQL.
 
 ## Main-record imports
 
-Desk's list toolbar opens Import. `baobab import` and `/api/imports` use the same server application service.
+Desk's list toolbar opens Import. Desk and `/api/imports` use the same server application service.
 CSV/XLSX -> upload -> explicit mapping/ignore -> background check -> review -> Start -> background results.
 Only writable tenant-scoped main app documents; child/core/virtual documents and attachments are excluded.
 Task updates preserve existing sub-task rows. Insert uses normal naming; Update requires `_target` name/ID.

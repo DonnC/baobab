@@ -10,9 +10,9 @@ flowchart TB
         APP --> SVC[Services + hooks]
         APP --> POR[Portals]
     end
-    clone -->|baobab release| REL[/Release ZIP/]
-    REL -->|install / update| RT
-    subgraph RT["Runtime (server)"]
+    clone -->|docker build| IMG[/Image/]
+    IMG -->|run| RT
+    subgraph RT["Server"]
         T1[Tenant default] & T2[Tenant acme]
     end
     DESK[Desk] --> RT
@@ -22,7 +22,7 @@ flowchart TB
 | Term | Meaning |
 | --- | --- |
 | **Clone** | Your checkout of the Baobab repository, where you develop the framework and your apps. Run `baobab up` and `baobab down` here. |
-| **Runtime** | A packaged installation on a server, built from compiled release ZIPs with no source code. Run `baobab start` and `baobab stop` here. |
+| **Server** | A running Baobab with its database. In a clone `baobab up` runs one; elsewhere the [Docker image](/operate/docker) does, with the apps built into it. |
 | **App** | A unit of business functionality: its documents, services, hooks and optional portals. Each app is its own git repository inside `baobab-apps/` and can [depend on other apps](/build/documents#depend-on-another-app). |
 | **Document** | A business record type, such as `Project` or `Task`, and the records of that type. Defined by metadata, stored in the database and served by the [document API](/build/document-api). |
 | **Metadata** | The JSON definition of a document: its fields, types, storage, naming and [relations](/build/relations). Generation turns it into Java classes and migrations. |
@@ -35,5 +35,3 @@ flowchart TB
 | **Virtual document** | A document whose records live in another system, reached through a persistence adapter you write. See [external systems](/build/external-data). |
 | **Tenant** | A separate set of data, users and permissions sharing one installation. Every request runs in one tenant. |
 | **Role and permission** | Roles group users; permissions grant a role access to modules and documents. See [authentication and access](/build/security). |
-| **Release** | A compiled ZIP of the server or an app, built in a clone with `baobab release` and installed on a runtime. |
-| **Guarded upgrade** | Replacing an installed release with a backup, a rehearsal on a copy and data comparison before anything live changes. See [updates](/operate/updates). |

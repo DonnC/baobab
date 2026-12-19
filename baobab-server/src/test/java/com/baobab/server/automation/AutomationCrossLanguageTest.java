@@ -20,10 +20,7 @@ class AutomationCrossLanguageTest {
     @Test void javaAppAndPythonWorkerExecuteTheSameDurableFlowOverHttp() throws Exception {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         if (!Files.isDirectory(root.resolve("sdk/python/rpa"))) root = root.getParent();
-        Path python = System.getenv("BAOBAB_TEST_PYTHON") == null
-            ? root.resolve("baobab-cli/.venv/Scripts/python.exe") : Path.of(System.getenv("BAOBAB_TEST_PYTHON"));
-        if (!Files.isRegularFile(python)) python = root.resolve("baobab-cli/.venv/bin/python");
-        assertThat(python).exists();
+        String python = TestPython.command();
         var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
         var store = new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "")), mapper);
         var engine = new AutomationEngine(store, mapper, Clock.systemUTC());
@@ -63,7 +60,7 @@ class AutomationCrossLanguageTest {
         });
         server.start();
         try {
-            var process = new ProcessBuilder(python.toString(), root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
+            var process = new ProcessBuilder(python, root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
             process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
             process.environment().put("AUTOMATION_TEST_URL", "http://127.0.0.1:" + server.getAddress().getPort());
             process.environment().put("AUTOMATION_TEST_RUN", run.id);

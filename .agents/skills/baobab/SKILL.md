@@ -1,6 +1,6 @@
 ---
 name: baobab
-description: Start here for any work on the Baobab framework or an app built on it. Explains what Baobab is, its vocabulary, how a clone differs from a packaged runtime, the rules that apply everywhere, and which Baobab skill covers each task. Use whenever a project contains baobab-app.json, baobab-apps/, baobab.py or a baobab command, or the user mentions Baobab, Desk, a document, a portal or a bresource file.
+description: Start here for any work on the Baobab framework or an app built on it. Explains what Baobab is, its vocabulary, how a clone differs from a server, the rules that apply everywhere, and which Baobab skill covers each task. Use whenever a project contains baobab-app.json, baobab-apps/, baobab-cli/bin/baobab or a baobab command, or the user mentions Baobab, Desk, a document, a portal or a bresource file.
 ---
 
 # Baobab
@@ -31,7 +31,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | Term | Meaning |
 | --- | --- |
 | Clone | A checkout of the Baobab repository, where the framework and apps are developed. Uses `baobab up` and `baobab down`. |
-| Runtime | A packaged installation on a server, built from compiled releases, with no source. Uses `baobab start`, `stop` and `restart`. |
+| Server | A running Baobab with PostgreSQL, from the Docker image built in a clone, with the apps inside. |
 | App | A unit of functionality: documents, services, hooks, portals. Its own git repository inside `baobab-apps/`. Trusted Java code, not a sandboxed plugin. |
 | Document | A business record type (`Task`) and its records, defined by metadata. Say document or document type. |
 | Metadata | `<Document>.bresource.json`: identity, fields, storage, naming, relations. |
@@ -70,20 +70,19 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 
 Business rules never go in `baobab-core`, `baobab-server` or `desk`. If a change is specific to one domain, it goes in an app.
 
-## Clone or runtime
+## Clone or server
 
-Work out which you are in before running a command. A clone contains `baobab.py`; a runtime has `.baobab/production.properties` and no source.
+A clone has `baobab-cli/bin/baobab` and `baobab-core/`; a server runs the Docker image (`docker compose`).
 
-| | Clone | Runtime |
+| | Clone | Server (Docker) |
 | --- | --- | --- |
-| Start and stop | `baobab up`, `baobab down` | `baobab start`, `baobab stop`, `baobab restart` |
-| Database | H2 in `.baobab/local-db/` | PostgreSQL (H2 for evaluation) |
-| Backend URL | `http://127.0.0.1:8080` | `http://127.0.0.1:8081/baobab` (default) |
-| Desk URL | `http://127.0.0.1:4200/login` | `/baobab/desk-ui/login` through the proxy |
+| Start and stop | `baobab up`, `baobab down` | `scripts/docker/up.sh`, `docker compose stop` |
+| Database | H2 in `.baobab/local-db/` | PostgreSQL |
+| Desk URL | `http://127.0.0.1:8080/desk-ui/login` (`:4200/login` with `up --desk-dev`) | `/desk-ui/login`, behind your proxy |
 | Mode | `builder`: document authoring allowed | `live`: authoring refused |
-| An app is | Source in `baobab-apps/` | A compiled release |
+| An app is | Source in `baobab-apps/` | Built into the image |
 
-Fresh clone sign-in: workspace `default`, `developer@baobab.local` / `developer-secret`. Machine client: `developer-client` / `developer-secret`. These exist only in fresh local clones. Packaged installs use passwords chosen during setup.
+Fresh clone sign-in: workspace `default`, `developer@baobab.local` / `developer-secret`. Machine client: `developer-client` / `developer-secret`. These exist only in fresh local clones. The Docker image generates passwords at first start.
 
 ## Reuse first: what already exists
 
@@ -114,7 +113,7 @@ Do not build form logic in Desk Angular when a form property or a client script 
 4. **Never edit generated files.** `_Document.java` is regenerated. Put code in `Document.java` and `DocumentService.java`.
 5. **Never edit a migration that has run.** Add a new one. Migrations for a released app must be additive.
 6. **Hooks are not delivery guarantees.** Async hooks and realtime are in memory and lost on restart. Durable work is a background job or an outbox the app builds.
-7. **Never overwrite a runtime by hand.** Do not unpack a release over an install or copy loose portal files. Use `baobab app update` or the guarded upgrade.
+7. **Never change a server by hand.** Do not copy loose app or portal files into a container. Build a new image.
 8. **Never put a machine-client secret or token in browser code**, and never put secrets in `metadata` fields returned to browsers.
 9. **Stop before rebuilding.** Run `baobab down` first on Windows, where a running server locks its JAR.
 10. **Do not erase `.baobab/local-db/` or `.baobab/files/`** to work around a startup problem.

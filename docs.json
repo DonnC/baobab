@@ -27,8 +27,7 @@
       {"title": "How Baobab fits together", "href": "/start/architecture"}
     ]},
     {"group": "Local testing", "tab": "start", "pages": [
-      {"title": "Daily startup and troubleshooting", "href": "/start/local-testing"},
-      {"title": "Optional WSL deployment", "href": "/start/wsl"}
+      {"title": "Daily startup and troubleshooting", "href": "/start/local-testing"}
     ]},
     {"group": "Application development", "tab": "build", "pages": [
       {"title": "Build with Baobab", "href": "/build"},
@@ -60,13 +59,10 @@
     ]},
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
-      {"title": "Install on Linux", "href": "/operate/install"},
       {"title": "Run with Docker", "href": "/operate/docker"},
       {"title": "Manage apps", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
-      {"title": "Branding", "href": "/operate/branding"},
-      {"title": "Updates and recovery", "href": "/operate/updates"},
-      {"title": "Tests and performance", "href": "/operate/testing"}
+      {"title": "Branding", "href": "/operate/branding"}
     ]},
     {"group": "Technical reference", "tab": "reference", "pages": [
       {"title": "Reference and source", "href": "/reference"},
@@ -75,7 +71,6 @@
       {"title": "Capabilities and limitations", "href": "/reference/status"},
       {"title": "Automation orchestration design (proposed)", "href": "/reference/automation-design"},
       {"title": "Automation verification", "href": "/reference/automation-verification"},
-      {"title": "Upgrade policy and contracts", "href": "/reference/upgrade-policy"},
       {"title": "Contributing to the docs", "href": "/reference/documentation"}
     ]}
   ],

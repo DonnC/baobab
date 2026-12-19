@@ -7,7 +7,7 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.server.config.BaobabBootstrapProperties;
 import com.baobab.server.config.BaobabWorkspaceLocator;
-import com.baobab.server.config.InstalledAppsState;
+import com.baobab.core.module.InstalledAppsState;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;

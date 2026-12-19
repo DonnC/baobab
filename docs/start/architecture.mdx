@@ -44,7 +44,7 @@ flowchart TD
 
 Metadata defines document identity, fields, storage and relations. Vant-oriented authoring data describes the form. Generation creates private Java field models and migration resources; public extension classes and services remain places for developer-owned logic.
 
-Schema generation is not permission to rewrite production data automatically. New definitions and migrations need review, and existing installations follow the [guarded update path](/operate/updates).
+Schema generation is not permission to rewrite production data automatically. New definitions and migrations need review, and existing installations take them with a backup first; see [run with Docker](/operate/docker#update).
 
 ## A document write
 
