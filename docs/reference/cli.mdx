@@ -1,11 +1,13 @@
 ---
 title: CLI command guide
-description: The baobab command builds and runs a clone, its apps and portals, and looks after their data.
+description: The baobab command builds and runs a clone or a project, its apps and portals, and looks after their data.
 ---
 
-`baobab` acts on the clone that contains your current folder, including app folders under `baobab-apps/`. It needs JDK 25, which Baobab needs anyway; Node.js is needed to build Desk and portals.
+`baobab` acts on the clone or [project](/operate/runtime#develop-apps-in-a-project) that contains your current folder, including app folders under `baobab-apps/`. It needs JDK 25, which Baobab needs anyway; Node.js is needed to build Desk and portals.
 
-Run it from the clone as `baobab-cli/bin/baobab` (on Windows `baobab-cli\bin\baobab.cmd`). It builds itself the first time. To type `baobab` from anywhere, link it into a folder on your PATH:
+In a project, the command comes with the [runtime download](/operate/runtime) (`bin/baobab`), and every command runs the Baobab version `baobab.json` pins. In an empty folder, `up`, `app create` and `app install` offer to make it a project.
+
+In a clone, run it as `baobab-cli/bin/baobab` (on Windows `baobab-cli\bin\baobab.cmd`). It builds itself the first time. To type `baobab` from anywhere, link it into a folder on your PATH:
 
 ```bash
 ln -sf "$PWD/baobab-cli/bin/baobab" ~/.local/bin/baobab
@@ -17,14 +19,14 @@ source <(baobab generate-completion)     # Tab completion in bash and zsh
 ```bash
 baobab up                # Build what changed and start; Desk at http://127.0.0.1:8080/desk-ui/login
 baobab up --watch        # ...then rebuild and restart whenever you save code, metadata or Desk
-baobab up --desk-dev     # Desk on Angular's dev server at http://127.0.0.1:4200, for working on Desk itself
+baobab up --desk-dev     # Desk on Angular's dev server at http://127.0.0.1:4200, for working on Desk itself (clone only)
 baobab build             # Build what changed, start nothing
 baobab build --layout DIR   # ...and lay out a runnable server in DIR, as the Docker image does
 baobab status
 baobab down              # Stop; data is kept
 ```
 
-`up` and `build` decide what changed for each part on its own: the framework, each app, each app's portal and Desk. Tests are skipped; run `./mvnw test` before you commit. With `--watch`, Ctrl+C stops watching and leaves Baobab running, and files that Desk's form builder writes do not trigger a rebuild.
+`up` and `build` decide what changed for each part on its own: the framework, each app, each app's portal and Desk; in a project, only the apps and their portals, since the rest comes built. After you change the version in a project's `baobab.json`, `up` backs up, moves the apps to that version, rebuilds and starts. Tests are skipped; run `./mvnw test` before you commit. With `--watch`, Ctrl+C stops watching and leaves Baobab running, and files that Desk's form builder writes do not trigger a rebuild.
 
 `--layout` copies the server, the built Desk, each installed app and the libraries the apps bring beyond the framework's own into a folder without sources, with the live settings in `config/baobab.properties`, and `bin/baobab-server` (or `bin\baobab-server.cmd` on Windows) to start it; see [the runtime download](/operate/runtime). A library the framework already has, such as `baobab-core`, is left out.
 
@@ -54,6 +56,14 @@ baobab app export-data task         # Records from a running Baobab into the app
 
 `app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
 
+### Build an app for servers
+
+```bash
+baobab app build expenses   # baobab-apps/baobab-expenses/target/baobab-expenses-0.1.0.zip
+```
+
+The package holds the app's code, its built portals and the libraries it brings beyond Baobab's own, and records the Baobab version it was built with. That version is information, not a limit: a server on a later version installs the package and says how the two differ. See [install apps](/operate/runtime#install-apps).
+
 ## Portals
 
 ```bash
@@ -82,6 +92,20 @@ baobab restore .baobab/backups/baobab-20261219-101500.zip
 ```
 
 `backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply.
+
+## On a server
+
+In the folder a server runs from, a [runtime download](/operate/runtime), its `bin/baobab` installs built apps and upgrades. The server itself is started by `bin/baobab-server` or your service manager.
+
+```bash
+bin/baobab status                                  # Whether the server answers, its version and apps
+bin/baobab app install baobab-expenses-0.1.0.zip   # With the server stopped; loaded at its next start
+bin/baobab app uninstall expenses
+bin/baobab backup
+bin/baobab upgrade baobab-runtime-0.4.0.zip        # With the server stopped; backs up first
+```
+
+Commands for developing apps, such as `up`, `build` and `app create`, say so and do nothing there.
 
 ## A running Baobab elsewhere
 

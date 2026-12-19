@@ -39,7 +39,7 @@ import java.util.SortedMap;
  *   Each has a {@code key}; a key loads once, so a later app version can add records, and records people have edited
  *   or deleted are left alone.</li>
  *   <li>{@code sample/*.json}: records to explore the app with. They load once, and only when someone asked for them
- *   ({@code baobab app install} in a clone, or {@code baobab app sample-data <app>}).</li>
+ *   ({@code baobab app install APP --sample-data}).</li>
  * </ul>
  *
  * <pre>{@code

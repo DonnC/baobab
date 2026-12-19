@@ -301,7 +301,7 @@ final class Backups {
     }
 
     private static void requireStopped(Workspace workspace, String what) {
-        if (LocalServer.backend(workspace).running().isPresent()) {
+        if (LocalServer.serving(workspace)) {
             throw new BaobabValidationException("Stop Baobab before " + what + ", so nothing writes meanwhile: baobab down");
         }
     }

@@ -4,5 +4,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p .baobab
-if [ -n "${JAVA_HOME:-}" ]; then java="$JAVA_HOME/bin/java"; else java=java; fi
-exec "$java" -XX:MaxRAMPercentage=75 @runtime/launch.args --spring.config.additional-location=file:config/baobab.properties "$@"
+# Java 25 or later: JAVA_HOME, then java on PATH, then macOS's java_home, then SDKMAN's newest.
+modern() { [ -x "$1/bin/java" ] && "$1/bin/java" -version 2>&1 | grep -Eq 'version "(2[5-9]|[3-9][0-9])'; }
+jdk=""
+for candidate in "${JAVA_HOME:-}" \
+    "$(command -v java >/dev/null 2>&1 && dirname "$(dirname "$(readlink -f "$(command -v java)")")")" \
+    "$(/usr/libexec/java_home -v 25+ 2>/dev/null || true)" \
+    $(ls -d "${SDKMAN_DIR:-$HOME/.sdkman}"/candidates/java/[0-9]* 2>/dev/null | sort -rV); do
+  if [ -n "$candidate" ] && modern "$candidate"; then jdk=$candidate; break; fi
+done
+if [ -z "$jdk" ]; then
+  echo "Baobab needs Java 25 or later. Install a JDK or JRE 25, or set JAVA_HOME to one." >&2
+  exit 1
+fi
+exec "$jdk/bin/java" -XX:MaxRAMPercentage=75 @runtime/launch.args --spring.config.additional-location=file:config/baobab.properties "$@"

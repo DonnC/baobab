@@ -1,6 +1,7 @@
 package com.baobab.cli;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.InstalledAppsState;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 import com.baobab.core.utils.BaobabJsonUtils;
@@ -15,22 +16,103 @@ import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
 import java.util.List;
 
-/** A Baobab clone: the framework source, its apps and the {@code .baobab} folder with local data. */
-public record Workspace(Path root) {
+/**
+ * Where the command works: a Baobab clone, with the framework's source; a project, whose {@code baobab.json} pins a
+ * Baobab version and whose server, Desk and shared web packages come from that version's runtime; or a server folder,
+ * a runtime that a server runs from, where {@code runtime} is the folder itself. All keep their apps in
+ * {@code baobab-apps} and their data in {@code .baobab}.
+ */
+public record Workspace(Path root, Path runtime) {
 
-    /** The nearest clone at or above {@code start}. */
+    /** A clone. */
+    public Workspace(Path root) {
+        this(root, null);
+    }
+
+    /** The nearest clone or project at or above {@code start}. */
     public static Workspace find(Path start) {
-        for (Path dir = start.toAbsolutePath().normalize(); dir != null; dir = dir.getParent()) {
-            if (Files.isRegularFile(dir.resolve("pom.xml")) && Files.isDirectory(dir.resolve("baobab-core"))
-                    && Files.isDirectory(dir.resolve("baobab-server"))) {
-                return new Workspace(dir);
-            }
+        Workspace found = lookup(start);
+        if (found == null) {
+            throw new BaobabConfigurationException("Not inside a Baobab clone, project or server folder. Change to one, or run "
+                    + "baobab up, baobab app create or baobab app install in an empty folder to make it a project.");
         }
-        throw new BaobabConfigurationException("Not inside a Baobab clone. Change to its folder and run the command again.");
+        return found;
+    }
+
+    /** The nearest clone or project at or above {@code start}, or null. */
+    static Workspace lookup(Path start) {
+        for (Path dir = start.toAbsolutePath().normalize(); dir != null; dir = dir.getParent()) {
+            if (isClone(dir)) return new Workspace(dir);
+            if (Files.isRegularFile(dir.resolve(Project.FILE))) return new Workspace(dir, Project.runtimeFor(dir));
+            if (isServerFolder(dir)) return new Workspace(dir, dir);
+        }
+        return null;
+    }
+
+    static boolean isClone(Path dir) {
+        return Files.isRegularFile(dir.resolve("pom.xml")) && Files.isDirectory(dir.resolve("baobab-core"))
+                && Files.isDirectory(dir.resolve("baobab-server"));
     }
 
     public static Workspace current() {
         return find(Path.of(""));
+    }
+
+    /** A folder a server runs from: a runtime download or a runtime laid out with apps. */
+    static boolean isServerFolder(Path dir) {
+        return Files.isRegularFile(dir.resolve(RuntimeLayout.ARGUMENTS)) && Files.isRegularFile(dir.resolve("baobab-server/server.jar"));
+    }
+
+    /** A project: apps are developed against a pinned runtime. */
+    public boolean isProject() {
+        return runtime != null && !isServer();
+    }
+
+    /** A server folder: built apps are installed, nothing is developed. */
+    public boolean isServer() {
+        return runtime != null && runtime.equals(root);
+    }
+
+    /** The framework, Desk and portal packages come built, from a runtime, in a project and on a server. */
+    public boolean builtFramework() {
+        return runtime != null;
+    }
+
+    /** Refuses a command meant for developing apps when run in a server folder. */
+    public void requireDevelopment(String command) {
+        if (isServer()) {
+            throw new BaobabValidationException("`baobab " + command + "` develops apps, in a clone or project. In a server folder: "
+                    + "status, logs, app list, app install PACKAGE.zip, app uninstall, backup, restore and upgrade.");
+        }
+    }
+
+    /** The Baobab version: a project's pin, a server's runtime, or a clone's source. */
+    public String frameworkVersion() {
+        if (isProject()) return Project.pin(root);
+        if (isServer()) return RuntimeLayout.version(serverJar());
+        try {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("<artifactId>baobab-parent</artifactId>\\s*<version>([^<]+)</version>")
+                    .matcher(Files.readString(root.resolve("pom.xml")));
+            if (matcher.find()) return matcher.group(1);
+        } catch (IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+        throw new BaobabValidationException("Cannot find the baobab-parent version in " + root.resolve("pom.xml"));
+    }
+
+    /** The built Desk the server serves. */
+    public Path deskBrowser() {
+        return builtFramework() ? runtime.resolve("desk/browser") : root.resolve(Builds.deskOutput()).resolve("browser");
+    }
+
+    /** The framework's {@code @baobab/web} package, which portals link. */
+    public Path webPackage() {
+        return isProject() ? Project.packages(this).resolve("web") : root.resolve("sdk/typescript/web");
+    }
+
+    /** The framework's {@code @baobab/ui-angular} package, which Angular portals link. */
+    public Path uiAngularPackage() {
+        return isProject() ? Project.packages(this).resolve("ui-angular") : root.resolve(Portals.UI_COMPONENTS);
     }
 
     public Path apps() {
@@ -54,10 +136,23 @@ public record Workspace(Path root) {
     }
 
     public Path serverJar() {
+        if (builtFramework()) {
+            Path jar = runtime.resolve("baobab-server/server.jar");
+            return Files.isRegularFile(jar) ? jar : null;
+        }
+        // Builds of earlier versions can stay in target; the clone's own version wins, then the newest.
         try (var jars = Files.list(root.resolve("baobab-server/target"))) {
-            return jars.filter(jar -> jar.getFileName().toString().matches("baobab-server-.*\\.jar"))
-                    .filter(jar -> !jar.getFileName().toString().endsWith("-plain.jar"))
-                    .findFirst().orElse(null);
+            List<Path> built = jars.filter(jar -> jar.getFileName().toString().matches("baobab-server-.*\\.jar"))
+                    .filter(jar -> !jar.getFileName().toString().endsWith("-plain.jar")).toList();
+            String own;
+            try {
+                own = "baobab-server-" + frameworkVersion() + ".jar";
+            } catch (RuntimeException unknownVersion) {
+                own = "";
+            }
+            String ownJar = own;
+            return built.stream().filter(jar -> jar.getFileName().toString().equals(ownJar)).findFirst()
+                    .or(() -> built.stream().max(java.util.Comparator.comparingLong(jar -> jar.toFile().lastModified()))).orElse(null);
         } catch (IOException missing) {
             return null;
         }

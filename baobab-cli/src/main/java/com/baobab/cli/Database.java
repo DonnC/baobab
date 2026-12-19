@@ -28,8 +28,12 @@ record Database(String url, String username, String password) {
             return new Database(absolute(workspace, url), environment.getOrDefault("BAOBAB_DATASOURCE_USERNAME", ""),
                     environment.getOrDefault("BAOBAB_DATASOURCE_PASSWORD", ""));
         }
-        Path settings = workspace.root().resolve("baobab-server/src/main/resources/application-local.yml");
-        try (InputStream in = Files.newInputStream(settings)) {
+        if (workspace.isServer()) return server(workspace, environment);
+        // A clone reads the server's local settings from source; a project from inside the runtime's server.
+        Path settings = workspace.isProject() ? workspace.serverJar() : workspace.root().resolve("baobab-server/src/main/resources/application-local.yml");
+        if (settings == null) throw new BaobabConfigurationException("The project's Baobab runtime has no server. Delete it from " + Project.runtimes() + " to download it again.");
+        try (java.util.zip.ZipFile jar = workspace.isProject() ? new java.util.zip.ZipFile(settings.toFile()) : null;
+             InputStream in = jar != null ? jar.getInputStream(jar.getEntry("BOOT-INF/classes/application-local.yml")) : Files.newInputStream(settings)) {
             Map<String, Object> datasource = section(section(new Yaml().load(in), "baobab"), "datasource");
             Object configured = datasource.get("url");
             if (configured == null) throw new BaobabConfigurationException("No baobab.datasource.url in " + settings);
@@ -38,6 +42,39 @@ record Database(String url, String username, String password) {
         } catch (IOException error) {
             throw new BaobabConfigurationException("Cannot read the database settings in " + settings + ": " + error.getMessage(), error);
         }
+    }
+
+    /**
+     * A server folder's database: {@code baobab.datasource.*} in {@code config/baobab.properties}, whose
+     * {@code ${BAOBAB_DB_URL}} placeholders are read from the environment, as the server reads them.
+     */
+    private static Database server(Workspace workspace, Map<String, String> environment) {
+        Path settings = workspace.root().resolve("config/baobab.properties");
+        java.util.Properties properties = new java.util.Properties();
+        try (InputStream in = Files.newInputStream(settings)) {
+            properties.load(in);
+        } catch (IOException error) {
+            throw new BaobabConfigurationException("Cannot read the database settings in " + settings + ": " + error.getMessage(), error);
+        }
+        String url = placeholders(properties.getProperty("baobab.datasource.url", ""), environment);
+        if (url.isBlank()) {
+            throw new BaobabConfigurationException("No database is set. Set BAOBAB_DB_URL, BAOBAB_DB_USER and BAOBAB_DB_PASSWORD as for the server, "
+                    + "or baobab.datasource.url in " + settings + ".");
+        }
+        return new Database(absolute(workspace, url), placeholders(properties.getProperty("baobab.datasource.username", ""), environment),
+                placeholders(properties.getProperty("baobab.datasource.password", ""), environment));
+    }
+
+    /** Replaces {@code ${NAME}} and {@code ${NAME:default}} with the environment's value, as Spring does. */
+    static String placeholders(String value, Map<String, String> environment) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\$\\{([A-Za-z0-9_.]+)(?::([^}]*))?}").matcher(value);
+        StringBuilder resolved = new StringBuilder();
+        while (matcher.find()) {
+            String found = environment.get(matcher.group(1));
+            String replacement = found != null ? found : matcher.group(2) != null ? matcher.group(2) : "";
+            matcher.appendReplacement(resolved, java.util.regex.Matcher.quoteReplacement(replacement));
+        }
+        return matcher.appendTail(resolved).toString().trim();
     }
 
     boolean isH2() {

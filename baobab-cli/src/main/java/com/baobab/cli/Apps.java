@@ -26,8 +26,11 @@ final class Apps {
     private Apps() {
     }
 
+    /** An app's manifest: under src/main/resources in its source, at the root of a built app package. */
     static Path manifestPath(Path module) {
-        return module.resolve("src/main/resources/baobab-app.json");
+        Path source = module.resolve("src/main/resources/baobab-app.json");
+        Path built = module.resolve("baobab-app.json");
+        return !Files.isRegularFile(source) && Files.isRegularFile(built) ? built : source;
     }
 
     static BaobabAppManifest read(Path module) {
@@ -130,7 +133,7 @@ final class Apps {
     }
 
     static boolean shipsSampleData(Path module) {
-        Path folder = module.resolve("src/main/resources/baobab/data/sample");
+        Path folder = manifestPath(module).resolveSibling("baobab/data/sample");
         if (!Files.isDirectory(folder)) return false;
         try (Stream<Path> files = Files.list(folder)) {
             return files.anyMatch(file -> file.toString().endsWith(".json"));

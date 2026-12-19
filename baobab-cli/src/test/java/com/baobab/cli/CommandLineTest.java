@@ -16,8 +16,8 @@ class CommandLineTest {
     @Test
     void everyAgreedCommandIsThere() {
         CommandLine root = new CommandLine(new BaobabCli());
-        assertThat(root.getSubcommands()).containsKeys("up", "down", "status", "logs", "doctor", "app", "document", "backup", "restore", "help");
-        assertThat(root.getSubcommands().get("app").getSubcommands()).containsOnlyKeys("list", "create", "install", "uninstall", "export-data");
+        assertThat(root.getSubcommands()).containsKeys("up", "down", "status", "logs", "doctor", "app", "document", "backup", "restore", "upgrade", "help");
+        assertThat(root.getSubcommands().get("app").getSubcommands()).containsOnlyKeys("list", "create", "build", "install", "uninstall", "export-data");
         assertThat(root.getSubcommands().get("document").getSubcommands()).containsOnlyKeys("export", "import", "check");
     }
 
