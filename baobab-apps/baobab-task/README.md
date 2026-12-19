@@ -30,7 +30,7 @@ Bots have [examples of their own](../python-rpa-selenium/README.md).
 
 ## Sign in with Baobab
 
-The portal's sign-in page can send people to Baobab's own page instead of asking for a password. Add a **Connected App** named `Task operations`, type **Browser or mobile**, with the portal's address (`http://127.0.0.1:8080/task-portal/` locally) and every option under **May See**. [`TaskSignInController`](src/main/java/com/baobab/task/portal/TaskSignInController.java) gives the portal the client ID, and the portal SDK does the rest. See [Sign in with Baobab](../../docs/build/single-sign-on.mdx).
+The portal's sign-in page can send people to Baobab's own page instead of asking for a password. Add a **Connected App** named `Task operations`, type **Browser or mobile**, with the portal's address (`http://127.0.0.1:8080/task-portal/` locally) and every option under **May See**. [`TaskSignInController`](src/main/java/com/baobab/task/portal/TaskSignInController.java) gives the portal the client ID, and `@baobab/web` does the rest. See [Sign in with Baobab](../../docs/build/single-sign-on.mdx).
 
 ## A look to try
 

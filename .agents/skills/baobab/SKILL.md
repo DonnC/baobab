@@ -19,7 +19,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | REST API, files, `Baobab.*`, `BaobabDB`, raw SQL, filtering, performance of reads | `baobab-data-access` |
 | Sign-in, identity providers, tokens, roles, record scopes, field policies, tenants | `baobab-security` |
 | Desk forms, form layout, client scripts, `frm`, custom buttons | `baobab-forms` |
-| Custom frontends, the portal SDK, Web Pages, guest pages | `baobab-portals` |
+| Custom frontends, `@baobab/web`, Web Pages, guest pages | `baobab-portals` |
 | Async hooks, background and scheduled jobs, realtime, metrics, error logs | `baobab-background-work` |
 | Calling other systems, external clients, virtual documents, assistant tools, knowledge and model providers | `baobab-integrations` |
 | Deploy, sites, Nginx, configuration, install or update apps on a server, backup, recovery | `baobab-operations` |
@@ -56,8 +56,7 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `baobab-server/` | Spring hosting, request security, REST APIs, bootstrap, portal hosting |
 | `desk/` | Desk (Angular 22) |
 | `extensions/` | Optional framework modules kept out of the core runtime's dependencies, such as `baobab-ai` (assistant model providers) |
-| `sdk/typescript/portal/` | `@baobab/portal-sdk`, the browser transport |
-| `sdk/typescript/ui/` | `@baobab/ui`, design tokens and `bb-` CSS classes |
+| `sdk/typescript/web/` | `@baobab/web`: the browser API client, design tokens, `bb-` CSS classes and Tailwind theme |
 | `desk/projects/ui-angular/` | `@baobab/ui-angular`, the Angular components Desk and portals share |
 | `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |

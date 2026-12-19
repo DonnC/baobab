@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { BaobabApi, BaobabApiError } from '@baobab/portal-sdk';
+import { BaobabApi, BaobabApiError } from '@baobab/web';
 
 import { routes } from './app.routes';
 import { Due, isLate } from './core/due';

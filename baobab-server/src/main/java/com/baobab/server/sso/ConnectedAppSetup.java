@@ -134,7 +134,7 @@ class ConnectedAppSetup {
 
     private static Example portal(String issuer, String clientId) {
         return new Example("Portal or single-page app", "typescript", """
-                import { BaobabApi } from '@baobab/portal-sdk';
+                import { BaobabApi } from '@baobab/web';
 
                 const api = new BaobabApi('%s', '%s');
 

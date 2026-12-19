@@ -1,6 +1,6 @@
 ---
 name: baobab-portals
-description: Build custom frontends on Baobab. Use when creating an Angular, React or Vue portal in an app, using @baobab/portal-sdk, registering or staging a build, opening a public guest route, creating Web Pages, or choosing between Desk, a Web Page and a portal.
+description: Build custom frontends on Baobab. Use when creating an Angular, React or Vue portal in an app, using @baobab/web, registering or staging a build, opening a public guest route, creating Web Pages, or choosing between Desk, a Web Page and a portal.
 ---
 
 # Baobab portals and Web Pages
@@ -27,7 +27,7 @@ baobab portal create task customer --prefix /customer
 baobab portal dev task customer --port 4300            # --url for another server
 ```
 
-This scaffolds Angular, Tailwind and linked `@baobab/portal-sdk`, `@baobab/ui` and `@baobab/ui-angular` under `portals/customer`. Build pages from the shared components (`bb-page-header`, `bb-dialog`, `bb-menu`, `BbOverlay`, `bb-status-badge`, `bb-datetime`, `bb-avatar`, `bb-empty-state`, `bb-icon`) and classes (`bb-btn`, `bb-input`, `bb-select`, `bb-card`, `bb-table`) before writing your own; rebrand by overriding `--bb-` variables. `desk/projects/ui-angular/README.md` lists them. `portal dev` serves `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to a backend that must already be running. It is hot-reload tooling only.
+This scaffolds Angular, Tailwind and linked `@baobab/web` (API client and styles) and `@baobab/ui-angular` under `portals/customer`. Build pages from the shared components (`bb-page-header`, `bb-dialog`, `bb-menu`, `BbOverlay`, `bb-status-badge`, `bb-datetime`, `bb-avatar`, `bb-empty-state`, `bb-icon`) and classes (`bb-btn`, `bb-input`, `bb-select`, `bb-card`, `bb-table`) before writing your own; rebrand by overriding `--bb-` variables. `desk/projects/ui-angular/README.md` lists them. `portal dev` serves `http://127.0.0.1:4300/customer/` and proxies `/api/**` and `/files/**` to a backend that must already be running. It is hot-reload tooling only.
 
 Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They cannot overlap, and cannot start with a reserved root: `BaobabConstants.RESERVED_ADDRESSES` (`api`, `desk`, `desk-ui`, `login`, `signup`, `files`, `actuator`, `ws`, `baobab-ws`, `error`, `h2-console`, `swagger-ui`, `v3`, `sso`, `oauth2`, `connect`, `userinfo`, `mcp`), which the server and the CLI share.
 
@@ -35,7 +35,7 @@ Mounts are lowercase paths such as `/customer` or `/partners/supplier`. They can
 
 ## Existing frontends
 
-An Angular project already inside the app: add it to the manifest below with its `source` folder, link `@baobab/portal-sdk` as `portal create` does, and `baobab up` builds it.
+An Angular project already inside the app: add it to the manifest below with its `source` folder, link `@baobab/web` as `portal create` does, and `baobab up` builds it.
 
 React, Vue or any SPA: build with `<base href="/customer/">` and a matching router basename, and copy the browser output into `src/main/resources/baobab/portals/<id>/` without a `source` in the manifest. Only browser output is served.
 
@@ -70,7 +70,7 @@ Unknown routes fall back to `index.html` for deep links; missing JS, CSS or imag
 ## Portal SDK
 
 ```typescript
-import { BaobabApi, BaobabApiError } from '@baobab/portal-sdk';
+import { BaobabApi, BaobabApiError } from '@baobab/web';
 
 const api = new BaobabApi('default');              // The tenant
 const user = await api.login(email, password);

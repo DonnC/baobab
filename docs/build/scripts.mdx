@@ -128,6 +128,6 @@ Use Java services for mandatory validation, ownership, confidential-field respon
 
 ## Custom portals
 
-The portal SDK supplies transport, not the Desk script runtime. A custom Angular portal must deliberately integrate its chosen Vant components or implement its own forms. Importing `@baobab/portal-sdk` alone does not activate Desk client scripts in that portal.
+`@baobab/web` supplies transport, not the Desk script runtime. A custom Angular portal must deliberately integrate its chosen Vant components or implement its own forms. Importing `@baobab/web` alone does not activate Desk client scripts in that portal.
 
 Implementation: [client script service](https://github.com/DonnC/baobab/blob/main/baobab-server/src/main/java/com/baobab/server/authoring/BaobabClientScriptService.java) and [Desk script bridge](https://github.com/DonnC/baobab/blob/main/desk/src/app/features/document-view/baobab-script-bridge.service.ts).

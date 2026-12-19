@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Platform
+
+- **Breaking for portals:** `@baobab/portal-sdk` and `@baobab/ui` are one package, `@baobab/web`: the API client and the styles. Import `BaobabApi` from `@baobab/web` and styles from `@baobab/web/tokens.css`, `components.css`, `tailwind-theme.css` and `vant-flow.css`, and depend on `sdk/typescript/web` instead of the two old folders. `@baobab/ui-angular` keeps its name.
+
 ## 0.2.0 - 2026-12-19
 
 ### Platform

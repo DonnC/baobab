@@ -1,8 +1,8 @@
 /*
  * Tailwind CSS 4 theme. Import after "tailwindcss" and tokens.css:
  *   @import "tailwindcss";
- *   @import "@baobab/ui/tokens.css";
- *   @import "@baobab/ui/tailwind-theme.css";
+ *   @import "@baobab/web/tokens.css";
+ *   @import "@baobab/web/tailwind-theme.css";
  * Gives utilities for every token: bg-brand, text-muted-foreground, border-border and so on.
  */
 @theme inline {

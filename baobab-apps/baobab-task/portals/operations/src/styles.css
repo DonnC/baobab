@@ -1,8 +1,8 @@
 @import "tailwindcss";
 /* Baobab's colours, type and components: rebranding Baobab rebrands this portal too. */
-@import "@baobab/ui/tokens.css";
-@import "@baobab/ui/components.css" layer(components);
-@import "@baobab/ui/tailwind-theme.css";
+@import "@baobab/web/tokens.css";
+@import "@baobab/web/components.css" layer(components);
+@import "@baobab/web/tailwind-theme.css";
 
 @layer base {
   body { background: rgb(var(--bb-background)); color: rgb(var(--bb-foreground)); font-family: var(--bb-font-sans); }
