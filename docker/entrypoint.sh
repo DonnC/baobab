@@ -13,5 +13,4 @@ for name in BAOBAB_DB_URL BAOBAB_DB_USER BAOBAB_DB_PASSWORD; do
 done
 # The image decides which apps are installed; the volume keeps the data.
 cp image/installed-apps.json .baobab/
-exec java -XX:MaxRAMPercentage=75 @runtime/launch.args \
-  --spring.config.additional-location=file:/opt/baobab/image/container.properties "$@"
+exec bin/baobab-server "$@"

@@ -1,0 +1,47 @@
+name: Prepare the build
+description: Java 25 with cached Maven downloads, the runner's Maven behind the wrapper, and Node.js with cached npm downloads.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '25'
+        cache: maven
+    - name: Download Maven dependencies through Google's Maven Central mirror
+      # Maven Central answers GitHub runners with HTTP 429 when a cache is cold.
+      shell: bash
+      run: |
+        mkdir -p ~/.m2
+        cat > ~/.m2/settings.xml <<'XML'
+        <settings>
+          <mirrors>
+            <mirror>
+              <id>google-maven-central</id>
+              <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+              <mirrorOf>central</mirrorOf>
+            </mirror>
+          </mirrors>
+        </settings>
+        XML
+    - name: Point the Maven wrapper at the runner's Maven
+      # Maven Central rate-limits downloads of the Maven distribution from GitHub runners (HTTP 429),
+      # so the wrapper uses the Maven already installed on the runner instead of downloading one.
+      shell: bash
+      run: |
+        url=$(sed -n 's/^distributionUrl=//p' .mvn/wrapper/maven-wrapper.properties | tr -d '\r')
+        name=${url##*/}; name=${name%.zip}; name=${name%-bin}
+        hash=$(python3 -c 'import sys; h=0
+        for c in sys.argv[1]: h=(h*31+ord(c))%4294967296
+        print(format(h,"x"))' "$url")
+        mkdir -p ~/.m2/wrapper/dists/$name
+        ln -sfn "$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")" ~/.m2/wrapper/dists/$name/$hash
+        ./mvnw -v
+    - uses: actions/setup-node@v6
+      with:
+        # The documented minimum.
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: |
+          desk/package-lock.json
+          baobab-apps/baobab-task/portals/operations/package-lock.json

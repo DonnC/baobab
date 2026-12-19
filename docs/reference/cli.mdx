@@ -26,7 +26,7 @@ baobab down              # Stop; data is kept
 
 `up` and `build` decide what changed for each part on its own: the framework, each app, each app's portal and Desk. Tests are skipped; run `./mvnw test` before you commit. With `--watch`, Ctrl+C stops watching and leaves Baobab running, and files that Desk's form builder writes do not trigger a rebuild.
 
-`--layout` copies the server, the built Desk, each installed app and the libraries the apps bring beyond the framework's own into a folder without sources, and writes `runtime/launch.args`; `java @DIR/runtime/launch.args` starts it. A library the framework already has, such as `baobab-core`, is left out.
+`--layout` copies the server, the built Desk, each installed app and the libraries the apps bring beyond the framework's own into a folder without sources, with the live settings in `config/baobab.properties`, and `bin/baobab-server` (or `bin\baobab-server.cmd` on Windows) to start it; see [the runtime download](/operate/runtime). A library the framework already has, such as `baobab-core`, is left out.
 
 Example apps ship under `baobab-apps/` and install like any other app: `baobab app install baobab-apps/baobab-task`.
 

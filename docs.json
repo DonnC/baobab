@@ -60,6 +60,7 @@
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
       {"title": "Run with Docker", "href": "/operate/docker"},
+      {"title": "Run the runtime download", "href": "/operate/runtime"},
       {"title": "Manage apps", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
       {"title": "Branding", "href": "/operate/branding"}

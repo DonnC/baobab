@@ -33,9 +33,14 @@ class RuntimeLayoutTest {
         assertThat(target.resolve("lib/baobab-core-0.1.0.jar")).doesNotExist();
         assertThat(target.resolve("lib/extra-lib-1.0.jar")).isRegularFile();
         String arguments = Files.readString(target.resolve("runtime/launch.args"));
-        assertThat(arguments).contains("-Dbaobab.bootstrap.workspaceRoot=" + target.toAbsolutePath().normalize())
-                .contains("baobab-task-0.1.0.jar").contains("extra-lib-1.0.jar").doesNotContain("baobab-core")
-                .contains("PropertiesLauncher").contains("--baobab.runtime.desk-path=");
+        // Relative paths, so the folder can be zipped and unpacked anywhere, Windows included.
+        assertThat(arguments).contains("-Dbaobab.bootstrap.workspaceRoot=.")
+                .contains("-Dloader.path=baobab-apps/baobab-task/lib/baobab-task-0.1.0.jar,lib/extra-lib-1.0.jar")
+                .doesNotContain("baobab-core").doesNotContain(root.toString())
+                .contains("PropertiesLauncher").contains("--baobab.runtime.desk-path=desk/browser");
+        assertThat(target.resolve("bin/baobab-server")).isExecutable();
+        assertThat(target.resolve("bin/baobab-server.cmd")).isRegularFile();
+        assertThat(Files.readString(target.resolve("config/baobab.properties"))).contains("baobab.runtime.mode=live");
     }
 
     @Test

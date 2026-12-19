@@ -1,0 +1,38 @@
+name: Runtime download
+# When a release tag (v1.2.3) is pushed, builds the server with Desk and attaches baobab-runtime-<version>.zip to
+# the tag's GitHub release, creating the release if there is none. The Docker image is built separately, by hand.
+on:
+  push:
+    tags: ['v*']
+concurrency:
+  group: release-${{ github.ref }}
+permissions:
+  contents: write
+jobs:
+  runtime:
+    name: Runtime download
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+      - name: Build the server and Desk, and lay them out
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          echo "version=$version" >> "$GITHUB_ENV"
+          test "$(cat VERSION)" = "$version" || { echo "The tag says $version but VERSION says $(cat VERSION)." >&2; exit 1; }
+          baobab-cli/bin/baobab build --layout "dist/baobab-runtime-$version"
+      - name: Show the build log when the build fails
+        if: failure()
+        run: tail -n 200 .baobab/logs/build.out.log 2>/dev/null || true
+      - name: Zip it with a checksum
+        working-directory: dist
+        run: |
+          zip -q -r -X "baobab-runtime-$version.zip" "baobab-runtime-$version"
+          sha256sum "baobab-runtime-$version.zip" > "baobab-runtime-$version.zip.sha256"
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" "dist/baobab-runtime-$version.zip" "dist/baobab-runtime-$version.zip.sha256" --clobber
