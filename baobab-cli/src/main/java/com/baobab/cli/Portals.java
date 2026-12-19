@@ -88,7 +88,8 @@ final class Portals {
     static int build(Workspace workspace, Portal portal, Path log, boolean compile) {
         if (!Files.isDirectory(portal.source())) throw new BaobabValidationException("The source of portal " + portal.id() + " is missing: " + portal.source());
         Path node = Shell.require("node", "Install Node.js 22.22.3, 24.15 or 26 to build portals.");
-        if (portal.usesUiComponents()) {
+        // In a project the components come compiled, with the runtime.
+        if (portal.usesUiComponents() && !workspace.isProject()) {
             int exit = buildUiComponents(workspace, node, log);
             if (exit != 0) return exit;
         }
@@ -111,7 +112,7 @@ final class Portals {
     }
 
     /** The shared Angular components, compiled with Desk's compiler when their sources are newer than the build. */
-    private static int buildUiComponents(Workspace workspace, Path node, Path log) {
+    static int buildUiComponents(Workspace workspace, Path node, Path log) {
         Path library = workspace.root().resolve(UI_COMPONENTS);
         Path built = library.resolve("dist/public-api.js");
         if (Files.isRegularFile(built) && Builds.snapshot(List.of(library.resolve("src"), library.resolve("package.json"), library.resolve("tsconfig.json")))

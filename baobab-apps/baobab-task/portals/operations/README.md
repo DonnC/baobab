@@ -35,11 +35,11 @@ The portal is a quick look, not a second Desk: it shows a few records and links 
 | --- | --- | --- |
 | Totals and search | `/api/task/portal/*` | A read-only query owned by the Task app. It needs read permission on Task and Project, and counts and lists only the records the user may read, without the fields hidden from them. |
 | Create and update | `/api/document/Task` | The framework's document API: permissions, validation, hooks and history, exactly as in Desk. |
-| Sign-in | `/api/auth/*` | The shared `@baobab/portal-sdk`. The token stays in memory, so a reload asks you to sign in again. |
+| Sign-in | `/api/auth/*` | The shared `@baobab/web`. The token stays in memory, so a reload asks you to sign in again. |
 | Permission hints | `/api/system/status` | Hides create and edit actions from read-only accounts. The server still enforces every rule. |
 | Hosting | `/task-portal/` | Compiled assets are public; the APIs behind them are not. |
 
-The portal has its own `package.json` and lockfile, independent of Desk, and uses the SDK from `sdk/typescript/portal` and the components from `desk/projects/ui-angular`. The read model and its controller live in the Task app's Java module, and `src/main/resources/baobab/portals.json` registers the prefix.
+The portal has its own `package.json` and lockfile, independent of Desk, and uses the SDK from `sdk/typescript/web` and the components from `desk/projects/ui-angular`. The read model and its controller live in the Task app's Java module, and `src/main/resources/baobab/portals.json` registers the prefix.
 
 | In `src/app` | Holds |
 | --- | --- |

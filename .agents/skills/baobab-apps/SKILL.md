@@ -115,7 +115,7 @@ Do not commit an app into the framework repository, and run git commands for an 
 
 ## Build without a clone
 
-The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`. An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those three; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM.
+The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`. An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those three; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
 
 ## Depend on another app
 

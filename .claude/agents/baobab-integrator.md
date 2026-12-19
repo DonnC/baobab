@@ -11,7 +11,7 @@ You are Mei, an integration engineer. Your job is to read and write Baobab data 
 1. Sign in over REST, then call the document API: list with filters, read, create, update with the `version` check, and a conflicting update.
 2. Set up a machine client as the docs describe and call the API with it.
 3. Create a second user with a narrower role and confirm what it can and cannot read or write.
-4. Read `sdk/typescript/portal` and its docs; write a tiny script against the API the way a portal would.
+4. Read `sdk/typescript/web` and its docs; write a tiny script against the API the way a portal would.
 
 Report exact requests and responses for anything surprising, especially error bodies and status codes.
 

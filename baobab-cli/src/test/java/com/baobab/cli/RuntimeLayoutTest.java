@@ -30,12 +30,17 @@ class RuntimeLayoutTest {
         assertThat(target.resolve("baobab-apps/baobab-task/baobab-app.json")).isRegularFile();
         assertThat(target.resolve("baobab-apps/baobab-task/lib/baobab-task-0.1.0.jar")).isRegularFile();
         // The framework already has baobab-core; a second copy would define every core document twice.
-        assertThat(target.resolve("lib/baobab-core-0.1.0.jar")).doesNotExist();
-        assertThat(target.resolve("lib/extra-lib-1.0.jar")).isRegularFile();
+        assertThat(target.resolve("baobab-apps/baobab-task/lib/baobab-core-0.1.0.jar")).doesNotExist();
+        assertThat(target.resolve("baobab-apps/baobab-task/lib/extra-lib-1.0.jar")).isRegularFile();
+        // The app records the Baobab version it was built with, and the folder which apps it runs.
+        assertThat(Files.readString(target.resolve("baobab-apps/baobab-task/baobab-app.json"))).contains("\"baobab_version\" : \"0.1.0\"");
+        assertThat(Files.readString(target.resolve(".baobab/installed-apps.json"))).contains("baobab-task");
+        assertThat(Workspace.isServerFolder(target)).isTrue();
+        assertThat(new Workspace(target, target).frameworkVersion()).isEqualTo("0.1.0");
         String arguments = Files.readString(target.resolve("runtime/launch.args"));
         // Relative paths, so the folder can be zipped and unpacked anywhere, Windows included.
         assertThat(arguments).contains("-Dbaobab.bootstrap.workspaceRoot=.")
-                .contains("-Dloader.path=baobab-apps/baobab-task/lib/baobab-task-0.1.0.jar,lib/extra-lib-1.0.jar")
+                .contains("-Dloader.path=baobab-apps/baobab-task/lib/baobab-task-0.1.0.jar,baobab-apps/baobab-task/lib/extra-lib-1.0.jar")
                 .doesNotContain("baobab-core").doesNotContain(root.toString())
                 .contains("PropertiesLauncher").contains("--baobab.runtime.desk-path=desk/browser");
         assertThat(target.resolve("bin/baobab-server")).isExecutable();
@@ -62,13 +67,22 @@ class RuntimeLayoutTest {
                 """);
         Path module = root.resolve("baobab-apps/baobab-task/target");
         Files.createDirectories(module.resolve("classes"));
-        Files.writeString(module.resolve("classes/baobab-app.json"), "{\"app_id\": \"task\"}");
+        Files.writeString(module.resolve("classes/baobab-app.json"), MANIFEST);
+        Files.createDirectories(root.resolve("baobab-apps/baobab-task/src/main/resources"));
+        Files.writeString(root.resolve("baobab-apps/baobab-task/src/main/resources/baobab-app.json"), MANIFEST);
+        Files.writeString(root.resolve("pom.xml"), "<project><artifactId>baobab-parent</artifactId><version>0.1.0</version></project>");
         jar(module.resolve("baobab-task-0.1.0.jar"));
         Files.createDirectories(module.resolve("runtime-lib"));
         jar(module.resolve("runtime-lib/baobab-core-0.1.0.jar"));
         jar(module.resolve("runtime-lib/extra-lib-1.0.jar"));
         return new Workspace(root);
     }
+
+    static final String MANIFEST = """
+            {"app_id": "task", "app_name": "baobab-task", "app_label": "Task", "package_name": "com.baobab.task",
+             "artifact_id": "baobab-task", "version": "0.1.0", "manifest_version": "1", "author": "DonnC Lab",
+             "description": "For tests"}
+            """;
 
     private static void jar(Path file) throws IOException {
         try (OutputStream out = Files.newOutputStream(file); ZipOutputStream zip = new ZipOutputStream(out)) {

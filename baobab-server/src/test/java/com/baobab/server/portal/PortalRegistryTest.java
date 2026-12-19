@@ -35,6 +35,23 @@ class PortalRegistryTest {
         assertThat(PortalRegistry.validPrefix("/desk-ui/custom" )).isFalse();
     }
 
+    @Test void deskOutsideTheWorkspaceNeedsAnAbsolutePath() throws Exception {
+        Path workspace = temporary.resolve("project");
+        Path desk = temporary.resolve("runtime/desk/browser");
+        Files.createDirectories(workspace);
+        Files.createDirectories(desk);
+        Files.writeString(desk.resolve("index.html"), "<base href=\"/desk-ui/\">");
+        var locator = mock(BaobabWorkspaceLocator.class);
+        when(locator.workspaceRoot()).thenReturn(workspace);
+        var loader = mock(WorkspaceAppResourceLoader.class);
+        when(loader.installedAppModules()).thenReturn(List.of());
+        var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        assertThatThrownBy(() -> new PortalRegistry(loader, mapper, locator, "../runtime/desk/browser"))
+                .isInstanceOf(BaobabConfigurationException.class).hasMessageContaining("escapes");
+        var registry = new PortalRegistry(loader, mapper, locator, desk.toString());
+        assertThat(registry.matches(new MockHttpServletRequest("GET", "/desk-ui/login"))).isTrue();
+    }
+
     @Test void mountsOnlyInstalledResourcesAndRestrictsPublicMatcherToStaticReads() throws Exception {
         PortalRegistry registry = registry("/customer");
         assertThat(registry.portals()).hasSize(1);

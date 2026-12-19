@@ -1,0 +1,31 @@
+{
+  "name": "@baobab/web",
+  "version": "0.3.0",
+  "description": "Everything a Baobab web frontend needs: a dependency-free browser client, design tokens, plain CSS components and a Tailwind theme. Used by Desk and app portals.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "default": "./index.js"
+    },
+    "./tokens.css": "./tokens.css",
+    "./components.css": "./components.css",
+    "./tailwind-theme.css": "./tailwind-theme.css",
+    "./vant-flow.css": "./vant-flow.css"
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "tokens.css",
+    "vant-flow.css",
+    "components.css",
+    "tailwind-theme.css",
+    "README.md"
+  ],
+  "sideEffects": [
+    "*.css"
+  ]
+}

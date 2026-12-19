@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { BaobabApi, BaobabApiError, BaobabUser } from '@baobab/portal-sdk';
+import { BaobabApi, BaobabApiError, BaobabUser } from '@baobab/web';
 
 interface Permission {
   read: boolean;

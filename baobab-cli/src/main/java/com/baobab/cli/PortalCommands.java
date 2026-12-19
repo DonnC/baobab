@@ -37,9 +37,9 @@ final class PortalCommands {
     private static final Set<String> RESERVED = com.baobab.core.utils.BaobabConstants.RESERVED_ADDRESSES;
     private static final List<String[]> SHARED_STYLES = List.of(
             new String[]{"tailwindcss", "@import \"tailwindcss\";"},
-            new String[]{"@baobab/ui/tokens.css", "@import \"@baobab/ui/tokens.css\";"},
-            new String[]{"@baobab/ui/components.css", "@import \"@baobab/ui/components.css\" layer(components);"},
-            new String[]{"@baobab/ui/tailwind-theme.css", "@import \"@baobab/ui/tailwind-theme.css\";"});
+            new String[]{"@baobab/web/tokens.css", "@import \"@baobab/web/tokens.css\";"},
+            new String[]{"@baobab/web/components.css", "@import \"@baobab/web/components.css\" layer(components);"},
+            new String[]{"@baobab/web/tailwind-theme.css", "@import \"@baobab/web/tailwind-theme.css\";"});
 
     @Command(name = "create", description = "Make an Angular portal in an app, served by Baobab at its own address.")
     static final class Create implements Callable<Integer> {
@@ -55,6 +55,7 @@ final class PortalCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            workspace.requireDevelopment("portal create");
             Map.Entry<Path, BaobabAppManifest> owner = Apps.find(workspace, app);
             Path module = owner.getKey();
             String address = checkPrefix(workspace, prefix == null ? "/" + name : prefix);
@@ -62,10 +63,8 @@ final class PortalCommands {
             Path source = module.resolve("portals").resolve(name);
             if (Files.exists(source)) throw new BaobabValidationException("There is already a portal in " + source + ".");
             Path npx = Shell.require("npx", "Install Node.js to make a portal.");
-            Path angular = workspace.root().resolve("desk/node_modules/@angular/cli/package.json");
-            if (!Files.isRegularFile(angular)) throw new BaobabConfigurationException("Desk's packages are not installed yet. Run `baobab up` once first.");
             // The Angular CLI version Desk uses, run on its own: Desk's copy would treat Desk as the workspace.
-            String version = String.valueOf(BaobabJsonUtils.toMap(read(angular)).get("version"));
+            String version = angularVersion(workspace);
             if (Shell.interactive(List.of(npx.toString(), "--yes", "--package=@angular/cli@" + version, "ng", "new", name, "--directory", module.relativize(source).toString(),
                     "--routing", "--style=css", "--ssr=false", "--skip-git", "--defaults", "--skip-install=true"), module, Map.of()) != 0) {
                 throw new BaobabConfigurationException("Angular could not make the portal.");
@@ -99,6 +98,7 @@ final class PortalCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            workspace.requireDevelopment("portal dev");
             Path module = Apps.find(workspace, app).getKey();
             Portals.Portal portal = Portals.of(module).stream().filter(item -> item.id().equals(name)).findFirst()
                     .orElseThrow(() -> new BaobabValidationException(app + " has no portal " + name + "."));
@@ -143,6 +143,18 @@ final class PortalCommands {
         return prefix;
     }
 
+    /** The Angular version Desk is built with: Desk's installed CLI in a clone, the components' Angular in a project. */
+    private static String angularVersion(Workspace workspace) {
+        if (workspace.isProject()) {
+            Path recorded = workspace.uiAngularPackage().resolveSibling("angular-cli.version");
+            if (!Files.isRegularFile(recorded)) throw new BaobabConfigurationException("This Baobab runtime does not record its Angular version. Delete it from " + Project.runtimes() + " to download it again.");
+            return read(recorded).strip();
+        }
+        Path angular = workspace.root().resolve("desk/node_modules/@angular/cli/package.json");
+        if (!Files.isRegularFile(angular)) throw new BaobabConfigurationException("Desk's packages are not installed yet. Run `baobab up` once first.");
+        return String.valueOf(BaobabJsonUtils.toMap(read(angular)).get("version"));
+    }
+
     /** Links the framework's portal SDK and components instead of copying them, and sets up Tailwind and the address. */
     @SuppressWarnings("unchecked")
     static void configure(Workspace workspace, Path source, String prefix) {
@@ -150,11 +162,11 @@ final class PortalCommands {
             Path packageFile = source.resolve("package.json");
             Map<String, Object> packageJson = BaobabJsonUtils.toMap(Files.readString(packageFile));
             Map<String, Object> dependencies = (Map<String, Object>) packageJson.computeIfAbsent("dependencies", key -> new LinkedHashMap<>());
-            dependencies.put("@baobab/portal-sdk", link(source, workspace.root().resolve("sdk/typescript/portal")));
-            dependencies.put("@baobab/ui", link(source, workspace.root().resolve("sdk/typescript/ui")));
-            dependencies.put("@baobab/ui-angular", link(source, workspace.root().resolve(Portals.UI_COMPONENTS)));
-            Map<String, Object> desk = (Map<String, Object>) BaobabJsonUtils.toMap(Files.readString(workspace.root().resolve("desk/package.json"))).get("dependencies");
-            for (String shared : List.of("@angular/aria", "@angular/cdk")) dependencies.putIfAbsent(shared, desk.get(shared));
+            dependencies.put("@baobab/web", link(source, workspace.webPackage()));
+            dependencies.put("@baobab/ui-angular", link(source, workspace.uiAngularPackage()));
+            // The versions of Angular's shared libraries the components are built with.
+            Map<String, Object> peers = (Map<String, Object>) BaobabJsonUtils.toMap(Files.readString(workspace.uiAngularPackage().resolve("package.json"))).get("peerDependencies");
+            for (String shared : List.of("@angular/aria", "@angular/cdk")) dependencies.putIfAbsent(shared, peers.get(shared));
             Map<String, Object> development = (Map<String, Object>) packageJson.computeIfAbsent("devDependencies", key -> new LinkedHashMap<>());
             development.putIfAbsent("tailwindcss", "^4.1.0");
             development.putIfAbsent("@tailwindcss/postcss", "^4.1.0");
@@ -186,14 +198,14 @@ final class PortalCommands {
             Path tests = source.resolve("tsconfig.spec.json");
             if (Files.isRegularFile(tests) && !Files.readString(tests).contains("@baobab/ui-angular")) {
                 // Angular's own file has comments, so it is edited as text.
-                String components = source.relativize(workspace.root().resolve(Portals.UI_COMPONENTS + "/dist/public-api")).toString().replace('\\', '/');
+                String components = source.relativize(workspace.uiAngularPackage().resolve("dist/public-api")).toString().replace('\\', '/');
                 Matcher options = Pattern.compile("(\"compilerOptions\"\\s*:\\s*\\{)").matcher(Files.readString(tests));
                 write(tests, options.replaceFirst("$1" + Matcher.quoteReplacement("\n    \"paths\": {\"@baobab/ui-angular\": [\"" + components + "\"]},")));
             }
             Path guide = source.resolve("README.md");
             String existing = Files.isRegularFile(guide) ? Files.readString(guide) : "";
-            write(guide, existing + "\n\n## In Baobab\n\nCall Baobab with `BaobabApi` from `@baobab/portal-sdk`, and use the `<bb-…>` components of "
-                    + "`@baobab/ui-angular` and the `bb-` classes of `@baobab/ui` to look like the rest of Baobab. `baobab up` builds this portal "
+            write(guide, existing + "\n\n## In Baobab\n\nCall Baobab with `BaobabApi` from `@baobab/web`, and use the `<bb-…>` components of "
+                    + "`@baobab/ui-angular` and the `bb-` classes of `@baobab/web` to look like the rest of Baobab. `baobab up` builds this portal "
                     + "into its app, served at `" + prefix + "/`; `baobab portal dev` runs it with live reload while you work.\n");
         } catch (IOException error) {
             throw new UncheckedIOException(error);

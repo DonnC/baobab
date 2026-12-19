@@ -27,7 +27,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directories: ["/desk", "/baobab-apps/baobab-task/portals/operations", "/sdk/typescript/portal", "/sdk/typescript/ui"]
+    directories: ["/desk", "/baobab-apps/baobab-task/portals/operations", "/sdk/typescript/web"]
     target-branch: develop
     schedule: {interval: monthly}
     open-pull-requests-limit: 2

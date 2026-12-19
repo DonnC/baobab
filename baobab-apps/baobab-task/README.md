@@ -4,6 +4,18 @@ Projects, tasks, sub tasks and timesheets: a small app that uses Baobab the way 
 
 Install it with `baobab app install baobab-apps/baobab-task`.
 
+## Fill it with sample records
+
+Task ships sample records to look around with: 3 projects, 18 tasks, 5 timesheets and 6 comments. They load only when you ask:
+
+```bash
+baobab app install baobab-apps/baobab-task --sample-data   # first install
+baobab app install task --sample-data                      # already installed: ask for them now
+baobab up                                                  # they load as the server starts
+```
+
+Without `--sample-data` the command asks on a terminal; `--no-sample-data` skips them. They load once into each workspace, so a later start does not add them again. Dates are relative to the day they load. The records are in [`sample/task.json`](src/main/resources/baobab/data/sample/task.json); `baobab app export-data task` writes your own records there.
+
 ## Where to look
 
 | To see | Open |
@@ -30,7 +42,7 @@ Bots have [examples of their own](../python-rpa-selenium/README.md).
 
 ## Sign in with Baobab
 
-The portal's sign-in page can send people to Baobab's own page instead of asking for a password. Add a **Connected App** named `Task operations`, type **Browser or mobile**, with the portal's address (`http://127.0.0.1:8080/task-portal/` locally) and every option under **May See**. [`TaskSignInController`](src/main/java/com/baobab/task/portal/TaskSignInController.java) gives the portal the client ID, and the portal SDK does the rest. See [Sign in with Baobab](../../docs/build/single-sign-on.mdx).
+The portal's sign-in page can send people to Baobab's own page instead of asking for a password. Add a **Connected App** named `Task operations`, type **Browser or mobile**, with the portal's address (`http://127.0.0.1:8080/task-portal/` locally) and every option under **May See**. [`TaskSignInController`](src/main/java/com/baobab/task/portal/TaskSignInController.java) gives the portal the client ID, and `@baobab/web` does the rest. See [Sign in with Baobab](../../docs/build/single-sign-on.mdx).
 
 ## A look to try
 

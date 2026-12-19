@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 
@@ -48,38 +49,55 @@ final class AppLibraries {
                 "org.springframework.boot.loader.launch.PropertiesLauncher");
     }
 
-    /** The libraries the installed apps bring beyond the framework's own, one jar per library, by artifact. */
+    /**
+     * The libraries the installed apps bring beyond the framework's own, one jar per library, by artifact. While
+     * developing, a version clash is refused; on a server it is shown and the copy that loads is kept, since an app
+     * built with another Baobab version is installed as it is.
+     */
     static Map<String, Path> libraries(Workspace workspace, Path serverJar) {
+        boolean strict = !workspace.isServer();
         Map<String, Set<String>> framework = frameworkLibraries(serverJar);
         List<InstalledAppEntry> apps = workspace.loadedApps();
         Set<String> appArtifacts = apps.stream().map(InstalledAppEntry::artifactId).collect(Collectors.toSet());
         Map<String, String> chosen = new HashMap<>();
         Map<String, Path> libraries = new LinkedHashMap<>();
         for (InstalledAppEntry app : apps) {
-            Path module = workspace.apps().resolve(app.artifactId());
-            for (Path jar : jars(module.resolve("lib"), module.resolve("target/runtime-lib"))) {
+            for (Path jar : beyondFramework(app.appId(), workspace.apps().resolve(app.artifactId()), framework, appArtifacts, strict)) {
                 String[] coordinates = coordinates(jar.getFileName().toString());
-                String artifact = coordinates[0];
-                if (appArtifacts.contains(artifact)) continue; // Apps are loaded as apps, not as libraries.
-                Set<String> frameworkVersions = framework.get(artifact);
-                if (frameworkVersions != null) {
-                    // Baobab's copy is the one that loads, so the app must be built against it.
-                    if (!frameworkVersions.contains(coordinates[1])) {
-                        throw new BaobabConfigurationException("App " + app.appId() + " brings " + artifact + " " + coordinates[1]
-                                + ", but Baobab uses " + String.join(" and ", new java.util.TreeSet<>(frameworkVersions))
-                                + ". Use Baobab's version in the app's pom.xml, or mark the dependency provided.");
-                    }
-                    continue;
-                }
-                String earlier = chosen.putIfAbsent(artifact, coordinates[1] + " (" + app.appId() + ")");
+                String earlier = chosen.putIfAbsent(coordinates[0], coordinates[1] + " (" + app.appId() + ")");
                 if (earlier != null && !earlier.startsWith(coordinates[1] + " ")) {
-                    throw new BaobabConfigurationException("App " + app.appId() + " brings " + artifact + " " + coordinates[1]
-                            + ", but another app brings " + earlier + ". Use one version in both.");
+                    String clash = "App " + app.appId() + " brings " + coordinates[0] + " " + coordinates[1] + ", but another app brings " + earlier;
+                    if (strict) throw new BaobabConfigurationException(clash + ". Use one version in both.");
+                    Terminal.warn(clash + "; the first loads.");
                 }
-                libraries.putIfAbsent(artifact, jar);
+                libraries.putIfAbsent(coordinates[0], jar);
             }
         }
         return libraries;
+    }
+
+    /**
+     * The libraries one app brings that the framework lacks; apps are loaded as apps, not as libraries. Refuses a
+     * library the framework has in another version: Baobab's copy is the one that loads, so the app must use it.
+     */
+    static List<Path> beyondFramework(String appId, Path module, Map<String, Set<String>> framework, Set<String> appArtifacts, boolean strict) {
+        List<Path> extra = new ArrayList<>();
+        for (Path jar : jars(module.resolve("lib"), module.resolve("target/runtime-lib"))) {
+            String[] coordinates = coordinates(jar.getFileName().toString());
+            if (appArtifacts.contains(coordinates[0])) continue;
+            Set<String> frameworkVersions = framework.get(coordinates[0]);
+            if (frameworkVersions != null) {
+                if (!frameworkVersions.contains(coordinates[1])) {
+                    String clash = "App " + appId + " brings " + coordinates[0] + " " + coordinates[1] + ", but Baobab uses "
+                            + String.join(" and ", new java.util.TreeSet<>(frameworkVersions));
+                    if (strict) throw new BaobabConfigurationException(clash + ". Use Baobab's version in the app's pom.xml, or mark the dependency provided.");
+                    Terminal.warn(clash + "; Baobab's loads.");
+                }
+                continue;
+            }
+            extra.add(jar);
+        }
+        return extra;
     }
 
     /** {artifact, version} from a jar's file name; the version is empty when the name has none. */
@@ -90,7 +108,7 @@ final class AppLibraries {
     }
 
     /** Artifact to versions: the server can hold two major versions of one library, such as Jackson 2 and 3. */
-    private static Map<String, Set<String>> frameworkLibraries(Path serverJar) {
+    static Map<String, Set<String>> frameworkLibraries(Path serverJar) {
         Map<String, Set<String>> libraries = new HashMap<>();
         try (ZipFile zip = new ZipFile(serverJar.toFile())) {
             zip.stream().map(entry -> entry.getName()).filter(name -> name.startsWith("BOOT-INF/lib/") && name.endsWith(".jar"))

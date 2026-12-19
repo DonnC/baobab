@@ -3,6 +3,7 @@ package com.baobab.cli;
 import com.baobab.cli.support.Shell;
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -36,6 +37,7 @@ final class ServerCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            workspace.requireDevelopment("build");
             Builds builds = new Builds(workspace);
             return workspace.exclusively(() -> {
                 List<String> parts = all ? builds.withApps(List.copyOf(builds.parts(true).keySet())) : builds.changed(true);
@@ -68,9 +70,12 @@ final class ServerCommands {
 
         @Override
         public Integer call() {
-            Workspace workspace = Workspace.current();
+            Workspace workspace = Project.currentOrCreate();
+            workspace.requireDevelopment("up");
+            if (deskDev && workspace.isProject()) throw new BaobabValidationException("--desk-dev is for working on Desk in a Baobab clone.");
             Builds builds = new Builds(workspace);
             workspace.exclusively(() -> {
+                if (workspace.isProject()) Project.followPin(workspace);
                 bringUp(workspace, builds, builds.changed(!deskDev), deskDev, Duration.ofSeconds(timeout));
                 return null;
             });
@@ -129,7 +134,7 @@ final class ServerCommands {
             if (jar == null) throw new BaobabConfigurationException("The server was not built. Run baobab up again.");
             List<String> arguments = new java.util.ArrayList<>(AppLibraries.serverArguments(workspace, jar));
             if (!deskDev) {
-                arguments.add("--baobab.runtime.desk-path=" + Builds.deskOutput() + "/browser");
+                arguments.add("--baobab.runtime.desk-path=" + workspace.deskBrowser().toAbsolutePath());
                 arguments.add("--baobab.notifications.site-url=http://127.0.0.1:" + LocalServer.SERVER_PORT + "/desk-ui");
             }
             long offset = Shell.size(backend.log());
@@ -171,6 +176,7 @@ final class ServerCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            workspace.requireDevelopment("down");
             boolean stopped = workspace.exclusively(() -> {
                 boolean any = false;
                 for (LocalServer server : List.of(LocalServer.deskDev(workspace), LocalServer.backend(workspace))) {
@@ -192,6 +198,7 @@ final class ServerCommands {
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
+            if (workspace.isServer()) return serverStatus(workspace);
             LocalServer backend = LocalServer.backend(workspace);
             Optional<ProcessHandle> server = backend.running();
             Optional<ProcessHandle> desk = LocalServer.deskDev(workspace).running();
@@ -207,6 +214,20 @@ final class ServerCommands {
                             desk.isPresent() ? DESK_DEV_URL : DESK_URL)));
             List<String> apps = workspace.loadedApps().stream().map(app -> app.appId()).toList();
             Terminal.say("Apps: " + (apps.isEmpty() ? "none" : String.join(", ", apps)));
+            return ready ? 0 : 3;
+        }
+
+        /** A server folder's server is started by a service manager, so its port is all there is to look at. */
+        private static int serverStatus(Workspace workspace) {
+            int port = LocalServer.port(workspace);
+            boolean listening = LocalServer.listening(port);
+            boolean ready = listening && LocalServer.ready(port);
+            Terminal.table(List.of("", "State", "Open"), List.of(List.of("Server", ready ? "ready" : listening ? "starting" : "not running",
+                    "http://127.0.0.1:" + port + "/desk-ui/login")));
+            Terminal.say("Baobab " + workspace.frameworkVersion() + ". Apps: " + String.join(", ",
+                    workspace.loadedApps().stream().map(app -> app.appId()).toList().isEmpty() ? List.of("none")
+                            : workspace.loadedApps().stream().map(app -> app.appId()).toList()));
+            if (!listening) Terminal.say("Start it with bin/baobab-server, or your service manager.");
             return ready ? 0 : 3;
         }
     }

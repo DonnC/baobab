@@ -1,6 +1,6 @@
 {
   "name": "@baobab/ui-angular",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Baobab's Angular components for Desk and app portals.",
   "license": "MIT",
   "type": "module",
@@ -20,7 +20,7 @@
     "@angular/aria": "^22.3.4",
     "@angular/cdk": "^22.3.3",
     "@angular/core": "^22.3.3",
-    "@baobab/ui": "*",
+    "@baobab/web": "*",
     "rxjs": "^7.8.0"
   }
 }

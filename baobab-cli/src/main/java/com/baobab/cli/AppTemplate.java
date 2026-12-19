@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** The files of a new app: its manifest, Maven project, package folders and git repository. */
@@ -22,7 +21,6 @@ record AppTemplate(String name, String slug, String description, String javaPack
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
-    private static final Pattern PARENT_VERSION = Pattern.compile("<artifactId>baobab-parent</artifactId>\\s*<version>([^<]+)</version>");
 
     AppTemplate {
         description = description.strip();
@@ -52,7 +50,7 @@ record AppTemplate(String name, String slug, String description, String javaPack
         Path module = workspace.apps().resolve(artifactId());
         if (Files.exists(module)) throw new BaobabValidationException("There is already an app in " + module + ".");
         String folder = javaPackage.replace('.', '/');
-        write(module.resolve("pom.xml"), pom(frameworkVersion(workspace)));
+        write(module.resolve("pom.xml"), pom(workspace));
         write(Apps.manifestPath(module), BaobabJsonUtils.toPrettyJson(manifest()) + "\n");
         write(module.resolve("README.md"), "# " + appLabel + "\n\n" + description + "\n\n"
                 + "- Documents: `src/main/java/" + folder + "/document`\n"
@@ -89,7 +87,22 @@ record AppTemplate(String name, String slug, String description, String javaPack
         return manifest;
     }
 
-    private String pom(String frameworkVersion) {
+    private String pom(Workspace workspace) {
+        String frameworkVersion = workspace.frameworkVersion();
+        // In a clone the app builds against the framework's source; in a project against the pinned release on JitPack.
+        String group = workspace.isProject() ? "com.github.DonnC.baobab" : "com.baobab";
+        String version = workspace.isProject() ? "v" + frameworkVersion : frameworkVersion;
+        String parentPath = workspace.isProject() ? "<relativePath/>" : "<relativePath>../../pom.xml</relativePath>";
+        String own = workspace.isProject() ? "\n    <groupId>com.baobab</groupId>" : "";
+        String repositories = workspace.isProject() ? """
+
+                    <repositories>
+                        <repository>
+                            <id>jitpack</id>
+                            <url>https://jitpack.io</url>
+                        </repository>
+                    </repositories>
+                """ : "";
         StringBuilder apps = new StringBuilder();
         for (BaobabAppManifest app : needs) {
             // Apps this one builds on are supplied at run time by their own install.
@@ -110,19 +123,19 @@ record AppTemplate(String name, String slug, String description, String javaPack
                     <modelVersion>4.0.0</modelVersion>
 
                     <parent>
-                        <groupId>com.baobab</groupId>
+                        <groupId>%s</groupId>
                         <artifactId>baobab-parent</artifactId>
                         <version>%s</version>
-                        <relativePath>../../pom.xml</relativePath>
+                        %s
                     </parent>
-
+                %s
                     <artifactId>%s</artifactId>
                     <version>0.1.0</version>
                     <name>%s</name>
-
+                %s
                     <dependencies>
                         <dependency>
-                            <groupId>com.baobab</groupId>
+                            <groupId>%s</groupId>
                             <artifactId>baobab-core</artifactId>
                             <version>%s</version>
                             <!-- The Baobab server supplies it at run time. -->
@@ -147,17 +160,7 @@ record AppTemplate(String name, String slug, String description, String javaPack
                         </dependency>
                     </dependencies>
                 </project>
-                """.formatted(frameworkVersion, artifactId(), artifactId(), frameworkVersion, apps);
-    }
-
-    private static String frameworkVersion(Workspace workspace) {
-        try {
-            Matcher matcher = PARENT_VERSION.matcher(Files.readString(workspace.root().resolve("pom.xml")));
-            if (matcher.find()) return matcher.group(1);
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-        throw new BaobabValidationException("Cannot find the baobab-parent version in " + workspace.root().resolve("pom.xml"));
+                """.formatted(group, version, parentPath, own, artifactId(), artifactId(), repositories, group, version, apps);
     }
 
     private static void write(Path file, String text) {
