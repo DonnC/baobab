@@ -8,11 +8,14 @@ interface Permission {
   create: boolean;
 }
 
-/** Who is signed in, and every request made as them. The SDK keeps the token in memory, so a reload asks again. */
+/**
+ * Who is signed in, and every request made as them. Baobab serves this portal on Desk's address, so it shares Desk's
+ * session cookie: a reload or a new tab stays signed in, and scripts never hold the credential.
+ */
 @Injectable({ providedIn: 'root' })
 export class Session {
   private readonly router = inject(Router);
-  private api = new BaobabApi('default');
+  private api = Session.client('default');
   private readonly current = signal<BaobabUser | null>(null);
   private readonly permissions = signal<Record<string, Permission>>({});
 
@@ -23,7 +26,7 @@ export class Session {
   readonly canWrite = computed(() => !!this.permissions()['Task']?.write);
 
   async signIn(username: string, password: string, tenant: string): Promise<void> {
-    this.api = new BaobabApi(tenant.trim());
+    this.api = Session.client(tenant.trim());
     await this.open(await this.api.login(username.trim(), password));
   }
 
@@ -31,14 +34,21 @@ export class Session {
     return this.api.signInWithBaobab({ clientId, redirectUri: document.baseURI });
   }
 
-  /** Completes a sign-in that went through Baobab's own page, if that is how the portal was opened. */
+  /**
+   * When the portal opens: completes a sign-in that went through Baobab's own page, or carries on the session the
+   * browser still has.
+   */
   async finishSignIn(): Promise<void> {
     try {
-      const user = await this.api.finishSignIn();
+      const user = (await this.api.finishSignIn()) ?? (await this.api.resume());
       if (user) await this.open(user);
     } catch (error) {
       this.notice.set(problem(error));
     }
+  }
+
+  private static client(tenant: string): BaobabApi {
+    return new BaobabApi(tenant, undefined, { session: 'cookie' });
   }
 
   async signOut(): Promise<void> {

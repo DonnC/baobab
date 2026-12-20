@@ -138,3 +138,36 @@ test('signs in on Baobab with PKCE and keeps no credential in the browser', asyn
     assert.equal(api.user, null);
   } finally { delete global.sessionStorage; delete global.history; delete global.location; }
 });
+
+test('a portal on Desk\'s address keeps Desk\'s session cookie across reloads, with the CSRF token on changes', async () => {
+  global.document = { querySelector: () => null, cookie: 'theme=dark; XSRF-TOKEN=abc%3D1' };
+  try {
+    const user = { id: '1', username: 'clerk', tenantId: 'tenant-test', roles: [] };
+    const seen = [];
+    global.fetch = async (url, options) => {
+      seen.push({ url, method: options.method ?? 'GET', credentials: options.credentials,
+        tenant: options.headers.get('X-Baobab-Tenant'), csrf: options.headers.get('X-XSRF-TOKEN'), auth: options.headers.get('Authorization') });
+      if (url === '/api/auth/me') return new Response(JSON.stringify(user));
+      if (url === '/api/auth/login') return new Response(JSON.stringify({ expiresAt: new Date(Date.now() + 60000).toISOString(), user }));
+      return new Response('{}');
+    };
+    // A reload: the browser still has the session, in whichever workspace it was opened.
+    const reloaded = new BaobabApi('default', '', { session: 'cookie' });
+    assert.deepEqual(await reloaded.resume(), user);
+    assert.equal(reloaded.tenant, 'tenant-test');
+    await reloaded.saveDocument('Task', 'T-1', { subject: 'x' });
+    await reloaded.logout();
+    assert.deepEqual(seen.map(({ url, method, credentials, tenant, csrf, auth }) => [url, method, credentials, tenant, csrf, auth]), [
+      ['/api/auth/me', 'GET', 'same-origin', null, null, null],
+      ['/api/document/Task/T-1', 'PUT', 'same-origin', 'tenant-test', 'abc=1', null],
+      ['/api/auth/logout', 'POST', 'same-origin', 'tenant-test', 'abc=1', null],
+    ]);
+    // No token comes back to the script: the cookie is the session.
+    const signedIn = new BaobabApi('tenant-test', '', { session: 'cookie' });
+    assert.deepEqual(await signedIn.login('clerk', 'secret'), user);
+    // Without a session, resume answers null; without the option it never asks.
+    global.fetch = async () => new Response(JSON.stringify({ detail: 'unauthorized' }), { status: 401 });
+    assert.equal(await new BaobabApi('default', '', { session: 'cookie' }).resume(), null);
+    assert.equal(await new BaobabApi('default', '').resume(), null);
+  } finally { delete global.document; }
+});

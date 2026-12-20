@@ -49,7 +49,7 @@ const summary = await api.request<MySummary>('/api/my-app/summary');
 await api.logout();
 ```
 
-`BaobabUser` includes the backend's extensible `metadata` map. Bearer credentials stay in private in-memory fields, never local/session storage. Requests carry the tenant header, reject traversed/arbitrary endpoint paths, preserve caller-supplied headers, and support multipart bodies without overriding their boundaries. Business commands and any custom authentication provider remain backend/app responsibilities. This thin client does not bypass permissions or implement offline document storage.
+`BaobabUser` includes the backend's extensible `metadata` map. Bearer credentials stay in private in-memory fields, never local/session storage. A portal Baobab serves on Desk's address passes `{ session: 'cookie' }` as the third argument: it signs in with Desk's HttpOnly session cookie, sends the CSRF token on changes, and `resume()` carries a session on after a reload. Requests carry the tenant header, reject traversed/arbitrary endpoint paths, preserve caller-supplied headers, and support multipart bodies without overriding their boundaries. Business commands and any custom authentication provider remain backend/app responsibilities. This thin client does not bypass permissions or implement offline document storage.
 
 ### Development and updates
 

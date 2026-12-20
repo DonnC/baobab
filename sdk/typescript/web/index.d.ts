@@ -16,7 +16,13 @@ export class BaobabApiError extends Error {
 export class BaobabApi {
   readonly tenant: string;
   readonly baseUrl: string;
-  constructor(tenant: string, baseUrl?: string);
+  /**
+   * `session: 'cookie'`: for a portal Baobab serves on Desk's address. It signs in with Desk's HttpOnly session
+   * cookie, so a reload stays signed in (`resume`). Otherwise the token is kept in memory and a reload signs in again.
+   */
+  constructor(tenant: string, baseUrl?: string, options?: { session?: 'memory' | 'cookie' });
+  /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
+  resume(): Promise<BaobabUser | null>;
   get user(): BaobabUser | null;
   login(username: string, password: string): Promise<BaobabUser>;
   /** Leaves for Baobab's sign-in page; `finishSignIn` completes it when the browser comes back. */

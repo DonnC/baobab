@@ -6,6 +6,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- A portal Baobab serves stays signed in across reloads and new tabs: `new BaobabApi(tenant, baseUrl, { session: 'cookie' })` signs in with Desk's HttpOnly session cookie and `api.resume()` carries it on. The Task portal uses it. Portals on another site keep the in-memory token. [Portals](docs/build/portals.mdx)
 - A project whose `baobab.json` was written by hand gets the Maven wrapper the first time a command runs in it; before, only a project made through the prompt had it, so its apps did not build.
 
 ## 0.3.0 - 2026-12-19

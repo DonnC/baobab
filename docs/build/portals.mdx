@@ -58,7 +58,16 @@ await api.saveDocument('Project', 'Office refit', {
 });
 ```
 
-Portals import the framework SDK rather than maintaining copied API clients. It resolves the backend prefix and handles authenticated requests. Tokens stay in memory. Rebuild affected portals when updating the SDK.
+Portals import the framework SDK rather than maintaining copied API clients. It resolves the backend prefix and handles authenticated requests. Rebuild affected portals when updating the SDK.
+
+A portal Baobab serves, on Desk's address, should keep Desk's session, so a reload or a new tab stays signed in:
+
+```ts
+const api = new BaobabApi('default', undefined, { session: 'cookie' });
+const user = await api.resume();   // the session the browser still has, or null: then show the sign-in page
+```
+
+It signs in with the same HttpOnly session cookie as Desk, sends Spring's CSRF token on changes, and never gives the credential to scripts. Signing in or out of the portal does the same in Desk, as they share the session. Without the option, the token stays in the page's memory and a reload signs in again: the choice for a portal on another site.
 
 The SDK is transport infrastructure, not the Desk form renderer. Vant components are reusable Angular components, but the Baobab-specific Desk wrapper and script bridge are not currently a supported drop-in portal UI package.
 

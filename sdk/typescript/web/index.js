@@ -16,11 +16,18 @@ export class BaobabApi {
   #expiresAt = 0;
   #identity = null;
   #single = false;
+  #cookie = false;
 
+  /**
+   * `session: 'cookie'` is for a portal Baobab serves itself, on Desk's address: it signs in with Desk's HttpOnly
+   * session cookie, so a reload or a new tab stays signed in (`resume`). Scripts still never hold the credential.
+   * Otherwise the token is kept in memory only, and a reload signs in again.
+   */
   constructor(tenant, baseUrl = typeof document === 'undefined' ? '' :
-      (document.querySelector('meta[name="baobab-base-path"]')?.getAttribute('content') ?? '')) {
+      (document.querySelector('meta[name="baobab-base-path"]')?.getAttribute('content') ?? ''), options = {}) {
     this.tenant = tenant;
     this.baseUrl = baseUrl;
+    this.#cookie = options.session === 'cookie';
   }
 
   get user() {
@@ -34,13 +41,31 @@ export class BaobabApi {
       method: 'POST', body: JSON.stringify({ username, password }),
     });
     const expiry = Date.parse(result.expiresAt);
-    if (!result.accessToken || result.user?.tenantId !== this.tenant || !Number.isFinite(expiry) || expiry <= Date.now()) {
+    if (result.user?.tenantId !== this.tenant || (!this.#cookie && (!result.accessToken || !Number.isFinite(expiry) || expiry <= Date.now()))) {
       throw new Error('Invalid Baobab authentication response');
     }
-    this.#token = result.accessToken;
-    this.#expiresAt = expiry;
+    // With the session cookie the server keeps the session alive while it is used, and answers 401 when it ends.
+    if (!this.#cookie) {
+      this.#token = result.accessToken;
+      this.#expiresAt = expiry;
+    }
     this.#identity = result.user;
     return result.user;
+  }
+
+  /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
+  async resume() {
+    if (!this.#cookie) return null;
+    try {
+      const user = await this.request('/api/auth/me', { tenant: false });
+      if (!user?.tenantId) return null;
+      this.tenant = user.tenantId;
+      this.#identity = user;
+      return user;
+    } catch (error) {
+      if (error instanceof BaobabApiError && (error.status === 401 || error.status === 403)) return null;
+      throw error;
+    }
   }
 
   /**
@@ -82,7 +107,7 @@ export class BaobabApi {
 
   /** Forgets this portal's sign-in. After `signInWithBaobab` the person stays signed in to Baobab itself. */
   async logout() {
-    try { if (this.#token && !this.#single) await this.request('/api/auth/logout', { method: 'POST' }); }
+    try { if ((this.#token || this.#cookie) && !this.#single) await this.request('/api/auth/logout', { method: 'POST' }); }
     finally { this.clearSession(); }
   }
 
@@ -100,13 +125,22 @@ export class BaobabApi {
       throw new Error('Use a local /api/ endpoint');
     }
     if (this.#expiresAt && this.#expiresAt <= Date.now()) this.clearSession();
+    const { tenant = true, ...init } = options;
+    options = init;
     const headers = new Headers(options.headers);
-    headers.set('X-Baobab-Tenant', this.tenant);
+    if (tenant) headers.set('X-Baobab-Tenant', this.tenant);
     // JSON is the default for string payloads. Preserve explicit content types and
     // let the browser set multipart boundaries for an app's FormData uploads.
     if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     if (this.#token) headers.set('Authorization', `Bearer ${this.#token}`);
-    const response = await fetch(this.baseUrl.replace(/\/$/, '') + path, { ...options, headers, credentials: 'omit' });
+    // The session cookie needs Spring's CSRF token on changes, as Desk sends it.
+    const method = (options.method ?? 'GET').toUpperCase();
+    if (this.#cookie && !this.#token && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      const csrf = typeof document === 'undefined' ? '' : document.cookie.split('; ').find(item => item.startsWith('XSRF-TOKEN='));
+      if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf.slice('XSRF-TOKEN='.length)));
+    }
+    const response = await fetch(this.baseUrl.replace(/\/$/, '') + path,
+      { ...options, headers, credentials: this.#cookie ? 'same-origin' : 'omit' });
     if (!response.ok) {
       if (response.status === 401) this.clearSession();
       let details;

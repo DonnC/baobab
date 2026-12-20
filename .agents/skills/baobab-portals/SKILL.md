@@ -83,7 +83,8 @@ await api.logout();
 
 | Member | Purpose |
 | --- | --- |
-| `new BaobabApi(tenant, baseUrl?)` | `baseUrl` defaults from `baobab-base-path` |
+| `new BaobabApi(tenant, baseUrl?, { session: 'cookie' }?)` | `baseUrl` defaults from `baobab-base-path`. `session: 'cookie'` for a portal Baobab serves on Desk's address |
+| `api.resume()` | With `session: 'cookie'`: the user of the session the browser still has (any workspace; `api.tenant` follows it), else null. Call when the portal opens |
 | `user` | The signed-in `BaobabUser`, or null |
 | `login(username, password)`, `logout()`, `clearSession()` | Session |
 | `request<T>(path, options?)` | Any API path; multipart supported |
@@ -94,7 +95,8 @@ Errors throw `BaobabApiError` with `status` and `details`; show `details.detail`
 
 Important behaviour:
 
-- The token lives in memory only and requests send no cookies. **A page reload signs the user out** unless the portal handles it. Portal and Desk sign-ins are separate.
+- With `session: 'cookie'` (portals Baobab serves): Desk's HttpOnly session cookie, `credentials: 'same-origin'`, the `XSRF-TOKEN` cookie sent as `X-XSRF-TOKEN` on changes; a reload resumes with `api.resume()`; portal and Desk share the sign-in and sign-out. The Task portal does this in `core/session.ts`.
+- Without it (portals on another site): the token lives in memory only and requests send no cookies, so **a page reload signs the user out**; use Sign in with Baobab.
 - Create, list and delete go through `request`.
 - The SDK does not bypass permissions, and has no offline storage.
 - A deployed bundle holds a compiled snapshot of the SDK. Rebuild portals after updating it.
