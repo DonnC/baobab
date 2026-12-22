@@ -90,7 +90,61 @@
       "label": "Definition",
       "fieldtype": "text",
       "storage": "jsonb",
-      "required": true,
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor",
+      "fieldname": "editor",
+      "label": "Editor",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Guided\nJSON"
+    },
+    {
+      "field_id": "workflow-steps",
+      "fieldname": "steps",
+      "label": "Steps",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "WorkflowEditorStep"
+    },
+    {
+      "field_id": "workflow-approvers",
+      "fieldname": "approvers",
+      "label": "Approvers",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "WorkflowEditorApprover"
+    },
+    {
+      "field_id": "workflow-moves",
+      "fieldname": "moves",
+      "label": "Moves",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "WorkflowEditorMove"
+    },
+    {
+      "field_id": "workflow-route",
+      "fieldname": "route",
+      "label": "Route",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
       "indexed": false,
       "in_list_view": false
     }

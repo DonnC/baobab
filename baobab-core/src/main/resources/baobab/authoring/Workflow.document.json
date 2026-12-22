@@ -34,18 +34,48 @@
               "mandatory": false,
               "indexed": true,
               "in_list_view": true,
-              "read_only": true,
-              "description": "Set from the definition."
+              "description": "In JSON mode it comes from the definition."
             },
             {
               "id": "workflow-document-type",
               "fieldname": "document_type",
               "fieldtype": "Data",
-              "label": "Document Type",
+              "label": "Document",
               "mandatory": false,
               "indexed": true,
               "in_list_view": true,
-              "read_only": true
+              "description": "The document it routes, such as Loan Application."
+            },
+            {
+              "id": "workflow-description",
+              "fieldname": "description",
+              "fieldtype": "Data",
+              "label": "Description"
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "workflow-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Draft\nPublished\nDisabled\nRetired",
+              "default": "Draft"
+            },
+            {
+              "id": "workflow-editor",
+              "fieldname": "editor",
+              "fieldtype": "Select",
+              "label": "Editor",
+              "options": "Guided\nJSON",
+              "in_list_view": false,
+              "description": "Guided: fill in the tables below. JSON: write the definition, for what the tables cannot express. New workflows start Guided."
             },
             {
               "id": "workflow-app",
@@ -65,20 +95,98 @@
               "read_only": true
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "workflow_steps",
+      "label": "Steps",
+      "description": "In order. The first is Draft; finals end it. Who approves each Review step goes in Approvers.",
+      "depends_on": "doc.editor !== 'JSON'",
+      "columns_count": 1,
+      "columns": [
         {
-          "id": "generated_right",
+          "id": "workflow_steps_col",
           "fields": [
             {
-              "id": "workflow-status",
-              "fieldname": "status",
-              "fieldtype": "Select",
-              "label": "Status",
-              "mandatory": true,
-              "indexed": true,
-              "in_list_view": true,
-              "options": "Draft\nPublished\nDisabled\nRetired",
-              "default": "Draft"
+              "id": "workflow-steps",
+              "fieldname": "steps",
+              "fieldtype": "ChildTable",
+              "label": "Steps",
+              "options": "WorkflowEditorStep"
+            },
+            {
+              "id": "workflow-approvers",
+              "fieldname": "approvers",
+              "fieldtype": "ChildTable",
+              "label": "Approvers",
+              "options": "WorkflowEditorApprover",
+              "description": "One line per role, person, field or rule. Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer, combine as the step's 'Approvers must' says."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_moves",
+      "label": "Moves",
+      "description": "The buttons people press and where each one goes.",
+      "depends_on": "doc.editor !== 'JSON'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_moves_col",
+          "fields": [
+            {
+              "id": "workflow-moves",
+              "fieldname": "moves",
+              "fieldtype": "ChildTable",
+              "label": "Moves",
+              "options": "WorkflowEditorMove"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_route",
+      "label": "Route",
+      "description": "The workflow in words, updated on every save.",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_route_col",
+          "fields": [
+            {
+              "id": "workflow-route",
+              "fieldname": "route",
+              "fieldtype": "Text",
+              "label": "Route",
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_json",
+      "label": "As JSON",
+      "description": "What is published and versioned. In Guided mode it is written from the tables on save.",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_json_col",
+          "fields": [
+            {
+              "id": "workflow-definition",
+              "fieldname": "definition",
+              "fieldtype": "Code",
+              "label": "Definition",
+              "mandatory": false,
+              "options": "JSON",
+              "description": "The workflow as JSON, in the same format as an app's workflow file. Its \"workflow\" and \"document\" set the name and document. Checked when you publish."
             },
             {
               "id": "workflow-checksum",
@@ -87,21 +195,6 @@
               "label": "Checksum",
               "mandatory": false,
               "read_only": true
-            },
-            {
-              "id": "workflow-description",
-              "fieldname": "description",
-              "fieldtype": "Data",
-              "label": "Description"
-            },
-            {
-              "id": "workflow-definition",
-              "fieldname": "definition",
-              "fieldtype": "Code",
-              "label": "Definition",
-              "mandatory": true,
-              "options": "JSON",
-              "description": "The workflow as JSON, in the same format as an app's workflow file. Its \"workflow\" and \"document\" set the name and document. Checked when you publish."
             }
           ]
         }

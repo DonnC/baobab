@@ -284,6 +284,12 @@ public class WorkflowCatalog implements ApplicationRunner {
         Workflow latest = rows.isEmpty() ? null : rows.getFirst();
         if (latest != null && file.checksum().equals(latest.getChecksum())) {
             byRecord.putIfAbsent(latest.getName(), file.definition());
+            if (latest.getRoute() == null || latest.getRoute().isBlank()) {
+                // Rows saved before the guided editor existed get their route in words once.
+                latest.setEditor(Workflow.JSON);
+                latest.setRoute(WorkflowEditor.describe(mapper.readTree(file.json())));
+                workflows.save(latest);
+            }
             return;
         }
         boolean off = latest != null && Workflow.DISABLED.equals(latest.getStatus())
@@ -305,6 +311,8 @@ public class WorkflowCatalog implements ApplicationRunner {
         row.setChecksum(file.checksum());
         row.setDescription(file.definition().description());
         row.setDefinition(file.json());
+        row.setEditor(Workflow.JSON);
+        row.setRoute(WorkflowEditor.describe(mapper.readTree(file.json())));
         Workflow saved = workflows.insert(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, row);
         byRecord.put(saved.getName(), file.definition());
         log.info("{} workflow {} version {} from {}/{}", off ? "Added (disabled)" : "Published", saved.getWorkflowName(),

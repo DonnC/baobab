@@ -13,12 +13,18 @@ function statusButton(frm, label, to, message, type) {
 
 frm.on('refresh', (_value, frm) => {
   frm.clear_custom_buttons();
-  if (frm.is_new() || frm.metadata.read_only) return;
+  if (frm.metadata.read_only) return;
   const status = String(frm.get_value('status') ?? 'Draft');
   const shipped = Boolean(frm.get_value('app'));
   // A published version never changes; a shipped one belongs to its app.
-  frm.set_df_property('definition', 'read_only', status !== 'Draft' || shipped);
+  const guided = String(frm.get_value('editor') || 'Guided') !== 'JSON';
+  // Guided mode writes the JSON from the tables on save; only drafts change at all.
+  frm.set_df_property('definition', 'read_only', status !== 'Draft' || shipped || guided);
+  frm.set_df_property('editor', 'read_only', status !== 'Draft' || shipped);
+  for (const table of ['steps', 'approvers', 'moves', 'workflow_name', 'document_type'])
+    frm.set_df_property(table, 'read_only', status !== 'Draft' || shipped);
   frm.set_df_property('status', 'read_only', true);
+  if (frm.is_new()) return;
   if (status === 'Draft') {
     statusButton(frm, 'Publish', 'Published',
       'Publish this workflow? It is checked in full, and new records of its document start it straight away.', 'primary');
@@ -30,3 +36,5 @@ frm.on('refresh', (_value, frm) => {
       'Enable this workflow again? Another workflow published for the same document must be disabled first.', 'primary');
   }
 });
+
+frm.on('editor', (_value, frm) => frm.trigger('refresh'));

@@ -100,6 +100,41 @@ class WorkflowSetupIntegrationTest {
     }
 
     @Test
+    void theGuidedTablesWriteTheDefinition() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String leads = role("Leads " + suffix);
+        String guided = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content("""
+                {"workflow_name": "Guided %s", "document_type": "Project",
+                 "steps": [{"step_name": "Draft", "kind": "Draft"}, {"step_name": "Review", "kind": "Review", "due": "2d"},
+                           {"step_name": "Approved", "kind": "Final"}, {"step_name": "Rejected", "kind": "Final"}],
+                 "approvers": [{"step": "Review", "approver_type": "Role", "who": "%s"}],
+                 "moves": [{"from_steps": "Draft", "action": "Submit", "to_step": "Review"},
+                           {"from_steps": "Review", "action": "Approve", "to_step": "Approved"},
+                           {"from_steps": "Review", "action": "Reject", "to_step": "Rejected", "needs_reason": true}]}
+                """.formatted(suffix, leads)), ADMIN)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.editor").value("Guided"))
+                .andExpect(jsonPath("$.route", containsString("Review (review): one " + leads + ", within 2d")))
+                .andExpect(jsonPath("$.definition", containsString("\"reason\" : true"))));
+        as(get("/api/document/Workflow/" + guided), ADMIN).andExpect(jsonPath("$.editor").value("Guided"))
+                .andExpect(jsonPath("$.steps[1].step_name").value("Review"));
+        as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.workflow_version").value(1));
+        as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN)
+                .andExpect(status().isOk());
+
+        // JSON that fits becomes rows; JSON the tables cannot show stays JSON, and the reply says why.
+        String json = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Json " + suffix, leads, ", \"scope\": \"branch\""), null)), ADMIN)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.editor").value("JSON")));
+        as(put("/api/document/Workflow/" + json).contentType(MediaType.APPLICATION_JSON).content("{\"editor\": \"Guided\"}"), ADMIN)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("limits approvers by a scope")));
+        String fits = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Fits " + suffix, leads, ""), null)), ADMIN).andExpect(status().isCreated()));
+        as(put("/api/document/Workflow/" + fits).contentType(MediaType.APPLICATION_JSON).content("{\"editor\": \"Guided\"}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.steps.length()").value(3)).andExpect(jsonPath("$.moves[0].action").value("Submit"));
+    }
+
+    @Test
     void aShippedWorkflowGivesWayWhenDisabled() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String shipped = JsonPath.<List<String>>read(as(get("/api/document/Workflow").param("filters",

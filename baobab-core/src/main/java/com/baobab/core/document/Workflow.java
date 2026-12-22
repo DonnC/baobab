@@ -15,4 +15,7 @@ public class Workflow extends _Workflow {
     public static final String DRAFT = "Draft";
     public static final String DISABLED = "Disabled";
     public static final String APP = "app";
+    /** The editor a Desk-made workflow uses: the guided tables, or its JSON. */
+    public static final String GUIDED = "Guided";
+    public static final String JSON = "JSON";
 }

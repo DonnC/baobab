@@ -17,6 +17,13 @@ and only drafts can be deleted: duplicate to change. A person needs the `workflo
 Permission `actions`) and rights on Workflow; the document's `allow_workflow` form setting must allow it (default:
 app documents yes, framework documents no). A workflow naming a Java rule the server lacks is refused with the rule's
 name. The catalog keeps each workspace's workflows in memory until a Workflow record changes.
+Guided editor (`editor` = Guided, the default for new ones without a definition): rows in `steps`
+(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, editable_fields, help), `approvers`
+(WorkflowEditorApprover: step, approver_type Role/Person/Field on the record/App rule, who, how_many, count_rejections)
+and `moves` (WorkflowEditorMove: from_steps, action, to_step, needs_reason, when_field/when_operator/when_value, after,
+help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in words. JSON mode
+covers nesting, scopes, checks and rule conditions; switching to Guided decompiles or names what does not fit. A
+definition sent alone over REST keeps JSON mode. Max 100 rows per table.
 
 ## Add one
 

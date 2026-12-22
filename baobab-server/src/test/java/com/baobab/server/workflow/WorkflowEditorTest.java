@@ -1,0 +1,80 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.workflow.WorkflowDefinitionParser;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class WorkflowEditorTest {
+    private final ObjectMapper mapper = JsonMapper.builder().build();
+    private final WorkflowEditor editor = new WorkflowEditor(mapper);
+
+    private static final List<Map<String, Object>> STEPS = List.of(
+            Map.of("step_name", "Draft", "kind", "Draft"),
+            Map.of("step_name", "Committee", "kind", "Review", "combine", "All agree", "due", "5d"),
+            Map.of("step_name", "Board", "kind", "Review"),
+            Map.of("step_name", "Corrections", "kind", "Corrections"),
+            Map.of("step_name", "Approved", "kind", "Final"),
+            Map.of("step_name", "Rejected", "kind", "Final"));
+    private static final List<Map<String, Object>> APPROVERS = List.of(
+            Map.of("step", "Committee", "approver_type", "Role", "who", "Credit Committee", "how_many", "2"),
+            Map.of("step", "Committee", "approver_type", "Role", "who", "Risk Officer"),
+            Map.of("step", "Board", "approver_type", "Role", "who", "Board", "how_many", "51%", "count_rejections", true));
+    private static final List<Map<String, Object>> MOVES = List.of(
+            Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Committee"),
+            Map.of("from_steps", "Committee", "action", "Approve", "to_step", "Board", "when_field", "amount", "when_operator", ">", "when_value", "1000000"),
+            Map.of("from_steps", "Committee", "action", "Approve", "to_step", "Approved"),
+            Map.of("from_steps", "Board", "action", "Approve", "to_step", "Approved"),
+            Map.of("from_steps", "Committee, Board", "action", "Return for corrections", "to_step", "Corrections", "needs_reason", true),
+            Map.of("from_steps", "Corrections", "action", "Resubmit", "to_step", "Committee", "after", "Start approval again"),
+            Map.of("from_steps", "Committee, Board", "action", "Reject", "to_step", "Rejected", "needs_reason", true));
+
+    @Test
+    void tablesCompileToAValidDefinitionAndBack() {
+        JsonNode definition = editor.compile("Loan Approval", "Loan", "Loans over a limit", STEPS, APPROVERS, MOVES, null);
+
+        WorkflowDefinitionParser.parse(definition);
+        JsonNode committee = definition.path("states").get(1);
+        assertThat(committee.path("approvers").path("all_of").get(0).path("need").asInt()).isEqualTo(2);
+        assertThat(committee.path("approvers").path("all_of").get(1).has("need")).isFalse();
+        assertThat(definition.path("states").get(2).path("approvers").path("reject_at").asString()).isEqualTo("none");
+        assertThat(definition.path("transitions").get(1).path("when").get(0).get(2).asInt()).isEqualTo(1000000);
+        assertThat(definition.path("transitions").get(4).path("from").size()).isEqualTo(2);
+        assertThat(definition.path("states").get(0).path("editable_by").asString()).isEqualTo("maker");
+
+        WorkflowEditor.Tables tables = editor.decompile(definition);
+        assertThat(tables.unsupported()).isEmpty();
+        JsonNode again = editor.compile("Loan Approval", "Loan", "Loans over a limit", tables.steps(), tables.approvers(), tables.moves(), definition);
+        assertThat(again).isEqualTo(definition);
+        assertThat(WorkflowEditor.describe(definition)).contains("Committee (review): 2 of Credit Committee and one Risk Officer, within 5d")
+                .contains("Approve → Board when amount > 1000000");
+    }
+
+    @Test
+    void rowsNamingUnknownStepsAreRefusedByLine() {
+        assertThatThrownBy(() -> editor.compile("W", "Loan", "", STEPS,
+                List.of(Map.of("step", "Commitee", "approver_type", "Role", "who", "X"), Map.of("step", "Draft", "approver_type", "Role", "who", "X")), MOVES, null))
+                .isInstanceOf(BaobabValidationException.class)
+                .hasMessageContaining("Approvers line 1: \"Commitee\" is not a step")
+                .hasMessageContaining("Approvers line 2: \"Draft\" is not a Review step");
+    }
+
+    @Test
+    void jsonTheTablesCannotShowIsNamed() throws Exception {
+        JsonNode definition = mapper.readTree("""
+                {"workflow":"W","document":"Loan","states":[{"name":"Draft","kind":"draft"},
+                 {"name":"Review","kind":"review","approvers":{"any_of":[{"all_of":[{"role":"A"},{"role":"B"}]},{"role":"C","scope":"branch"}]}},
+                 {"name":"Done","kind":"final"}],
+                 "transitions":[{"from":"Draft","action":"Submit","to":"Review","when":"loans.ready"},{"from":"Review","action":"Approve","to":"Done"}]}""");
+        assertThat(editor.decompile(definition).unsupported())
+                .containsExactly("\"Review\" nests approver groups", "\"Review\" limits approvers by a scope", "\"Submit\" uses an app rule as its condition");
+    }
+}

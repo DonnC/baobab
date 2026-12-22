@@ -68,6 +68,7 @@ export class SidebarComponent {
     {
       label: 'Settings',
       links: [
+        { label: 'Workflows', documentType: 'Workflow', icon: 'check-check' },
         { label: 'Branding', documentType: 'Branding', icon: 'palette' },
         { label: 'AI Settings', documentType: 'AiSettings', icon: 'sparkles' },
         { label: 'Notification Channels', documentType: 'NotificationChannel', icon: 'bell' },

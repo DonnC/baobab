@@ -1,0 +1,93 @@
+{
+  "name": "WorkflowEditorApprover",
+  "module": "core",
+  "description": "Who approves a step of a workflow made in Desk.",
+  "version": "1",
+  "is_child_table": true,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Approver Row",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowEditorApprover",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-editor-approver-step",
+              "fieldname": "step",
+              "fieldtype": "Data",
+              "label": "Step",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "The step name, as in Steps."
+            },
+            {
+              "id": "workflow-editor-approver-approver-type",
+              "fieldname": "approver_type",
+              "fieldtype": "Select",
+              "label": "Type",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "Role\nPerson\nField on the record\nApp rule",
+              "default": "Role"
+            },
+            {
+              "id": "workflow-editor-approver-who",
+              "fieldname": "who",
+              "fieldtype": "Data",
+              "label": "Who",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "A role name, a person's email, a field holding a person, or an app rule's name."
+            },
+            {
+              "id": "workflow-editor-approver-how-many",
+              "fieldname": "how_many",
+              "fieldtype": "Data",
+              "label": "How many",
+              "mandatory": false,
+              "in_list_view": true,
+              "default": "1",
+              "description": "For a role or rule: a number, all, or a share such as 51%.",
+              "placeholder": "1, 2, all or 51%"
+            },
+            {
+              "id": "workflow-editor-approver-count-rejections",
+              "fieldname": "count_rejections",
+              "fieldtype": "Check",
+              "label": "Count rejections",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Off: one rejection ends the step. On: the step fails only when enough approvals can no longer come."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

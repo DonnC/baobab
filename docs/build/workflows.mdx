@@ -151,12 +151,30 @@ class SameBranch implements WorkflowScope {
 
 Administrators and managers can set up workflows on a running Baobab, on any app's document, without a developer.
 
-1. Open **Workflow** and create one. **Definition** takes the same JSON as a workflow file; its `workflow` and
-   `document` set the name and document. A **Draft** can be saved part done.
+1. Open **Settings › Workflows** and create one. Give it a name and the document it routes, then fill in the tables. A
+   **Draft** can be saved part done.
+   - **Steps**, in order: the first is Draft, review steps need approvers, finals end it (name one Approved and one
+     Rejected). Each step can have a due time (`8h`, `3d`), fields reviewers may still edit, and help text.
+   - **Approvers**: one line per role, person, field holding a person, or app rule, with how many must approve (`1`,
+     `2`, `all` or a share such as `51%`). Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer,
+     combine as the step's **Approvers must** says: all agree, or any one group. **Count rejections** turns the veto
+     off for that line.
+   - **Moves**: the buttons. From one step or several, the button's label, where it goes, whether it needs a reason,
+     one optional condition on the record (field, operator, value), and for a return whether it comes straight back
+     to whoever returned it or starts approval again. The first matching move from a step wins, so put conditional
+     ones first.
+
+   On every save the server writes the tables as the workflow's JSON, which is what gets published and versioned, and
+   shows the **Route** in words. Set **Editor** to **JSON** to write the definition yourself, for what the tables
+   cannot show: nested approver groups, scopes, app checks, rule conditions or several conditions on one move.
+   Switching back to Guided fills the tables when they can show the JSON, and otherwise says which parts need it.
 2. Press **Publish**. It is checked in full, as a shipped file is when the server starts, and
    refused with every problem listed. A workflow that names a Java rule the server does not have is refused with the
    rule's name, so you know what to ask a developer for.
 3. New records of the document start it straight away; the form shows the Approval section and button.
+
+Over REST, send `steps`, `approvers` and `moves` rows, or a `definition` alone, which keeps the JSON editor. Each table
+holds at most 100 lines.
 
 The rules:
 

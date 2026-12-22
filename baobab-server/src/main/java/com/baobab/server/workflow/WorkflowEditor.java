@@ -1,0 +1,293 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabValidationException;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * The guided editor of a Workflow record: its Steps, Approvers and Moves tables become the same JSON an app ships, and
+ * JSON that fits the tables becomes rows again. The JSON stays the one thing that is published and versioned; the
+ * tables only make writing it easier. Settings the tables do not show (material fields, visibility, applies_when)
+ * are kept as they are.
+ */
+@Component
+class WorkflowEditor {
+    static final int MAX_ROWS = 100;
+    private static final Map<String, String> TYPES = Map.of("Role", "role", "Person", "user", "Field on the record", "field", "App rule", "rule");
+    private static final Map<String, String> THEN = Map.of("Back to whoever returned it", "back_to_returner", "Start approval again", "restart");
+    private static final Set<String> KEPT = Set.of("description", "applies_when", "visibility", "material_fields", "state_field");
+    private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
+
+    private final ObjectMapper mapper;
+
+    WorkflowEditor(ObjectMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    /** The definition the tables describe, keeping {@code base}'s settings the tables do not show. */
+    ObjectNode compile(String name, String document, String description, Object steps, Object approvers, Object moves, JsonNode base) {
+        List<JsonNode> stepRows = rows(steps, "Steps");
+        List<JsonNode> approverRows = rows(approvers, "Approvers");
+        List<JsonNode> moveRows = rows(moves, "Moves");
+        List<String> problems = new ArrayList<>();
+        ObjectNode definition = mapper.createObjectNode();
+        definition.put("workflow", text(name));
+        definition.put("document", text(document));
+        if (base != null && base.isObject())
+            for (String key : KEPT) if (base.has(key)) definition.set(key, base.get(key));
+        if (!text(description).isEmpty()) definition.put("description", text(description));
+
+        Set<String> names = new LinkedHashSet<>();
+        Map<String, String> kinds = new java.util.HashMap<>();
+        for (JsonNode row : stepRows) {
+            String step = text(row.path("step_name"));
+            if (!names.add(step)) problems.add("Steps: \"" + step + "\" is listed twice");
+            kinds.put(step, text(row.path("kind")).toLowerCase(Locale.ROOT));
+        }
+        for (int i = 0; i < approverRows.size(); i++) {
+            String step = text(approverRows.get(i).path("step"));
+            if (!names.contains(step)) problems.add("Approvers line " + (i + 1) + ": \"" + step + "\" is not a step");
+            else if (!"review".equals(kinds.get(step))) problems.add("Approvers line " + (i + 1) + ": \"" + step + "\" is not a Review step");
+        }
+
+        ArrayNode states = definition.putArray("states");
+        for (JsonNode row : stepRows) {
+            String step = text(row.path("step_name"));
+            String kind = kinds.get(step);
+            ObjectNode state = states.addObject();
+            state.put("name", step);
+            state.put("kind", kind);
+            if (kind.equals("draft") || kind.equals("corrections")) state.put("editable_by", "maker");
+            if (!text(row.path("due")).isEmpty()) state.put("due", text(row.path("due")));
+            List<String> editable = list(text(row.path("editable_fields")));
+            if (!editable.isEmpty()) state.set("editable", mapper.valueToTree(editable));
+            if (kind.equals("review")) {
+                List<ObjectNode> leaves = new ArrayList<>();
+                for (JsonNode line : approverRows) if (step.equals(text(line.path("step")))) leaves.add(leaf(line));
+                if (leaves.size() == 1) state.set("approvers", leaves.getFirst());
+                else if (leaves.size() > 1) {
+                    String group = text(row.path("combine")).startsWith("Any") ? "any_of" : "all_of";
+                    state.putObject("approvers").set(group, mapper.valueToTree(leaves));
+                }
+            }
+            if (!text(row.path("help")).isEmpty()) state.put("help", text(row.path("help")));
+        }
+
+        ArrayNode transitions = definition.putArray("transitions");
+        for (JsonNode row : moveRows) {
+            ObjectNode move = transitions.addObject();
+            List<String> from = list(text(row.path("from_steps")));
+            if (from.size() == 1) move.put("from", from.getFirst());
+            else move.set("from", mapper.valueToTree(from));
+            move.put("action", text(row.path("action")));
+            move.put("to", text(row.path("to_step")));
+            if (row.path("needs_reason").asBoolean(false) || "1".equals(text(row.path("needs_reason")))) move.put("reason", true);
+            String field = text(row.path("when_field"));
+            if (!field.isEmpty()) {
+                String operator = text(row.path("when_operator")).isEmpty() ? "=" : text(row.path("when_operator"));
+                ArrayNode condition = move.putArray("when").addArray();
+                condition.add(field).add(operator);
+                String value = text(row.path("when_value"));
+                if (operator.equals("in")) condition.add(mapper.valueToTree(list(value)));
+                else if (NUMBER.matcher(value).matches()) condition.add(mapper.valueToTree(new java.math.BigDecimal(value)));
+                else condition.add(value);
+            }
+            String then = THEN.get(text(row.path("after")));
+            if (then != null) move.put("then", then);
+            if (!text(row.path("help")).isEmpty()) move.put("help", text(row.path("help")));
+        }
+        if (!problems.isEmpty()) throw new BaobabValidationException(String.join("; ", problems) + ".");
+        return definition;
+    }
+
+    /** The tables for a definition, or the parts the tables cannot show. */
+    Tables decompile(JsonNode definition) {
+        List<String> unsupported = new ArrayList<>();
+        ArrayNode steps = mapper.createArrayNode();
+        ArrayNode approvers = mapper.createArrayNode();
+        ArrayNode moves = mapper.createArrayNode();
+        for (JsonNode state : definition.path("states")) {
+            String name = state.path("name").asString("");
+            String kind = state.path("kind").asString("");
+            ObjectNode row = steps.addObject();
+            row.put("step_name", name);
+            row.put("kind", kind.isEmpty() ? "" : Character.toUpperCase(kind.charAt(0)) + kind.substring(1).toLowerCase(Locale.ROOT));
+            if (state.has("due")) row.put("due", state.path("due").asString(""));
+            if (state.has("editable")) row.put("editable_fields", join(state.path("editable")));
+            if (state.has("help")) row.put("help", state.path("help").asString(""));
+            if (state.has("outcome")) unsupported.add("\"" + name + "\" sets an outcome");
+            String editableBy = state.path("editable_by").asString(null);
+            if (editableBy != null && !editableBy.equals("maker")) unsupported.add("\"" + name + "\" is editable by " + editableBy);
+            JsonNode gate = state.path("approvers");
+            if (gate.isMissingNode()) continue;
+            List<JsonNode> leaves = new ArrayList<>();
+            if (gate.has("all_of") || gate.has("any_of")) {
+                row.put("combine", gate.has("any_of") ? "Any one group agree" : "All agree");
+                gate.path(gate.has("any_of") ? "any_of" : "all_of").forEach(leaves::add);
+            } else leaves.add(gate);
+            for (JsonNode leaf : leaves) {
+                if (leaf.has("all_of") || leaf.has("any_of")) {
+                    unsupported.add("\"" + name + "\" nests approver groups");
+                    continue;
+                }
+                if (leaf.has("scope")) unsupported.add("\"" + name + "\" limits approvers by a scope");
+                ObjectNode line = approvers.addObject();
+                line.put("step", name);
+                for (Map.Entry<String, String> type : TYPES.entrySet())
+                    if (leaf.has(type.getValue())) {
+                        line.put("approver_type", type.getKey());
+                        line.put("who", leaf.path(type.getValue()).asString(""));
+                    }
+                line.put("how_many", leaf.has("need") ? leaf.path("need").asString("1") : "1");
+                JsonNode reject = leaf.path("reject_at");
+                if ("none".equals(reject.asString(""))) line.put("count_rejections", true);
+                else if (!reject.isMissingNode()) unsupported.add("\"" + name + "\" ends after " + reject.asString("") + " rejections");
+            }
+        }
+        for (JsonNode transition : definition.path("transitions")) {
+            ObjectNode row = moves.addObject();
+            String action = transition.path("action").asString("");
+            row.put("from_steps", transition.path("from").isArray() ? join(transition.path("from")) : transition.path("from").asString(""));
+            row.put("action", action);
+            row.put("to_step", transition.path("to").asString(""));
+            if (transition.path("reason").asBoolean(false)) row.put("needs_reason", true);
+            if (transition.has("help")) row.put("help", transition.path("help").asString(""));
+            JsonNode when = transition.path("when");
+            if (when.isString()) unsupported.add("\"" + action + "\" uses an app rule as its condition");
+            else if (when.size() > 1) unsupported.add("\"" + action + "\" has more than one condition");
+            else if (when.size() == 1) {
+                JsonNode condition = when.get(0);
+                row.put("when_field", condition.path(0).asString(""));
+                row.put("when_operator", condition.path(1).asString(""));
+                row.put("when_value", condition.path(2).isArray() ? join(condition.path(2)) : condition.path(2).asString(""));
+            }
+            String then = transition.path("then").asString("");
+            THEN.forEach((label, value) -> { if (value.equals(then)) row.put("after", label); });
+            if (transition.has("check") || transition.has("by")) unsupported.add("\"" + action + "\" uses an app check");
+        }
+        return new Tables(steps, approvers, moves, List.copyOf(new LinkedHashSet<>(unsupported)));
+    }
+
+    /** The workflow in words, one line per step and move, for people checking it before they publish. */
+    static String describe(JsonNode definition) {
+        StringBuilder words = new StringBuilder();
+        for (JsonNode state : definition.path("states")) {
+            String kind = state.path("kind").asString("");
+            words.append(state.path("name").asString("?")).append(" (").append(kind).append(")");
+            if (state.has("approvers")) words.append(": ").append(who(state.path("approvers")));
+            if (state.has("due")) words.append(", within ").append(state.path("due").asString(""));
+            words.append('\n');
+            for (JsonNode move : definition.path("transitions")) {
+                JsonNode from = move.path("from");
+                boolean here = from.isArray() ? contains(from, state.path("name").asString("")) : from.asString("").equals(state.path("name").asString(""));
+                if (!here) continue;
+                words.append("  ").append(move.path("action").asString("?")).append(" → ").append(move.path("to").asString("?"));
+                JsonNode when = move.path("when");
+                if (when.isString()) words.append(" when rule ").append(when.asString(""));
+                else for (JsonNode condition : when)
+                    words.append(" when ").append(condition.path(0).asString("")).append(' ').append(condition.path(1).asString(""))
+                            .append(' ').append(condition.path(2).isArray() ? join(condition.path(2)) : condition.path(2).asString(""));
+                if (move.path("reason").asBoolean(false)) words.append(", reason required");
+                if ("back_to_returner".equals(move.path("then").asString(""))) words.append(", then back to whoever returned it");
+                if ("restart".equals(move.path("then").asString(""))) words.append(", approval starts again");
+                words.append('\n');
+            }
+        }
+        return words.toString().stripTrailing();
+    }
+
+    private static String who(JsonNode gate) {
+        for (String group : List.of("all_of", "any_of"))
+            if (gate.has(group)) {
+                List<String> parts = new ArrayList<>();
+                gate.path(group).forEach(child -> parts.add(who(child)));
+                return String.join(group.equals("all_of") ? " and " : " or ", parts);
+            }
+        String need = gate.path("need").asString("1");
+        for (Map.Entry<String, String> type : TYPES.entrySet())
+            if (gate.has(type.getValue())) {
+                String value = gate.path(type.getValue()).asString("");
+                String label = switch (type.getValue()) {
+                    case "field" -> "the person in " + value;
+                    case "rule" -> "rule " + value;
+                    default -> value;
+                };
+                if (need.equals("1")) return type.getValue().equals("role") ? "one " + label : label;
+                return (need.equals("all") ? "all of " : need + " of ") + label;
+            }
+        return "?";
+    }
+
+    private ObjectNode leaf(JsonNode line) {
+        ObjectNode leaf = mapper.createObjectNode();
+        String type = TYPES.getOrDefault(text(line.path("approver_type")), "role");
+        leaf.put(type, text(line.path("who")));
+        String need = text(line.path("how_many")).toLowerCase(Locale.ROOT);
+        if (!need.isEmpty() && !need.equals("1")) {
+            if (need.matches("\\d+")) leaf.put("need", Integer.parseInt(need));
+            else leaf.put("need", need);
+        }
+        if (line.path("count_rejections").asBoolean(false) || "1".equals(text(line.path("count_rejections")))) leaf.put("reject_at", "none");
+        return leaf;
+    }
+
+    private List<JsonNode> rows(Object value, String table) {
+        List<JsonNode> rows = new ArrayList<>();
+        if (value == null) return rows;
+        if (value instanceof List<?> list) {
+            if (list.size() > MAX_ROWS) throw new BaobabValidationException(table + " can have at most " + MAX_ROWS + " lines.");
+            // Saved rows are documents whose values sit in their data; rows sent over REST are plain objects.
+            for (Object item : list) rows.add(mapper.valueToTree(item instanceof BaobabDocument row ? row.getData() : item));
+        } else {
+            JsonNode node = mapper.valueToTree(value);
+            if (!node.isArray()) return rows;
+            if (node.size() > MAX_ROWS) throw new BaobabValidationException(table + " can have at most " + MAX_ROWS + " lines.");
+            node.forEach(rows::add);
+        }
+        rows.sort(Comparator.comparingInt(row -> row.path("idx").asInt(0)));
+        return rows;
+    }
+
+    static boolean hasRows(Object... tables) {
+        for (Object table : tables) if (table instanceof List<?> list && !list.isEmpty()) return true;
+        return false;
+    }
+
+    private static boolean contains(JsonNode array, String value) {
+        for (JsonNode item : array) if (item.asString("").equals(value)) return true;
+        return false;
+    }
+
+    private static String join(JsonNode array) {
+        List<String> values = new ArrayList<>();
+        array.forEach(item -> values.add(item.asString("")));
+        return String.join(", ", values);
+    }
+
+    private static List<String> list(String value) {
+        List<String> values = new ArrayList<>();
+        for (String part : value.split(",")) if (!part.isBlank()) values.add(part.trim());
+        return values;
+    }
+
+    private static String text(Object value) {
+        if (value instanceof JsonNode node) return node.isMissingNode() || node.isNull() ? "" : node.asString("").trim();
+        return value == null ? "" : value.toString().trim();
+    }
+
+    record Tables(ArrayNode steps, ArrayNode approvers, ArrayNode moves, List<String> unsupported) {
+    }
+}

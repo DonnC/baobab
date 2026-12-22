@@ -1,0 +1,125 @@
+{
+  "name": "WorkflowEditorMove",
+  "module": "core",
+  "description": "A move between steps of a workflow made in Desk, checked in order.",
+  "version": "1",
+  "is_child_table": true,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Move Row",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowEditorMove",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-editor-move-from-steps",
+              "fieldname": "from_steps",
+              "fieldtype": "Data",
+              "label": "From",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "One step, or several separated by commas.",
+              "placeholder": "Committee, Board"
+            },
+            {
+              "id": "workflow-editor-move-action",
+              "fieldname": "action",
+              "fieldtype": "Data",
+              "label": "Button",
+              "mandatory": true,
+              "in_list_view": true,
+              "placeholder": "Approve"
+            },
+            {
+              "id": "workflow-editor-move-to-step",
+              "fieldname": "to_step",
+              "fieldtype": "Data",
+              "label": "To",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-editor-move-needs-reason",
+              "fieldname": "needs_reason",
+              "fieldtype": "Check",
+              "label": "Needs a reason",
+              "mandatory": false,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-editor-move-when-field",
+              "fieldname": "when_field",
+              "fieldtype": "Data",
+              "label": "Only when field",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Leave empty for always. The first matching move from a step wins, so put conditional ones first."
+            },
+            {
+              "id": "workflow-editor-move-when-operator",
+              "fieldname": "when_operator",
+              "fieldtype": "Select",
+              "label": "Is",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "\n=\n!=\n>\n>=\n<\n<=\nlike\nin\nis"
+            },
+            {
+              "id": "workflow-editor-move-when-value",
+              "fieldname": "when_value",
+              "fieldtype": "Data",
+              "label": "Value",
+              "mandatory": false,
+              "in_list_view": false
+            },
+            {
+              "id": "workflow-editor-move-after",
+              "fieldname": "after",
+              "fieldtype": "Select",
+              "label": "Afterwards",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "\nBack to whoever returned it\nStart approval again",
+              "description": "For a return: come straight back to the returner, or start approval again from the first review."
+            },
+            {
+              "id": "workflow-editor-move-help",
+              "fieldname": "help",
+              "fieldtype": "Data",
+              "label": "Help",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Shown when someone hovers the button."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

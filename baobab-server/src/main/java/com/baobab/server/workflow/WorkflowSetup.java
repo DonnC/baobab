@@ -1,6 +1,7 @@
 package com.baobab.server.workflow;
 
 import com.baobab.core.document.Document;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.document.Workflow;
 import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -45,9 +46,11 @@ class WorkflowSetup {
     private final BaobabDocumentDefinitionService definitions;
     private final BaobabCaches caches;
     private final ObjectMapper mapper;
+    private final WorkflowEditor editor;
 
     WorkflowSetup(WorkflowCatalog catalog, WorkflowService workflows, BResourceRegistry registry, BaobabSecurityService security,
-            BaobabDocumentDefinitionService definitions, BaobabCaches caches, ObjectMapper mapper, HookManager hooks) {
+            BaobabDocumentDefinitionService definitions, BaobabCaches caches, ObjectMapper mapper, WorkflowEditor editor, HookManager hooks) {
+        this.editor = editor;
         this.catalog = catalog;
         this.workflows = workflows;
         this.registry = registry;
@@ -98,6 +101,7 @@ class WorkflowSetup {
             row.setApp(old.getApp());
         }
 
+        if (old == null || Workflow.DRAFT.equals(old.getStatus())) edit(row);
         WorkflowDefinition definition = Workflow.DRAFT.equals(status) ? lenient(row) : checked(row);
         requireAllowed(row.getDocumentType());
         if (Workflow.PUBLISHED.equals(status) && (old == null || !Workflow.PUBLISHED.equals(old.getStatus()))) {
@@ -156,13 +160,62 @@ class WorkflowSetup {
                     + "\" action on it.");
     }
 
+    /**
+     * Guided mode writes the definition from the tables; switching a JSON workflow to Guided fills the tables when
+     * they can show it. A new record with a definition and no rows, such as one sent over REST, keeps JSON.
+     */
+    private void edit(Workflow row) {
+        boolean rows = WorkflowEditor.hasRows(row.getSteps(), row.getApprovers(), row.getMoves());
+        boolean hasJson = row.getDefinition() != null && !row.getDefinition().isBlank();
+        String mode = row.getEditor() == null || row.getEditor().isBlank() ? (rows || !hasJson ? Workflow.GUIDED : Workflow.JSON) : row.getEditor();
+        row.setEditor(mode);
+        if (Workflow.JSON.equals(mode)) {
+            row.setSteps(null);
+            row.setApprovers(null);
+            row.setMoves(null);
+        } else {
+            JsonNode base = hasJson ? json(row) : null;
+            // JSON mode keeps no rows, so Guided with JSON and no rows means switching over: fill the tables from it.
+            if (base != null && !rows && !base.path("states").isEmpty()) {
+                WorkflowEditor.Tables tables = editor.decompile(base);
+                if (!tables.unsupported().isEmpty())
+                    throw new BaobabValidationException("The guided tables cannot show this workflow: " + String.join("; ", tables.unsupported())
+                            + ". Keep the JSON editor.");
+                row.setSteps(childRows(tables.steps(), "WorkflowEditorStep"));
+                row.setApprovers(childRows(tables.approvers(), "WorkflowEditorApprover"));
+                row.setMoves(childRows(tables.moves(), "WorkflowEditorMove"));
+                if (row.getWorkflowName() == null || row.getWorkflowName().isBlank()) row.setWorkflowName(base.path("workflow").asString(""));
+                if (row.getDocumentType() == null || row.getDocumentType().isBlank()) row.setDocumentType(base.path("document").asString(""));
+            }
+            row.setDefinition(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(editor.compile(row.getWorkflowName(),
+                    row.getDocumentType(), row.getDescription(), row.getSteps(), row.getApprovers(), row.getMoves(), base)));
+        }
+        row.setRoute(hasDefinition(row) ? WorkflowEditor.describe(json(row)) : null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<GenericDocument> childRows(JsonNode rows, String type) {
+        List<GenericDocument> documents = new java.util.ArrayList<>();
+        for (JsonNode row : rows) {
+            GenericDocument document = new GenericDocument();
+            document.setResourceType(type);
+            document.setData(mapper.convertValue(row, java.util.Map.class));
+            documents.add(document);
+        }
+        return documents;
+    }
+
+    private static boolean hasDefinition(Workflow row) {
+        return row.getDefinition() != null && !row.getDefinition().isBlank();
+    }
+
     /** A draft needs only its name and document, so it can be saved part done. */
     private WorkflowDefinition lenient(Workflow row) {
         JsonNode json = json(row);
         String name = json.path("workflow").asString("").trim();
         String document = json.path("document").asString("").trim();
         if (name.isEmpty() || document.isEmpty())
-            throw new BaobabValidationException("The definition needs a \"workflow\" name and the \"document\" it applies to.");
+            throw new BaobabValidationException("A workflow needs a name and the document it applies to.");
         row.setWorkflowName(name);
         row.setDocumentType(document);
         return null;
