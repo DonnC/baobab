@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 
-import { JOURNEY_LABEL, journeyText, registerWorkflowButtons, workflowIntro } from './workflow-form';
+import { registerWorkflowButtons, workflowIntro } from './workflow-form';
 import { WorkflowStatus } from './workflow.service';
 
 function status(overrides: Partial<WorkflowStatus> = {}): WorkflowStatus {
@@ -28,19 +28,19 @@ function fakeForm() {
 describe('workflow form', () => {
   it('says what a step waits for and keeps app buttons', () => {
     const frm = fakeForm();
-    const owned = registerWorkflowButtons(frm as never, status(), new Set(), async () => undefined, async () => undefined);
-    expect(frm.customButtons().map(button => button.label)).toEqual(['App button', 'Approve', 'Reject', JOURNEY_LABEL]);
+    const owned = registerWorkflowButtons(frm as never, status(), new Set(), async () => undefined);
+    expect(frm.customButtons().map(button => button.label)).toEqual(['App button', 'Approve', 'Reject']);
     expect(frm.customButtons()[2].type).toBe('danger');
     expect(frm.intro.text).toContain('Waiting for Purchase Committee 1 of 2');
 
-    registerWorkflowButtons(frm as never, status({ actions: [] }), owned, async () => undefined, async () => undefined);
-    expect(frm.customButtons().map(button => button.label)).toEqual(['App button', JOURNEY_LABEL]);
+    registerWorkflowButtons(frm as never, status({ actions: [] }), owned, async () => undefined);
+    expect(frm.customButtons().map(button => button.label)).toEqual(['App button']);
   });
 
   it('removes its buttons and intro when there is no workflow', () => {
     const frm = fakeForm();
-    const owned = registerWorkflowButtons(frm as never, status(), new Set(), async () => undefined, async () => undefined);
-    registerWorkflowButtons(frm as never, null, owned, async () => undefined, async () => undefined);
+    const owned = registerWorkflowButtons(frm as never, status(), new Set(), async () => undefined);
+    registerWorkflowButtons(frm as never, null, owned, async () => undefined);
     expect(frm.customButtons().map(button => button.label)).toEqual(['App button']);
     expect(frm.intro.text).toBeNull();
   });
@@ -51,16 +51,5 @@ describe('workflow form', () => {
     expect(returned.color).toBe('orange');
     expect(returned.text).toContain('Fix the amount');
     expect(workflowIntro(status({ status: 'Done', state: 'Rejected', outcome: 'rejected' })).color).toBe('red');
-  });
-
-  it('lists the journey round by round', () => {
-    const text = journeyText({ more: false, steps: [
-      { step: 'a', state: 'Manager Approval', round: 1, revision: 1, status: 'Done', outcome: 'approved', entered: '2026-12-22T08:00:00Z',
-        closed: '2026-12-22T09:00:00Z', decisions: [{ by: 'm@example.org', action: 'Approve', decision: 'approve', reason: null, at: '2026-12-22T09:00:00Z' }] },
-      { step: 'b', state: 'Manager Approval', round: 2, revision: 1, status: 'Open', outcome: null, entered: '2026-12-22T10:00:00Z', closed: null, decisions: [] }
-    ] });
-    expect(text.split('\n').filter(line => line.startsWith('Round'))).toEqual(['Round 1', 'Round 2']);
-    expect(text).toContain('m@example.org: Approve');
-    expect(text).toContain(', open');
   });
 });

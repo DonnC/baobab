@@ -25,6 +25,10 @@
     "description" : "Opens in a new tab",
     "settings" : { "open" : "page", "page" : "task/operations" }
   }, {
+    "id" : "my_approvals", "fieldname" : "my_approvals", "type" : "Shortcut", "label" : "My approvals", "width" : "quarter",
+    "description" : "Requests waiting for your decision, and your past decisions",
+    "settings" : { "open" : "address", "target" : "/desk/approvals" }
+  }, {
     "id" : "room", "fieldname" : "room", "type" : "Spacer", "width" : "full", "settings" : { "size" : "small" }
   }, {
     "id" : "my_open", "fieldname" : "my_open", "type" : "Number", "label" : "My open tasks", "width" : "quarter",
@@ -45,11 +49,18 @@
     "id" : "projects", "fieldname" : "projects", "type" : "Number", "label" : "Active projects", "width" : "quarter",
     "settings" : { "document" : "Project", "filters" : [ { "field" : "status", "op" : "=", "value" : "Active" } ] }
   }, {
-    "id" : "due_next", "fieldname" : "due_next", "type" : "List", "label" : "Due next", "width" : "full",
+    "id" : "due_next", "fieldname" : "due_next", "type" : "List", "label" : "Due next", "width" : "half",
     "settings" : {
       "document" : "Task", "show" : "due_date", "badge" : "priority", "order_by" : "due_date", "order" : "asc", "limit" : "5",
       "filters" : [ { "field" : "due_date", "op" : ">=", "value" : "@today" }, { "field" : "status", "op" : "!=", "value" : "Done" } ],
       "empty" : "Nothing is due."
+    }
+  }, {
+    "id" : "awaiting_approval", "fieldname" : "awaiting_approval", "type" : "List", "label" : "Timesheets awaiting approval", "width" : "half",
+    "settings" : {
+      "document" : "Timesheet", "show" : "log_date", "badge" : "workflow_state", "order_by" : "modified_at", "order" : "asc", "limit" : "5",
+      "filters" : [ { "field" : "workflow_state", "op" : "in", "value" : [ "Lead Approval", "Corrections" ] } ],
+      "target" : "/desk/approvals", "empty" : "No timesheets are waiting."
     }
   } ]
 }

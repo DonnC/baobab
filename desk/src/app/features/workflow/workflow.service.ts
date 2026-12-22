@@ -19,6 +19,7 @@ export interface WorkflowResult { document_type: string; name: string; action: s
 export interface WorkflowDecision { by: string; action: string; decision: string; reason: string | null; at: string; }
 export interface WorkflowStep { step: string; state: string; round: number; revision: number; status: string; outcome: string | null; entered: string; closed: string | null; decisions: WorkflowDecision[]; }
 export interface WorkflowJourney { steps: WorkflowStep[]; more: boolean; }
+export interface WorkflowDone { document_type: string; name: string; title: string; state: string; action: string; decision: string; reason: string | null; at: string; }
 export interface WorkflowTask { document_type: string; name: string; title: string; state: string; round: number; entered: string; due: string | null; overdue: boolean; }
 
 /** Desk's client for /api/workflow: the same service apps, portals and the assistant use. */
@@ -47,6 +48,10 @@ export class WorkflowService {
 
   pending(limit: number, offset: number, overdue = false): Observable<WorkflowTask[]> {
     return this.http.get<WorkflowTask[]>(`${BASE}/pending`, { params: { limit, offset, overdue } });
+  }
+
+  decided(limit: number, offset: number): Observable<WorkflowDone[]> {
+    return this.http.get<WorkflowDone[]>(`${BASE}/decided`, { params: { limit, offset } });
   }
 
   pendingCount(): Observable<{ count: number }> {

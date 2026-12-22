@@ -84,6 +84,30 @@ class WorkflowQueries {
         return tasks.subList(Math.min(tasks.size(), Math.max(0, query.offset())), tasks.size());
     }
 
+    /**
+     * The current user's decisions, newest first. One query for the page and one per document type for its records;
+     * a record they can no longer read is left out, so the page may hold fewer rows than asked for.
+     */
+    List<BaobabWorkflows.Done> decided(int limit, int offset) {
+        String email = steps.me().map(WorkflowSteps.Me::email).orElse(null);
+        if (email == null) return List.of();
+        List<WorkflowAction> rows = store.decidedBy(email, Math.max(1, Math.min(100, limit)), Math.max(0, offset));
+        Map<String, Map<String, BaobabDocument>> records = new LinkedHashMap<>();
+        rows.stream().collect(Collectors.groupingBy(WorkflowAction::getReferenceType,
+                Collectors.mapping(WorkflowAction::getReferenceName, Collectors.toSet())))
+                .forEach((type, names) -> records.put(type, index(documents.getList(type,
+                        List.of(new FilterCriterion("name", SqlFilterOperator.IN, List.copyOf(names))), names.size(), 0), BaobabDocument::getName)));
+        List<BaobabWorkflows.Done> done = new ArrayList<>();
+        for (WorkflowAction row : rows) {
+            BaobabDocument record = records.getOrDefault(row.getReferenceType(), Map.of()).get(row.getReferenceName());
+            if (record == null || !access.allows(row.getReferenceType(), BaobabRecordAccess.READ, record)) continue;
+            String title = RecordTitle.of(registry.getRequired(row.getReferenceType()), documents.toDocumentMap(row.getReferenceType(), record));
+            done.add(new BaobabWorkflows.Done(row.getReferenceType(), record.getName(), title, row.getCurrentState(), row.getAction(),
+                    row.getDecision(), row.getReason(), row.getActedAt()));
+        }
+        return done;
+    }
+
     long pendingCount() {
         return eligible(null, false, SCAN).size();
     }

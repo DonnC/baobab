@@ -6,6 +6,9 @@ import com.baobab.server.workflow.WorkflowCatalog;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -35,7 +38,7 @@ public class BaobabDocumentRuntimeService {
         try {
             return new BaobabDocumentRuntimeDescriptor(
                     documentType,
-                    documentDefinitionService.resolveForRuntime(documentType),
+                    tracked(documentType, documentDefinitionService.resolveForRuntime(documentType)),
                     documentDefinitionService.requireDefinition(documentType),
                     clientScriptService.find(documentType)
                             .orElse(BaobabClientScriptDefinition.disabled(documentType)),
@@ -60,6 +63,20 @@ public class BaobabDocumentRuntimeService {
         }
         Map<String, Object> copy = new LinkedHashMap<>(metadata == null ? Map.of() : metadata);
         copy.put("workflow", true);
+        return copy;
+    }
+
+    /** A form with a workflow shows its change history and records views, as the server does for it. */
+    private JsonNode tracked(String documentType, JsonNode schema) {
+        WorkflowCatalog catalog = workflows.getIfAvailable();
+        if (catalog == null || !catalog.governs(documentType) || !(schema instanceof ObjectNode object)) {
+            return schema;
+        }
+        ObjectNode copy = object.deepCopy();
+        JsonNode metadata = copy.get("metadata");
+        ObjectNode target = metadata instanceof ObjectNode node ? node : copy.putObject("metadata");
+        target.put("track_changes", true);
+        target.put("track_views", true);
         return copy;
     }
 }

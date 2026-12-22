@@ -101,6 +101,8 @@ public class WorkflowCatalog implements ApplicationRunner {
             loaded.put(definition.document(), new Loaded(file.appId(), file.fileName(), sha256(json), json, definition));
         }
         byDocument = Map.copyOf(loaded);
+        // A workflow's journey needs the field history and views beside it, whatever the document's own settings.
+        loaded.keySet().forEach(registry::requireTracking);
         publishedByTenant.clear();
         for (String tenant : tenants.seededTenants()) published(tenant);
         if (!loaded.isEmpty()) log.info("Workflows: {}", loaded.values().stream().map(l -> l.definition().name() + " (" + l.definition().document() + ")").toList());

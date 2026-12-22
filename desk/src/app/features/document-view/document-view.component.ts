@@ -50,7 +50,8 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
-import { askReason, registerWorkflowButtons, showJourney } from '../workflow/workflow-form';
+import { askReason, registerWorkflowButtons } from '../workflow/workflow-form';
+import { WorkflowJourneyComponent } from '../workflow/workflow-journey.component';
 import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
 import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
@@ -86,7 +87,7 @@ import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/bra
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [
+  imports: [WorkflowJourneyComponent, 
     BbBrokenPart,
     BbMenu,
     FormField,
@@ -198,7 +199,7 @@ export class DocumentViewComponent {
   private readonly assistant = inject(AssistantService);
   private readonly workflows = inject(WorkflowService);
   private workflowButtons = new Set<string>();
-  private workflowStatus: WorkflowStatus | null = null;
+  protected readonly workflowStatus = signal<WorkflowStatus | null>(null);
   /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
   protected readonly assistantOpen = signal(false);
   /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */
@@ -224,13 +225,9 @@ export class DocumentViewComponent {
   /** Status, buttons and intro for a record in a workflow; only asked for when its document has one. */
   private async loadWorkflow(frm: VfFormContext, type: string, name: string): Promise<void> {
     const status = await firstValueFrom(this.workflows.status(type, name)).catch(() => null);
-    this.workflowStatus = status;
+    this.workflowStatus.set(status);
     this.workflowButtons = registerWorkflowButtons(frm, status, this.workflowButtons,
-      action => this.runWorkflowAction(frm, type, name, action),
-      async () => {
-        const journey = await firstValueFrom(this.workflows.journey(type, name)).catch(() => null);
-        if (journey) await showJourney(frm, journey);
-      });
+      action => this.runWorkflowAction(frm, type, name, action));
   }
 
   private async runWorkflowAction(frm: VfFormContext, type: string, name: string, action: WorkflowAction): Promise<void> {
@@ -241,7 +238,7 @@ export class DocumentViewComponent {
     const reason = await askReason(frm, action);
     if (reason === undefined) return;
     try {
-      const result = await firstValueFrom(this.workflows.act(type, name, action.action, reason, this.workflowStatus?.step ?? null));
+      const result = await firstValueFrom(this.workflows.act(type, name, action.action, reason, this.workflowStatus()?.step ?? null));
       if (!result.moved) this.overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
     } catch {
       return; // The request interceptor already said why.
@@ -517,7 +514,7 @@ export class DocumentViewComponent {
       const name = current.documentName;
       const governed = !!current.metadata?.['workflow'] && !!name;
       untracked(() => governed ? void this.loadWorkflow(frm, current.documentType, name!)
-        : (this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined, async () => undefined)));
+        : (this.workflowStatus.set(null), this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined)));
     });
     void firstValueFrom(this.schemaCache.getNotificationAccess())
       .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))

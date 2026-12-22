@@ -45,11 +45,11 @@ framework checks it, runs it and records every decision. Do not build approval s
 - Returns: `then: "back_to_returner"` (question, comes straight back unless a material field changed) or
   `then: "restart"` (walk every level again).
 - Fixed rules: the maker never approves; one person never approves two levels of a revision; review and final states
-  lock fields except `editable`; a normal save cannot change `workflow_state`; a draft-only record may be deleted.
+  lock fields except `editable`; the document always records changes and views (no need to set `track_changes`); a normal save cannot change `workflow_state`; a draft-only record may be deleted.
 
 ## Code and REST
 
-`Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `actMany`
+`Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `decided`, `actMany`
 (100 at most), `definition`, `validate`. REST under `/api/workflow` mirrors it. `act` is the only way the state changes;
 send `expected_step` and an `Idempotency-Key`. Hooks: `HookEvent.WORKFLOW_TRANSITION` (sync, may refuse) and
 `WORKFLOW_TRANSITIONED`. Errors `BB-70` (not yours), `BB-71` (moved on), `BB-72` (refused), `BB-73` (locked),

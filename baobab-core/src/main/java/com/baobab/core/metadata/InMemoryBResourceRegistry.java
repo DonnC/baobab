@@ -8,10 +8,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryBResourceRegistry implements BResourceRegistry {
 
     private final Map<String, BResourceDefinition> definitions = new ConcurrentHashMap<>();
+    private final java.util.Set<String> tracked = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     @Override
     public void register(BResourceDefinition definition) {
-        definitions.put(definition.resourceName(), definition);
+        definitions.put(definition.resourceName(), tracked.contains(definition.resourceName()) ? definition.withTracking() : definition);
+    }
+
+    @Override
+    public void requireTracking(String resourceName) {
+        tracked.add(resourceName);
+        definitions.computeIfPresent(resourceName, (name, definition) -> definition.withTracking());
     }
 
     @Override

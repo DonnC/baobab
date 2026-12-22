@@ -339,6 +339,11 @@ public class WorkflowEngine implements BaobabWorkflows {
     }
 
     @Override
+    public List<BaobabWorkflows.Done> decided(int limit, int offset) {
+        return queries.decided(limit, offset);
+    }
+
+    @Override
     public Optional<WorkflowDefinition> definition(String documentType) {
         return catalog.forDocument(documentType).map(WorkflowCatalog.Published::definition);
     }

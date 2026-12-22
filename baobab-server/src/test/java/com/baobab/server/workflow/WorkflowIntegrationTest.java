@@ -39,6 +39,7 @@ class WorkflowIntegrationTest {
     private static final String TYPE = "PurchaseRequest";
 
     @Autowired private MockMvc mvc;
+    @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
 
     private String maker;
     private String manager;
@@ -131,9 +132,33 @@ class WorkflowIntegrationTest {
         as(get("/api/workflow/pending"), maker).andExpect(jsonPath("$[*].name", hasItem(name)));
         as(put("/api/document/" + TYPE + "/" + name).contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 800}"), maker)
                 .andExpect(status().isOk());
+        as(get("/api/workflow/decided"), manager)
+                .andExpect(jsonPath("$[0].name").value(name))
+                .andExpect(jsonPath("$[0].action").value("Return for corrections"))
+                .andExpect(jsonPath("$[0].reason").value("Attach the quote"));
         act(name, "Resubmit", null, maker).andExpect(jsonPath("$.state").value("Manager Approval"));
         stateOf(name, manager).andExpect(jsonPath("$.revision").value(2));
         act(name, "Approve", null, manager).andExpect(jsonPath("$.state").value("Approved"));
+    }
+
+    @Test
+    void aDocumentWithAWorkflowRecordsChangesAndViews() throws Exception {
+        var definition = registry.getRequired(TYPE);
+        org.junit.jupiter.api.Assertions.assertTrue(definition.trackChanges() && definition.trackViews());
+        // Registering it again, as a design change does, keeps tracking on.
+        registry.register(new com.baobab.core.metadata.BResourceDefinition(definition.resourceName(), definition.resourceLabel(),
+                definition.module(), definition.tableName(), definition.tenantScoped(), definition.autoname(), false,
+                definition.userCannotCreate(), definition.virtualDocument(), definition.persistenceAdapter(), definition.single(), false,
+                definition.fields()));
+        org.junit.jupiter.api.Assertions.assertTrue(registry.getRequired(TYPE).trackChanges() && registry.getRequired(TYPE).trackViews());
+    }
+
+    @Test
+    void itsFormShowsTheWorkflowAndHistory() throws Exception {
+        as(get("/api/core/document/" + TYPE + "/form-runtime"), ADMIN)
+                .andExpect(jsonPath("$.runtime_metadata.workflow").value(true))
+                .andExpect(jsonPath("$.vant_schema.metadata.track_changes").value(true))
+                .andExpect(jsonPath("$.vant_schema.metadata.track_views").value(true));
     }
 
     @Test

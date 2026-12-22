@@ -27,6 +27,8 @@ start, records every decision, and shows the same buttons in Desk, over REST, in
   in the journey; new ones are collected for the new revision.
 - **The maker** is whoever created the record. The maker never approves their own request, and one person never
   approves two levels of the same revision.
+- **History.** A document with a workflow always records field changes and views, whatever its own settings, so the
+  journey has the Activity history beside it.
 - **Locked fields.** In review and final states, a record's fields cannot be edited, except fields a state lists as
   `editable`. To change anything else, a reviewer returns it for corrections.
 
@@ -146,9 +148,12 @@ class SameBranch implements WorkflowScope {
 - A record in a workflow shows its state above the form: who it is waiting for ("Project Lead 0 of 1"), its due date,
   and why you can or cannot act ("You submitted this request").
 - Buttons appear only for actions you may take now. An action that needs a reason asks for it first.
-- **Journey** lists each round and step, who decided, their reason and when.
+- **Approval journey**, a closed section at the top of the form, lists each round and step, who decided, their reason
+  and when. It loads only when opened.
 - **My approvals** in the sidebar lists records waiting for you, oldest first, with a count. Select several records of
-  one document type to approve them together.
+  one document type to approve them together. Below them are your five latest decisions, with a link to all of them.
+- An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
+  records waiting at a state with a List block filtered on `workflow_state`. Task's home does both.
 - Unsaved changes must be saved before acting; an action saves on the server by itself.
 
 ## In Java
@@ -160,6 +165,7 @@ wf.act("Timesheet", name, "Approve", Act.none());      // the only way the state
 wf.journey("Timesheet", name, 0);                      // rounds, steps and decisions, 50 per page
 wf.preview("Timesheet", Map.of("hours", 12));          // the route a record would take, touching nothing
 wf.pending(Pending.mine());                            // My approvals
+wf.decided(20, 0);                                     // my decisions, newest first
 wf.actMany("Timesheet", names, "Approve", Act.none()); // up to 100
 ```
 
@@ -177,6 +183,7 @@ refuse) and `WORKFLOW_TRANSITIONED` (after).
 | `POST /api/workflow/{document}/preview` | Field values in, the route out. |
 | `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. |
 | `GET /api/workflow/pending/count` | The count for a badge. |
+| `GET /api/workflow/decided?limit=&offset=` | Your decisions, newest first, on records you may still read. |
 | `POST /api/workflow/actions` | Approve many: `{"document_type", "names", "action", "reason"}`, up to 100. |
 | `GET /api/workflow/definitions/{document}` | The workflow file, for people who may read the document. |
 | `POST /api/workflow/definitions/validate` | Checks a file and lists its problems. |

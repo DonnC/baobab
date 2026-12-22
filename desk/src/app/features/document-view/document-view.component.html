@@ -287,6 +287,9 @@
           @if (viewModel.builderMode) {
           <app-schema-notice [document]="viewModel.documentType" [labels]="fieldLabels()" [saves]="designSaves()" />
           }
+          @if (!viewModel.builderMode && viewModel.documentName && workflowStatus(); as status) {
+          <app-workflow-journey [documentType]="viewModel.documentType" [name]="viewModel.documentName" [status]="status" />
+          }
           @boundary {
           @defer {
           <app-vant-wrapper [document]="schema" [mode]="viewModel.builderMode ? 'builder' : 'render'"

@@ -10,4 +10,7 @@
     <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_key" unique="true"><column name="tenant_id"/><column name="idempotency_key"/></createIndex>
     <createIndex tableName="tabWorkflow" indexName="idx_workflow_name_version"><column name="tenant_id"/><column name="workflow_name"/><column name="workflow_version"/></createIndex>
   </changeSet>
+  <changeSet id="workflow-indexes-2" author="baobab">
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_actor"><column name="tenant_id"/><column name="completed_by"/><column name="acted_at"/></createIndex>
+  </changeSet>
 </databaseChangeLog>

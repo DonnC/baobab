@@ -62,6 +62,11 @@ class WorkflowController {
         return workflows.pending(new BaobabWorkflows.Pending(document, overdue, limit, offset));
     }
 
+    @GetMapping("/decided")
+    List<BaobabWorkflows.Done> decided(@RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int offset) {
+        return workflows.decided(limit, offset);
+    }
+
     @GetMapping("/pending/count")
     Map<String, Long> pendingCount() {
         return Map.of("count", workflows.pendingCount());

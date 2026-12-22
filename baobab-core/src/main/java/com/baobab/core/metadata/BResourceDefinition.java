@@ -173,4 +173,11 @@ public record BResourceDefinition(
         }
         return value;
     }
+
+    /** This definition with change and view tracking on. */
+    public BResourceDefinition withTracking() {
+        if (trackChanges && trackViews) return this;
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, true,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, true, fields);
+    }
 }

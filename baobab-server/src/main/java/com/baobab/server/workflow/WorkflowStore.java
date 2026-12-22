@@ -132,6 +132,12 @@ class WorkflowStore {
                 List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.IN, List.copyOf(steps))), ListOrder.ascending("acted_at"), 5000, 0);
     }
 
+    /** Decisions one person made, newest first. */
+    List<WorkflowAction> decidedBy(String email, int limit, int offset) {
+        return actions.getList(WORKFLOW_ACTION, List.of(new FilterCriterion("completed_by", SqlFilterOperator.EQ, email)),
+                ListOrder.descending("acted_at"), limit, offset);
+    }
+
     /** Every decision on one record, oldest first; bounded. */
     List<WorkflowAction> history(String documentType, String recordId) {
         return actions.getList(WORKFLOW_ACTION, List.of(

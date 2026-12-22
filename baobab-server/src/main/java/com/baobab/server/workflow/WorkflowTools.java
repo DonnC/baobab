@@ -54,10 +54,11 @@ class WorkflowTools {
         return workflows.preview(documentType, values == null || values.isBlank() ? Map.of() : BaobabJsonUtils.toMap(values));
     }
 
-    @Tool(description = "Records waiting for the user's decision, oldest first, with how many there are in all.")
+    @Tool(description = "Records waiting for the user's decision, oldest first, with how many there are in all, and the "
+            + "user's five most recent decisions.")
     public Map<String, Object> myApprovals() {
         List<BaobabWorkflows.Task> tasks = workflows.pending(BaobabWorkflows.Pending.mine());
-        return Map.of("count", workflows.pendingCount(), "first", tasks);
+        return Map.of("count", workflows.pendingCount(), "first", tasks, "recently_decided", workflows.decided(5, 0));
     }
 
     @Tool(description = "Take a workflow action on a record for the user, such as Approve, Reject or Return for "

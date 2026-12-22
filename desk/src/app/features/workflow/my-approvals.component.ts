@@ -1,22 +1,38 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { BbEmptyState, BbOverlay } from '@baobab/ui-angular';
 
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
-import { WorkflowService, WorkflowTask } from './workflow.service';
+import { WorkflowDone, WorkflowService, WorkflowTask } from './workflow.service';
 
 const PAGE_SIZE = 50;
+const RECENT = 5;
 
-/** Records waiting for the signed-in user's decision, oldest first, with approve-many for one document type. */
+/**
+ * Records waiting for the signed-in user's decision, oldest first, with approve-many for one document type; below them
+ * their latest decisions, and with `?view=decided` every decision they made, newest first.
+ */
 @Component({
   selector: 'app-my-approvals',
-  imports: [DatePipe, RouterLink, BbEmptyState],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, BbEmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex-1 overflow-y-auto">
       <div class="mx-auto max-w-4xl px-8 py-8">
+        @if (view() === 'decided') {
+          <div class="mb-6 flex items-center gap-3">
+            <h1 class="flex-1 text-xl font-semibold tracking-tight text-foreground">Your decisions</h1>
+            <a [routerLink]="[]" class="text-xs text-primary hover:underline">Back to My approvals</a>
+          </div>
+          <ng-container *ngTemplateOutlet="decidedList; context: { $implicit: history() }" />
+          @if (historyMore()) {
+            <button type="button" (click)="loadHistory()" [disabled]="busy()" class="bb-btn mt-4">Show more</button>
+          }
+        } @else {
         <div class="mb-6 flex items-center gap-3">
           <h1 class="flex-1 text-xl font-semibold tracking-tight text-foreground">My approvals</h1>
           <label class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -56,6 +72,34 @@ const PAGE_SIZE = 50;
             <bb-empty-state title="Nothing waiting for you" message="Requests that need your decision appear here."></bb-empty-state>
           }
         }
+        @if (recent()?.length) {
+          <div class="mb-3 mt-8 flex items-center gap-3">
+            <h2 class="flex-1 text-sm font-semibold text-foreground">Your recent decisions</h2>
+            <a [routerLink]="[]" [queryParams]="{ view: 'decided' }" class="text-xs text-primary hover:underline">See all your decisions</a>
+          </div>
+          <ng-container *ngTemplateOutlet="decidedList; context: { $implicit: recent() }" />
+        }
+        }
+        <ng-template #decidedList let-rows>
+          @if (rows?.length) {
+            <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+              @for (row of rows; track row.at + row.name) {
+                <li>
+                  <a [routerLink]="['/', deskRoute, appRoute, row.document_type, row.name]" class="flex items-center gap-3 px-4 py-2.5 hover:bg-accent">
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate text-sm font-medium text-foreground">{{ row.title }}</span>
+                      <span class="block truncate text-xs text-muted-foreground">{{ row.document_type }} · {{ row.action }} at {{ row.state }}
+                        @if (row.reason) { · "{{ row.reason }}" }</span>
+                    </span>
+                    <span class="text-xs text-muted-foreground">{{ row.at | date: 'medium' }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else if (rows) {
+            <bb-empty-state title="No decisions yet" message="Approvals, returns and rejections you make appear here."></bb-empty-state>
+          }
+        </ng-template>
       </div>
     </section>
   `
@@ -71,11 +115,31 @@ export class MyApprovalsComponent {
   protected readonly more = signal(false);
   protected readonly busy = signal(false);
   protected readonly sameType = computed(() => new Set([...this.selected()].map(key => key.split('\u0000')[0])).size === 1);
+  protected readonly view = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map(params => params.get('view'))), { initialValue: null });
+  protected readonly recent = signal<WorkflowDone[] | null>(null);
+  protected readonly history = signal<WorkflowDone[] | null>(null);
+  protected readonly historyMore = signal(false);
   private offset = 0;
+  private historyOffset = 0;
 
   constructor() {
     this.load();
     this.workflows.refreshCount();
+    this.workflows.decided(RECENT, 0).subscribe({ next: rows => this.recent.set(rows), error: () => this.recent.set([]) });
+    effect(() => { if (this.view() === 'decided' && !this.history()) untracked(() => this.loadHistory()); });
+  }
+
+  protected loadHistory(): void {
+    this.busy.set(true);
+    this.workflows.decided(PAGE_SIZE, this.historyOffset).subscribe({
+      next: rows => {
+        this.historyOffset += PAGE_SIZE;
+        this.history.update(list => [...(list ?? []), ...rows]);
+        this.historyMore.set(rows.length === PAGE_SIZE);
+        this.busy.set(false);
+      },
+      error: () => { this.history.update(list => list ?? []); this.busy.set(false); }
+    });
   }
 
   protected key(task: WorkflowTask): string { return `${task.document_type}\u0000${task.name}`; }

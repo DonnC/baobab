@@ -36,6 +36,9 @@ public interface BaobabWorkflows {
 
     long pendingCount();
 
+    /** Decisions the current user made, newest first, on records they may still read. Limit 1 to 100. */
+    List<Done> decided(int limit, int offset);
+
     /** The same action on up to 100 records of one type, each on its own; one result each. */
     List<Result> actMany(String documentType, List<String> names, String action, Act act);
 
@@ -108,6 +111,10 @@ public interface BaobabWorkflows {
 
     record Task(@JsonProperty("document_type") String documentType, String name, String title, String state, int round, Instant entered, @Nullable Instant due,
             boolean overdue) {}
+
+    /** A decision the current user made: on what, in which state, and when. */
+    record Done(@JsonProperty("document_type") String documentType, String name, String title, String state, String action,
+            String decision, @Nullable String reason, Instant at) {}
 
     /** A page of My approvals, optionally for one document type or only what is overdue. Limit 1 to 100. */
     record Pending(@Nullable String documentType, boolean overdueOnly, int limit, int offset) {
