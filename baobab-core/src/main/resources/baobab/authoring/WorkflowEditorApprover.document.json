@@ -40,30 +40,45 @@
             {
               "id": "workflow-editor-approver-step",
               "fieldname": "step",
-              "fieldtype": "Data",
+              "fieldtype": "Select",
               "label": "Step",
               "mandatory": true,
               "in_list_view": true,
-              "description": "The step name, as in Steps."
-            },
-            {
-              "id": "workflow-editor-approver-approver-type",
-              "fieldname": "approver_type",
-              "fieldtype": "Select",
-              "label": "Type",
-              "mandatory": true,
-              "in_list_view": true,
-              "options": "Role\nPerson\nField on the record\nApp rule",
-              "default": "Role"
+              "description": "One of the Review steps."
             },
             {
               "id": "workflow-editor-approver-who",
               "fieldname": "who",
-              "fieldtype": "Data",
+              "fieldtype": "Select",
               "label": "Who",
-              "mandatory": true,
+              "mandatory": false,
               "in_list_view": true,
-              "description": "A role name, a person's email, a field holding a person, or an app rule's name."
+              "description": "A role, a field on the record that holds a person, or an app rule. For one named person, use Person instead."
+            },
+            {
+              "id": "workflow-editor-approver-person",
+              "fieldname": "person",
+              "fieldtype": "Link",
+              "label": "Person",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "One named person, instead of Who."
             },
             {
               "id": "workflow-editor-approver-how-many",
@@ -83,7 +98,7 @@
               "label": "Count rejections",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Off: one rejection ends the step. On: the step fails only when enough approvals can no longer come."
+              "description": "Off: one rejection ends the step. On: it fails only when enough approvals can no longer come."
             }
           ]
         }

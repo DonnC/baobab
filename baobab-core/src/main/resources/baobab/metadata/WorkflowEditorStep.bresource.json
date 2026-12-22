@@ -53,9 +53,9 @@
     {
       "field_id": "workflow-editor-step-editable-fields",
       "fieldname": "editable_fields",
-      "label": "Fields they may edit",
-      "fieldtype": "data",
-      "storage": "physical",
+      "label": "Reviewers may edit",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
       "required": false,
       "indexed": false,
       "in_list_view": false

@@ -1,40 +1,115 @@
 // Ships with Baobab; only contributor mode can change it.
-// Publish, Disable and Enable move a workflow between Draft, Published and Disabled. The server checks the rules:
-// the definition in full on publishing, one published workflow per document, and the workflow action on it.
+// The guided editor: dropdowns from one narrow read (/api/workflow/editor/options), step names from the Steps table,
+// the route drawn from the saved definition, Try it on the saved draft, and Publish, Disable and Enable.
+
+const lines = items => items.map(item => item.value === item.label ? item.value : `${item.value} | ${item.label}`).join('\n');
+const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NUMBERS = ['int', 'float', 'currency', 'percent'];
+let options = { document_types: [], roles: [], fields: [], rules: {} };
 
 function statusButton(frm, label, to, message, type) {
   frm.add_custom_button(label, () => new Promise(resolve => {
-    frm.confirm(message, () => {
-      frm.set_value('status', to);
-      resolve(); // Saving sends the new status; the server refuses it with the reason when a rule says no.
-    }, () => resolve(false));
+    frm.confirm(message, () => { frm.set_value('status', to); resolve(); }, () => resolve(false));
   }), type, false);
 }
 
-frm.on('refresh', (_value, frm) => {
+async function loadOptions(frm) {
+  const document = frm.get_value('document_type');
+  const response = await frm.call({ method: '/api/workflow/editor/options', type: 'GET', args: document ? { document } : {} });
+  if (!response.success) return;
+  options = response.message;
+  const types = options.document_types.map(type => ({ value: type.name, label: type.label }));
+  if (document && !types.some(type => type.value === document)) types.unshift({ value: document, label: document });
+  frm.set_df_property('document_type', 'options', lines(types));
+  const fields = options.fields.map(field => ({ value: field.fieldname, label: field.label }));
+  frm.set_df_property('steps', 'options', lines(fields), 'editable_fields');
+  frm.set_df_property('moves', 'options', lines(fields), 'when_field');
+  const people = options.fields.filter(field => field.fieldtype === 'link' && field.options === 'User')
+    .map(field => ({ value: `field:${field.fieldname}`, label: `Field · ${field.label}` }));
+  frm.set_df_property('approvers', 'options', lines([
+    ...options.roles.map(role => ({ value: `role:${role}`, label: `Role · ${role}` })),
+    ...people,
+    ...(options.rules.approvers ?? []).map(rule => ({ value: `rule:${rule}`, label: `App rule · ${rule}` }))
+  ]), 'who');
+  showSteps(frm);
+}
+
+/** Step names from the Steps table: every step for From and To, Review steps for Approvers. */
+function showSteps(frm) {
+  const steps = (frm.get_value('steps') ?? []).filter(row => row.step_name);
+  frm.set_df_property('approvers', 'options', lines(steps.filter(row => row.kind === 'Review').map(row => ({ value: row.step_name, label: row.step_name }))), 'step');
+  const all = lines(steps.map(row => ({ value: row.step_name, label: row.step_name })));
+  frm.set_df_property('moves', 'options', all, 'from_steps');
+  frm.set_df_property('moves', 'options', all, 'to_step');
+}
+
+/** The saved definition as steps and their buttons, so people see the shape before they publish. */
+function showRoute(frm, tried = '') {
+  let definition;
+  try { definition = JSON.parse(frm.get_value('definition') || '{}'); } catch { definition = {}; }
+  const states = definition.states ?? [];
+  if (!states.length) { frm.set_df_property('route_view', 'options', '<p>Add steps and moves, then save to see the route.</p>'); return; }
+  const route = String(frm.get_value('route') ?? '').split('\n');
+  const who = name => (route.find(line => line.startsWith(`${name} (`)) ?? '').split(': ').slice(1).join(': ');
+  const html = states.map(state => {
+    const moves = (definition.transitions ?? []).filter(move => [].concat(move.from).includes(state.name)).map(move => {
+      const when = Array.isArray(move.when) && move.when.length ? ` <i>when ${move.when.map(c => escape(c.join(' '))).join(' and ')}</i>` : '';
+      return `<li><b>${escape(move.action)}</b> → ${escape(move.to)}${when}${move.reason ? ' · reason required' : ''}</li>`;
+    }).join('');
+    return `<li><b>${escape(state.name)}</b> <small>${escape(state.kind)}${who(state.name) ? ' · ' + escape(who(state.name)) : ''}</small>${moves ? `<ul>${moves}</ul>` : ''}</li>`;
+  }).join('');
+  frm.set_df_property('route_view', 'options', `${tried}<ol>${html}</ol>`);
+}
+
+async function tryIt(frm) {
+  const names = [...new Set((frm.get_value('moves') ?? []).map(row => row.when_field).filter(Boolean))];
+  const fields = names.map(name => {
+    const field = options.fields.find(entry => entry.fieldname === name);
+    return { fieldname: name, label: field?.label ?? name, fieldtype: NUMBERS.includes(field?.fieldtype) ? 'Float' : 'Data' };
+  });
+  const run = async values => {
+    const response = await frm.call({ method: `/api/workflow/editor/${encodeURIComponent(frm.metadata.document_name)}/try`, type: 'POST', args: values ?? {} });
+    if (!response.success) {
+      frm.msgprint(response.details?.detail ?? response.error ?? 'Try it failed.', 'error');
+      return;
+    }
+    const steps = response.message.steps.map(step => `<li><b>${escape(step.state)}</b>${step.approvers ? ' · ' + escape(step.approvers) : ''}${step.due ? ' · ' + escape(step.due) : ''}${step.note ? ` <i>${escape(step.note)}</i>` : ''}</li>`).join('');
+    const given = Object.entries(values ?? {}).filter(([, value]) => value !== '' && value != null).map(([key, value]) => `${escape(key)} = ${escape(value)}`).join(', ');
+    showRoute(frm, `<p><b>Try it${given ? ` (${given})` : ''}:</b> a record goes</p><ol>${steps}</ol><hr>`);
+    frm.msgprint('The path is shown under Route.', 'info');
+  };
+  if (!fields.length) return run({});
+  frm.prompt(fields, run, 'Try it with these values');
+}
+
+frm.on('refresh', async (_value, frm) => {
   frm.clear_custom_buttons();
+  showRoute(frm);
   if (frm.metadata.read_only) return;
   const status = String(frm.get_value('status') ?? 'Draft');
   const shipped = Boolean(frm.get_value('app'));
-  // A published version never changes; a shipped one belongs to its app.
-  const guided = String(frm.get_value('editor') || 'Guided') !== 'JSON';
+  const draft = status === 'Draft' && !shipped;
   // Guided mode writes the JSON from the tables on save; only drafts change at all.
-  frm.set_df_property('definition', 'read_only', status !== 'Draft' || shipped || guided);
-  frm.set_df_property('editor', 'read_only', status !== 'Draft' || shipped);
-  for (const table of ['steps', 'approvers', 'moves', 'workflow_name', 'document_type'])
-    frm.set_df_property(table, 'read_only', status !== 'Draft' || shipped);
+  frm.set_df_property('definition', 'read_only', !draft || frm.get_value('editor') !== 'JSON');
+  for (const field of ['editor', 'steps', 'approvers', 'moves', 'workflow_name', 'document_type', 'description'])
+    frm.set_df_property(field, 'read_only', !draft);
   frm.set_df_property('status', 'read_only', true);
-  if (frm.is_new()) return;
-  if (status === 'Draft') {
-    statusButton(frm, 'Publish', 'Published',
-      'Publish this workflow? It is checked in full, and new records of its document start it straight away.', 'primary');
-  } else if (status === 'Published') {
-    statusButton(frm, 'Disable', 'Disabled',
-      'Disable this workflow? New records stop starting it; records already in it finish on it. You can enable it again later.', 'secondary');
-  } else if (status === 'Disabled') {
-    statusButton(frm, 'Enable', 'Published',
-      'Enable this workflow again? Another workflow published for the same document must be disabled first.', 'primary');
+  if (!frm.is_new()) {
+    if (frm.get_value('definition')) frm.add_custom_button('Try it', () => { tryIt(frm); return false; }, 'secondary', false);
+    if (status === 'Draft') {
+      statusButton(frm, 'Publish', 'Published',
+        'Publish this workflow? It is checked in full, and new records of its document start it straight away.', 'primary');
+    } else if (status === 'Published') {
+      statusButton(frm, 'Disable', 'Disabled',
+        'Disable this workflow? New records stop starting it; records already in it finish on it. You can enable it again later.', 'secondary');
+    } else if (status === 'Disabled') {
+      statusButton(frm, 'Enable', 'Published',
+        'Enable this workflow again? Another workflow published for the same document must be disabled first.', 'primary');
+    }
   }
+  await loadOptions(frm);
 });
 
+frm.on('document_type', (_value, frm) => loadOptions(frm));
+frm.on('steps', (_value, frm) => showSteps(frm));
 frm.on('editor', (_value, frm) => frm.trigger('refresh'));

@@ -12,32 +12,32 @@
       "field_id": "workflow-editor-approver-step",
       "fieldname": "step",
       "label": "Step",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": true
-    },
-    {
-      "field_id": "workflow-editor-approver-approver-type",
-      "fieldname": "approver_type",
-      "label": "Type",
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
       "indexed": false,
-      "in_list_view": true,
-      "options": "Role\nPerson\nField on the record\nApp rule"
+      "in_list_view": true
     },
     {
       "field_id": "workflow-editor-approver-who",
       "fieldname": "who",
       "label": "Who",
-      "fieldtype": "data",
+      "fieldtype": "select",
       "storage": "physical",
-      "required": true,
+      "required": false,
       "indexed": false,
       "in_list_view": true
+    },
+    {
+      "field_id": "workflow-editor-approver-person",
+      "fieldname": "person",
+      "label": "Person",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "User"
     },
     {
       "field_id": "workflow-editor-approver-how-many",

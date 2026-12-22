@@ -39,12 +39,12 @@
             {
               "id": "workflow-document-type",
               "fieldname": "document_type",
-              "fieldtype": "Data",
+              "fieldtype": "Select",
               "label": "Document",
               "mandatory": false,
               "indexed": true,
               "in_list_view": true,
-              "description": "The document it routes, such as Loan Application."
+              "description": "The document it routes. Only documents you may set up workflows for are listed."
             },
             {
               "id": "workflow-description",
@@ -151,18 +151,26 @@
     {
       "id": "workflow_route",
       "label": "Route",
-      "description": "The workflow in words, updated on every save.",
+      "description": "The path through the steps, written from the tables on every save.",
       "columns_count": 1,
       "columns": [
         {
           "id": "workflow_route_col",
           "fields": [
             {
+              "id": "workflow-route-view",
+              "fieldname": "route_view",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<p>Save to see the route.</p>"
+            },
+            {
               "id": "workflow-route",
               "fieldname": "route",
               "fieldtype": "Text",
               "label": "Route",
-              "read_only": true
+              "read_only": true,
+              "depends_on": "false"
             }
           ]
         }
@@ -171,9 +179,8 @@
     {
       "id": "workflow_json",
       "label": "As JSON",
-      "description": "What is published and versioned. In Guided mode it is written from the tables on save.",
-      "collapsible": true,
-      "collapsed": true,
+      "description": "What is published and versioned.",
+      "depends_on": "doc.editor === 'JSON'",
       "columns_count": 1,
       "columns": [
         {
@@ -195,6 +202,28 @@
               "label": "Checksum",
               "mandatory": false,
               "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_help_0",
+          "fields": [
+            {
+              "id": "workflow-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>How a workflow works</h4>\n<p>A record of the <b>Document</b> starts at the first step, Draft, and moves when someone presses a button from <b>Moves</b>. A <b>Review</b> step waits for the people in <b>Approvers</b>; when enough of them approve, the record takes the step's Approve move. One rejection ends a step unless <b>Count rejections</b> is on.</p>\n<h4>Steps</h4>\n<p><b>Draft</b>: the maker fills it in. <b>Review</b>: approvers decide, and the record's fields are locked except those listed under Reviewers may edit. <b>Corrections</b>: back with the maker after a return. <b>Final</b>: it ends; name one Approved and one Rejected.</p>\n<h4>Approvers</h4>\n<p>One line per role, field holding a person, app rule, or named person, with how many must approve: <code>1</code>, <code>2</code>, <code>all</code> or <code>51%</code>. Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer, combine as the step's <b>Approvers must</b> says. The person who submitted never approves, and one person never approves two steps.</p>\n<h4>Moves</h4>\n<p>From a step, to a step, and the button that does it. From one step, the first move whose condition matches wins: put \"Approve to Board when amount &gt; 1000000\" above the plain \"Approve to Approved\". A return to Corrections can come straight back to whoever returned it, or start approval again.</p>\n<h4>Publishing</h4>\n<p><b>Try it</b> shows the path a record with sample values would take. <b>Publish</b> checks everything and makes it the document's workflow; a document has one published workflow at a time. Published versions never change: duplicate one to change it. Need more than the tables show, such as nested groups or app checks? Set <b>Editor</b> to JSON.</p>"
             }
           ]
         }

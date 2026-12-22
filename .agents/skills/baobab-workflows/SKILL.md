@@ -19,11 +19,15 @@ app documents yes, framework documents no). A workflow naming a Java rule the se
 name. The catalog keeps each workspace's workflows in memory until a Workflow record changes.
 Guided editor (`editor` = Guided, the default for new ones without a definition): rows in `steps`
 (WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, editable_fields, help), `approvers`
-(WorkflowEditorApprover: step, approver_type Role/Person/Field on the record/App rule, who, how_many, count_rejections)
-and `moves` (WorkflowEditorMove: from_steps, action, to_step, needs_reason, when_field/when_operator/when_value, after,
-help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in words. JSON mode
+(WorkflowEditorApprover: step, who `role:X`/`field:x`/`rule:x` (bare = role), person (User link), how_many,
+count_rejections) and `moves` (WorkflowEditorMove: from_steps, to_step, action default Submit, needs_reason,
+when_field/when_operator/when_value, after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in words. JSON mode
 covers nesting, scopes, checks and rule conditions; switching to Guided decompiles or names what does not fit. A
-definition sent alone over REST keeps JSON mode. Max 100 rows per table.
+definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
+`GET /api/workflow/editor/options?document=` (document types you may set up, role names capped at 500, fields, app
+rules); **Try it** is `POST /api/workflow/editor/{name}/try` with field values. Assistant tools:
+`workflowSetupOptions` (the same choices) and `workflowDraft` (creates or updates a Guided Draft from rows after the
+person confirms; returns the route and problems; never publishes).
 
 ## Add one
 

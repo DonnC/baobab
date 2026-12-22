@@ -55,7 +55,7 @@
               "in_list_view": true,
               "options": "Draft\nReview\nCorrections\nFinal",
               "default": "Review",
-              "description": "The first step is Draft. Review steps need approvers. Final steps end it; name one Approved and one Rejected."
+              "description": "Draft: the maker fills it in. Review: approvers decide. Corrections: back with the maker after a return. Final: it ends; name one Approved and one Rejected."
             },
             {
               "id": "workflow-editor-step-combine",
@@ -66,7 +66,7 @@
               "in_list_view": true,
               "options": "All agree\nAny one group agree",
               "default": "All agree",
-              "description": "When a step has several approver lines: all of them, or any one of them."
+              "description": "When a Review step has several approver lines: all of them, or any one."
             },
             {
               "id": "workflow-editor-step-due",
@@ -75,18 +75,17 @@
               "label": "Due in",
               "mandatory": false,
               "in_list_view": true,
-              "description": "How long people have, such as 8h or 3d.",
+              "description": "How long people have, such as 8h or 3d. Shown as overdue after that.",
               "placeholder": "3d"
             },
             {
               "id": "workflow-editor-step-editable-fields",
               "fieldname": "editable_fields",
-              "fieldtype": "Data",
-              "label": "Fields they may edit",
+              "fieldtype": "MultiSelect",
+              "label": "Reviewers may edit",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Field names reviewers may still change, separated by commas. Other fields stay locked.",
-              "placeholder": "notes, comments"
+              "description": "Fields reviewers may still change at this step. Everything else stays locked."
             },
             {
               "id": "workflow-editor-step-help",

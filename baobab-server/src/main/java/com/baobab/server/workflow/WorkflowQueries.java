@@ -179,6 +179,11 @@ class WorkflowQueries {
     BaobabWorkflows.Route preview(String documentType, Map<String, Object> values) {
         WorkflowDefinition definition = catalog.forDocument(documentType).map(WorkflowCatalog.Published::definition)
                 .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, documentType + " has no workflow."));
+        return preview(definition, documentType, values);
+    }
+
+    /** The path a record with these values would take through any definition, such as a draft not yet published. */
+    BaobabWorkflows.Route preview(WorkflowDefinition definition, String documentType, Map<String, Object> values) {
         BaobabDocument draft = documents.hydrateDocument(documentType, new GenericDocument(), values == null ? Map.of() : values);
         List<BaobabWorkflows.RouteStep> route = new ArrayList<>();
         WorkflowDefinition.State state = definition.first();

@@ -201,6 +201,16 @@ public class WorkflowCatalog implements ApplicationRunner {
     public Optional<WorkflowScope> scope(String name) { return Optional.ofNullable(scopes.get(name)); }
     public Optional<WorkflowCheck> check(String name) { return Optional.ofNullable(checks.get(name)); }
 
+    /** The names of the app rules installed, by kind: what a workflow may name. */
+    Map<String, List<String>> ruleNames() {
+        return Map.of("approvers", sorted(approvers.keySet()), "conditions", sorted(conditions.keySet()),
+                "checks", sorted(checks.keySet()), "scopes", sorted(scopes.keySet()));
+    }
+
+    private static List<String> sorted(Set<String> names) {
+        return names.stream().sorted().toList();
+    }
+
     private WorkflowDefinition parseChecked(JsonNode file, String where) {
         WorkflowDefinition definition;
         try {

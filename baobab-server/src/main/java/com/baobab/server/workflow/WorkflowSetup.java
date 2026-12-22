@@ -48,8 +48,12 @@ class WorkflowSetup {
     private final ObjectMapper mapper;
     private final WorkflowEditor editor;
 
+    private final com.baobab.core.service.GenericDocumentService documents;
+
     WorkflowSetup(WorkflowCatalog catalog, WorkflowService workflows, BResourceRegistry registry, BaobabSecurityService security,
-            BaobabDocumentDefinitionService definitions, BaobabCaches caches, ObjectMapper mapper, WorkflowEditor editor, HookManager hooks) {
+            BaobabDocumentDefinitionService definitions, BaobabCaches caches, ObjectMapper mapper, WorkflowEditor editor,
+            com.baobab.core.service.GenericDocumentService documents, HookManager hooks) {
+        this.documents = documents;
         this.editor = editor;
         this.catalog = catalog;
         this.workflows = workflows;
@@ -177,7 +181,7 @@ class WorkflowSetup {
             JsonNode base = hasJson ? json(row) : null;
             // JSON mode keeps no rows, so Guided with JSON and no rows means switching over: fill the tables from it.
             if (base != null && !rows && !base.path("states").isEmpty()) {
-                WorkflowEditor.Tables tables = editor.decompile(base);
+                WorkflowEditor.Tables tables = editor.decompile(base, this::personId);
                 if (!tables.unsupported().isEmpty())
                     throw new BaobabValidationException("The guided tables cannot show this workflow: " + String.join("; ", tables.unsupported())
                             + ". Keep the JSON editor.");
@@ -188,7 +192,7 @@ class WorkflowSetup {
                 if (row.getDocumentType() == null || row.getDocumentType().isBlank()) row.setDocumentType(base.path("document").asString(""));
             }
             row.setDefinition(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(editor.compile(row.getWorkflowName(),
-                    row.getDocumentType(), row.getDescription(), row.getSteps(), row.getApprovers(), row.getMoves(), base)));
+                    row.getDocumentType(), row.getDescription(), row.getSteps(), row.getApprovers(), row.getMoves(), base, this::personEmail)));
         }
         row.setRoute(hasDefinition(row) ? WorkflowEditor.describe(json(row)) : null);
     }
@@ -203,6 +207,22 @@ class WorkflowSetup {
             documents.add(document);
         }
         return documents;
+    }
+
+    /** A Person cell holds the user's record id; the workflow names people by email. */
+    private String personEmail(String id) {
+        if (id.contains("@")) return id;
+        return user("name", id).map(user -> String.valueOf(user.fieldValue("email")))
+                .orElseThrow(() -> new BaobabValidationException("Approvers: no user " + id + "."));
+    }
+
+    private String personId(String email) {
+        return user("email", email.toLowerCase(java.util.Locale.ROOT)).map(com.baobab.core.document.BaobabDocument::getName).orElse(email);
+    }
+
+    private java.util.Optional<com.baobab.core.document.BaobabDocument> user(String field, String value) {
+        return documents.getList(BaobabConstants.Resources.USER, List.of(new FilterCriterion(field, SqlFilterOperator.EQ, value)), 1, 0)
+                .stream().findFirst();
     }
 
     private static boolean hasDefinition(Workflow row) {

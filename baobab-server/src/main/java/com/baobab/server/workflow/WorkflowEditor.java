@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
@@ -26,7 +27,8 @@ import java.util.regex.Pattern;
 @Component
 class WorkflowEditor {
     static final int MAX_ROWS = 100;
-    private static final Map<String, String> TYPES = Map.of("Role", "role", "Person", "user", "Field on the record", "field", "App rule", "rule");
+    /** The kinds of approver line, by the prefix a Who value carries, such as {@code role:Credit Committee}. */
+    static final List<String> KINDS = List.of("role", "field", "rule", "user");
     private static final Map<String, String> THEN = Map.of("Back to whoever returned it", "back_to_returner", "Start approval again", "restart");
     private static final Set<String> KEPT = Set.of("description", "applies_when", "visibility", "material_fields", "state_field");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
@@ -38,7 +40,8 @@ class WorkflowEditor {
     }
 
     /** The definition the tables describe, keeping {@code base}'s settings the tables do not show. */
-    ObjectNode compile(String name, String document, String description, Object steps, Object approvers, Object moves, JsonNode base) {
+    ObjectNode compile(String name, String document, String description, Object steps, Object approvers, Object moves, JsonNode base,
+            UnaryOperator<String> personEmail) {
         List<JsonNode> stepRows = rows(steps, "Steps");
         List<JsonNode> approverRows = rows(approvers, "Approvers");
         List<JsonNode> moveRows = rows(moves, "Moves");
@@ -72,11 +75,11 @@ class WorkflowEditor {
             state.put("kind", kind);
             if (kind.equals("draft") || kind.equals("corrections")) state.put("editable_by", "maker");
             if (!text(row.path("due")).isEmpty()) state.put("due", text(row.path("due")));
-            List<String> editable = list(text(row.path("editable_fields")));
+            List<String> editable = values(row.path("editable_fields"));
             if (!editable.isEmpty()) state.set("editable", mapper.valueToTree(editable));
             if (kind.equals("review")) {
                 List<ObjectNode> leaves = new ArrayList<>();
-                for (JsonNode line : approverRows) if (step.equals(text(line.path("step")))) leaves.add(leaf(line));
+                for (JsonNode line : approverRows) if (step.equals(text(line.path("step")))) leaves.add(leaf(line, personEmail));
                 if (leaves.size() == 1) state.set("approvers", leaves.getFirst());
                 else if (leaves.size() > 1) {
                     String group = text(row.path("combine")).startsWith("Any") ? "any_of" : "all_of";
@@ -89,7 +92,7 @@ class WorkflowEditor {
         ArrayNode transitions = definition.putArray("transitions");
         for (JsonNode row : moveRows) {
             ObjectNode move = transitions.addObject();
-            List<String> from = list(text(row.path("from_steps")));
+            List<String> from = values(row.path("from_steps"));
             if (from.size() == 1) move.put("from", from.getFirst());
             else move.set("from", mapper.valueToTree(from));
             move.put("action", text(row.path("action")));
@@ -114,7 +117,7 @@ class WorkflowEditor {
     }
 
     /** The tables for a definition, or the parts the tables cannot show. */
-    Tables decompile(JsonNode definition) {
+    Tables decompile(JsonNode definition, UnaryOperator<String> personId) {
         List<String> unsupported = new ArrayList<>();
         ArrayNode steps = mapper.createArrayNode();
         ArrayNode approvers = mapper.createArrayNode();
@@ -126,7 +129,7 @@ class WorkflowEditor {
             row.put("step_name", name);
             row.put("kind", kind.isEmpty() ? "" : Character.toUpperCase(kind.charAt(0)) + kind.substring(1).toLowerCase(Locale.ROOT));
             if (state.has("due")) row.put("due", state.path("due").asString(""));
-            if (state.has("editable")) row.put("editable_fields", join(state.path("editable")));
+            if (state.has("editable")) row.set("editable_fields", state.path("editable"));
             if (state.has("help")) row.put("help", state.path("help").asString(""));
             if (state.has("outcome")) unsupported.add("\"" + name + "\" sets an outcome");
             String editableBy = state.path("editable_by").asString(null);
@@ -146,10 +149,10 @@ class WorkflowEditor {
                 if (leaf.has("scope")) unsupported.add("\"" + name + "\" limits approvers by a scope");
                 ObjectNode line = approvers.addObject();
                 line.put("step", name);
-                for (Map.Entry<String, String> type : TYPES.entrySet())
-                    if (leaf.has(type.getValue())) {
-                        line.put("approver_type", type.getKey());
-                        line.put("who", leaf.path(type.getValue()).asString(""));
+                for (String type : KINDS)
+                    if (leaf.has(type)) {
+                        if (type.equals("user")) line.put("person", personId.apply(leaf.path(type).asString("")));
+                        else line.put("who", type + ":" + leaf.path(type).asString(""));
                     }
                 line.put("how_many", leaf.has("need") ? leaf.path("need").asString("1") : "1");
                 JsonNode reject = leaf.path("reject_at");
@@ -160,7 +163,8 @@ class WorkflowEditor {
         for (JsonNode transition : definition.path("transitions")) {
             ObjectNode row = moves.addObject();
             String action = transition.path("action").asString("");
-            row.put("from_steps", transition.path("from").isArray() ? join(transition.path("from")) : transition.path("from").asString(""));
+            if (transition.path("from").isArray()) row.set("from_steps", transition.path("from"));
+            else row.putArray("from_steps").add(transition.path("from").asString(""));
             row.put("action", action);
             row.put("to_step", transition.path("to").asString(""));
             if (transition.path("reason").asBoolean(false)) row.put("needs_reason", true);
@@ -217,24 +221,31 @@ class WorkflowEditor {
                 return String.join(group.equals("all_of") ? " and " : " or ", parts);
             }
         String need = gate.path("need").asString("1");
-        for (Map.Entry<String, String> type : TYPES.entrySet())
-            if (gate.has(type.getValue())) {
-                String value = gate.path(type.getValue()).asString("");
-                String label = switch (type.getValue()) {
+        for (String kind : KINDS)
+            if (gate.has(kind)) {
+                String value = gate.path(kind).asString("");
+                String label = switch (kind) {
                     case "field" -> "the person in " + value;
                     case "rule" -> "rule " + value;
                     default -> value;
                 };
-                if (need.equals("1")) return type.getValue().equals("role") ? "one " + label : label;
+                if (need.equals("1")) return kind.equals("role") ? "one " + label : label;
                 return (need.equals("all") ? "all of " : need + " of ") + label;
             }
         return "?";
     }
 
-    private ObjectNode leaf(JsonNode line) {
+    private ObjectNode leaf(JsonNode line, UnaryOperator<String> personEmail) {
         ObjectNode leaf = mapper.createObjectNode();
-        String type = TYPES.getOrDefault(text(line.path("approver_type")), "role");
-        leaf.put(type, text(line.path("who")));
+        String person = text(line.path("person"));
+        if (!person.isEmpty()) leaf.put("user", personEmail.apply(person));
+        else {
+            String who = text(line.path("who"));
+            int colon = who.indexOf(':');
+            String kind = colon > 0 ? who.substring(0, colon) : "";
+            if (KINDS.contains(kind)) leaf.put(kind, who.substring(colon + 1).trim());
+            else leaf.put("role", who);
+        }
         String need = text(line.path("how_many")).toLowerCase(Locale.ROOT);
         if (!need.isEmpty() && !need.equals("1")) {
             if (need.matches("\\d+")) leaf.put("need", Integer.parseInt(need));
@@ -275,6 +286,18 @@ class WorkflowEditor {
         List<String> values = new ArrayList<>();
         array.forEach(item -> values.add(item.asString("")));
         return String.join(", ", values);
+    }
+
+    /** A MultiSelect value: a list, a JSON list in text, or text separated by commas. */
+    private List<String> values(JsonNode node) {
+        if (node.isArray()) {
+            List<String> values = new ArrayList<>();
+            node.forEach(item -> { if (!item.asString("").isBlank()) values.add(item.asString("").trim()); });
+            return values;
+        }
+        String text = text(node);
+        if (text.startsWith("[")) return values(mapper.readTree(text));
+        return list(text);
     }
 
     private static List<String> list(String value) {

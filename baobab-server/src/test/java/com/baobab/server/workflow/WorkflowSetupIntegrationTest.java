@@ -107,7 +107,7 @@ class WorkflowSetupIntegrationTest {
                 {"workflow_name": "Guided %s", "document_type": "Project",
                  "steps": [{"step_name": "Draft", "kind": "Draft"}, {"step_name": "Review", "kind": "Review", "due": "2d"},
                            {"step_name": "Approved", "kind": "Final"}, {"step_name": "Rejected", "kind": "Final"}],
-                 "approvers": [{"step": "Review", "approver_type": "Role", "who": "%s"}],
+                 "approvers": [{"step": "Review", "who": "role:%s"}],
                  "moves": [{"from_steps": "Draft", "action": "Submit", "to_step": "Review"},
                            {"from_steps": "Review", "action": "Approve", "to_step": "Approved"},
                            {"from_steps": "Review", "action": "Reject", "to_step": "Rejected", "needs_reason": true}]}
@@ -117,6 +117,15 @@ class WorkflowSetupIntegrationTest {
                 .andExpect(jsonPath("$.definition", containsString("\"reason\" : true"))));
         as(get("/api/document/Workflow/" + guided), ADMIN).andExpect(jsonPath("$.editor").value("Guided"))
                 .andExpect(jsonPath("$.steps[1].step_name").value("Review"));
+        // The dropdowns come from one narrow read; Try it walks the saved draft without touching a record.
+        as(get("/api/workflow/editor/options").param("document", "Project"), ADMIN).andExpect(status().isOk())
+                .andExpect(jsonPath("$.document_types[*].name", org.hamcrest.Matchers.hasItem("Project")))
+                .andExpect(jsonPath("$.document_types[*].name", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("User"))))
+                .andExpect(jsonPath("$.roles", org.hamcrest.Matchers.hasItem("Leads " + suffix)))
+                .andExpect(jsonPath("$.fields[*].fieldname", org.hamcrest.Matchers.hasItem("project_name")))
+                .andExpect(jsonPath("$.rules.approvers").isArray());
+        as(post("/api/workflow/editor/" + guided + "/try").contentType(MediaType.APPLICATION_JSON).content("{}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.steps[*].state", contains("Draft", "Review", "Approved")));
         as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.workflow_version").value(1));
         as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN)

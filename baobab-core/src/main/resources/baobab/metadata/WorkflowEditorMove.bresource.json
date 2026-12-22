@@ -12,7 +12,17 @@
       "field_id": "workflow-editor-move-from-steps",
       "fieldname": "from_steps",
       "label": "From",
-      "fieldtype": "data",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-editor-move-to-step",
+      "fieldname": "to_step",
+      "label": "To",
+      "fieldtype": "select",
       "storage": "physical",
       "required": true,
       "indexed": false,
@@ -22,16 +32,6 @@
       "field_id": "workflow-editor-move-action",
       "fieldname": "action",
       "label": "Button",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": true
-    },
-    {
-      "field_id": "workflow-editor-move-to-step",
-      "fieldname": "to_step",
-      "label": "To",
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
@@ -51,8 +51,8 @@
     {
       "field_id": "workflow-editor-move-when-field",
       "fieldname": "when_field",
-      "label": "Only when field",
-      "fieldtype": "data",
+      "label": "Only when",
+      "fieldtype": "select",
       "storage": "physical",
       "required": false,
       "indexed": false,
@@ -67,7 +67,7 @@
       "required": false,
       "indexed": false,
       "in_list_view": false,
-      "options": "\n=\n!=\n>\n>=\n<\n<=\nlike\nin\nis"
+      "options": "=\n!=\n>\n>=\n<\n<=\nlike\nin\nis"
     },
     {
       "field_id": "workflow-editor-move-when-value",
@@ -82,13 +82,13 @@
     {
       "field_id": "workflow-editor-move-after",
       "fieldname": "after",
-      "label": "Afterwards",
+      "label": "After a return",
       "fieldtype": "select",
       "storage": "physical",
       "required": false,
       "indexed": false,
       "in_list_view": false,
-      "options": "\nBack to whoever returned it\nStart approval again"
+      "options": "Back to whoever returned it\nStart approval again"
     },
     {
       "field_id": "workflow-editor-move-help",

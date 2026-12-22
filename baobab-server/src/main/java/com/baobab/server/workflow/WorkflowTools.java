@@ -20,10 +20,15 @@ import java.util.Map;
 class WorkflowTools {
     private final BaobabWorkflows workflows;
     private final WorkflowCatalog catalog;
+    private final WorkflowEditorController editor;
+    private final com.baobab.core.service.WorkflowService records;
 
-    WorkflowTools(BaobabWorkflows workflows, WorkflowCatalog catalog) {
+    WorkflowTools(BaobabWorkflows workflows, WorkflowCatalog catalog, WorkflowEditorController editor,
+            com.baobab.core.service.WorkflowService records) {
         this.workflows = workflows;
         this.catalog = catalog;
+        this.editor = editor;
+        this.records = records;
     }
 
     @Tool(description = "The approval workflow of a document type, as its app ships it: states, who approves each "
@@ -68,5 +73,56 @@ class WorkflowTools {
             @ToolParam(description = "Record name") String name, @ToolParam(description = "Action name") String action,
             @ToolParam(description = "Reason, when the action needs one", required = false) String reason) {
         return workflows.act(documentType, name, action, new BaobabWorkflows.Act(reason, null, null));
+    }
+
+    @Tool(description = "What a new workflow may use, before drafting one: the documents the user may set workflows up "
+            + "for, role names, the chosen document's fields (link fields to User can approve as 'field:<name>') and the "
+            + "installed app rules. Call it with the document first, so the draft names real roles and fields.")
+    public WorkflowEditorController.Options workflowSetupOptions(
+            @ToolParam(description = "Document type the workflow routes, such as Loan Application", required = false) String documentType) {
+        return editor.options(documentType);
+    }
+
+    @Tool(description = "Draft an approval workflow from a conversation, as a Draft Workflow record the user then "
+            + "reviews in Desk under Settings > Workflows; it never publishes. Steps rows: step_name, kind "
+            + "(Draft|Review|Corrections|Final; first is Draft; name finals Approved and Rejected), combine (All agree|Any one "
+            + "group agree), due (8h, 3d), editable_fields (list), help. Approvers rows: step (a Review step), who "
+            + "('role:<Role>', 'field:<fieldname>' or 'rule:<rule>'), how_many (1, 2, all or 51%), count_rejections "
+            + "(true turns the veto off). Moves rows: from_steps (list), to_step, action (button label), needs_reason, "
+            + "when_field/when_operator/when_value (one optional condition; conditional moves from a step go first), "
+            + "after (Back to whoever returned it|Start approval again, for returns), help. Give name to update the "
+            + "user's own draft. Returns the record, its route in words and any problems to fix before publishing. "
+            + "The user confirms first.", requiresConfirmation = true)
+    public Map<String, Object> workflowDraft(@ToolParam(description = "Workflow name, such as Loan Approval") String workflowName,
+            @ToolParam(description = "Document type it routes") String documentType,
+            @ToolParam(description = "Steps rows as a JSON list") String steps,
+            @ToolParam(description = "Approvers rows as a JSON list") String approvers,
+            @ToolParam(description = "Moves rows as a JSON list") String moves,
+            @ToolParam(description = "One line on what it is for", required = false) String description,
+            @ToolParam(description = "Name of the user's existing draft to update", required = false) String name) {
+        if (!Baobab.can(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, BaobabRecordAccess.WRITE))
+            return Map.of("error", "You may not set up workflows.");
+        com.baobab.core.document.Workflow row = name == null || name.isBlank() ? new com.baobab.core.document.Workflow()
+                : records.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, List.of(new com.baobab.core.persistence.FilterCriterion(
+                        "name", com.baobab.core.persistence.SqlFilterOperator.EQ, name)), 1, 0).stream().findFirst()
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException("Workflow " + name + " does not exist."));
+        if (!com.baobab.core.document.Workflow.DRAFT.equals(row.getStatus() == null ? com.baobab.core.document.Workflow.DRAFT : row.getStatus()))
+            return Map.of("error", "Only a draft can change. Duplicate the published workflow in Desk first.");
+        row.setResourceType(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW);
+        row.setWorkflowName(workflowName);
+        row.setDocumentType(documentType);
+        if (description != null) row.setDescription(description);
+        row.setEditor(com.baobab.core.document.Workflow.GUIDED);
+        row.setSteps(BaobabJsonUtils.fromJson(steps, List.class));
+        row.setApprovers(BaobabJsonUtils.fromJson(approvers, List.class));
+        row.setMoves(BaobabJsonUtils.fromJson(moves, List.class));
+        com.baobab.core.document.Workflow saved = row.getName() == null
+                ? records.insert(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, row) : records.save(row);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("name", saved.getName());
+        result.put("open", "/desk/documents/Workflow/" + saved.getName());
+        result.put("route", saved.getRoute());
+        result.put("problems", catalog.validate(BaobabJsonUtils.fromJson(saved.getDefinition(), tools.jackson.databind.JsonNode.class)));
+        return result;
     }
 }

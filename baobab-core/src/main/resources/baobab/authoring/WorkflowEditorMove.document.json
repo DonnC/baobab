@@ -40,12 +40,19 @@
             {
               "id": "workflow-editor-move-from-steps",
               "fieldname": "from_steps",
-              "fieldtype": "Data",
+              "fieldtype": "MultiSelect",
               "label": "From",
               "mandatory": true,
               "in_list_view": true,
-              "description": "One step, or several separated by commas.",
-              "placeholder": "Committee, Board"
+              "description": "The step or steps this button shows on."
+            },
+            {
+              "id": "workflow-editor-move-to-step",
+              "fieldname": "to_step",
+              "fieldtype": "Select",
+              "label": "To",
+              "mandatory": true,
+              "in_list_view": true
             },
             {
               "id": "workflow-editor-move-action",
@@ -54,15 +61,8 @@
               "label": "Button",
               "mandatory": true,
               "in_list_view": true,
-              "placeholder": "Approve"
-            },
-            {
-              "id": "workflow-editor-move-to-step",
-              "fieldname": "to_step",
-              "fieldtype": "Data",
-              "label": "To",
-              "mandatory": true,
-              "in_list_view": true
+              "default": "Submit",
+              "description": "The button people press, such as Submit, Approve, Reject or Return for corrections."
             },
             {
               "id": "workflow-editor-move-needs-reason",
@@ -75,11 +75,11 @@
             {
               "id": "workflow-editor-move-when-field",
               "fieldname": "when_field",
-              "fieldtype": "Data",
-              "label": "Only when field",
+              "fieldtype": "Select",
+              "label": "Only when",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Leave empty for always. The first matching move from a step wins, so put conditional ones first."
+              "description": "Leave empty for always. From one step, the first matching move wins, so put conditional ones first."
             },
             {
               "id": "workflow-editor-move-when-operator",
@@ -88,7 +88,8 @@
               "label": "Is",
               "mandatory": false,
               "in_list_view": false,
-              "options": "\n=\n!=\n>\n>=\n<\n<=\nlike\nin\nis"
+              "options": "=\n!=\n>\n>=\n<\n<=\nlike\nin\nis",
+              "default": "="
             },
             {
               "id": "workflow-editor-move-when-value",
@@ -96,17 +97,18 @@
               "fieldtype": "Data",
               "label": "Value",
               "mandatory": false,
-              "in_list_view": false
+              "in_list_view": false,
+              "description": "For \"in\", separate values with commas."
             },
             {
               "id": "workflow-editor-move-after",
               "fieldname": "after",
               "fieldtype": "Select",
-              "label": "Afterwards",
+              "label": "After a return",
               "mandatory": false,
               "in_list_view": false,
-              "options": "\nBack to whoever returned it\nStart approval again",
-              "description": "For a return: come straight back to the returner, or start approval again from the first review."
+              "options": "Back to whoever returned it\nStart approval again",
+              "description": "Only for a move out of Corrections or back to an earlier step: come straight back to the returner, or start approval again."
             },
             {
               "id": "workflow-editor-move-help",
